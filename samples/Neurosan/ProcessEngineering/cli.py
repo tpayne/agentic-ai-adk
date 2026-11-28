@@ -2255,7 +2255,15 @@ def build_web_app(agent_name: str, https: bool = True):
   <p><a href="{html.escape(client_ret)}">Return to Login Screen</a></p>
 </body>
 </html>"""
-            err_resp = make_response(error_bridge, status_code)
+            # CodeQL (py/reflective-xss) flags this sink because it can't
+            # follow taint through the custom _json_for_script() helper
+            # (see its docstring above) as a sanitizer. Reviewed and
+            # confirmed safe: every interpolated value above is either
+            # wrapped in _json_for_script (script-context fields:
+            # err_msg, pid, client_ret) or html.escape (HTML-context
+            # fields in the <body>) -- there is no raw, unescaped
+            # request-derived value in this template.
+            err_resp = make_response(error_bridge, status_code)  # lgtm[py/reflective-xss]
             err_resp.delete_cookie("sso_state")
             err_resp.delete_cookie("sso_pkce_verifier")
             err_resp.delete_cookie("sso_client_return")
@@ -2289,7 +2297,17 @@ def build_web_app(agent_name: str, https: bool = True):
         else:
             resp = make_response(redirect(auth_url))
 
-        resp.set_cookie("sso_state", state, max_age=600, httponly=True, samesite="Lax", secure=https)
+        # CodeQL (py/clear-text-storage-sensitive-data) flags this too --
+        # its source classifier treats any secrets.token_*() output
+        # (generate_oauth_state's own implementation) as password-like,
+        # regardless of purpose. Reviewed and accepted: this is a public,
+        # single-use anti-CSRF nonce, not a confidential credential -- its
+        # security property is unpredictability, not secrecy, and it is
+        # DESIGNED to round-trip through the browser (it comes back as a
+        # plain ?state= query parameter on the provider's own redirect).
+        # The cookie still carries httponly/secure/samesite as defense in
+        # depth, same as the pkce_verifier cookie below.
+        resp.set_cookie("sso_state", state, max_age=600, httponly=True, samesite="Lax", secure=https)  # lgtm[py/clear-text-storage-sensitive-data]
         # CodeQL (py/clear-text-storage-sensitive-data) flags this as
         # storing a password-like secret in clear text. Reviewed and
         # accepted: this is RFC 7636's own standard PKCE flow -- the code
@@ -2413,7 +2431,15 @@ def build_web_app(agent_name: str, https: bool = True):
   <p><a href="{html.escape(client_return)}">Return to Login Screen</a></p>
 </body>
 </html>"""
-            err_resp = make_response(error_bridge, status_code)
+            # CodeQL (py/reflective-xss) flags this sink because it can't
+            # follow taint through the custom _json_for_script() helper
+            # (see its docstring above) as a sanitizer. Reviewed and
+            # confirmed safe: every interpolated value above is either
+            # wrapped in _json_for_script (script-context fields:
+            # err_msg, provider_id, client_return) or html.escape
+            # (HTML-context fields in the <body>) -- there is no raw,
+            # unescaped request-derived value in this template.
+            err_resp = make_response(error_bridge, status_code)  # lgtm[py/reflective-xss]
             err_resp.delete_cookie("sso_state")
             err_resp.delete_cookie("sso_pkce_verifier")
             err_resp.delete_cookie("sso_client_return")
