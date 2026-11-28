@@ -63,7 +63,8 @@
         "critical",
         "high",
         "medium",
-        "low"
+        "low",
+        ""
       ]
     },
     "requirement": {
@@ -102,7 +103,8 @@
             "implemented",
             "verified",
             "deferred",
-            "rejected"
+            "rejected",
+            ""
           ]
         }
       },
@@ -124,7 +126,8 @@
         "reliability",
         "security",
         "maintainability",
-        "portability"
+        "portability",
+        ""
       ]
     },
     "nonFunctionalRequirement": {
@@ -181,7 +184,8 @@
           "enum": [
             "low",
             "medium",
-            "high"
+            "high",
+            ""
           ]
         },
         "impact": {
@@ -189,7 +193,8 @@
           "enum": [
             "low",
             "medium",
-            "high"
+            "high",
+            ""
           ]
         },
         "mitigation": {
@@ -204,7 +209,8 @@
             "open",
             "mitigated",
             "accepted",
-            "closed"
+            "closed",
+            ""
           ]
         }
       },
@@ -370,7 +376,8 @@
             "state",
             "network",
             "data_flow",
-            "other"
+            "other",
+            ""
           ],
           "description": "C4-model levels (context/container/component/code) plus common UML/other diagram types."
         },
@@ -382,7 +389,8 @@
             "ArchiMate",
             "BPMN",
             "IDEF0",
-            "other"
+            "other",
+            ""
           ]
         },
         "title": {
@@ -426,7 +434,8 @@
             "partially_compliant",
             "non_compliant",
             "not_applicable",
-            "under_review"
+            "under_review",
+            ""
           ]
         }
       },
@@ -444,6 +453,10 @@
         },
         "description": {
           "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "HLD component kind (e.g. service, gateway, queue, datastore) -- free text, unlike system_context.actors[].type which has a fixed enum."
         },
         "responsibilities": {
           "type": "array",
@@ -536,7 +549,8 @@
                 "enum": [
                   "one_to_one",
                   "one_to_many",
-                  "many_to_many"
+                  "many_to_many",
+                  ""
                 ]
               },
               "description": {
@@ -572,7 +586,8 @@
             "SOAP",
             "messaging",
             "file",
-            "other"
+            "other",
+            ""
           ]
         },
         "contract_reference": {
@@ -622,7 +637,8 @@
           "enum": [
             "major",
             "minor",
-            "patch"
+            "patch",
+            ""
           ]
         }
       },
@@ -655,7 +671,8 @@
             "approved",
             "rejected",
             "changes_requested",
-            "pending"
+            "pending",
+            ""
           ]
         }
       },
@@ -721,7 +738,8 @@
           "type": "string",
           "enum": [
             "UML",
-            "other"
+            "other",
+            ""
           ]
         },
         "title": {
@@ -771,7 +789,8 @@
           "enum": [
             "HLD",
             "LLD",
-            "Combined"
+            "Combined",
+            ""
           ]
         },
         "process_reference": {
@@ -810,7 +829,8 @@
             "approved",
             "published",
             "superseded",
-            "archived"
+            "archived",
+            ""
           ]
         },
         "classification": {
@@ -819,7 +839,8 @@
             "public",
             "internal",
             "confidential",
-            "restricted"
+            "restricted",
+            ""
           ]
         },
         "template_standard": {
@@ -829,7 +850,8 @@
             "TOGAF",
             "C4",
             "IEEE1471",
-            "custom"
+            "custom",
+            ""
           ],
           "description": "The best-of-breed documentation framework this design follows."
         },
@@ -875,7 +897,8 @@
                   "child",
                   "supersedes",
                   "superseded_by",
-                  "references"
+                  "references",
+                  ""
                 ]
               }
             },
@@ -1067,7 +1090,8 @@
                   "test",
                   "demonstration",
                   "analysis",
-                  "inspection"
+                  "inspection",
+                  ""
                 ]
               }
             },
@@ -1098,7 +1122,8 @@
                 "enum": [
                   "human",
                   "system",
-                  "external_service"
+                  "external_service",
+                  ""
                 ]
               },
               "description": {
@@ -1162,7 +1187,8 @@
             "service_oriented",
             "serverless",
             "hybrid",
-            "other"
+            "other",
+            ""
           ]
         },
         "components": {
@@ -1358,6 +1384,12 @@
               },
               "description": {
                 "type": "string"
+              },
+              "responsibilities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "dependencies": {
                 "type": "array",
@@ -1624,7 +1656,8 @@
                   "partially_compliant",
                   "non_compliant",
                   "not_applicable",
-                  "under_review"
+                  "under_review",
+                  ""
                 ]
               }
             },
@@ -1813,7 +1846,8 @@
                 "draft",
                 "in_review",
                 "approved",
-                "rejected"
+                "rejected",
+                ""
               ]
             },
             "required_approvers": {

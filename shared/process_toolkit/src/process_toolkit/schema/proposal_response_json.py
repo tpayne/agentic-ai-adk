@@ -11,7 +11,7 @@ detect here -- proposal_response.json is a brand-new artifact.
 import json
 from typing import Any, Dict, List
 
-from process_toolkit.schema.template_loader import load_template_file
+from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 from process_toolkit.proposal_response.proposal_response import (  # noqa: F401
     PROPOSAL_RESPONSE_FILENAME,
@@ -113,6 +113,8 @@ def validate_proposal_response(json_content: Any) -> Dict[str, Any]:
 
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": [{"location": "$", "issue": "Input is not a JSON object"}]}
+
+    issues.extend(validate_against_schema(json_content, "proposal_response_schema.json"))
 
     matrix = json_content.get("compliance_matrix")
     if matrix is not None:

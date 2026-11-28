@@ -1812,6 +1812,7 @@ source = { editable = "../process_toolkit" }
 dependencies = [
     { name = "botocore" },
     { name = "extract-msg" },
+    { name = "jsonschema" },
     { name = "matplotlib" },
     { name = "networkx" },
     { name = "openpyxl" },
@@ -1833,6 +1834,7 @@ dependencies = [
 requires-dist = [
     { name = "botocore", specifier = ">=1.43.106" },
     { name = "extract-msg", specifier = ">=0.56.1" },
+    { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "networkx", specifier = ">=3.7" },
     { name = "openpyxl", specifier = ">=3.1.5" },

@@ -2,24 +2,36 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/schemas/requirements_summary_schema.json",
   "title": "Requirements Summary Schema",
-  "description": "Schema for structured business and technical requirements summaries.",
+  "description": "Schema for requirements summary documents, matching requirements_json.py's own validate_requirements_summary structural rules -- a soft, requirements_register-focused check. Deliberately does not require requirements_register at this level: a legacy flat-array format is also accepted (see is_old_format_requirements_summary), a distinction this schema alone can't express.",
   "type": "object",
-  "required": [
-    "document_metadata",
-    "requirements"
-  ],
   "properties": {
-    "document_metadata": {
-      "type": "object",
-      "required": [
-        "document_id",
-        "title"
-      ]
-    },
-    "requirements": {
+    "requirements_register": {
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string" },
+          "description": { "type": "string" },
+          "source": { "type": "string" },
+          "acceptance_criteria": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "status": { "type": "string" },
+          "priority": { "type": "string" },
+          "owner": { "type": "string" },
+          "confidence": { "type": "string" },
+          "verification_method": { "type": "string" },
+          "traces_to": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          }
+        }
       }
     }
   }

@@ -561,7 +561,13 @@ def _paths_for_schema(schema_type: str) -> dict:
     paths, unchanged, to preserve default behavior.
     """
     output_dir = toolkit_paths.output_dir()
-    templates_dir = os.path.join(PROJECT_ROOT, "process_agents/templates/")
+    # CONFIRMED AS A REAL BUG: this used to point at a hand-maintained
+    # SECOND copy of every template/schema file under this project's own
+    # process_agents/templates/, kept in sync with process_toolkit's real
+    # copy (schema/templates/) by hand, with no automated check. Reading
+    # from process_toolkit's own directory directly makes it the one
+    # source of truth both packages actually read from.
+    from process_interface.schema.template_loader import TEMPLATES_DIR as templates_dir
     schema_map = {
         "design": ("design_data.json", ".design_data.lock", "design_document_template.json", "design_data_raw.json"),
         "finops": ("finops_data.json", ".finops_data.lock", "finops_assessment_template.json", "finops_data_raw.json"),
@@ -582,7 +588,13 @@ def _paths_for_schema(schema_type: str) -> dict:
     return {
         "data_file": os.path.join(output_dir, "process_data.json"),
         "lock_file": os.path.join(output_dir, ".process_data.lock"),
-        "template_file": os.path.join(templates_dir, "process_schema.json"),
+        # CONFIRMED AS A REAL BUG: this pointed at process_schema.json (the
+        # formal JSON Schema document) instead of process_template.json
+        # (the instance-shaped placeholder template this "template_file"
+        # entry is actually for) -- load_process_template's own validator
+        # check would reject the schema document's own shape every time,
+        # since it isn't an instance of itself.
+        "template_file": os.path.join(templates_dir, "process_template.json"),
         "raw_file": os.path.join(output_dir, "process_data_raw.json"),
     }
 
@@ -3102,50 +3114,61 @@ from process_interface.finops.spreadsheet import (  # noqa: E402,F401
 
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:
     """
-    Loads a JSON template from the process_agents/templates directory.
-    Returns the parsed JSON as a dict, or None if loading/parsing fails.
+    Loads a JSON template from the templates directory. Returns the parsed
+    JSON as a dict, or None if loading/parsing fails.
 
-    schema_type: "process" (default) or "design", selects which private
-    validator checks the loaded template. When schema_type is not given,
-    it defaults to "process" -- preserving the original behavior exactly
-    for existing callers.
+    schema_type: "process" (default) or "design" -- used only to sharpen
+    the diagnostic if the file at this path turns out to be the wrong
+    one (see below), never to validate its CONTENT.
+
+    CONFIRMED AS A REAL BUG: this used to run the SAME strict, real-
+    content validator used for actual user documents (_validator_for_schema)
+    against the template itself. A template is a deliberately placeholder-
+    shaped skeleton (empty strings, one-item example lists) -- exactly the
+    shape that validator's own "required field must be non-empty" /
+    "must be one of these enum values" checks are designed to reject. The
+    result: load_process_template("process") and load_design_template()
+    -- both real tools exposed directly to the design-doc LLM agents --
+    always silently returned None, long before any of this turn's
+    directory-consolidation changes.
     """
-    if not os.path.exists(template_path):
+    if not os.path.isfile(template_path):
         logger.error(f"Template file {template_path} not found.")
         return None
 
-    if os.path.exists(template_path):
-        try:
-            logger.debug(f"Loading template JSON from {template_path}...")
-            with open(template_path, "r", encoding="utf-8") as f:
-                template_data = json.load(f)
-            # Validate template data before returning
-            validator = _validator_for_schema(schema_type or "process")
-            issues = validator(template_data)
-            if issues is None or len(issues) > 0:
-                if schema_type == "design" and "document_metadata" not in (template_data or {}):
-                    # Defensive fallback: if the file at this path turns
-                    # out to be the formal JSON Schema (with
-                    # $schema/$defs/properties keywords) rather than the
-                    # instance-shaped design_document_template.json this
-                    # path is supposed to hold, give a clear diagnostic
-                    # instead of a confusing generic validation error.
-                    logger.warning(
-                        f"Template file {template_path} appears to be the formal design JSON "
-                        "Schema definition, not an instance-shaped template. Expected an "
-                        "instance-shaped design_document_template.json (mirroring "
-                        "process_schema.json's flat placeholder style) at this path."
-                    )
-                else:
-                    logger.error(f"Template file {template_path} is invalid or has issues: {issues}")
-                return None
-            return template_data
-        except Exception as e:
-            logger.error(f"Failed to load or parse template file {template_path}: {e}")
-            return None
-    else:
-        logger.error(f"Template file {template_path} does not exist.")
-        return None    
+    try:
+        logger.debug(f"Loading template JSON from {template_path}...")
+        with open(template_path, "r", encoding="utf-8") as f:
+            template_data = json.load(f)
+    except Exception as e:
+        logger.error(f"Failed to load or parse template file {template_path}: {e}")
+        return None
+
+    if not isinstance(template_data, dict) or not template_data:
+        logger.error(f"Template file {template_path} did not contain a non-empty JSON object.")
+        return None
+
+    # Sanity checks, not content validation -- catch the one real failure
+    # mode the old validator-based check happened to also catch: the file
+    # at this path turning out to be the formal JSON Schema (with
+    # $schema/properties keywords) instead of the instance-shaped template
+    # it's supposed to be, or a design template missing its one
+    # structural anchor key.
+    if "$schema" in template_data or "properties" in template_data:
+        logger.warning(
+            f"Template file {template_path} appears to be a formal JSON Schema definition, "
+            "not an instance-shaped template."
+        )
+        return None
+    if schema_type == "design" and "document_metadata" not in template_data:
+        logger.warning(
+            f"Template file {template_path} is missing 'document_metadata' -- expected an "
+            "instance-shaped design_document_template.json at this path."
+        )
+        return None
+
+    return template_data
+
 
 def load_process_template(schema_type: Optional[str] = None) -> Optional[dict]:
     """

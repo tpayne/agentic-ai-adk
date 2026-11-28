@@ -10,7 +10,7 @@ type in this toolkit).
 import json
 from typing import Any, Dict, List
 
-from process_toolkit.schema.template_loader import load_template_file
+from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 TEST_SPECIFICATION_FILENAME = "test_specification.json"
 
@@ -79,6 +79,8 @@ def validate_test_specification(json_content: Any) -> Dict[str, Any]:
 
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": [{"location": "$", "issue": "Input is not a JSON object"}]}
+
+    issues.extend(validate_against_schema(json_content, "test_specification_schema.json"))
 
     test_cases = json_content.get("test_cases")
     if not isinstance(test_cases, list):

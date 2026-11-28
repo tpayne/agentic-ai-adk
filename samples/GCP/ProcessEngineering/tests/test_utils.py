@@ -439,5 +439,40 @@ class LoadDirectoryContextMultimodalTests(unittest.TestCase):
         assert result["images"] == []
 
 
+class LoadProcessTemplateRegressionTests(unittest.TestCase):
+    """Regression coverage for a real, previously-undetected production bug:
+    load_process_template()/load_design_template() -- both real tools
+    exposed directly to the design-doc LLM agents -- always returned None
+    for "process" and "design", because _load_template_json used to run
+    the SAME strict content validator used for real user documents against
+    the template itself, and a template's deliberately-empty placeholder
+    values (e.g. process_name: "") always failed that validator's
+    required-non-empty checks. These tests exercise the real templates on
+    disk, with no mocking of _load_template_json, to prove the fix holds."""
+
+    def test_load_process_template_returns_the_real_placeholder_template(self):
+        result = utils.load_process_template(schema_type="process")
+        self.assertIsNotNone(result)
+        self.assertIn("process_name", result)
+        self.assertIn("process_steps", result)
+
+    def test_load_design_template_returns_the_real_placeholder_template(self):
+        result = utils.load_design_template()
+        self.assertIsNotNone(result)
+        self.assertIn("document_metadata", result)
+
+    def test_load_process_template_rejects_the_formal_json_schema_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            schema_path = Path(tmp) / "not_a_template.json"
+            schema_path.write_text(json.dumps({"$schema": "https://json-schema.org/draft/2020-12/schema", "properties": {}}))
+            self.assertIsNone(utils._load_template_json(str(schema_path), schema_type="process"))
+
+    def test_load_design_template_rejects_a_file_missing_document_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = Path(tmp) / "not_a_design_template.json"
+            bad_path.write_text(json.dumps({"process_name": ""}))
+            self.assertIsNone(utils._load_template_json(str(bad_path), schema_type="design"))
+
+
 if __name__ == "__main__":
     unittest.main()

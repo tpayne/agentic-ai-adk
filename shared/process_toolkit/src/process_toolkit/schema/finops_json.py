@@ -27,7 +27,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
-from process_toolkit.schema.template_loader import load_template_file
+from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 logger = logging.getLogger("ProcessArchitect.FinOpsJson")
 
@@ -395,6 +395,14 @@ def validate_finops_json(json_content: Any) -> Dict[str, Any]:
     issues = []
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": ["Root must be a JSON object"]}
+
+    # This module's own issues are plain strings (unlike the other
+    # validate_*_json functions' {"location", "issue"} dicts) -- convert
+    # to match rather than force a format change on established callers.
+    issues.extend(
+        f"{item['location']}: {item['issue']}"
+        for item in validate_against_schema(json_content, "finops_assessment_schema.json")
+    )
 
     metadata = json_content.get("document_metadata")
     if not isinstance(metadata, dict):

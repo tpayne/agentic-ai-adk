@@ -33,7 +33,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
-from process_toolkit.schema.template_loader import load_template_file
+from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 logger = logging.getLogger("ProcessArchitect.ItsmJson")
 
@@ -343,6 +343,8 @@ def validate_itsm_json(json_content: Any) -> Dict[str, Any]:
 
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": [{"location": "$", "issue": "Input is not a JSON object"}]}
+
+    issues.extend(validate_against_schema(json_content, "itsm_schema.json"))
 
     metadata = json_content.get("document_metadata")
     if not isinstance(metadata, dict):

@@ -11,7 +11,7 @@ for test coverage, not as a new persistence gate.
 import json
 from typing import Any, Dict, List
 
-from process_toolkit.schema.template_loader import load_template_file
+from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 from process_toolkit.requirements_summary.requirements_summary import (  # noqa: F401
     REQUIREMENTS_SUMMARY_FILENAME,
@@ -114,6 +114,8 @@ def validate_requirements_summary(json_content: Any) -> Dict[str, Any]:
 
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": [{"location": "$", "issue": "Input is not a JSON object"}]}
+
+    issues.extend(validate_against_schema(json_content, "requirements_summary_schema.json"))
 
     if is_old_format_requirements_summary(json_content):
         # The legacy flat-array shape has no ids/types/sources to check --

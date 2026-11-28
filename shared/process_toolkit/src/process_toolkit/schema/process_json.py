@@ -1,10 +1,10 @@
-"""Process JSON persistence + lightweight structural validation.
+"""Process JSON persistence + structural validation.
 
-Checks a minimal, functionally-essential set of structural rules (required
-top-level fields exist; every process_step has a step_name and a
-responsible_party; dependencies reference real step names) rather than a
-full JSON-Schema document. The save/load/template-fallback *behavior* --
-not an exhaustive schema -- is what's preserved.
+validate_process_json runs two complementary checks: process_schema.json
+(a real JSON Schema, checked via jsonschema) for structural/type shape, plus
+the hand-rolled checks below for the one rule JSON Schema alone can't express
+-- that every process_step's "dependencies" actually names a real
+step_name elsewhere in the same document. Neither replaces the other.
 """
 
 import json
@@ -14,7 +14,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
-from process_toolkit.schema.template_loader import load_template_file
+from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 logger = logging.getLogger("ProcessArchitect.ProcessJson")
 
@@ -142,6 +142,8 @@ def validate_process_json(json_content: Any) -> Dict[str, Any]:
 
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": [{"location": "$", "issue": "Input is not a JSON object"}]}
+
+    issues.extend(validate_against_schema(json_content, "process_schema.json"))
 
     for field in ("process_name", "process_steps"):
         if field not in json_content:
