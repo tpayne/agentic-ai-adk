@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/test_specification_schema.json",
+  "title": "Test Specification Schema",
+  "description": "Schema for structured test strategy and test specifications.",
+  "type": "object",
+  "required": [
+    "document_metadata",
+    "test_strategy"
+  ],
+  "properties": {
+    "document_metadata": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "title"
+      ]
+    },
+    "test_strategy": {
+      "type": "object"
+    }
+  }
+}

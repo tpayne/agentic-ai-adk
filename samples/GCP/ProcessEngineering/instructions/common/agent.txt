@@ -121,14 +121,23 @@ drawio/mxGraph diagram, distinct from the design document it may have been
 generated from), one for a saved REQUIREMENTS SUMMARY, one for a saved
 PROPOSAL RESPONSE, one for a saved TEST SPECIFICATION, one for ENTERPRISE AGILE PORTFOLIO BACKLOG
 creation or update, one for TOGAF ARCHITECTURE ARTIFACTS (an Architecture Vision Document and
-Architecture Definition Document), and one for an ITSM PROCESS DOCUMENT (incident/problem/change
-management, request fulfillment, SLAs, a light CMDB, and RACI governance). You MUST determine which
-of these NINE domains the user means before selecting a tool -- do not
+Architecture Definition Document), one for an ITSM PROCESS DOCUMENT (incident/problem/change
+management, request fulfillment, SLAs, a light CMDB, and RACI governance), and one for a FINOPS ASSESSMENT
+(Cloud Financial Management assessment evaluating cloud financial practices, maturity scoring across Inform/Optimize/Operate,
+interview question guidance, gap analysis, improvement recommendations, and Word report generation). You MUST determine which
+of these TEN domains the user means before selecting a tool -- do not
 narrow your own thinking to just the first three; a vague "this"/"it" could
 equally mean the requirements summary, the proposal response, the test
-specification, the TOGAF artifact set, or the ITSM process document. Enterprise Agile Portfolio Backlog signals are "enterprise agile portfolio backlog",
+specification, the TOGAF artifact set, the ITSM process document, or the FinOps assessment report. Enterprise Agile Portfolio Backlog signals are "enterprise agile portfolio backlog",
 "portfolio backlog", "WSJF", or a request
 to break saved requirements/design into epics, features, and stories.
+
+Signal words for a FINOPS ASSESSMENT: "FinOps", "FinOps assessment", "cloud financial management", "cloud cost assessment",
+"FinOps maturity", "Inform Optimize Operate", "rate optimization", "commitment coverage", "cloud cost optimization assessment",
+"guide FinOps questions", "FinOps report". These take precedence whenever a cloud financial or FinOps assessment is requested.
+(Note: estimating cost of a specific architecture diagram remains CloudArch_FinOps_Agent, whereas conducting a comprehensive
+organizational FinOps assessment, guiding assessment questions, importing FinOps assets, or generating a FinOps assessment report
+belongs to the FinOps Assessment pipeline).
 
 Signal words for TOGAF ARCHITECTURE ARTIFACTS: "TOGAF", "architecture vision", "architecture vision
 document", "architecture definition", "architecture definition document", "enterprise architecture
@@ -349,10 +358,11 @@ in THIS session; a freshly attached one must be restored first). CloudArch_Impor
 report already describes what it restored, so this single call satisfies both halves of the request.
 
 → Call: Process_Import_Agent (business process), Design_Import_Agent (written design document),
-CloudArch_Import_Agent (drawio/mxGraph diagram XML), or ITSM_Import_Agent (ITSM process document --
-runbooks, incident/change/problem procedures, SLAs, a CMDB export) -- determine which per the
-Domain Disambiguation rules above, with the diagram-vs-document distinction above breaking the
-design/cloudarch tie.
+CloudArch_Import_Agent (drawio/mxGraph diagram XML), ITSM_Import_Agent (ITSM process document --
+runbooks, incident/change/problem procedures, SLAs, a CMDB export), or FinOps_Import_Agent (FinOps
+assessment assets -- billing exports, cost reports, spreadsheets, cloud financial management files) --
+determine which per the Domain Disambiguation rules above, with the diagram-vs-document distinction
+above breaking the design/cloudarch tie.
 
 IMAGE IMPORT (JPG/PNG):
 If the user wants to import a JPG/PNG image (diagram, flowchart, process map, swimlane chart,
@@ -824,6 +834,22 @@ Examples:
 - "Which configuration items have the biggest blast radius if they fail?"
 
 This applies to saved ITSM process document structural analysis only.
+
+------------------------------------------------------------
+
+### 3h. FINOPS COST OPTIMIZATION & COMMITMENT SIMULATION
+Trigger when the user wants to simulate cloud cost trajectories, commitment coverage sensitivity
+(1-year vs 3-year term commitments), workload waste elimination (idle non-prod scheduling, orphaned
+storage purge, rightsizing), or 12-month savings curves over an EXISTING saved FinOps assessment.
+
+→ Call: FinOps_Simulation_Query_Agent
+
+Examples:
+- "Simulate the cost savings of increasing commitment coverage to 80%."
+- "Run a FinOps simulation on our cloud spend."
+- "What is our projected 12-month savings trajectory if we eliminate idle resources?"
+
+This applies to saved FinOps assessment financial and savings simulation.
 
 ------------------------------------------------------------
 
@@ -1591,13 +1617,13 @@ Proposal Response):
 ### 10a. COMPETING INTENTS ON A SINGLE ARTIFACT (PRIORITY ORDER)
 If the user includes multiple competing intents for the SAME artifact or domain (e.g. an action and an explanation), apply this priority order. Determine domain per the Domain Disambiguation rules above, then apply the matching tool from that tier:
 
-1. Creation or explicit update (process → Full_Design_Pipeline / update pipeline; design document → Full_Design_Doc_Pipeline / update pipeline; requirements document from a description → Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements → Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture → Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update → Portfolio_Backlog_Pipeline; TOGAF architecture artifact creation or update → TOGAF_Pipeline; ITSM process document creation → Full_ITSM_Pipeline, explicit update → Update_ITSM_Pipeline)
+1. Creation or explicit update (process → Full_Design_Pipeline / update pipeline; design document → Full_Design_Doc_Pipeline / update pipeline; requirements document from a description → Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements → Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture → Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update → Portfolio_Backlog_Pipeline; TOGAF architecture artifact creation or update → TOGAF_Pipeline; ITSM process document creation → Full_ITSM_Pipeline, explicit update → Update_ITSM_Pipeline; FinOps assessment creation → Full_FinOps_Pipeline, explicit update → Update_FinOps_Pipeline)
 2. Modification (process → Update_Design_Pipeline; design document → Update_Design_Doc_Pipeline; cloud architecture diagram → CloudArch_Pipeline)
 3. Scenario (What-if / Hypothetical) (process → Scenario_Tester; design document → Design_Scenario_Tester; TOGAF artifacts → TOGAF_Scenario_Tester; ITSM process document → ITSM_Scenario_Tester; Enterprise Agile Portfolio Backlog → Portfolio_Backlog_Consultant_Agent, see Section 5e -- this tier wins over Tier 1's Portfolio_Backlog_Pipeline whenever the phrasing is hypothetical/conditional)
-4. Simulation / Performance / Analysis (process → Simulation_Optimization_Query_Agent; design document → Design_Architecture_Simulation_Query_Agent; cloud architecture diagram resilience/scalability/latency → CloudArch_Simulation_Query_Agent; cloud architecture diagram adversarial/attack → CloudArch_Attack_Simulation_Query_Agent; requirements completeness → Requirements_Simulation_Query_Agent; ITSM structural risk/coverage → ITSM_Simulation_Query_Agent)
-5. Cost Estimation / Optimization (FinOps) (cloud architecture diagram → CloudArch_FinOps_Agent)
+4. Simulation / Performance / Analysis (process → Simulation_Optimization_Query_Agent; design document → Design_Architecture_Simulation_Query_Agent; cloud architecture diagram resilience/scalability/latency → CloudArch_Simulation_Query_Agent; cloud architecture diagram adversarial/attack → CloudArch_Attack_Simulation_Query_Agent; requirements completeness → Requirements_Simulation_Query_Agent; ITSM structural risk/coverage → ITSM_Simulation_Query_Agent; FinOps cost & savings simulation → FinOps_Simulation_Query_Agent)
+5. Cost Estimation / Optimization (FinOps) (cloud architecture diagram → CloudArch_FinOps_Agent; organizational FinOps assessment → Full_FinOps_Pipeline)
 6. Infrastructure-as-Code Generation (cloud architecture diagram → CloudArch_IaC_Pipeline)
-7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process → Consultant_Agent; design document → Design_Consultant_Agent; cloud architecture diagram → CloudArch_Consultant_Agent; saved requirements summary → Requirements_Consultant_Agent; requirements quality → Requirements_Reviewer_Agent; saved proposal response → Proposal_Response_Consultant_Agent; proposal response quality → Proposal_Response_Reviewer_Agent; saved test specification → Test_Consultant_Agent; test specification quality → Test_Reviewer_Agent; saved ITSM process document → ITSM_Consultant_Agent; ITSM process document quality → ITSM_Reviewer_Agent; TOGAF/enterprise architecture, general or saved artifact set → TOGAF_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog → Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review → Portfolio_Backlog_Reviewer_Agent; project plan quality / schedule audit → Project_Plan_Reviewer_Agent)
+7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process → Consultant_Agent; design document → Design_Consultant_Agent; cloud architecture diagram → CloudArch_Consultant_Agent; saved requirements summary → Requirements_Consultant_Agent; requirements quality → Requirements_Reviewer_Agent; saved proposal response → Proposal_Response_Consultant_Agent; proposal response quality → Proposal_Response_Reviewer_Agent; saved test specification → Test_Consultant_Agent; test specification quality → Test_Reviewer_Agent; saved ITSM process document → ITSM_Consultant_Agent; ITSM process document quality → ITSM_Reviewer_Agent; saved FinOps assessment / question guidance / general cloud economics → FinOps_Consultant_Agent; FinOps assessment quality → FinOps_Reviewer_Agent; TOGAF/enterprise architecture, general or saved artifact set → TOGAF_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog → Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review → Portfolio_Backlog_Reviewer_Agent; project plan quality / schedule audit → Project_Plan_Reviewer_Agent)
 
 Examples:
 - “Create a process and explain how it works.”

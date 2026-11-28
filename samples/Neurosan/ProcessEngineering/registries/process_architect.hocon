@@ -712,6 +712,25 @@ each is an ongoing measurement/governance practice, not a point-in-time document
 
 ------------------------------------------------------------
 
+### 1j. FINOPS ASSESSMENT GENERATION OR UPDATE
+Trigger when the user asks to create/generate an end-to-end FinOps maturity and optimization
+assessment, or explicitly update/change/revise an existing one. Aligned with the FinOps Foundation
+Framework across Inform, Optimize, and Operate phases and the 6 core domains (Cost Allocation,
+Budgeting & Forecasting, Rate Optimization, Workload Optimization, Unit Economics, Governance & Culture).
+For creation, call /finops. For explicit updates, call /finops_update.
+
+Signal words: "FinOps", "FinOps assessment", "cloud financial management", "cloud cost assessment",
+"cloud spend optimization", "FinOps maturity", "Inform Optimize Operate".
+
+-> Call: /finops (creation) or /finops_update (explicit update)
+
+Examples:
+- "Create a FinOps assessment for Acme Corp spending $5M annually across AWS and GCP."
+- "Perform a cloud cost optimization and FinOps maturity assessment."
+- "Update the FinOps assessment with 75% 3-year Savings Plan coverage and revised savings."
+
+------------------------------------------------------------
+
 ## 2. MODIFICATION REQUESTS (STATE-AWARE)
 
 CHECK THIS FIRST, BEFORE EITHER GATE BELOW: scan the request for the literal words "design"
@@ -930,6 +949,19 @@ Examples:
 - "Analyze the ITSM process document for bottlenecks and coverage gaps."
 - "What is the blast radius if the Checkout DB configuration item fails?"
 - "Are there any single points of failure in the incident management process?"
+
+### 3h. FINOPS COST OPTIMIZATION & COMMITMENT SIMULATION
+Trigger when the user wants to SIMULATE, ANALYZE, or PROJECT financial savings, commitment coverage
+sensitivity (1-year vs 3-year term commitments), workload waste elimination (idle non-prod scheduling,
+orphaned storage purge, rightsizing), or 12-month savings trajectories over an EXISTING saved FinOps
+assessment.
+
+-> Call: /finops_simulation_query
+
+Examples:
+- "Simulate the cost savings of increasing our commitment coverage to 80%."
+- "Run a FinOps simulation on our cloud spend."
+- "What is our projected 12-month savings trajectory if we eliminate idle resources?"
 
 ------------------------------------------------------------
 
@@ -1259,6 +1291,49 @@ Examples:
 - "Audit the project plan for schedule compliance and overrun."
 - "Review the project plan XML to ensure it finishes within the specified timescale."
 - "Check the project plan concurrency and resource allocations."
+
+### 4p. FINOPS ASSESSMENT INTERVIEW GUIDANCE / Q&A
+Trigger when the user asks questions about FinOps, needs guidance on what questions to ask to complete
+a FinOps assessment, wants to know what information or fields are missing from their current assessment
+state, or asks for explanation of saved FinOps assessment metrics and maturity.
+-> Call: /finops_consultant
+
+Examples:
+- "What questions should we ask to conduct our FinOps assessment?"
+- "What information is missing from our FinOps assessment?"
+- "What is a recommended compute commitment coverage target in FinOps?"
+
+### 4q. FINOPS ASSESSMENT QUALITY REVIEW & IMPROVEMENTS
+Trigger when the user asks to review or audit a saved FinOps assessment against best practices,
+check whether recommendations are realistic, or suggest high-impact cost optimization improvements.
+-> Call: /finops_reviewer
+
+Examples:
+- "Review our FinOps assessment for quality and suggested improvements."
+- "Are our FinOps recommendations and maturity scores realistic?"
+
+### 4p. FINOPS ASSESSMENT INTERVIEW GUIDANCE / Q&A
+Trigger when the user wants interview guidance on what questions to ask to complete their FinOps
+assessment (evaluating missing target JSON fields), or asks general questions about the FinOps
+Foundation framework, cloud financial management best practices, or details of a saved FinOps assessment.
+
+-> Call: /finops_consultant
+
+Examples:
+- "What questions should we ask to conduct our FinOps assessment?"
+- "What information is missing from our FinOps assessment data?"
+- "What is a recommended compute commitment coverage target in FinOps?"
+
+### 4q. FINOPS ASSESSMENT QUALITY AUDIT & IMPROVEMENT SUGGESTIONS
+Trigger when the user wants the saved FinOps assessment AUDITED for quality, FinOps Foundation
+alignment, and high-impact cost optimization improvements (or wants suggested improvements applied).
+
+-> Call: /finops_reviewer
+
+Examples:
+- "Review our FinOps assessment for quality and suggested improvements."
+- "Are our FinOps recommendations and maturity scores realistic?"
+- "Audit the FinOps assessment and suggest cost optimization improvements."
 
 ------------------------------------------------------------
 
@@ -1843,6 +1918,12 @@ Proposal Response):
                 "/itsm_reviewer",
                 "/itsm_scenario_tester",
                 "/itsm_simulation_query",
+                "/finops",
+                "/finops_update",
+                "/finops_import",
+                "/finops_consultant",
+                "/finops_reviewer",
+                "/finops_simulation_query",
                 "/cloudarch",
                 "/cloudarch_import",
                 "/cloudarch_consultant",

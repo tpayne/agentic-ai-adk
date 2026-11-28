@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/togaf_architecture_schema.json",
+  "title": "TOGAF Architecture Schema",
+  "description": "Schema for Enterprise Architecture documents aligned with TOGAF ADM.",
+  "type": "object",
+  "required": [
+    "document_metadata",
+    "architecture_vision",
+    "business_architecture"
+  ],
+  "properties": {
+    "document_metadata": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "title"
+      ]
+    },
+    "architecture_vision": {
+      "type": "object"
+    },
+    "business_architecture": {
+      "type": "object"
+    }
+  }
+}

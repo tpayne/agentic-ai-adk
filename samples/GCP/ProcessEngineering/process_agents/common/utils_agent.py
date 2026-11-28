@@ -489,6 +489,9 @@ portfolio_backlog_stop_if_ready = _build_stop_if_ready(lambda: {"portfolio_backl
 # Project_Plan_Reviewer_Agent writes project_plan_review_status
 project_plan_stop_if_ready = _build_stop_if_ready(lambda: {"project_plan_review_status": "APPROVED"})
 
+# FinOps_Reviewer_Agent writes finops_review_status
+finops_stop_if_ready = _build_stop_if_ready(lambda: {"finops_review_status": "APPROVED"})
+
 def _reset_stop_counter(counter_path: str):
     """Reset the persistent stop counter."""
     try:

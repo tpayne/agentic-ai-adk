@@ -1,0 +1,83 @@
+{
+  "name": "",
+  "source_directory": "",
+  "source_files": [],
+  "summary": "",
+  "industry_sector": "",
+  "current_state": "",
+  "future_state": "",
+  "success_measures": [],
+  "scope_in": [],
+  "scope_out": [],
+  "stakeholders": [],
+  "assumptions": [],
+  "risks": [],
+  "open_questions": [],
+  "requirements_register": [
+    {
+      "id": "FR-001",
+      "type": "functional",
+      "description": "",
+      "source": "",
+      "acceptance_criteria": [],
+      "status": "proposed",
+      "priority": "medium",
+      "owner": "",
+      "confidence": "",
+      "verification_method": "",
+      "traces_to": []
+    }
+  ],
+  "requirement_priorities": [
+    {
+      "requirement_id": "",
+      "requirement_text": "",
+      "priority": "medium",
+      "rationale": ""
+    }
+  ],
+  "conflicting_requirements": [
+    {
+      "requirement_ids": [],
+      "requirements_text": [],
+      "description": "",
+      "recommendation": ""
+    }
+  ],
+  "requirements_needing_clarification": [
+    {
+      "requirement_id": "",
+      "requirement_text": "",
+      "question": ""
+    }
+  ],
+  "inferred_requirements": [
+    {
+      "id": "INF-001",
+      "requirement": "",
+      "rationale": "",
+      "category": "functional",
+      "derived_from": [],
+      "acceptance_criteria": []
+    }
+  ],
+  "coverage_gaps": [
+    {
+      "category": "",
+      "description": ""
+    }
+  ],
+  "dependencies": [
+    {
+      "dependency": "",
+      "description": "",
+      "status": ""
+    }
+  ],
+  "glossary": [
+    {
+      "term": "",
+      "definition": ""
+    }
+  ]
+}

@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
 from process_toolkit.schema.process_json import DESIGN_JSON_FILENAME
+from process_toolkit.schema.template_loader import load_template_file
 
 logger = logging.getLogger("ProcessArchitect.DesignJson")
 
@@ -327,7 +328,7 @@ _VALID_DOCUMENT_TYPES = {"HLD", "LLD", "Combined"}
 
 
 def load_design_template() -> Dict[str, Any]:
-    return json.loads(json.dumps(DESIGN_TEMPLATE))
+    return load_template_file("design_document_template.json", DESIGN_TEMPLATE)
 
 
 def load_master_design_json() -> Dict[str, Any]:

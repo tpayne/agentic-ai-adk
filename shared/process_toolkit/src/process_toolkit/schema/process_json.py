@@ -14,6 +14,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
+from process_toolkit.schema.template_loader import load_template_file
 
 logger = logging.getLogger("ProcessArchitect.ProcessJson")
 
@@ -90,7 +91,7 @@ PROCESS_TEMPLATE: Dict[str, Any] = {
 
 
 def load_process_template() -> Dict[str, Any]:
-    return json.loads(json.dumps(PROCESS_TEMPLATE))
+    return load_template_file("process_template.json", PROCESS_TEMPLATE)
 
 
 def load_master_process_json() -> Dict[str, Any]:

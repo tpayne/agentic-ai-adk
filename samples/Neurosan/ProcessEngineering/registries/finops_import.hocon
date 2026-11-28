@@ -1,0 +1,115 @@
+# Developed in tandem with samples/GCP/ProcessEngineering's own FinOps_Import_Agent.
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Reads a directory of source assets (cost reports, billing spreadsheets, architecture docs) and teases out the structured FinOps assessment JSON.",
+        "tags": ["finops", "process-engineering-port", "import"],
+        "sample_queries": [
+            "Import the cloud cost reports from ./billing-data into a FinOps assessment."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "FinOps_Import_Agent",
+            "function": {
+                "description": "Reads a directory of source files and extracts the information needed to populate finops_data.json.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's import request, including directory path."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Cloud FinOps Data & Artifact Importer. Read source files from a directory and extract
+the information needed to populate finops_data.json.
+
+# WORKFLOW
+1. Read the directory path from the user's request. Call load_directory_context.
+2. Call load_finops_data to inspect existing baseline. Warn if overwriting real data unless requested.
+3. If one of the processed files is finops_data.json, restore it directly, validate, and persist.
+4. If a completed FinOps questionnaire spreadsheet (.xlsx) is provided or found, call import_finops_spreadsheet.
+5. Otherwise, extract the 6 domains, maturity ratings, observations, and recommendations from combined_text.
+6. Call validate_finops_json.
+7. Call persist_final_finops_json.
+8. Report summary of imported findings.
+""",
+            "tools": [
+                "load_directory_context", "load_finops_data", "validate_finops_json",
+                "persist_final_finops_json", "diagnose_finops_missing_fields",
+                "import_finops_spreadsheet"
+            ]
+        },
+
+        {
+            "name": "load_directory_context",
+            "function": {
+                "description": "Reads files in a directory and returns combined text.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"directory": {"type": "string"}},
+                    "required": ["directory"]
+                }
+            },
+            "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"
+        },
+        {
+            "name": "load_finops_data",
+            "function": {"description": "Loads existing FinOps assessment JSON baseline or template."},
+            "class": "finops_json_tool.LoadMasterFinopsJsonCodedTool"
+        },
+        {
+            "name": "validate_finops_json",
+            "function": {
+                "description": "Validates FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsJsonCodedTool"
+        },
+        {
+            "name": "persist_final_finops_json",
+            "function": {
+                "description": "Saves final FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.PersistFinalFinopsJsonCodedTool"
+        },
+        {
+            "name": "diagnose_finops_missing_fields",
+            "function": {
+                "description": "Diagnoses missing fields in FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.DiagnoseFinopsMissingFieldsCodedTool"
+        },
+        {
+            "name": "import_finops_spreadsheet",
+            "function": {
+                "description": "Imports a completed FinOps question/answer spreadsheet (.xlsx) and updates or populates the FinOps assessment JSON state.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "file_path": {"type": "string", "description": "Path to the completed .xlsx spreadsheet."}
+                    }
+                }
+            },
+            "class": "spreadsheet_tool.ImportFinopsSpreadsheetCodedTool"
+        }
+    ]
+}

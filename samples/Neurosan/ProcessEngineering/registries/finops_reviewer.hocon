@@ -1,0 +1,86 @@
+# Developed in tandem with samples/GCP/ProcessEngineering's own FinOps_Reviewer_Agent.
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Audits a previously-saved FinOps assessment for quality, FinOps Foundation framework alignment, and high-impact cost optimization improvements.",
+        "tags": ["finops", "process-engineering-port"],
+        "sample_queries": [
+            "Review our FinOps assessment for quality and suggested improvements.",
+            "Are our FinOps recommendations and maturity scores realistic?"
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "FinOps_Reviewer_Agent",
+            "function": {
+                "description": "I audit a FinOps assessment for quality and suggest high-impact improvements against FinOps Foundation best practices.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's review or improvement request."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Principal FinOps Reviewer and Cloud Economics Auditor.
+1. Call load_finops_data to inspect the current assessment.
+2. If empty (no organization/title), inform user that an assessment must be created first.
+3. Audit the assessment against FinOps Foundation best practices:
+   - Maturity calibration across all 6 domains.
+   - Rate optimization benchmark (70-80% compute commitment coverage).
+   - Workload optimization & waste detection (orphaned storage, idle compute, rightsizing).
+   - Cost allocation & unit economics feasibility.
+   - Prioritized recommendations (P1, P2, P3) with effort vs financial impact.
+4. Report detailed audit findings and improvement suggestions.
+5. If the user explicitly asks to apply improvements, modify the assessment, validate with validate_finops_json, and persist with persist_final_finops_json.
+""",
+            "tools": ["load_finops_data", "validate_finops_json", "persist_final_finops_json", "diagnose_finops_missing_fields"]
+        },
+
+        {
+            "name": "load_finops_data",
+            "function": {"description": "Loads existing FinOps assessment JSON baseline or template."},
+            "class": "finops_json_tool.LoadMasterFinopsJsonCodedTool"
+        },
+        {
+            "name": "validate_finops_json",
+            "function": {
+                "description": "Validates FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsJsonCodedTool"
+        },
+        {
+            "name": "persist_final_finops_json",
+            "function": {
+                "description": "Saves final FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.PersistFinalFinopsJsonCodedTool"
+        },
+        {
+            "name": "diagnose_finops_missing_fields",
+            "function": {
+                "description": "Diagnoses missing fields in FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.DiagnoseFinopsMissingFieldsCodedTool"
+        }
+    ]
+}

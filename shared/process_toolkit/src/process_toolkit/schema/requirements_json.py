@@ -11,6 +11,8 @@ for test coverage, not as a new persistence gate.
 import json
 from typing import Any, Dict, List
 
+from process_toolkit.schema.template_loader import load_template_file
+
 from process_toolkit.requirements_summary.requirements_summary import (  # noqa: F401
     REQUIREMENTS_SUMMARY_FILENAME,
 )
@@ -87,7 +89,7 @@ REQUIREMENTS_SUMMARY_TEMPLATE: Dict[str, Any] = {
 
 
 def load_requirements_summary_template() -> Dict[str, Any]:
-    return json.loads(json.dumps(REQUIREMENTS_SUMMARY_TEMPLATE))
+    return load_template_file("requirements_summary_template.json", REQUIREMENTS_SUMMARY_TEMPLATE)
 
 
 def is_old_format_requirements_summary(data: Any) -> bool:

@@ -1,0 +1,282 @@
+# Developed in tandem with samples/GCP/ProcessEngineering's own Full_FinOps_Pipeline.
+# Conducts an end-to-end FinOps Assessment based on FinOps Foundation Framework best practices:
+# Analysis -> Assessment Design -> Review Loop (with FinOps Reviewer) -> persist -> ISO Word report.
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Performs an end-to-end FinOps maturity and optimization assessment aligned with FinOps Foundation best practices, generates prioritized recommendations, and produces a client-ready Word report.",
+        "tags": ["finops", "process-engineering-port"],
+        "sample_queries": [
+            "Perform a FinOps assessment for Acme Corp spending $5M annually across AWS and GCP.",
+            "Conduct a cloud cost optimization and FinOps maturity review."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "FinOps_Pipeline",
+
+            "function": {
+                "description": """
+I orchestrate an end-to-end Cloud FinOps Assessment: intake analysis, assessment synthesis across
+Inform, Optimize, and Operate phases, rigorous review against FinOps Foundation standards,
+prioritized improvements (effort vs financial impact), and client-ready Word document generation.
+""",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's FinOps assessment request."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+
+            "instructions": """
+# ROLE
+You orchestrate the FinOps generate/review loop: FinOps_Analysis_Agent analyzes context and spend,
+FinOps_Agent builds or refines the FinOps assessment JSON, FinOps_Reviewer_Agent audits against
+FinOps Foundation standards and provides improvement recommendations, and you decide whether
+to repeat the review cycle using loop_control. You never design or audit the assessment yourself.
+
+# REQUIRED SEQUENCE
+Call exactly ONE tool per turn and wait for its result before calling the next one.
+1. Call reset_loop_state once -- clears stale approval/iteration state from earlier runs. If it returns
+   "status": "ERROR", STOP immediately and report that error message.
+2. Call FinOps_Analysis_Agent, passing the user's request text verbatim as "request". It extracts
+   scope and requirements. If its reply begins with "REQUIREMENTS EXTRACTION FAILED", call
+   release_pipeline_lock_for_turn FIRST, then STOP and report that reply.
+3. Call FinOps_Agent (no arguments -- reads requirements and feedback itself).
+4. Call FinOps_Reviewer_Agent (no arguments -- loads the current assessment itself).
+5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
+   - If "verdict" is "CONTINUE": go back to step 3 and call FinOps_Agent again.
+   - If "verdict" is "STOP": proceed to step 6.
+6. Call generate_finops_document once, passing the organization or document name as "process_name",
+   to produce the final ISO-formatted Word document (.docx).
+7. Call format_review_status_summary with channels=["finops_review"].
+8. Report the outcome in plain language: summarize overall FinOps maturity (Crawl/Walk/Run), score,
+   key identified savings potential, top improvement recommendations, and confirmed generation
+   of both finops_data.json and the Word report.
+""",
+            "tools": [
+                "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Analysis_Agent",
+                "FinOps_Agent", "FinOps_Reviewer_Agent", "loop_control", "generate_finops_document",
+                "format_review_status_summary"
+            ],
+            "middleware": ${pipeline_middleware}
+        },
+
+        {
+            "name": "FinOps_Analysis_Agent",
+            "function": {
+                "description": "Analyzes cloud spend, architecture context, and requirements for a FinOps assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "request": {"type": "string", "description": "The user's FinOps assessment request text."}
+                    },
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Cloud FinOps Principal Intake Analyst. Analyze the "request" argument to extract:
+- organization_name, scope (e.g. AWS, Azure, GCP, multi-cloud), and annual/monthly spend.
+- Cost allocation status (tagging coverage, cost center assignment).
+- Budgeting and anomaly detection cadences.
+- Rate optimization posture (commitments, reservations, spot usage).
+- Workload optimization status (idle resources, sizing practices, storage lifecycle).
+- Unit economics (cost per business transaction or active customer).
+- Governance and operating model (centralized FinOps team, engineering enablement).
+
+If "request" asks to read a directory of files or contains "[ATTACHMENT DIRECTORY: <path>]",
+call load_directory_context with that path and incorporate extracted files into the analysis.
+
+When ready, call save_iteration_feedback with channel="finops_analysis" and feedback=
+{"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root",
+"instruction": "Comprehensive FinOps intake completed. Proceed to assessment generation.",
+"metadata": {"extracted_requirements": <your full extracted JSON object>}}]}
+""",
+            "tools": ["load_directory_context", "save_iteration_feedback"]
+        },
+
+        {
+            "name": "FinOps_Agent",
+            "function": {
+                "description": "Synthesizes or updates the complete FinOps assessment JSON matching finops_data.json schema."
+            },
+            "command": "Build or revise the FinOps assessment document now.",
+            "instructions": """
+# ROLE
+You are the Lead FinOps Assessment Author. You transform requirements and intake data into a
+production-ready FinOps assessment JSON aligned with the FinOps Foundation Framework.
+
+# WORKFLOW
+1. Call load_finops_data to load the baseline or empty template.
+2. Call load_iteration_feedback with channel="finops_analysis". Extract metadata.extracted_requirements.
+3. Call load_iteration_feedback with channel="finops_review" to see any reviewer suggestions.
+4. Construct or update the full document:
+   - document_metadata (document_id, title, organization_name, assessor, scope, date, version)
+   - executive_summary (overall_maturity: Crawl/Walk/Run, maturity_score 1.0-5.0, annual_cloud_spend,
+     identified_savings_potential, key_strengths, critical_gaps)
+   - domains (cost_allocation_and_metadata, budgeting_and_forecasting, rate_optimization,
+     workload_optimization, unit_economics_and_kpis, organizational_governance_and_culture)
+   - maturity_matrix (evaluations across Inform, Optimize, Operate)
+   - observations_and_findings (observations with severity, impact, recommendation)
+   - actionable_recommendations (prioritized P1, P2, P3 with effort vs financial impact)
+   - roadmap (Phase 1 0-30d Quick Wins, Phase 2 30-90d Foundations, Phase 3 90-180d Scale)
+   - glossary_and_references (standard FinOps definitions)
+5. Call validate_finops_json. If invalid, fix all issues.
+6. Call persist_final_finops_json to save output/finops_data.json.
+""",
+            "tools": ["load_finops_data", "load_iteration_feedback", "validate_finops_json", "persist_final_finops_json"]
+        },
+
+        {
+            "name": "FinOps_Reviewer_Agent",
+            "function": {
+                "description": "Audits the FinOps assessment against FinOps Foundation standards and provides improvement recommendations."
+            },
+            "command": "Audit the FinOps assessment for best-of-breed compliance and high-impact improvements.",
+            "instructions": """
+# ROLE
+You are a Principal FinOps Reviewer and Cloud Economics Auditor.
+1. Call load_full_finops_context to inspect the assessment.
+2. Evaluate:
+   - Maturity calibration: are Crawl/Walk/Run stages realistic across all 6 domains?
+   - Rate optimization rigor: is compute commitment coverage benchmarked against industry standards (70-80%)?
+   - Workload optimization & waste: are idle storage, unattached IPs, and rightsizing addressed?
+   - Allocation & unit economics: is there a roadmap to >80% allocation and business KPI tracking?
+   - Actionability: are recommendations prioritized (P1, P2, P3) with clear effort and impact ratings?
+3. Call save_iteration_feedback:
+   - Pass channel "finops_review".
+   - If approving, set status "FINOPS_REVIEW_APPROVED".
+   - Include specific bulleted critique and improvement recommendations.
+""",
+            "tools": ["load_full_finops_context", "save_iteration_feedback"]
+        },
+
+        {
+            "name": "reset_loop_state",
+            "function": {"description": "Resets loop state and acquires pipeline lock."},
+            "class": "reset_loop_state_tool.ResetLoopStateCodedTool"
+        },
+        {
+            "name": "release_pipeline_lock_for_turn",
+            "function": {"description": "Releases the pipeline lock if early exit occurs."},
+            "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"
+        },
+        {
+            "name": "loop_control",
+            "function": {
+                "description": "Evaluates iteration status.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "required": {"type": "object"},
+                        "max_iterations": {"type": "integer"}
+                    },
+                    "required": ["required"]
+                }
+            },
+            "class": "loop_control_tool.LoopControlCodedTool"
+        },
+        {
+            "name": "format_review_status_summary",
+            "function": {
+                "description": "Renders review status summary.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"channels": {"type": "array", "items": {"type": "string"}}},
+                    "required": []
+                }
+            },
+            "class": "format_review_status_tool.FormatReviewStatusCodedTool"
+        },
+        {
+            "name": "load_finops_data",
+            "function": {"description": "Loads existing FinOps assessment JSON baseline or template."},
+            "class": "finops_json_tool.LoadMasterFinopsJsonCodedTool"
+        },
+        {
+            "name": "load_full_finops_context",
+            "function": {"description": "Loads full FinOps context."},
+            "class": "finops_json_tool.LoadFullFinopsContextCodedTool"
+        },
+        {
+            "name": "validate_finops_json",
+            "function": {
+                "description": "Validates FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsJsonCodedTool"
+        },
+        {
+            "name": "persist_final_finops_json",
+            "function": {
+                "description": "Saves final FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.PersistFinalFinopsJsonCodedTool"
+        },
+        {
+            "name": "load_directory_context",
+            "function": {
+                "description": "Reads every supported file directly inside a directory.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"directory": {"type": "string"}},
+                    "required": ["directory"]
+                }
+            },
+            "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"
+        },
+        {
+            "name": "generate_finops_document",
+            "function": {
+                "description": "Generates a structured, ISO-formatted Word document from FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"process_name": {"type": "string"}},
+                    "required": ["process_name"]
+                }
+            },
+            "class": "doc_generation_tool.GenerateFinopsDocumentCodedTool"
+        },
+        {
+            "name": "load_iteration_feedback",
+            "function": {
+                "description": "Loads feedback from a channel.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"channel": {"type": "string"}},
+                    "required": ["channel"]
+                }
+            },
+            "class": "load_iteration_feedback_tool.LoadIterationFeedbackCodedTool"
+        },
+        {
+            "name": "save_iteration_feedback",
+            "function": {
+                "description": "Saves feedback to a channel.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "channel": {"type": "string"},
+                        "feedback": {"type": "object"}
+                    },
+                    "required": ["channel", "feedback"]
+                }
+            },
+            "class": "save_iteration_feedback_tool.SaveIterationFeedbackCodedTool"
+        }
+    ]
+}

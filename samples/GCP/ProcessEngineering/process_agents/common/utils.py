@@ -433,6 +433,8 @@ def _detect_schema_type(data: Any) -> str:
     payload clearly indicates otherwise.
     """
     if isinstance(data, dict):
+        if "domains" in data or "maturity_matrix" in data:
+            return "finops"
         if "document_metadata" in data:
             return "design"
         if "process_name" in data or "process_steps" in data:
@@ -530,9 +532,24 @@ def _validate_design_json(data: dict):
     return issues
 
 
+def _validate_finops_json(data: dict):
+    """Validates a FinOps assessment JSON payload against the structural rules
+    of finops_assessment_schema.json."""
+    if not isinstance(data, dict):
+        logger.error("FinOps JSON does not contain a JSON object.")
+        return None
+    from process_interface.schema.finops_json import validate_finops_json
+    res = validate_finops_json(data)
+    return res.get("issues", [])
+
+
 def _validator_for_schema(schema_type: str):
     """Resolves which private validator a given schema_type dispatches to."""
-    return _validate_design_json if schema_type == "design" else _validate_process_json
+    if schema_type == "design":
+        return _validate_design_json
+    if schema_type == "finops":
+        return _validate_finops_json
+    return _validate_process_json
 
 
 def _paths_for_schema(schema_type: str) -> dict:
@@ -544,17 +561,28 @@ def _paths_for_schema(schema_type: str) -> dict:
     paths, unchanged, to preserve default behavior.
     """
     output_dir = toolkit_paths.output_dir()
-    if schema_type == "design":
+    templates_dir = os.path.join(PROJECT_ROOT, "process_agents/templates/")
+    schema_map = {
+        "design": ("design_data.json", ".design_data.lock", "design_document_template.json", "design_data_raw.json"),
+        "finops": ("finops_data.json", ".finops_data.lock", "finops_assessment_template.json", "finops_data_raw.json"),
+        "itsm": ("itsm_data.json", ".itsm_data.lock", "itsm_template.json", "itsm_data_raw.json"),
+        "togaf": ("togaf_data.json", ".togaf_data.lock", "togaf_template.json", "togaf_data_raw.json"),
+        "requirements": ("requirements_summary.json", ".requirements_summary.lock", "requirements_summary_template.json", "requirements_summary_raw.json"),
+        "proposal": ("proposal_response.json", ".proposal_response.lock", "proposal_response_template.json", "proposal_response_raw.json"),
+        "test_specification": ("test_specification.json", ".test_specification.lock", "test_specification_template.json", "test_specification_raw.json"),
+    }
+    if schema_type in schema_map:
+        data_f, lock_f, tpl_f, raw_f = schema_map[schema_type]
         return {
-            "data_file": os.path.join(output_dir, "design_data.json"),
-            "lock_file": os.path.join(output_dir, ".design_data.lock"),
-            "template_file": os.path.join(PROJECT_ROOT, "process_agents/templates/", "design_document_template.json"),
-            "raw_file": os.path.join(output_dir, "design_data_raw.json"),
+            "data_file": os.path.join(output_dir, data_f),
+            "lock_file": os.path.join(output_dir, lock_f),
+            "template_file": os.path.join(templates_dir, tpl_f),
+            "raw_file": os.path.join(output_dir, raw_f),
         }
     return {
         "data_file": os.path.join(output_dir, "process_data.json"),
         "lock_file": os.path.join(output_dir, ".process_data.lock"),
-        "template_file": os.path.join(PROJECT_ROOT, "process_agents/templates/", "process_schema.json"),
+        "template_file": os.path.join(templates_dir, "process_schema.json"),
         "raw_file": os.path.join(output_dir, "process_data_raw.json"),
     }
 
@@ -566,22 +594,15 @@ def _detect_schema_type_from_disk() -> str:
     template) where there's no in-memory JSON payload yet to fingerprint
     with _detect_schema_type().
 
-    Rule: "design" only when output/design_data.json exists AND
-    output/process_data.json does NOT -- i.e. an unambiguous design-only
-    workspace. Every other case (only process exists, both exist, or
-    neither exists) resolves to "process", which is exactly the original
-    hardcoded-path behavior this function replaces, so existing
-    process-only callers that never pass schema_type are unaffected.
-
-    This is the single source of truth for that file-existence check --
-    load_master_process_json, load_process_template, and
-    load_full_process_context all resolve an omitted schema_type through
-    this function, and doc_generation_agent.py / edge_inference_agent.py
-    use it too, so the "which schema is this workspace running" decision
-    lives in exactly one place instead of being copy-pasted per caller.
+    Rule: "finops" when output/finops_data.json exists; "design" only when
+    output/design_data.json exists AND output/process_data.json does NOT.
+    Every other case resolves to "process".
     """
     process_path = _paths_for_schema("process")["data_file"]
     design_path = _paths_for_schema("design")["data_file"]
+    finops_path = _paths_for_schema("finops")["data_file"]
+    if os.path.exists(finops_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
+        return "finops"
     if os.path.exists(design_path) and not os.path.exists(process_path):
         return "design"
     return "process"
@@ -3059,6 +3080,23 @@ from process_interface.schema.itsm_json import (  # noqa: E402,F401
 # schema deliberately has no duration/date fields to model one from.
 from process_interface.itsm.simulation import (  # noqa: E402,F401
     simulate_itsm_risk_and_coverage,
+)
+
+# FinOps cloud financial management assessment persistence
+from process_interface.schema.finops_json import (  # noqa: E402,F401
+    load_finops_template,
+    load_master_finops_json,
+    load_full_finops_context,
+    validate_finops_json,
+    diagnose_finops_missing_fields,
+    persist_final_finops_json,
+)
+from process_interface.finops.simulation import (  # noqa: E402,F401
+    simulate_finops_savings_and_risk,
+)
+from process_interface.finops.spreadsheet import (  # noqa: E402,F401
+    export_finops_assessment_spreadsheet,
+    import_finops_assessment_spreadsheet,
 )
 
 

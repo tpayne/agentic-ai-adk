@@ -121,7 +121,7 @@ class TestListSchemaTypes:
         async with Client(server.mcp) as client:
             result = await client.call_tool("list_schema_types")
         assert result.data == sorted([
-            "design", "togaf", "itsm", "process", "requirements", "proposal_response", "test_specification",
+            "design", "togaf", "itsm", "finops", "process", "requirements", "proposal_response", "test_specification",
         ])
 
 

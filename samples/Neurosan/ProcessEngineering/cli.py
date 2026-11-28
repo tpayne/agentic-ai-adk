@@ -2838,6 +2838,7 @@ def build_web_app(agent_name: str, https: bool = True):
             "portfolio_backlog": "portfolio_backlog.json",
             "togaf": "togaf_data.json",
             "itsm": "itsm_data.json",
+            "finops": "finops_data.json",
             **raw_xml_names,
             **graph_names,
             **task_list_names,
@@ -2849,7 +2850,7 @@ def build_web_app(agent_name: str, https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'togaf', "
-                    "'itsm', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
+                    "'itsm', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
                     "'cloudarch_vsdx', 'portfolio_backlog_project_plan', or "
                     "'proposal_response_project_plan'. The PERT/CPM diagrams "
                     "('portfolio_backlog_pert_cpm'/'proposal_response_pert_cpm') are images -- "
@@ -2878,6 +2879,7 @@ def build_web_app(agent_name: str, https: bool = True):
                     "portfolio_backlog": "run the portfolio backlog pipeline at least once.",
                     "togaf": "run the TOGAF architecture pipeline at least once.",
                     "itsm": "run the ITSM pipeline at least once.",
+                    "finops": "run the FinOps assessment pipeline at least once.",
                 }
                 hint = missing_guidance.get(name, f"run the {name} pipeline at least once, then try again.")
                 return jsonify({
@@ -3192,6 +3194,7 @@ def build_web_app(agent_name: str, https: bool = True):
             "portfolio_backlog": "portfolio_backlog.json",
             "togaf": "togaf_data.json",
             "itsm": "itsm_data.json",
+            "finops": "finops_data.json",
         }
         filename = filenames.get(name)
         if filename is None:
@@ -3200,7 +3203,7 @@ def build_web_app(agent_name: str, https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'togaf', "
-                    "or 'itsm'."
+                    "'itsm', or 'finops'."
                 ),
             }), 400
         session_id = _web_session_id_for_get_request()

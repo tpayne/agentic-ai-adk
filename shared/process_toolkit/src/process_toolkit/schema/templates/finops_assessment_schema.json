@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/finops_assessment_schema.json",
+  "title": "FinOps Assessment Schema",
+  "description": "Schema for Cloud Financial Management & FinOps assessments aligned with FinOps Foundation Framework 2024/2025, FOCUS 1.0, and multi-cloud best practices (AWS, Azure, GCP).",
+  "type": "object",
+  "required": [
+    "document_metadata",
+    "executive_summary",
+    "domains"
+  ],
+  "properties": {
+    "document_metadata": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "title",
+        "organization_name"
+      ],
+      "properties": {
+        "document_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "organization_name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "assessor": {
+          "type": "string"
+        },
+        "assessment_date": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
+    },
+    "executive_summary": {
+      "type": "object",
+      "properties": {
+        "overall_maturity": {
+          "type": "string",
+          "enum": [
+            "Crawl",
+            "Walk",
+            "Run"
+          ]
+        },
+        "maturity_score": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 5.0
+        },
+        "annual_cloud_spend_estimate": {
+          "type": "string"
+        },
+        "estimated_savings_percentage": {
+          "type": "string"
+        },
+        "key_strengths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical_gaps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "executive_takeaway": {
+          "type": "string"
+        }
+      }
+    },
+    "domains": {
+      "type": "object",
+      "properties": {
+        "cost_allocation_and_metadata": {
+          "type": "object"
+        },
+        "budgeting_and_forecasting": {
+          "type": "object"
+        },
+        "rate_optimization": {
+          "type": "object"
+        },
+        "workload_optimization": {
+          "type": "object"
+        },
+        "unit_economics_and_kpis": {
+          "type": "object"
+        },
+        "organizational_governance_and_culture": {
+          "type": "object"
+        }
+      }
+    },
+    "maturity_matrix": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "capability_id",
+          "domain",
+          "name",
+          "phase",
+          "current_level",
+          "target_level",
+          "score"
+        ],
+        "properties": {
+          "capability_id": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "Inform",
+              "Optimize",
+              "Operate"
+            ]
+          },
+          "current_level": {
+            "type": "string",
+            "enum": [
+              "Crawl",
+              "Walk",
+              "Run"
+            ]
+          },
+          "target_level": {
+            "type": "string",
+            "enum": [
+              "Crawl",
+              "Walk",
+              "Run"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "minimum": 1.0,
+            "maximum": 5.0
+          },
+          "observations": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "observations_and_findings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "actionable_recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "roadmap": {
+      "type": "object",
+      "properties": {
+        "phase_1_quick_wins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "phase_2_foundations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "phase_3_scale_and_culture": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "glossary_and_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "term",
+          "definition"
+        ],
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

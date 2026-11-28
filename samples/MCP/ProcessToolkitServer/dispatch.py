@@ -59,6 +59,18 @@ from process_toolkit.schema.itsm_json import (
     persist_final_itsm_json,
     validate_itsm_json,
 )
+from process_toolkit.schema.finops_json import (
+    load_finops_template,
+    load_full_finops_context,
+    persist_final_finops_json,
+    validate_finops_json,
+)
+from process_toolkit.schema.finops_json import (
+    load_full_finops_context,
+    load_finops_template,
+    persist_final_finops_json,
+    validate_finops_json,
+)
 from process_toolkit.test_specification.test_specification import (
     load_test_specification,
     save_test_specification,
@@ -103,6 +115,24 @@ DOMAINS: dict[str, DomainOps] = {
         persist_is_native=True,
         doc_variant_kwarg=None,
         has_diagram=False,  # ITSM's diagrams are per-process, rendered inline by the document build itself
+    ),
+    "finops": DomainOps(
+        load_template=load_finops_template,
+        load_context=load_full_finops_context,
+        validate=validate_finops_json,
+        persist=persist_final_finops_json,
+        persist_is_native=True,
+        doc_variant_kwarg=None,
+        has_diagram=False,  # FinOps diagrams/tables are rendered inline by the document build itself
+    ),
+    "finops": DomainOps(
+        load_template=load_finops_template,
+        load_context=load_full_finops_context,
+        validate=validate_finops_json,
+        persist=persist_final_finops_json,
+        persist_is_native=True,
+        doc_variant_kwarg=None,
+        has_diagram=False,  # FinOps report has structured data tables, matrix, roadmap
     ),
     "process": DomainOps(
         load_template=load_process_template,

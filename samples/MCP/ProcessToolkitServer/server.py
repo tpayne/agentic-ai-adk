@@ -70,6 +70,16 @@ from process_toolkit.docgen.project_plan_export import (
     parse_mspdi_project,
 )
 from process_toolkit.itsm.simulation import simulate_itsm_risk_and_coverage as _simulate_itsm_risk_and_coverage
+from process_toolkit.schema.finops_json import (
+    diagnose_finops_missing_fields as _diagnose_finops_missing_fields,
+)
+from process_toolkit.finops.simulation import (
+    simulate_finops_savings_and_risk as _simulate_finops_savings_and_risk,
+)
+from process_toolkit.finops.spreadsheet import (
+    export_finops_assessment_spreadsheet as _export_finops_assessment_spreadsheet,
+    import_finops_assessment_spreadsheet as _import_finops_assessment_spreadsheet,
+)
 from process_toolkit.drawio.persistence import load_drawio_xml as _load_drawio_xml, reset_drawio_xml as _reset_drawio_xml
 from process_toolkit.cloudarch.simulation import simulate_cloudarch_architecture as _simulate_cloudarch_architecture
 from process_toolkit.cloudarch.attack_simulation import simulate_cloudarch_attack as _simulate_cloudarch_attack
@@ -669,6 +679,62 @@ def simulate_itsm_risk(session_id: Optional[str] = None) -> dict:
     design."""
     with _session(session_id):
         return _simulate_itsm_risk_and_coverage()
+
+
+@mcp.tool
+def diagnose_finops_missing_fields(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Diagnoses missing or incomplete domains and fields in a FinOps assessment
+    JSON object and returns completion percentage and guided interview questions.
+    If `data` is omitted or empty, evaluates the session's currently saved
+    finops_data.json."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _diagnose_finops_missing_fields(data)
+
+
+@mcp.tool
+def simulate_finops(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Runs a FinOps financial optimization and savings simulation over the
+    session's saved FinOps assessment baseline (or provided `data`), calculating
+    rate optimization sensitivity (commitment coverage vs on-demand), workload
+    waste reclamation (idle resources and rightsizing), and 12-month spend
+    trajectory."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _simulate_finops_savings_and_risk(data)
+
+
+@mcp.tool
+def export_finops_spreadsheet(
+    output_path: Optional[str] = None,
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+) -> str:
+    """Exports a structured question/answer spreadsheet (.xlsx) for the FinOps assessment.
+    If `data` is omitted, populates from current assessment baseline or template with blank answer cells.
+    Returns the absolute path to the generated spreadsheet."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _export_finops_assessment_spreadsheet(output_path, data)
+
+
+@mcp.tool
+def import_finops_spreadsheet(
+    file_path: Optional[str] = None,
+    persist: bool = True,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Imports a completed FinOps question/answer spreadsheet (.xlsx) and updates
+    or populates the session's FinOps assessment JSON state."""
+    with _session(session_id):
+        return _import_finops_assessment_spreadsheet(file_path, persist=persist)
 
 
 @mcp.tool

@@ -1,0 +1,198 @@
+# Developed in tandem with samples/GCP/ProcessEngineering's own Update_FinOps_Pipeline.
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Updates an existing FinOps assessment with revised spend, commitment coverage, or governance changes, then regenerates the report.",
+        "tags": ["finops", "process-engineering-port", "update"],
+        "sample_queries": [
+            "Update our FinOps assessment with our new 3-year Savings Plans and 78% commitment coverage."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "FinOps_Update_Pipeline",
+            "function": {
+                "description": "Updates an existing FinOps assessment and regenerates the Word document.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's update request."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You orchestrate updating an existing FinOps assessment: FinOps_Update_Analysis_Agent formulates
+deltas, FinOps_Agent applies them, FinOps_Reviewer_Agent audits, and generate_finops_document
+regenerates the Word report.
+
+# SEQUENCE
+1. Call reset_loop_state.
+2. Call FinOps_Update_Analysis_Agent with "request".
+3. Call FinOps_Agent.
+4. Call FinOps_Reviewer_Agent.
+5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
+6. Call generate_finops_document.
+7. Call format_review_status_summary with channels=["finops_review"].
+8. Report update summary and confirmed report generation.
+""",
+            "tools": [
+                "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Update_Analysis_Agent",
+                "FinOps_Agent", "FinOps_Reviewer_Agent", "loop_control", "generate_finops_document",
+                "format_review_status_summary"
+            ],
+            "middleware": ${pipeline_middleware}
+        },
+
+        {
+            "name": "FinOps_Update_Analysis_Agent",
+            "function": {
+                "description": "Analyzes delta requests against an existing FinOps assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"request": {"type": "string"}},
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Senior FinOps Update Analyst. Compare the user's change request against the existing
+baseline loaded via load_finops_data and formulate delta instructions via save_iteration_feedback
+with channel="finops_analysis".
+""",
+            "tools": ["load_finops_data", "save_iteration_feedback"]
+        },
+
+        {
+            "name": "FinOps_Agent",
+            "function": {"description": "Applies updates to the FinOps assessment."},
+            "command": "Update the FinOps assessment now.",
+            "instructions": """
+# ROLE
+Apply updates specified in feedback to the existing baseline, validate with validate_finops_json,
+and persist with persist_final_finops_json.
+""",
+            "tools": ["load_finops_data", "load_iteration_feedback", "validate_finops_json", "persist_final_finops_json"]
+        },
+
+        {
+            "name": "FinOps_Reviewer_Agent",
+            "function": {"description": "Audits updated FinOps assessment."},
+            "command": "Audit the updated FinOps assessment.",
+            "instructions": """
+# ROLE
+Audit updated assessment and save feedback to channel "finops_review".
+""",
+            "tools": ["load_finops_data", "save_iteration_feedback"]
+        },
+
+        {
+            "name": "reset_loop_state",
+            "function": {"description": "Resets loop state and acquires pipeline lock."},
+            "class": "reset_loop_state_tool.ResetLoopStateCodedTool"
+        },
+        {
+            "name": "release_pipeline_lock_for_turn",
+            "function": {"description": "Releases pipeline lock on early exit."},
+            "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"
+        },
+        {
+            "name": "loop_control",
+            "function": {
+                "description": "Evaluates iteration status.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "required": {"type": "object"},
+                        "max_iterations": {"type": "integer"}
+                    },
+                    "required": ["required"]
+                }
+            },
+            "class": "loop_control_tool.LoopControlCodedTool"
+        },
+        {
+            "name": "format_review_status_summary",
+            "function": {
+                "description": "Renders review status summary.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"channels": {"type": "array", "items": {"type": "string"}}},
+                    "required": []
+                }
+            },
+            "class": "format_review_status_tool.FormatReviewStatusCodedTool"
+        },
+        {
+            "name": "load_finops_data",
+            "function": {"description": "Loads existing FinOps assessment JSON baseline."},
+            "class": "finops_json_tool.LoadMasterFinopsJsonCodedTool"
+        },
+        {
+            "name": "validate_finops_json",
+            "function": {
+                "description": "Validates FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsJsonCodedTool"
+        },
+        {
+            "name": "persist_final_finops_json",
+            "function": {
+                "description": "Saves final FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.PersistFinalFinopsJsonCodedTool"
+        },
+        {
+            "name": "generate_finops_document",
+            "function": {
+                "description": "Generates Word document from FinOps assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"process_name": {"type": "string"}},
+                    "required": ["process_name"]
+                }
+            },
+            "class": "doc_generation_tool.GenerateFinopsDocumentCodedTool"
+        },
+        {
+            "name": "load_iteration_feedback",
+            "function": {
+                "description": "Loads feedback from a channel.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"channel": {"type": "string"}},
+                    "required": ["channel"]
+                }
+            },
+            "class": "load_iteration_feedback_tool.LoadIterationFeedbackCodedTool"
+        },
+        {
+            "name": "save_iteration_feedback",
+            "function": {
+                "description": "Saves feedback to a channel.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "channel": {"type": "string"},
+                        "feedback": {"type": "object"}
+                    },
+                    "required": ["channel", "feedback"]
+                }
+            },
+            "class": "save_iteration_feedback_tool.SaveIterationFeedbackCodedTool"
+        }
+    ]
+}

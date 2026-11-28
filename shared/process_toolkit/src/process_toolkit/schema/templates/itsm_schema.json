@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/itsm_assessment_schema.json",
+  "title": "ITSM Assessment Schema",
+  "description": "Schema for IT Service Management (ITSM) assessments aligned with ITIL 4 best practices.",
+  "type": "object",
+  "required": [
+    "document_metadata",
+    "service_catalog",
+    "incident_management",
+    "change_enablement"
+  ],
+  "properties": {
+    "document_metadata": {
+      "type": "object",
+      "required": [
+        "system_name",
+        "title"
+      ]
+    },
+    "service_catalog": {
+      "type": "object"
+    },
+    "incident_management": {
+      "type": "object"
+    },
+    "change_enablement": {
+      "type": "object"
+    }
+  }
+}

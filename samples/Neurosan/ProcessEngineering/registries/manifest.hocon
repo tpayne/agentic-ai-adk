@@ -65,6 +65,12 @@
     "itsm_reviewer.hocon": true,
     "itsm_scenario_tester.hocon": true,
     "itsm_simulation_query.hocon": true,
+    "finops.hocon": true,
+    "finops_update.hocon": true,
+    "finops_import.hocon": true,
+    "finops_consultant.hocon": true,
+    "finops_reviewer.hocon": true,
+    "finops_simulation_query.hocon": true,
     "process_architect.hocon": true,
 
     #

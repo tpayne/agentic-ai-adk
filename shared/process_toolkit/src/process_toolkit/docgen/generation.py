@@ -32,6 +32,7 @@ from process_toolkit.schema.proposal_response_json import PROPOSAL_RESPONSE_FILE
 from process_toolkit.schema.design_json import DESIGN_TEMPLATE
 from process_toolkit.schema.togaf_json import TOGAF_JSON_FILENAME
 from process_toolkit.schema.itsm_json import ITSM_JSON_FILENAME
+from process_toolkit.schema.finops_json import FINOPS_JSON_FILENAME
 from process_toolkit.docgen.themes import apply_theme
 from process_toolkit.docgen.structure import (
     _add_version_history_table,
@@ -144,6 +145,15 @@ from process_toolkit.docgen.itsm_sections import (
     _add_tooling_and_platform_section,
     _add_risks_and_controls_section as _add_itsm_risks_and_controls_section,
     _add_glossary_and_references_section as _add_itsm_glossary_and_references_section,
+)
+from process_toolkit.docgen.finops_sections import (
+    _add_finops_executive_summary_section,
+    _add_finops_domains_section,
+    _add_finops_maturity_matrix_section,
+    _add_finops_findings_section,
+    _add_finops_recommendations_section,
+    _add_finops_roadmap_section,
+    _add_finops_glossary_section,
 )
 from process_toolkit.docgen.proposal_response_sections import (
     _add_executive_summary_section,
@@ -298,12 +308,14 @@ def create_standard_doc_from_file(
             data_filename = TOGAF_JSON_FILENAME
         elif resolved_type == "itsm":
             data_filename = ITSM_JSON_FILENAME
+        elif resolved_type == "finops":
+            data_filename = FINOPS_JSON_FILENAME
         elif resolved_type == "process":
             data_filename = PROCESS_JSON_FILENAME
         else:
             return (
                 f"ERROR: Unrecognized schema_type '{schema_type}' -- expected 'process', 'design', "
-                f"'requirements', 'proposal_response', 'test_specification', 'togaf', or 'itsm'."
+                f"'requirements', 'proposal_response', 'test_specification', 'togaf', 'itsm', or 'finops'."
             )
 
         data_path = paths.output_path(data_filename)
@@ -341,6 +353,8 @@ def create_standard_doc_from_file(
             out_path = _build_test_specification_document(doc, data, process_name)
         elif resolved_type == "itsm":
             out_path = _build_itsm_document(doc, data, process_name)
+        elif resolved_type == "finops":
+            out_path = _build_finops_document(doc, data, process_name)
         else:
             out_path = _build_process_document(doc, data, process_name)
 
@@ -540,6 +554,9 @@ def _build_process_document(doc: docx.Document, data: dict, process_name: str) -
     return out_path
 
 
+
+
+
 def _build_requirements_document(doc: docx.Document, data: dict, process_name: str) -> str:
     """
     Builds the requirements-tracking document into `doc` and saves it.
@@ -704,6 +721,9 @@ def _build_requirements_document(doc: docx.Document, data: dict, process_name: s
     return out_path
 
 
+
+
+
 def _build_test_specification_document(doc: docx.Document, data: dict, process_name: str) -> str:
     """
     Builds the test-specification document into `doc` and saves it.
@@ -794,6 +814,9 @@ def _build_test_specification_document(doc: docx.Document, data: dict, process_n
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+
 
 
 _ITSM_DOC_TYPE_LABEL = r"(?:itsm process document|itsm|it service management)"
@@ -932,6 +955,9 @@ def _build_itsm_document(doc: docx.Document, data: dict, process_name: str) -> s
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+
 
 
 def _build_proposal_response_document(doc: docx.Document, data: dict, process_name: str) -> str:
@@ -1110,6 +1136,113 @@ def _build_proposal_response_document(doc: docx.Document, data: dict, process_na
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+_FINOPS_DOC_TYPE_LABEL = r"(?:finops assessment report|finops assessment|cloud finops assessment|finops)"
+_FINOPS_TITLE_LEADING_LABEL_RE = re.compile(
+    rf"^\s*{_FINOPS_DOC_TYPE_LABEL}\s*(?:for)?\s*[:\-]?\s*", re.IGNORECASE
+)
+_FINOPS_TITLE_TRAILING_LABEL_RE = re.compile(
+    rf"\s*[:\-]?\s*{_FINOPS_DOC_TYPE_LABEL}\s*$", re.IGNORECASE
+)
+
+
+def _strip_finops_doc_type_label(title: str) -> str:
+    stripped = _FINOPS_TITLE_LEADING_LABEL_RE.sub("", title, count=1)
+    stripped = _FINOPS_TITLE_TRAILING_LABEL_RE.sub("", stripped, count=1)
+    return stripped.strip(" :-")
+
+
+_FINOPS_CONSUMED_KEYS = {
+    "document_metadata", "executive_summary", "domains", "maturity_matrix",
+    "observations_and_findings", "actionable_recommendations", "roadmap",
+    "glossary_and_references", "appendix",
+}
+
+
+def _build_finops_document(doc: docx.Document, data: dict, process_name: str) -> str:
+    """Builds the FinOps assessment report document and saves it."""
+    metadata = data.get("document_metadata") or {}
+    raw_title = str(metadata.get("title") or "")
+    title_stripped = _strip_finops_doc_type_label(raw_title)
+    raw_name = title_stripped or str(metadata.get("organization_name") or process_name)
+    name = _strip_finops_doc_type_label(raw_name) or raw_name
+    version = str(metadata.get("version", "1.0"))
+
+    consumed_keys = set(_FINOPS_CONSUMED_KEYS)
+
+    # ---- COVER PAGE ----
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = p.add_run(name)
+    run.bold = True
+    run.font.size = Pt(28)
+
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.add_run("FinOps Maturity & Optimization Assessment Report").font.size = Pt(18)
+
+    doc.add_paragraph()
+    doc.add_paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    if metadata.get("assessor"):
+        doc.add_paragraph(f"Assessor: {metadata['assessor']}")
+    if metadata.get("scope"):
+        doc.add_paragraph(f"Assessment Scope: {metadata['scope']}")
+
+    add_iso_page_break(doc)
+
+    # ---- DOCUMENT CONTROL + TOC ----
+    _add_version_history_table(
+        doc,
+        version=version,
+        author=str(metadata.get("assessor") or "FinOps Assessment Lead"),
+        description="Initial generated FinOps assessment report.",
+    )
+
+    add_iso_page_break(doc)
+    _add_table_of_contents(doc)
+    add_iso_page_break(doc)
+
+    # ---- BODY SECTIONS ----
+    rendered = _add_finops_executive_summary_section(doc, data.get("executive_summary"))
+
+    if rendered:
+        add_iso_page_break(doc)
+    rendered = _add_finops_domains_section(doc, data.get("domains"))
+
+    if rendered:
+        add_iso_page_break(doc)
+    rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
+
+    if rendered:
+        add_iso_page_break(doc)
+    rendered = _add_finops_findings_section(doc, data.get("observations_and_findings"))
+
+    if rendered:
+        add_iso_page_break(doc)
+    rendered = _add_finops_recommendations_section(doc, data.get("actionable_recommendations"))
+
+    if rendered:
+        add_iso_page_break(doc)
+    rendered = _add_finops_roadmap_section(doc, data.get("roadmap"))
+
+    glossary = data.get("glossary_and_references")
+    if glossary:
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_glossary_section(doc, glossary)
+
+    if rendered:
+        add_iso_page_break(doc)
+    rendered = _add_additional_data_section(doc, data, consumed_keys)
+
+    _renumber_design_document_headings(doc)
+
+    # Save
+    out_path = paths.output_path(f"{safe_filename_component(name)}_FinOps_Assessment.docx")
+    doc.save(out_path)
+    return out_path
+
 
 
 # A document_metadata.title/system_name sometimes bakes in a doc-type label

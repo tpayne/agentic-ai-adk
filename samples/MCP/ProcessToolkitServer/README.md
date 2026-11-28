@@ -20,7 +20,7 @@ one tool per domain per operation:
 
 | Tool | Purpose |
 | --- | --- |
-| `list_schema_types()` | The `schema_type` values every other tool accepts: `design`, `togaf`, `itsm`, `process`, `requirements`, `proposal_response`, `test_specification`. |
+| `list_schema_types()` | The `schema_type` values every other tool accepts: `design`, `togaf`, `itsm`, `finops`, `process`, `requirements`, `proposal_response`, `test_specification`. |
 | `load_template(schema_type)` | The blank/example JSON shape for that domain. |
 | `load_context(schema_type, session_id?)` | The currently saved JSON for that domain within a session (or the template, if nothing saved yet). |
 | `validate_json(schema_type, data)` | Structural validation only -- `{"valid": bool, "issues": [...]}`. Never checks factual correctness. |
@@ -34,6 +34,7 @@ one tool per domain per operation:
 | `generate_portfolio_backlog(backlog, session_id?)` | Saves an Enterprise Agile Portfolio Backlog and renders its Excel workbook in one call (this domain validates and renders together, unlike every other `schema_type`). |
 | `load_portfolio_backlog_json(session_id?)` | The currently saved portfolio backlog JSON. |
 | `simulate_itsm_risk(session_id?)` | Structural risk/coverage analysis over the currently saved ITSM process document -- role-concentration bottlenecks, missing escalation paths, missing SLA measurement fields, outsized CI blast radius, RACI coverage gaps. Not a timing/cost simulation; the `itsm` schema has no duration/date fields to model one from. |
+| `diagnose_finops_missing_fields(data?, session_id?)` | Diagnoses missing or incomplete domains and fields in a FinOps assessment JSON object and returns completion percentage and guided interview questions. Evaluates the saved `finops_data.json` if `data` is omitted. |
 | `import_image(image_base64?, image_path?, filename?, target_type?, session_id?)` | Imports a JPG/PNG process diagram, flowchart, or architecture spec image, interprets it via multimodal model (or OCR fallback), translates to canonical `process_data.json`, `requirements_summary.json`, or `cloudarch_drawio.xml`, and persists it for `session_id`. `target_type` is `"process"`, `"requirements"`, or `"cloudarch"`. |
 | `list_artifacts(session_id?)` | Every generated file currently on disk for a session. |
 | `get_artifact(filename, session_id?)` | One artifact, as base64 -- since an external MCP client has no shared filesystem with this server. |

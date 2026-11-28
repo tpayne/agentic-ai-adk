@@ -1,0 +1,130 @@
+{
+  "name": "",
+  "summary": "",
+  "our_understanding": "",
+  "expected_outcomes": [],
+  "benefits_realisation": [
+    {
+      "benefit": "",
+      "measure": "",
+      "expected_outcome": ""
+    }
+  ],
+  "solution_summary": "",
+  "proposed_solution": "",
+  "architecture_components": [
+    {
+      "name": "",
+      "description": "",
+      "connects_to": []
+    }
+  ],
+  "services_in_scope": [],
+  "environments_covered": [],
+  "deliverables": [],
+  "out_of_scope": [],
+  "technical_constraints": [],
+  "differentiators": [],
+  "compliance_matrix": [
+    {
+      "requirement_id": "FR-001",
+      "requirement_text": "",
+      "requirement_type": "functional",
+      "response_status": "Fully Compliant",
+      "response": "",
+      "evidence_ref": ""
+    }
+  ],
+  "domain_expertise": "",
+  "domain_accelerators": [],
+  "core_delivery_approach": "",
+  "platform_approach": "",
+  "quality_validation_approach": "",
+  "automation_approach": "",
+  "environment_setup": "",
+  "tooling_stack": [],
+  "slas_and_kpis": [
+    {
+      "metric": "",
+      "target": ""
+    }
+  ],
+  "implementation_plan": [
+    {
+      "phase": "",
+      "timing": "",
+      "deliverable": "",
+      "acceptance_criteria": ""
+    }
+  ],
+  "transition_to_bau": "",
+  "governance_framework": "",
+  "raci_matrix": [
+    {
+      "activity": "",
+      "responsible": "",
+      "accountable": "",
+      "consulted": "",
+      "informed": ""
+    }
+  ],
+  "escalation_path": [],
+  "meeting_cadence": [
+    {
+      "meeting": "",
+      "frequency": "",
+      "attendees": ""
+    }
+  ],
+  "team_structure": [
+    {
+      "role": "",
+      "allocation": ""
+    }
+  ],
+  "key_personnel": [
+    {
+      "role": "",
+      "responsibilities": "",
+      "experience": "",
+      "certifications": ""
+    }
+  ],
+  "skills_and_certifications": [],
+  "case_studies": [
+    {
+      "title": "",
+      "context": "",
+      "challenge": "",
+      "work_completed": "",
+      "outcome": ""
+    }
+  ],
+  "measurable_outcomes": [],
+  "qualifications": "",
+  "company_overview": "",
+  "relevant_experience": "",
+  "certifications_overview": "",
+  "delivery_capability": "",
+  "future_roadmap": [],
+  "assumptions": [],
+  "client_dependencies": [],
+  "risks_and_mitigations": [
+    {
+      "risk": "",
+      "mitigation": ""
+    }
+  ],
+  "pricing_approach": "",
+  "pricing_table": [
+    {
+      "item": "",
+      "basis": "",
+      "price": ""
+    }
+  ],
+  "ongoing_costs_approach": "",
+  "rate_card_and_change_control": "",
+  "open_questions_for_client": [],
+  "unaddressed_items": []
+}

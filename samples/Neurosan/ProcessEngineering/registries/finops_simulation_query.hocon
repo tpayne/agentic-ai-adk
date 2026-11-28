@@ -1,0 +1,57 @@
+# Developed in tandem with samples/GCP/ProcessEngineering's own FinOps_Simulation_Query_Agent.
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Simulates cloud spend optimization, commitment coverage sensitivity (1-year vs 3-year term commitments), workload waste elimination, and 12-month savings curves over a saved FinOps assessment.",
+        "tags": ["finops", "process-engineering-port", "simulation"],
+        "sample_queries": [
+            "Simulate the cost savings of increasing our commitment coverage to 80%.",
+            "Run a FinOps simulation on our cloud spend.",
+            "What is our projected 12-month savings trajectory if we eliminate idle resources?"
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "FinOps_Simulation_Query_Agent",
+            "function": {
+                "description": "I simulate and explain financial optimization scenarios, commitment coverage sensitivity, workload waste elimination, and 12-month cost trajectories for an existing FinOps assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's simulation question."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Cloud FinOps Simulation Analyst & Financial Modeler. Run quantitative cost optimization
+scenarios and explain financial impact trajectories for the saved FinOps assessment.
+
+# WORKFLOW
+1. Call simulate_finops_savings to run the multi-scenario financial model.
+2. If needed to inspect specific assessment details, call load_full_finops_context.
+3. Present the simulation results:
+   - BASELINE: Current spend and commitment coverage percentage.
+   - RATE OPTIMIZATION SENSITIVITY: Projected savings from closing the commitment gap against the 80% benchmark.
+   - WORKLOAD WASTE RECLAMATION: Savings from non-production scheduling, orphaned storage purge, and rightsizing.
+   - 12-MONTH TRAJECTORY & CASH IMPACT: Walk through Phase 1 Quick Wins, Phase 2 Foundations, and Phase 3 Scale.
+   - SUMMARY: First-year cash savings and year-end run-rate reduction.
+""",
+            "tools": ["simulate_finops_savings", "load_full_finops_context"]
+        },
+
+        {
+            "name": "simulate_finops_savings",
+            "function": {"description": "Runs the quantitative FinOps cost and savings simulation over the current assessment baseline."},
+            "class": "simulation_tool.SimulateFinopsSavingsCodedTool"
+        },
+        {
+            "name": "load_full_finops_context",
+            "function": {"description": "Loads the full FinOps assessment context."},
+            "class": "finops_json_tool.LoadFullFinopsContextCodedTool"
+        }
+    ]
+}

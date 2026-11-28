@@ -289,6 +289,12 @@ from .agent_registry import (
     itsm_scenario_tester_agent,
     itsm_simulation_query_agent,
 )
+from ..finops.create_finops_agent import full_finops_pipeline
+from ..finops.update_finops_agent import update_finops_pipeline
+from ..finops.import_agent import finops_import_agent
+from ..finops.consultant_agent import finops_consultant_agent
+from ..finops.reviewer_agent import finops_reviewer_agent
+from ..finops.simulation_agent import finops_simulation_query_agent
 
 # Signal handler for abnormal errors
 def handler(signum, frame):
@@ -374,6 +380,12 @@ root_agent = ProcessLlmAgent(
         itsm_reviewer_agent,
         itsm_scenario_tester_agent,
         itsm_simulation_query_agent,
+        full_finops_pipeline,
+        update_finops_pipeline,
+        finops_import_agent,
+        finops_consultant_agent,
+        finops_reviewer_agent,
+        finops_simulation_query_agent,
     ],
 )
 
@@ -2515,6 +2527,7 @@ def build_web_app(https: bool = True):
             "portfolio_backlog": "portfolio_backlog.json",
             "togaf": "togaf_data.json",
             "itsm": "itsm_data.json",
+            "finops": "finops_data.json",
             **raw_xml_names,
             **graph_names,
             **task_list_names,
@@ -2526,7 +2539,7 @@ def build_web_app(https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'togaf', "
-                    "'itsm', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
+                    "'itsm', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
                     "'cloudarch_vsdx', 'portfolio_backlog_project_plan', or "
                     "'proposal_response_project_plan'. The PERT/CPM diagrams "
                     "('portfolio_backlog_pert_cpm'/'proposal_response_pert_cpm') are images -- "
@@ -2552,6 +2565,7 @@ def build_web_app(https: bool = True):
                     "portfolio_backlog": "run the portfolio backlog pipeline at least once.",
                     "togaf": "run the TOGAF architecture pipeline at least once.",
                     "itsm": "run the ITSM pipeline at least once.",
+                    "finops": "run the FinOps assessment pipeline at least once.",
                 }
                 hint = missing_guidance.get(name, f"run the {name} pipeline at least once, then try again.")
                 return jsonify({

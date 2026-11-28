@@ -33,6 +33,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
+from process_toolkit.schema.template_loader import load_template_file
 
 logger = logging.getLogger("ProcessArchitect.ItsmJson")
 
@@ -180,7 +181,7 @@ ITSM_TEMPLATE: Dict[str, Any] = {
 
 
 def load_itsm_template() -> Dict[str, Any]:
-    return json.loads(json.dumps(ITSM_TEMPLATE))
+    return load_template_file("itsm_template.json", ITSM_TEMPLATE)
 
 
 def load_master_itsm_json() -> Dict[str, Any]:

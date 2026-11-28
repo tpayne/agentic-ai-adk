@@ -37,6 +37,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
+from process_toolkit.schema.template_loader import load_template_file
 
 logger = logging.getLogger("ProcessArchitect.TogafJson")
 
@@ -173,7 +174,7 @@ TOGAF_TEMPLATE: Dict[str, Any] = {
 
 
 def load_togaf_template() -> Dict[str, Any]:
-    return json.loads(json.dumps(TOGAF_TEMPLATE))
+    return load_template_file("togaf_template.json", TOGAF_TEMPLATE)
 
 
 def load_master_togaf_json() -> Dict[str, Any]:

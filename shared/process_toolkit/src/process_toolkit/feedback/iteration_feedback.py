@@ -60,6 +60,8 @@ APPROVAL_MARKERS = {
     "PORTFOLIO_BACKLOG_REVIEW_APPROVED": ("portfolio_backlog_review_status", "APPROVED"),
     # Project_Plan_Reviewer_Agent's approval marker for the project plan export/pipeline review loop.
     "PROJECT_PLAN_REVIEW_APPROVED": ("project_plan_review_status", "APPROVED"),
+    # FinOps_Reviewer_Agent's approval marker for the FinOps assessment pipeline review loop.
+    "FINOPS_REVIEW_APPROVED": ("finops_review_status", "APPROVED"),
 }
 
 APPROVED_STATUSES = {
@@ -75,6 +77,7 @@ APPROVED_STATUSES = {
     "REQUIREMENTS_REVIEW_APPROVED",
     "PORTFOLIO_BACKLOG_REVIEW_APPROVED",
     "PROJECT_PLAN_REVIEW_APPROVED",
+    "FINOPS_REVIEW_APPROVED",
 }
 
 # Every channel any network's instructions actually save/load (see the

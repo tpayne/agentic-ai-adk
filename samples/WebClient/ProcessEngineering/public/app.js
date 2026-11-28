@@ -2626,6 +2626,7 @@
       "portfolio_backlog",
       "togaf",
       "itsm",
+      "finops",
     ].includes(artifact) ? artifact : "process";
     buildTreeRow(rootLabel, raw, "$", 0, el.artifactTree);
   }
