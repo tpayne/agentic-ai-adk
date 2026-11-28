@@ -1,4 +1,21 @@
 {
+  "schema_version": "2.0.0",
+  "framework_version": "FinOps Framework 2026",
+  "focus_version": "FOCUS 1.1",
+  "assessment_metadata": {
+    "assessor": "FinOps Principal Lead",
+    "assessment_date": "2026-11-28",
+    "scope": "Multi-Cloud (AWS, Azure, and Google Cloud Platform Production & Pre-Production Workloads)",
+    "tool_version": "2.0.0"
+  },
+  "scopes": [
+    "Cloud Infrastructure",
+    "AI & GenAI",
+    "Data Platforms & Lakehouse",
+    "Cross-Cloud Network",
+    "SaaS & Shared Services",
+    "FinOps Practice & Culture"
+  ],
   "document_metadata": {
     "document_id": "FINOPS-ASSESS-001",
     "organization_name": "Acme Global Enterprise",
@@ -113,6 +130,30 @@
       "maturity": "Crawl",
       "findings": "Engineers lack cost visibility in their development environments and CI/CD pipelines, treating cloud spend strictly as a finance concern.",
       "recommendations": "Charter a cross-functional FinOps Center of Excellence (FinOps CoE), deploy Infracost in pull requests, and sponsor FOCP training."
+    },
+    "network_and_data_transfer": {
+      "egress_spend_percentage": "12%",
+      "private_connectivity_status": "Partial Private Endpoints on High-Traffic VPCs",
+      "nat_gateway_spend_estimate": "$42,000/mo",
+      "maturity": "Walk",
+      "findings": "Significant inter-region egress and unmonitored NAT gateway processing for public API traffic.",
+      "recommendations": "Deploy VPC interface endpoints (AWS PrivateLink / Azure Private Endpoints) to bypass NAT gateways for cloud object storage and internal APIs."
+    },
+    "ai_and_data_platforms": {
+      "ai_spend_tracking_granularity": "Per-Project / GPU Cluster Allocation",
+      "ai_unit_cost_metric": "Calculated Periodically in BI Dashboards",
+      "lakehouse_cost_governance": "Auto-Suspend (<=5m) & Resource Monitors",
+      "gpu_utilization_tracking": "Managed via Kubernetes DCGM exporter",
+      "maturity": "Walk",
+      "findings": "AI inference spend on GPU clusters is growing 35% quarter-over-quarter without token-level cost attribution.",
+      "recommendations": "Implement token-level cost telemetry and prompt-level caching to contain inference costs."
+    },
+    "sustainability": {
+      "emissions_tracking_status": "Annual Cloud Vendor Carbon Export",
+      "scope_3_coverage": "Evaluating vendor supply chain emissions",
+      "maturity": "Crawl",
+      "findings": "Carbon emissions are only reviewed annually from static provider reports without alignment to workload optimization.",
+      "recommendations": "Integrate cloud carbon telemetry into monthly FinOps reviews to prioritize decommissioning in carbon-intensive regions."
     }
   },
   "maturity_matrix": [

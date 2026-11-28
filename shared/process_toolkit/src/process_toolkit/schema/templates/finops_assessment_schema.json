@@ -10,6 +10,36 @@
     "domains"
   ],
   "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "framework_version": {
+      "type": "string"
+    },
+    "focus_version": {
+      "type": "string"
+    },
+    "assessment_metadata": {
+      "type": "object"
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "prioritized_recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
     "document_metadata": {
       "type": "object",
       "required": [
@@ -102,6 +132,15 @@
           "type": "object"
         },
         "organizational_governance_and_culture": {
+          "type": "object"
+        },
+        "network_and_data_transfer": {
+          "type": "object"
+        },
+        "ai_and_data_platforms": {
+          "type": "object"
+        },
+        "sustainability": {
           "type": "object"
         }
       }

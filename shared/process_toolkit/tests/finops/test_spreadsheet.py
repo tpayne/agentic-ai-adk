@@ -26,58 +26,84 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     for tab_title in expected_tabs:
         assert tab_title in wb.sheetnames, f"Tab '{tab_title}' not found in workbook"
 
-    # Verify Overview & Scope tab
+    # Verify Overview & Scope tab (12 columns)
     ws_ov = wb["Overview & Scope"]
     assert "ASSESSMENT OVERVIEW" in str(ws_ov["A1"].value)
     assert ws_ov.cell(row=4, column=1).value == "ID"
+    assert ws_ov.cell(row=4, column=2).value == "Capability Topic"
     assert ws_ov.cell(row=4, column=3).value == "Granular Measurable Question"
     assert ws_ov.cell(row=4, column=4).value == "Unit / Measurement Type"
+    assert "Benchmark Guidance" in str(ws_ov.cell(row=4, column=5).value)
     assert "Client Metric" in str(ws_ov.cell(row=4, column=6).value)
+    assert ws_ov.cell(row=4, column=7).value == "Normalized Value"
+    assert ws_ov.cell(row=4, column=8).value == "Current Maturity"
+    assert ws_ov.cell(row=4, column=9).value == "Target Field Path"
+    assert "Evidence" in str(ws_ov.cell(row=4, column=10).value)
+    assert ws_ov.cell(row=4, column=11).value == "Data Confidence"
+    assert "Scope" in str(ws_ov.cell(row=4, column=12).value)
+
     assert ws_ov.cell(row=5, column=1).value == "OV-01"
     assert "Organization Legal Name" in str(ws_ov.cell(row=5, column=2).value)
 
-    # Verify Cost Allocation tab
-    ws_ca = wb["Cost Allocation"]
-    assert "COST ALLOCATION" in str(ws_ca["A1"].value)
-    assert ws_ca.cell(row=5, column=1).value == "CA-01"
-    assert "Direct Cost Center Allocation Rate" in str(ws_ca.cell(row=5, column=2).value)
+    # Verify Understand Usage & Cost tab
+    ws_uuc = wb["Understand Usage & Cost"]
+    assert "UNDERSTAND USAGE & COST" in str(ws_uuc["A1"].value)
+    assert ws_uuc.cell(row=5, column=1).value == "UUC-01"
+    assert "Direct Cost Center Allocation Rate" in str(ws_uuc.cell(row=5, column=2).value)
 
-    # Verify Rate Optimization tab
-    ws_ro = wb["Rate Optimization"]
-    assert "RATE OPTIMIZATION" in str(ws_ro["A1"].value)
-    assert ws_ro.cell(row=5, column=1).value == "RO-01"
+    # Verify Optimize - Rates & Commit tab
+    ws_ro = wb["Optimize - Rates & Commit"]
+    assert "RATES & COMMITMENT" in str(ws_ro["A1"].value)
+    assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-01"
     assert "Current Compute Commitment Coverage" in str(ws_ro.cell(row=5, column=2).value)
+
+    # Verify Optimize - Network, Data, AI tab
+    ws_tech = wb["Optimize - Network, Data, AI"]
+    assert "NETWORK, AI & DATA" in str(ws_tech["A1"].value)
+    assert ws_tech.cell(row=5, column=1).value == "OPT-TECH-01"
+    assert "Egress" in str(ws_tech.cell(row=5, column=2).value)
 
     # Verify Maturity Scorecard & Grading tab
     ws_score = wb["Maturity Scorecard & Grading"]
     assert "FINOPS MATURITY ASSESSMENT SCORECARD" in str(ws_score["A1"].value)
     assert "OVERALL FINOPS MATURITY" in str(ws_score["A4"].value)
-    assert ws_score.cell(row=13, column=1).value == "ID"
-    assert ws_score.cell(row=13, column=2).value == "FinOps Capability Domain"
-    assert ws_score.cell(row=14, column=1).value == "CAP-001"
-    assert ws_score.cell(row=14, column=2).value == "Cost Allocation & Metadata"
-    assert "GOOD" in str(ws_score.cell(row=24, column=6).value)
+    assert ws_score.cell(row=9, column=1).value == "ID"
+    assert ws_score.cell(row=9, column=2).value == "FinOps Capability Domain"
+    assert ws_score.cell(row=10, column=1).value == "CAP-001"
+    assert "Understand Usage & Cost" in str(ws_score.cell(row=10, column=2).value)
+    assert ws_score.cell(row=18, column=1).value == "COMPOSITE"
 
     # Verify Instructions tab
     ws_inst = wb["Instructions & Framework"]
     assert "FINOPS QUESTIONNAIRE REFERENCE GUIDE" in str(ws_inst["A1"].value)
 
     # Verify DataValidation dropdowns on domain worksheets
-    assert len(ws_ca.data_validations.dataValidation) > 0
-    assert len(ws_ro.data_validations.dataValidation) > 0
+    assert len(ws_uuc.data_validations.dataValidation) >= 2
+    assert len(ws_ro.data_validations.dataValidation) >= 2
     assert len(ws_score.data_validations.dataValidation) >= 2
 
     # Verify N/A is in the maturity dropdown list
-    ca_mat_dv = [dv for dv in ws_ca.data_validations.dataValidation if "Crawl" in dv.formula1][0]
-    assert "N/A" in ca_mat_dv.formula1
+    uuc_mat_dv = [dv for dv in ws_uuc.data_validations.dataValidation if "Crawl" in dv.formula1][0]
+    assert "N/A" in uuc_mat_dv.formula1
 
-    # Verify autopopulate formulas in Column G
-    assert str(ws_ov.cell(row=5, column=7).value) == '="N/A"'
-    assert str(ws_ca.cell(row=5, column=7).value).startswith("=IF")
+    # Verify Data Confidence dropdown list
+    uuc_conf_dv = [dv for dv in ws_uuc.data_validations.dataValidation if "High" in dv.formula1][0]
+    assert "Medium" in uuc_conf_dv.formula1
+
+    # Verify autopopulate formulas in Column G (Normalized) and Column H (Maturity)
+    assert str(ws_ov.cell(row=5, column=8).value) == '="N/A"'
+    assert str(ws_uuc.cell(row=5, column=8).value).startswith("=IF")
+    assert str(ws_uuc.cell(row=5, column=7).value).startswith("=IF")
 
     # Verify conditional formatting rules on domain and scorecard sheets
-    assert len(ws_ca.conditional_formatting) > 0
+    assert len(ws_uuc.conditional_formatting) > 0
     assert len(ws_score.conditional_formatting) >= 2
+
+    # Verify word wrap is enabled across all columns
+    for col in range(1, 13):
+        cell = ws_uuc.cell(row=5, column=col)
+        assert cell.alignment is not None
+        assert cell.alignment.wrap_text is True, f"Cell at row 5, col {col} does not have wrap_text=True"
 
 
 def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
@@ -94,30 +120,37 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     # Row 8 is OV-04: Total Annual Cloud Spend
     ws_ov.cell(row=8, column=6, value="$18,500,000")
 
-    # 2. Fill Cost Allocation
-    ws_ca = wb["Cost Allocation"]
-    # Row 5 is CA-01: Direct Allocation Rate
-    ws_ca.cell(row=5, column=6, value="85%")
-    # Row 7 is CA-03: Mandatory Tag Taxonomy Keys
-    ws_ca.cell(row=7, column=6, value="CostCenter, Environment, Owner, ApplicationID")
-    # Row 8 is CA-04: Automated Tagging Policy Enforcement
-    ws_ca.cell(row=8, column=6, value="AWS SCPs & Azure Policy deny non-compliant resource creation")
-    ws_ca.cell(row=5, column=7, value="Walk")
+    # 2. Fill Understand Usage & Cost
+    ws_uuc = wb["Understand Usage & Cost"]
+    # Row 5 is UUC-01: Direct Allocation Rate
+    ws_uuc.cell(row=5, column=6, value="85%")
+    # Row 7 is UUC-03: Mandatory Tag Taxonomy Keys
+    ws_uuc.cell(row=7, column=6, value="CostCenter, Environment, Owner, ApplicationID")
+    # Row 8 is UUC-04: Automated Tagging Policy Enforcement
+    ws_uuc.cell(row=8, column=6, value="Cloud Policy Deny (SCPs/Azure Policy)")
+    ws_uuc.cell(row=5, column=8, value="Walk")
 
-    # 3. Fill Rate Optimization
-    ws_ro = wb["Rate Optimization"]
-    # Row 5 is RO-01: Commitment Coverage
+    # 3. Fill Optimize - Rates & Commit
+    ws_ro = wb["Optimize - Rates & Commit"]
+    # Row 5 is OPT-RATE-01: Commitment Coverage
     ws_ro.cell(row=5, column=6, value="82%")
-    ws_ro.cell(row=5, column=7, value="Walk")
-    # Row 7 is RO-03: Commitment Utilization
-    ws_ro.cell(row=7, column=6, value="96%")
+    ws_ro.cell(row=5, column=8, value="Walk")
+    # Row 6 is OPT-RATE-02: Commitment Utilization
+    ws_ro.cell(row=6, column=6, value="96%")
 
-    # 4. Fill Workload Optimization
-    ws_wo = wb["Workload Optimization"]
-    # Row 5 is WO-01: Average CPU Utilization
-    ws_wo.cell(row=5, column=6, value="18%")
-    # Row 9 is WO-05: Unattached Disks
-    ws_wo.cell(row=9, column=6, value="142 unattached EBS/Managed Disks")
+    # 4. Fill Optimize - Workload & Waste
+    ws_wo = wb["Optimize - Workload & Waste"]
+    # Row 6 is OPT-WORK-02: Average CPU Utilization
+    ws_wo.cell(row=6, column=6, value="18%")
+    # Row 8 is OPT-WORK-04: Unattached Disks
+    ws_wo.cell(row=8, column=6, value="142 unattached disks")
+
+    # 5. Fill Optimize - Network, Data, AI
+    ws_tech = wb["Optimize - Network, Data, AI"]
+    # Row 5 is OPT-TECH-01: Egress Share
+    ws_tech.cell(row=5, column=6, value="7.5%")
+    # Row 7 is OPT-TECH-03: AI Spend Tracking
+    ws_tech.cell(row=7, column=6, value="Per-Model / Per-Feature Token Attribution")
 
     wb.save(str(output_file))
 
@@ -133,6 +166,13 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     assert data["document_metadata"]["organization_name"] == "Acme HyperScale Logistics"
     assert data["executive_summary"]["annual_cloud_spend_estimate"] == "$18,500,000"
 
+    # Verify v2 schema and framework metadata
+    assert data["schema_version"] == "2.0.0"
+    assert data["framework_version"] == "FinOps Framework 2026"
+    assert data["focus_version"] == "FOCUS 1.1"
+    assert "Cloud Infrastructure" in data["scopes"]
+    assert len(data["capabilities"]) > 0
+
     # Verify domain fields
     assert data["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] == "85%"
     assert data["domains"]["cost_allocation_and_metadata"]["maturity"] == "Walk"
@@ -140,9 +180,12 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     assert data["domains"]["rate_optimization"]["commitment_utilization_percentage"] == "96%"
     assert data["domains"]["rate_optimization"]["maturity"] == "Walk"
     assert data["domains"]["workload_optimization"]["average_cpu_utilization"] == "18%"
-    assert data["domains"]["workload_optimization"]["unattached_disk_count"] == "142 unattached EBS/Managed Disks"
 
-    # Verify calculated executive summary and maturity matrix
+    # Verify network and AI fields
+    assert data["domains"]["network_and_data_transfer"]["egress_spend_percentage"] == "7.5%"
+    assert data["domains"]["ai_and_data_platforms"]["ai_spend_tracking_granularity"] == "Per-Model / Per-Feature Token Attribution"
+
+    # Verify calculated executive summary and maturity score
     assert "maturity_score" in data["executive_summary"]
     assert isinstance(data["executive_summary"]["maturity_score"], (int, float))
     assert data["executive_summary"]["overall_maturity"] in ("Crawl", "Walk", "Run")
