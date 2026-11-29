@@ -169,6 +169,20 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     # Row 7 is OPT-TECH-03: AI Spend Tracking
     ws_tech.cell(row=7, column=6, value="Per-Model / Per-Feature Token Attribution")
 
+    # 6. Fill one real row of the 5-Lens Assessment tab -- this tab is
+    # never auto-populated with sample data (see spreadsheet.py's own
+    # comment on why that was removed), so a real import test must supply
+    # its own row directly.
+    ws_lens = wb["5-Lens Assessment"]
+    ws_lens.cell(row=5, column=1, value="2026-11-28")
+    ws_lens.cell(row=5, column=2, value="Engineering")
+    ws_lens.cell(row=5, column=3, value="Rate Optimization")
+    for col, val in ((4, "3"), (5, "3"), (6, "2"), (7, "2"), (8, "2")):
+        ws_lens.cell(row=5, column=col, value=val)
+    for col, val in ((9, "2"), (10, "2"), (11, "1"), (12, "1"), (13, "0")):
+        ws_lens.cell(row=5, column=col, value=val)
+    ws_lens.cell(row=5, column=20, value="Commitment coverage at 82%; renewal strategy in place.")
+
     wb.save(str(output_file))
 
     # Import completed spreadsheet
@@ -191,7 +205,7 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     assert len(data["capabilities"]) > 0
     assert "lens_assessments" in data
     assert len(data["lens_assessments"]) > 0
-    assert data["lens_assessments"][0]["capability"] == "Architecting for Cloud"
+    assert data["lens_assessments"][0]["capability"] == "Rate Optimization"
 
     # Verify domain fields
     assert data["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] == "85%"

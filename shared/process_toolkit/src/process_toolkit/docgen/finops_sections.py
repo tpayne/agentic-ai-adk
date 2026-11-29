@@ -120,23 +120,30 @@ def _add_finops_domains_section(
             ("Enablement & Training", "enablement_and_training"),
             ("Maturity Level", "maturity"),
         ]),
+        # CONFIRMED AS A REAL BUG: several field names below (previously
+        # cross_az_traffic_spend, nat_gateway_spend_optimization,
+        # cross_region_interconnect_architecture, gpu_cluster_cost_attribution,
+        # data_warehouse_lakehouse_governance, genai_unit_economics,
+        # green_region_policy) were invented without checking what
+        # spreadsheet.py's QUESTIONNAIRE_TABS actually writes to `domains.*`
+        # -- no importer or update path ever populated them, so these rows
+        # always rendered "Not Evaluated" regardless of real answers. Field
+        # names below now match the real target_field values; rows with no
+        # corresponding real question have been removed rather than left
+        # pointing at a dead key.
         ("network_and_data_transfer", "2.7 Network & Data Transfer", [
             ("Egress Spend %", "egress_spend_percentage"),
-            ("Cross-AZ / Interconnect", "cross_az_traffic_spend"),
-            ("NAT Gateway Optimization", "nat_gateway_spend_optimization"),
-            ("Architecture & CDN", "cross_region_interconnect_architecture"),
+            ("Private Connectivity Architecture", "private_connectivity_status"),
             ("Maturity Level", "maturity"),
         ]),
         ("ai_and_data_platforms", "2.8 AI & Data Platforms", [
             ("AI Spend Tracking Granularity", "ai_spend_tracking_granularity"),
-            ("GPU Cluster Attribution", "gpu_cluster_cost_attribution"),
-            ("Lakehouse Governance", "data_warehouse_lakehouse_governance"),
-            ("GenAI Unit Economics", "genai_unit_economics"),
+            ("AI Unit Cost Metric", "ai_unit_cost_metric"),
+            ("Lakehouse Cost Governance", "lakehouse_cost_governance"),
             ("Maturity Level", "maturity"),
         ]),
         ("sustainability", "2.9 Cloud Sustainability & Carbon Tracking", [
             ("Carbon Emissions Tracking", "emissions_tracking_status"),
-            ("Green Cloud Policy", "green_region_policy"),
             ("Maturity Level", "maturity"),
         ]),
     ]
@@ -249,6 +256,12 @@ def _add_finops_lens_assessments_section(
         prog = item.get("progress_percentage")
         if prog is None and c_tot is not None and t_tot and t_tot > 0:
             prog = f"{int(round((c_tot / t_tot) * 100))}%"
+        elif isinstance(prog, (int, float)):
+            # CONFIRMED AS A REAL BUG: import_finops_assessment_spreadsheet
+            # stores this as a plain 0-1 fraction (e.g. 0.6), not a
+            # percent string -- rendering it verbatim showed "0.6" in this
+            # column for every real imported record instead of "60%".
+            prog = f"{int(round(prog * 100))}%"
         row[5].text = str(prog if prog is not None else "N/A")
 
         row[6].text = str(

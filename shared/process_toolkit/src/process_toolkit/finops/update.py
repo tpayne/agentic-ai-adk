@@ -45,21 +45,30 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
         else:
             alloc["maturity"] = "Crawl"
 
-    # Evaluate rate optimization
+    # Evaluate rate optimization. Thresholds must match spreadsheet.py's
+    # own OPT-RATE-01 maturity_formula (_pct_formula(50, 75)) -- CONFIRMED
+    # AS A REAL BUG: this used to hardcode 80/60 independently, so the
+    # same coverage value could show "Run" in the regenerated Excel
+    # questionnaire but "Walk" after an update_finops_assessment call.
     rate = domains.get("rate_optimization", {})
     cov_str = rate.get("commitment_coverage_percentage")
     cov_num = _extract_clean_number(cov_str)
     if cov_num is not None:
-        if cov_num >= 80.0:
+        if cov_num >= 75.0:
             rate["maturity"] = "Run"
-        elif cov_num >= 60.0:
+        elif cov_num >= 50.0:
             rate["maturity"] = "Walk"
         else:
             rate["maturity"] = "Crawl"
 
-    # Evaluate budgeting & forecasting
+    # Evaluate budgeting & forecasting. CONFIRMED AS A REAL BUG: this read
+    # "variance_percentage", a key that matches neither spreadsheet.py's
+    # canonical target_field (historical_variance_percentage) nor the
+    # schema/template's own field (variance_threshold_percentage) -- an NL
+    # update to forecast variance was silently invisible to the exported
+    # spreadsheet and Word report.
     bf = domains.get("budgeting_and_forecasting", {})
-    var_str = bf.get("variance_percentage")
+    var_str = bf.get("historical_variance_percentage")
     var_num = _extract_clean_number(var_str)
     cadence = str(bf.get("forecasting_cadence", "")).lower()
     if var_num is not None:
@@ -82,12 +91,16 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
         else:
             net["maturity"] = "Crawl"
 
-    # Evaluate AI & data platforms
+    # Evaluate AI & data platforms. Must match spreadsheet.py's own
+    # OPT-TECH-03 choice-based maturity_formula exactly -- CONFIRMED AS A
+    # REAL BUG: the old substring heuristic ("service"/"monthly"/"in
+    # progress") didn't match the real Walk-level choice text, "Per-
+    # Project / GPU Cluster Allocation", silently downgrading it to Crawl.
     ai_plat = domains.get("ai_and_data_platforms", {})
-    ai_track = str(ai_plat.get("ai_spend_tracking_granularity", "")).lower()
-    if "token" in ai_track or "feature" in ai_track or "tag" in ai_track:
+    ai_track = str(ai_plat.get("ai_spend_tracking_granularity", "")).strip()
+    if ai_track == "Per-Model / Per-Feature Token Attribution":
         ai_plat["maturity"] = "Run"
-    elif "service" in ai_track or "monthly" in ai_track or "in progress" in ai_track:
+    elif ai_track == "Per-Project / GPU Cluster Allocation":
         ai_plat["maturity"] = "Walk"
     elif ai_track:
         ai_plat["maturity"] = "Crawl"
@@ -142,7 +155,7 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     # Forecast variance: e.g. "forecast variance to 6%"
     m = re.search(r"(?:forecast variance|budget variance|variance)[\s\w]*?(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m:
-        inferred["domains.budgeting_and_forecasting.variance_percentage"] = f"{m.group(1)}%"
+        inferred["domains.budgeting_and_forecasting.historical_variance_percentage"] = f"{m.group(1)}%"
 
     # Egress spend: e.g. "egress to 5.2%"
     m = re.search(r"(?:egress spend|egress percentage|egress)[\s\w]*?(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)

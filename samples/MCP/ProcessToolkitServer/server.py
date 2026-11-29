@@ -80,6 +80,9 @@ from process_toolkit.finops.spreadsheet import (
     export_finops_assessment_spreadsheet as _export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet as _import_finops_assessment_spreadsheet,
 )
+from process_toolkit.finops.update import (
+    update_finops_assessment as _update_finops_assessment,
+)
 from process_toolkit.drawio.persistence import load_drawio_xml as _load_drawio_xml, reset_drawio_xml as _reset_drawio_xml
 from process_toolkit.cloudarch.simulation import simulate_cloudarch_architecture as _simulate_cloudarch_architecture
 from process_toolkit.cloudarch.attack_simulation import simulate_cloudarch_attack as _simulate_cloudarch_attack
@@ -735,6 +738,30 @@ def import_finops_spreadsheet(
     or populates the session's FinOps assessment JSON state."""
     with _session(session_id):
         return _import_finops_assessment_spreadsheet(file_path, persist=persist)
+
+
+@mcp.tool
+def update_finops_assessment(
+    update_request: str,
+    field_updates: Optional[dict] = None,
+    regenerate_report: bool = True,
+    regenerate_spreadsheet: bool = True,
+    spreadsheet_output_path: Optional[str] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Updates the session's existing FinOps assessment baseline based on a natural-
+    language request and/or explicit field_updates, re-evaluates domain maturities and
+    the composite score, and regenerates the Word report and Excel questionnaire in
+    lockstep. Returns status, updated fields, file paths, and the overall maturity
+    summary."""
+    with _session(session_id):
+        return _update_finops_assessment(
+            update_request=update_request,
+            field_updates=field_updates,
+            regenerate_report=regenerate_report,
+            regenerate_spreadsheet=regenerate_spreadsheet,
+            spreadsheet_output_path=spreadsheet_output_path,
+        )
 
 
 @mcp.tool

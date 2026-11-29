@@ -1384,21 +1384,13 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
     ws.add_data_validation(dv_auto)
 
     start_row = 5
-    default_sample_rows = [
-        ("2026-11-28", "Engineering", "Architecting for Cloud", "3 / Full Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "2 / Experimental Automation", "2 / Developing Knowledge", "1 / Implementing Process", "1 / Identified Metrics", "1 / Siloed Adoption", "0 / No Automation", "Initial cloud architecture guidelines defined in wiki but not enforced in CI/CD."),
-        ("2026-11-28", "Finance", "Data Ingestion", "3 / Full Knowledge", "4 / Mature (Agile) Process", "3 / Established & collecting Metric Targets data", "4 / Full Adoption", "1 / Identified Automation Opportunities", "2 / Developing Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "0 / No Automation", "FOCUS 1.1 EffectiveCost pipeline ingestion in progress."),
-        ("2026-11-28", "Engineering", "Anomaly Management", "3 / Full Knowledge", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "3 / Primary Automation", "2 / Developing Knowledge", "2 / Developing POC Process", "3 / Established & collecting Metric Targets data", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Native AWS/Azure anomaly alerts enabled; Slack triage webhook in testing."),
-        ("2026-11-28", "Finance", "Budgeting", "3 / Full Knowledge", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "3 / Primary Automation", "3 / Full Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "3 / Key Adoption", "1 / Identified Automation Opportunities", "Quarterly budget cycles established; monthly dynamic refresh underway."),
-        ("2026-11-28", "Finance", "Forecasting", "3 / Full Knowledge", "4 / Mature (Agile) Process", "3 / Established & collecting Metric Targets data", "3 / Key Adoption", "3 / Primary Automation", "3 / Full Knowledge", "2 / Developing POC Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Rolling 12-month model in development with Data Science team."),
-        ("2026-11-28", "CloudOps / Platform", "Rate Optimization", "4 / Knowledge Leader", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "4 / Full Automation", "3 / Full Knowledge", "3 / Scaled Process", "3 / Established & collecting Metric Targets data", "3 / Key Adoption", "2 / Experimental Automation", "Commitment coverage at 82%; quarterly laddered renewal strategy in place."),
-        ("2026-11-28", "CloudOps / Platform", "Workload Optimization", "3 / Full Knowledge", "4 / Mature (Agile) Process", "3 / Established & collecting Metric Targets data", "4 / Full Adoption", "3 / Primary Automation", "2 / Developing Knowledge", "2 / Developing POC Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Non-prod schedules active; rightsizing recommendations reviewed monthly."),
-        ("2026-11-28", "Engineering", "Unit Economics", "3 / Full Knowledge", "3 / Scaled Process", "3 / Established & collecting Metric Targets data", "3 / Key Adoption", "2 / Experimental Automation", "1 / Partial Knowledge", "1 / Implementing Process", "1 / Identified Metrics", "1 / Siloed Adoption", "0 / No Automation", "Primary business metric defined (cost per order); telemetry not yet ingested."),
-        ("2026-11-28", "Cross-Functional Team", "Cloud Sustainability", "3 / Full Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "3 / Key Adoption", "2 / Experimental Automation", "1 / Partial Knowledge", "1 / Implementing Process", "1 / Identified Metrics", "1 / Siloed Adoption", "0 / No Automation", "Carbon footprint reports pulled manually; green region policy planned."),
-        ("2026-11-28", "Cross-Functional Team", "Cloud Policy & Governance", "4 / Knowledge Leader", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "3 / Primary Automation", "2 / Developing Knowledge", "2 / Developing POC Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Tagging policies documented; preventative deny guardrails in backlog."),
-    ]
-
-    has_sample = bool(data and data.get("lens_assessments")) or bool(data and data.get("domains", {}).get("rate_optimization", {}).get("commitment_coverage_percentage"))
-    sample_records = data.get("lens_assessments") if (data and data.get("lens_assessments")) else (default_sample_rows if has_sample else [])
+    # Only ever populate this tab from real, caller-supplied lens_assessments
+    # data -- CONFIRMED AS A REAL BUG: this used to fall back to a block of
+    # fabricated canned rows (fake scores, departments, and narrative
+    # comments) whenever rate_optimization had any answer at all, which is
+    # true of almost every real in-progress assessment. Those fabricated
+    # rows were indistinguishable from real client data once exported.
+    sample_records = (data.get("lens_assessments") if data else None) or []
 
     total_rows = max(len(sample_records) + 8, 20)
     end_row = start_row + total_rows - 1
@@ -1821,7 +1813,11 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
             "name": "Quantify Business Value: Unit Economics & KPIs",
             "phase": "Inform / Run",
             "tab": "Quantify Business Value",
-            "cell": "H5",
+            # CONFIRMED AS A REAL BUG: this pointed at H5 (QBV-01, row 5),
+            # a free-text question whose maturity_formula is the literal
+            # constant '="N/A"'. QBV-02 (row 6) is the real choice-based
+            # question this capability is actually meant to track.
+            "cell": "H6",
             "good": "Primary business output metrics identified (cost per order, user, or transaction).",
             "bad": "Unit metrics tracked ad-hoc; cloud spend not yet attributed to COGS or company gross margins.",
         },
@@ -2780,14 +2776,17 @@ def import_finops_assessment_spreadsheet(
     if not wo.get("compute_rightsizing_cadence") and wo.get("rightsizing_tools"):
         wo["compute_rightsizing_cadence"] = f"Continuous reviews via {wo['rightsizing_tools']}"
 
-    # Compute composite maturity score across domains
+    # Compute composite maturity score across domains. A domain with no
+    # maturity set yet still counts, at the conservative "Crawl" floor --
+    # otherwise an assessment that only answered 2 of 9 domains would
+    # average just those 2 and could report a misleadingly high
+    # overall_maturity despite being mostly unanswered.
     level_scores = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
     scores = []
     for _, d_val in domains.items():
         if isinstance(d_val, dict):
-            mat = d_val.get("maturity")
-            if mat in level_scores:
-                scores.append(level_scores[mat])
+            mat = d_val.get("maturity", "Crawl")
+            scores.append(level_scores.get(mat, 1.5))
 
     if scores:
         avg_score = round(sum(scores) / len(scores), 2)
@@ -2799,6 +2798,27 @@ def import_finops_assessment_spreadsheet(
             exec_summary["overall_maturity"] = "Walk"
         else:
             exec_summary["overall_maturity"] = "Crawl"
+
+    # Keep maturity_matrix's current_level/score in sync with the domain
+    # maturities just computed above -- otherwise the Word report's
+    # maturity-matrix table (docgen/finops_sections.py) silently shows
+    # stale template defaults that disagree with the composite score and
+    # the per-domain maturity shown elsewhere in the same report.
+    matrix_map = {
+        "cost_allocation_and_metadata": "CAP-001",
+        "budgeting_and_forecasting": "CAP-002",
+        "rate_optimization": "CAP-003",
+        "workload_optimization": "CAP-004",
+        "unit_economics_and_kpis": "CAP-005",
+        "organizational_governance_and_culture": "CAP-006",
+    }
+    for m in current_data.get("maturity_matrix", []):
+        cid = m.get("capability_id")
+        for d_key, mapped_cid in matrix_map.items():
+            if cid == mapped_cid:
+                d_mat = domains.get(d_key, {}).get("maturity", "Crawl")
+                m["current_level"] = d_mat
+                m["score"] = level_scores.get(d_mat, 1.5)
 
     # Enrich recommendations with metadata if present
     for rec in current_data.get("actionable_recommendations", []):

@@ -47,6 +47,29 @@ class TestSaveIac:
         assert result == {"files_written": ["main.tf"]}
 
 
+class TestUpdateFinopsAssessment:
+    """Regression coverage for a real bug: process_interface's MCP-mode
+    wrapper called a tool, "update_finops_assessment", that was never
+    registered on this server -- every call in MCP mode raised an unknown-
+    tool error. This exercises it through the same in-memory Client the
+    other MCP-mode tests use, proving the tool is now actually callable."""
+
+    async def test_applies_field_update_and_returns_success(self):
+        async with Client(server.mcp) as client:
+            result = (await client.call_tool(
+                "update_finops_assessment",
+                {
+                    "update_request": "set commitment coverage to 90%",
+                    "regenerate_report": False,
+                    "regenerate_spreadsheet": False,
+                    "session_id": "finops-update-1",
+                },
+            )).data
+        assert result["status"] == "SUCCESS"
+        assert "domains.rate_optimization.commitment_coverage_percentage" in result["updated_fields"]
+        assert result["overall_maturity"] in ("Run", "Walk", "Crawl")
+
+
 class TestLoadMasterJson:
     async def test_returns_empty_dict_when_nothing_saved(self):
         async with Client(server.mcp) as client:
