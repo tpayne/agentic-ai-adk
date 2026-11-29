@@ -1,0 +1,33 @@
+# FinOps Assessment Examples (FinOps Framework 2026 & FOCUS 1.1)
+
+This directory contains reference example workbooks and assessment JSON state for Cloud Financial Management (FinOps) assessments, fully aligned with the **FinOps Foundation Framework (2026)** and the **Open Cost & Usage Specification (FOCUS 1.1)**.
+
+## Included Files
+
+| File | Description | Purpose |
+|---|---|---|
+| `finops_assessment_example_populated.xlsx` | Fully populated multi-cloud enterprise assessment workbook across all 7 domain tabs. | Reference populated sample demonstrating client metric answers, normalized values, autopopulated maturity levels (`Crawl`, `Walk`, `Run`, `N/A`), and conditional formatting. |
+| `finops_assessment_sample.xlsx` | Representative sample assessment workbook populated with realistic enterprise cloud and AI workload metrics. | Sample for testing and reviewing scoring calculations and grading logic. |
+| `finops_assessment_questionnaire.xlsx` | Blank intake questionnaire with benchmark guidance for AWS, Azure, and GCP. | Distribution workbook provided to clients/interviewees to complete offline before assessment ingestion. |
+| `finops_assessment_template.xlsx` | Clean baseline template for generating new assessment workbooks. | Scaffolding template used by `export_finops_assessment_spreadsheet`. |
+| `finops_data.json` | Complete target structured assessment JSON state (`schema_version: "2.0.0"`). | Ground truth JSON baseline consumed and updated by `FinOps_Agent`, `FinOps_Consultant_Agent`, and `Update_FinOps_Pipeline`. |
+
+## Workbook Architecture
+
+Each questionnaire workbook contains **11 worksheets**:
+1. **Overview & Scope**: Organization metadata, cloud provider footprints, annual spend, and assessment boundaries.
+2. **Understand Usage & Cost**: Cost allocation keys, tag enforcement mechanisms (SCPs / Azure Policy deny), shared cluster cost attribution, and FOCUS 1.1 EffectiveCost billing normalization.
+3. **Quantify Business Value**: Unit economics (cost per transaction/session/order), dynamic 12-month rolling forecasts, and ML anomaly alerting (<8h SLA).
+4. **Optimize - Rates & Commit**: Compute commitment coverage (RI / Savings Plans), utilization, laddered expiration management, Spot adoption, and Azure Hybrid Benefit (AHB).
+5. **Optimize - Workload & Waste**: Automated rightsizing cadences, orphaned volume clean-up, non-prod auto-shutdown, and modern Graviton/ARM compute adoption.
+6. **Optimize - Network, Data, AI**: Cross-AZ / cross-region data egress, NAT gateway private endpoint bypass, Slurm / Kubernetes GPU cluster attribution, lakehouse auto-suspend, and GenAI token unit costs.
+7. **Manage FinOps Practice**: Operating model (Central CoE + Embedded Champions), certified practitioners (FOCP), PR cost estimation (Infracost), and sustainability carbon tracking.
+8. **Maturity Scorecard & Grading**: Evaluated maturity scoring, composite domain averages, qualitative ratings (`GOOD`, `NEEDS WORK`, `CRITICAL GAP`), strengths, and priority actions.
+9. **5-Lens Assessment**: Official FinOps Foundation capability scoring across 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) across all 22 Framework Capabilities and stakeholder target groups (Central FinOps Team, Engineering, Finance, CloudOps / Platform, Product, Executive Leadership, Central IT). Features automated capability maturity scores out of 20 (Crawl 0-7, Walk 8-15, Run 16-20), target comparisons, and relative gap analysis.
+10. **5-Lens Rubric & Framework**: Official FinOps Foundation reference rubric documenting levels 0-4 for each lens and the complete 22-capability taxonomy across the 4 Framework domains.
+11. **Instructions & Framework**: Field-by-field guidance, maturity rubric definitions, and offline submission instructions.
+
+## Pipeline Integration
+
+- **Consultant Guidance**: `FinOps_Consultant_Agent` can export questionnaire forms, import completed workbooks, or file update requests via `update_finops_assessment`.
+- **Update Synchronization**: The `Update_FinOps_Pipeline` updates `finops_data.json`, regenerates the ISO-styled Word report (`*_FinOps_Assessment.docx`), and synchronizes the Excel questionnaire (`.xlsx`) in lockstep.

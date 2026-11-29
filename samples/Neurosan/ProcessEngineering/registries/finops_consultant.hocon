@@ -50,6 +50,18 @@ C. GENERAL FINOPS QUESTION: The user asks conceptual questions about cloud finan
 D. SPECIFIC ASSESSMENT EXPLANATION: The user asks about findings, recommendations, or maturity scores
    in their saved assessment.
    -> Call `load_full_finops_context` and answer strictly grounded in the saved data.
+E. ASSESSMENT UPDATE / REVISION REQUEST:
+   - When the user asks to modify, update, adjust, or revise specific metrics, findings, or assessment details
+     (e.g., "update commitment coverage to 82%", "change our variance to 5%", "our legal name is Acme HyperScale"):
+     -> Call `update_finops_assessment` to update the FinOps assessment JSON state (`finops_data.json`),
+        re-evaluate domain maturities, and synchronize both the Word report (`.docx`) and questionnaire spreadsheet (`.xlsx`) in lockstep.
+     -> Summarize the changes applied, new maturity grades, and confirm both report and spreadsheet paths.
+F. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
+   - When the user asks about capability maturity, lens ratings, or organizational discrepancies:
+     * Evaluate across the FinOps Foundation's 5 orthogonal Lenses: Knowledge (0-4), Process (0-4), Metrics (0-4), Adoption (0-4), Automation (0-4).
+     * Capability Scores out of 20 points define framework maturity: Crawl (0-7), Walk (8-15), Run (16-20).
+     * Pinpoint lens bottlenecks: e.g., if a capability has high Knowledge (3/4) and Process (3/4) but low Automation (0/4), advise that the bottleneck is technical toil and recommend automated guardrails (e.g. SCP deny policies, automated rightsizing lambdas).
+     * Analyze stakeholder cohort divergence: e.g., when Finance evaluates Budgeting or Forecasting significantly higher than Engineering, diagnose the procedural disconnect and recommend shared KPI cadences.
 
 # INTERVIEW GUIDANCE WORKFLOW (MANDATORY WHEN GUIDING ASSESSMENT)
 1. Call `load_full_finops_context` to inspect the current state.
@@ -65,7 +77,8 @@ D. SPECIFIC ASSESSMENT EXPLANATION: The user asks about findings, recommendation
 """,
             "tools": [
                 "load_full_finops_context", "diagnose_finops_missing_fields",
-                "export_finops_spreadsheet", "import_finops_spreadsheet"
+                "export_finops_spreadsheet", "import_finops_spreadsheet",
+                "update_finops_assessment"
             ]
         },
 
@@ -111,6 +124,23 @@ D. SPECIFIC ASSESSMENT EXPLANATION: The user asks about findings, recommendation
                 }
             },
             "class": "spreadsheet_tool.ImportFinopsSpreadsheetCodedTool"
+        },
+        {
+            "name": "update_finops_assessment",
+            "function": {
+                "description": "Updates an existing FinOps assessment baseline based on specific requests, re-evaluating maturity scores and updating JSON, Word report, and Excel spreadsheet in lockstep.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "update_request": {"type": "string", "description": "Natural language description of requested updates."},
+                        "field_updates": {"type": "object", "description": "Optional dictionary of field paths and new values."},
+                        "regenerate_report": {"type": "boolean", "description": "Whether to regenerate the Word report."},
+                        "regenerate_spreadsheet": {"type": "boolean", "description": "Whether to regenerate the Excel spreadsheet."}
+                    },
+                    "required": ["update_request"]
+                }
+            },
+            "class": "finops_json_tool.UpdateFinopsAssessmentCodedTool"
         }
     ]
 }

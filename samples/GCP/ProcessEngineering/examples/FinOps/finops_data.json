@@ -1,0 +1,190 @@
+{
+  "schema_version": "2.0.0",
+  "framework_version": "FinOps Framework 2026",
+  "focus_version": "FOCUS 1.1",
+  "document_metadata": {
+    "organization_name": "Acme HyperScale Cloud Corp",
+    "assessment_lead": "FinOps Certified Practitioner (FOCP)",
+    "primary_cloud_providers": [
+      "AWS",
+      "Azure",
+      "GCP"
+    ],
+    "assessment_scope": "Global Enterprise Multi-Cloud Infrastructure & GenAI"
+  },
+  "executive_summary": {
+    "annual_cloud_spend_estimate": "$24,500,000",
+    "overall_maturity": "Walk",
+    "maturity_score": 3.2
+  },
+  "domains": {
+    "cost_allocation_and_metadata": {
+      "allocation_percentage": "84%",
+      "tagging_strategy_coverage": "91%",
+      "mandatory_tag_keys": "CostCenter, Environment, Owner, ApplicationID, ServiceName",
+      "enforcement_mechanism": "Cloud Policy Deny (SCPs/Azure Policy)",
+      "unallocated_spend_treatment": "$45k/mo absorbed as shared platform overhead",
+      "account_subscription_structure": "AWS Organizations OUs / Azure Management Groups",
+      "focus_specification_alignment": "Implemented (Production FOCUS 1.1)",
+      "shared_cost_allocation_model": "Proportional to CPU/RAM (Kubecost/OpenCost)",
+      "billing_data_normalization": "Continuous Automated FOCUS 1.1",
+      "maturity": "Walk"
+    },
+    "budgeting_and_forecasting": {
+      "forecasting_cadence": "Monthly Rolling Forecasts with Dynamic ML Updates",
+      "budget_granularity": "Per Cost Center & Production Application ID",
+      "variance_percentage": "6.8%",
+      "budget_alert_thresholds": "Multi-tier alerts at 75%, 90%, 100%, and 110% forecasted",
+      "anomaly_detection_mechanism": "ML Anomaly Alerts (<8h Triage SLA)",
+      "maturity": "Walk"
+    },
+    "unit_economics_and_kpis": {
+      "primary_unit_metrics": "$0.0034 per Processed Order",
+      "secondary_unit_metrics": "$0.012 per Active User Session",
+      "business_driver_correlation_frequency": "Continuous / Automated Daily Data Warehouse Ingestion",
+      "cogs_vs_opex_classification": "Direct COGS Attribution for Customer-Facing Workloads",
+      "executive_finops_reporting_cadence": "Monthly Executive KPI Dashboard",
+      "maturity": "Walk"
+    },
+    "rate_optimization": {
+      "commitment_coverage_percentage": "82%",
+      "commitment_utilization_percentage": "96%",
+      "commitment_types_mix": "AWS Compute Savings Plans (3-yr No Upfront) & Azure Savings Plans",
+      "commitment_governance_cadence": "Quarterly Laddered Expiration & Portfolio Refresh",
+      "spot_preemptible_adoption": "28%",
+      "license_cost_optimization": "Active Hybrid Benefit (AHB) with Automated Compliance Scanning",
+      "maturity": "Run"
+    },
+    "workload_optimization": {
+      "compute_rightsizing_cadence": "Monthly Automated Rightsizing Sprints",
+      "average_cpu_utilization": "24%",
+      "idle_resource_automation": "Automated Non-Prod Nightly & Weekend Shutdown Schedules",
+      "storage_lifecycle_management": "Automated S3/GCS Lifecycle Tiering (Standard -> Glacier Flexible -> Deep Archive)",
+      "unattached_storage_volume_count": "0 (Automated Clean-up Lambda / Azure Runbook)",
+      "database_engine_modernization": "Automated Aurora Serverless v2 & Cloud SQL Rightsizing",
+      "modern_architecture_adoption": "Graviton3 / Ampere ARM64 Compute Adoption >45%",
+      "maturity": "Walk"
+    },
+    "network_and_data_transfer": {
+      "egress_spend_percentage": "6.2%",
+      "cross_az_traffic_spend": "$18,500/mo",
+      "nat_gateway_spend_optimization": "VPC Endpoints & PrivateLink (S3, DynamoDB, ECR)",
+      "cross_region_interconnect_architecture": "AWS Transit Gateway & Azure ExpressRoute Hub-Spoke",
+      "cdn_caching_efficiency": "CloudFront / Cloudflare Edge Cache Hit Ratio >88%",
+      "maturity": "Walk"
+    },
+    "ai_and_data_platforms": {
+      "ai_spend_tracking_granularity": "Per-Model / Per-Feature Token Attribution",
+      "gpu_cluster_cost_attribution": "Slurm / Kubernetes GPU Slice Attribution (MIG/vGPU)",
+      "data_warehouse_lakehouse_governance": "Dynamic Query Quotas & Snowflake Auto-Suspend (60s)",
+      "genai_unit_economics": "$0.0018 per 1k Input/Output Tokens",
+      "llm_prompt_caching_and_gateway": "LiteLLM Semantic Cache with Token Limit Rate Limiting",
+      "maturity": "Run"
+    },
+    "organizational_governance_and_culture": {
+      "finops_operating_model": "Hybrid (Central CoE + Embedded Domain Champions)",
+      "finops_certified_practitioners_count": "5 Certified Practitioners (FinOps Foundation FOCP)",
+      "engineering_cost_visibility": "Infracost PR Comments & Direct Slack Daily Cost Alerts",
+      "cross_functional_alignment": "Monthly FinOps Steering Committee (Finance + Eng + Product)",
+      "incentive_kpi_structures": "Quarterly Unit Margin & Rightsizing Objectives (OKRs)",
+      "maturity": "Run"
+    },
+    "sustainability": {
+      "emissions_tracking_status": "Automated Monthly Carbon Footprint Ingestion (Scopes 1, 2, 3)",
+      "green_region_policy": "Defaulting New Workloads to Green Energy AWS/GCP Regions",
+      "maturity": "Walk"
+    }
+  },
+  "lens_assessments": [
+    {
+      "capability": "Allocation",
+      "target_group": "Central FinOps Team",
+      "knowledge_current": 3,
+      "process_current": 3,
+      "metrics_current": 3,
+      "adoption_current": 2,
+      "automation_current": 2,
+      "knowledge_target": 4,
+      "process_target": 4,
+      "metrics_target": 4,
+      "adoption_target": 3,
+      "automation_target": 3,
+      "notes": "Tag enforcement active in production accounts; Kubernetes namespace shared allocation partially implemented."
+    },
+    {
+      "capability": "Allocation",
+      "target_group": "Engineering",
+      "knowledge_current": 2,
+      "process_current": 2,
+      "metrics_current": 2,
+      "adoption_current": 2,
+      "automation_current": 1,
+      "knowledge_target": 3,
+      "process_target": 3,
+      "metrics_target": 3,
+      "adoption_target": 3,
+      "automation_target": 3,
+      "notes": "Engineers need clearer automated feedback on untagged resources during CI/CD PR checks."
+    },
+    {
+      "capability": "Forecasting",
+      "target_group": "Finance",
+      "knowledge_current": 3,
+      "process_current": 3,
+      "metrics_current": 3,
+      "adoption_current": 3,
+      "automation_current": 2,
+      "knowledge_target": 4,
+      "process_target": 4,
+      "metrics_target": 4,
+      "adoption_target": 4,
+      "automation_target": 3,
+      "notes": "Finance maintains rolling monthly forecasts; working to ingest dynamic engineering workload plans."
+    },
+    {
+      "capability": "Commitment Discounts",
+      "target_group": "Central FinOps Team",
+      "knowledge_current": 4,
+      "process_current": 3,
+      "metrics_current": 4,
+      "adoption_current": 3,
+      "automation_current": 2,
+      "knowledge_target": 4,
+      "process_target": 4,
+      "metrics_target": 4,
+      "adoption_target": 4,
+      "automation_target": 4,
+      "notes": "Commitment coverage at 82% with quarterly laddering; exploring automated hourly commitment arbitrage."
+    },
+    {
+      "capability": "Workload Optimization",
+      "target_group": "CloudOps / Platform",
+      "knowledge_current": 3,
+      "process_current": 2,
+      "metrics_current": 2,
+      "adoption_current": 2,
+      "automation_current": 2,
+      "knowledge_target": 4,
+      "process_target": 3,
+      "metrics_target": 3,
+      "adoption_target": 3,
+      "automation_target": 3,
+      "notes": "Automated nightly shutdown active for non-prod; rightsizing recommendations require manual engineering signoff."
+    },
+    {
+      "capability": "FinOps Practice Operations",
+      "target_group": "Central FinOps Team",
+      "knowledge_current": 3,
+      "process_current": 3,
+      "metrics_current": 3,
+      "adoption_current": 3,
+      "automation_current": 2,
+      "knowledge_target": 4,
+      "process_target": 4,
+      "metrics_target": 4,
+      "adoption_target": 4,
+      "automation_target": 3,
+      "notes": "Central FinOps CoE established with 5 FOCP certified members; embedded champion network active in core engineering squads."
+    }
+  ]
+}

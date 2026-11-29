@@ -150,6 +150,7 @@ from process_toolkit.docgen.finops_sections import (
     _add_finops_executive_summary_section,
     _add_finops_domains_section,
     _add_finops_maturity_matrix_section,
+    _add_finops_lens_assessments_section,
     _add_finops_findings_section,
     _add_finops_recommendations_section,
     _add_finops_roadmap_section,
@@ -1214,7 +1215,8 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         add_iso_page_break(doc)
     rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
 
-    if rendered:
+    lens_rendered = _add_finops_lens_assessments_section(doc, data.get("lens_assessments"))
+    if rendered or lens_rendered:
         add_iso_page_break(doc)
     rendered = _add_finops_findings_section(doc, data.get("observations_and_findings"))
 

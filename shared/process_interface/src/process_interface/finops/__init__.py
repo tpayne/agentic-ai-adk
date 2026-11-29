@@ -3,9 +3,11 @@ from .spreadsheet import (
     export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
 )
+from .update import update_finops_assessment
 
 __all__ = [
     "simulate_finops_savings_and_risk",
     "export_finops_assessment_spreadsheet",
     "import_finops_assessment_spreadsheet",
+    "update_finops_assessment",
 ]

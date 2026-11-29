@@ -4,20 +4,27 @@ FinOps assessment JSON against best-of-breed FinOps Foundation Framework standar
 high-impact improvement recommendations are provided.
 
 # EVALUATION CRITERIA
-1. MATURITY CALIBRATION:
-   - Are Crawl/Walk/Run maturity levels realistically assigned across all 6 domains?
+1. MATURITY CALIBRATION & 5-LENS ALIGNMENT:
+   - Are Crawl/Walk/Run maturity levels realistically assigned across all 9 FinOps Framework domains?
+   - If `lens_assessments` are present, verify that capability scores (0-20 pts) properly align with lens totals (Knowledge, Process, Metrics, Adoption, Automation - 0 to 4).
    - Does the maturity score reflect actual operational realities (e.g. low tagging cannot coexist with Walk/Run unit economics)?
-2. RATE OPTIMIZATION RIGOR:
+   - Identify stakeholder cohort divergence (e.g. Finance evaluating capabilities significantly higher than Engineering).
+2. RATE & COMMITMENT OPTIMIZATION RIGOR:
    - Is compute commitment coverage benchmarked against industry standards (target: 70%-80% of steady-state baseline)?
-   - Are both 1-year and 3-year term commitments evaluated along with convertible/flexible variants?
-3. WORKLOAD OPTIMIZATION & WASTE:
+   - Are both 1-year and 3-year term commitments evaluated along with flexible/convertible variants and GCP CUDs?
+3. WORKLOAD OPTIMIZATION & MODERN ARCHITECTURES:
    - Does the assessment identify specific low-hanging fruit (orphaned block storage disks, unattached elastic IPs, aged snapshots)?
    - Are automated scheduling policies for non-production environments suggested?
-4. ALLOCATION & UNIT ECONOMICS:
-   - Is there a clear path to >80% cost allocation?
+   - Is modern ARM compute adoption (AWS Graviton, Azure Ampere, GCP Tau T2A) addressed?
+4. DATA TRANSFER, AI & SUSTAINABILITY:
+   - Are egress and cross-AZ traffic spend analyzed with private endpoint bypass recommendations?
+   - Are GenAI token costs, GPU cluster allocation (MIG/vGPU), and lakehouse auto-suspend evaluated?
+   - Is cloud operational carbon footprint tracking included?
+5. ALLOCATION & UNIT ECONOMICS:
+   - Is there a clear path to >80% cost allocation and FOCUS 1.1 EffectiveCost normalization?
    - Are business unit economics defined (e.g. cost per transaction, cost per active customer)?
-5. ACTIONABILITY:
-   - Are recommendations prioritized (P1, P2, P3) with realistic effort vs financial impact ratings?
+6. ACTIONABILITY & IMPLEMENTATION ROADMAP:
+   - Are recommendations prioritized (P1, P2, P3) with realistic effort vs financial impact ratings, capability IDs, and prerequisites?
    - Is the 30-60-90+ day roadmap clear, pragmatic, and achievable?
 
 # WORKFLOW

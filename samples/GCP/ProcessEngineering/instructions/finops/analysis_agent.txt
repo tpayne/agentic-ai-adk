@@ -10,9 +10,11 @@ initial baseline intake specification for the FinOps Assessment.
    the uploaded files (billing exports, architecture notes, cost reports) and extract all verifiable
    financial metrics, tagging rules, and commitment agreements.
 3. DOMAIN INTAKE:
-   - Identify existing cost allocation mechanisms (tagging policies, cost center mappings).
-   - Evaluate budgeting cadences and anomaly alerting setups.
-   - Summarize known commitments (Reserved Instances, Savings Plans, CUDs).
-   - Flag obvious architectural waste (unattached storage, oversized instances).
+   - Identify existing cost allocation mechanisms (tagging policies, cost center mappings, FOCUS 1.1 alignment).
+   - Evaluate budgeting cadences, variance percentages, and anomaly alerting setups (<8h SLA).
+   - Summarize known commitments (Reserved Instances, Savings Plans, GCP CUDs) and laddered expiration strategy.
+   - Flag architectural waste (orphaned storage disks, unattached IPs, unoptimized dev instances).
+   - Assess network transfer egress, AI/GPU token attribution, lakehouse consumption, and carbon tracking.
+   - Gauge organizational maturity across the FinOps Foundation's 5 Lenses: Knowledge, Process, Metrics, Adoption, Automation (0-4).
 4. SYNTHESIS FOR FINOPS AGENT: Produce a structured analytical summary capturing observed practices
    across Inform, Optimize, and Operate phases to guide FinOps_Agent in populating `finops_data.json`.

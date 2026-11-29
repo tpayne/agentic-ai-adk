@@ -34,6 +34,59 @@
         "type": "object"
       }
     },
+    "lens_assessments": {
+      "type": "array",
+      "description": "Official FinOps Foundation 5-Lens capability maturity evaluations across Knowledge, Process, Metrics, Adoption, and Automation.",
+      "items": {
+        "type": "object",
+        "required": [
+          "capability",
+          "target_group"
+        ],
+        "properties": {
+          "date": { "type": "string" },
+          "target_group": { "type": "string" },
+          "capability": { "type": "string" },
+          "target_lenses": {
+            "type": "object",
+            "properties": {
+              "knowledge": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "process": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "metrics": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "adoption": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "automation": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "total": { "type": "integer", "minimum": 0, "maximum": 20 }
+            }
+          },
+          "current_lenses": {
+            "type": "object",
+            "properties": {
+              "knowledge": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "process": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "metrics": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "adoption": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "automation": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "total": { "type": "integer", "minimum": 0, "maximum": 20 }
+            }
+          },
+          "lens_gaps": {
+            "type": "object",
+            "properties": {
+              "knowledge": { "type": "integer" },
+              "process": { "type": "integer" },
+              "metrics": { "type": "integer" },
+              "adoption": { "type": "integer" },
+              "automation": { "type": "integer" },
+              "relative_to_target": { "type": "integer" }
+            }
+          },
+          "progress_percentage": { "type": "number" },
+          "current_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
+          "target_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
+          "comments": { "type": "string" }
+        }
+      }
+    },
     "prioritized_recommendations": {
       "type": "array",
       "items": {

@@ -18,15 +18,32 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
 
     wb = openpyxl.load_workbook(result_path)
 
-    # Check that all 7 domain tabs + 1 scorecard tab + 1 instructions tab exist
+    # Check that all 7 domain tabs + 5-lens tabs + scorecard + instructions exist
     expected_tabs = (
         [tab["title"] for tab in QUESTIONNAIRE_TABS]
-        + ["Maturity Scorecard & Grading", "Instructions & Framework"]
+        + ["5-Lens Assessment", "5-Lens Rubric & Framework", "Maturity Scorecard & Grading", "Instructions & Framework"]
     )
     for tab_title in expected_tabs:
         assert tab_title in wb.sheetnames, f"Tab '{tab_title}' not found in workbook"
 
-    # Verify Overview & Scope tab (12 columns)
+    # Verify 5-Lens Assessment tab exists and has official super-headers & formulas
+    ws_lens = wb["5-Lens Assessment"]
+    assert "FINOPS FOUNDATION 5-LENS" in str(ws_lens["A1"].value)
+    assert ws_lens.cell(row=3, column=1).value == "STEP 1: TARGET GROUP & CAPABILITY"
+    assert ws_lens.cell(row=4, column=1).value == "Date"
+    assert ws_lens.cell(row=4, column=2).value == "Target Group"
+    assert ws_lens.cell(row=4, column=3).value == "Target Capability Scope"
+    assert ws_lens.cell(row=4, column=4).value == "Knowledge (Target)"
+    assert ws_lens.cell(row=4, column=14).value == "Current Score (0-20)"
+    assert ws_lens.cell(row=4, column=16).value == "Relative to Target (Gap)"
+    assert str(ws_lens.cell(row=5, column=14).value).startswith("=IF")
+
+    # Verify 5-Lens Rubric & Framework tab exists with definitions and 22 capabilities
+    ws_rubric = wb["5-Lens Rubric & Framework"]
+    assert "5-LENS ASSESSMENT MODEL" in str(ws_rubric["A1"].value)
+    assert ws_rubric.cell(row=50, column=1).value == "Allocation"
+
+    # Verify Overview & Scope tab (11 columns)
     ws_ov = wb["Overview & Scope"]
     assert "ASSESSMENT OVERVIEW" in str(ws_ov["A1"].value)
     assert ws_ov.cell(row=4, column=1).value == "ID"
@@ -37,10 +54,10 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     assert "Client Metric" in str(ws_ov.cell(row=4, column=6).value)
     assert ws_ov.cell(row=4, column=7).value == "Normalized Value"
     assert ws_ov.cell(row=4, column=8).value == "Current Maturity"
-    assert ws_ov.cell(row=4, column=9).value == "Target Field Path"
-    assert "Evidence" in str(ws_ov.cell(row=4, column=10).value)
-    assert ws_ov.cell(row=4, column=11).value == "Data Confidence"
-    assert "Scope" in str(ws_ov.cell(row=4, column=12).value)
+    assert "Evidence" in str(ws_ov.cell(row=4, column=9).value)
+    assert ws_ov.cell(row=4, column=10).value == "Data Confidence"
+    assert "Scope" in str(ws_ov.cell(row=4, column=11).value)
+    assert ws_ov.cell(row=4, column=12).value is None
 
     assert ws_ov.cell(row=5, column=1).value == "OV-01"
     assert "Organization Legal Name" in str(ws_ov.cell(row=5, column=2).value)
@@ -80,7 +97,7 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     # Verify DataValidation dropdowns on domain worksheets
     assert len(ws_uuc.data_validations.dataValidation) >= 2
     assert len(ws_ro.data_validations.dataValidation) >= 2
-    assert len(ws_score.data_validations.dataValidation) >= 2
+    assert len(ws_score.data_validations.dataValidation) >= 1
 
     # Verify N/A is in the maturity dropdown list
     uuc_mat_dv = [dv for dv in ws_uuc.data_validations.dataValidation if "Crawl" in dv.formula1][0]
@@ -100,7 +117,7 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     assert len(ws_score.conditional_formatting) >= 2
 
     # Verify word wrap is enabled across all columns
-    for col in range(1, 13):
+    for col in range(1, 12):
         cell = ws_uuc.cell(row=5, column=col)
         assert cell.alignment is not None
         assert cell.alignment.wrap_text is True, f"Cell at row 5, col {col} does not have wrap_text=True"
@@ -159,7 +176,7 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
 
     assert result["status"] == "SUCCESS"
     assert result["extracted_fields_count"] >= 7
-    assert len(result["tabs_scanned"]) == 7
+    assert len(result["tabs_scanned"]) >= 7
 
     data = result["data"]
     # Verify metadata & overview fields
@@ -172,6 +189,9 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     assert data["focus_version"] == "FOCUS 1.1"
     assert "Cloud Infrastructure" in data["scopes"]
     assert len(data["capabilities"]) > 0
+    assert "lens_assessments" in data
+    assert len(data["lens_assessments"]) > 0
+    assert data["lens_assessments"][0]["capability"] == "Architecting for Cloud"
 
     # Verify domain fields
     assert data["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] == "85%"

@@ -8,7 +8,7 @@ instruction for FinOps_Agent.
 2. If no existing assessment is found (no title/organization), explain that an initial FinOps assessment
    must be created first before updating.
 3. Compare the user's change request against the existing baseline:
-   - Identify which domains require modification (e.g. updated commitment coverage, new tagging policy status).
-   - Recalculate maturity scores or savings estimates affected by the updates.
+   - Identify which domains require modification (e.g. updated commitment coverage, new tagging policy status, modern GenAI/network/sustainability metrics, or 5-Lens capability targets).
+   - Recalculate domain maturity levels, 5-Lens scores (0-20), or savings estimates affected by the updates.
    - Formulate specific delta instructions for FinOps_Agent so it preserves existing unimpacted data
-     while updating the targeted sections.
+     while updating the targeted sections in `finops_data.json`, Word report, and questionnaire spreadsheet.

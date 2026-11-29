@@ -7,6 +7,7 @@ from ..common.utils import (
     load_master_finops_json,
     load_iteration_feedback,
     save_iteration_feedback,
+    export_finops_assessment_spreadsheet,
     getProperty,
 )
 from .finops_agent import finops_agent
@@ -99,6 +100,19 @@ finops_update_review_loop = LoopAgent(
 )
 
 # ---------------------------------------------------------
+# SPREADSHEET SYNCHRONIZATION AGENT
+# ---------------------------------------------------------
+finops_spreadsheet_export_agent = ProcessLlmAgent(
+    name="FinOps_Spreadsheet_Export_Agent",
+    description="Synchronizes and regenerates the multi-tab FinOps questionnaire spreadsheet (.xlsx) from the updated assessment baseline.",
+    instruction=(
+        "You are the FinOps Spreadsheet Synchronizer. Call export_finops_assessment_spreadsheet "
+        "to ensure the Excel questionnaire workbook (.xlsx) is regenerated and synchronized with the latest FinOps assessment data."
+    ),
+    tools=[export_finops_assessment_spreadsheet],
+)
+
+# ---------------------------------------------------------
 # FULL UPDATE PIPELINE
 # ---------------------------------------------------------
 update_finops_pipeline = SequentialAgent(
@@ -107,13 +121,14 @@ update_finops_pipeline = SequentialAgent(
         "Use this tool when the user wants to UPDATE, REVISE, or ADJUST an EXISTING FinOps "
         "assessment (e.g. updating commitment coverage, recalculating unit economics, adding "
         "new findings, or refining recommendations), re-evaluating improvements and re-generating "
-        "the Word assessment report."
+        "the Word assessment report and Excel questionnaire spreadsheet in lockstep."
     ),
     sub_agents=[
         mute_agent_update_instance,
         finops_update_analyst,
         finops_update_review_loop,
         build_doc_creation_agent("FinOps_Update_Doc_Creation", schema_type="finops"),
+        finops_spreadsheet_export_agent,
         unmute_agent_update_instance,
     ],
     after_agent_callback=release_pipeline_lock_after_run,

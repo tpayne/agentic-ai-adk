@@ -18,10 +18,9 @@ Each sheet features a 12-column structure:
   Col F: Client Metric / Value (Fill In)
   Col G: Normalized Value (Clean numeric or canonical value)
   Col H: Current Maturity (Crawl / Walk / Run / N/A autopopulated formula)
-  Col I: Target Field Path
-  Col J: Evidence / Verification Source (e.g. CUR/FOCUS export, Recommender, SCP audit)
-  Col K: Data Confidence (High / Medium / Low / N/A dropdown)
-  Col L: FinOps Scope / Tech Category
+  Col I: Evidence / Verification Source (e.g. CUR/FOCUS export, Recommender, SCP audit)
+  Col J: Data Confidence (High / Medium / Low / N/A dropdown)
+  Col K: FinOps Scope / Tech Category
 
 Imports completed questionnaires to populate or update the FinOps assessment JSON state
 with deterministic ingestion, validation, and metadata enrichment.
@@ -915,6 +914,758 @@ QUESTIONNAIRE_TABS = [
     },
 ]
 
+# Lookup map from Question ID / Alias to target JSON field path
+ID_TO_TARGET_FIELD: Dict[str, str] = {}
+for _tab in QUESTIONNAIRE_TABS:
+    for _item in _tab["items"]:
+        ID_TO_TARGET_FIELD[_item["id"]] = _item["target_field"]
+        for _alias in _item.get("aliases", []):
+            ID_TO_TARGET_FIELD[_alias] = _item["target_field"]
+
+
+# ---------------------------------------------------------------------------
+# FINOPS FOUNDATION 5-LENS ASSESSMENT MODEL & 2026 CAPABILITIES TAXONOMY
+# ---------------------------------------------------------------------------
+FINOPS_LENSES = {
+    "knowledge": [
+        "0 / No Knowledge",
+        "1 / Partial Knowledge",
+        "2 / Developing Knowledge",
+        "3 / Full Knowledge",
+        "4 / Knowledge Leader",
+    ],
+    "process": [
+        "0 / No Process",
+        "1 / Implementing Process",
+        "2 / Developing POC Process",
+        "3 / Scaled Process",
+        "4 / Mature (Agile) Process",
+    ],
+    "metrics": [
+        "0 / No Metrics",
+        "1 / Identified Metrics",
+        "2 / Baselined Metrics",
+        "3 / Established & collecting Metric Targets data",
+        "4 / Mature, Global KPIs",
+    ],
+    "adoption": [
+        "0 / No Adoption",
+        "1 / Siloed Adoption",
+        "2 / Initial Standardized Adoption",
+        "3 / Key Adoption",
+        "4 / Full Adoption",
+    ],
+    "automation": [
+        "0 / No Automation",
+        "1 / Identified Automation Opportunities",
+        "2 / Experimental Automation",
+        "3 / Primary Automation",
+        "4 / Full Automation",
+    ],
+}
+
+FINOPS_TARGET_GROUPS = [
+    "Engineering",
+    "Finance",
+    "CloudOps / Platform",
+    "Product",
+    "Executive Leadership",
+    "Central IT",
+    "Cross-Functional Team",
+]
+
+FINOPS_CAPABILITIES_2026 = [
+    {"capability": "Allocation", "domain": "Understand Usage & Cost", "former": "Cost Allocation (Metadata & Hierarchy)", "focus": "Assigning cloud costs directly to business units, apps, and cost centers via tagging and account hierarchies."},
+    {"capability": "Anomaly Management", "domain": "Understand Usage & Cost", "former": "Managing Anomalies", "focus": "Detecting, alerting, and rapidly resolving unexpected cost spikes using ML and threshold rules."},
+    {"capability": "Architecting for Cloud", "domain": "Optimize Usage & Cost", "former": "Architecting for Cloud", "focus": "Designing resilient, scalable, and cost-efficient cloud architectures (serverless, containers, multi-zone)."},
+    {"capability": "Benchmarking", "domain": "Quantify Business Value", "former": "Benchmarking", "focus": "Comparing cloud costs, unit efficiency, and provider performance against internal and industry peers."},
+    {"capability": "Budgeting", "domain": "Quantify Business Value", "former": "Budget Management", "focus": "Setting and monitoring cloud financial budgets by team, project, and service with proactive alerts."},
+    {"capability": "Cloud Policy & Governance", "domain": "Manage FinOps Practice", "former": "Cloud Policy & Governance", "focus": "Automating policy compliance and guardrails (e.g. SCPs, Azure Policy, Org Policies) across environments."},
+    {"capability": "Cloud Sustainability", "domain": "Manage FinOps Practice", "former": "Cloud Sustainability", "focus": "Measuring and reducing operational carbon footprint and embodied emissions of cloud workloads."},
+    {"capability": "Data Ingestion", "domain": "Understand Usage & Cost", "former": "Data Ingestion & Normalization", "focus": "Consolidating and normalizing raw multi-cloud billing datasets into data warehouses via FOCUS 1.1."},
+    {"capability": "FinOps Assessment", "domain": "Manage FinOps Practice", "former": "FinOps Assessment", "focus": "Regularly benchmarking organizational FinOps maturity and identifying prioritized gap roadmaps."},
+    {"capability": "FinOps Education & Enablement", "domain": "Manage FinOps Practice", "former": "FinOps Education & Enablement", "focus": "Training engineers, finance, and product teams on cloud economics and FOCP certification."},
+    {"capability": "FinOps Practice Operations", "domain": "Manage FinOps Practice", "former": "Establishing a FinOps Decision & Accountability Structure / Culture", "focus": "Operating the centralized FinOps CoE, cross-functional steering committee, and champions network."},
+    {"capability": "FinOps Tools & Services", "domain": "Manage FinOps Practice", "former": "FinOps Tools & Services", "focus": "Selecting, evaluating, and integrating native and 3rd-party FinOps platforms and tooling."},
+    {"capability": "Forecasting", "domain": "Quantify Business Value", "former": "Forecasting", "focus": "Predicting future cloud spend with dynamic rolling models combining historical trend and workload drivers."},
+    {"capability": "Intersecting Disciplines", "domain": "Manage FinOps Practice", "former": "FinOps & Intersecting Frameworks", "focus": "Aligning FinOps with ITAM, ITSM, SecOps, DevOps, and corporate financial accounting."},
+    {"capability": "Invoicing & Chargeback", "domain": "Understand Usage & Cost", "former": "Chargeback & Finance Integration", "focus": "Reconciling vendor billing invoices and recovering cloud costs through showback or direct ledger chargeback."},
+    {"capability": "Licensing & SaaS", "domain": "Optimize Usage & Cost", "former": "Licensing & SaaS", "focus": "Optimizing software licenses (BYOL, Azure Hybrid Benefit) and multi-cloud SaaS seat utilization."},
+    {"capability": "Onboarding Workloads", "domain": "Understand Usage & Cost", "former": "Onboarding Workloads", "focus": "Pre-flight FinOps cost modeling and tagging guardrails for migrations and new cloud workloads."},
+    {"capability": "Planning & Estimating", "domain": "Quantify Business Value", "former": "Planning & Estimating", "focus": "Shift-left cost estimation in CI/CD and pre-deployment architecture planning."},
+    {"capability": "Rate Optimization", "domain": "Optimize Usage & Cost", "former": "Managing Commitment Based Discounts", "focus": "Maximizing discounted commitment coverage (Savings Plans, RIs, CUDs) and laddered expiration management."},
+    {"capability": "Reporting & Analytics", "domain": "Understand Usage & Cost", "former": "Data Analysis and Showback", "focus": "Delivering self-service cost reporting dashboards tailored for engineering, finance, and leadership."},
+    {"capability": "Unit Economics", "domain": "Quantify Business Value", "former": "Measuring Unit Costs", "focus": "Correlating cloud expenditure to core business output KPIs (cost per order, user, or session)."},
+    {"capability": "Workload Optimization", "domain": "Optimize Usage & Cost", "former": "Resource Utilization & Efficiency / Workload Management & Automation", "focus": "Continuous compute rightsizing, waste remediation, non-prod scheduling, and modern processor adoption."},
+]
+
+FINOPS_LENS_DEFINITIONS = [
+    # KNOWLEDGE
+    ("Knowledge", 0, "No Knowledge", "At this level, knowledge of the capability as defined by the framework is effectively non-existent within the target group. There are no discussions happening about this capability, and nobody is actively involved in developing any further knowledge."),
+    ("Knowledge", 1, "Partial Knowledge", "Preliminary knowledge of the Capability being assessed is now beginning to spread amongst key stakeholders and individuals, but the capability is not yet common knowledge across the target group."),
+    ("Knowledge", 2, "Developing Knowledge", "Basic knowledge of the Capability is understood by a limited number of key stakeholders but information is limited in unscaled disbursements."),
+    ("Knowledge", 3, "Full Knowledge", "Strong knowledge of the assessed capability is known throughout the target group, incorporated with starter onboarding and periodic reinforcement via training or other appropriate communication methods."),
+    ("Knowledge", 4, "Knowledge Leader", "The target group is now driving awareness of this capability beyond itself to other peer groups and the wider industry. Leveraging deep awareness across individuals in the group, working to improve awareness and build new insights into the capability."),
+
+    # PROCESS
+    ("Process", 0, "No Process", "There are no described, consistent processes in place governing any aspect of the assessed capability within the target group."),
+    ("Process", 1, "Implementing Process", "Processes to standardise this assessed capability are being formed, defined and possibly tested. Processes are not yet formalised as BAU for the target group."),
+    ("Process", 2, "Developing POC Process", "Relevant, functional processes are now in place, agreed upon and being followed by at least some of the teams."),
+    ("Process", 3, "Scaled Process", "Scaled processes are now in place, documented and you’ve implemented periodic feedback loops."),
+    ("Process", 4, "Mature (Agile) Process", "Clearly defined, transparent, and fully integrated processes are now universally established and consistent. This does not necessarily mean there is one process for each task but that processes in place are all in this state. Processes are being iterated on with key stakeholder feedback and ongoing agile refinement."),
+
+    # METRICS
+    ("Metrics", 0, "No Metrics", "There are no measurements being taken at this point. No direct insight is available concerning the progress or current state of this capability."),
+    ("Metrics", 1, "Identified Metrics", "Identified key metrics the business finds valuable for this capability to make trade-off decisions."),
+    ("Metrics", 2, "Baselined Metrics", "Initial, manually generated metrics are in place providing rudimentary traffic-light (eg: Red/Yellow/Green) measurement of this capability."),
+    ("Metrics", 3, "Established & collecting Metric Targets data", "KPIs are now in place covering at least some of this capability within the target group and cadence has been established for collection."),
+    ("Metrics", 4, "Mature, Global KPIs", "S.M.A.R.T. KPIs are now globally in place, automated and refined/iterated on with a regular cadence. Direct links to business goals and business performance."),
+
+    # ADOPTION
+    ("Adoption", 0, "No Adoption", "The capability is not in place anywhere within the target group."),
+    ("Adoption", 1, "Siloed Adoption", "Elements of the capability are being adopted by a siloed group, lacking standardization and evidence best practices."),
+    ("Adoption", 2, "Initial Standardized Adoption", "Early elements of the capability are being standardized and vetted by a few individuals within the target group."),
+    ("Adoption", 3, "Key Adoption", "Fully established standardized elements of the capability as a part of majority target groups BAU (Business As Usual) behaviors."),
+    ("Adoption", 4, "Full Adoption", "The capability now exists in totality across all elements of the target group, and is being actively engaged with and worked on."),
+
+    # AUTOMATION
+    ("Automation", 0, "No Automation", "Virtually all of the required actions within the Capability are being executed manually at this stage."),
+    ("Automation", 1, "Identified Automation Opportunities", "Starting to identify and map your automation requirements for a solution that will reduce labor and time toil."),
+    ("Automation", 2, "Experimental Automation", "Early adoption of some key actions are beginning to be optimised through automated workflows and solutions."),
+    ("Automation", 3, "Primary Automation", "Primary or most demanding actions have now been offloaded to automation solutions."),
+    ("Automation", 4, "Full Automation", "All material, repeatable tasks within this capability are now automated, any new tasks are reviewed for automation potential or implemented as automation as the capability evolves."),
+]
+
+
+def _create_5_lens_rubric_tab(wb: openpyxl.Workbook) -> None:
+    """Builds the 5 Lenses Reference & Capability Taxonomy tab."""
+    ws = wb.create_sheet(title="5-Lens Rubric & Framework")
+    ws.views.sheetView[0].showGridLines = True
+    ws.sheet_properties.tabColor = "475569"
+
+    dark_navy_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    dark_slate_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    teal_fill = PatternFill(start_color="0D9488", end_color="0D9488", fill_type="solid")
+    indigo_fill = PatternFill(start_color="4F46E5", end_color="4F46E5", fill_type="solid")
+    gray_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+
+    font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
+    font_subbanner = Font(name="Arial", size=9, italic=True, color="CBD5E1")
+    font_sec_title = Font(name="Arial", size=11, bold=True, color="0F172A")
+    font_table_hdr = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+    font_bold = Font(name="Arial", size=9, bold=True)
+    font_regular = Font(name="Arial", size=9)
+
+    thin_border_side = Side(style="thin", color="CBD5E1")
+    cell_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
+
+    # Banner Rows
+    ws.merge_cells("A1:D1")
+    ws["A1"] = "FINOPS FOUNDATION 5-LENS ASSESSMENT MODEL & CAPABILITY RUBRIC"
+    ws["A1"].font = font_banner
+    ws["A1"].fill = dark_navy_fill
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+
+    ws.merge_cells("A2:D2")
+    ws["A2"] = "Official FinOps Foundation Framework Reference | Knowledge, Process, Metrics, Adoption, Automation | 22 Capabilities"
+    ws["A2"].font = font_subbanner
+    ws["A2"].fill = dark_navy_fill
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 20
+
+    # Section 1: Overview
+    ws.row_dimensions[4].height = 22
+    ws.merge_cells("A4:D4")
+    ws["A4"] = "1. THE FINOPS FOUNDATION 5-LENS ASSESSMENT MODEL OVERVIEW"
+    ws["A4"].font = font_sec_title
+
+    ws.merge_cells("A5:D5")
+    ws["A5"] = (
+        "The FinOps Foundation assesses organizational maturity across 5 orthogonal 'Lenses' (Knowledge, Process, Metrics, "
+        "Adoption, Automation) for each capability on a 0 - 4 scale. Summing the 5 lenses yields a Capability Score out of 20 points, "
+        "which translates into Framework maturity: Crawl (0 - 7 pts / 0-39%), Walk (8 - 15 pts / 40-79%), and Run (16 - 20 pts / 80-100%)."
+    )
+    ws["A5"].font = font_regular
+    ws["A5"].alignment = Alignment(wrap_text=True)
+    ws.row_dimensions[5].height = 34
+
+    # Section 2: Detailed Lens Definitions Table
+    ws.row_dimensions[7].height = 22
+    ws.merge_cells("A7:D7")
+    ws["A7"] = "2. THE 5 LENSES: DETAILED MATURITY LEVEL CRITERIA (0 - 4)"
+    ws["A7"].font = font_sec_title
+
+    lens_headers = [
+        ("Assessment Lens", 20),
+        ("Score / Level", 14),
+        ("Heading / Designation", 36),
+        ("Official FinOps Foundation Description", 78),
+    ]
+
+    ws.row_dimensions[8].height = 24
+    for c_idx, (h_text, width) in enumerate(lens_headers, start=1):
+        cell = ws.cell(row=8, column=c_idx, value=h_text)
+        cell.font = font_table_hdr
+        cell.fill = teal_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = cell_border
+        col_letter = get_column_letter(c_idx)
+        ws.column_dimensions[col_letter].width = width
+
+    curr_row = 9
+    for lens_name, lvl, heading, desc in FINOPS_LENS_DEFINITIONS:
+        ws.row_dimensions[curr_row].height = 36 if len(desc) > 80 else 22
+
+        c1 = ws.cell(row=curr_row, column=1, value=lens_name)
+        c1.font = font_bold
+        c1.alignment = Alignment(horizontal="center", vertical="center")
+        c1.border = cell_border
+
+        c2 = ws.cell(row=curr_row, column=2, value=lvl)
+        c2.font = font_bold
+        c2.alignment = Alignment(horizontal="center", vertical="center")
+        c2.border = cell_border
+
+        c3 = ws.cell(row=curr_row, column=3, value=heading)
+        c3.font = font_bold
+        c3.alignment = Alignment(horizontal="left", vertical="center")
+        c3.border = cell_border
+
+        c4 = ws.cell(row=curr_row, column=4, value=desc)
+        c4.font = font_regular
+        c4.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        c4.border = cell_border
+
+        curr_row += 1
+
+    # Section 3: Maturity Score Translation Table
+    curr_row += 1
+    ws.row_dimensions[curr_row].height = 22
+    ws.merge_cells(f"A{curr_row}:D{curr_row}")
+    ws[f"A{curr_row}"] = "3. CAPABILITY SCORE TO MATURITY LEVEL MAPPING (OUT OF 20 POINTS)"
+    ws[f"A{curr_row}"].font = font_sec_title
+
+    curr_row += 1
+    score_headers = [
+        ("Capability Score Range", 24),
+        ("% Progress Range", 20),
+        ("Maturity Level", 20),
+        ("Organizational Characteristics", 70),
+    ]
+    ws.row_dimensions[curr_row].height = 24
+    for c_idx, (h_text, _) in enumerate(score_headers, start=1):
+        cell = ws.cell(row=curr_row, column=c_idx, value=h_text)
+        cell.font = font_table_hdr
+        cell.fill = indigo_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = cell_border
+
+    curr_row += 1
+    matrix = [
+        ("0 - 7 Points", "0% - 39% Progress", "Crawl", "Foundational awareness; ad-hoc manual tasks; siloed adoption; rudimentary or absent metrics."),
+        ("8 - 15 Points", "40% - 79% Progress", "Walk", "Defined BAU processes; baselined metrics; standardizing across key teams; early workflow automation."),
+        ("16 - 20 Points", "80% - 100% Progress", "Run", "Proactive industry leader; mature agile iteration; global S.M.A.R.T. KPIs tied to business performance; full automation."),
+    ]
+    for rng, pct, mat, chars in matrix:
+        ws.row_dimensions[curr_row].height = 26
+        ws.cell(row=curr_row, column=1, value=rng).alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=curr_row, column=2, value=pct).alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=curr_row, column=3, value=mat).alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=curr_row, column=4, value=chars).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        for c in range(1, 5):
+            cell = ws.cell(row=curr_row, column=c)
+            cell.font = font_bold if c in (1, 3) else font_regular
+            cell.border = cell_border
+        curr_row += 1
+
+    # Section 4: 22 FinOps Capabilities Taxonomy (Fixed rows 50 to 71)
+    curr_row = 48
+    ws.row_dimensions[curr_row].height = 22
+    ws.merge_cells(f"A{curr_row}:D{curr_row}")
+    ws[f"A{curr_row}"] = "4. FINOPS FRAMEWORK CAPABILITIES TAXONOMY (22 CAPABILITIES)"
+    ws[f"A{curr_row}"].font = font_sec_title
+
+    curr_row = 49
+    cap_headers = [
+        ("Capability Name (Framework 2026)", 32),
+        ("FinOps Domain", 28),
+        ("Former Scope Name / Alias", 36),
+        ("Core Focus & Objectives", 65),
+    ]
+    ws.row_dimensions[curr_row].height = 24
+    for c_idx, (h_text, _) in enumerate(cap_headers, start=1):
+        cell = ws.cell(row=curr_row, column=c_idx, value=h_text)
+        cell.font = font_table_hdr
+        cell.fill = dark_slate_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = cell_border
+
+    # Rows 50 to 71: Capability items (referenced by 5-Lens Assessment tab dropdown)
+    for c_item in FINOPS_CAPABILITIES_2026:
+        r = ws.max_row + 1
+        ws.row_dimensions[r].height = 26
+        c1 = ws.cell(row=r, column=1, value=c_item["capability"])
+        c1.font = font_bold
+        c1.alignment = Alignment(horizontal="left", vertical="center")
+        c1.border = cell_border
+
+        c2 = ws.cell(row=r, column=2, value=c_item["domain"])
+        c2.font = font_regular
+        c2.alignment = Alignment(horizontal="left", vertical="center")
+        c2.border = cell_border
+
+        c3 = ws.cell(row=r, column=3, value=c_item["former"])
+        c3.font = font_regular
+        c3.alignment = Alignment(horizontal="left", vertical="center")
+        c3.border = cell_border
+
+        c4 = ws.cell(row=r, column=4, value=c_item["focus"])
+        c4.font = font_regular
+        c4.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        c4.border = cell_border
+
+
+def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
+    """Builds the official FinOps Foundation 5-Lens Capability Assessment tab."""
+    ws = wb.create_sheet(title="5-Lens Assessment")
+    ws.views.sheetView[0].showGridLines = True
+    ws.sheet_properties.tabColor = "6366F1"
+
+    dark_navy_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    dark_slate_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    teal_fill = PatternFill(start_color="0D9488", end_color="0D9488", fill_type="solid")
+    blue_fill = PatternFill(start_color="2563EB", end_color="2563EB", fill_type="solid")
+    indigo_fill = PatternFill(start_color="4F46E5", end_color="4F46E5", fill_type="solid")
+    slate_fill = PatternFill(start_color="475569", end_color="475569", fill_type="solid")
+    amber_header_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+    input_fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
+
+    green_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    yellow_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+    red_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+
+    font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
+    font_subbanner = Font(name="Arial", size=9, italic=True, color="CBD5E1")
+    font_table_hdr = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+    font_group_hdr = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+    font_bold = Font(name="Arial", size=9, bold=True)
+    font_regular = Font(name="Arial", size=9)
+    font_input = Font(name="Arial", size=9, bold=True, color="1E3A8A")
+
+    thin_border_side = Side(style="thin", color="CBD5E1")
+    cell_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
+    thick_input_side = Side(style="medium", color="3B82F6")
+    input_border = Border(left=thick_input_side, right=thick_input_side, top=thin_border_side, bottom=thin_border_side)
+
+    # Banner Rows
+    ws.merge_cells("A1:Y1")
+    ws["A1"] = "OFFICIAL FINOPS FOUNDATION 5-LENS CAPABILITY MATURITY ASSESSMENT"
+    ws["A1"].font = font_banner
+    ws["A1"].fill = dark_navy_fill
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+
+    ws.merge_cells("A2:Y2")
+    ws["A2"] = (
+        "Aligned with FinOps Foundation Framework 2024/2026 | Step 1: Select Target Group & Capability | "
+        "Step 2: Set Target Scores (0-4) | Step 3: Measure Current Scores (0-4) | Review Calculated Gaps"
+    )
+    ws["A2"].font = font_subbanner
+    ws["A2"].fill = dark_navy_fill
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 20
+
+    # Row 3: Super-headers
+    ws.row_dimensions[3].height = 22
+    ws.merge_cells("A3:C3")
+    ws["A3"] = "STEP 1: TARGET GROUP & CAPABILITY"
+    ws["A3"].font = font_group_hdr
+    ws["A3"].fill = dark_slate_fill
+    ws["A3"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.merge_cells("D3:H3")
+    ws["D3"] = "STEP 2: TARGET LENS SCORES (0 - 4)"
+    ws["D3"].font = font_group_hdr
+    ws["D3"].fill = teal_fill
+    ws["D3"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.merge_cells("I3:M3")
+    ws["I3"] = "STEP 3: CURRENT LENS SCORES (0 - 4)"
+    ws["I3"].font = font_group_hdr
+    ws["I3"].fill = blue_fill
+    ws["I3"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.merge_cells("N3:S3")
+    ws["N3"] = "EVALUATED CAPABILITY TOTALS & MATURITY"
+    ws["N3"].font = font_group_hdr
+    ws["N3"].fill = indigo_fill
+    ws["N3"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws["T3"] = "COMMENTS / EVIDENCE"
+    ws["T3"].font = font_group_hdr
+    ws["T3"].fill = dark_slate_fill
+    ws["T3"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.merge_cells("U3:Y3")
+    ws["U3"] = "LENS SCORES RELATIVE TO TARGETS (CURRENT - TARGET)"
+    ws["U3"].font = font_group_hdr
+    ws["U3"].fill = slate_fill
+    ws["U3"].alignment = Alignment(horizontal="center", vertical="center")
+
+    for c in range(1, 26):
+        ws.cell(row=3, column=c).border = cell_border
+
+    # Row 4: Column Headers
+    headers = [
+        ("Date", 14),
+        ("Target Group", 24),
+        ("Target Capability Scope", 28),
+        ("Knowledge (Target)", 24),
+        ("Process (Target)", 24),
+        ("Metrics (Target)", 28),
+        ("Adoption (Target)", 26),
+        ("Automation (Target)", 28),
+        ("Knowledge (Current)", 24),
+        ("Process (Current)", 24),
+        ("Metrics (Current)", 28),
+        ("Adoption (Current)", 26),
+        ("Automation (Current)", 28),
+        ("Current Score (0-20)", 18),
+        ("Target Score (0-20)", 18),
+        ("Relative to Target (Gap)", 22),
+        ("% Progress", 14),
+        ("Current Maturity", 16),
+        ("Target Maturity", 16),
+        ("Assessment Comments & Verification Evidence", 44),
+        ("Knowledge Gap", 14),
+        ("Process Gap", 14),
+        ("Metrics Gap", 14),
+        ("Adoption Gap", 14),
+        ("Automation Gap", 14),
+    ]
+
+    ws.row_dimensions[4].height = 26
+    for c_idx, (h_name, width) in enumerate(headers, start=1):
+        cell = ws.cell(row=4, column=c_idx, value=h_name)
+        cell.font = font_table_hdr
+        cell.fill = dark_slate_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = cell_border
+        col_let = get_column_letter(c_idx)
+        ws.column_dimensions[col_let].width = width
+
+    # Prepare Dropdown DataValidations
+    dv_group = DataValidation(
+        type="list",
+        formula1=f'"{",".join(FINOPS_TARGET_GROUPS)}"',
+        allow_blank=True,
+    )
+    ws.add_data_validation(dv_group)
+
+    # Reference Section 4 on 5-Lens Rubric & Framework tab (range A50:A71)
+    dv_cap = DataValidation(
+        type="list",
+        formula1="'5-Lens Rubric & Framework'!$A$50:$A$71",
+        allow_blank=True,
+    )
+    ws.add_data_validation(dv_cap)
+
+    dv_k = DataValidation(type="list", formula1=f'"{",".join(FINOPS_LENSES["knowledge"])}"', allow_blank=True)
+    dv_p = DataValidation(type="list", formula1=f'"{",".join(FINOPS_LENSES["process"])}"', allow_blank=True)
+    dv_m = DataValidation(type="list", formula1=f'"{",".join(FINOPS_LENSES["metrics"])}"', allow_blank=True)
+    dv_a = DataValidation(type="list", formula1=f'"{",".join(FINOPS_LENSES["adoption"])}"', allow_blank=True)
+    dv_auto = DataValidation(type="list", formula1=f'"{",".join(FINOPS_LENSES["automation"])}"', allow_blank=True)
+
+    ws.add_data_validation(dv_k)
+    ws.add_data_validation(dv_p)
+    ws.add_data_validation(dv_m)
+    ws.add_data_validation(dv_a)
+    ws.add_data_validation(dv_auto)
+
+    start_row = 5
+    default_sample_rows = [
+        ("2026-11-28", "Engineering", "Architecting for Cloud", "3 / Full Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "2 / Experimental Automation", "2 / Developing Knowledge", "1 / Implementing Process", "1 / Identified Metrics", "1 / Siloed Adoption", "0 / No Automation", "Initial cloud architecture guidelines defined in wiki but not enforced in CI/CD."),
+        ("2026-11-28", "Finance", "Data Ingestion", "3 / Full Knowledge", "4 / Mature (Agile) Process", "3 / Established & collecting Metric Targets data", "4 / Full Adoption", "1 / Identified Automation Opportunities", "2 / Developing Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "0 / No Automation", "FOCUS 1.1 EffectiveCost pipeline ingestion in progress."),
+        ("2026-11-28", "Engineering", "Anomaly Management", "3 / Full Knowledge", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "3 / Primary Automation", "2 / Developing Knowledge", "2 / Developing POC Process", "3 / Established & collecting Metric Targets data", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Native AWS/Azure anomaly alerts enabled; Slack triage webhook in testing."),
+        ("2026-11-28", "Finance", "Budgeting", "3 / Full Knowledge", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "3 / Primary Automation", "3 / Full Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "3 / Key Adoption", "1 / Identified Automation Opportunities", "Quarterly budget cycles established; monthly dynamic refresh underway."),
+        ("2026-11-28", "Finance", "Forecasting", "3 / Full Knowledge", "4 / Mature (Agile) Process", "3 / Established & collecting Metric Targets data", "3 / Key Adoption", "3 / Primary Automation", "3 / Full Knowledge", "2 / Developing POC Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Rolling 12-month model in development with Data Science team."),
+        ("2026-11-28", "CloudOps / Platform", "Rate Optimization", "4 / Knowledge Leader", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "4 / Full Automation", "3 / Full Knowledge", "3 / Scaled Process", "3 / Established & collecting Metric Targets data", "3 / Key Adoption", "2 / Experimental Automation", "Commitment coverage at 82%; quarterly laddered renewal strategy in place."),
+        ("2026-11-28", "CloudOps / Platform", "Workload Optimization", "3 / Full Knowledge", "4 / Mature (Agile) Process", "3 / Established & collecting Metric Targets data", "4 / Full Adoption", "3 / Primary Automation", "2 / Developing Knowledge", "2 / Developing POC Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Non-prod schedules active; rightsizing recommendations reviewed monthly."),
+        ("2026-11-28", "Engineering", "Unit Economics", "3 / Full Knowledge", "3 / Scaled Process", "3 / Established & collecting Metric Targets data", "3 / Key Adoption", "2 / Experimental Automation", "1 / Partial Knowledge", "1 / Implementing Process", "1 / Identified Metrics", "1 / Siloed Adoption", "0 / No Automation", "Primary business metric defined (cost per order); telemetry not yet ingested."),
+        ("2026-11-28", "Cross-Functional Team", "Cloud Sustainability", "3 / Full Knowledge", "3 / Scaled Process", "2 / Baselined Metrics", "3 / Key Adoption", "2 / Experimental Automation", "1 / Partial Knowledge", "1 / Implementing Process", "1 / Identified Metrics", "1 / Siloed Adoption", "0 / No Automation", "Carbon footprint reports pulled manually; green region policy planned."),
+        ("2026-11-28", "Cross-Functional Team", "Cloud Policy & Governance", "4 / Knowledge Leader", "4 / Mature (Agile) Process", "4 / Mature, Global KPIs", "4 / Full Adoption", "3 / Primary Automation", "2 / Developing Knowledge", "2 / Developing POC Process", "2 / Baselined Metrics", "2 / Initial Standardized Adoption", "1 / Identified Automation Opportunities", "Tagging policies documented; preventative deny guardrails in backlog."),
+    ]
+
+    has_sample = bool(data and data.get("lens_assessments")) or bool(data and data.get("domains", {}).get("rate_optimization", {}).get("commitment_coverage_percentage"))
+    sample_records = data.get("lens_assessments") if (data and data.get("lens_assessments")) else (default_sample_rows if has_sample else [])
+
+    total_rows = max(len(sample_records) + 8, 20)
+    end_row = start_row + total_rows - 1
+
+    # Attach DataValidation ranges
+    dv_group.add(f"B{start_row}:B{end_row}")
+    dv_cap.add(f"C{start_row}:C{end_row}")
+
+    dv_k.add(f"D{start_row}:D{end_row}")
+    dv_k.add(f"I{start_row}:I{end_row}")
+
+    dv_p.add(f"E{start_row}:E{end_row}")
+    dv_p.add(f"J{start_row}:J{end_row}")
+
+    dv_m.add(f"F{start_row}:F{end_row}")
+    dv_m.add(f"K{start_row}:K{end_row}")
+
+    dv_a.add(f"G{start_row}:G{end_row}")
+    dv_a.add(f"L{start_row}:L{end_row}")
+
+    dv_auto.add(f"H{start_row}:H{end_row}")
+    dv_auto.add(f"M{start_row}:M{end_row}")
+
+    for idx in range(start_row, end_row + 1):
+        ws.row_dimensions[idx].height = 28
+        row_offset = idx - start_row
+
+        record = None
+        if row_offset < len(sample_records):
+            raw_rec = sample_records[row_offset]
+            if isinstance(raw_rec, tuple):
+                record = {
+                    "date": raw_rec[0], "group": raw_rec[1], "cap": raw_rec[2],
+                    "t_k": raw_rec[3], "t_p": raw_rec[4], "t_m": raw_rec[5], "t_a": raw_rec[6], "t_auto": raw_rec[7],
+                    "c_k": raw_rec[8], "c_p": raw_rec[9], "c_m": raw_rec[10], "c_a": raw_rec[11], "c_auto": raw_rec[12],
+                    "comments": raw_rec[13],
+                }
+            elif isinstance(raw_rec, dict):
+                t_lenses = raw_rec.get("target_lenses") or {}
+                c_lenses = raw_rec.get("current_lenses") or {}
+
+                def _resolve_lens_text(lens_type: str, val: Any) -> str:
+                    opts = FINOPS_LENSES.get(lens_type, [])
+                    if val is None:
+                        return ""
+                    val_str = str(val).strip()
+                    for opt in opts:
+                        if val_str == opt or val_str.startswith(f"{opt.split('/')[0].strip()} /"):
+                            return opt
+                    try:
+                        idx_num = int(re.match(r"^(\d+)", val_str).group(1))
+                        return opts[min(max(idx_num, 0), len(opts) - 1)]
+                    except Exception:
+                        return val_str
+
+                t_k_val = t_lenses.get("knowledge", raw_rec.get("knowledge_target", 3))
+                t_p_val = t_lenses.get("process", raw_rec.get("process_target", 3))
+                t_m_val = t_lenses.get("metrics", raw_rec.get("metrics_target", 3))
+                t_a_val = t_lenses.get("adoption", raw_rec.get("adoption_target", 3))
+                t_auto_val = t_lenses.get("automation", raw_rec.get("automation_target", 2))
+
+                c_k_val = c_lenses.get("knowledge", raw_rec.get("knowledge_current", 2))
+                c_p_val = c_lenses.get("process", raw_rec.get("process_current", 2))
+                c_m_val = c_lenses.get("metrics", raw_rec.get("metrics_current", 2))
+                c_a_val = c_lenses.get("adoption", raw_rec.get("adoption_current", 2))
+                c_auto_val = c_lenses.get("automation", raw_rec.get("automation_current", 1))
+
+                record = {
+                    "date": raw_rec.get("date", "2026-11-28"),
+                    "group": raw_rec.get("target_group", "Engineering"),
+                    "cap": raw_rec.get("capability", "Allocation"),
+                    "t_k": _resolve_lens_text("knowledge", t_k_val),
+                    "t_p": _resolve_lens_text("process", t_p_val),
+                    "t_m": _resolve_lens_text("metrics", t_m_val),
+                    "t_a": _resolve_lens_text("adoption", t_a_val),
+                    "t_auto": _resolve_lens_text("automation", t_auto_val),
+                    "c_k": _resolve_lens_text("knowledge", c_k_val),
+                    "c_p": _resolve_lens_text("process", c_p_val),
+                    "c_m": _resolve_lens_text("metrics", c_m_val),
+                    "c_a": _resolve_lens_text("adoption", c_a_val),
+                    "c_auto": _resolve_lens_text("automation", c_auto_val),
+                    "comments": raw_rec.get("comments", raw_rec.get("notes", "")),
+                }
+
+        # Col A: Date
+        c_date = ws.cell(row=idx, column=1, value=record["date"] if record else "")
+        c_date.alignment = Alignment(horizontal="center", vertical="center")
+        c_date.font = font_regular
+        c_date.border = cell_border
+
+        # Col B: Target Group
+        c_grp = ws.cell(row=idx, column=2, value=record["group"] if record else "")
+        c_grp.alignment = Alignment(horizontal="center", vertical="center")
+        c_grp.font = font_bold
+        c_grp.border = cell_border
+        c_grp.fill = input_fill
+
+        # Col C: Target Capability Scope
+        c_cap = ws.cell(row=idx, column=3, value=record["cap"] if record else "")
+        c_cap.alignment = Alignment(horizontal="left", vertical="center")
+        c_cap.font = font_bold
+        c_cap.border = cell_border
+        c_cap.fill = input_fill
+
+        # Cols D-H: Target Lenses
+        ws.cell(row=idx, column=4, value=record["t_k"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=5, value=record["t_p"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=6, value=record["t_m"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=7, value=record["t_a"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=8, value=record["t_auto"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        for c in range(4, 9):
+            ws.cell(row=idx, column=c).border = input_border
+            ws.cell(row=idx, column=c).fill = input_fill
+            ws.cell(row=idx, column=c).font = font_regular
+
+        # Cols I-M: Current Lenses
+        ws.cell(row=idx, column=9, value=record["c_k"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=10, value=record["c_p"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=11, value=record["c_m"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=12, value=record["c_a"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=idx, column=13, value=record["c_auto"] if record else "").alignment = Alignment(horizontal="center", vertical="center")
+        for c in range(9, 14):
+            ws.cell(row=idx, column=c).border = input_border
+            ws.cell(row=idx, column=c).fill = input_fill
+            ws.cell(row=idx, column=c).font = font_input
+
+        # Col N: Current Score (Sum of I..M)
+        f_c_score = f'=IF(COUNTA(I{idx}:M{idx})=0, "", (IF(I{idx}="","",VALUE(LEFT(I{idx},1))) + IF(J{idx}="","",VALUE(LEFT(J{idx},1))) + IF(K{idx}="","",VALUE(LEFT(K{idx},1))) + IF(L{idx}="","",VALUE(LEFT(L{idx},1))) + IF(M{idx}="","",VALUE(LEFT(M{idx},1)))))'
+        c_n = ws.cell(row=idx, column=14, value=f_c_score)
+        c_n.font = font_bold
+        c_n.alignment = Alignment(horizontal="center", vertical="center")
+        c_n.border = cell_border
+
+        # Col O: Target Score (Sum of D..H)
+        f_t_score = f'=IF(COUNTA(D{idx}:H{idx})=0, "", (IF(D{idx}="","",VALUE(LEFT(D{idx},1))) + IF(E{idx}="","",VALUE(LEFT(E{idx},1))) + IF(F{idx}="","",VALUE(LEFT(F{idx},1))) + IF(G{idx}="","",VALUE(LEFT(G{idx},1))) + IF(H{idx}="","",VALUE(LEFT(H{idx},1)))))'
+        c_o = ws.cell(row=idx, column=15, value=f_t_score)
+        c_o.font = font_bold
+        c_o.alignment = Alignment(horizontal="center", vertical="center")
+        c_o.border = cell_border
+
+        # Col P: Relative to Target (Gap = Current - Target)
+        f_gap = f'=IF(OR(N{idx}="",O{idx}=""), "", N{idx}-O{idx})'
+        c_p = ws.cell(row=idx, column=16, value=f_gap)
+        c_p.font = font_bold
+        c_p.alignment = Alignment(horizontal="center", vertical="center")
+        c_p.border = cell_border
+
+        # Col Q: % Progress
+        f_prog = f'=IF(OR(N{idx}="",O{idx}="",O{idx}=0), "", N{idx}/O{idx})'
+        c_q = ws.cell(row=idx, column=17, value=f_prog)
+        c_q.font = font_regular
+        c_q.number_format = "0.0%"
+        c_q.alignment = Alignment(horizontal="center", vertical="center")
+        c_q.border = cell_border
+
+        # Col R: Current Maturity
+        f_c_mat = f'=IF(N{idx}="","", IF(N{idx}>=16, "Run", IF(N{idx}>=8, "Walk", "Crawl")))'
+        c_r = ws.cell(row=idx, column=18, value=f_c_mat)
+        c_r.font = font_bold
+        c_r.alignment = Alignment(horizontal="center", vertical="center")
+        c_r.border = cell_border
+
+        # Col S: Target Maturity
+        f_t_mat = f'=IF(O{idx}="","", IF(O{idx}>=16, "Run", IF(O{idx}>=8, "Walk", "Crawl")))'
+        c_s = ws.cell(row=idx, column=19, value=f_t_mat)
+        c_s.font = font_bold
+        c_s.alignment = Alignment(horizontal="center", vertical="center")
+        c_s.border = cell_border
+
+        # Col T: Comments / Verification Evidence
+        c_t = ws.cell(row=idx, column=20, value=record["comments"] if record else "")
+        c_t.font = font_regular
+        c_t.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        c_t.border = cell_border
+
+        # Cols U-Y: Lens Gaps (Current - Target)
+        lens_cols = [("I", "D", 21), ("J", "E", 22), ("K", "F", 23), ("L", "G", 24), ("M", "H", 25)]
+        for c_col, t_col, out_col in lens_cols:
+            f_l_gap = f'=IF(OR({c_col}{idx}="",{t_col}{idx}=""), "", VALUE(LEFT({c_col}{idx},1))-VALUE(LEFT({t_col}{idx},1)))'
+            c_gap = ws.cell(row=idx, column=out_col, value=f_l_gap)
+            c_gap.font = font_regular
+            c_gap.alignment = Alignment(horizontal="center", vertical="center")
+            c_gap.border = cell_border
+
+    # Summary Row
+    summary_row = end_row + 1
+    ws.row_dimensions[summary_row].height = 28
+
+    ws.cell(row=summary_row, column=1, value="COMPOSITE AVERAGE").alignment = Alignment(horizontal="center", vertical="center")
+    ws.cell(row=summary_row, column=2, value="All Target Groups").alignment = Alignment(horizontal="center", vertical="center")
+    ws.cell(row=summary_row, column=3, value="Cohort Overview").alignment = Alignment(horizontal="left", vertical="center")
+
+    for c in range(1, 14):
+        cell = ws.cell(row=summary_row, column=c)
+        cell.font = font_bold
+        cell.fill = amber_header_fill
+        cell.border = cell_border
+
+    # Average Current Score
+    c_tot_curr = ws.cell(row=summary_row, column=14, value=f"=AVERAGE(N{start_row}:N{end_row})")
+    c_tot_curr.font = font_bold
+    c_tot_curr.fill = amber_header_fill
+    c_tot_curr.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_curr.number_format = "0.0"
+    c_tot_curr.border = cell_border
+
+    # Average Target Score
+    c_tot_tgt = ws.cell(row=summary_row, column=15, value=f"=AVERAGE(O{start_row}:O{end_row})")
+    c_tot_tgt.font = font_bold
+    c_tot_tgt.fill = amber_header_fill
+    c_tot_tgt.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_tgt.number_format = "0.0"
+    c_tot_tgt.border = cell_border
+
+    # Composite Gap
+    c_tot_gap = ws.cell(row=summary_row, column=16, value=f'=IF(OR(N{summary_row}="",O{summary_row}=""), "", N{summary_row}-O{summary_row})')
+    c_tot_gap.font = font_bold
+    c_tot_gap.fill = amber_header_fill
+    c_tot_gap.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_gap.number_format = "0.0"
+    c_tot_gap.border = cell_border
+
+    # Composite Progress
+    c_tot_prog = ws.cell(row=summary_row, column=17, value=f'=IF(OR(N{summary_row}="",O{summary_row}="",O{summary_row}=0), "", N{summary_row}/O{summary_row})')
+    c_tot_prog.font = font_bold
+    c_tot_prog.fill = amber_header_fill
+    c_tot_prog.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_prog.number_format = "0.0%"
+    c_tot_prog.border = cell_border
+
+    # Composite Current Maturity
+    c_tot_c_mat = ws.cell(row=summary_row, column=18, value=f'=IF(N{summary_row}>=16, "Run", IF(N{summary_row}>=8, "Walk", "Crawl"))')
+    c_tot_c_mat.font = font_bold
+    c_tot_c_mat.fill = amber_header_fill
+    c_tot_c_mat.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_c_mat.border = cell_border
+
+    # Composite Target Maturity
+    c_tot_t_mat = ws.cell(row=summary_row, column=19, value=f'=IF(O{summary_row}>=16, "Run", IF(O{summary_row}>=8, "Walk", "Crawl"))')
+    c_tot_t_mat.font = font_bold
+    c_tot_t_mat.fill = amber_header_fill
+    c_tot_t_mat.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_t_mat.border = cell_border
+
+    for c in range(20, 26):
+        cell = ws.cell(row=summary_row, column=c)
+        cell.font = font_bold
+        cell.fill = amber_header_fill
+        cell.border = cell_border
+
+    # Apply conditional formatting
+    _apply_maturity_conditional_formatting(ws, f"R{start_row}:S{summary_row}")
+
+    ws.conditional_formatting.add(
+        f"P{start_row}:P{summary_row}",
+        CellIsRule(operator="greaterThanOrEqual", formula=['0'], fill=green_fill, font=Font(name="Arial", size=9, bold=True, color="166534")),
+    )
+    ws.conditional_formatting.add(
+        f"P{start_row}:P{summary_row}",
+        CellIsRule(operator="between", formula=['-3', '-1'], fill=yellow_fill, font=Font(name="Arial", size=9, bold=True, color="92400E")),
+    )
+    ws.conditional_formatting.add(
+        f"P{start_row}:P{summary_row}",
+        CellIsRule(operator="lessThan", formula=['-3'], fill=red_fill, font=Font(name="Arial", size=9, bold=True, color="991B1B")),
+    )
+
+
 
 def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     """Builds the comprehensive FinOps Maturity Assessment Scorecard & Grading tab."""
@@ -1010,7 +1761,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
 
     # Section 1: Domain-Level Scorecard Table
     ws.row_dimensions[7].height = 12
-    ws.merge_cells("A8:I8")
+    ws.merge_cells("A8:H8")
     ws["A8"] = "1. CAPABILITY DOMAIN MATURITY ASSESSMENT (EVALUATED FROM TAB RESPONSES)"
     ws["A8"].font = font_sec_title
     ws.row_dimensions[8].height = 22
@@ -1021,7 +1772,6 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
         ("Lifecycle Phase", 14),
         ("Current Maturity", 18),
         ("Score (1-5)", 14),
-        ("Target Level", 18),
         ("Current Assessment Grading", 28),
         ("What Is Good / Observed Strengths", 44),
         ("Needs Improvement / Priority Action", 48),
@@ -1145,27 +1895,21 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
         c5.alignment = Alignment(horizontal="center", vertical="center")
         c5.border = cell_border
 
-        formula_target = f'=IF(D{idx}="Run", "Run (Maintain)", IF(D{idx}="Walk", "Run", IF(D{idx}="Crawl", "Walk", "N/A")))'
-        c6 = ws.cell(row=idx, column=6, value=formula_target)
-        c6.font = font_regular
+        formula_grade = f'=IF(D{idx}="Run", "GOOD (Best Practice)", IF(D{idx}="Walk", "NEEDS WORK (Progressing)", IF(D{idx}="Crawl", "CRITICAL GAP (Urgent Action)", "NOT ASSESSED")))'
+        c6 = ws.cell(row=idx, column=6, value=formula_grade)
+        c6.font = font_bold
         c6.alignment = Alignment(horizontal="center", vertical="center")
         c6.border = cell_border
 
-        formula_grade = f'=IF(D{idx}="Run", "GOOD (Best Practice)", IF(D{idx}="Walk", "NEEDS WORK (Progressing)", IF(D{idx}="Crawl", "CRITICAL GAP (Urgent Action)", "NOT ASSESSED")))'
-        c7 = ws.cell(row=idx, column=7, value=formula_grade)
-        c7.font = font_bold
-        c7.alignment = Alignment(horizontal="center", vertical="center")
+        c7 = ws.cell(row=idx, column=7, value=spec["good"])
+        c7.font = font_regular
+        c7.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         c7.border = cell_border
 
-        c8 = ws.cell(row=idx, column=8, value=spec["good"])
+        c8 = ws.cell(row=idx, column=8, value=spec["bad"])
         c8.font = font_regular
         c8.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         c8.border = cell_border
-
-        c9 = ws.cell(row=idx, column=9, value=spec["bad"])
-        c9.font = font_regular
-        c9.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-        c9.border = cell_border
 
     # Summary Row: Composite Averages (Rows 10 through 17 are the 8 capabilities)
     summary_row = 18
@@ -1197,30 +1941,25 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     c_tot_score.fill = amber_header_fill
     c_tot_score.alignment = Alignment(horizontal="center", vertical="center")
 
-    c_tot_tgt = ws.cell(row=summary_row, column=6, value='=IF(D18="Run", "Run (Maintain)", "Walk / Run Transition")')
-    c_tot_tgt.font = font_bold
-    c_tot_tgt.fill = amber_header_fill
-    c_tot_tgt.alignment = Alignment(horizontal="center", vertical="center")
-
-    c_tot_grade = ws.cell(row=summary_row, column=7, value='=IF(D18="Run", "GOOD (Best Practice)", IF(D18="Walk", "NEEDS WORK (Progressing)", "CRITICAL GAP (Urgent Action)"))')
+    c_tot_grade = ws.cell(row=summary_row, column=6, value='=IF(D18="Run", "GOOD (Best Practice)", IF(D18="Walk", "NEEDS WORK (Progressing)", "CRITICAL GAP (Urgent Action)"))')
     c_tot_grade.font = font_bold
     c_tot_grade.fill = amber_header_fill
     c_tot_grade.alignment = Alignment(horizontal="center", vertical="center")
 
-    c_tot_good = ws.cell(row=summary_row, column=8, value="Consolidated multi-cloud billing and executive awareness in place.")
+    c_tot_good = ws.cell(row=summary_row, column=7, value="Consolidated multi-cloud billing and executive awareness in place.")
     c_tot_good.font = font_bold
     c_tot_good.fill = amber_header_fill
     c_tot_good.alignment = Alignment(horizontal="left", vertical="center")
 
-    c_tot_bad = ws.cell(row=summary_row, column=9, value="Automate tag guardrails, increase commitment coverage to 80%, schedule non-prod.")
+    c_tot_bad = ws.cell(row=summary_row, column=8, value="Automate tag guardrails, increase commitment coverage to 80%, schedule non-prod.")
     c_tot_bad.font = font_bold
     c_tot_bad.fill = amber_header_fill
     c_tot_bad.alignment = Alignment(horizontal="left", vertical="center")
 
-    for col_c in range(1, 10):
+    for col_c in range(1, 9):
         ws.cell(row=summary_row, column=col_c).border = cell_border
 
-    # Dropdown validation for scorecard maturity overrides and target levels
+    # Dropdown validation for scorecard maturity overrides
     dv_scorecard_mat = DataValidation(
         type="list",
         formula1='"Crawl,Walk,Run,N/A"',
@@ -1229,33 +1968,25 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     ws.add_data_validation(dv_scorecard_mat)
     dv_scorecard_mat.add("D10:D17")
 
-    dv_scorecard_tgt = DataValidation(
-        type="list",
-        formula1='"Walk,Run,Run (Maintain),N/A"',
-        allow_blank=True,
-    )
-    ws.add_data_validation(dv_scorecard_tgt)
-    dv_scorecard_tgt.add("F10:F17")
-
-    # Conditional formatting for Scorecard Column D and Column G
+    # Conditional formatting for Scorecard Column D and Column F
     _apply_maturity_conditional_formatting(ws, "D10:D18")
 
     ws.conditional_formatting.add(
-        "G10:G18",
+        "F10:F18",
         CellIsRule(operator="equal", formula=['"GOOD (Best Practice)"'], fill=green_fill, font=Font(name="Arial", size=9, bold=True, color="166534")),
     )
     ws.conditional_formatting.add(
-        "G10:G18",
+        "F10:F18",
         CellIsRule(operator="equal", formula=['"NEEDS WORK (Progressing)"'], fill=yellow_fill, font=Font(name="Arial", size=9, bold=True, color="92400E")),
     )
     ws.conditional_formatting.add(
-        "G10:G18",
+        "F10:F18",
         CellIsRule(operator="equal", formula=['"CRITICAL GAP (Urgent Action)"'], fill=red_fill, font=Font(name="Arial", size=9, bold=True, color="991B1B")),
     )
 
     # Section 2: Detailed Rubric & Evaluation Reference
     ws.row_dimensions[20].height = 12
-    ws.merge_cells("A21:I21")
+    ws.merge_cells("A21:H21")
     ws["A21"] = "2. DETAILED FINOPS RUBRIC: WHAT IS GOOD, NEEDS IMPROVEMENT, AND CRITICAL GAP"
     ws["A21"].font = font_sec_title
     ws.row_dimensions[21].height = 22
@@ -1535,7 +2266,6 @@ def export_finops_assessment_spreadsheet(
         ("Client Metric / Value (Fill In)", 44),
         ("Normalized Value", 18),
         ("Current Maturity", 18),
-        ("Target Field Path", 38),
         ("Evidence / Verification Source", 36),
         ("Data Confidence", 16),
         ("FinOps Scope / Tech Category", 24),
@@ -1549,14 +2279,14 @@ def export_finops_assessment_spreadsheet(
         banner_fill = PatternFill(start_color=tab_def["tab_color"], end_color=tab_def["tab_color"], fill_type="solid")
 
         # Banner Rows
-        ws.merge_cells("A1:L1")
+        ws.merge_cells("A1:K1")
         ws["A1"] = tab_def["banner"]
         ws["A1"].font = font_banner
         ws["A1"].fill = banner_fill
         ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[1].height = 26
 
-        ws.merge_cells("A2:L2")
+        ws.merge_cells("A2:K2")
         ws["A2"] = (
             f"FinOps Foundation Domain: {tab_def.get('domain', tab_def['title'])} | Phase: {tab_def['phase']} | "
             "Complete Column F ('Client Metric / Value') and review Column H ('Current Maturity')."
@@ -1590,14 +2320,14 @@ def export_finops_assessment_spreadsheet(
         ws.add_data_validation(dv_mat)
         dv_mat.add(f"H{start_row}:H{end_row}")
 
-        # Dropdown validation for Column K (Data Confidence: High, Medium, Low, N/A)
+        # Dropdown validation for Column J (Data Confidence: High, Medium, Low, N/A)
         dv_conf = DataValidation(
             type="list",
             formula1='"High,Medium,Low,N/A"',
             allow_blank=True,
         )
         ws.add_data_validation(dv_conf)
-        dv_conf.add(f"K{start_row}:K{end_row}")
+        dv_conf.add(f"J{start_row}:J{end_row}")
 
         # Add Red / Amber / Green / Gray conditional formatting to Column H
         _apply_maturity_conditional_formatting(ws, f"H{start_row}:H{end_row}")
@@ -1682,34 +2412,30 @@ def export_finops_assessment_spreadsheet(
             c_h.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_h.border = cell_border
 
-            # Col I: Target Field Path
-            c_i = ws.cell(row=idx, column=9, value=target_path)
+            # Col I: Evidence / Verification Source
+            ev_example = item.get("evidence_example", "")
+            c_i = ws.cell(row=idx, column=9, value=ev_example)
             c_i.font = font_guidance
             c_i.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_i.border = cell_border
 
-            # Col J: Evidence / Verification Source
-            ev_example = item.get("evidence_example", "")
-            c_j = ws.cell(row=idx, column=10, value=ev_example)
-            c_j.font = font_guidance
-            c_j.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            # Col J: Data Confidence
+            conf_val = item.get("confidence_default", "High")
+            c_j = ws.cell(row=idx, column=10, value=conf_val)
+            c_j.font = font_data
+            c_j.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_j.border = cell_border
 
-            # Col K: Data Confidence
-            conf_val = item.get("confidence_default", "High")
-            c_k = ws.cell(row=idx, column=11, value=conf_val)
+            # Col K: FinOps Scope / Tech Category
+            scope_val = item.get("scope", "Cloud Infrastructure")
+            c_k = ws.cell(row=idx, column=11, value=scope_val)
             c_k.font = font_data
-            c_k.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c_k.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_k.border = cell_border
 
-            # Col L: FinOps Scope / Tech Category
-            scope_val = item.get("scope", "Cloud Infrastructure")
-            c_l = ws.cell(row=idx, column=12, value=scope_val)
-            c_l.font = font_data
-            c_l.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-            c_l.border = cell_border
-
-    # Build Maturity Scorecard and Instructions tabs
+    # Build 5-Lens Assessment, 5-Lens Rubric, Scorecard, and Instructions tabs
+    _create_5_lens_rubric_tab(wb)
+    _create_5_lens_assessment_tab(wb, data)
     _create_scorecard_tab(wb)
     _create_instructions_tab(wb)
 
@@ -1818,6 +2544,85 @@ def import_finops_assessment_spreadsheet(
 
         tabs_scanned.append(ws.title)
 
+        if "5-lens" in title_lower:
+            # Parse official FinOps Foundation 5-Lens Assessment sheet
+            lens_records: List[Dict[str, Any]] = []
+            for row_idx in range(5, ws.max_row + 1):
+                cap_cell = ws.cell(row=row_idx, column=3).value
+                if not cap_cell:
+                    continue
+                cap_val = str(cap_cell).strip()
+                if "composite" in cap_val.lower() or "cohort" in cap_val.lower():
+                    continue
+
+                date_val = str(ws.cell(row=row_idx, column=1).value or "").strip()
+                group_val = str(ws.cell(row=row_idx, column=2).value or "").strip()
+
+                def _extract_lens_num(cell_val: Any) -> Optional[int]:
+                    if cell_val is None:
+                        return None
+                    m = re.match(r"^(\d+)", str(cell_val).strip())
+                    return int(m.group(1)) if m else None
+
+                t_k = _extract_lens_num(ws.cell(row=row_idx, column=4).value)
+                t_p = _extract_lens_num(ws.cell(row=row_idx, column=5).value)
+                t_m = _extract_lens_num(ws.cell(row=row_idx, column=6).value)
+                t_a = _extract_lens_num(ws.cell(row=row_idx, column=7).value)
+                t_auto = _extract_lens_num(ws.cell(row=row_idx, column=8).value)
+
+                c_k = _extract_lens_num(ws.cell(row=row_idx, column=9).value)
+                c_p = _extract_lens_num(ws.cell(row=row_idx, column=10).value)
+                c_m = _extract_lens_num(ws.cell(row=row_idx, column=11).value)
+                c_a = _extract_lens_num(ws.cell(row=row_idx, column=12).value)
+                c_auto = _extract_lens_num(ws.cell(row=row_idx, column=13).value)
+
+                t_lens_vals = [x for x in (t_k, t_p, t_m, t_a, t_auto) if x is not None]
+                c_lens_vals = [x for x in (c_k, c_p, c_m, c_a, c_auto) if x is not None]
+
+                t_total = sum(t_lens_vals) if t_lens_vals else None
+                c_total = sum(c_lens_vals) if c_lens_vals else None
+                rel_gap = (c_total - t_total) if (t_total is not None and c_total is not None) else None
+                progress = round(c_total / t_total, 3) if (t_total and t_total > 0 and c_total is not None) else None
+                c_mat = ("Run" if c_total >= 16 else ("Walk" if c_total >= 8 else "Crawl")) if c_total is not None else "Crawl"
+                t_mat = ("Run" if t_total >= 16 else ("Walk" if t_total >= 8 else "Crawl")) if t_total is not None else "Run"
+                comments = str(ws.cell(row=row_idx, column=20).value or "").strip()
+
+                lens_records.append({
+                    "date": date_val,
+                    "target_group": group_val,
+                    "capability": cap_val,
+                    "target_lenses": {
+                        "knowledge": t_k,
+                        "process": t_p,
+                        "metrics": t_m,
+                        "adoption": t_a,
+                        "automation": t_auto,
+                        "total": t_total,
+                    },
+                    "current_lenses": {
+                        "knowledge": c_k,
+                        "process": c_p,
+                        "metrics": c_m,
+                        "adoption": c_a,
+                        "automation": c_auto,
+                        "total": c_total,
+                    },
+                    "lens_gaps": {
+                        "knowledge": (c_k - t_k) if (c_k is not None and t_k is not None) else None,
+                        "process": (c_p - t_p) if (c_p is not None and t_p is not None) else None,
+                        "metrics": (c_m - t_m) if (c_m is not None and t_m is not None) else None,
+                        "adoption": (c_a - t_a) if (c_a is not None and t_a is not None) else None,
+                        "automation": (c_auto - t_auto) if (c_auto is not None and t_auto is not None) else None,
+                        "relative_to_target": rel_gap,
+                    },
+                    "progress_percentage": progress,
+                    "current_maturity": c_mat,
+                    "target_maturity": t_mat,
+                    "comments": comments,
+                })
+            current_data["lens_assessments"] = lens_records
+            continue
+
         # Inspect row 4 headers to detect column layout
         col_map: Dict[str, int] = {}
         for c in range(1, ws.max_column + 1):
@@ -1853,23 +2658,27 @@ def import_finops_assessment_spreadsheet(
         ans_col = col_map.get("answer", 6)
         norm_col = col_map.get("normalized", 7 if "normalized" in col_map else None)
         mat_col = col_map.get("maturity", 8 if norm_col else 7)
-        target_col = col_map.get("target_path", 9 if norm_col else 8)
-        ev_col = col_map.get("evidence", 10 if norm_col else None)
-        conf_col = col_map.get("confidence", 11 if norm_col else None)
-        scope_col = col_map.get("scope", 12 if norm_col else None)
+        target_col = col_map.get("target_path", None)
+        ev_col = col_map.get("evidence", 9 if target_col is None else 10)
+        conf_col = col_map.get("confidence", 10 if target_col is None else 11)
+        scope_col = col_map.get("scope", 11 if target_col is None else 12)
 
         for row in range(5, ws.max_row + 1):
-            target_path_cell = ws.cell(row=row, column=target_col).value
+            target_path_cell = ws.cell(row=row, column=target_col).value if target_col else None
             answer_cell = ws.cell(row=row, column=ans_col).value
             maturity_cell = ws.cell(row=row, column=mat_col).value
             row_id_cell = ws.cell(row=row, column=id_col).value
             topic_cell = ws.cell(row=row, column=topic_col).value
 
-            target_path = str(target_path_cell).strip() if target_path_cell else ""
-            answer = str(answer_cell).strip() if answer_cell is not None else ""
-            maturity = str(maturity_cell).strip() if maturity_cell is not None else ""
             row_id = str(row_id_cell).strip() if row_id_cell else f"ITEM-{row}"
             topic = str(topic_cell).strip() if topic_cell else ""
+            answer = str(answer_cell).strip() if answer_cell is not None else ""
+            maturity = str(maturity_cell).strip() if maturity_cell is not None else ""
+
+            # Resolve target path from Question ID lookup first, then fallback to cell if present
+            target_path = ID_TO_TARGET_FIELD.get(row_id, "")
+            if not target_path and target_path_cell:
+                target_path = str(target_path_cell).strip()
 
             if not target_path and not answer:
                 continue

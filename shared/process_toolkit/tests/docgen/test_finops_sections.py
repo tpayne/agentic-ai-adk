@@ -77,6 +77,26 @@ class TestMaturityMatrixSection:
         assert "Crawl" in table_texts
         assert "Walk" in table_texts
 
+    def test_renders_lens_assessments_table(self):
+        doc = docx.Document()
+        assert finops_sections._add_finops_lens_assessments_section(doc, []) is False
+        rendered = finops_sections._add_finops_lens_assessments_section(doc, [
+            {
+                "target_group": "Engineering",
+                "capability": "Allocation",
+                "current_lenses": {"total": 9},
+                "target_lenses": {"total": 15},
+                "comments": "Tag policies in backlog",
+            }
+        ])
+        assert rendered is True
+        table_texts = [c.text for t in doc.tables for row in t.rows for c in row.cells]
+        assert "Engineering" in table_texts
+        assert "Allocation" in table_texts
+        assert "9" in table_texts
+        assert "15" in table_texts
+        assert "Walk" in table_texts
+
 
 class TestObservationsAndFindingsSection:
     def test_renders_findings(self):

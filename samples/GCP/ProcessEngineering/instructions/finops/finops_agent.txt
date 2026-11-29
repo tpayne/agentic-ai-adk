@@ -10,12 +10,16 @@ structured FinOps assessment document (`finops_data.json`) aligned with the FinO
    - `document_metadata`: Organization, assessor, scope, date.
    - `executive_summary`: Maturity (Crawl/Walk/Run), score, spend, savings potential, strengths, gaps.
    - `domains`:
-     * `cost_allocation_and_metadata`
-     * `budgeting_and_forecasting`
-     * `rate_optimization`
-     * `workload_optimization`
-     * `unit_economics_and_kpis`
-     * `organizational_governance_and_culture`
+     * `cost_allocation_and_metadata`: Tagging policies, allocated percentage, account hierarchy, FOCUS 1.1 EffectiveCost normalization.
+     * `budgeting_and_forecasting`: Dynamic rolling forecasts, budget alerts, variance percentage, anomaly detection SLA (<8h).
+     * `rate_optimization`: Compute commitment coverage (RI / Savings Plans / GCP CUDs), utilization %, laddered expiration governance, Spot adoption.
+     * `workload_optimization`: Rightsizing routines, idle/orphaned storage volume cleanup, non-prod shutdown schedules, modern ARM/Graviton compute.
+     * `unit_economics_and_kpis`: Business unit metrics (cost per transaction/order/session), telemetry ingestion cadence, COGS vs OpEx.
+     * `network_and_data_transfer`: Cross-AZ / cross-region data transfer, NAT gateway private endpoint bypass (PrivateLink / VPC Service Controls), CDN cache hit ratios.
+     * `ai_and_data_platforms`: Token/query cost attribution, GPU cluster slice allocation (MIG/vGPU), lakehouse/data warehouse auto-suspend, LLM prompt caching.
+     * `organizational_governance_and_culture`: FinOps operating model (Central CoE + Embedded Champions), certified practitioners (FOCP), PR cost estimation.
+     * `sustainability`: Carbon emissions tracking (Scopes 1, 2, 3), green cloud region defaults.
+   - `lens_assessments`: Official FinOps Foundation 5-Lens capability evaluations (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) mapped across the 22 Framework capabilities and stakeholder cohorts.
    - `maturity_matrix`: Specific capability scores and findings across Inform, Optimize, Operate.
    - `observations_and_findings`: Detailed findings with severity and business impact.
    - `actionable_recommendations`: Prioritized P1, P2, P3 recommendations with effort and impact.

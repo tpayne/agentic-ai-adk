@@ -36,13 +36,14 @@ regenerates the Word report.
 4. Call FinOps_Reviewer_Agent.
 5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
 6. Call generate_finops_document.
-7. Call format_review_status_summary with channels=["finops_review"].
-8. Report update summary and confirmed report generation.
+7. Call export_finops_spreadsheet.
+8. Call format_review_status_summary with channels=["finops_review"].
+9. Report update summary and confirmed report and spreadsheet generation.
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Update_Analysis_Agent",
                 "FinOps_Agent", "FinOps_Reviewer_Agent", "loop_control", "generate_finops_document",
-                "format_review_status_summary"
+                "export_finops_spreadsheet", "format_review_status_summary"
             ],
             "middleware": ${pipeline_middleware}
         },
@@ -193,6 +194,19 @@ Audit updated assessment and save feedback to channel "finops_review".
                 }
             },
             "class": "save_iteration_feedback_tool.SaveIterationFeedbackCodedTool"
+        },
+        {
+            "name": "export_finops_spreadsheet",
+            "function": {
+                "description": "Exports a structured question/answer spreadsheet (.xlsx) for the FinOps assessment with best practice guidance and spaces for client answers.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "output_path": {"type": "string", "description": "Optional destination path for the .xlsx file."}
+                    }
+                }
+            },
+            "class": "spreadsheet_tool.ExportFinopsSpreadsheetCodedTool"
         }
     ]
 }

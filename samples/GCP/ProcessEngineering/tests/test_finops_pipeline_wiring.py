@@ -46,6 +46,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         diagnose_finops_missing_fields,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
+        update_finops_assessment,
     )
 
     assert set(finops_consultant_agent.tools) == {
@@ -53,6 +54,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         diagnose_finops_missing_fields,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
+        update_finops_assessment,
     }
 
 
@@ -99,6 +101,21 @@ def test_full_finops_pipeline_steps_and_subagents():
     assert finops_review_loop in full_finops_pipeline.sub_agents
     doc_agents = [a for a in full_finops_pipeline.sub_agents if "Doc_Creation" in a.name]
     assert len(doc_agents) == 1
+
+
+def test_update_finops_pipeline_steps_and_subagents():
+    from process_agents.finops.update_finops_agent import (
+        update_finops_pipeline,
+        finops_update_analyst,
+        finops_update_review_loop,
+        finops_spreadsheet_export_agent,
+    )
+
+    assert finops_update_analyst in update_finops_pipeline.sub_agents
+    assert finops_update_review_loop in update_finops_pipeline.sub_agents
+    doc_agents = [a for a in update_finops_pipeline.sub_agents if "Doc_Creation" in a.name]
+    assert len(doc_agents) == 1
+    assert finops_spreadsheet_export_agent in update_finops_pipeline.sub_agents
 
 
 def test_root_agent_registers_finops_subagents():

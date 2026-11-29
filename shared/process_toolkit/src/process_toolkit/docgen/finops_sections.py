@@ -120,6 +120,25 @@ def _add_finops_domains_section(
             ("Enablement & Training", "enablement_and_training"),
             ("Maturity Level", "maturity"),
         ]),
+        ("network_and_data_transfer", "2.7 Network & Data Transfer", [
+            ("Egress Spend %", "egress_spend_percentage"),
+            ("Cross-AZ / Interconnect", "cross_az_traffic_spend"),
+            ("NAT Gateway Optimization", "nat_gateway_spend_optimization"),
+            ("Architecture & CDN", "cross_region_interconnect_architecture"),
+            ("Maturity Level", "maturity"),
+        ]),
+        ("ai_and_data_platforms", "2.8 AI & Data Platforms", [
+            ("AI Spend Tracking Granularity", "ai_spend_tracking_granularity"),
+            ("GPU Cluster Attribution", "gpu_cluster_cost_attribution"),
+            ("Lakehouse Governance", "data_warehouse_lakehouse_governance"),
+            ("GenAI Unit Economics", "genai_unit_economics"),
+            ("Maturity Level", "maturity"),
+        ]),
+        ("sustainability", "2.9 Cloud Sustainability & Carbon Tracking", [
+            ("Carbon Emissions Tracking", "emissions_tracking_status"),
+            ("Green Cloud Policy", "green_region_policy"),
+            ("Maturity Level", "maturity"),
+        ]),
     ]
 
     for key, title, fields in domain_configs:
@@ -178,6 +197,69 @@ def _add_finops_maturity_matrix_section(
         row[5].text = str(item.get("target_level", ""))
         row[6].text = str(item.get("score", ""))
         row[7].text = str(item.get("observations", ""))
+
+    apply_iso_table_formatting(table, doc)
+    doc.add_paragraph()
+    return True
+
+
+def _add_finops_lens_assessments_section(
+    doc: docx.Document, lens_assessments: Optional[List[Dict[str, Any]]], heading: str = "3.1 FinOps Foundation 5-Lens Capability Assessment"
+) -> bool:
+    items = [x for x in (lens_assessments or []) if isinstance(x, dict)]
+    if not items:
+        return False
+
+    doc.add_heading(heading, level=2)
+    doc.add_paragraph(
+        "Orthogonal capability maturity evaluation based on the official FinOps Foundation 5-Lens Assessment Model "
+        "(Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4)."
+    )
+
+    headers = [
+        "Stakeholder Cohort",
+        "Capability",
+        "Current (0-20)",
+        "Target (0-20)",
+        "Relative Gap",
+        "% Progress",
+        "Current Maturity",
+        "Target Maturity",
+        "Comments",
+    ]
+    table = doc.add_table(rows=1, cols=len(headers))
+    _set_header_row(table, headers)
+
+    for item in items:
+        row = table.add_row().cells
+        row[0].text = str(item.get("target_group", ""))
+        row[1].text = str(item.get("capability", ""))
+
+        c_tot = item.get("current_lenses", {}).get("total")
+        t_tot = item.get("target_lenses", {}).get("total")
+
+        row[2].text = str(c_tot if c_tot is not None else item.get("current_score", "N/A"))
+        row[3].text = str(t_tot if t_tot is not None else item.get("target_score", "N/A"))
+
+        rel_gap = item.get("relative_gap")
+        if rel_gap is None and c_tot is not None and t_tot is not None:
+            rel_gap = c_tot - t_tot
+        row[4].text = str(rel_gap if rel_gap is not None else "N/A")
+
+        prog = item.get("progress_percentage")
+        if prog is None and c_tot is not None and t_tot and t_tot > 0:
+            prog = f"{int(round((c_tot / t_tot) * 100))}%"
+        row[5].text = str(prog if prog is not None else "N/A")
+
+        row[6].text = str(
+            item.get("current_maturity")
+            or ("Run" if (c_tot or 0) >= 16 else ("Walk" if (c_tot or 0) >= 8 else "Crawl"))
+        )
+        row[7].text = str(
+            item.get("target_maturity")
+            or ("Run" if (t_tot or 0) >= 16 else ("Walk" if (t_tot or 0) >= 8 else "Crawl"))
+        )
+        row[8].text = str(item.get("comments") or item.get("notes") or "")
 
     apply_iso_table_formatting(table, doc)
     doc.add_paragraph()
@@ -308,3 +390,4 @@ def _add_finops_glossary_section(
     apply_iso_table_formatting(table, doc)
     doc.add_paragraph()
     return True
+

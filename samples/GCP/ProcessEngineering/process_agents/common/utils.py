@@ -3110,6 +3110,9 @@ from process_interface.finops.spreadsheet import (  # noqa: E402,F401
     export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
 )
+from process_interface.finops.update import (  # noqa: E402,F401
+    update_finops_assessment,
+)
 
 
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:
