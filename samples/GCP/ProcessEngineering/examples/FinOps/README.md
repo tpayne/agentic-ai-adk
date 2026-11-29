@@ -14,18 +14,23 @@ This directory contains reference example workbooks and assessment JSON state fo
 
 ## Workbook Architecture
 
-Each questionnaire workbook contains **11 worksheets**:
+Each questionnaire workbook contains **12 worksheets**:
 1. **Overview & Scope**: Organization metadata, cloud provider footprints, annual spend, and assessment boundaries.
 2. **Understand Usage & Cost**: Cost allocation keys, tag enforcement mechanisms (SCPs / Azure Policy deny), shared cluster cost attribution, and FOCUS 1.1 EffectiveCost billing normalization.
 3. **Quantify Business Value**: Unit economics (cost per transaction/session/order), dynamic 12-month rolling forecasts, and ML anomaly alerting (<8h SLA).
-4. **Optimize - Rates & Commit**: Compute commitment coverage (RI / Savings Plans), utilization, laddered expiration management, Spot adoption, and Azure Hybrid Benefit (AHB).
+4. **Optimize - Rates & Commit**: Compute commitment coverage (RI / Savings Plans / GCP CUDs), utilization, laddered expiration management, Spot adoption, and Azure Hybrid Benefit (AHB).
 5. **Optimize - Workload & Waste**: Automated rightsizing cadences, orphaned volume clean-up, non-prod auto-shutdown, and modern Graviton/ARM compute adoption.
 6. **Optimize - Network, Data, AI**: Cross-AZ / cross-region data egress, NAT gateway private endpoint bypass, Slurm / Kubernetes GPU cluster attribution, lakehouse auto-suspend, and GenAI token unit costs.
 7. **Manage FinOps Practice**: Operating model (Central CoE + Embedded Champions), certified practitioners (FOCP), PR cost estimation (Infracost), and sustainability carbon tracking.
-8. **Maturity Scorecard & Grading**: Evaluated maturity scoring, composite domain averages, qualitative ratings (`GOOD`, `NEEDS WORK`, `CRITICAL GAP`), strengths, and priority actions.
+8. **5-Lens Rubric & Framework**: Official FinOps Foundation reference rubric documenting levels 0-4 for each lens and the complete 22-capability taxonomy across the 4 Framework domains.
 9. **5-Lens Assessment**: Official FinOps Foundation capability scoring across 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) across all 22 Framework Capabilities and stakeholder target groups (Central FinOps Team, Engineering, Finance, CloudOps / Platform, Product, Executive Leadership, Central IT). Features automated capability maturity scores out of 20 (Crawl 0-7, Walk 8-15, Run 16-20), target comparisons, and relative gap analysis.
-10. **5-Lens Rubric & Framework**: Official FinOps Foundation reference rubric documenting levels 0-4 for each lens and the complete 22-capability taxonomy across the 4 Framework domains.
-11. **Instructions & Framework**: Field-by-field guidance, maturity rubric definitions, and offline submission instructions.
+10. **Maturity Scorecard & Grading**: Evaluated maturity scoring, composite domain averages (1.0 - 5.0), qualitative ratings (`GOOD`, `NEEDS WORK`, `CRITICAL GAP`), strengths, and priority actions.
+11. **Instructions & Framework**: Comprehensive, numbered **Step-by-Step User & Implementation Guide** detailing the entire end-to-end assessment process, dual-track methodology, column-by-column references, and pipeline ingestion.
+12. **Visual Analytics & Results** (*The Last Page*): Executive analytics dashboard featuring 4 interactive charts and KPI summary cards:
+    - **Chart 1**: Capability Maturity: Current Score vs. Target Score (0-20 pts)
+    - **Chart 2**: Capability Relative Gap Analysis (Bottlenecks)
+    - **Chart 3**: 5-Lens Orthogonal Profile Across Capabilities (0-4 pts)
+    - **Chart 4**: Domain Composite Maturity Scores (1.0 - 5.0 Scale)
 
 ## Pipeline Integration
 

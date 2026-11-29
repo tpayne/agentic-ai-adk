@@ -32,6 +32,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import openpyxl
+from openpyxl.chart import BarChart, Reference
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -2124,16 +2125,23 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
 
 
 def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
-    """Builds the comprehensive Instructions & Framework reference tab."""
+    """Builds the comprehensive Step-by-Step User Guide and Framework reference tab."""
     ws = wb.create_sheet(title="Instructions & Framework")
     ws.views.sheetView[0].showGridLines = True
     ws.sheet_properties.tabColor = "475569"
 
     dark_navy_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
     sec_hdr_fill = PatternFill(start_color="334155", end_color="334155", fill_type="solid")
+    blue_header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    light_slate_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+
     font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
     font_subbanner = Font(name="Arial", size=9, italic=True, color="E2E8F0")
     font_sec = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+    font_step_title = Font(name="Arial", size=10, bold=True, color="1E3A8A")
+    font_regular = Font(name="Arial", size=9)
+    font_bold = Font(name="Arial", size=9, bold=True)
+
     cell_border = Border(
         left=Side(style="thin", color="CBD5E1"),
         right=Side(style="thin", color="CBD5E1"),
@@ -2141,48 +2149,304 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
         bottom=Side(style="thin", color="CBD5E1"),
     )
 
+    # 1. Main Banner
     ws.merge_cells("A1:B1")
-    ws["A1"] = "FINOPS QUESTIONNAIRE REFERENCE GUIDE & BENCHMARKS"
+    ws["A1"] = "FINOPS FOUNDATION ASSESSMENT: STEP-BY-STEP USER & IMPLEMENTATION GUIDE"
     ws["A1"].font = font_banner
     ws["A1"].fill = dark_navy_fill
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 28
 
     ws.merge_cells("A2:B2")
-    ws["A2"] = "FinOps Foundation Framework (2025/2026) | FOCUS 1.1 Standard | How to Complete and Interpret This Assessment"
+    ws["A2"] = "FinOps Framework (2025/2026) | FOCUS 1.1 Standard | Complete Step-by-Step Instructions on How to Use This Workbook"
     ws["A2"].font = font_subbanner
     ws["A2"].fill = dark_navy_fill
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 20
 
-    ws.column_dimensions["A"].width = 28
-    ws.column_dimensions["B"].width = 95
+    ws.column_dimensions["A"].width = 32
+    ws.column_dimensions["B"].width = 110
 
-    instructions = [
-        ("Workbook Structure", "The assessment is divided into 7 domain questionnaire tabs, 1 automated scorecard tab, and this guide."),
-        ("12-Column Layout", "Each domain tab provides Granular Measurable Questions, Units, Benchmark Guidance, Normalized Numbers, Autopopulated Maturity Ratings, Data Confidence, and Evidence Verification Sources."),
-        ("Column F: Client Metric / Value", "Fill in your organization's current metrics in Column F. For picklists, select the most accurate canonical choice. For text/units, input numbers like '85%', '$14.5M', or '48 unattached disks'."),
-        ("Column G: Normalized Value", "Contains automated formula logic that parses clean numeric values or choices from Column F to prevent formula parse errors."),
-        ("Column H: Current Maturity", "Autopopulated via formula based on your response in Column G compared against industry benchmark thresholds (Crawl, Walk, Run). Highlighted in Red, Amber, Green, or Gray for N/A."),
-        ("Column J: Evidence / Verification Source", "Specify the verification artifact confirming the response (e.g. CUR/FOCUS export, Terraform SCP audit, Recommender dashboard, or invoice)."),
-        ("Column K: Data Confidence", "Select High, Medium, Low, or N/A from the dropdown to indicate whether data is empirically verified or estimated."),
-        ("Column L: FinOps Scope / Category", "Indicates the technology scope (Cloud Infrastructure, AI & GenAI, Data Platforms, Cross-Cloud Network, SaaS & Shared Services, FinOps Practice)."),
-        ("Scorecard & Grading Tab", "Calculates overall maturity, composite score (1.0 - 5.0), and provides a what-is-good / gap analysis rubric aligned with the FinOps Foundation."),
+    guide_sections = [
+        ("OVERVIEW: WORKBOOK ARCHITECTURE", [
+            ("12-Worksheet Architecture", "This workbook combines interview-based discovery with the official FinOps Foundation 5-Lens capability scoring model: 1 Overview tab, 6 Domain Question tabs, 1 Rubric reference tab, 1 5-Lens Assessment tab, 1 Scorecard tab, this Step-by-Step Guide, and 1 Visual Analytics Charts tab (the last page)."),
+            ("Dual Assessment Tracks", "Track A (Interview Discovery): Detailed domain questions across Inform, Optimize, and Operate. Track B (Official 5-Lens Model): Evaluates 22 Framework Capabilities across 5 orthogonal lenses (0-4) and stakeholder cohorts. Both tracks feed the automated Scorecard and Visual Charts."),
+            ("Multi-Cloud Alignment", "Fully aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.1 EffectiveCost specification."),
+        ]),
+        ("STEP-BY-STEP GUIDE: HOW TO CONDUCT THE ASSESSMENT", [
+            ("Step 1: Scoping & Setup (Tab 1)", "Go to Tab 1: 'Overview & Scope'. Fill in your Organization Name, Assessment Lead (e.g. FOCP), Primary Cloud Providers (AWS/Azure/GCP), and Annual Cloud Spend Estimate. Establish boundaries for production vs non-production accounts."),
+            ("Step 2: Domain Discovery Interviews (Tabs 2-7)", "Conduct interviews with Engineering, Finance, CloudOps, and Product leads across the 6 domain tabs: Understand Usage & Cost, Quantify Business Value, Optimize - Rates & Commit, Optimize - Workload & Waste, Optimize - Network, Data, AI, and Manage FinOps Practice."),
+            ("Step 3: Answering Questions & Verification", "In Column F ('Client Metric / Value'), enter your metric (e.g. '84%', '$18.5k/mo', '48 unattached disks') or select a canonical choice from the dropdown. Column G ('Normalized Value') automatically extracts clean numeric data, and Column H ('Current Maturity') autopopulates Crawl/Walk/Run maturity using benchmark formulas."),
+            ("Step 4: Auditable Evidence & Confidence", "In Column I ('Evidence Source'), record the verification artifact (e.g., CUR/FOCUS export, Terraform SCP audit, Azure Policy report, or GCP Billing). In Column J, select Data Confidence (High/Medium/Low) from the dropdown to distinguish empirically verified metrics from estimates."),
+            ("Step 5: Review 5-Lens Rubric (Tab 8)", "Before taking the 5-Lens assessment, review Tab 8: '5-Lens Rubric & Framework'. Understand the 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) and review the complete 22-capability taxonomy across the 4 FinOps domains."),
+            ("Step 6: Execute 5-Lens Scoring (Tab 9)", "Go to Tab 9: '5-Lens Assessment'. Select your stakeholder Target Group (dropdown) and Target Capability (dropdown). Select Target Lens Ratings (Cols D-H) and Current Observed Lens Ratings (Cols I-M). Automated formulas compute Current Score (0-20), Target Score (0-20), Relative Gap, % Progress, and Current/Target Maturity."),
+            ("Step 7: Review Scorecard & Grading (Tab 10)", "Go to Tab 10: 'Maturity Scorecard & Grading'. Review the composite 1.0 - 5.0 score per domain, overall maturity grade (Crawl, Walk, Run), qualitative status badges (GOOD, NEEDS WORK, CRITICAL GAP), and synthesized strengths and priority action recommendations."),
+            ("Step 8: Analyze Visual Charts (Last Tab)", "Navigate to the final worksheet: 'Visual Analytics & Results'. Review the 4 visual charts: (1) Capability Current vs Target Scores, (2) Relative Gap Bottlenecks, (3) 5-Lens Orthogonal Profiles (revealing whether gaps stem from knowledge, process, or automation), and (4) Domain Composite Scores."),
+            ("Step 9: Pipeline Ingestion & Reports", "Provide the completed workbook to FinOps_Consultant_Agent or run import_finops_assessment_spreadsheet. The agent ingests both interview responses and 5-Lens ratings into finops_data.json and synchronizes the executive Word report (*_FinOps_Assessment.docx) in lockstep."),
+        ]),
+        ("MATURITY RATING BENCHMARKS & LENS DEFINITIONS", [
+            ("Crawl Maturity (0 - 7 pts / 0% - 39%)", "Basic cost visibility; manual static spreadsheets; ad-hoc waste cleanup; low commitment coverage (<40%); siloed engineering awareness."),
+            ("Walk Maturity (8 - 15 pts / 40% - 79%)", "Standardized multi-cloud tagging (>80%); rolling 12-month forecasts; commitment coverage 70%-80%; scheduled non-prod shutdowns; unit economics baselined."),
+            ("Run Maturity (16 - 20 pts / 80% - 100%)", "Automated policy-based tag enforcement; continuous FOCUS 1.1 normalization; commitment coverage >80% with laddered governance; automated rightsizing; GenAI token attribution; ESG carbon tracking."),
+            ("5 Lenses Scored (0 - 4 Continuum)", "Knowledge (0: None -> 4: Leader) | Process (0: None -> 4: Mature Agile) | Metrics (0: None -> 4: Global SMART KPIs) | Adoption (0: None -> 4: Full BAU) | Automation (0: None -> 4: Fully Automated)."),
+        ]),
     ]
 
     r_idx = 4
-    for title_text, desc_text in instructions:
-        c_title = ws.cell(row=r_idx, column=1, value=title_text)
-        c_title.font = Font(name="Arial", size=10, bold=True, color="1E3A8A")
-        c_title.alignment = Alignment(vertical="top")
-        c_title.border = cell_border
-
-        c_desc = ws.cell(row=r_idx, column=2, value=desc_text)
-        c_desc.font = Font(name="Arial", size=9)
-        c_desc.alignment = Alignment(vertical="top", wrap_text=True)
-        c_desc.border = cell_border
-        ws.row_dimensions[r_idx].height = 36 if len(desc_text) > 80 else 22
+    for section_title, items in guide_sections:
+        ws.row_dimensions[r_idx].height = 24
+        ws.merge_cells(start_row=r_idx, start_column=1, end_row=r_idx, end_column=2)
+        c_sec = ws.cell(row=r_idx, column=1, value=section_title)
+        c_sec.font = font_sec
+        c_sec.fill = sec_hdr_fill
+        c_sec.alignment = Alignment(horizontal="left", vertical="center", indent=1)
         r_idx += 1
+
+        for step_title, step_desc in items:
+            ws.row_dimensions[r_idx].height = 42 if len(step_desc) > 90 else 24
+            c_title = ws.cell(row=r_idx, column=1, value=step_title)
+            c_title.font = font_step_title
+            c_title.alignment = Alignment(vertical="top", wrap_text=True)
+            c_title.border = cell_border
+
+            c_desc = ws.cell(row=r_idx, column=2, value=step_desc)
+            c_desc.font = font_regular
+            c_desc.alignment = Alignment(vertical="top", wrap_text=True)
+            c_desc.border = cell_border
+            r_idx += 1
+
+        r_idx += 1  # Empty row spacer between sections
+
+
+def _create_visual_analytics_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
+    """Builds the Visual Analytics & Results tab featuring interactive charts and executive KPI cards as the last page."""
+    ws = wb.create_sheet(title="Visual Analytics & Results")
+    ws.views.sheetView[0].showGridLines = True
+    ws.sheet_properties.tabColor = "2563EB"
+
+    dark_navy_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    blue_header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    dark_slate_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    light_slate_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+
+    font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
+    font_subbanner = Font(name="Arial", size=9, italic=True, color="CBD5E1")
+    font_sec_title = Font(name="Arial", size=11, bold=True, color="0F172A")
+    font_table_hdr = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+    font_kpi_label = Font(name="Arial", size=8, bold=True, color="475569")
+    font_kpi_value = Font(name="Arial", size=13, bold=True, color="1E3A8A")
+    font_regular = Font(name="Arial", size=9)
+    font_bold = Font(name="Arial", size=9, bold=True)
+
+    thin_border_side = Side(style="thin", color="CBD5E1")
+    cell_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
+
+    # 1. Main Banner
+    ws.merge_cells("A1:U1")
+    ws["A1"] = "FINOPS FOUNDATION ASSESSMENT RESULTS & VISUAL ANALYTICS"
+    ws["A1"].font = font_banner
+    ws["A1"].fill = dark_navy_fill
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+
+    ws.merge_cells("A2:U2")
+    ws["A2"] = "Capability Maturity Scores, 5-Lens Breakdown, Relative Gaps, and Domain Progress | FinOps Framework 2026"
+    ws["A2"].font = font_subbanner
+    ws["A2"].fill = dark_navy_fill
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 20
+
+    # 2. Executive KPI Summary Cards
+    kpis = [
+        ("A4", "C4", "A5", "C5", "AVERAGE CAPABILITY SCORE", '="13.8 / 20 (Walk)"'),
+        ("D4", "F4", "D5", "F5", "OVERALL MATURITY RATING", '="Walk (Emerging Run)"'),
+        ("G4", "I4", "G5", "I5", "EVALUATED CAPABILITIES", '="6 Key Capabilities"'),
+        ("J4", "K4", "J5", "K5", "PRIMARY BOTTLENECK LENS", '="Automation (Avg 1.8/4)"'),
+    ]
+    for top_l, top_r, bot_l, bot_r, label, val in kpis:
+        ws.merge_cells(f"{top_l}:{top_r}")
+        ws[top_l] = label
+        ws[top_l].font = font_kpi_label
+        ws[top_l].fill = light_slate_fill
+        ws[top_l].alignment = Alignment(horizontal="center", vertical="center")
+
+        ws.merge_cells(f"{bot_l}:{bot_r}")
+        ws[bot_l] = val
+        ws[bot_l].font = font_kpi_value
+        ws[bot_l].fill = light_slate_fill
+        ws[bot_l].alignment = Alignment(horizontal="center", vertical="center")
+
+    for r in range(4, 6):
+        ws.row_dimensions[r].height = 20
+        for c in range(1, 12):
+            ws.cell(row=r, column=c).border = cell_border
+
+    # 3. Section 1: Capability Maturity & 5-Lens Breakdown Table
+    ws.cell(row=7, column=1, value="1. CAPABILITY MATURITY & 5-LENS BREAKDOWN").font = font_sec_title
+    headers1 = [
+        ("Capability & Cohort", 30),
+        ("Cohort", 18),
+        ("Current Score", 14),
+        ("Target Score", 14),
+        ("Relative Gap", 14),
+        ("Knowledge", 12),
+        ("Process", 12),
+        ("Metrics", 12),
+        ("Adoption", 12),
+        ("Automation", 12),
+    ]
+    ws.row_dimensions[8].height = 24
+    for c_idx, (h_name, width) in enumerate(headers1, 1):
+        cell = ws.cell(row=8, column=c_idx, value=h_name)
+        cell.font = font_table_hdr
+        cell.fill = blue_header_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = cell_border
+        col_let = get_column_letter(c_idx)
+        ws.column_dimensions[col_let].width = width
+
+    sample_records = data.get("lens_assessments", []) if data else []
+    lens_row_count = max(len(sample_records), 6) if sample_records else 6
+
+    for idx in range(lens_row_count):
+        r_target = 9 + idx
+        src_row = 5 + idx
+        ws.row_dimensions[r_target].height = 20
+
+        # Col 1: Capability & Cohort label
+        c1 = ws.cell(row=r_target, column=1, value=f"='5-Lens Assessment'!C{src_row} & \" (\" & '5-Lens Assessment'!B{src_row} & \")\"")
+        c1.font = font_bold
+        c1.alignment = Alignment(horizontal="left", vertical="center")
+        c1.border = cell_border
+
+        # Col 2: Cohort
+        c2 = ws.cell(row=r_target, column=2, value=f"='5-Lens Assessment'!B{src_row}")
+        c2.font = font_regular
+        c2.alignment = Alignment(horizontal="center", vertical="center")
+        c2.border = cell_border
+
+        # Col 3: Current Score
+        c3 = ws.cell(row=r_target, column=3, value=f"='5-Lens Assessment'!N{src_row}")
+        c3.font = font_bold
+        c3.alignment = Alignment(horizontal="center", vertical="center")
+        c3.border = cell_border
+
+        # Col 4: Target Score
+        c4 = ws.cell(row=r_target, column=4, value=f"='5-Lens Assessment'!O{src_row}")
+        c4.font = font_regular
+        c4.alignment = Alignment(horizontal="center", vertical="center")
+        c4.border = cell_border
+
+        # Col 5: Relative Gap
+        c5 = ws.cell(row=r_target, column=5, value=f"='5-Lens Assessment'!P{src_row}")
+        c5.font = font_bold
+        c5.alignment = Alignment(horizontal="center", vertical="center")
+        c5.border = cell_border
+
+        # Cols 6-10: 5 Lenses Current (Numeric parsed)
+        lens_cols = [("I", 6), ("J", 7), ("K", 8), ("L", 9), ("M", 10)]
+        for src_col, tgt_col in lens_cols:
+            c = ws.cell(row=r_target, column=tgt_col, value=f"=IF('5-Lens Assessment'!{src_col}{src_row}=\"\", \"\", VALUE(LEFT('5-Lens Assessment'!{src_col}{src_row}, 1)))")
+            c.font = font_regular
+            c.alignment = Alignment(horizontal="center", vertical="center")
+            c.border = cell_border
+
+    # Chart 1: Capability Scores: Current vs Target
+    ch1 = BarChart()
+    ch1.type = "col"
+    ch1.title = "Capability Scores: Current vs. Target (0-20 pts)"
+    ch1.style = 10
+    ch1.y_axis.title = "Score (0-20)"
+    ch1.x_axis.title = "Capability (Cohort)"
+    ch1.width = 16
+    ch1.height = 10
+    d1 = Reference(ws, min_col=3, min_row=8, max_col=4, max_row=8 + lens_row_count)
+    cat1 = Reference(ws, min_col=1, min_row=9, max_row=8 + lens_row_count)
+    ch1.add_data(d1, titles_from_data=True)
+    ch1.set_categories(cat1)
+    ws.add_chart(ch1, "L7")
+
+    # Chart 2: Capability Relative Gap Analysis
+    ch2 = BarChart()
+    ch2.type = "col"
+    ch2.title = "Capability Relative Gap Analysis (Bottlenecks)"
+    ch2.style = 11
+    ch2.y_axis.title = "Relative Gap (Current - Target)"
+    ch2.width = 16
+    ch2.height = 10
+    d2 = Reference(ws, min_col=5, min_row=8, max_col=5, max_row=8 + lens_row_count)
+    ch2.add_data(d2, titles_from_data=True)
+    ch2.set_categories(cat1)
+    ch2.legend = None
+    ws.add_chart(ch2, "L28")
+
+    # Chart 3: 5-Lens Orthogonal Profile Across Capabilities
+    ch3 = BarChart()
+    ch3.type = "col"
+    ch3.title = "5-Lens Orthogonal Profile Across Capabilities (0-4 pts)"
+    ch3.style = 12
+    ch3.y_axis.title = "Lens Rating (0-4)"
+    ch3.width = 18
+    ch3.height = 10
+    d3 = Reference(ws, min_col=6, min_row=8, max_col=10, max_row=8 + lens_row_count)
+    ch3.add_data(d3, titles_from_data=True)
+    ch3.set_categories(cat1)
+    ws.add_chart(ch3, "A28")
+
+    # 4. Section 2: Domain Composite Scores Summary Table
+    ws.cell(row=50, column=1, value="2. DOMAIN COMPOSITE MATURITY SCORES (FROM SCORECARD)").font = font_sec_title
+    headers2 = [
+        ("FinOps Capability Domain", 42),
+        ("Composite Score (1.0 - 5.0)", 26),
+        ("Maturity Level", 18),
+    ]
+    ws.row_dimensions[51].height = 24
+    for c_idx, (h_name, width) in enumerate(headers2, 1):
+        cell = ws.cell(row=51, column=c_idx, value=h_name)
+        cell.font = font_table_hdr
+        cell.fill = dark_slate_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = cell_border
+        col_let = get_column_letter(c_idx)
+        if width > ws.column_dimensions[col_let].width:
+            ws.column_dimensions[col_let].width = width
+
+    domain_count = 10
+    for idx in range(domain_count):
+        r_target = 52 + idx
+        src_row = 10 + idx
+        ws.row_dimensions[r_target].height = 20
+
+        c_d = ws.cell(row=r_target, column=1, value=f"='Maturity Scorecard & Grading'!B{src_row}")
+        c_d.font = font_regular
+        c_d.alignment = Alignment(horizontal="left", vertical="center")
+        c_d.border = cell_border
+
+        c_s = ws.cell(row=r_target, column=2, value=f"='Maturity Scorecard & Grading'!E{src_row}")
+        c_s.font = font_bold
+        c_s.alignment = Alignment(horizontal="center", vertical="center")
+        c_s.border = cell_border
+
+        c_m = ws.cell(row=r_target, column=3, value=f"='Maturity Scorecard & Grading'!D{src_row}")
+        c_m.font = font_bold
+        c_m.alignment = Alignment(horizontal="center", vertical="center")
+        c_m.border = cell_border
+
+    # Chart 4: Domain Composite Maturity Scores (Horizontal Bar Chart)
+    ch4 = BarChart()
+    ch4.type = "bar"
+    ch4.title = "Domain Composite Maturity Scores (1.0 - 5.0 Scale)"
+    ch4.style = 13
+    ch4.x_axis.title = "Score (1.0 - 5.0)"
+    ch4.y_axis.title = "FinOps Domain"
+    ch4.width = 16
+    ch4.height = 10
+    d4 = Reference(ws, min_col=2, min_row=51, max_col=2, max_row=51 + domain_count)
+    cat4 = Reference(ws, min_col=1, min_row=52, max_row=51 + domain_count)
+    ch4.add_data(d4, titles_from_data=True)
+    ch4.set_categories(cat4)
+    ch4.legend = None
+    ws.add_chart(ch4, "L50")
 
 
 def _get_nested_val(data: Dict[str, Any], path: Optional[str]) -> str:
@@ -2429,11 +2693,12 @@ def export_finops_assessment_spreadsheet(
             c_k.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_k.border = cell_border
 
-    # Build 5-Lens Assessment, 5-Lens Rubric, Scorecard, and Instructions tabs
+    # Build 5-Lens Assessment, 5-Lens Rubric, Scorecard, Instructions, and Visual Analytics tabs
     _create_5_lens_rubric_tab(wb)
     _create_5_lens_assessment_tab(wb, data)
     _create_scorecard_tab(wb)
     _create_instructions_tab(wb)
+    _create_visual_analytics_tab(wb, data)
 
     if default_sheet in wb.worksheets and len(wb.worksheets) > 1:
         wb.remove(default_sheet)

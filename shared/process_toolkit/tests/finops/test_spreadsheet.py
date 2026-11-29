@@ -18,13 +18,32 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
 
     wb = openpyxl.load_workbook(result_path)
 
-    # Check that all 7 domain tabs + 5-lens tabs + scorecard + instructions exist
+    # Check that all 7 domain tabs + 5-lens tabs + scorecard + instructions + visual analytics exist
     expected_tabs = (
         [tab["title"] for tab in QUESTIONNAIRE_TABS]
-        + ["5-Lens Assessment", "5-Lens Rubric & Framework", "Maturity Scorecard & Grading", "Instructions & Framework"]
+        + [
+            "5-Lens Rubric & Framework",
+            "5-Lens Assessment",
+            "Maturity Scorecard & Grading",
+            "Instructions & Framework",
+            "Visual Analytics & Results",
+        ]
     )
     for tab_title in expected_tabs:
         assert tab_title in wb.sheetnames, f"Tab '{tab_title}' not found in workbook"
+
+    # Verify Visual Analytics & Results is the last tab in the workbook
+    assert wb.sheetnames[-1] == "Visual Analytics & Results"
+
+    # Verify Visual Analytics tab has 4 charts and KPI cards
+    ws_vis = wb["Visual Analytics & Results"]
+    assert "FINOPS FOUNDATION ASSESSMENT RESULTS & VISUAL ANALYTICS" in str(ws_vis["A1"].value)
+    assert len(ws_vis._charts) == 4
+    chart_titles = [str(ch.title) for ch in ws_vis._charts]
+    assert any("Capability Scores: Current vs. Target" in t for t in chart_titles)
+    assert any("Relative Gap" in t for t in chart_titles)
+    assert any("5-Lens Orthogonal Profile" in t for t in chart_titles)
+    assert any("Domain Composite Maturity Scores" in t for t in chart_titles)
 
     # Verify 5-Lens Assessment tab exists and has official super-headers & formulas
     ws_lens = wb["5-Lens Assessment"]
@@ -92,7 +111,7 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
 
     # Verify Instructions tab
     ws_inst = wb["Instructions & Framework"]
-    assert "FINOPS QUESTIONNAIRE REFERENCE GUIDE" in str(ws_inst["A1"].value)
+    assert "STEP-BY-STEP" in str(ws_inst["A1"].value)
 
     # Verify DataValidation dropdowns on domain worksheets
     assert len(ws_uuc.data_validations.dataValidation) >= 2
