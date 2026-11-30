@@ -19,6 +19,20 @@ def clean_output_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
+def _slide_text(slide) -> str:
+    return "\n".join(
+        shape.text_frame.text for shape in slide.shapes if shape.has_text_frame and shape.text_frame.text
+    )
+
+
+def _assert_has_agenda_and_summary_slides(prs: pptx.Presentation) -> None:
+    """Every deck must open with a cover + Agenda slide and close with a
+    Summary, Conclusion & Q&A slide."""
+    slides = list(prs.slides)
+    assert "Agenda" in _slide_text(slides[1])
+    assert "Summary, Conclusion & Q&A" in _slide_text(slides[-1])
+
+
 def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output_dir):
     data = {
         "document_metadata": {"organization_name": "TestCorp", "assessment_date": "2026-11-30"},
@@ -36,6 +50,7 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     assert len(prs.slides) >= 7
     # Verify widescreen 16:9
     assert prs.slide_width > prs.slide_height
+    _assert_has_agenda_and_summary_slides(prs)
 
 
 def test_generate_design_deck_creates_valid_presentation(clean_output_dir):
@@ -48,7 +63,8 @@ def test_generate_design_deck_creates_valid_presentation(clean_output_dir):
     deck_path = generate_design_deck(data, process_name="CoreBanking Architecture")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
-    assert len(prs.slides) == 8
+    assert len(prs.slides) == 10
+    _assert_has_agenda_and_summary_slides(prs)
 
 
 def test_generate_process_deck_creates_valid_presentation(clean_output_dir):
@@ -60,7 +76,8 @@ def test_generate_process_deck_creates_valid_presentation(clean_output_dir):
     deck_path = generate_process_deck(data, process_name="Procure-to-Pay")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
-    assert len(prs.slides) == 7
+    assert len(prs.slides) == 9
+    _assert_has_agenda_and_summary_slides(prs)
 
 
 def test_generate_togaf_deck_creates_valid_presentation(clean_output_dir):
@@ -72,7 +89,8 @@ def test_generate_togaf_deck_creates_valid_presentation(clean_output_dir):
     deck_path = generate_togaf_deck(data, process_name="CloudBackup")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
-    assert len(prs.slides) == 7
+    assert len(prs.slides) == 9
+    _assert_has_agenda_and_summary_slides(prs)
 
 
 def test_generate_itsm_deck_creates_valid_presentation(clean_output_dir):
@@ -83,11 +101,12 @@ def test_generate_itsm_deck_creates_valid_presentation(clean_output_dir):
     deck_path = generate_itsm_deck(data, process_name="ITSM Core")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
-    assert len(prs.slides) == 7
+    assert len(prs.slides) == 9
+    _assert_has_agenda_and_summary_slides(prs)
 
 
 def test_create_executive_deck_dispatch(clean_output_dir):
     path = create_executive_deck("TestProcess", schema_type="itsm")
     assert os.path.exists(path)
     prs = pptx.Presentation(path)
-    assert len(prs.slides) == 7
+    assert len(prs.slides) == 9

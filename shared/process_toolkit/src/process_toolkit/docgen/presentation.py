@@ -392,12 +392,115 @@ def _add_clustered_column_chart(
     return chart_shape
 
 
+def _add_agenda_slide(
+    prs: pptx.Presentation,
+    items: List[str],
+    category: str,
+    slide_num: int,
+) -> None:
+    """Adds a numbered agenda slide listing the deck's remaining content
+    sections, in order. Always Slide 2, right after the cover."""
+    slide, x, y, w, h = _add_content_slide(prs, "Agenda", category, slide_num)
+
+    box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h)
+    box.fill.solid()
+    box.fill.fore_color.rgb = COLOR_CARD_BG
+    box.line.color.rgb = COLOR_CARD_BORDER
+
+    tf = box.text_frame
+    tf.word_wrap = True
+    tf.margin_left = Inches(0.5)
+    tf.margin_top = Inches(0.4)
+    tf.margin_right = Inches(0.5)
+
+    for i, item in enumerate(items):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        p.text = f"{i + 1:02d}   {item}"
+        p.font.name = "Arial"
+        p.font.size = Pt(16)
+        p.font.bold = True
+        p.font.color.rgb = COLOR_DARK_NAVY
+        p.space_before = Pt(0) if i == 0 else Pt(18)
+
+
+def _add_summary_qa_slide(
+    prs: pptx.Presentation,
+    headline: str,
+    takeaways: List[str],
+    category: str,
+    slide_num: int,
+) -> None:
+    """Adds the deck's closing Summary, Conclusion & Q&A slide: a headline
+    banner, a key-takeaways card, and a Q&A callout. Always the final slide."""
+    slide, x, y, w, h = _add_content_slide(prs, "Summary, Conclusion & Q&A", category, slide_num)
+
+    headline_h = Inches(0.9)
+    banner = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, headline_h)
+    banner.fill.solid()
+    banner.fill.fore_color.rgb = COLOR_ROYAL_BLUE
+    banner.line.color.rgb = COLOR_PRIMARY_BLUE
+    tf_b = banner.text_frame
+    tf_b.word_wrap = True
+    tf_b.vertical_anchor = MSO_ANCHOR.MIDDLE
+    p_b = tf_b.paragraphs[0]
+    p_b.text = headline
+    p_b.font.name = "Arial"
+    p_b.font.bold = True
+    p_b.font.size = Pt(13)
+    p_b.font.color.rgb = COLOR_WHITE
+
+    takeaway_y = y + headline_h + Inches(0.25)
+    takeaway_h = Inches(3.0)
+    box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, takeaway_y, w, takeaway_h)
+    box.fill.solid()
+    box.fill.fore_color.rgb = COLOR_CARD_BG
+    box.line.color.rgb = COLOR_CARD_BORDER
+    tf_t = box.text_frame
+    tf_t.word_wrap = True
+    p_th = tf_t.paragraphs[0]
+    p_th.text = "KEY TAKEAWAYS"
+    p_th.font.name = "Arial"
+    p_th.font.bold = True
+    p_th.font.size = Pt(11)
+    p_th.font.color.rgb = COLOR_ROYAL_BLUE
+    for item in takeaways:
+        p = tf_t.add_paragraph()
+        p.text = f"•  {item}"
+        p.font.name = "Arial"
+        p.font.size = Pt(11)
+        p.font.color.rgb = COLOR_DARK_NAVY
+        p.space_before = Pt(10)
+
+    qa_y = takeaway_y + takeaway_h + Inches(0.25)
+    qa_h = y + h - qa_y
+    qa_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, qa_y, w, qa_h)
+    qa_box.fill.solid()
+    qa_box.fill.fore_color.rgb = COLOR_DARK_NAVY
+    qa_box.line.color.rgb = COLOR_DARK_SLATE
+    tf_q = qa_box.text_frame
+    tf_q.word_wrap = True
+    tf_q.vertical_anchor = MSO_ANCHOR.MIDDLE
+    p_q = tf_q.paragraphs[0]
+    p_q.text = "QUESTIONS & DISCUSSION"
+    p_q.font.name = "Arial"
+    p_q.font.bold = True
+    p_q.font.size = Pt(16)
+    p_q.font.color.rgb = COLOR_WHITE
+    p_q.alignment = PP_ALIGN.CENTER
+    p_qs = tf_q.add_paragraph()
+    p_qs.text = "Thank you — we welcome your questions and feedback."
+    p_qs.font.name = "Arial"
+    p_qs.font.size = Pt(10)
+    p_qs.font.color.rgb = RGBColor(203, 213, 225)
+    p_qs.alignment = PP_ALIGN.CENTER
+
+
 # ==============================================================================
 # BESPOKE DECK GENERATORS
 # ==============================================================================
 
 def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> str:
-    """Builds a comprehensive, high-impact 10-slide Executive PowerPoint presentation
+    """Builds a comprehensive, high-impact 11-slide Executive PowerPoint presentation
     for the FinOps Maturity & Optimization Assessment.
     """
     prs = _init_widescreen_presentation()
@@ -429,9 +532,24 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     _add_cover_slide(prs, title, subtitle, "CLOUD FINANCIAL MANAGEMENT (FINOPS)", metadata_cards, badge)
 
     # -------------------------------------------------------------------------
-    # SLIDE 2: EXECUTIVE SUMMARY & FINANCIAL KPI SCORECARD
+    # SLIDE 2: AGENDA
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "Executive Summary & Cloud Financial Baseline", "FINOPS OVERVIEW", 2)
+    _add_agenda_slide(prs, [
+        "Executive Summary & Cloud Financial Baseline",
+        "FinOps Framework Domain Evaluations",
+        "Capability Maturity: Current vs. Target Scores",
+        "5-Lens Orthogonal Diagnostic Profile",
+        "Critical Vulnerabilities & Governance Gaps",
+        "Prioritized Recommendations Backlog",
+        "Phased Implementation Timeline & Value Realization",
+        "Governance Framework & Immediate Next Steps",
+        "Summary, Conclusion & Q&A",
+    ], "CLOUD FINANCIAL MANAGEMENT (FINOPS)", 2)
+
+    # -------------------------------------------------------------------------
+    # SLIDE 3: EXECUTIVE SUMMARY & FINANCIAL KPI SCORECARD
+    # -------------------------------------------------------------------------
+    slide, x, y, w, h = _add_content_slide(prs, "Executive Summary & Cloud Financial Baseline", "FINOPS OVERVIEW", 3)
 
     # 4 Top KPI Cards
     kpi_w = (w - Inches(0.6)) / 4
@@ -521,7 +639,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     # -------------------------------------------------------------------------
     # SLIDE 3: FINOPS FOUNDATION DOMAIN MATURITY MATRIX
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "FinOps Framework Domain Evaluations", "MATURITY MATRIX", 3)
+    slide, x, y, w, h = _add_content_slide(prs, "FinOps Framework Domain Evaluations", "MATURITY MATRIX", 4)
 
     raw_domains = data.get("domains")
     if isinstance(raw_domains, dict):
@@ -547,7 +665,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     # -------------------------------------------------------------------------
     # SLIDE 4: 5-LENS CAPABILITY MATURITY ANALYSIS (CHART 1)
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-LENS ASSESSMENT", 4)
+    slide, x, y, w, h = _add_content_slide(prs, "Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-LENS ASSESSMENT", 5)
 
     # CONFIRMED AS A REAL BUG: caps/current_scores/target_scores used to be
     # fixed literal tuples never read from `data`, despite this comment
@@ -632,7 +750,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     # -------------------------------------------------------------------------
     # SLIDE 5: 5-LENS ORTHOGONAL PROFILE ACROSS CAPABILITIES (CHART 2)
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "5-Lens Orthogonal Diagnostic Profile (0-4 Scale)", "ROOT CAUSE ANALYSIS", 5)
+    slide, x, y, w, h = _add_content_slide(prs, "5-Lens Orthogonal Diagnostic Profile (0-4 Scale)", "ROOT CAUSE ANALYSIS", 6)
 
     # CONFIRMED AS A REAL BUG: this chart and its "takeaway" banner below
     # used to be 100% static sample data/text, never read from `data`, for
@@ -709,7 +827,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     # -------------------------------------------------------------------------
     # SLIDE 6: CRITICAL GAPS & RISK ANALYSIS
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", 6)
+    slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", 7)
 
     obs = data.get("observations_and_findings", [])
     if not obs:
@@ -764,7 +882,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     # -------------------------------------------------------------------------
     # SLIDE 7: PRIORITIZED ACTIONABLE RECOMMENDATIONS
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", 7)
+    slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", 8)
 
     recs = data.get("actionable_recommendations", [])
     rec_rows = []
@@ -796,7 +914,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     # -------------------------------------------------------------------------
     # SLIDE 8: PHASED IMPLEMENTATION ROADMAP
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", 8)
+    slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", 9)
 
     phase_w = (w - Inches(0.4)) / 3
     phase_h = Inches(5.0)
@@ -872,7 +990,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     # -------------------------------------------------------------------------
     # SLIDE 9: CONCLUSION & GOVERNANCE CADENCE
     # -------------------------------------------------------------------------
-    slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", 9)
+    slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", 10)
 
     c_box_w = (w - Inches(0.4)) / 2
     c_box_h = Inches(4.8)
@@ -941,6 +1059,23 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         p2.font.color.rgb = COLOR_TEXT_MUTED
         p2.space_before = Pt(2)
 
+    # -------------------------------------------------------------------------
+    # SLIDE 11: SUMMARY, CONCLUSION & Q&A
+    # -------------------------------------------------------------------------
+    _add_summary_qa_slide(
+        prs,
+        f"{org_name} is at {overall_mat.upper()} maturity (Score {mat_score} / 5.0), with a {savings} savings "
+        f"opportunity identified against an annual cloud spend baseline of {spend}.",
+        [
+            "Nine FinOps Foundation domains assessed across the Inform, Optimize, and Operate phases.",
+            "Critical vulnerabilities and governance gaps are prioritized in the recommendations backlog.",
+            "A 180-day phased roadmap sequences quick wins, foundational automation, and scale-stage optimization.",
+            "Immediate 14-day actions are defined to begin realizing value this sprint.",
+        ],
+        "CLOUD FINANCIAL MANAGEMENT (FINOPS)",
+        11,
+    )
+
     # Save
     out_path = paths.output_path(f"{safe_filename_component(org_name)}_FinOps_Executive_Deck.pptx")
     prs.save(out_path)
@@ -968,8 +1103,20 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
     ]
     _add_cover_slide(prs, title, subtitle, "SYSTEM ARCHITECTURE DESIGN (HLD)", metadata_cards)
 
-    # Slide 2: Executive Summary & Goals
-    slide, x, y, w, h = _add_content_slide(prs, "Executive Architecture Summary & Strategic Goals", "ARCHITECTURE", 2)
+    # Slide 2: Agenda
+    _add_agenda_slide(prs, [
+        "Executive Architecture Summary & Strategic Goals",
+        "Core Components & Technology Stack",
+        "Non-Functional Requirements & Performance Benchmarks",
+        "Resilience, High Availability & Security Posture",
+        "Key Architectural Decision Records (ADRs)",
+        "Phased Implementation & Delivery Roadmap",
+        "Architecture Governance & 14-Day Delivery Kickoff",
+        "Summary, Conclusion & Q&A",
+    ], "SYSTEM ARCHITECTURE DESIGN (HLD)", 2)
+
+    # Slide 3: Executive Summary & Goals
+    slide, x, y, w, h = _add_content_slide(prs, "Executive Architecture Summary & Strategic Goals", "ARCHITECTURE", 3)
     # CONFIRMED AS A REAL BUG: neither "executive_summary" nor
     # "system_overview" exists anywhere in the real design schema -- real
     # narrative content lives at business_context.purpose, so this always
@@ -1003,7 +1150,7 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
     p2.space_before = Pt(8)
 
     # Slide 3: Technology Stack & Core Components
-    slide, x, y, w, h = _add_content_slide(prs, "Core Components & Technology Stack", "COMPONENT TOPOLOGY", 3)
+    slide, x, y, w, h = _add_content_slide(prs, "Core Components & Technology Stack", "COMPONENT TOPOLOGY", 4)
     # Real components live at high_level_design.components (and
     # low_level_design.components as a fallback) per design_json.py's own
     # schema -- CONFIRMED AS A REAL BUG: this used to look at top-level
@@ -1031,7 +1178,7 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
     _add_styled_table(slide, x, y, w, Inches(4.8), ["Component / Layer", "Technology Selection", "Primary Operational Responsibility"], comp_rows, [Inches(3.2), Inches(3.2), Inches(5.3)])
 
     # Slide 4: Non-Functional Requirements & Performance Benchmarks
-    slide, x, y, w, h = _add_content_slide(prs, "Non-Functional Requirements & Performance Benchmarks", "BENCHMARKS", 4)
+    slide, x, y, w, h = _add_content_slide(prs, "Non-Functional Requirements & Performance Benchmarks", "BENCHMARKS", 5)
     chart_data = CategoryChartData()
     chart_data.categories = ["Availability (%)", "Peak Load (kRPS)", "P99 Latency (ms/10)", "Failover Time (mins)"]
     chart_data.add_series("Target Benchmark", (99.99, 50.0, 12.0, 15.0))
@@ -1051,7 +1198,7 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
     _add_kpi_card(slide, side_x, y + Inches(3.3), Inches(3.9), Inches(1.4), "100k conn", "Edge Concurrency", "Zero-trust session termination", COLOR_PRIMARY_BLUE)
 
     # Slide 5: Resilience, Fault Tolerance & Security
-    slide, x, y, w, h = _add_content_slide(prs, "Resilience, High Availability & Security Posture", "GOVERNANCE & SECURITY", 5)
+    slide, x, y, w, h = _add_content_slide(prs, "Resilience, High Availability & Security Posture", "GOVERNANCE & SECURITY", 6)
     card_w = Inches(5.7)
     card_h = Inches(4.8)
 
@@ -1118,7 +1265,7 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
         run.font.color.rgb = COLOR_MID_SLATE
 
     # Slide 6: Architectural Decision Records (ADRs)
-    slide, x, y, w, h = _add_content_slide(prs, "Key Architectural Decision Records (ADRs)", "TRADE-OFF ANALYSIS", 6)
+    slide, x, y, w, h = _add_content_slide(prs, "Key Architectural Decision Records (ADRs)", "TRADE-OFF ANALYSIS", 7)
     adr_rows = [
         ["ADR-001", "Database Architecture", "Distributed PostgreSQL with Read Replicas", "NoSQL (DynamoDB/Cosmos)", "ACID compliance for core ledger; sub-millisecond cache", "APPROVED"],
         ["ADR-002", "Service Communication", "gRPC / Protobuf for Internal RPC", "REST / JSON over HTTP/1.1", "70% payload compression and bi-directional streaming", "APPROVED"],
@@ -1133,7 +1280,7 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
     )
 
     # Slide 7: Phased Delivery & Migration Roadmap
-    slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation & Delivery Roadmap", "DELIVERY MILESTONES", 7)
+    slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation & Delivery Roadmap", "DELIVERY MILESTONES", 8)
     roadmaps = [
         ("Phase 1: Foundation (0-30 Days)", "Core Infrastructure & Edge Ingress", [
             ("Core VPC & Subnets", "Deploy multi-region network infrastructure via Terraform"),
@@ -1195,7 +1342,7 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
             pb.space_before = Pt(2)
 
     # Slide 8: Governance, Review Approvals & Sign-off
-    slide, x, y, w, h = _add_content_slide(prs, "Architecture Governance & 14-Day Delivery Kickoff", "IMMEDIATE ACTIONS", 8)
+    slide, x, y, w, h = _add_content_slide(prs, "Architecture Governance & 14-Day Delivery Kickoff", "IMMEDIATE ACTIONS", 9)
     half_w = Inches(5.7)
 
     # Left: ARB Sign-off
@@ -1262,6 +1409,21 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
         p2.font.color.rgb = COLOR_TEXT_MUTED
         p2.space_before = Pt(2)
 
+    # Slide 10: Summary, Conclusion & Q&A
+    _add_summary_qa_slide(
+        prs,
+        f"{sys_name}'s architecture is reviewed and ready to proceed, with resilience, security, and "
+        f"delivery milestones defined below.",
+        [
+            "Core components, technology stack, and non-functional targets are documented and benchmarked.",
+            "Resilience, high-availability, and security posture have been assessed against governance guardrails.",
+            "Key architectural decision records (ADRs) capture the trade-offs behind this design.",
+            "A phased delivery roadmap and 14-day kickoff plan are ready to execute.",
+        ],
+        "SYSTEM ARCHITECTURE DESIGN (HLD)",
+        10,
+    )
+
     out_path = paths.output_path(f"{safe_filename_component(sys_name)}_Executive_Deck.pptx")
     prs.save(out_path)
     logger.info("Saved design executive deck: %s", out_path)
@@ -1283,8 +1445,19 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
     ]
     _add_cover_slide(prs, title, subtitle, "BUSINESS PROCESS ENGINEERING", metadata_cards)
 
-    # Slide 2: Process Metrics & KPI Overview
-    slide, x, y, w, h = _add_content_slide(prs, "Operational Baseline & Cycle Time Metrics", "PROCESS HEALTH", 2)
+    # Slide 2: Agenda
+    _add_agenda_slide(prs, [
+        "Operational Baseline & Cycle Time Metrics",
+        "Stage-by-Stage Cycle Time & Duration Breakdown",
+        "Critical Process Bottlenecks & Friction Points",
+        "Prioritized Automation & Optimization Opportunities",
+        "Continuous Process Re-Engineering Roadmap",
+        "Operating Model, RACI Governance & Next Steps",
+        "Summary, Conclusion & Q&A",
+    ], "BUSINESS PROCESS ENGINEERING", 2)
+
+    # Slide 3: Process Metrics & KPI Overview
+    slide, x, y, w, h = _add_content_slide(prs, "Operational Baseline & Cycle Time Metrics", "PROCESS HEALTH", 3)
     _add_kpi_card(slide, x, y, Inches(3.6), Inches(1.3), "4.2 Days", "Current Cycle Time", "End-to-End Elapsed Duration", COLOR_ROYAL_BLUE)
     _add_kpi_card(slide, x + Inches(3.9), y, Inches(3.6), Inches(1.3), "1.5 Days", "Target Optimized SLA", "Targeting 64% Velocity Uplift", COLOR_TEAL)
     _add_kpi_card(slide, x + Inches(7.8), y, Inches(3.9), Inches(1.3), "72%", "Automation Potential", "RPA & Agentic Task Hand-off", COLOR_PRIMARY_BLUE)
@@ -1299,7 +1472,7 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
     _add_styled_table(slide, x, y + Inches(1.6), w, Inches(3.6), ["Step Name", "Executing Role / System", "Current Duration", "Automation Posture"], step_rows, [Inches(3.8), Inches(2.8), Inches(2.5), Inches(2.6)])
 
     # Slide 3: Cycle Time Breakdown & Simulation
-    slide, x, y, w, h = _add_content_slide(prs, "Stage-by-Stage Cycle Time & Duration Breakdown", "SIMULATION METRICS", 3)
+    slide, x, y, w, h = _add_content_slide(prs, "Stage-by-Stage Cycle Time & Duration Breakdown", "SIMULATION METRICS", 4)
     chart_data = CategoryChartData()
     chart_data.categories = ["Intake", "Triage & Validation", "Approvals", "Fulfillment", "Audit & Close"]
     chart_data.add_series("Current Duration (Hours)", (4.0, 12.0, 36.0, 18.0, 8.0))
@@ -1318,7 +1491,7 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
     _add_kpi_card(slide, side_x, y + Inches(3.3), Inches(3.9), Inches(1.4), "$185k/yr", "Estimated Toil Savings", "Annualized labor hour recuperation", COLOR_ROYAL_BLUE)
 
     # Slide 4: Process Bottlenecks & Friction Points
-    slide, x, y, w, h = _add_content_slide(prs, "Critical Process Bottlenecks & Friction Points", "ROOT CAUSE ANALYSIS", 4)
+    slide, x, y, w, h = _add_content_slide(prs, "Critical Process Bottlenecks & Friction Points", "ROOT CAUSE ANALYSIS", 5)
     b_card_w = Inches(5.7)
     b_card_h = Inches(2.3)
 
@@ -1361,7 +1534,7 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
         p_imp.space_before = Pt(4)
 
     # Slide 5: Automation Opportunities Backlog
-    slide, x, y, w, h = _add_content_slide(prs, "Prioritized Automation & Optimization Opportunities", "ACTION PLAN", 5)
+    slide, x, y, w, h = _add_content_slide(prs, "Prioritized Automation & Optimization Opportunities", "ACTION PLAN", 6)
     auto_rows = [
         ["AUTO-01", "Agentic Intake Parsing", "Multimodal agent extracts and validates structured intake fields", "Agentic AI", "3 Weeks", "High (85% toil reduction)"],
         ["AUTO-02", "Automated Approval Escalation", "Rule-based timeout and delegation engine with mobile push", "Workflow Engine", "2 Weeks", "High (60% wait reduction)"],
@@ -1376,7 +1549,7 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
     )
 
     # Slide 6: Continuous Improvement Roadmap
-    slide, x, y, w, h = _add_content_slide(prs, "Continuous Process Re-Engineering Roadmap", "ROADMAP", 6)
+    slide, x, y, w, h = _add_content_slide(prs, "Continuous Process Re-Engineering Roadmap", "ROADMAP", 7)
     p_roadmaps = [
         ("0-30 Days: Quick Wins", "Intake Modernization & Fast Approvals", [
             ("Digital Intake Form", "Standardize input schemas and eliminate unstructured email requests"),
@@ -1435,7 +1608,7 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
             pb.space_before = Pt(2)
 
     # Slide 7: Governance & Immediate Next Steps
-    slide, x, y, w, h = _add_content_slide(prs, "Operating Model, RACI Governance & Next Steps", "CALL TO ACTION", 7)
+    slide, x, y, w, h = _add_content_slide(prs, "Operating Model, RACI Governance & Next Steps", "CALL TO ACTION", 8)
     half_w = Inches(5.7)
     box_l = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, half_w, Inches(4.8))
     box_l.fill.solid()
@@ -1499,6 +1672,21 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
         p2.font.color.rgb = COLOR_TEXT_MUTED
         p2.space_before = Pt(2)
 
+    # Slide 9: Summary, Conclusion & Q&A
+    _add_summary_qa_slide(
+        prs,
+        f"{p_name} has a defined optimization path from today's baseline cycle time to the target SLA, "
+        f"with RACI governance and a 14-day kickoff plan in place.",
+        [
+            "Stage-by-stage cycle time and bottleneck analysis identify the highest-friction steps.",
+            "Automation opportunities are prioritized by impact and implementation effort.",
+            "A continuous re-engineering roadmap sequences near-term and long-term improvements.",
+            "Operating-model RACI governance and reporting cadence are defined for ongoing oversight.",
+        ],
+        "BUSINESS PROCESS ENGINEERING",
+        9,
+    )
+
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
     logger.info("Saved process executive deck: %s", out_path)
@@ -1513,15 +1701,17 @@ def generate_togaf_deck(
     data: Optional[Dict[str, Any]] = None,
     process_name: str = "Enterprise Architecture",
 ) -> str:
-    """Generates a 7-slide, executive-ready TOGAF Enterprise Architecture
+    """Generates a 9-slide, executive-ready TOGAF Enterprise Architecture
     PowerPoint presentation deck (.pptx) with:
     - Slide 1: Cover slide
-    - Slide 2: Architecture Vision & Executive Posture (4 KPI metric cards + Vision banner)
-    - Slide 3: Cross-Domain Architecture Alignment Matrix (Business, Data, Application, Technology)
-    - Slide 4: Architecture Capability Maturity Gap Analysis (Native Clustered Column Chart)
-    - Slide 5: Core Architecture Principles & Governance Guardrails (4 Cards)
-    - Slide 6: Phased Migration & Work Packages Roadmap (3 Phased Milestone Cards)
-    - Slide 7: Architecture Governance & 30-Day Transition Kickoff (ARB Posture & Kickoff Plan)
+    - Slide 2: Agenda
+    - Slide 3: Architecture Vision & Executive Posture (4 KPI metric cards + Vision banner)
+    - Slide 4: Cross-Domain Architecture Alignment Matrix (Business, Data, Application, Technology)
+    - Slide 5: Architecture Capability Maturity Gap Analysis (Native Clustered Column Chart)
+    - Slide 6: Core Architecture Principles & Governance Guardrails (4 Cards)
+    - Slide 7: Phased Migration & Work Packages Roadmap (3 Phased Milestone Cards)
+    - Slide 8: Architecture Governance & 30-Day Transition Kickoff (ARB Posture & Kickoff Plan)
+    - Slide 9: Summary, Conclusion & Q&A
     """
     if data is None:
         data = load_master_togaf_json()
@@ -1545,8 +1735,19 @@ def generate_togaf_deck(
         metadata_items=metadata_cards,
     )
 
-    # Slide 2: Vision & Executive Posture
-    slide, x, y, w, h = _add_content_slide(prs, "Architecture Vision & Executive Posture", "EXECUTIVE SUMMARY", 2)
+    # Slide 2: Agenda
+    _add_agenda_slide(prs, [
+        "Architecture Vision & Executive Posture",
+        "Cross-Domain Architecture Alignment Matrix",
+        "Enterprise Capability Maturity Gap Analysis",
+        "Core Architecture Principles & Guardrails",
+        "Phased Implementation & Migration Roadmap",
+        "Architecture Governance & 30-Day Transition Kickoff",
+        "Summary, Conclusion & Q&A",
+    ], "ENTERPRISE ARCHITECTURE (TOGAF)", 2)
+
+    # Slide 3: Vision & Executive Posture
+    slide, x, y, w, h = _add_content_slide(prs, "Architecture Vision & Executive Posture", "EXECUTIVE SUMMARY", 3)
     card_w = Inches(2.7)
     gap = Inches(0.2)
     top_y = y
@@ -1617,7 +1818,7 @@ def generate_togaf_deck(
         run.font.color.rgb = COLOR_MID_SLATE
 
     # Slide 3: Cross-Domain Architecture Alignment Matrix
-    slide, x, y, w, h = _add_content_slide(prs, "Cross-Domain Architecture Alignment Matrix", "TARGET STATE MODEL", 3)
+    slide, x, y, w, h = _add_content_slide(prs, "Cross-Domain Architecture Alignment Matrix", "TARGET STATE MODEL", 4)
     domain_rows = [
         ["Business Architecture", "Fragmented value streams; manual handoffs", "Unified capability map; automated digital value streams", "Agility & Cost Efficiency", "CRITICAL"],
         ["Data Architecture", "Siloed data stores; duplicate master entities", "Canonical data model; governed data mesh & lineage", "Single Source of Truth", "HIGH"],
@@ -1632,7 +1833,7 @@ def generate_togaf_deck(
     )
 
     # Slide 4: Architecture Capability Maturity Gap Analysis
-    slide, x, y, w, h = _add_content_slide(prs, "Enterprise Capability Maturity Gap Analysis", "BENCHMARK & MATURITY", 4)
+    slide, x, y, w, h = _add_content_slide(prs, "Enterprise Capability Maturity Gap Analysis", "BENCHMARK & MATURITY", 5)
     chart_cats = ["Business Agility", "Data Governance", "Application Modularity", "Cloud Platforms", "Cyber Security", "Operations & DevOps"]
     chart_series = [
         ("Current Baseline (As-Is)", [2.1, 1.8, 2.3, 2.5, 2.8, 2.0]),
@@ -1676,7 +1877,7 @@ def generate_togaf_deck(
         pd.space_before = Pt(2)
 
     # Slide 5: Core Architecture Principles & Governance Guardrails
-    slide, x, y, w, h = _add_content_slide(prs, "Core Architecture Principles & Guardrails", "ARCHITECTURE GOVERNANCE", 5)
+    slide, x, y, w, h = _add_content_slide(prs, "Core Architecture Principles & Guardrails", "ARCHITECTURE GOVERNANCE", 6)
     c_w = Inches(5.7)
     c_h = Inches(2.25)
     g_x = Inches(0.4)
@@ -1729,7 +1930,7 @@ def generate_togaf_deck(
         p2.space_before = Pt(4)
 
     # Slide 6: Phased Migration & Work Packages Roadmap
-    slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation & Migration Roadmap", "MIGRATION PLANNING", 6)
+    slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation & Migration Roadmap", "MIGRATION PLANNING", 7)
     t_roadmaps = [
         ("Phase 1: Foundation (0-6 Months)", "Governance Baselines & Core Primitives", [
             ("Dedicated Governance Setup", "Establish centralized architecture management account and baseline SCPs"),
@@ -1791,7 +1992,7 @@ def generate_togaf_deck(
             pb.space_before = Pt(2)
 
     # Slide 7: Architecture Governance & 30-Day Transition Kickoff
-    slide, x, y, w, h = _add_content_slide(prs, "Architecture Governance & 30-Day Transition Kickoff", "IMMEDIATE ACTIONS", 7)
+    slide, x, y, w, h = _add_content_slide(prs, "Architecture Governance & 30-Day Transition Kickoff", "IMMEDIATE ACTIONS", 8)
     half_w = Inches(5.7)
 
     # Left: ARB Governance Sign-Off
@@ -1858,6 +2059,21 @@ def generate_togaf_deck(
         p2.font.color.rgb = COLOR_TEXT_MUTED
         p2.space_before = Pt(2)
 
+    # Slide 9: Summary, Conclusion & Q&A
+    _add_summary_qa_slide(
+        prs,
+        f"{p_name}'s target enterprise architecture is approved by the Architecture Review Board, with a "
+        f"30-day transition kickoff plan ready to execute.",
+        [
+            "Cross-domain alignment (Business, Data, Application, Technology) defines the target state model.",
+            "Capability maturity gaps are benchmarked against the target architecture.",
+            "Core architecture principles and governance guardrails are established.",
+            "A phased migration roadmap and work packages sequence the realization plan.",
+        ],
+        "ENTERPRISE ARCHITECTURE (TOGAF)",
+        9,
+    )
+
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
     logger.info("Saved TOGAF executive deck: %s", out_path)
@@ -1868,15 +2084,17 @@ def generate_itsm_deck(
     data: Optional[Dict[str, Any]] = None,
     process_name: str = "IT Service Management",
 ) -> str:
-    """Generates a 7-slide, executive-ready IT Service Management (ITSM)
+    """Generates a 9-slide, executive-ready IT Service Management (ITSM)
     PowerPoint presentation deck (.pptx) with:
     - Slide 1: Cover slide
-    - Slide 2: Service Health & Operational KPIs (4 KPI metric cards + Health overview)
-    - Slide 3: Core ITSM Practices Matrix (Incident, Problem, Change, Service Catalog, CMDB)
-    - Slide 4: ITIL Practice Maturity Gap Analysis (Native Clustered Column Chart)
-    - Slide 5: Multi-Tier Escalation & RACI Governance (4 Tier Cards)
-    - Slide 6: Phased ITSM Modernization Roadmap (3 Phased Milestone Cards)
-    - Slide 7: Operational Readiness & 14-Day Kickoff Plan (Gate Clearance & Immediate Actions)
+    - Slide 2: Agenda
+    - Slide 3: Service Health & Operational KPIs (4 KPI metric cards + Health overview)
+    - Slide 4: Core ITSM Practices Matrix (Incident, Problem, Change, Service Catalog, CMDB)
+    - Slide 5: ITIL Practice Maturity Gap Analysis (Native Clustered Column Chart)
+    - Slide 6: Multi-Tier Escalation & RACI Governance (4 Tier Cards)
+    - Slide 7: Phased ITSM Modernization Roadmap (3 Phased Milestone Cards)
+    - Slide 8: Operational Readiness & 14-Day Kickoff Plan (Gate Clearance & Immediate Actions)
+    - Slide 9: Summary, Conclusion & Q&A
     """
     if data is None:
         data = load_master_itsm_json()
@@ -1900,8 +2118,19 @@ def generate_itsm_deck(
         metadata_items=metadata_cards,
     )
 
-    # Slide 2: Service Health & Operational KPIs
-    slide, x, y, w, h = _add_content_slide(prs, "Service Health & Operational KPIs", "EXECUTIVE SUMMARY", 2)
+    # Slide 2: Agenda
+    _add_agenda_slide(prs, [
+        "Service Health & Operational KPIs",
+        "Core ITSM Practices & Governance Matrix",
+        "ITSM Practice Maturity Gap Analysis",
+        "Multi-Tier Escalation & RACI Governance",
+        "Phased ITSM Modernization Roadmap",
+        "Operational Readiness & 14-Day Kickoff Plan",
+        "Summary, Conclusion & Q&A",
+    ], "IT SERVICE MANAGEMENT (ITIL v4)", 2)
+
+    # Slide 3: Service Health & Operational KPIs
+    slide, x, y, w, h = _add_content_slide(prs, "Service Health & Operational KPIs", "EXECUTIVE SUMMARY", 3)
     card_w = Inches(2.7)
     gap = Inches(0.2)
     top_y = y
@@ -1963,7 +2192,7 @@ def generate_itsm_deck(
         run.font.color.rgb = COLOR_MID_SLATE
 
     # Slide 3: Core ITSM Practices Matrix
-    slide, x, y, w, h = _add_content_slide(prs, "Core ITSM Practices & Governance Matrix", "ITIL PRACTICES", 3)
+    slide, x, y, w, h = _add_content_slide(prs, "Core ITSM Practices & Governance Matrix", "ITIL PRACTICES", 4)
     practice_rows = [
         ["Incident Management", "Manual triage & email notifications", "< 15m P1 Triage, Automated PagerDuty", "MTTR < 45m; 99.95% Availability", "ACTIVE"],
         ["Problem Management", "Reactive post-mortems; isolated files", "Centralized KEDB; automated pattern discovery", "Recurrence Rate < 5%", "DEVELOPING"],
@@ -1979,7 +2208,7 @@ def generate_itsm_deck(
     )
 
     # Slide 4: ITIL Practice Maturity Gap Analysis
-    slide, x, y, w, h = _add_content_slide(prs, "ITSM Practice Maturity Gap Analysis", "BENCHMARK & MATURITY", 4)
+    slide, x, y, w, h = _add_content_slide(prs, "ITSM Practice Maturity Gap Analysis", "BENCHMARK & MATURITY", 5)
     chart_cats = ["Incident Mgmt", "Problem Mgmt", "Change Mgmt", "Service Catalog", "CMDB Health", "Continual Impr."]
     chart_series = [
         ("Current Maturity (As-Is)", [2.4, 1.8, 2.5, 2.1, 1.6, 2.2]),
@@ -2023,7 +2252,7 @@ def generate_itsm_deck(
         pd.space_before = Pt(2)
 
     # Slide 5: Multi-Tier Escalation & RACI Governance
-    slide, x, y, w, h = _add_content_slide(prs, "Multi-Tier Escalation & RACI Governance", "INCIDENT ESCALATION", 5)
+    slide, x, y, w, h = _add_content_slide(prs, "Multi-Tier Escalation & RACI Governance", "INCIDENT ESCALATION", 6)
     c_w = Inches(5.7)
     c_h = Inches(2.25)
     g_x = Inches(0.4)
@@ -2076,7 +2305,7 @@ def generate_itsm_deck(
         p2.space_before = Pt(4)
 
     # Slide 6: Phased ITSM Modernization Roadmap
-    slide, x, y, w, h = _add_content_slide(prs, "Phased ITSM Modernization Roadmap", "TRANSFORMATION MILESTONES", 6)
+    slide, x, y, w, h = _add_content_slide(prs, "Phased ITSM Modernization Roadmap", "TRANSFORMATION MILESTONES", 7)
     itsm_roadmaps = [
         ("Phase 1: Foundation (0-30 Days)", "Service Intake & SLA Alignment", [
             ("Digital Service Catalog", "Publish standardized self-service intake forms with automated routing"),
@@ -2138,7 +2367,7 @@ def generate_itsm_deck(
             pb.space_before = Pt(2)
 
     # Slide 7: Operational Readiness & 14-Day Kickoff Plan
-    slide, x, y, w, h = _add_content_slide(prs, "Operational Readiness & 14-Day Kickoff Plan", "IMMEDIATE ACTIONS", 7)
+    slide, x, y, w, h = _add_content_slide(prs, "Operational Readiness & 14-Day Kickoff Plan", "IMMEDIATE ACTIONS", 8)
     half_w = Inches(5.7)
 
     # Left: Service Transition Gate Posture
@@ -2204,6 +2433,21 @@ def generate_itsm_deck(
         p2.font.size = Pt(8.5)
         p2.font.color.rgb = COLOR_TEXT_MUTED
         p2.space_before = Pt(2)
+
+    # Slide 9: Summary, Conclusion & Q&A
+    _add_summary_qa_slide(
+        prs,
+        f"{p_name}'s ITSM practices are benchmarked against ITIL v4, with service transition gates and a "
+        f"14-day kickoff sprint ready for go-live.",
+        [
+            "Core ITSM practices (Incident, Problem, Change, Service Catalog, CMDB) are assessed end-to-end.",
+            "ITIL practice maturity gaps are identified against target benchmarks.",
+            "Multi-tier escalation paths and RACI governance are defined for operational handoff.",
+            "A phased modernization roadmap and 14-day kickoff sprint are ready to execute.",
+        ],
+        "IT SERVICE MANAGEMENT (ITIL v4)",
+        9,
+    )
 
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
