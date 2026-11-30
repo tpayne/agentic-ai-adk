@@ -421,6 +421,11 @@ def _add_agenda_slide(
         p.font.bold = True
         p.font.color.rgb = COLOR_DARK_NAVY
         p.space_before = Pt(0) if i == 0 else Pt(18)
+        # Without this, the autoshape's own default paragraph (item 01)
+        # renders center-aligned while every paragraph added afterward
+        # via add_paragraph() renders left-aligned -- an inconsistent look
+        # with no alignment set explicitly on either.
+        p.alignment = PP_ALIGN.LEFT
 
 
 def _add_summary_qa_slide(

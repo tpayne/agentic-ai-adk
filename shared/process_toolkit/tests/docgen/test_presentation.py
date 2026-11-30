@@ -1,6 +1,7 @@
 import os
 import pptx
 import pytest
+from pptx.enum.text import PP_ALIGN
 
 from process_toolkit import paths
 from process_toolkit.docgen.presentation import (
@@ -31,6 +32,16 @@ def _assert_has_agenda_and_summary_slides(prs: pptx.Presentation) -> None:
     slides = list(prs.slides)
     assert "Agenda" in _slide_text(slides[1])
     assert "Summary, Conclusion & Q&A" in _slide_text(slides[-1])
+
+    # CONFIRMED AS A REAL BUG: the agenda shape's own default paragraph
+    # (item "01") rendered center-aligned while every item added via
+    # add_paragraph() rendered left-aligned, with no alignment set
+    # explicitly on either -- an inconsistent look across one list.
+    for shape in slides[1].shapes:
+        if shape.has_text_frame and "01" in shape.text_frame.text:
+            for p in shape.text_frame.paragraphs:
+                if p.text.strip():
+                    assert p.alignment == PP_ALIGN.LEFT, f"{p.text!r} is not left-aligned: {p.alignment}"
 
 
 def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output_dir):
