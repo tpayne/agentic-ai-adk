@@ -35,10 +35,10 @@ regenerates the Word report.
 3. Call FinOps_Agent.
 4. Call FinOps_Reviewer_Agent.
 5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
-6. Call generate_finops_document.
+6. Call generate_finops_document to regenerate the Word report and companion executive presentation deck (.pptx).
 7. Call export_finops_spreadsheet.
 8. Call format_review_status_summary with channels=["finops_review"].
-9. Report update summary and confirmed report and spreadsheet generation.
+9. Report update summary and confirmed report, presentation deck, and spreadsheet generation.
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Update_Analysis_Agent",

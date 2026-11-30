@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from process_toolkit.docgen.generation import create_standard_doc_from_file
+from process_toolkit.docgen.presentation import create_executive_deck
 from process_toolkit.proposal_response.proposal_response import (
     load_proposal_response,
     save_proposal_response,
@@ -123,15 +124,6 @@ DOMAINS: dict[str, DomainOps] = {
         persist=persist_final_finops_json,
         persist_is_native=True,
         doc_variant_kwarg=None,
-        has_diagram=False,  # FinOps diagrams/tables are rendered inline by the document build itself
-    ),
-    "finops": DomainOps(
-        load_template=load_finops_template,
-        load_context=load_full_finops_context,
-        validate=validate_finops_json,
-        persist=persist_final_finops_json,
-        persist_is_native=True,
-        doc_variant_kwarg=None,
         has_diagram=False,  # FinOps report has structured data tables, matrix, roadmap
     ),
     "process": DomainOps(
@@ -192,3 +184,9 @@ def generate_document_for(schema_type: str, process_name: str, variant: Optional
     if ops.doc_variant_kwarg and variant:
         kwargs[ops.doc_variant_kwarg] = variant
     return create_standard_doc_from_file(process_name=process_name, schema_type=schema_type, **kwargs)
+
+
+def generate_executive_deck_for(schema_type: Optional[str], process_name: str) -> str:
+    """Pass-through to presentation deck generation in docgen/presentation.py."""
+    return create_executive_deck(process_name=process_name, schema_type=schema_type)
+

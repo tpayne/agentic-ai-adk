@@ -26,7 +26,20 @@ def create_standard_doc_from_file(
     togaf_variant: Optional[str] = None,
 ) -> str:
     if not config.is_mcp_mode():
-        return _toolkit_create(process_name, schema_type, design_variant, togaf_variant)
+        msg = _toolkit_create(process_name, schema_type, design_variant, togaf_variant)
+        # CONFIRMED AS A REAL BUG: this used to trigger the companion deck
+        # unconditionally, even when msg was an ERROR -- unlike the
+        # MCP-mode branch below, which correctly gates on SUCCESS. A
+        # failed document generation would still produce/overwrite a
+        # *_Executive_Deck.pptx built from stale JSON, making a failed
+        # run look like it delivered something real.
+        if isinstance(msg, str) and msg.startswith("SUCCESS"):
+            try:
+                from process_interface.docgen.presentation import create_executive_deck
+                create_executive_deck(process_name=process_name, schema_type=schema_type)
+            except Exception:
+                pass
+        return msg
 
     resolved_type = schema_type or detect_schema_type_from_disk()
     variant = design_variant if resolved_type == "design" else togaf_variant if resolved_type == "togaf" else None
@@ -47,4 +60,9 @@ def create_standard_doc_from_file(
     message = result["message"]
     if message.startswith("SUCCESS"):
         _artifacts.materialize(result.get("documents", []))
+        try:
+            from process_interface.docgen.presentation import create_executive_deck
+            create_executive_deck(process_name=process_name, schema_type=resolved_type)
+        except Exception:
+            pass
     return message

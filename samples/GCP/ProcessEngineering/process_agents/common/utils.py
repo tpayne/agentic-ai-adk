@@ -3655,3 +3655,17 @@ def inspect_project_plan(schema_type: str = "portfolio_backlog") -> dict:
         "total_cost": parsed.get("total_cost"),
         "phases": phases,
     }
+
+
+def create_executive_deck(
+    process_name: str = "Process",
+    schema_type: Optional[str] = None,
+) -> str:
+    """Generates an executive-ready PowerPoint presentation deck (.pptx)
+    with native charts, KPI metric cards, and structured summary tables
+    from the current session's analysis data (FinOps, Design, Process, TOGAF, etc.).
+    Returns the path to the generated .pptx presentation file.
+    """
+    from process_interface.docgen.presentation import create_executive_deck as _gen
+    return _gen(process_name=process_name, schema_type=schema_type)
+

@@ -47,6 +47,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
+        create_executive_deck,
     )
 
     assert set(finops_consultant_agent.tools) == {
@@ -55,6 +56,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
+        create_executive_deck,
     }
 
 

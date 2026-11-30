@@ -99,6 +99,7 @@ This suite is built from a set of ADK agent pipelines — each one a focused pip
 Every run leaves behind a set of reusable artifacts in `output/`:
 
 - A professional, ISO-aligned Word document (`.docx`) — the process or design document itself.
+- **A professional, 16:9 widescreen PowerPoint presentation deck (`.pptx`)** — automatically generated as a companion executive deliverable for documentation pipelines (FinOps, Architecture Design, Process Engineering, etc.). Features C-level summaries, KPI tiles, native Microsoft Office charts (capability maturity comparisons and 5-lens diagnostic profiles), styled tables with status badges, and phased roadmap timeline cards.
 - Flow/architecture diagrams (level 1 and 2 process diagrams, or a cloud architecture diagram) as embedded images and, for cloud diagrams, editable drawio/mxGraph XML.
 - An exported Visio (`.vsdx`) copy of a process/design flow diagram or the cloud architecture diagram, when explicitly requested (on demand only — never produced automatically).
 - The underlying structured data (`process_data.json` / `design_data.json`) — versionable, queryable, and reusable as input for later updates, scenarios, or simulations.

@@ -52,11 +52,11 @@ Call exactly ONE tool per turn and wait for its result before calling the next o
    - If "verdict" is "CONTINUE": go back to step 3 and call FinOps_Agent again.
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_finops_document once, passing the organization or document name as "process_name",
-   to produce the final ISO-formatted Word document (.docx).
+   to produce the final ISO-formatted Word document (.docx) and companion executive PowerPoint deck (.pptx).
 7. Call format_review_status_summary with channels=["finops_review"].
 8. Report the outcome in plain language: summarize overall FinOps maturity (Crawl/Walk/Run), score,
    key identified savings potential, top improvement recommendations, and confirmed generation
-   of both finops_data.json and the Word report.
+   of finops_data.json, the Word report, and the executive PowerPoint presentation deck (.pptx).
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Analysis_Agent",

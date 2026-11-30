@@ -62,6 +62,10 @@ F. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
      * Capability Scores out of 20 points define framework maturity: Crawl (0-7), Walk (8-15), Run (16-20).
      * Pinpoint lens bottlenecks: e.g., if a capability has high Knowledge (3/4) and Process (3/4) but low Automation (0/4), advise that the bottleneck is technical toil and recommend automated guardrails (e.g. SCP deny policies, automated rightsizing lambdas).
      * Analyze stakeholder cohort divergence: e.g., when Finance evaluates Budgeting or Forecasting significantly higher than Engineering, diagnose the procedural disconnect and recommend shared KPI cadences.
+G. EXECUTIVE PRESENTATION DECK GENERATION:
+   - When the user asks for an executive summary deck, presentation, slide deck, PowerPoint (.pptx), or C-level overview:
+     -> Call generate_executive_deck to generate an executive-ready 16:9 widescreen presentation deck featuring KPI summary tiles, native PowerPoint maturity and 5-lens charts, vulnerability cards, recommendations tables, and phased roadmap timeline.
+     -> Confirm the generated PowerPoint file path to the user.
 
 # INTERVIEW GUIDANCE WORKFLOW (MANDATORY WHEN GUIDING ASSESSMENT)
 1. Call `load_full_finops_context` to inspect the current state.
@@ -78,7 +82,7 @@ F. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
             "tools": [
                 "load_full_finops_context", "diagnose_finops_missing_fields",
                 "export_finops_spreadsheet", "import_finops_spreadsheet",
-                "update_finops_assessment"
+                "update_finops_assessment", "generate_executive_deck"
             ]
         },
 
@@ -141,6 +145,20 @@ F. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
                 }
             },
             "class": "finops_json_tool.UpdateFinopsAssessmentCodedTool"
+        },
+        {
+            "name": "generate_executive_deck",
+            "function": {
+                "description": "Generates a professional 16:9 widescreen PowerPoint executive slide deck (.pptx) with native charts, KPI metric cards, and structured tables from the FinOps assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "process_name": {"type": "string", "description": "Optional organization or process name."},
+                        "schema_type": {"type": "string", "description": "Optional schema type ('finops', 'design', 'process', etc.)."}
+                    }
+                }
+            },
+            "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool"
         }
     ]
 }

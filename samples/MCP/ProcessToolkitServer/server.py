@@ -323,6 +323,27 @@ def generate_document(
 
 
 @mcp.tool
+def generate_executive_deck(
+    schema_type: Optional[str] = None,
+    session_id: Optional[str] = None,
+    process_name: str = "Process",
+) -> dict:
+    """Generates an executive-ready PowerPoint presentation deck (.pptx)
+    from the session's persisted data (FinOps, Design, Process, TOGAF, etc.).
+    Returns {"message": message, "deck": deck} where deck is {"filename": ..., "base64": ...}
+    or None if generation failed."""
+    if schema_type:
+        _domain_or_error(schema_type)
+    with _session(session_id):
+        directory = paths.output_dir()
+        before = _snapshot_mtimes(directory, ".pptx")
+        message = dispatch.generate_executive_deck_for(schema_type, process_name)
+        changed = _new_or_changed(before, directory, ".pptx")
+        deck = _encode_file(os.path.join(directory, changed[0])) if changed else None
+    return {"message": message, "deck": deck}
+
+
+@mcp.tool
 def generate_diagram(schema_type: str, session_id: Optional[str] = None) -> dict:
     """Generates the whole-document flow/architecture diagram for
     `schema_type` (meaningful for "design" and "process" only -- "togaf"'s

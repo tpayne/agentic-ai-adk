@@ -80,6 +80,22 @@ def test_finops_coded_tools_importable():
     assert LoadContextTool is not None
 
 
+def test_finops_consultant_deck_generation_tool_resolves_at_its_declared_class_path():
+    """Regression coverage for a real bug: finops_consultant.hocon declares
+    "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool", which
+    Neuro-San resolves relative to coded_tools/finops_consultant/ (this
+    network's own name) -- the exact same convention finops_json_tool.py
+    and spreadsheet_tool.py already use correctly in this same hocon file.
+    The module was mistakenly created under coded_tools/finops/ instead,
+    where nothing in finops.hocon/finops_update.hocon ever referenced it,
+    so the tool silently failed to resolve for FinOps_Consultant_Agent."""
+    from coded_tools.finops_consultant.deck_generation_tool import (
+        GenerateExecutiveDeckCodedTool,
+    )
+
+    assert GenerateExecutiveDeckCodedTool is not None
+
+
 def test_cli_artifacts_route_recognizes_finops():
     cli_text = (PROJECT_ROOT / "cli.py").read_text(encoding="utf-8")
     assert '"finops": "finops_data.json"' in cli_text

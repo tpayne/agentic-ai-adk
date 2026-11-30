@@ -4,6 +4,7 @@ subprocess-flow persistence, and feedback. Same in-memory Client(server.mcp)
 convention as test_server.py.
 """
 
+import base64
 import json
 
 import pytest
@@ -250,4 +251,21 @@ class TestAgenticWebMcpTools:
                 assert "document_metadata" in contract["schema_fields"]
 
         asyncio.run(_run())
+
+
+class TestGenerateExecutiveDeck:
+    async def test_generate_executive_deck_finops(self):
+        async with Client(server.mcp) as client:
+            result = (await client.call_tool(
+                "generate_executive_deck",
+                {"schema_type": "finops", "session_id": "deck-finops-s1", "process_name": "Cloud FinOps"},
+            )).data
+        assert "deck" in result
+        deck = result["deck"]
+        assert deck is not None
+        assert deck["filename"].endswith(".pptx")
+        assert deck["size_bytes"] > 0
+        decoded = base64.b64decode(deck["base64"])
+        assert len(decoded) == deck["size_bytes"]
+
 

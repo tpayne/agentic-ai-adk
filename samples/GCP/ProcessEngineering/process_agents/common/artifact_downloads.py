@@ -85,6 +85,27 @@ def list_output_documents() -> List[Dict[str, Any]]:
     return entries
 
 
+def list_output_presentations() -> List[Dict[str, Any]]:
+    """Every generated .pptx executive presentation deck currently sitting in output/."""
+    output_dir = toolkit_paths.output_dir()
+    entries: List[Dict[str, Any]] = []
+    if not os.path.isdir(output_dir):
+        return entries
+    for name in os.listdir(output_dir):
+        full_path = os.path.join(output_dir, name)
+        if not name.lower().endswith(".pptx") or not os.path.isfile(full_path):
+            continue
+        stat = os.stat(full_path)
+        entries.append({
+            "filename": name,
+            "size_bytes": stat.st_size,
+            "modified": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+        })
+    entries.sort(key=lambda e: e["modified"], reverse=True)
+    return entries
+
+
+
 def safe_output_file_path(filename: str) -> Optional[str]:
     """
     Resolves `filename` (a bare basename) to a real file strictly INSIDE
@@ -235,6 +256,13 @@ def resolve_artifact_target(target: Optional[str]) -> Optional[str]:
     # Architecture Vision .docx.
     if normalized and ("vsdx" in normalized or re.search(r"\bvisio\b", normalized)):
         return _resolve_vsdx_target(normalized)
+
+    if normalized and any(
+        phrase in normalized for phrase in ("presentation", "executive deck", "deck", "slides", "slide", "powerpoint", ".pptx")
+    ):
+        decks = list_output_presentations()
+        if decks:
+            return decks[0]["filename"]
 
     docs = list_output_documents()
     normalized_words = set(normalized.split())

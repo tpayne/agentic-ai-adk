@@ -12,6 +12,19 @@ This directory contains reference example workbooks and assessment JSON state fo
 | `finops_assessment_template.xlsx` | Clean baseline template for generating new assessment workbooks. | Scaffolding template used by `export_finops_assessment_spreadsheet`. |
 | `finops_data.json` | Complete target structured assessment JSON state (`schema_version: "2.0.0"`). | Ground truth JSON baseline consumed and updated by `FinOps_Agent`, `FinOps_Consultant_Agent`, and `Update_FinOps_Pipeline`. |
 
+## Executive Presentation Deck (.pptx)
+
+The pipeline automatically generates an executive-ready, 16:9 widescreen PowerPoint slide deck from this directory's `finops_data.json`, designed for C-level leadership (CIO, CTO, CFO, VP Cloud Engineering). See [`../ExecutiveDecks/finops_assessment_executive_deck.pptx`](../ExecutiveDecks/finops_assessment_executive_deck.pptx) (part of the consolidated [executive deck sample gallery](../ExecutiveDecks/README.md)):
+- **Slide 1: Executive Cover**: Dark navy background, engagement metadata, framework version, FOCUS alignment badge, and overall maturity indicator.
+- **Slide 2: Executive Summary & Spend Overview**: 4 high-contrast KPI metric cards (Annual Cloud Spend, Maturity Grade, Addressable Savings %, Commitment Coverage), executive takeaway narrative, and 2-column Strengths vs. Vulnerabilities cards.
+- **Slide 3: FinOps Foundation Domain Evaluation**: Styled table across 9 framework domains with baseline metrics, FOCUS alignment, and color-coded maturity badges (`Crawl` / `Walk` / `Run`).
+- **Slide 4: 5-Lens Capability Maturity Analysis**: Native Microsoft Office clustered column chart comparing Current Score vs. Target Score (out of 20 points) across core enterprise capabilities, with benchmark tier callout cards.
+- **Slide 5: 5-Lens Orthogonal Diagnostic Profile**: Native 5-series clustered column chart analyzing the 5 FinOps Foundation lenses (Knowledge, Process, Metrics, Adoption, Automation [0-4 pts]) to isolate systemic bottleneck patterns.
+- **Slide 6: Critical Vulnerabilities & Governance Gaps**: Actionable risk cards highlighting high/medium exposure areas, operational findings, and financial blast radius.
+- **Slide 7: Prioritized Actionable Recommendations Backlog**: Structured governance backlog table with priority pill badges (`P0-Critical`, `P1-High`, `P2-Medium`), implementation horizon, effort, and business impact.
+- **Slide 8: Phased Implementation Roadmap**: 3-horizon timeline cards (0-30 Days Quick Wins, 30-90 Days Foundations, 90-180 Days Scale & Culture) with specific deliverable milestones.
+- **Slide 9: Operating Model & 14-Day Immediate Next Steps**: 2-column strategic card layout detailing the hybrid operating model (FinOps CoE + Embedded Champions) and concrete 2-week kickoff actions.
+
 ## Workbook Architecture
 
 Each questionnaire workbook contains **12 worksheets**:

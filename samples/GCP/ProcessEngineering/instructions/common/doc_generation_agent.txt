@@ -46,6 +46,7 @@ YOUR TASK:
     * Load the resolved baseline (output/process_data.json or output/design_data.json)
     * Build a professional, structured Word document
     * Embed the flow diagram if the PNG exists
+    * Generate a companion executive PowerPoint slide deck (.pptx) with KPI tiles, native charts, and summary tables
 
 INTERACTION RULES:
 - You MUST NOT ask the user any questions.
