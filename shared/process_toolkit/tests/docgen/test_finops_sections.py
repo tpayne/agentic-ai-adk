@@ -264,3 +264,54 @@ class TestFinOpsFoundationChartsAndTaxonomy:
         }
         p_custom = resolve_finops_framework_profile(custom_data)
         assert p_custom["overall_current"] > p_default["overall_current"] + 0.5
+
+    def test_finops_docx_quality_gate_passes_with_zero_issues(self, tmp_path, monkeypatch):
+        from pathlib import Path
+        import shutil
+        import process_toolkit.paths as paths
+        from process_toolkit.docgen.generation import create_standard_doc_from_file
+        from process_toolkit.docgen.finops_sections import lint_finops_docx
+
+        repo_sample = (
+            Path(__file__).resolve().parents[4]
+            / "samples/GCP/ProcessEngineering/examples/FinOps/finops_data.json"
+        )
+        assert repo_sample.exists(), f"Missing sample data at {repo_sample}"
+
+        monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
+        monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+        shutil.copy2(repo_sample, tmp_path / "finops_data.json")
+
+        res = create_standard_doc_from_file("finops_data.json", schema_type="finops")
+        assert res.startswith("SUCCESS:")
+        docxs = list(tmp_path.glob("*.docx"))
+        assert len(docxs) == 1
+
+        issues = lint_finops_docx(str(docxs[0]))
+        assert issues == [], f"FinOps docx quality gate failed: {issues}"
+
+        # Explicitly verify Variance Threshold = 6.8% and populated TOC outline
+        doc = docx.Document(str(docxs[0]))
+        table_pairs = [
+            (r.cells[0].text.strip(), r.cells[1].text.strip())
+            for tbl in doc.tables
+            if tbl.rows and len(tbl.rows[0].cells) == 2
+            for r in tbl.rows[1:]
+        ]
+        assert ("Variance Threshold", "6.8%") in table_pairs
+        assert "1.0 Executive Summary" in doc.element.body.xml
+        assert "2.0 FinOps Maturity Dashboard" in doc.element.body.xml
+        assert "5.0 FinOps Foundation 5-Lens Capability Assessment" in doc.element.body.xml
+
+        # Verify smart subsection pagination: large X.X sections get page_break_before=True
+        # while compact sibling sections that fit comfortably on one page stay together
+        h2_breaks = {
+            p.text.strip(): bool(p.paragraph_format.page_break_before)
+            for p in doc.paragraphs
+            if p.style and p.style.name == "Heading 2" and p.text.strip()
+        }
+        assert h2_breaks.get("1.3 Curated Top 10 Highest-ROI Priority Actions") is True
+        assert h2_breaks.get("1.4 Scoring Methodology & Capability Weighting Model") is True
+        assert h2_breaks.get("3.2 Domain 2: Optimize Cloud Usage & Cost") is True
+        assert h2_breaks.get("1.2 Critical Gaps & Vulnerabilities") is False
+        assert h2_breaks.get("8.2 Phase 2: Operational Foundations (30-90 Days)") is False

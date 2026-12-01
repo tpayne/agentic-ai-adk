@@ -783,6 +783,217 @@ def extract_lens_scores_0_to_20(la: Dict[str, Any]) -> Tuple[int, int, Dict[str,
     return c_tot, t_tot, per_lens
 
 
+_CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
+    "1.1": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("focus_specification_alignment",), "FOCUS alignment"),
+            ("cost_allocation_and_metadata", ("billing_data_normalization",), "Billing normalization"),
+        ],
+        "situation_intro": "Multi-cloud billing and usage ingestion operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Automate daily FOCUS 1.1 ingestion across cloud, SaaS, and AI providers, enforce automated completeness checks, and join utilization telemetry into the central billing dataset.",
+    },
+    "1.2": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("allocation_percentage", "allocated_spend_percentage"), "Allocated spend"),
+            ("cost_allocation_and_metadata", ("tagging_strategy_coverage", "tagging_policy_status"), "Tagging coverage"),
+            ("cost_allocation_and_metadata", ("mandatory_tag_keys",), "Mandatory tag schema"),
+        ],
+        "situation_intro": "Cloud cost allocation and tagging discipline sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Close remaining unallocated spend by enforcing preventative IaC tag gates in CI/CD, automating shared Kubernetes namespace splits, and formalizing transit/platform overhead rules.",
+    },
+    "1.3": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("billing_data_normalization", "focus_specification_alignment"), "Reporting data foundation"),
+            ("unit_economics_and_kpis", ("executive_finops_reporting_cadence",), "Executive reporting cadence"),
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Engineering visibility"),
+        ],
+        "situation_intro": "Role-based cloud cost reporting and analytics operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Deliver persona-specific self-service dashboards (Executive, Finance, Engineering) built on normalized FOCUS 1.1 data with near-real-time cost-delta views and automated variance commentary.",
+    },
+    "1.4": {
+        "signals": [
+            ("budgeting_and_forecasting", ("anomaly_detection_mechanism", "anomaly_detection_status"), "Anomaly detection"),
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Alert delivery"),
+        ],
+        "situation_intro": "Spend anomaly detection and triage operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Tighten ML-driven anomaly thresholds across compute, storage, egress, and AI token workloads, routing alerts directly to owning engineering channels with a defined triage SLA and root-cause log.",
+    },
+    "2.1": {
+        "signals": [
+            ("workload_optimization", ("modern_architecture_adoption", "architecture_modernization"), "Modern architecture"),
+            ("network_and_data_transfer", ("egress_spend_percentage",), "Network egress share"),
+            ("network_and_data_transfer", ("cross_az_traffic_spend",), "Cross-AZ transfer"),
+        ],
+        "situation_intro": "Cost-aware cloud architecture practices operate at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Embed FinOps cost-architecture checkpoints into Architecture Review Board gates, standardize ARM64/serverless IaC blueprints, and remediate high-chatter cross-AZ network paths.",
+    },
+    "2.2": {
+        "signals": [
+            ("workload_optimization", ("average_cpu_utilization",), "Average CPU utilization"),
+            ("workload_optimization", ("compute_rightsizing_cadence",), "Rightsizing cadence"),
+            ("workload_optimization", ("idle_resource_automation", "idle_and_orphaned_resource_cleanup"), "Idle automation"),
+        ],
+        "situation_intro": "Workload efficiency and compute/storage rightsizing sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Replace manual rightsizing reviews with automated PR-driven recommendations, Kubernetes VPA/Karpenter bin-packing, and comprehensive cold-tier storage lifecycle policies.",
+    },
+    "2.3": {
+        "signals": [
+            ("rate_optimization", ("license_cost_optimization", "licensing_optimization"), "License optimization"),
+            ("ai_and_data_platforms", ("data_warehouse_lakehouse_governance", "lakehouse_cost_governance"), "Data/SaaS platform governance"),
+        ],
+        "situation_intro": "Commercial cloud licensing and SaaS spend governance operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Expand Hybrid Benefit and BYOL coverage audits, tie SaaS/data-platform consumption quotas to active seat utilization, and integrate cloud marketplace purchases into FinOps renewal reviews.",
+    },
+    "2.4": {
+        "signals": [
+            ("rate_optimization", ("commitment_coverage_percentage",), "Commitment coverage"),
+            ("rate_optimization", ("commitment_utilization_percentage",), "Commitment utilization"),
+            ("rate_optimization", ("spot_preemptible_adoption",), "Spot/Preemptible adoption"),
+        ],
+        "situation_intro": "Commitment portfolio management and rate optimization sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Sustain >95% commitment utilization while extending reservations to steady-state managed databases, scaling Spot adoption on stateless batch pools, and tracking monthly Effective Savings Rate (ESR).",
+    },
+    "2.5": {
+        "signals": [
+            ("sustainability", ("emissions_tracking_status",), "Carbon emissions tracking"),
+            ("sustainability", ("green_region_policy",), "Low-carbon region policy"),
+        ],
+        "situation_intro": "Cloud sustainability and GreenOps alignment operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Pair Scope 1–3 carbon intensity metrics directly with FinOps cost telemetry inside region-selection architecture gates and prioritize high-carbon idle workloads for rightsizing.",
+    },
+    "3.1": {
+        "signals": [
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Shift-left estimation"),
+            ("budgeting_and_forecasting", ("forecasting_cadence",), "Planning cadence"),
+        ],
+        "situation_intro": "Pre-deployment cloud cost planning and estimation sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Standardize multi-stage TCO estimation templates at project funding gates, mandate Infracost PR cost checks across all IaC repositories, and automate 60-day estimate-vs-actual reviews.",
+    },
+    "3.2": {
+        "signals": [
+            ("budgeting_and_forecasting", ("forecasting_cadence",), "Forecasting cadence"),
+            ("budgeting_and_forecasting", ("historical_variance_percentage", "variance_percentage", "variance_threshold_percentage"), "Forecast variance"),
+        ],
+        "situation_intro": "Cloud expenditure forecasting operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Blend automated ML time-series baselines with engineering product launch calendars and AI usage drivers to sustain sub-5% rolling forecast variance across business units.",
+    },
+    "3.3": {
+        "signals": [
+            ("budgeting_and_forecasting", ("budget_granularity",), "Budget granularity"),
+            ("budgeting_and_forecasting", ("budget_alert_thresholds", "budget_alerting_mechanisms"), "Budget alerts"),
+            ("budgeting_and_forecasting", ("historical_variance_percentage", "variance_percentage", "variance_threshold_percentage"), "Observed variance"),
+        ],
+        "situation_intro": "Cloud budgeting and threshold governance sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Enforce granular per-application and cost-center budgets with automated forecast-based alert tiers (75%/90%/100%) and establish a lightweight mid-period budget adjustment workflow tied to business growth.",
+    },
+    "3.4": {
+        "signals": [
+            ("rate_optimization", ("commitment_coverage_percentage",), "Commitment coverage"),
+            ("workload_optimization", ("average_cpu_utilization",), "Compute utilization"),
+            ("network_and_data_transfer", ("egress_spend_percentage",), "Network egress ratio"),
+        ],
+        "situation_intro": "Internal and external FinOps benchmarking operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Publish quarterly internal efficiency scorecards comparing business units on tagging compliance, ESR, and compute utilization, alongside annual FinOps Foundation peer benchmarks.",
+    },
+    "3.5": {
+        "signals": [
+            ("unit_economics_and_kpis", ("primary_unit_metrics",), "Primary unit metric"),
+            ("unit_economics_and_kpis", ("secondary_unit_metrics",), "Secondary unit metric"),
+            ("unit_economics_and_kpis", ("cogs_vs_opex_classification",), "COGS/OPEX model"),
+            ("ai_and_data_platforms", ("genai_unit_economics", "ai_unit_cost_metric"), "GenAI unit cost"),
+        ],
+        "situation_intro": "Cloud unit economics and business-value correlation operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Automate daily joins between FOCUS billing lines and product volume telemetry, embedding cost-per-order and cost-per-1k-AI-token targets directly into product margin reviews and engineering OKRs.",
+    },
+    "4.1": {
+        "signals": [
+            ("organizational_governance_and_culture", ("finops_operating_model",), "Operating model"),
+            ("organizational_governance_and_culture", ("cross_functional_alignment",), "Executive steering"),
+        ],
+        "situation_intro": "Central FinOps practice operations and cross-functional governance sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Scale embedded FinOps champions across 100% of product squads, codify executive RACI decision rights for urgent commitment/anomaly actions, and tie quarterly OKRs to unit margin outcomes.",
+    },
+    "4.2": {
+        "signals": [
+            ("organizational_governance_and_culture", ("finops_certified_practitioners_count", "focp_certified_engineers_count", "enablement_and_training"), "Certified talent"),
+            ("organizational_governance_and_culture", ("finops_operating_model",), "Enablement hub"),
+        ],
+        "situation_intro": "Role-based FinOps education and practitioner enablement operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Expand FOCP certification across lead architects and finance partners, run persona-specific 60-minute FinOps workshops, and maintain a living internal playbook of cloud cost-design patterns.",
+    },
+    "4.3": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("enforcement_mechanism",), "Preventative guardrails"),
+            ("cost_allocation_and_metadata", ("account_subscription_structure",), "Landing zone scope"),
+        ],
+        "situation_intro": "Automated cloud policy and financial guardrails sit at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Codify policy-as-code guardrails (AWS SCPs, Azure Policy, GCP Org Policies, and CI/CD OPA/Checkov checks) covering mandatory tags, approved VM/GPU SKUs, and non-compliant exception workflows.",
+    },
+    "4.4": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("shared_cost_allocation_model",), "Shared cost model"),
+            ("cost_allocation_and_metadata", ("unallocated_spend_treatment",), "Unallocated overhead"),
+        ],
+        "situation_intro": "Cloud invoice verification and showback/chargeback operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Automate monthly cloud invoice reconciliation against FOCUS EffectiveCost, align Finance on commitment amortization accounting, and transition business-unit showback into automated ERP/GL chargeback.",
+    },
+    "4.5": {
+        "signals": [
+            ("organizational_governance_and_culture", ("cross_functional_alignment",), "Review cadence"),
+            ("organizational_governance_and_culture", ("incentive_kpi_structures",), "KPI tracking"),
+        ],
+        "situation_intro": "Periodic FinOps maturity assessment and progress governance sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Institutionalize bi-annual 5-Lens re-assessments across core stakeholder cohorts, calibrate target states by business-unit ROI, and report quarterly gap-closure velocity to the Steering Committee.",
+    },
+    "4.6": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("account_subscription_structure",), "Account vending hierarchy"),
+            ("cost_allocation_and_metadata", ("mandatory_tag_keys",), "Day-1 tag standards"),
+        ],
+        "situation_intro": "FinOps readiness for new workloads and cloud migrations operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Embed mandatory Day-1 FinOps checks (cost center, tags, budget alerts, TCO estimate) into landing-zone account vending and enforce 60-day post-migration rightsizing audits.",
+    },
+    "4.7": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("focus_specification_alignment",), "Normalized billing platform"),
+            ("ai_and_data_platforms", ("llm_prompt_caching_and_gateway",), "AI gateway & cost controls"),
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Developer workflow tooling"),
+        ],
+        "situation_intro": "FinOps tooling integration and platform coverage sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Consolidate multi-cloud, Kubernetes, and GenAI visibility onto unified FOCUS datasets, route optimization alerts directly into Jira/GitOps backlogs, and review annual tooling ROI against realized savings.",
+    },
+    "4.8": {
+        "signals": [
+            ("ai_and_data_platforms", ("gpu_cluster_cost_attribution",), "AI/MLOps integration"),
+            ("sustainability", ("green_region_policy",), "GreenOps alignment"),
+            ("organizational_governance_and_culture", ("cross_functional_alignment",), "Cross-discipline forum"),
+        ],
+        "situation_intro": "Collaboration between FinOps and intersecting IT disciplines (ITAM, ITSM, SRE, InfoSec, Procurement) operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Link CMDB/ITAM application ownership records directly to cloud billing metadata, align FinOps forecasts with Procurement private-offer negotiations, and co-design cost/reliability guardrails with SRE and InfoSec.",
+    },
+}
+
+
+def _collect_capability_signals(
+    cap_id: str,
+    legacy_domains: Dict[str, Dict[str, Any]],
+) -> List[str]:
+    """Extracts only capability-specific telemetry indicators from `legacy_domains`
+    so sibling capabilities never recycle unrelated bullets from a shared legacy domain."""
+    spec = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_id) or {}
+    out: List[str] = []
+    for dom_key, field_keys, label in spec.get("signals") or []:
+        dom_dict = legacy_domains.get(dom_key)
+        if not isinstance(dom_dict, dict):
+            continue
+        for fk in field_keys:
+            val = dom_dict.get(fk)
+            if isinstance(val, (str, int, float)) and str(val).strip():
+                out.append(f"{label}: {str(val).strip()}")
+                break
+    return out
+
+
 def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     """Resolves a complete, normalized 4-Domain / 22-Capability FinOps Foundation
     maturity profile from `finops_data.json`.
@@ -907,14 +1118,12 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
 
             benchmark = round(float(explicit.get("industry_benchmark", cap_def["benchmark"])), 1) if explicit else cap_def["benchmark"]
 
-            # Current situation narrative
+            # Current situation narrative (strictly capability-specific — zero cross-capability indicator recycling)
             current_situation = ""
             if explicit and explicit.get("current_situation"):
                 current_situation = str(explicit["current_situation"])
             else:
                 parts: List[str] = []
-                if legacy_dom.get("findings"):
-                    parts.append(str(legacy_dom["findings"]))
                 if lens_matches:
                     notes = [n for _, _, n in lens_matches if n]
                     if notes:
@@ -923,47 +1132,53 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     obs_txt = str(matrix_match["observations"])
                     if obs_txt not in " ".join(parts):
                         parts.append(obs_txt)
-                if not parts and legacy_dom:
-                    # Synthesize from non-meta key metrics in the legacy domain
-                    highlights = []
-                    for k, v in legacy_dom.items():
-                        if k in ("maturity", "maturity_level", "findings", "recommendations", "provider_specific_practices"):
-                            continue
-                        if isinstance(v, (str, int, float)) and str(v).strip():
-                            label = k.replace("_", " ").capitalize()
-                            highlights.append(f"{label}: {v}")
-                    if highlights:
-                        parts.append(
-                            f"Current practices for {cap_def['name']} operate at a {score_to_maturity(current_score)} "
-                            f"maturity level ({current_score}/5.0). Observed indicators include: "
-                            + "; ".join(highlights[:4]) + "."
-                        )
                 if not parts:
-                    parts.append(
-                        f"Currently, {cap_def['name']} practices are operating at a {score_to_maturity(current_score)} "
-                        f"maturity level ({current_score}/5.0) with opportunities to formalize standards, improve metric "
-                        f"coverage, and increase automation."
+                    synth = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_def["id"]) or {}
+                    intro_tpl = synth.get("situation_intro") or (
+                        "{cap_name} operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark)."
                     )
+                    intro = intro_tpl.format(
+                        cap_name=cap_def["name"],
+                        maturity=score_to_maturity(current_score),
+                        score=f"{current_score:.1f}",
+                        bench=f"{benchmark:.1f}",
+                    )
+                    cap_signals = _collect_capability_signals(cap_def["id"], legacy_domains)
+                    if cap_signals:
+                        parts.append(f"{intro} Key observed signals include: " + "; ".join(cap_signals[:4]) + ".")
+                    elif legacy_dom.get("findings"):
+                        parts.append(f"{intro} {str(legacy_dom['findings']).strip()}")
+                    else:
+                        parts.append(
+                            f"{intro} Key focus areas are establishing repeatable workflows, clearer metric ownership, "
+                            f"and targeted automation for {cap_def['name']}."
+                        )
                 current_situation = " ".join(parts)
 
-            # Recommendation narrative
+            # Recommendation narrative (tailored per capability, never generic repeated boilerplate)
             recommendation = ""
             if explicit and explicit.get("recommendation"):
                 recommendation = str(explicit["recommendation"])
-            elif legacy_dom.get("recommendations"):
-                recommendation = (
-                    f"To advance {cap_def['name']} from {current_score}/5.0 ({score_to_maturity(current_score)}) "
-                    f"to the target state of {target_score}/5.0 ({score_to_maturity(target_score)}), "
-                    f"{str(legacy_dom['recommendations']).rstrip('.')}. Establish formal KPIs, repeatable "
-                    f"governance cadence, and automated workflows across cloud environments."
-                )
             else:
-                recommendation = (
-                    f"To advance {cap_def['name']} from {current_score}/5.0 ({score_to_maturity(current_score)}) "
-                    f"to the desired target state of {target_score}/5.0 ({score_to_maturity(target_score)}), "
-                    f"standardize cross-functional processes, instrument automated telemetry, and align accountability "
-                    f"across Engineering, Finance, and Product stakeholders."
-                )
+                synth = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_def["id"]) or {}
+                rec_core = synth.get("rec_body")
+                if rec_core:
+                    recommendation = (
+                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
+                        f"to the target state of {target_score:.1f}/5.0 ({score_to_maturity(target_score)}): {rec_core}"
+                    )
+                elif legacy_dom.get("recommendations"):
+                    recommendation = (
+                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
+                        f"to {target_score:.1f}/5.0 ({score_to_maturity(target_score)}), "
+                        f"{str(legacy_dom['recommendations']).rstrip('.')}."
+                    )
+                else:
+                    action_heads = ", ".join(t.lower() for t, _ in cap_def.get("default_action_items", [])[:3] if t)
+                    recommendation = (
+                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
+                        f"to {target_score:.1f}/5.0 ({score_to_maturity(target_score)}), prioritize: {action_heads}."
+                    )
 
             # Action items
             raw_actions = explicit.get("action_items") if (explicit and explicit.get("action_items")) else cap_def["default_action_items"]

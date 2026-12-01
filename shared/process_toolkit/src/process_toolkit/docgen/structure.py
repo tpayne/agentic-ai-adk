@@ -10,6 +10,7 @@ from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from datetime import datetime
+from typing import Dict, List
 import re
 import logging
 
@@ -368,3 +369,446 @@ def _add_table_of_contents(doc: docx.Document) -> None:
         fld_simple.append(inner_run)
     except Exception:
         logger.exception("Section rendering failed; section was skipped.")
+
+
+def _populate_toc_fallback(doc: docx.Document) -> None:
+    """Replaces the generic 'Update Field' placeholder inside the live Word TOC
+    (`w:fldSimple[instr*=TOC]`) with a clean static outline of the document's
+    Heading 1 and Heading 2 sections.
+
+    Microsoft Word still recalculates page numbers automatically on open via
+    `w:updateFields`, while direct PDF/LibreOffice exports and automated readers
+    immediately render a complete, accurate Table of Contents instead of a raw
+    placeholder instruction.
+    """
+    try:
+        toc_fields = [
+            el for el in doc.element.body.iter(qn("w:fldSimple"))
+            if "TOC" in (el.get(qn("w:instr")) or "").upper()
+        ]
+        if not toc_fields:
+            return
+
+        fld = toc_fields[0]
+        # Walk up to the enclosing <w:p> element containing the TOC field
+        toc_p = fld
+        while toc_p is not None and toc_p.tag != qn("w:p"):
+            toc_p = toc_p.getparent()
+
+        # Collect Heading 1 / Heading 2 entries appearing after the TOC paragraph
+        entries: List[tuple[int, str]] = []
+        seen_toc = toc_p is None
+        for p in doc.paragraphs:
+            if p._p is toc_p:
+                seen_toc = True
+                continue
+            if not seen_toc:
+                continue
+            style_name = (p.style.name if p.style else "") or ""
+            txt = p.text.strip()
+            if not txt:
+                continue
+            if style_name == "Heading 1":
+                entries.append((1, txt))
+            elif style_name == "Heading 2":
+                entries.append((2, txt))
+
+        if not entries:
+            return
+
+        for child in list(fld):
+            fld.remove(child)
+
+        for idx, (lvl, title) in enumerate(entries):
+            run_el = OxmlElement("w:r")
+            rPr = OxmlElement("w:rPr")
+            sz = OxmlElement("w:sz")
+            sz.set(qn("w:val"), "20" if lvl == 1 else "18")
+            rPr.append(sz)
+            if lvl == 1:
+                rPr.append(OxmlElement("w:b"))
+            run_el.append(rPr)
+
+            t_el = OxmlElement("w:t")
+            t_el.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+            t_el.text = f"{title}" if lvl == 1 else f"    {title}"
+            run_el.append(t_el)
+
+            if idx < len(entries) - 1:
+                run_el.append(OxmlElement("w:br"))
+            fld.append(run_el)
+    except Exception:
+        logger.exception("TOC fallback population failed; leaving native TOC field intact.")
+
+
+def _apply_smart_subsection_pagination(
+    doc: docx.Document,
+    *,
+    page_budget_in: float = 8.4,
+    large_subsection_in: float = 4.5,
+) -> List[str]:
+    """Applies content-aware pagination to Heading 2 (`X.X`) and Heading 3 (`X.Y.Z`)
+    subsections while preventing orphaned headings and blank pages.
+
+    Rules:
+    - Always sets `keep_with_next = True` on headings and short section sub-labels
+      (`Current Situation`, `Recommendation`, `Action Items`, `Benefits`).
+    - Compact consecutive `X.X` subsections that fit comfortably on the remaining
+      space of the current page stay together on that page.
+    - Any `X.X` subsection that would spill onto the next page (`used + sub_h > page_budget_in`)
+      or is itself a large multi-block/table/chart section (`sub_h >= large_subsection_in`)
+      starts cleanly on a new page (`page_break_before = True`), provided the current page
+      already has meaningful content above it (`used >= 0.90"` so no blank pages occur).
+    - Similarly, `Heading 3` capability blocks avoid splitting awkwardly near page bottoms.
+
+    Returns the list of heading texts that received `page_break_before = True`.
+    """
+    import math
+
+    p_map = {p._p: p for p in doc.paragraphs}
+    t_map = {t._tbl: t for t in doc.tables}
+    w_p_tag = qn("w:p")
+    w_tbl_tag = qn("w:tbl")
+    w_br_tag = qn("w:br")
+    w_type_attr = qn("w:type")
+    wp_extent_tag = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent"
+
+    sub_labels = {"Current Situation", "Recommendation", "Action Items", "Benefits"}
+
+    def _has_explicit_page_break(p_el) -> bool:
+        for br in p_el.iter(w_br_tag):
+            if br.get(w_type_attr) == "page":
+                return True
+        p_obj = p_map.get(p_el)
+        return bool(p_obj and p_obj.paragraph_format.page_break_before)
+
+    def _estimate_block_in(el) -> float:
+        if el.tag == w_p_tag:
+            p_obj = p_map.get(el)
+            if p_obj is None:
+                return 0.14
+            # Check embedded pictures first (exact EMU height)
+            img_h = 0.0
+            for ext in el.iter(wp_extent_tag):
+                cy = ext.get("cy")
+                if cy and cy.isdigit():
+                    img_h += int(cy) / 914400.0
+            if img_h > 0:
+                return img_h + 0.24
+            txt = p_obj.text.strip()
+            if not txt:
+                return 0.12
+            st = (p_obj.style.name if p_obj.style else "") or ""
+            if st == "Heading 1":
+                return 0.48
+            if st == "Heading 2":
+                return 0.36
+            if st == "Heading 3":
+                return 0.30
+            lines = max(1, math.ceil(len(txt) / 86.0))
+            return lines * 0.18 + 0.08
+        if el.tag == w_tbl_tag:
+            tbl = t_map.get(el)
+            if tbl is None:
+                return 0.5
+            total_h = 0.22
+            for row in tbl.rows:
+                ncols = max(1, len(row.cells))
+                chars_per_col = max(12.0, 82.0 / ncols)
+                max_lines = 1
+                for c in row.cells:
+                    c_txt = c.text.strip()
+                    if c_txt:
+                        c_lines = sum(max(1, math.ceil(len(ln) / chars_per_col)) for ln in c_txt.splitlines())
+                        if c_lines > max_lines:
+                            max_lines = c_lines
+                total_h += max_lines * 0.165 + 0.12
+            return total_h
+        return 0.0
+
+    # Collect body blocks in exact document order
+    blocks = [el for el in doc.element.body if el.tag in (w_p_tag, w_tbl_tag)]
+    heights = [_estimate_block_in(el) for el in blocks]
+
+    # Pass 1: keep headings & capability sub-labels attached to the content below them
+    for el in blocks:
+        if el.tag != w_p_tag:
+            continue
+        p_obj = p_map.get(el)
+        if p_obj is None:
+            continue
+        st = (p_obj.style.name if p_obj.style else "") or ""
+        if st in ("Heading 1", "Heading 2", "Heading 3") or p_obj.text.strip() in sub_labels:
+            p_obj.paragraph_format.keep_with_next = True
+
+    def _span_height(start_idx: int, stop_styles: tuple[str, ...]) -> float:
+        total = heights[start_idx]
+        for j in range(start_idx + 1, len(blocks)):
+            b_el = blocks[j]
+            if b_el.tag == w_p_tag:
+                if _has_explicit_page_break(b_el):
+                    break
+                p_j = p_map.get(b_el)
+                st_j = (p_j.style.name if (p_j and p_j.style) else "") or ""
+                if st_j in stop_styles:
+                    break
+            total += heights[j]
+        return total
+
+    # Pass 2: walk document tracking estimated vertical usage on the current page
+    used_in = 0.0
+    broken_headings: List[str] = []
+    for idx, el in enumerate(blocks):
+        h_in = heights[idx]
+        if el.tag == w_p_tag:
+            if _has_explicit_page_break(el):
+                used_in = 0.0
+                if not p_map.get(el) or not p_map[el].text.strip():
+                    continue
+            p_obj = p_map.get(el)
+            st = (p_obj.style.name if (p_obj and p_obj.style) else "") or ""
+
+            if st == "Heading 1":
+                used_in = h_in
+                continue
+
+            if st == "Heading 2" and p_obj is not None:
+                sub_h = _span_height(idx, ("Heading 1", "Heading 2"))
+                # Only break if meaningful content (>1.45", i.e. more than just a
+                # Heading 1 + brief intro paragraph) already sits on this page.
+                if used_in >= 1.45 and (used_in + sub_h > page_budget_in or sub_h >= large_subsection_in):
+                    p_obj.paragraph_format.page_break_before = True
+                    broken_headings.append(p_obj.text.strip())
+                    used_in = h_in
+                    continue
+
+            elif st == "Heading 3" and p_obj is not None:
+                cap_h = _span_height(idx, ("Heading 1", "Heading 2", "Heading 3"))
+                if used_in >= 1.20 and (used_in + cap_h > page_budget_in):
+                    p_obj.paragraph_format.page_break_before = True
+                    broken_headings.append(p_obj.text.strip())
+                    used_in = h_in
+                    continue
+
+        # Advance vertical cursor, wrapping naturally when a block flows onto a new page
+        if used_in > 0.0 and used_in + h_in > page_budget_in:
+            used_in = h_in if h_in <= page_budget_in else (h_in % page_budget_in)
+        else:
+            used_in += h_in
+
+    return broken_headings
+
+
+# ------------------------------------------------------------------
+# Shared document finalization & quality gate (used by ALL doc types)
+# ------------------------------------------------------------------
+
+_LEADING_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)*\s+")
+_APPENDIX_PREFIX_RE = re.compile(r"^Appendix\s+[A-Za-z]:\s*", re.IGNORECASE)
+_SUBSECTION_NUMBER_RE = re.compile(r"^(?:\d+|[A-Za-z])\.(\d+)\s+(.*)$")
+_SUBSUBSECTION_NUMBER_RE = re.compile(r"^(?:\d+|[A-Za-z])\.\d+\.(\d+)\s+(.*)$")
+_FIGURE_CAPTION_RE = re.compile(r"^\s*Figure\s+\d+\s*:\s*(.*)$")
+
+
+def _set_paragraph_text(paragraph, new_text: str) -> None:
+    """Replaces a paragraph's visible text while keeping its existing run formatting."""
+    if not paragraph.runs:
+        paragraph.add_run(new_text)
+        return
+    paragraph.runs[0].text = new_text
+    for extra_run in paragraph.runs[1:]:
+        extra_run.text = ""
+
+
+def _renumber_document_headings(doc: docx.Document, *, number_all_h2: bool = True) -> None:
+    """Re-derives every top-level section number, appendix letter, Heading 2 subsection,
+    and numbered Heading 3 from the final set of rendered headings in document order.
+
+    Prevents gaps, duplicate section/subsection numbers, or unnumbered siblings when
+    optional sections are omitted from the source JSON. Subsections inside an Appendix
+    are numbered `A.1`, `A.2`, ... instead of colliding with the last numeric section.
+    """
+    section_no = 0
+    subsection_no = 0
+    subsubsection_no = 0
+    appendix_idx = 0
+    active_prefix = ""  # "1", "2", ..., or "A", "B", ...
+
+    for paragraph in doc.paragraphs:
+        if paragraph.style is None:
+            continue
+
+        if paragraph.style.name == "Heading 3":
+            if number_all_h2 and active_prefix and subsection_no:
+                m3 = _SUBSUBSECTION_NUMBER_RE.match(paragraph.text)
+                if m3:
+                    subsubsection_no += 1
+                    rest = m3.group(2).strip()
+                    _set_paragraph_text(paragraph, f"{active_prefix}.{subsection_no}.{subsubsection_no} {rest}")
+            continue
+
+        if paragraph.style.name == "Heading 2":
+            match = _SUBSECTION_NUMBER_RE.match(paragraph.text)
+            if number_all_h2 and active_prefix:
+                subsection_no += 1
+                subsubsection_no = 0
+                rest = match.group(2).strip() if match else paragraph.text.strip()
+                _set_paragraph_text(paragraph, f"{active_prefix}.{subsection_no} {rest}")
+            elif match and active_prefix:
+                subsection_idx, rest = match.groups()
+                subsection_no = int(subsection_idx)
+                subsubsection_no = 0
+                _set_paragraph_text(paragraph, f"{active_prefix}.{subsection_idx} {rest}")
+            continue
+
+        if paragraph.style.name != "Heading 1":
+            continue
+        text = paragraph.text
+
+        if _APPENDIX_PREFIX_RE.match(text):
+            rest = _APPENDIX_PREFIX_RE.sub("", text).strip()
+            letter = chr(ord("A") + appendix_idx)
+            appendix_idx += 1
+            active_prefix = letter
+            subsection_no = 0
+            subsubsection_no = 0
+            _set_paragraph_text(paragraph, f"Appendix {letter}: {rest}")
+        elif _LEADING_NUMBER_RE.match(text):
+            rest = _LEADING_NUMBER_RE.sub("", text).strip()
+            section_no += 1
+            active_prefix = str(section_no)
+            subsection_no = 0
+            subsubsection_no = 0
+            _set_paragraph_text(paragraph, f"{section_no}.0 {rest}")
+        else:
+            # Unnumbered front-matter heading (Document Control, Table of Contents, Attribution)
+            active_prefix = ""
+            subsection_no = 0
+            subsubsection_no = 0
+
+
+def _renumber_document_figures(doc: docx.Document) -> None:
+    """Re-numbers all `Figure N: ...` captions strictly sequentially (`Figure 1:` .. `Figure N:`)
+    across any Word document so optional sections never cause duplicate or skipped figure numbers."""
+    fig_no = 0
+    for paragraph in doc.paragraphs:
+        m = _FIGURE_CAPTION_RE.match(paragraph.text)
+        if m:
+            fig_no += 1
+            body = m.group(1).strip()
+            _set_paragraph_text(paragraph, f"Figure {fig_no}: {body}")
+
+
+def finalize_standard_document(
+    doc: docx.Document,
+    *,
+    number_all_h2: bool = True,
+    smart_pagination: bool = True,
+) -> None:
+    """Single shared post-processing pipeline applied before saving ANY generated `.docx`:
+    1. Sequential Heading 1 / Heading 2 / Heading 3 & Appendix renumbering.
+    2. Sequential `Figure 1..N:` caption renumbering.
+    3. Content-aware smart pagination (keeps compact sibling `X.X` sections together;
+       page-breaks large/spilling `X.X` & `X.Y.Z` subsections; prevents orphaned headings).
+    4. Live TOC fallback population (replaces raw 'Update Field' placeholder with the real
+       renumbered outline while keeping Word's `w:updateFields` auto-refresh intact).
+    """
+    _renumber_document_headings(doc, number_all_h2=number_all_h2)
+    _renumber_document_figures(doc)
+    if smart_pagination:
+        _apply_smart_subsection_pagination(doc)
+    _populate_toc_fallback(doc)
+
+
+def lint_standard_docx(
+    docx_path: str,
+    *,
+    require_numbered_h2: bool = True,
+) -> List[str]:
+    """Universal post-generation quality gate for ANY standard `.docx` produced by process_toolkit.
+
+    Checks:
+    1. Strictly sequential `Figure 1..N:` numbering (no duplicates or gaps).
+    2. No raw `'Right-click and select Update Field'` TOC placeholder remaining.
+    3. Strictly sequential `Heading 1` (`1.0..N.0`), `Heading 2` (`X.1..X.k`), and numbered
+       `Heading 3` (`X.Y.1..X.Y.m`) hierarchy with zero duplicates.
+    """
+    doc = docx.Document(docx_path)
+    issues: List[str] = []
+
+    # 1. Sequential Figure numbering
+    fig_nums: List[int] = []
+    for p in doc.paragraphs:
+        m = re.match(r"^\s*Figure\s+(\d+)\s*:", p.text.strip())
+        if m:
+            fig_nums.append(int(m.group(1)))
+    if fig_nums:
+        expected = list(range(1, len(fig_nums) + 1))
+        if fig_nums != expected:
+            issues.append(f"Non-sequential or duplicate Figure numbers: found {fig_nums}, expected {expected}")
+
+    # 2. Populated TOC fallback
+    if "Right-click and select 'Update Field'" in doc.element.body.xml:
+        issues.append("Unpopulated Table of Contents placeholder ('Right-click and select Update Field') found.")
+
+    # 3. Sequential Heading 1 / Heading 2 / Heading 3 hierarchy (including Appendix A/B...)
+    expected_h1 = 0
+    expected_app = 0
+    active_prefix = ""
+    expected_h2 = 0
+    expected_h3 = 0
+    seen_heading_nums: Dict[str, str] = {}
+    for p in doc.paragraphs:
+        st = (p.style.name if p.style else "") or ""
+        txt = p.text.strip()
+        if not txt or st not in ("Heading 1", "Heading 2", "Heading 3"):
+            continue
+        if st == "Heading 1":
+            m1 = re.match(r"^(\d+)\.0\s+", txt)
+            m_app = re.match(r"^Appendix\s+([A-Za-z]):\s*", txt, re.IGNORECASE)
+            if m1:
+                expected_h1 += 1
+                active_prefix = str(expected_h1)
+                expected_h2 = 0
+                expected_h3 = 0
+                num_str = f"{m1.group(1)}.0"
+                if int(m1.group(1)) != expected_h1:
+                    issues.append(f"Out-of-sync Heading 1 '{txt}' (expected {expected_h1}.0).")
+                if num_str in seen_heading_nums:
+                    issues.append(f"Duplicate heading number {num_str}: '{seen_heading_nums[num_str]}' and '{txt}'.")
+                seen_heading_nums[num_str] = txt
+            elif m_app:
+                exp_letter = chr(ord("A") + expected_app)
+                expected_app += 1
+                active_prefix = exp_letter
+                expected_h2 = 0
+                expected_h3 = 0
+                if m_app.group(1).upper() != exp_letter:
+                    issues.append(f"Out-of-sync Appendix heading '{txt}' (expected Appendix {exp_letter}:).")
+            else:
+                active_prefix = ""
+                expected_h2 = 0
+                expected_h3 = 0
+        elif st == "Heading 2" and active_prefix:
+            expected_h2 += 1
+            expected_h3 = 0
+            m2 = re.match(r"^(\d+|[A-Za-z])\.(\d+)\s+", txt)
+            exp_prefix = f"{active_prefix}.{expected_h2}"
+            if m2:
+                found_prefix = f"{m2.group(1)}.{m2.group(2)}"
+                if found_prefix != exp_prefix:
+                    issues.append(f"Out-of-sync Heading 2 '{txt}' (expected {exp_prefix}).")
+                if found_prefix in seen_heading_nums:
+                    issues.append(f"Duplicate heading number {found_prefix}: '{seen_heading_nums[found_prefix]}' and '{txt}'.")
+                seen_heading_nums[found_prefix] = txt
+            elif require_numbered_h2:
+                issues.append(f"Unnumbered Heading 2 '{txt}' (expected {exp_prefix}).")
+        elif st == "Heading 3" and active_prefix and expected_h2 > 0:
+            m3 = re.match(r"^(\d+|[A-Za-z])\.(\d+)\.(\d+)\s+", txt)
+            if m3:
+                expected_h3 += 1
+                exp_prefix = f"{active_prefix}.{expected_h2}.{expected_h3}"
+                if f"{m3.group(1)}.{m3.group(2)}.{m3.group(3)}" != exp_prefix:
+                    issues.append(f"Out-of-sync Heading 3 '{txt}' (expected {exp_prefix}).")
+
+    return issues

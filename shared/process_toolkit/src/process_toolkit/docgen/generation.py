@@ -37,6 +37,8 @@ from process_toolkit.docgen.themes import apply_theme
 from process_toolkit.docgen.structure import (
     _add_version_history_table,
     _add_table_of_contents,
+    _renumber_document_headings,
+    finalize_standard_document,
     _label_from_key,
     add_iso_page_break,
 )
@@ -554,6 +556,8 @@ def _build_process_document(doc: docx.Document, data: dict, process_name: str) -
 
     _add_glossary(doc)
 
+    finalize_standard_document(doc)
+
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
@@ -719,7 +723,7 @@ def _build_requirements_document(doc: docx.Document, data: dict, process_name: s
     # rendered above -- same mechanism _build_design_document already
     # uses, needed for the same reason (conditional sections mean fixed
     # literal numbers would collide/gap).
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
@@ -814,7 +818,7 @@ def _build_test_specification_document(doc: docx.Document, data: dict, process_n
         add_iso_page_break(doc)
     rendered = _add_additional_data_section(doc, data, consumed_keys)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
@@ -955,7 +959,7 @@ def _build_itsm_document(doc: docx.Document, data: dict, process_name: str) -> s
         add_iso_page_break(doc)
     rendered = _add_additional_data_section(doc, data, consumed_keys)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
@@ -1136,7 +1140,7 @@ def _build_proposal_response_document(doc: docx.Document, data: dict, process_na
     # Fix up section numbers from the final set of headings that actually
     # rendered above -- same mechanism _build_requirements_document/
     # _build_design_document already use.
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
@@ -1287,6 +1291,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         _add_finops_attribution_notice_section(doc, org_name=org_name)
 
         add_iso_page_break(doc)
+        doc.add_heading("Table of Contents", level=1)
         _add_table_of_contents(doc)
         add_iso_page_break(doc)
 
@@ -1317,10 +1322,20 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
 
         if rendered:
             add_iso_page_break(doc)
-        rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
+        matrix_rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
 
-        lens_rendered = _add_finops_lens_assessments_section(doc, data.get("lens_assessments"), chart_bundle=chart_bundle)
-        if rendered or lens_rendered:
+        lens_rendered = _add_finops_lens_assessments_section(
+            doc,
+            data.get("lens_assessments"),
+            heading=(
+                "5.1 FinOps Foundation 5-Lens Capability Assessment"
+                if matrix_rendered
+                else "5.0 FinOps Foundation 5-Lens Capability Assessment"
+            ),
+            chart_bundle=chart_bundle,
+            heading_level=2 if matrix_rendered else 1,
+        )
+        if matrix_rendered or lens_rendered:
             add_iso_page_break(doc)
         rendered = _add_finops_findings_section(doc, data.get("observations_and_findings"))
 
@@ -1346,7 +1361,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
             add_iso_page_break(doc)
         rendered = _add_additional_data_section(doc, data, consumed_keys)
 
-        _renumber_design_document_headings(doc)
+        finalize_standard_document(doc)
 
         # Save
         out_path = paths.output_path(f"{safe_filename_component(name)}_FinOps_Assessment.docx")
@@ -1736,7 +1751,7 @@ def _build_hld_document(doc: docx.Document, data: dict, process_name: str, has_l
 
     rendered = _add_design_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' HLD')}.docx")
     doc.save(out_path)
@@ -1765,7 +1780,7 @@ def _build_lld_document(doc: docx.Document, data: dict, process_name: str, has_h
 
     rendered = _add_design_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' LLD')}.docx")
     doc.save(out_path)
@@ -2029,7 +2044,7 @@ def _build_architecture_vision_document(
 
     rendered = _add_togaf_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' Architecture Vision')}.docx")
     doc.save(out_path)
@@ -2085,7 +2100,7 @@ def _build_architecture_definition_document(
 
     rendered = _add_togaf_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' Architecture Definition')}.docx")
     doc.save(out_path)
@@ -2240,70 +2255,7 @@ def _build_togaf_documents(data: dict, process_name: str, togaf_variant: Optiona
 
 
 # ============================================================
-# HEADING RENUMBERING (design document)
+# HEADING RENUMBERING (delegated to shared structure.py helper)
 # ============================================================
 
-_LEADING_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)*\s+")
-_APPENDIX_PREFIX_RE = re.compile(r"^Appendix\s+[A-Za-z]:\s*", re.IGNORECASE)
-_SUBSECTION_NUMBER_RE = re.compile(r"^\d+\.(\d+)\s+(.*)$")
-
-
-def _set_paragraph_text(paragraph, new_text: str) -> None:
-    """Replaces a heading paragraph's visible text while keeping its
-    existing run formatting. doc.add_heading() always creates the heading
-    text in a single run, so this only needs to touch runs[0]."""
-    if not paragraph.runs:
-        paragraph.add_run(new_text)
-        return
-    paragraph.runs[0].text = new_text
-    for extra_run in paragraph.runs[1:]:
-        extra_run.text = ""
-
-
-def _renumber_design_document_headings(doc: docx.Document) -> None:
-    """
-    Re-derives every top-level section number and appendix letter from
-    the FINAL, actual set of Heading 1 paragraphs in the document, in the
-    order they were really rendered -- rather than trusting the literal
-    "N.0 ..."/"Appendix X: ..." text each section-adding function
-    hardcodes when it writes its own heading.
-
-    This is necessary because several section renderers here carry fixed
-    numbers that assume every earlier optional section always renders,
-    which is not the normal case -- which sections render depends on
-    what's actually present in the source JSON. Renumbering after the
-    fact sidesteps collisions/gaps: a section that didn't render is
-    simply not there to be numbered.
-
-    Heading 2 subsections (e.g. "12.1 Runtime Processing and Sequence
-    Flows") are also corrected: their trailing ".Y title" is kept as-is,
-    and only the leading section number is swapped for whatever
-    `section_no` its enclosing Heading 1 was actually just corrected to.
-    """
-    section_no = 0
-    appendix_idx = 0
-    for paragraph in doc.paragraphs:
-        if paragraph.style is None:
-            continue
-
-        if paragraph.style.name == "Heading 2":
-            match = _SUBSECTION_NUMBER_RE.match(paragraph.text)
-            if match and section_no:
-                subsection_idx, rest = match.groups()
-                _set_paragraph_text(paragraph, f"{section_no}.{subsection_idx} {rest}")
-            continue
-
-        if paragraph.style.name != "Heading 1":
-            continue
-        text = paragraph.text
-
-        if _APPENDIX_PREFIX_RE.match(text):
-            rest = _APPENDIX_PREFIX_RE.sub("", text).strip()
-            letter = chr(ord("A") + appendix_idx)
-            appendix_idx += 1
-            _set_paragraph_text(paragraph, f"Appendix {letter}: {rest}")
-        elif _LEADING_NUMBER_RE.match(text):
-            rest = _LEADING_NUMBER_RE.sub("", text).strip()
-            section_no += 1
-            _set_paragraph_text(paragraph, f"{section_no}.0 {rest}")
-        # else: unnumbered heading (Document Control, Table of Contents) -- leave as-is.
+_renumber_design_document_headings = _renumber_document_headings

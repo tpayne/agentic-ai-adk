@@ -21,13 +21,18 @@ Renders:
 10. FinOps Glossary & Framework References
 """
 
+import re
 from typing import Any, Dict, List, Optional
 
 import docx
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Inches, Pt, RGBColor
 
-from process_toolkit.docgen.structure import apply_iso_table_formatting, _set_cell_bullets
+from process_toolkit.docgen.structure import (
+    apply_iso_table_formatting,
+    lint_standard_docx,
+    _set_cell_bullets,
+)
 from process_toolkit.docgen.design_sections import _natural_sort_key
 from process_toolkit.docgen.finops_charts import (
     FINOPS_ADOPTION_READINESS_CHECKLIST,
@@ -58,11 +63,16 @@ def _add_centered_picture(doc: docx.Document, img_path: Optional[str], width_inc
     p.paragraph_format.space_after = Pt(4)
     p.add_run().add_picture(img_path, width=Inches(width_inches))
     if caption:
+        # Auto-number every figure strictly sequentially across the document so
+        # duplicate Figure numbers can never occur even when optional sections toggle.
+        next_num = getattr(doc, "_finops_fig_num", 0) + 1
+        setattr(doc, "_finops_fig_num", next_num)
+        clean_cap = re.sub(r"^\s*Figure\s+\d+\s*:\s*", "", str(caption).strip())
         pc = doc.add_paragraph()
         pc.alignment = WD_ALIGN_PARAGRAPH.CENTER
         pc.paragraph_format.space_before = Pt(0)
         pc.paragraph_format.space_after = Pt(8)
-        rc = pc.add_run(caption)
+        rc = pc.add_run(f"Figure {next_num}: {clean_cap}")
         rc.italic = True
         rc.font.size = Pt(9)
         rc.font.color.rgb = _HEX_MUTED_TEXT
@@ -446,12 +456,17 @@ def _add_finops_maturity_dashboard_section(
             r[7].text = f"{dom['industry_benchmark']:.1f}"
         apply_iso_table_formatting(table, doc)
         w_note = profile.get("weights_note")
-        if w_note:
-            p_wn = doc.add_paragraph()
-            r_wn = p_wn.add_run(f"Note: {w_note}. Domain and overall ratings reflect percentage-weighted capability scores.")
-            r_wn.italic = True
-            r_wn.font.size = Pt(8.5)
-            r_wn.font.color.rgb = _HEX_MUTED_TEXT
+        scale_note = "Maturity Scale Thresholds: Crawl = 1.0–2.1 | Walk = 2.2–3.5 | Run = 3.6–5.0."
+        note_text = (
+            f"Note: {w_note}. Domain and overall ratings reflect percentage-weighted capability scores. {scale_note}"
+            if w_note
+            else f"Note: {scale_note}"
+        )
+        p_wn = doc.add_paragraph()
+        r_wn = p_wn.add_run(note_text)
+        r_wn.italic = True
+        r_wn.font.size = Pt(8.5)
+        r_wn.font.color.rgb = _HEX_MUTED_TEXT
         doc.add_paragraph()
 
     return True
@@ -495,8 +510,8 @@ def _add_finops_capability_details_section(
                 caption=f"{dom['title']} — Current ({dom['current_score']:.1f}) vs. Target ({dom['target_score']:.1f}) Maturity Scores.",
             )
 
-        for cap in dom.get("capabilities", []):
-            doc.add_heading(f"{cap['id']} {cap['name']}", level=3)
+        for cap_idx, cap in enumerate(dom.get("capabilities", []), start=1):
+            doc.add_heading(f"3.{dom_idx}.{cap_idx} {cap['name']} (Capability {cap['id']})", level=3)
             doc.add_paragraph(cap["definition"])
 
             if not cap.get("assessed", True):
@@ -613,11 +628,7 @@ def _add_finops_domains_section(
         ("budgeting_and_forecasting", "Budgeting & Forecasting", [
             ("Forecasting Cadence", "forecasting_cadence", None),
             ("Budget Alerting", "budget_alerting_mechanisms", "budget_alert_thresholds"),
-            # CONFIRMED AS A REAL BUG: neither of the two fields previously
-            # checked here (variance_threshold_percentage, variance_percentage)
-            # is the canonical field spreadsheet.py/update.py actually
-            # read and write -- historical_variance_percentage.
-            ("Variance Threshold", "historical_variance_percentage", "variance_threshold_percentage"),
+            ("Variance Threshold", "historical_variance_percentage", ("variance_percentage", "variance_threshold_percentage")),
             ("Anomaly Detection", "anomaly_detection_status", "anomaly_detection_mechanism"),
             ("Maturity Level", "maturity", "maturity_level"),
         ]),
@@ -645,7 +656,7 @@ def _add_finops_domains_section(
             ("Operating Model", "finops_operating_model", None),
             ("Cross-Functional Alignment", "cross_functional_alignment", None),
             ("Policy Guardrails", "cloud_policy_guardrails", "engineering_cost_visibility"),
-            ("Enablement & Training", "enablement_and_training", "finops_certified_practitioners_count"),
+            ("Enablement & Training", "enablement_and_training", ("finops_certified_practitioners_count", "focp_certified_engineers_count")),
             ("Maturity Level", "maturity", "maturity_level"),
         ]),
         ("network_and_data_transfer", "Network & Data Transfer", [
@@ -661,6 +672,7 @@ def _add_finops_domains_section(
         ]),
         ("sustainability", "Cloud Sustainability & Carbon Tracking", [
             ("Carbon Emissions Tracking", "emissions_tracking_status", None),
+            ("Green Region Policy", "green_region_policy", None),
             ("Maturity Level", "maturity", "maturity_level"),
         ]),
     ]
@@ -675,7 +687,13 @@ def _add_finops_domains_section(
             for label, primary_key, fallback_key in fields:
                 val = dom_data.get(primary_key)
                 if val is None and fallback_key:
-                    val = dom_data.get(fallback_key)
+                    if isinstance(fallback_key, (tuple, list)):
+                        for fk in fallback_key:
+                            val = dom_data.get(fk)
+                            if val is not None:
+                                break
+                    else:
+                        val = dom_data.get(fallback_key)
                 row = table.add_row().cells
                 row[0].text = label
                 row[1].text = str(val if val is not None else "Not Evaluated")
@@ -730,17 +748,19 @@ def _add_finops_maturity_matrix_section(
     return True
 
 
+
 def _add_finops_lens_assessments_section(
     doc: docx.Document,
     lens_assessments: Optional[List[Dict[str, Any]]],
     heading: str = "5.1 FinOps Foundation 5-Lens Capability Assessment",
     chart_bundle: Optional[Dict[str, Any]] = None,
+    heading_level: int = 2,
 ) -> bool:
     items = [x for x in (lens_assessments or []) if isinstance(x, dict)]
     if not items:
         return False
 
-    doc.add_heading(heading, level=2)
+    doc.add_heading(heading, level=heading_level)
     doc.add_paragraph(
         "Orthogonal capability maturity evaluation based on the official FinOps Foundation 5-Lens Assessment Model "
         "(Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4 each, 0 to 20 total)."
@@ -816,6 +836,7 @@ def _add_finops_lens_assessments_section(
     return True
 
 
+
 def _add_finops_findings_section(
     doc: docx.Document, findings: Optional[List[Dict[str, Any]]], heading: str = "6.0 Observations & Gap Analysis"
 ) -> bool:
@@ -842,6 +863,7 @@ def _add_finops_findings_section(
     apply_iso_table_formatting(table, doc)
     doc.add_paragraph()
     return True
+
 
 
 def _add_finops_recommendations_section(
@@ -885,6 +907,7 @@ def _add_finops_recommendations_section(
     apply_iso_table_formatting(table, doc)
     doc.add_paragraph()
     return True
+
 
 
 def _add_finops_roadmap_section(
@@ -1071,3 +1094,58 @@ def _add_finops_glossary_section(
     apply_iso_table_formatting(table, doc)
     doc.add_paragraph()
     return True
+
+
+def lint_finops_docx(docx_path: str, *, allow_not_evaluated: bool = False) -> List[str]:
+    """Post-generation quality gate for FinOps Word reports (.docx).
+
+    Delegates common structural checks (Figure numbering, TOC placeholder, Heading 1/2/3
+    sequential hierarchy) to the shared `lint_standard_docx()`, and adds FinOps-specific
+    checks for capability narrative boilerplate/recycling and unexpected `Not Evaluated` cells.
+    """
+    issues: List[str] = lint_standard_docx(docx_path, require_numbered_h2=True)
+    doc = docx.Document(docx_path)
+
+    # FinOps-specific check 1: capability Current Situation & Recommendation narratives
+    boilerplate_markers = (
+        "standardize cross-functional processes, instrument automated telemetry",
+        "with opportunities to formalize standards, improve metric coverage, and increase automation",
+    )
+    situations: Dict[str, str] = {}
+    recommendations: Dict[str, str] = {}
+    current_cap = ""
+    paras = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    for idx, txt in enumerate(paras):
+        if re.match(r"^\d+\.\d+(?:\.\d+)?\s+[A-Z]", txt) and len(txt) < 90:
+            current_cap = txt
+        elif txt == "Current Situation" and idx + 1 < len(paras):
+            body = paras[idx + 1]
+            for marker in boilerplate_markers:
+                if marker in body.lower():
+                    issues.append(f"Boilerplate Current Situation in '{current_cap}'.")
+            if body in situations:
+                issues.append(f"Recycled Current Situation shared by '{situations[body]}' and '{current_cap}'.")
+            else:
+                situations[body] = current_cap
+        elif txt == "Recommendation" and idx + 1 < len(paras):
+            body = paras[idx + 1]
+            for marker in boilerplate_markers:
+                if marker in body.lower():
+                    issues.append(f"Boilerplate Recommendation in '{current_cap}'.")
+            if body in recommendations:
+                issues.append(f"Recycled Recommendation shared by '{recommendations[body]}' and '{current_cap}'.")
+            else:
+                recommendations[body] = current_cap
+
+    # FinOps-specific check 2: Section 4.0 tables for unexpected 'Not Evaluated' cells
+    if not allow_not_evaluated:
+        for t_idx, tbl in enumerate(doc.tables):
+            if tbl.rows and len(tbl.rows[0].cells) == 2 and tbl.rows[0].cells[0].text.strip() == "Dimension":
+                for row in tbl.rows[1:]:
+                    dim = row.cells[0].text.strip()
+                    val = row.cells[1].text.strip()
+                    if val == "Not Evaluated":
+                        issues.append(f"Table {t_idx + 1} dimension '{dim}' rendered as 'Not Evaluated'.")
+
+    return issues
+

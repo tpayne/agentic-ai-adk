@@ -1253,3 +1253,42 @@ class TestItsmDocumentGeneration:
 
         text = "\n".join(p.text for p in docx.Document(out_path).paragraphs)
         assert "Additional Data" not in text or "incident_management" not in text.lower()
+
+
+def test_all_document_types_use_shared_finalizer_and_pass_standard_lint(tmp_path, monkeypatch):
+    """Verifies that every standard document builder in generation.py runs through
+    the single shared `finalize_standard_document` pipeline (sequential Heading 1/2/3,
+    sequential Figure numbering, smart subsection pagination, populated TOC fallback,
+    and zero blank pages)."""
+    from process_toolkit.docgen.structure import lint_standard_docx
+
+    monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    cases = [
+        (PROCESS_JSON_FILENAME, SAMPLE_PROCESS_NO_APPENDIX_NO_EXTRA_DATA, "process", "Order Fulfillment"),
+        (REQUIREMENTS_SUMMARY_FILENAME, SAMPLE_REQUIREMENTS_SUMMARY, "requirements", "Payments Platform"),
+        (PROPOSAL_RESPONSE_FILENAME, SAMPLE_PROPOSAL_RESPONSE, "proposal_response", "Vendor Portal"),
+        (TEST_SPECIFICATION_FILENAME, SAMPLE_TEST_SPECIFICATION, "test_specification", "Billing API"),
+        (DESIGN_JSON_FILENAME, SAMPLE_DESIGN, "design", "Payments Core"),
+        (TOGAF_JSON_FILENAME, SAMPLE_TOGAF, "togaf", "Enterprise Cloud"),
+        (ITSM_JSON_FILENAME, SAMPLE_ITSM, "itsm", "Checkout Service"),
+    ]
+
+    for filename, payload, schema_type, name in cases:
+        sub = tmp_path / schema_type
+        sub.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(paths, "OUTPUT_DIR", str(sub))
+        monkeypatch.setattr(paths, "output_dir", lambda s=sub: str(s))
+        (sub / filename).write_text(json.dumps(payload), encoding="utf-8")
+
+        result = create_standard_doc_from_file(name, schema_type=schema_type)
+        assert result.startswith("SUCCESS:"), f"{schema_type} failed: {result}"
+
+        docxs = sorted(sub.glob("*.docx"))
+        assert docxs, f"{schema_type} produced no .docx"
+        for docx_file in docxs:
+            issues = lint_standard_docx(str(docx_file))
+            assert issues == [], f"{schema_type} ({docx_file.name}) failed standard lint: {issues}"
+            gaps = _blank_page_gaps(str(docx_file))
+            assert gaps == [], f"{schema_type} ({docx_file.name}) had blank pages: {gaps}"
