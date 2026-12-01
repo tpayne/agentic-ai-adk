@@ -1241,18 +1241,17 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         _add_cover_slide(prs, title, subtitle, "CLOUD FINANCIAL MANAGEMENT (FINOPS FOUNDATION)", metadata_cards, badge)
 
         # -------------------------------------------------------------------------
-        # SLIDE 2: AGENDA (2-Column Balanced Layout for 16 Sections)
+        # SLIDE 2: AGENDA (2-Column Balanced Layout for 15 Sections)
         # -------------------------------------------------------------------------
         _add_agenda_slide(prs, [
             "Executive Summary & Cloud Financial Baseline",
-            "FinOps Foundation Maturity Overview vs. Industry Benchmark",
+            "FinOps Foundation Maturity Overview vs. Peer Benchmark",
             "Scoring Methodology & Capability Weighting Model",
-            "Full FinOps Maturity Dashboard (4 Domains x 22 Capabilities)",
+            "FinOps Capability Maturity Breakdown (4 Domains × 22 Capabilities)",
             "CFO Cloud Spend & Addressable Savings Waterfall Bridge",
             "FinOps Framework Domain Evaluations",
             "5-Lens Capability Maturity: Current vs. Target Scores",
             "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard",
-            "5-Lens Orthogonal Diagnostic Profile",
             "Critical Vulnerabilities & Governance Gaps",
             "ROI vs. Implementation Effort Prioritization Matrix",
             "Prioritized Recommendations Backlog",
@@ -1372,10 +1371,10 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         _autofit_card_group([box_s, box_g], min_body_pt=10.0, max_body_pt=12.5, max_header_pt=13.5, max_fill=0.86)
 
         # -------------------------------------------------------------------------
-        # SLIDE 4: FINOPS MATURITY OVERVIEW vs. INDUSTRY BENCHMARK (VISUAL GAUGES)
+        # SLIDE 4: FINOPS MATURITY OVERVIEW vs. PEER BENCHMARK (VISUAL GAUGES)
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps Foundation Maturity Overview vs. Industry Benchmark", "BENCHMARKING", 4
+            prs, "FinOps Foundation Maturity Overview vs. Peer Benchmark", "BENCHMARKING", 4
         )
         pic_s4 = None
         if chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]):
@@ -1385,10 +1384,10 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         highest_dom = max(prof_doms, key=lambda d: float(d.get("current_score", 0.0))) if prof_doms else None
         dw_map = resolved_weights.get("domain_weights") or {}
         s4_headline = (
-            f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer average — "
+            f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer benchmark — "
             f"improving {lowest_dom['title']} ({lowest_dom['current_score']:.1f}) offers the biggest jump toward your {target_score} goal."
             if lowest_dom
-            else f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer average, targeting {target_score}/5.0 on priority capabilities."
+            else f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer benchmark, targeting {target_score}/5.0 on priority capabilities."
         )
         callout_s4 = _add_executive_callout_banner(
             slide, x, y + Inches(4.36), w, Inches(1.06),
@@ -1493,18 +1492,20 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         )
 
         # -------------------------------------------------------------------------
-        # SLIDE 6: FULL 22-CAPABILITY FINOPS MATURITY DASHBOARD
+        # SLIDE 6: 22-CAPABILITY FINOPS MATURITY GRID (SPACIOUS 2x2 — NO GAUGE DUPLICATION)
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps Foundation Maturity Dashboard (4 Domains × 22 Capabilities)", "MATURITY DASHBOARD", 6
+            prs, "FinOps Capability Maturity Breakdown (4 Domains × 22 Capabilities)", "CAPABILITY BREAKDOWN", 6
         )
         pic_s6 = None
-        if chart_bundle and chart_bundle.get("full_dashboard") and os.path.isfile(chart_bundle["full_dashboard"]):
-            pic_s6 = slide.shapes.add_picture(chart_bundle["full_dashboard"], x, y - Inches(0.04), height=Inches(4.42))
-            if pic_s6.width > w:
-                ratio = w / pic_s6.width
-                pic_s6.width = int(w)
-                pic_s6.height = int(pic_s6.height * ratio)
+        cap_grid_path = (chart_bundle or {}).get("capability_grid") or (chart_bundle or {}).get("full_dashboard")
+        if cap_grid_path and os.path.isfile(cap_grid_path):
+            pic_s6 = slide.shapes.add_picture(cap_grid_path, x, y - Inches(0.06), width=w)
+            max_h_s6 = Inches(4.60)
+            if pic_s6.height > max_h_s6:
+                ratio = max_h_s6 / pic_s6.height
+                pic_s6.height = int(max_h_s6)
+                pic_s6.width = int(pic_s6.width * ratio)
             pic_s6.left = int(x + (w - pic_s6.width) / 2)
         s6_headline = (
             f"KEY TAKEAWAY: {highest_dom['title']} is your strongest area ({highest_dom['current_score']:.1f}/5.0), "
@@ -1513,9 +1514,9 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             else "KEY TAKEAWAY: Blue bars show current maturity and Green bars show your target goals across all 22 FinOps capabilities."
         )
         callout_s6 = _add_executive_callout_banner(
-            slide, x, y + Inches(4.48), w, Inches(0.96),
+            slide, x, y + Inches(4.60), w, Inches(0.86),
             s6_headline,
-            "How to read the bars: Blue shows where you are today, Green shows your target state, and the dark tick marks the industry average.",
+            "How to read the bars: Blue shows where you are today, Green shows your target state, and the dark tick marks the peer benchmark.",
         )
         _add_dissolve_animations(
             slide,
@@ -1532,10 +1533,34 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         pic_s7 = None
         if chart_bundle and chart_bundle.get("savings_waterfall") and os.path.isfile(chart_bundle["savings_waterfall"]):
             pic_s7 = slide.shapes.add_picture(chart_bundle["savings_waterfall"], x + Inches(0.45), y - Inches(0.02), width=w - Inches(0.90))
+        bridge = (chart_bundle or {}).get("savings_bridge") or {}
+        if bridge:
+            b_base = bridge["baseline_m"]
+            b_sav = bridge["total_savings_m"]
+            b_opt = bridge["optimized_m"]
+            b_pct = bridge["realized_pct"]
+            b_top2 = bridge["top_two_pct"]
+            b_rec = bridge.get("near_term_rec_savings_m", 0.0)
+            s7_headline = (
+                f"BOTTOM-LINE IMPACT: Across 12 months, these four levers model -${b_sav:.1f}M/yr ({b_pct:.1f}% reduction, "
+                f"${b_base:.1f}M → ${b_opt:.1f}M) — the midpoint of the {savings} addressable range."
+            )
+            if b_rec > 0:
+                s7_body = (
+                    f"Commitment discounts and rightsizing drive {b_top2}% of modeled savings. "
+                    f"Near-term quick-win actions on Slide 13 capture the first ${b_rec:.2f}M/yr directly, with full realization scaling across 12 months."
+                )
+            else:
+                s7_body = (
+                    f"Commitment discounts and rightsizing drive {b_top2}% of the modeled savings — making them the top two financial priorities."
+                )
+        else:
+            s7_headline = f"BOTTOM-LINE IMPACT: These four optimization levers can reduce your {spend} annual cloud bill by {savings}."
+            s7_body = "Commitment discounts and rightsizing drive the largest share of modeled savings — making them the top financial priorities."
         callout_s7 = _add_executive_callout_banner(
             slide, x, y + Inches(4.50), w, Inches(0.92),
-            f"BOTTOM-LINE IMPACT: These four optimization levers can reduce your {spend} annual cloud bill by {savings}.",
-            "Over 70% of the savings come from just two actions — expanding commitment discounts and rightsizing underused servers — making them the top financial priorities.",
+            s7_headline,
+            s7_body,
         )
         _add_dissolve_animations(
             slide,
@@ -1563,17 +1588,27 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         w_gov = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.8, 1)
         w_sust = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.2, 1)
 
+        focp_val = str(
+            gov_dom.get("focp_certified_engineers_count")
+            or gov_dom.get("finops_certified_practitioners_count")
+            or "FinOps CoE"
+        )
+        m_focp = re.search(r"(\d+)\s+(?:Certified\s+)?Practitioners?", focp_val, re.IGNORECASE)
+        if m_focp:
+            focp_display = f"{m_focp.group(1)} FOCP Certified"
+        else:
+            focp_display = focp_val[:24]
+
         domain_rows = [
             ["Understand Usage & Cost", "Cost Allocation & FOCUS 1.1", f"{w_uuc:.0f}%", alloc_dom.get("maturity", "Walk"), f"{alloc_dom.get('allocation_percentage', '84%')} Allocated", "Preventative SCP / Azure Policy deny rules & FOCUS 1.1"],
-            # CONFIRMED AS A REAL BUG: "variance_percentage" is not the
-            # canonical field (historical_variance_percentage, written by
-            # spreadsheet.py/update.py); "finops_certified_practitioners_count"
-            # is not the canonical FOCP field either (focp_certified_engineers_count).
-            ["Quantify Business Value", "Forecasting & Unit Economics", f"{w_qbv:.0f}%", budg_dom.get("maturity", "Walk"), f"{budg_dom.get('historical_variance_percentage') or budg_dom.get('variance_threshold_percentage', '6.8%')} Variance", "Dynamic ML rolling forecast & real-time unit economics"],
+            # CONFIRMED AS A REAL BUG: support both canonical
+            # `historical_variance_percentage` and example `variance_percentage` /
+            # `variance_threshold_percentage`.
+            ["Quantify Business Value", "Forecasting & Unit Economics", f"{w_qbv:.0f}%", budg_dom.get("maturity", "Walk"), f"{budg_dom.get('historical_variance_percentage') or budg_dom.get('variance_percentage') or budg_dom.get('variance_threshold_percentage', '6.8%')} Variance", "Dynamic ML rolling forecast & real-time unit economics"],
             ["Optimize Usage & Cost", "Rate & Commitment Coverage", f"{w_rate:.0f}%", rate_dom.get("maturity", "Run"), f"{cov} Coverage", "Quarterly laddered expiration & Hybrid Benefit"],
             ["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", work_dom.get("maturity", "Walk"), f"{work_dom.get('average_cpu_utilization', '24%')} Avg CPU", "Automated non-prod schedules & continuous rightsizing"],
             ["Optimize Usage & Cost", "Network, Egress & GenAI", f"{w_net:.0f}%", net_dom.get("maturity", "Walk"), f"{net_dom.get('egress_spend_percentage', '6.2%')} Egress", "PrivateLink bypass & LLM token/prompt caching"],
-            ["Manage FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", gov_dom.get("maturity", "Run"), str(gov_dom.get("focp_certified_engineers_count", "FinOps CoE"))[:24], "CI/CD PR cost estimation (Infracost) & FOCP training"],
+            ["Manage FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", gov_dom.get("maturity", "Run"), focp_display, "CI/CD PR cost estimation (Infracost) & FOCP training"],
             ["Manage FinOps Practice", "Sustainability & Carbon", f"{w_sust:.0f}%", sust_dom.get("maturity", "Walk"), str(sust_dom.get("emissions_tracking_status", "Scopes 1-3"))[:24], "Default new workloads to low-carbon cloud regions"],
         ]
 
@@ -1712,6 +1747,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 (f"{caps[leader_idx]} leads ({current_scores[leader_idx]}/20)", "The most mature capability assessed in this 5-Lens exercise."),
                 (f"{caps[laggard_idx]} lags ({current_scores[laggard_idx]}/20)", "Primary bottleneck — highest priority for structured remediation."),
                 ("Target Gap Pacing", f"Average gap of {avg_gap} points across assessed capabilities drives roadmap pacing."),
+                ("How the Scales Connect", "5 Lenses scored 0–4 each sum to 0–20 pts here, mapping to the 1.0–5.0 Crawl/Walk/Run score (1 + Score/5)."),
             ]
             if cohort_divergence_note:
                 points.insert(2, cohort_divergence_note)
@@ -1719,8 +1755,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             points = [
                 ("Commitment Discounts leads (16/20)", "High compute reservation coverage operating at a Run maturity posture."),
                 ("Workload Optimization lag (11/20)", "Primary bottleneck: rightsizing recommendations require manual engineering approval without automated CI/CD guardrails."),
-                ("Unit Economics in transition (10/20)", "Transactions are measured, but telemetry is not yet correlated in real-time to billing exports."),
                 ("Target Gap Pacing", "Average gap of 4.5 points across capabilities represents 6-9 months of systematic automation roadmap execution."),
+                ("How the Scales Connect", "5 Lenses scored 0–4 each sum to 0–20 pts here, mapping to the 1.0–5.0 Crawl/Walk/Run score (1 + Score/5)."),
             ]
         for p_title, p_desc in points:
             p1 = tf_sb.add_paragraph()
@@ -1761,9 +1797,9 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             pic_s10.left = int(x + (w - pic_s10.width) / 2)
         callout_s10 = _add_executive_callout_banner(
             slide, x, y + Inches(4.42), w, Inches(1.02),
-            f"STRATEGIC IMPLICATION: Your teams know FinOps well ({strongest_ln.capitalize()} {lens_avgs_s10[strongest_ln]}/4.0), "
+            f"STRATEGIC IMPLICATION: On the 0–4 Lens scale, your teams know FinOps well ({strongest_ln.capitalize()} {lens_avgs_s10[strongest_ln]}/4.0), "
             f"but {weakest_ln.capitalize()} ({lens_avgs_s10[weakest_ln]}/4.0) is holding maturity back.",
-            "The next step is not more training — it is automating routine checks like blocking untagged cloud resources and scheduling non-production shutdowns.",
+            "The next step is not more training — it is automating routine checks like blocking untagged cloud resources and rightsizing pull requests.",
         )
         _add_dissolve_animations(
             slide,
@@ -1772,90 +1808,9 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         )
 
         # -------------------------------------------------------------------------
-        # SLIDE 11: 5-LENS ORTHOGONAL PROFILE ACROSS CAPABILITIES (CHART 2)
+        # SLIDE 11: CRITICAL GAPS & RISK ANALYSIS
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "5-Lens Orthogonal Diagnostic Profile (0-4 Scale)", "ROOT CAUSE ANALYSIS", 11)
-
-        lens_names = ("knowledge", "process", "metrics", "adoption", "automation")
-        if parsed_lenses:
-            cats2 = caps
-            lens_series = {
-                lens: tuple(p[2][lens] for p in parsed_lenses)
-                for lens in lens_names
-            }
-        else:
-            cats2 = ["Allocation", "Forecasting", "Commitments", "Workload", "Unit Econ", "Governance"]
-            lens_series = {
-                "knowledge": (3, 3, 4, 3, 2, 3),
-                "process": (3, 3, 3, 2, 2, 3),
-                "metrics": (3, 3, 4, 2, 2, 3),
-                "adoption": (2, 3, 3, 2, 2, 3),
-                "automation": (2, 2, 2, 2, 1, 2),
-            }
-
-        chart_data2 = CategoryChartData()
-        chart_data2.categories = cats2
-        for lens in lens_names:
-            chart_data2.add_series(f"{lens.capitalize()} (0-4)", lens_series[lens])
-
-        ch2_w = Inches(11.7)
-        ch2_h = Inches(4.02)
-        ch2_shape = slide.shapes.add_chart(
-            XL_CHART_TYPE.COLUMN_CLUSTERED, x, y, ch2_w, ch2_h, chart_data2
-        )
-        ch2 = ch2_shape.chart
-        ch2.has_legend = True
-        ch2.legend.position = XL_LEGEND_POSITION.TOP
-        ch2.legend.include_in_layout = False
-
-        # Takeaway footer banner below chart
-        banner_y = y + ch2_h + Inches(0.18)
-        banner_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, banner_y, w, Inches(1.16))
-        banner_box.fill.solid()
-        banner_box.fill.fore_color.rgb = COLOR_ROYAL_BLUE
-        banner_box.line.color.rgb = COLOR_PRIMARY_BLUE
-
-        lens_averages = {
-            lens: round(sum(vals) / len(vals), 1) if vals else 0.0
-            for lens, vals in lens_series.items()
-        }
-        bottleneck_lens = min(lens_averages, key=lambda lens: lens_averages[lens])
-        other_lenses = [lens for lens in lens_names if lens != bottleneck_lens]
-
-        tf_bb = banner_box.text_frame
-        tf_bb.word_wrap = True
-        tf_bb.vertical_anchor = MSO_ANCHOR.MIDDLE
-        tf_bb.margin_left = Inches(0.18)
-        tf_bb.margin_right = Inches(0.18)
-        tf_bb.margin_top = Inches(0.08)
-        tf_bb.margin_bottom = Inches(0.08)
-        p_bb = tf_bb.paragraphs[0]
-        p_bb.text = (
-            f"★ KEY LENS DIAGNOSTIC: THE PRIMARY BOTTLENECK ACROSS CAPABILITIES IS "
-            f"{bottleneck_lens.upper()} (AVG {lens_averages[bottleneck_lens]} / 4.0)"
-        )
-        p_bb.font.bold = True
-        p_bb.font.size = Pt(9.5)
-        p_bb.font.color.rgb = COLOR_WHITE
-        p_bb.alignment = PP_ALIGN.LEFT
-
-        p_bb_sub = tf_bb.add_paragraph()
-        strongest = ", ".join(f"{lens.capitalize()} (Avg {lens_averages[lens]})" for lens in other_lenses[:2])
-        p_bb_sub.text = (
-            f"{strongest} are comparatively well established. However, reliance on manual engineering remediation "
-            f"creates high operational toil. Transitioning from Crawl/Walk to Run requires embedding policy-as-code guardrails."
-        )
-        p_bb_sub.font.size = Pt(8.5)
-        p_bb_sub.font.color.rgb = RGBColor(226, 232, 240)
-        p_bb_sub.space_before = Pt(3)
-        p_bb_sub.alignment = PP_ALIGN.LEFT
-
-        _autofit_card_group([banner_box], min_body_pt=9.5, max_body_pt=11.5, max_header_pt=13.0, max_fill=0.86, allow_spacing_boost=False)
-
-        # -------------------------------------------------------------------------
-        # SLIDE 12: CRITICAL GAPS & RISK ANALYSIS
-        # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", 12)
+        slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", 11)
 
         obs = data.get("observations_and_findings", [])
         if not obs:
@@ -1917,33 +1872,33 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         _autofit_card_group(gap_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
 
         # -------------------------------------------------------------------------
-        # SLIDE 13: ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX
+        # SLIDE 12: ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", 13
+            prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", 12
         )
-        pic_s13 = None
+        pic_s12 = None
         if chart_bundle and chart_bundle.get("roi_matrix") and os.path.isfile(chart_bundle["roi_matrix"]):
-            pic_s13 = slide.shapes.add_picture(chart_bundle["roi_matrix"], x, y - Inches(0.02), height=Inches(4.32))
-            pic_s13.left = int(x + (w - pic_s13.width) / 2)
+            pic_s12 = slide.shapes.add_picture(chart_bundle["roi_matrix"], x, y - Inches(0.02), height=Inches(4.32))
+            pic_s12.left = int(x + (w - pic_s12.width) / 2)
         recs_all = data.get("actionable_recommendations") or []
         p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1"][:3]
         p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
-        callout_s13 = _add_executive_callout_banner(
+        callout_s12 = _add_executive_callout_banner(
             slide, x, y + Inches(4.42), w, Inches(1.02),
             f"BOTTOM-LINE IMPACT: Start with the top-left Quick Wins ({p1_str}) — they deliver the highest savings for the least engineering work.",
             "Lower-right initiatives take more effort for smaller near-term returns, so hold off on them until core tagging, commitments, and rightsizing are in place.",
         )
         _add_dissolve_animations(
             slide,
-            [([pic_s13], 1500)] if pic_s13 is not None else [],
-            click_steps=[[callout_s13]],
+            [([pic_s12], 1500)] if pic_s12 is not None else [],
+            click_steps=[[callout_s12]],
         )
 
         # -------------------------------------------------------------------------
-        # SLIDE 14: PRIORITIZED ACTIONABLE RECOMMENDATIONS
+        # SLIDE 13: PRIORITIZED ACTIONABLE RECOMMENDATIONS
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", 14)
+        slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", 13)
 
         recs = data.get("actionable_recommendations", [])
         rec_rows = []
@@ -1969,33 +1924,65 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             ]
 
         r_headers = ["ID", "Priority", "Domain", "Action Title", "Effort", "Financial Impact", "Horizon"]
-        r_widths = [Inches(1.0), Inches(0.95), Inches(2.15), Inches(3.85), Inches(1.05), Inches(1.5), Inches(1.2)]
+        r_widths = [Inches(0.95), Inches(0.85), Inches(2.05), Inches(3.75), Inches(0.95), Inches(1.95), Inches(1.2)]
         _add_styled_table(slide, x, y, w, Inches(4.7), r_headers, rec_rows, r_widths)
 
         # -------------------------------------------------------------------------
-        # SLIDE 15: PHASED IMPLEMENTATION ROADMAP
+        # SLIDE 14: PHASED IMPLEMENTATION ROADMAP
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", 15)
+        slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", 14)
 
         phase_w = (w - Inches(0.4)) / 3
         phase_h = Inches(5.2)
 
+        def _parse_roadmap_items(raw_items: Any, fallback: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+            if not isinstance(raw_items, list) or not raw_items:
+                return fallback
+            parsed: List[Tuple[str, str]] = []
+            for item in raw_items[:4]:
+                if isinstance(item, dict):
+                    t = str(item.get("title") or item.get("name") or "").strip()
+                    d = str(item.get("detail") or item.get("description") or "").strip()
+                    if t or d:
+                        parsed.append((t or d, d if t else ""))
+                elif isinstance(item, str) and item.strip():
+                    txt = item.strip()
+                    if ": " in txt and txt.index(": ") <= 42:
+                        head, rest = txt.split(": ", 1)
+                        parsed.append((head.strip(), rest.strip()))
+                    elif " — " in txt and txt.index(" — ") <= 42:
+                        head, rest = txt.split(" — ", 1)
+                        parsed.append((head.strip(), rest.strip()))
+                    else:
+                        # Derive crisp 4-5 word action heading + full action detail on next line
+                        words = txt.split()
+                        if len(words) > 6:
+                            parsed.append((" ".join(words[:5]).rstrip(",;"), txt))
+                        else:
+                            parsed.append((txt, ""))
+            return parsed or fallback
+
+        raw_roadmap = data.get("roadmap") if isinstance(data.get("roadmap"), dict) else {}
+        default_p1 = [
+            ("Preventative Deny Policies", "Deploy AWS SCPs & Azure Policy to block untagged resources at deploy time."),
+            ("Rate Optimization Uplift", "Execute initial 1-year and 3-year Compute Savings Plans for baseline compute."),
+            ("Orphaned Storage Sweep", "Automate cleanup of unattached EBS volumes and unreferenced Azure managed disks."),
+        ]
+        default_p2 = [
+            ("Automated Nightly Shutdowns", "Implement scheduled stop/start Lambdas and Azure Automation for non-prod."),
+            ("Dynamic ML Forecasting", "Replace quarterly spreadsheets with rolling 12-month ML forecasts in BigQuery."),
+            ("GenAI Token Governance", "Deploy LiteLLM proxy with semantic caching to eliminate redundant API calls."),
+        ]
+        default_p3 = [
+            ("CI/CD Shift-Left Costing", "Integrate Infracost PR comments into GitHub Actions for real-time visibility."),
+            ("Automated Unit Economics", "Stream transaction telemetry into billing exports for COGS unit margin visibility."),
+            ("ESG Carbon Footprint", "Incorporate operational carbon data into executive FinOps KPI reviews."),
+        ]
+
         phases_data = [
-            ("PHASE 1: QUICK WINS", "Days 0 – 30", COLOR_PRIMARY_BLUE, [
-                ("Preventative Deny Policies", "Deploy AWS SCPs & Azure Policy to block untagged resources at deploy time."),
-                ("Rate Optimization Uplift", "Execute initial 1-year and 3-year Compute Savings Plans for baseline compute."),
-                ("Orphaned Storage Sweep", "Automate cleanup of unattached EBS volumes and unreferenced Azure managed disks."),
-            ]),
-            ("PHASE 2: FOUNDATIONS", "Days 30 – 90", COLOR_TEAL, [
-                ("Automated Nightly Shutdowns", "Implement scheduled stop/start Lambdas and Azure Automation for non-prod."),
-                ("Dynamic ML Forecasting", "Replace quarterly spreadsheets with rolling 12-month ML forecasts in BigQuery."),
-                ("GenAI Token Governance", "Deploy LiteLLM proxy with semantic caching to eliminate redundant API calls."),
-            ]),
-            ("PHASE 3: SCALE & CULTURE", "Days 90 – 180+", COLOR_ROYAL_BLUE, [
-                ("CI/CD Shift-Left Costing", "Integrate Infracost PR comments into GitHub Actions for real-time visibility."),
-                ("Automated Unit Economics", "Stream transaction telemetry into billing exports for COGS unit margin visibility."),
-                ("ESG Carbon Footprint", "Incorporate operational carbon data into executive FinOps KPI reviews."),
-            ]),
+            ("PHASE 1: QUICK WINS", "Days 0 – 30", COLOR_PRIMARY_BLUE, _parse_roadmap_items(raw_roadmap.get("phase_1_quick_wins"), default_p1)),
+            ("PHASE 2: FOUNDATIONS", "Days 30 – 90", COLOR_TEAL, _parse_roadmap_items(raw_roadmap.get("phase_2_foundations"), default_p2)),
+            ("PHASE 3: SCALE & CULTURE", "Days 90 – 180+", COLOR_ROYAL_BLUE, _parse_roadmap_items(raw_roadmap.get("phase_3_scale_and_culture"), default_p3)),
         ]
 
         phase_cards = []
@@ -2043,21 +2030,31 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
             for a_idx, (a_name, a_desc) in enumerate(p_actions):
                 p_a1 = tf_card.paragraphs[0] if a_idx == 0 else tf_card.add_paragraph()
-                p_a1.text = f"▶  {a_name}"
-                p_a1.font.bold = True
-                p_a1.font.size = Pt(9.5)
-                p_a1.font.color.rgb = COLOR_DARK_NAVY
-                p_a1.alignment = PP_ALIGN.LEFT
-                p_a1.space_before = Pt(0) if a_idx == 0 else Pt(11)
-                _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
-
-                p_a2 = tf_card.add_paragraph()
-                p_a2.text = a_desc
-                p_a2.font.size = Pt(8.3)
-                p_a2.font.color.rgb = COLOR_MID_SLATE
-                p_a2.alignment = PP_ALIGN.LEFT
-                p_a2.space_before = Pt(2)
-                _set_paragraph_indent(p_a2, left_in=0.22, hanging_in=0.0)
+                # If a_desc repeats a_name as a prefix (from plain roadmap bullet strings), render cleanly as one bullet
+                if a_desc and a_desc.startswith(a_name):
+                    p_a1.text = f"▶  {a_desc}"
+                    p_a1.font.bold = False
+                    p_a1.font.size = Pt(8.8)
+                    p_a1.font.color.rgb = COLOR_DARK_NAVY
+                    p_a1.alignment = PP_ALIGN.LEFT
+                    p_a1.space_before = Pt(0) if a_idx == 0 else Pt(10)
+                    _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
+                else:
+                    p_a1.text = f"▶  {a_name}"
+                    p_a1.font.bold = True
+                    p_a1.font.size = Pt(9.5)
+                    p_a1.font.color.rgb = COLOR_DARK_NAVY
+                    p_a1.alignment = PP_ALIGN.LEFT
+                    p_a1.space_before = Pt(0) if a_idx == 0 else Pt(11)
+                    _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
+                    if a_desc:
+                        p_a2 = tf_card.add_paragraph()
+                        p_a2.text = a_desc
+                        p_a2.font.size = Pt(8.3)
+                        p_a2.font.color.rgb = COLOR_MID_SLATE
+                        p_a2.alignment = PP_ALIGN.LEFT
+                        p_a2.space_before = Pt(2)
+                        _set_paragraph_indent(p_a2, left_in=0.22, hanging_in=0.0)
             phase_cards.append(p_card)
             phase_groups.append([p_card, p_bar])
 
@@ -2070,30 +2067,30 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             )
 
         # -------------------------------------------------------------------------
-        # SLIDE 16: FINOPS ADOPTION PLAYBOOK & CHANGE MANAGEMENT (OCM)
+        # SLIDE 15: FINOPS ADOPTION PLAYBOOK & CHANGE MANAGEMENT (OCM)
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps 3-Stage Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", 16
+            prs, "FinOps 3-Stage Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", 15
         )
-        pic_s16 = None
+        pic_s15 = None
         if chart_bundle and chart_bundle.get("adoption_playbook") and os.path.isfile(chart_bundle["adoption_playbook"]):
-            pic_s16 = slide.shapes.add_picture(chart_bundle["adoption_playbook"], x, y - Inches(0.02), height=Inches(4.32))
-            pic_s16.left = int(x + (w - pic_s16.width) / 2)
-        callout_s16 = _add_executive_callout_banner(
+            pic_s15 = slide.shapes.add_picture(chart_bundle["adoption_playbook"], x, y - Inches(0.02), height=Inches(4.32))
+            pic_s15.left = int(x + (w - pic_s15.width) / 2)
+        callout_s15 = _add_executive_callout_banner(
             slide, x, y + Inches(4.42), w, Inches(1.02),
             "STRATEGIC IMPLICATION: Roll out FinOps in three planned stages by business unit rather than forcing every team to adopt everything at once.",
             "Start with early-adopter teams to prove real savings first, building broad support across the business (Awareness → Acceptance → Adoption → Advocacy).",
         )
         _add_dissolve_animations(
             slide,
-            [([pic_s16], 1500)] if pic_s16 is not None else [],
-            click_steps=[[callout_s16]],
+            [([pic_s15], 1500)] if pic_s15 is not None else [],
+            click_steps=[[callout_s15]],
         )
 
         # -------------------------------------------------------------------------
-        # SLIDE 17: CONCLUSION & GOVERNANCE CADENCE
+        # SLIDE 16: CONCLUSION & GOVERNANCE CADENCE
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", 17)
+        slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", 16)
 
         c_box_w = (w - Inches(0.4)) / 2
         c_box_h = Inches(5.15)
@@ -2151,12 +2148,25 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         p_rh.font.size = Pt(11)
         p_rh.font.color.rgb = COLOR_PRIMARY_BLUE
 
-        imm_actions = [
-            ("1. Steering Committee Sign-Off", "Formalize FinOps charter and sponsor adoption of mandatory cost-allocation tags."),
-            ("2. Lock 1-Yr / 3-Yr Commitment Mix", "Execute immediate commitment purchase for steady-state baseline compute workloads."),
-            ("3. Enable Non-Prod Auto-Shutdown", "Implement nightly stop schedules on dev/test clusters to reduce idle burn."),
-            ("4. Operationalize FinOps Agent Toolkit", "Automate weekly questionnaire ingestion, FOCUS normalization, and executive reporting."),
-        ]
+        if recs_all:
+            imm_actions = []
+            for r_i, rec_item in enumerate(recs_all[:4], start=1):
+                r_title = str(rec_item.get("title") or "FinOps Priority Action").strip()
+                r_plan = str(rec_item.get("action_plan") or "").strip().splitlines()
+                first_step = re.sub(r"^\s*\d+\.\s*", "", r_plan[0]).strip() if r_plan else ""
+                r_imp = str(rec_item.get("financial_impact") or "").strip()
+                r_hor = str(rec_item.get("horizon") or "").strip()
+                r_desc = first_step or f"Target impact: {r_imp} ({r_hor})."
+                if r_imp and r_imp.lower() not in r_desc.lower():
+                    r_desc = f"{r_desc} ({r_imp})"
+                imm_actions.append((f"{r_i}. {r_title}", r_desc))
+        else:
+            imm_actions = [
+                ("1. Steering Committee Sign-Off", "Formalize FinOps charter and sponsor adoption of mandatory cost-allocation tags."),
+                ("2. Lock 1-Yr / 3-Yr Commitment Mix", "Execute immediate commitment purchase for steady-state baseline compute workloads."),
+                ("3. Enable Non-Prod Auto-Shutdown", "Implement nightly stop schedules on dev/test clusters to reduce idle burn."),
+                ("4. Operationalize FinOps Agent Toolkit", "Automate weekly questionnaire ingestion, FOCUS normalization, and executive reporting."),
+            ]
         for a_title, a_desc in imm_actions:
             p1 = tf_r.add_paragraph()
             p1.text = a_title
@@ -2173,21 +2183,27 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         _autofit_card_group([box_l, box_r], min_body_pt=10.0, max_body_pt=12.5, max_header_pt=15.0, max_fill=0.86)
 
         # -------------------------------------------------------------------------
-        # SLIDE 18: SUMMARY, CONCLUSION & Q&A
+        # SLIDE 17: SUMMARY, CONCLUSION & Q&A
         # -------------------------------------------------------------------------
+        s17_bridge_line = (
+            f"CFO Savings Bridge models -${bridge['total_savings_m']:.1f}M/yr ({bridge['realized_pct']:.1f}% reduction, "
+            f"${bridge['baseline_m']:.1f}M → ${bridge['optimized_m']:.1f}M) — midpoint of the {savings} opportunity."
+            if bridge
+            else "CFO Savings Waterfall & ROI/Effort Matrix prioritize immediate high-return initiatives."
+        )
         _add_summary_qa_slide(
             prs,
-            f"{org_name} is at {overall_mat.upper()} maturity (Weighted {mat_score} / 5.0 vs. {bench_score} benchmark), "
+            f"{org_name} is at {overall_mat.upper()} maturity (Weighted {mat_score} / 5.0 vs. {bench_score} peer benchmark), "
             f"targeting {target_score} / 5.0 with a {savings} savings opportunity on {spend} annual spend.",
             [
                 "Aligned with the official FinOps Foundation Framework & Playbook (CC BY 4.0) across 4 Domains and 22 Capabilities.",
                 f"{weights_note} — configurable via FinOps Consultant Agent & Excel.",
-                "CFO Savings Waterfall & ROI/Effort Matrix prioritize immediate high-return initiatives.",
-                "5-Lens Radar & Orthogonal diagnostics isolate systemic automation and process bottlenecks.",
+                s17_bridge_line,
+                "5-Lens Capability & Radar diagnostics isolate systemic automation and cohort-alignment bottlenecks.",
                 "3-Stage Adoption Playbook, OCM curve, and 180-day roadmap govern federated rollout.",
             ],
             "CLOUD FINANCIAL MANAGEMENT (FINOPS)",
-            18,
+            17,
         )
 
         # Save

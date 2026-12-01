@@ -488,7 +488,7 @@
       "domain": "Cost Allocation",
       "title": "Deploy Preventative IaC Tag Linting & Automated Kubernetes Namespace Split",
       "effort": "Low",
-      "financial_impact": "$3.9M Spend Attributed",
+      "financial_impact": "$3.9M Unallocated → Governed",
       "horizon": "0-30 Days",
       "action_plan": "1. Enforce mandatory 5-tag schema in Terraform/Bicep CI checks across all dev, staging, and prod accounts.\n2. Activate Kubecost/OpenCost proportional namespace chargeback for shared EKS/AKS/GKE clusters.\n3. Drive allocated spend above 95% within 60 days."
     },

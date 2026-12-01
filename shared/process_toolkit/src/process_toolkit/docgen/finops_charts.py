@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import tempfile
+import textwrap
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -1317,7 +1318,7 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax_l.add_patch(card_l)
 
     ax_l.text(50, 74.5, "FINOPS MATURITY ASSESSMENT", ha="center", va="center", fontsize=11.5, fontweight="bold", color=HEX_DOMAIN_BLUE)
-    ax_l.text(50, 68.2, "OVERALL SCORE vs. INDUSTRY BENCHMARK", ha="center", va="center", fontsize=8.0, fontweight="bold", color=HEX_MUTED)
+    ax_l.text(50, 68.2, "OVERALL SCORE vs. PEER BENCHMARK", ha="center", va="center", fontsize=8.0, fontweight="bold", color=HEX_MUTED)
 
     # Crawl -> Walk -> Run visual chevron strip
     stages = [
@@ -1420,10 +1421,13 @@ def _draw_domain_card_on_axes(
     rect: List[float],
     dom: Dict[str, Any],
     compact: bool = False,
+    slide_mode: bool = False,
 ) -> None:
     """Draws a single FinOps Domain maturity card (header + Current/Target mini-gauges +
     horizontal paired bars for every capability in that domain) inside `rect` = [left, bottom, width, height]."""
     left, bottom, width, height = rect
+    caps = dom["capabilities"]
+    is_dense = len(caps) >= 7
 
     # Outer rounded card border
     ax_card = fig.add_axes([left, bottom, width, height])
@@ -1431,11 +1435,89 @@ def _draw_domain_card_on_axes(
     ax_card.set_ylim(0, 100)
     ax_card.axis("off")
     bg = FancyBboxPatch(
-        (0.5, 0.5), 99, 99,
-        boxstyle="round,pad=0.3,rounding_size=2.0",
+        (0.4, 0.4), 99.2, 99.2,
+        boxstyle="round,pad=0.25,rounding_size=1.8",
         facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
     )
     ax_card.add_patch(bg)
+
+    if slide_mode:
+        # Compact top header strip so horizontal capability bars get maximum vertical breathing room
+        title_fs = 10.0 if is_dense else 10.6
+        sub_fs = 7.8 if is_dense else 8.2
+        hdr_y = 92.5 if is_dense else 90.5
+        sub_y = 85.2 if is_dense else 81.2
+        ax_card.text(3.0, hdr_y, dom["short_label"], ha="left", va="center", fontsize=title_fs, fontweight="bold", color=HEX_NAVY, zorder=3)
+        ax_card.text(3.0, sub_y, f"{dom['number']} {dom['title']}", ha="left", va="center", fontsize=sub_fs, color=HEX_MUTED, zorder=3)
+
+        g_scale = 0.50 if height < 0.45 else 0.54
+        g_box_h = height * (0.21 if is_dense else 0.255)
+        g_box_w = width * 0.34
+        ax_gauges = fig.add_axes([left + width - g_box_w - width * 0.015, bottom + height - g_box_h - height * 0.018, g_box_w, g_box_h])
+        ax_gauges.set_aspect("equal", adjustable="box")
+        ax_gauges.set_xlim(0, 54)
+        ax_gauges.set_ylim(-6, 17)
+        ax_gauges.axis("off")
+        _draw_semi_gauge(
+            ax_gauges, 13.5, 1.5, 11.2,
+            dom["current_score"], HEX_CURRENT_BLUE,
+            "CURRENT", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
+        )
+        _draw_semi_gauge(
+            ax_gauges, 40.5, 1.5, 11.2,
+            dom["target_score"], HEX_TARGET_GREEN,
+            "TARGET", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
+        )
+
+        label_pad = 0.345
+        bar_plot_h = height * (0.71 if is_dense else 0.645)
+        ax_b = fig.add_axes([
+            left + width * label_pad,
+            bottom + height * 0.035,
+            width * (0.97 - label_pad),
+            bar_plot_h,
+        ])
+        ax_b.set_facecolor("#FFFFFF")
+
+        y_pos = list(range(len(caps) - 1, -1, -1))
+        bar_h = 0.40
+        val_fs = 6.5 if is_dense else (6.9 if len(caps) >= 5 else 7.4)
+        ylabel_fs = 7.5 if is_dense else 8.1
+
+        for idx, cap in enumerate(caps):
+            yp = y_pos[idx]
+            if cap["assessed"]:
+                t_val = float(cap["target_score"])
+                c_val = float(cap["current_score"])
+                ax_b.barh(yp + bar_h / 2, t_val, height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3)
+                ax_b.barh(yp - bar_h / 2, c_val, height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
+                # Place value labels INSIDE the right end of each bar in crisp white bold text
+                # (eliminates stacked outside-bar collisions like 4.8 / 4.7 completely!)
+                if t_val >= 1.1:
+                    ax_b.text(t_val - 0.10, yp + bar_h / 2, f"{t_val:.1f}", va="center", ha="right", fontsize=val_fs, fontweight="bold", color="#FFFFFF", zorder=4)
+                else:
+                    ax_b.text(t_val + 0.08, yp + bar_h / 2, f"{t_val:.1f}", va="center", ha="left", fontsize=val_fs, fontweight="bold", color=HEX_SLATE, zorder=4)
+                if c_val >= 1.1:
+                    ax_b.text(c_val - 0.10, yp - bar_h / 2, f"{c_val:.1f}", va="center", ha="right", fontsize=val_fs, fontweight="bold", color="#FFFFFF", zorder=4)
+                else:
+                    ax_b.text(c_val + 0.08, yp - bar_h / 2, f"{c_val:.1f}", va="center", ha="left", fontsize=val_fs, fontweight="bold", color=HEX_DOMAIN_BLUE, zorder=4)
+            else:
+                ax_b.text(2.5, yp, "Not in Assessment Scope", ha="center", va="center", fontsize=7.5, style="italic", color=HEX_NOT_ASSESSED)
+
+        ax_b.set_xlim(0, 5.08)
+        ax_b.set_ylim(-0.58, len(caps) - 0.42)
+        ax_b.set_xticks([0, 1, 2, 3, 4, 5])
+        ax_b.xaxis.tick_top()
+        ax_b.tick_params(axis="x", labelsize=7.4, colors=HEX_MUTED, length=0, pad=2)
+        ax_b.set_yticks(y_pos)
+        ax_b.set_yticklabels([c["short_name"] for c in caps], fontsize=ylabel_fs, fontweight="bold", color=HEX_NAVY)
+        ax_b.tick_params(axis="y", length=0, pad=5)
+        ax_b.grid(axis="x", linestyle="--", linewidth=0.6, color="#E2E8F0", zorder=1)
+        ax_b.spines["top"].set_visible(False)
+        ax_b.spines["right"].set_visible(False)
+        ax_b.spines["bottom"].set_visible(False)
+        ax_b.spines["left"].set_color(HEX_BORDER)
+        return
 
     # Top header strip inside card
     title_fs = 8.4 if compact else 10.8
@@ -1472,7 +1554,6 @@ def _draw_domain_card_on_axes(
     ])
     ax_b.set_facecolor("#FFFFFF")
 
-    caps = dom["capabilities"]
     y_pos = list(range(len(caps) - 1, -1, -1))
     bar_h = 0.34
 
@@ -1483,8 +1564,10 @@ def _draw_domain_card_on_axes(
             ax_b.barh(yp - bar_h / 2, cap["current_score"], height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
             # Numeric labels at end of bars when not ultra-compact
             if not compact:
-                ax_b.text(cap["target_score"] + 0.08, yp + bar_h / 2, f"{cap['target_score']:.1f}", va="center", ha="left", fontsize=7.0, fontweight="bold", color=HEX_SLATE, zorder=4)
-                ax_b.text(cap["current_score"] + 0.08, yp - bar_h / 2, f"{cap['current_score']:.1f}", va="center", ha="left", fontsize=7.0, fontweight="bold", color=HEX_DOMAIN_BLUE, zorder=4)
+                n_lbl_fs = 5.6 if len(caps) >= 7 else 7.0
+                n_offset = bar_h * (0.58 if len(caps) >= 7 else 0.50)
+                ax_b.text(cap["target_score"] + 0.08, yp + n_offset, f"{cap['target_score']:.1f}", va="center", ha="left", fontsize=n_lbl_fs, fontweight="bold", color=HEX_SLATE, zorder=4)
+                ax_b.text(cap["current_score"] + 0.08, yp - n_offset, f"{cap['current_score']:.1f}", va="center", ha="left", fontsize=n_lbl_fs, fontweight="bold", color=HEX_DOMAIN_BLUE, zorder=4)
         else:
             ax_b.text(2.5, yp, "Not in Assessment Scope", ha="center", va="center", fontsize=6.5 if compact else 7.5, style="italic", color=HEX_NOT_ASSESSED)
 
@@ -1540,7 +1623,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     )
     ax_tl.add_patch(card_tl)
     ax_tl.text(50, 74.5, "FINOPS MATURITY ASSESSMENT", ha="center", va="center", fontsize=10.2, fontweight="bold", color=HEX_DOMAIN_BLUE)
-    ax_tl.text(50, 68.0, "OVERALL MATURITY vs. BENCHMARK", ha="center", va="center", fontsize=7.0, fontweight="bold", color=HEX_MUTED)
+    ax_tl.text(50, 68.0, "OVERALL MATURITY vs. PEER BENCHMARK", ha="center", va="center", fontsize=7.0, fontweight="bold", color=HEX_MUTED)
 
     cur_mat = str(profile.get("overall_current_maturity", "Walk")).upper()
     for st_name, sx, bg, fg in [("CRAWL", 20, "#EFF6FF", HEX_CURRENT_BLUE), ("WALK", 50, "#E0F2FE", HEX_DOMAIN_BLUE), ("RUN", 80, "#DCFCE7", HEX_RUN)]:
@@ -1610,6 +1693,41 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=220, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def render_capability_grid_dashboard(profile: Dict[str, Any], out_path: str) -> str:
+    """Renders a spacious, proportional 2x2 Domain x 22-Capability Maturity Grid PNG for Slide 6.
+
+    - Exact 16:9 slide-matched aspect ratio (11.7" x 4.72") so cards fill the slide edge-to-edge
+      with zero side whitespace shrinkage.
+    - Proportional row heights: Top row (4 & 5 capabilities) = 39%, Bottom row (5 & 8 capabilities) = 53%
+      so the 8-capability FinOps Practice domain has generous vertical breathing room.
+    - Crisp in-bar white bold score labels prevent adjacent value collisions.
+    """
+    fig = plt.figure(figsize=(11.7, 4.72), dpi=240)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    domains = profile["domains"]
+    card_rects = [
+        [0.008, 0.576, 0.486, 0.412],  # Top-Left: 1.0 Understand Usage & Cost (4 caps)
+        [0.506, 0.576, 0.486, 0.412],  # Top-Right: 2.0 Optimize Usage & Cost (5 caps)
+        [0.008, 0.056, 0.486, 0.502],  # Bottom-Left: 3.0 Quantify Business Value (5 caps)
+        [0.506, 0.056, 0.486, 0.502],  # Bottom-Right: 4.0 Manage FinOps Practice (8 caps)
+    ]
+    for dom, rect in zip(domains, card_rects):
+        _draw_domain_card_on_axes(fig, rect, dom, compact=False, slide_mode=True)
+
+    # Concise legend strictly narrower than the 2x2 card span so bbox_inches never adds side whitespace
+    fig.text(
+        0.50, 0.014,
+        "LEGEND:   Blue Bar = Current Rating (0–5)    |    Green Bar = Target Rating (0–5)    |    Black Gauge Tick = Peer Benchmark",
+        ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=HEX_NAVY,
+    )
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.04, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -1935,28 +2053,94 @@ def _parse_savings_pct(raw: Any, default_pct: float = 22.0) -> float:
     return default_pct
 
 
+def compute_spend_savings_bridge(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Single source of truth for Cloud Spend & Addressable Savings Waterfall numbers.
+
+    Reconciles every displayed lever value at display precision (1 decimal place in $M)
+    so that:
+      1. sum(lever_values) == total_savings_m   (exact)
+      2. baseline_m - total_savings_m == optimized_m   (exact)
+      3. realized_pct == round((total_savings_m / baseline_m) * 100, 1)
+    Also tallies quantified near-term savings from `actionable_recommendations`
+    (explicitly excluding attribution/governance-only items) so executive callouts can
+    bridge near-term quick wins to the full 12-month modeled waterfall.
+    """
+    exec_sum = data.get("executive_summary") or {}
+    raw_baseline = max(
+        1.0,
+        _parse_money_millions(
+            exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend"),
+            default_m=12.0,
+        ),
+    )
+    baseline_m = round(raw_baseline, 1)
+    raw_savings_str = str(
+        exec_sum.get("estimated_savings_percentage")
+        or exec_sum.get("identified_savings_potential")
+        or "21%"
+    )
+    target_pct = min(45.0, max(8.0, _parse_savings_pct(raw_savings_str, default_pct=21.0)))
+
+    # Reconcile at displayed 1-decimal $M precision so bar labels ALWAYS add up exactly
+    total_sav_m = round(baseline_m * (target_pct / 100.0), 1)
+    l1 = round(total_sav_m * 0.36, 1)
+    l2 = round(total_sav_m * 0.34, 1)
+    l3 = round(total_sav_m * 0.17, 1)
+    l4 = round(total_sav_m - l1 - l2 - l3, 1)
+    if l4 < 0.1 and total_sav_m >= 0.4:
+        l4 = 0.1
+        l1 = round(total_sav_m - l2 - l3 - l4, 1)
+
+    levers: List[Tuple[str, float]] = [
+        ("Rate &\nCommitments", l1),
+        ("Workload\nRightsizing", l2),
+        ("Idle & Storage\nLifecycle", l3),
+        ("Network &\nAI Efficiency", l4),
+    ]
+    total_sav_m = round(sum(v for _, v in levers), 1)
+    optimized_m = round(baseline_m - total_sav_m, 1)
+    realized_pct = round((total_sav_m / baseline_m) * 100.0, 1) if baseline_m > 0 else 0.0
+    top_two_pct = round(((l1 + l2) / total_sav_m) * 100.0) if total_sav_m > 0 else 70
+
+    # Quantify direct run-rate savings from actionable_recommendations (excluding governance/attribution-only rows)
+    near_term_rec_savings_m = 0.0
+    quantified_rec_ids: List[str] = []
+    for rec in (data.get("actionable_recommendations") or []):
+        if not isinstance(rec, dict):
+            continue
+        imp = str(rec.get("financial_impact") or "")
+        imp_l = imp.lower()
+        if any(kw in imp_l for kw in ("saving", "reduction", "cut", "recapture")) and any(ch.isdigit() for ch in imp):
+            val_m = _parse_money_millions(imp, default_m=0.0)
+            if val_m > 0:
+                near_term_rec_savings_m += val_m
+                if rec.get("id"):
+                    quantified_rec_ids.append(str(rec["id"]))
+    near_term_rec_savings_m = round(near_term_rec_savings_m, 2)
+
+    return {
+        "baseline_m": baseline_m,
+        "total_savings_m": total_sav_m,
+        "optimized_m": optimized_m,
+        "realized_pct": realized_pct,
+        "target_pct": target_pct,
+        "savings_range_label": raw_savings_str,
+        "levers": levers,
+        "top_two_pct": top_two_pct,
+        "near_term_rec_savings_m": near_term_rec_savings_m,
+        "quantified_rec_ids": quantified_rec_ids,
+    }
+
+
 def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> str:
     """Renders a CFO-grade Cloud Spend & Addressable Savings Waterfall Bridge PNG
     showing Current Annual Spend -> 4 FinOps Optimization Levers -> Optimized Run-Rate."""
-    exec_sum = data.get("executive_summary") or {}
-    baseline_m = max(1.0, _parse_money_millions(
-        exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend"),
-        default_m=12.0,
-    ))
-    savings_pct = min(45.0, max(8.0, _parse_savings_pct(
-        exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential"),
-        default_pct=21.0,
-    )))
-    total_sav_m = round(baseline_m * (savings_pct / 100.0), 2)
-
-    # Split addressable savings across the 4 FinOps optimization levers
-    levers = [
-        ("Rate &\nCommitments", round(total_sav_m * 0.36, 2)),
-        ("Workload\nRightsizing", round(total_sav_m * 0.34, 2)),
-        ("Idle & Storage\nLifecycle", round(total_sav_m * 0.17, 2)),
-        ("Network &\nAI Efficiency", round(total_sav_m - round(total_sav_m * 0.36, 2) - round(total_sav_m * 0.34, 2) - round(total_sav_m * 0.17, 2), 2)),
-    ]
-    optimized_m = round(baseline_m - sum(v for _, v in levers), 2)
+    bridge = compute_spend_savings_bridge(data)
+    baseline_m = bridge["baseline_m"]
+    total_sav_m = bridge["total_savings_m"]
+    optimized_m = bridge["optimized_m"]
+    realized_pct = bridge["realized_pct"]
+    levers = bridge["levers"]
 
     fig = plt.figure(figsize=(10.6, 4.4), dpi=230)
     fig.patch.set_facecolor("#FFFFFF")
@@ -1971,18 +2155,18 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> str:
         boxstyle="round,pad=0.3,rounding_size=1.4",
         facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
     ))
-    ax_bg.text(2.5, 45.8, "CFO Cloud Spend & Addressable Savings Bridge (Annualized)", fontsize=11.0, fontweight="bold", color=HEX_NAVY, va="center")
-    ax_bg.text(2.5, 41.8, "Modeled run-rate reduction across Rate Optimization, Workload Efficiency, Storage Hygiene & Network/AI", fontsize=7.6, color=HEX_MUTED, va="center")
+    ax_bg.text(2.5, 45.8, "CFO Cloud Spend & Addressable Savings Bridge (12-Month Modeled)", fontsize=10.8, fontweight="bold", color=HEX_NAVY, va="center")
+    ax_bg.text(2.5, 41.8, "Midpoint run-rate reduction across Rate Optimization, Workload Rightsizing, Storage Hygiene & Network/AI", fontsize=7.5, color=HEX_MUTED, va="center")
 
     # Top-right CFO savings pill
     pill = FancyBboxPatch(
-        (73.5, 40.5), 24.0, 7.2,
+        (72.5, 40.5), 25.0, 7.2,
         boxstyle="round,pad=0.25,rounding_size=1.2",
         facecolor="#DCFCE7", edgecolor="#16A34A", linewidth=1.1, zorder=2,
     )
     ax_bg.add_patch(pill)
-    ax_bg.text(85.5, 45.3, f"TARGET SAVINGS: -${total_sav_m:.1f}M / YR", ha="center", va="center", fontsize=8.0, fontweight="bold", color="#166534", zorder=3)
-    ax_bg.text(85.5, 42.3, f"({savings_pct:.0f}% Run-Rate Reduction)", ha="center", va="center", fontsize=7.0, color="#15803D", zorder=3)
+    ax_bg.text(85.0, 45.3, f"MODELED TARGET: -${total_sav_m:.1f}M / YR", ha="center", va="center", fontsize=7.8, fontweight="bold", color="#166534", zorder=3)
+    ax_bg.text(85.0, 42.3, f"({realized_pct:.1f}% Run-Rate Reduction)", ha="center", va="center", fontsize=7.0, color="#15803D", zorder=3)
 
     # Waterfall plot axes
     ax = fig.add_axes([0.08, 0.17, 0.88, 0.62])
@@ -2285,30 +2469,43 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
     for sp in ("left", "bottom"):
         ax.spines[sp].set_color(HEX_SLATE)
 
-    # Right legend panel listing numbered recommendations cleanly
-    ax_leg = fig.add_axes([0.58, 0.08, 0.40, 0.78])
+    # Right legend panel listing numbered recommendations cleanly without mid-word clipping
+    ax_leg = fig.add_axes([0.575, 0.06, 0.405, 0.81])
     ax_leg.set_xlim(0, 100)
     ax_leg.set_ylim(0, 100)
     ax_leg.axis("off")
-    ax_leg.text(2, 96, "INITIATIVE KEY (BY PRIORITY)", fontsize=8.4, fontweight="bold", color=HEX_DOMAIN_BLUE, va="center")
+    ax_leg.text(1.5, 97.2, "INITIATIVE KEY (BY PRIORITY)", fontsize=8.4, fontweight="bold", color=HEX_DOMAIN_BLUE, va="center")
     if not items:
-        ax_leg.text(2, 88, "Recommendations will appear here once\nthe assessment identifies prioritized actions.",
+        ax_leg.text(1.5, 89, "Recommendations will appear here once\nthe assessment identifies prioritized actions.",
                      fontsize=7.4, color=HEX_MUTED, va="top")
 
-    step_y = 14.5
+    step_y = 15.2
     for idx, it in enumerate(items):
-        cy = 84.5 - idx * step_y
+        cy = 86.2 - idx * step_y
         q_col = "#15803D" if (it["x"] < 5 and it["y"] >= 5) else ("#1D4ED8" if it["y"] >= 5 else "#D97706")
         ax_leg.add_patch(FancyBboxPatch(
-            (1, cy - 5.2), 97, 12.2,
+            (1.0, cy - 6.2), 97.5, 13.6,
             boxstyle="round,pad=0.2,rounding_size=1.2",
             facecolor="#F8FAFC", edgecolor="#E2E8F0", linewidth=0.8, zorder=1,
         ))
-        ax_leg.add_patch(patches.Circle((7.5, cy + 0.9), 3.6, facecolor=q_col, zorder=2))
-        ax_leg.text(7.5, cy + 0.9, str(it["num"]), ha="center", va="center", fontsize=7.8, fontweight="bold", color="#FFFFFF", zorder=3)
-        short_t = it["title"][:44] + ("..." if len(it["title"]) > 44 else "")
-        ax_leg.text(14.0, cy + 3.0, short_t, ha="left", va="center", fontsize=7.4, fontweight="bold", color=HEX_NAVY, zorder=3)
-        ax_leg.text(14.0, cy - 1.8, f"{it['id']}  |  Effort: {it['effort_label']}  |  Impact: {it['impact_label']}", ha="left", va="center", fontsize=6.7, color=HEX_MUTED, zorder=3)
+        ax_leg.add_patch(patches.Circle((6.8, cy + 0.6), 3.4, facecolor=q_col, zorder=2))
+        ax_leg.text(6.8, cy + 0.6, str(it["num"]), ha="center", va="center", fontsize=7.6, fontweight="bold", color="#FFFFFF", zorder=3)
+
+        wrapped_lines = textwrap.wrap(it["title"], width=44)
+        if len(wrapped_lines) > 2:
+            wrapped_lines = [wrapped_lines[0], wrapped_lines[1][:41].rstrip() + "..."]
+        if len(wrapped_lines) == 1:
+            ax_leg.text(12.8, cy + 2.8, wrapped_lines[0], ha="left", va="center", fontsize=7.1, fontweight="bold", color=HEX_NAVY, zorder=3)
+            meta_y = cy - 2.3
+        else:
+            ax_leg.text(12.8, cy + 4.3, wrapped_lines[0], ha="left", va="center", fontsize=6.6, fontweight="bold", color=HEX_NAVY, zorder=3)
+            ax_leg.text(12.8, cy + 0.6, wrapped_lines[1], ha="left", va="center", fontsize=6.6, fontweight="bold", color=HEX_NAVY, zorder=3)
+            meta_y = cy - 3.6
+        ax_leg.text(
+            12.8, meta_y,
+            f"{it['id']}  |  Effort: {it['effort_label']}  |  Impact: {it['impact_label']}",
+            ha="left", va="center", fontsize=6.2, color=HEX_MUTED, zorder=3,
+        )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
@@ -2484,7 +2681,9 @@ def generate_finops_chart_bundle(
     framework_map = _safe_render("domains_map", render_domains_capabilities_map, os.path.join(target_dir, "finops_domains_map.png"))
     exec_overview = _safe_render("executive_overview", render_executive_maturity_overview, profile, os.path.join(target_dir, "finops_executive_overview.png"))
     full_dashboard = _safe_render("full_dashboard", render_full_maturity_dashboard, profile, os.path.join(target_dir, "finops_maturity_dashboard.png"))
+    capability_grid = _safe_render("capability_grid", render_capability_grid_dashboard, profile, os.path.join(target_dir, "finops_capability_grid.png"))
     adoption_playbook = _safe_render("adoption_playbook", render_adoption_ocm_playbook, profile, os.path.join(target_dir, "finops_adoption_playbook.png"))
+    savings_bridge = compute_spend_savings_bridge(data)
     savings_waterfall = _safe_render("savings_waterfall", render_spend_savings_waterfall, data, os.path.join(target_dir, "finops_savings_waterfall.png"))
     lens_radar = _safe_render("lens_radar", render_5lens_radar_dashboard, data, os.path.join(target_dir, "finops_5lens_radar.png"))
     roi_matrix = _safe_render("roi_matrix", render_roi_effort_matrix, data, profile, os.path.join(target_dir, "finops_roi_effort_matrix.png"))
@@ -2499,9 +2698,11 @@ def generate_finops_chart_bundle(
 
     bundle = {
         "profile": profile,
+        "savings_bridge": savings_bridge,
         "framework_map": framework_map,
         "executive_overview": exec_overview,
         "full_dashboard": full_dashboard,
+        "capability_grid": capability_grid,
         "adoption_playbook": adoption_playbook,
         "savings_waterfall": savings_waterfall,
         "lens_radar": lens_radar,

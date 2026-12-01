@@ -67,7 +67,7 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     assert "Scoring Methodology & Capability Weighting Model" in all_deck_text
     assert "Weighted Composite Scoring" in all_deck_text
     assert "WEIGHTING NOTE:" in all_deck_text
-    assert len(prs.slides) == 18
+    assert len(prs.slides) == 17
 
 
 def test_generate_design_deck_creates_valid_presentation(clean_output_dir):
@@ -162,8 +162,8 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
     assert body_card_sizes
     assert max(body_card_sizes) >= 11.5
 
-    # Verify Roadmap slide (Slide 15) has uniform left alignment & hanging indent on all bullets
-    roadmap_slide = prs.slides[14]
+    # Verify Roadmap slide (Slide 14) has uniform left alignment & hanging indent on all bullets
+    roadmap_slide = prs.slides[13]
     roadmap_cards = [
         sh for sh in roadmap_slide.shapes
         if sh.shape_type == 1 and sh.has_text_frame and "Preventative Deny Policies" in sh.text_frame.text
@@ -178,7 +178,7 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
     # Verify 1.5s dissolve-in animations (<p:timing>) exist on strategic FinOps slides
     # using cumulative Level-2 step delays (1500ms, 3850ms, 6200ms) with zero fragile evt="onEnd"
     ns_p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
-    animated_slides = (4, 5, 6, 7, 10, 13, 15, 16)
+    animated_slides = (4, 5, 6, 7, 10, 12, 14, 15)
     for slide_num in animated_slides:
         sl = prs.slides[slide_num - 1]
         timing = sl._element.find(f"{ns_p}timing")
@@ -191,15 +191,15 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
         valid_spids = {str(sh.shape_id) for sh in sl.shapes}
         for bld in timing.findall(f".//{ns_p}bldP"):
             assert bld.get("spid") in valid_spids
-    # Roadmap slide (Slide 15) cascades all 3 phases at 1500ms, 3850ms, and 6200ms
-    s15_xml = prs.slides[14]._element.find(f"{ns_p}timing").xml
-    assert 'delay="1500"' in s15_xml
-    assert 'delay="3850"' in s15_xml
-    assert 'delay="6200"' in s15_xml
+    # Roadmap slide (Slide 14) cascades all 3 phases at 1500ms, 3850ms, and 6200ms
+    s14_xml = prs.slides[13]._element.find(f"{ns_p}timing").xml
+    assert 'delay="1500"' in s14_xml
+    assert 'delay="3850"' in s14_xml
+    assert 'delay="6200"' in s14_xml
     # Verify context-matched executive callouts ('Key Takeaway', 'Strategic Implication', or 'Bottom-Line Impact')
     # appear and animate in ON KEY CLICK (clickEffect / indefinite) after the 1.5s diagram dissolve
     callout_labels = ("KEY TAKEAWAY", "STRATEGIC IMPLICATION", "BOTTOM-LINE IMPACT")
-    for s_num in (4, 5, 6, 7, 10, 13, 16):
+    for s_num in (4, 5, 6, 7, 10, 12, 15):
         sl = prs.slides[s_num - 1]
         sl_txt = _slide_text(sl)
         assert any(lbl in sl_txt for lbl in callout_labels), f"Slide {s_num} missing executive callout label"
@@ -207,3 +207,46 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
         t_xml = sl._element.find(f"{ns_p}timing").xml
         assert 'nodeType="clickEffect"' in t_xml, f"Slide {s_num} callout should reveal on key click"
         assert 'delay="indefinite"' in t_xml
+
+
+def test_finops_waterfall_math_reconciles_exactly_and_roadmap_uses_client_data(clean_output_dir):
+    from process_toolkit.docgen.finops_charts import compute_spend_savings_bridge
+
+    data = {
+        "document_metadata": {"organization_name": "BridgeCorp", "assessment_date": "2026-12-01"},
+        "executive_summary": {
+            "annual_cloud_spend_estimate": "$24,500,000",
+            "estimated_savings_percentage": "18% - 24% ($4.4M - $5.9M/yr)",
+        },
+        "actionable_recommendations": [
+            {"id": "REC-001", "priority": "P1", "title": "Automate Rightsizing", "effort": "Medium", "financial_impact": "$1.4M/yr Savings", "horizon": "30-90 Days"},
+            {"id": "REC-002", "priority": "P1", "title": "Enforce Tagging", "effort": "Low", "financial_impact": "$3.9M Unallocated → Governed", "horizon": "0-30 Days"},
+            {"id": "REC-003", "priority": "P1", "title": "Database Reservations", "effort": "Low", "financial_impact": "$850k/yr Savings", "horizon": "0-30 Days"},
+            {"id": "REC-004", "priority": "P2", "title": "Topology Routing", "effort": "Low", "financial_impact": "$200k/yr Savings", "horizon": "30-90 Days"},
+        ],
+        "roadmap": {
+            "phase_1_quick_wins": ["Custom Phase 1 Tag Linting Gate"],
+            "phase_2_foundations": ["Custom Phase 2 Automated PR Rightsizing"],
+            "phase_3_scale_and_culture": ["Custom Phase 3 ERP GL Chargeback"],
+        },
+    }
+    bridge = compute_spend_savings_bridge(data)
+    lever_sum = round(sum(v for _, v in bridge["levers"]), 1)
+    assert lever_sum == bridge["total_savings_m"]
+    assert round(bridge["baseline_m"] - bridge["total_savings_m"], 1) == bridge["optimized_m"]
+    # Governance-only REC-002 ($3.9M Unallocated -> Governed) must NOT be counted as direct savings
+    assert bridge["near_term_rec_savings_m"] == 2.45
+    assert bridge["quantified_rec_ids"] == ["REC-001", "REC-003", "REC-004"]
+
+    deck_path = generate_finops_deck(data, process_name="BridgeCorp")
+    prs = pptx.Presentation(deck_path)
+    # Slide 7 callout uses the exact reconciled waterfall numbers
+    s7_txt = _slide_text(prs.slides[6])
+    assert f"-${bridge['total_savings_m']:.1f}M/yr" in s7_txt
+    assert f"${bridge['optimized_m']:.1f}M" in s7_txt
+    # Slide 14 uses client roadmap data instead of hardcoded fallback
+    s14_txt = _slide_text(prs.slides[13])
+    assert "Custom Phase 1 Tag Linting Gate" in s14_txt
+    assert "Custom Phase 2 Automated PR Rightsizing" in s14_txt
+    assert "Custom Phase 3 ERP GL Chargeback" in s14_txt
+    assert "Orphaned Storage Sweep" not in s14_txt
