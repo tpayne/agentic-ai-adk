@@ -62,6 +62,12 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     # Verify widescreen 16:9
     assert prs.slide_width > prs.slide_height
     _assert_has_agenda_and_summary_slides(prs)
+    # Verify dedicated Weighting Model slide + disclosures appear in PowerPoint deck
+    all_deck_text = "\n".join(_slide_text(s) for s in prs.slides)
+    assert "Scoring Methodology & Capability Weighting Model" in all_deck_text
+    assert "Weighted Composite Scoring" in all_deck_text
+    assert "WEIGHTING NOTE:" in all_deck_text
+    assert len(prs.slides) == 18
 
 
 def test_generate_design_deck_creates_valid_presentation(clean_output_dir):
@@ -121,3 +127,68 @@ def test_create_executive_deck_dispatch(clean_output_dir):
     assert os.path.exists(path)
     prs = pptx.Presentation(path)
     assert len(prs.slides) == 9
+
+
+def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_output_dir):
+    from process_toolkit.docgen.presentation import (
+        _estimate_shape_text_height_pt,
+        _extract_paragraph_spec,
+    )
+
+    deck_path = generate_finops_deck(
+        {
+            "document_metadata": {"organization_name": "Acme Corp", "assessment_date": "2026-12-01"},
+            "executive_summary": {
+                "annual_cloud_spend_estimate": "$24,500,000",
+                "estimated_savings_percentage": "18% - 24% ($4.4M - $5.9M/yr)",
+            },
+            "domains": {"rate_optimization": {"maturity": "Run"}},
+        },
+        process_name="Acme Corp",
+    )
+    prs = pptx.Presentation(deck_path)
+    body_card_sizes = []
+    for s_idx, slide in enumerate(prs.slides, start=1):
+        for sh in slide.shapes:
+            if not sh.has_text_frame or not sh.text_frame.text.strip():
+                continue
+            est_h, avail_h = _estimate_shape_text_height_pt(sh)
+            assert est_h <= avail_h * 1.05, f"Slide {s_idx} overflowed: {est_h:.1f}pt > {avail_h:.1f}pt ({sh.text_frame.text[:50]!r})"
+            if s_idx >= 3 and sh.shape_type == 1 and sh.height / 914400.0 >= 1.8:
+                sizes = [_extract_paragraph_spec(p)[1] for p in sh.text_frame.paragraphs if p.text.strip()]
+                if sizes:
+                    body_card_sizes.append(min(sizes))
+    # Space-aware auto-fit should scale spacious content cards well above tiny 8.5pt text
+    assert body_card_sizes
+    assert max(body_card_sizes) >= 11.5
+
+    # Verify Roadmap slide (Slide 15) has uniform left alignment & hanging indent on all bullets
+    roadmap_slide = prs.slides[14]
+    roadmap_cards = [
+        sh for sh in roadmap_slide.shapes
+        if sh.shape_type == 1 and sh.has_text_frame and "Preventative Deny Policies" in sh.text_frame.text
+    ]
+    assert len(roadmap_cards) == 1
+    for p in roadmap_cards[0].text_frame.paragraphs:
+        if p.text.strip():
+            assert p.alignment == PP_ALIGN.LEFT
+            pPr = p._p.pPr
+            assert pPr is not None and int(pPr.get("marL", "0")) > 0
+
+    # Verify 1.5s dissolve-in animations (<p:timing>) exist on strategic FinOps slides
+    ns_p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    animated_slides = (4, 5, 6, 7, 10, 13, 15, 16)
+    for slide_num in animated_slides:
+        sl = prs.slides[slide_num - 1]
+        timing = sl._element.find(f"{ns_p}timing")
+        assert timing is not None, f"Slide {slide_num} missing <p:timing> animation"
+        xml_str = timing.xml
+        assert 'filter="dissolve"' in xml_str
+        assert 'delay="1500"' in xml_str
+        # Every targeted spid must match an actual shape on the slide
+        valid_spids = {str(sh.shape_id) for sh in sl.shapes}
+        for bld in timing.findall(f".//{ns_p}bldP"):
+            assert bld.get("spid") in valid_spids
+    # Roadmap slide (Slide 15) should cascade Phase 2 (1500ms) -> Phase 3 (3000ms)
+    s15_xml = prs.slides[14]._element.find(f"{ns_p}timing").xml
+    assert 'delay="3000"' in s15_xml

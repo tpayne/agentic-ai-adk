@@ -144,20 +144,20 @@ def _add_finops_executive_summary_section(
         rt.font.color.rgb = _HEX_ACCENT_BLUE
         p_t.add_run(str(takeaway))
 
-    # Metric summary table (enhanced with Target & Benchmark when profile available)
-    cur_score = exec_sum.get("maturity_score")
-    if cur_score is None and profile:
-        cur_score = profile.get("overall_current")
-    tgt_score = exec_sum.get("target_maturity_score")
-    if tgt_score is None and profile:
-        tgt_score = profile.get("overall_target")
-    bench_score = exec_sum.get("industry_benchmark_score")
-    if bench_score is None and profile:
-        bench_score = profile.get("overall_benchmark")
+    # Metric summary table (enhanced with Weighted Current, Target & Benchmark from profile)
+    cur_score = profile.get("overall_current") if profile else exec_sum.get("maturity_score")
+    if cur_score is None:
+        cur_score = exec_sum.get("maturity_score")
+    tgt_score = profile.get("overall_target") if profile else exec_sum.get("target_maturity_score")
+    if tgt_score is None:
+        tgt_score = exec_sum.get("target_maturity_score")
+    bench_score = profile.get("overall_benchmark") if profile else exec_sum.get("industry_benchmark_score")
+    if bench_score is None:
+        bench_score = exec_sum.get("industry_benchmark_score")
 
     headers = [
         "Overall Maturity",
-        "Current Score (1-5)",
+        "Weighted Score (1-5)",
         "Target Score (1-5)",
         "Industry Benchmark",
         "Annual Cloud Spend",
@@ -166,7 +166,7 @@ def _add_finops_executive_summary_section(
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
     row = table.add_row().cells
-    row[0].text = str(exec_sum.get("overall_maturity") or (profile.get("overall_current_maturity") if profile else "Crawl"))
+    row[0].text = str((profile.get("overall_current_maturity") if profile else None) or exec_sum.get("overall_maturity") or "Crawl")
     row[1].text = str(cur_score if cur_score is not None else "N/A")
     row[2].text = str(tgt_score if tgt_score is not None else "N/A")
     row[3].text = str(bench_score if bench_score is not None else "N/A")
@@ -174,6 +174,25 @@ def _add_finops_executive_summary_section(
     row[5].text = str(exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential") or "N/A")
     apply_iso_table_formatting(table, doc)
     doc.add_paragraph()
+
+    # Scoring & Capability Weighting Disclosure Note
+    weights_info = (profile or {}).get("weights") or {}
+    weights_note = (profile or {}).get("weights_note") or ""
+    if weights_note or weights_info:
+        p_w = doc.add_paragraph()
+        rw_hdr = p_w.add_run("Scoring & Capability Weighting Note: ")
+        rw_hdr.bold = True
+        rw_hdr.font.color.rgb = _HEX_ACCENT_BLUE
+        preset_label = str(weights_info.get("preset") or "enterprise_default").replace("_", " ").title()
+        rationale = str(weights_info.get("rationale") or "").strip()
+        note_body = (
+            f"{weights_note} (Profile: {preset_label}). "
+            f"{rationale + ' ' if rationale else ''}"
+            "All domain and overall maturity scores are computed as percentage-weighted averages normalized to 100% "
+            "and may be customized per client priority via the FinOps Consulting Agent or the Excel Assessment Workbook "
+            "('Capability Weights & Config' and 'Maturity Scorecard & Grading' tabs)."
+        )
+        p_w.add_run(note_body)
 
     # Visual 1: FinOps Foundation Domains & Capabilities Map
     if chart_bundle and chart_bundle.get("framework_map"):
@@ -242,6 +261,65 @@ def _add_finops_executive_summary_section(
             r[4].text = str(act.get("roi_impact") or act.get("financial_impact") or "High")
             r[5].text = str(act.get("timeframe") or ("0-30 Days" if idx <= 3 else ("30-90 Days" if idx <= 7 else "90-180 Days")))
         apply_iso_table_formatting(t10_table, doc)
+        doc.add_paragraph()
+
+    # Dedicated Subsection 1.4: Scoring Methodology & Capability Weighting Model
+    if profile and profile.get("domains"):
+        doc.add_heading("1.4 Scoring Methodology & Capability Weighting Model", level=2)
+        w_info = profile.get("weights") or {}
+        preset_disp = str(w_info.get("preset") or "enterprise_default").replace("_", " ").title()
+        rationale_txt = str(w_info.get("rationale") or "").strip()
+        w_cur_disp = profile.get("overall_current", 0.0)
+        u_cur_disp = profile.get("unweighted_current", w_cur_disp)
+        doc.add_paragraph(
+            f"Overall and domain maturity scores are calculated using percentage-normalized capability weighting "
+            f"(summing to 100.0%). Active Profile: {preset_disp} ({'Custom' if w_info.get('is_custom') else 'Default'}). "
+            f"Weighted Composite Score: {w_cur_disp:.1f} / 5.0 (Unweighted Baseline: {u_cur_disp:.1f} / 5.0). "
+            f"{rationale_txt}"
+        )
+        doc.add_paragraph(
+            "Built-in Presets & Customization: Weights may be tailored to any organization's priorities via the "
+            "FinOps Consulting Agent (using natural language or presets: Enterprise Default, Regulated Banking, "
+            "Cost-Reduction Sprint, or Equal) or edited directly in the Excel Assessment Workbook "
+            "('Capability Weights & Config' tab for all 22 capabilities and 'Maturity Scorecard & Grading' Col I). "
+            "Any capability set to 0% is excluded and remaining weights automatically normalize to 100%."
+        )
+        if chart_bundle and chart_bundle.get("weighting_model"):
+            _add_centered_picture(
+                doc,
+                chart_bundle["weighting_model"],
+                width_inches=6.35,
+                caption="Figure 4: FinOps Scoring Methodology — 4-Domain Percentage Weight Distribution & Top 10 Weighted Capabilities.",
+            )
+
+        # Full 4-Domain & 22-Capability Weighting Breakdown Table
+        wt_headers = ["Domain", "Domain Weight (%)", "Capability", "Capability Weight (%)", "Current Rating", "Weighted Contribution"]
+        wt_table = doc.add_table(rows=1, cols=len(wt_headers))
+        _set_header_row(wt_table, wt_headers)
+        total_wt = 0.0
+        total_contrib = 0.0
+        for dom in profile["domains"]:
+            dom_w = float(dom.get("weight_pct", 25.0))
+            for idx_c, cap in enumerate(dom.get("capabilities", [])):
+                cw = float(cap.get("weight_pct", 0.0))
+                contrib = round(float(cap["current_score"]) * (cw / 100.0), 3)
+                total_wt += cw
+                total_contrib += contrib
+                wr = wt_table.add_row().cells
+                wr[0].text = f"{dom['number']} {dom['title']}" if idx_c == 0 else ""
+                wr[1].text = f"{dom_w:.1f}%" if idx_c == 0 else ""
+                wr[2].text = f"{cap['id']} {cap['name']}"
+                wr[3].text = f"{cw:.1f}%"
+                wr[4].text = f"{cap['current_score']:.1f} / 5.0"
+                wr[5].text = f"{contrib:.2f}"
+        tot_r = wt_table.add_row().cells
+        tot_r[0].text = "TOTAL (NORMALIZED)"
+        tot_r[1].text = "100.0%"
+        tot_r[2].text = "22 Official Capabilities"
+        tot_r[3].text = f"{round(total_wt, 1):.1f}%"
+        tot_r[4].text = f"{w_cur_disp:.1f} / 5.0"
+        tot_r[5].text = f"{total_contrib:.2f}"
+        apply_iso_table_formatting(wt_table, doc)
         doc.add_paragraph()
 
     return True
@@ -340,23 +418,40 @@ def _add_finops_maturity_dashboard_section(
         caption="Figure 3: Complete FinOps Foundation Maturity Dashboard — Overall, 4 Domains, and 22 Capabilities.",
     )
 
-    # Compact 4-Domain numerical summary table beneath the dashboard
+    # Compact 4-Domain numerical summary table beneath the dashboard (including Domain Weight %)
     profile = chart_bundle.get("profile") or {}
     domains = profile.get("domains") or []
     if domains:
-        headers = ["FinOps Foundation Domain", "Current Rating", "Current Maturity", "Target Rating", "Target Maturity", "Gap", "Benchmark"]
+        headers = [
+            "FinOps Foundation Domain",
+            "Weight (%)",
+            "Current Rating",
+            "Current Maturity",
+            "Target Rating",
+            "Target Maturity",
+            "Gap",
+            "Benchmark",
+        ]
         table = doc.add_table(rows=1, cols=len(headers))
         _set_header_row(table, headers)
         for dom in domains:
             r = table.add_row().cells
             r[0].text = f"{dom['number']} {dom['title']}"
-            r[1].text = f"{dom['current_score']:.1f} / 5.0"
-            r[2].text = str(dom["current_maturity"])
-            r[3].text = f"{dom['target_score']:.1f} / 5.0"
-            r[4].text = str(dom["target_maturity"])
-            r[5].text = f"+{round(dom['target_score'] - dom['current_score'], 1):.1f}"
-            r[6].text = f"{dom['industry_benchmark']:.1f}"
+            r[1].text = f"{float(dom.get('weight_pct', 25.0)):.1f}%"
+            r[2].text = f"{dom['current_score']:.1f} / 5.0"
+            r[3].text = str(dom["current_maturity"])
+            r[4].text = f"{dom['target_score']:.1f} / 5.0"
+            r[5].text = str(dom["target_maturity"])
+            r[6].text = f"+{round(dom['target_score'] - dom['current_score'], 1):.1f}"
+            r[7].text = f"{dom['industry_benchmark']:.1f}"
         apply_iso_table_formatting(table, doc)
+        w_note = profile.get("weights_note")
+        if w_note:
+            p_wn = doc.add_paragraph()
+            r_wn = p_wn.add_run(f"Note: {w_note}. Domain and overall ratings reflect percentage-weighted capability scores.")
+            r_wn.italic = True
+            r_wn.font.size = Pt(8.5)
+            r_wn.font.color.rgb = _HEX_MUTED_TEXT
         doc.add_paragraph()
 
     return True
@@ -414,15 +509,16 @@ def _add_finops_capability_details_section(
                 )
                 continue
 
-            # Compact capability score strip
-            s_headers = ["Current Rating", "Target Rating", "Maturity Gap", "Industry Benchmark"]
-            s_tbl = doc.add_table(rows=1, cols=4)
+            # Compact capability score strip (with Capability Weight %)
+            s_headers = ["Current Rating", "Target Rating", "Maturity Gap", "Industry Benchmark", "Capability Weight"]
+            s_tbl = doc.add_table(rows=1, cols=5)
             _set_header_row(s_tbl, s_headers)
             sr = s_tbl.add_row().cells
             sr[0].text = f"{cap['current_score']:.1f} / 5.0 ({cap['current_maturity']})"
             sr[1].text = f"{cap['target_score']:.1f} / 5.0 ({cap['target_maturity']})"
             sr[2].text = f"+{cap['gap']:.1f} pts" if cap["gap"] >= 0 else f"{cap['gap']:.1f} pts"
             sr[3].text = f"{cap['industry_benchmark']:.1f} / 5.0"
+            sr[4].text = f"{float(cap.get('weight_pct', 0.0)):.1f}%"
             apply_iso_table_formatting(s_tbl, doc)
 
             # Current Situation

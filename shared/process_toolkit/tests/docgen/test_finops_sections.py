@@ -182,8 +182,17 @@ class TestCreateStandardDocFromFileFinOps:
         assert any("Adoption Playbook" in h for h in headings)
         assert any("Domain" in h for h in headings)
         assert any("Roadmap" in h for h in headings)
-        # Verify all 10 FinOps Foundation visuals are embedded for template (11 when lens_assessments is populated)
-        assert len(doc.inline_shapes) == 10
+        # Verify all 11 FinOps Foundation visuals are embedded for template (12 when lens_assessments is populated)
+        assert len(doc.inline_shapes) == 11
+        # Verify dedicated weighting methodology section, note, and Weight (%) columns are rendered in Word report
+        assert any("Weighting Model" in h for h in headings)
+        all_para_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "Scoring & Capability Weighting Note:" in all_para_text
+        assert "Weighted Composite Scoring" in all_para_text
+        all_table_text = " ".join(c.text for t in doc.tables for row in t.rows for c in row.cells)
+        assert "Weight (%)" in all_table_text
+        assert "Capability Weight" in all_table_text
+        assert "TOTAL (NORMALIZED)" in all_table_text
 
 
 class TestFinOpsFoundationChartsAndTaxonomy:
@@ -227,7 +236,31 @@ class TestFinOpsFoundationChartsAndTaxonomy:
         assert os.path.isfile(bundle["savings_waterfall"])
         assert os.path.isfile(bundle["lens_radar"])
         assert os.path.isfile(bundle["roi_matrix"])
+        assert os.path.isfile(bundle["weighting_model"])
         assert len(bundle["domain_charts"]) == 4
         for p in bundle["domain_charts"].values():
             assert os.path.isfile(p)
             assert os.path.getsize(p) > 5000
+
+    def test_custom_weights_change_overall_weighted_score(self):
+        from process_toolkit.docgen.finops_charts import resolve_finops_framework_profile
+
+        base_data = {
+            "executive_summary": {"maturity_score": 2.5},
+            "domains": {
+                "cost_allocation_and_metadata": {"maturity": "Crawl"},  # 1.5
+                "rate_optimization": {"maturity": "Run"},               # 4.5
+                "workload_optimization": {"maturity": "Crawl"},         # 1.5
+                "budgeting_and_forecasting": {"maturity": "Crawl"},     # 1.5
+                "organizational_governance_and_culture": {"maturity": "Crawl"},  # 1.5
+            },
+        }
+        p_default = resolve_finops_framework_profile(base_data)
+        custom_data = dict(base_data)
+        custom_data["capability_weights"] = {
+            "preset": "custom",
+            "is_custom": True,
+            "capability_weights": {"Rate Optimization": 80.0},
+        }
+        p_custom = resolve_finops_framework_profile(custom_data)
+        assert p_custom["overall_current"] > p_default["overall_current"] + 0.5

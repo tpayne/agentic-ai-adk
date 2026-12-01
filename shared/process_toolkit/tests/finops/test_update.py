@@ -41,3 +41,45 @@ def test_update_finops_assessment_applies_changes_and_regenerates_artifacts(tmp_
     wb = openpyxl.load_workbook(str(sheet_file))
     assert "Understand Usage & Cost" in wb.sheetnames
     assert "Maturity Scorecard & Grading" in wb.sheetnames
+    assert "Capability Weights & Config" in wb.sheetnames
+
+
+def test_update_finops_assessment_custom_weights_and_presets(tmp_path):
+    sheet_file = tmp_path / "weighted_questionnaire.xlsx"
+
+    # 1. Apply named preset via natural language
+    res_preset = update_finops_assessment(
+        update_request="Apply regulated banking weights for this financial services assessment",
+        regenerate_report=False,
+        regenerate_spreadsheet=True,
+        spreadsheet_output_path=str(sheet_file),
+    )
+    assert res_preset["status"] == "SUCCESS"
+    assert "capability_weights" in res_preset["updated_fields"]
+    assert "weights_note" in res_preset
+    data = load_master_finops_json()
+    assert data["capability_weights"]["preset"] == "regulated_banking"
+    assert abs(sum(data["capability_weights"]["domain_weights"].values()) - 100.0) < 0.2
+    assert data["capability_weights"]["domain_weights"]["manage_finops_practice"] == pytest.approx(30.0, abs=0.5)
+
+    # 2. Customize specific capability weights via NL (auto-normalized to 100%)
+    res_custom = update_finops_assessment(
+        update_request="Set Rate Optimization weight to 25% and Cloud Sustainability weight to 0%",
+        regenerate_report=False,
+        regenerate_spreadsheet=True,
+        spreadsheet_output_path=str(sheet_file),
+    )
+    assert res_custom["status"] == "SUCCESS"
+    data2 = load_master_finops_json()
+    cw = data2["capability_weights"]
+    assert cw["is_custom"] is True
+    assert cw["capability_weights"]["Cloud Sustainability"] == 0.0
+    assert cw["capability_weights"]["Rate Optimization"] > 15.0
+    assert abs(sum(cw["capability_weights"].values()) - 100.0) < 0.2
+
+    # 3. Verify updated custom weights appear in regenerated Excel workbook
+    wb = openpyxl.load_workbook(str(sheet_file))
+    ws_w = wb["Capability Weights & Config"]
+    cap_map = {ws_w.cell(row=r, column=2).value: ws_w.cell(row=r, column=4).value for r in range(11, 33)}
+    assert cap_map["Cloud Sustainability"] == 0.0
+    assert cap_map["Rate Optimization"] > 0.15

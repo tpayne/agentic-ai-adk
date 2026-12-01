@@ -771,10 +771,12 @@ def update_finops_assessment(
     session_id: Optional[str] = None,
 ) -> dict:
     """Updates the session's existing FinOps assessment baseline based on a natural-
-    language request and/or explicit field_updates, re-evaluates domain maturities and
-    the composite score, and regenerates the Word report and Excel questionnaire in
-    lockstep. Returns status, updated fields, file paths, and the overall maturity
-    summary."""
+    language request and/or explicit field_updates — including percentage-normalized
+    capability, domain, and scorecard weighting changes or weighting presets
+    (enterprise_default, regulated_banking, cost_reduction_sprint, equal).
+    Re-evaluates domain maturities and the weighted composite score, and regenerates
+    the Word report and Excel questionnaire in lockstep. Returns status, updated
+    fields, active weights_note, file paths, and the overall maturity summary."""
     with _session(session_id):
         return _update_finops_assessment(
             update_request=update_request,

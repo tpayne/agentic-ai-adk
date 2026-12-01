@@ -120,6 +120,8 @@ production-ready FinOps assessment JSON aligned with the FinOps Foundation Frame
    - executive_summary (overall_maturity: Crawl/Walk/Run, maturity_score 1.0-5.0, target_maturity_score 1.0-5.0,
      industry_benchmark_score 1.0-5.0, annual_cloud_spend_estimate, estimated_savings_percentage,
      key_strengths, critical_gaps, executive_takeaway, top_10_priority_actions)
+   - capability_weights (percentage-normalized weighting across the 4 Domains, 22 Capabilities, and 8 Scorecard Areas
+     summing to 100%, with preset and rationale — preserve enterprise defaults unless client priorities dictate custom weights)
    - capabilities (detailed FinOps Foundation evaluations across the 4 Domains & 22 Capabilities with
      current_score, target_score, industry_benchmark, current_situation, tailored recommendation,
      action_items [{title, detail}], and benefits [{title, detail}])

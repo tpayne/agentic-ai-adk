@@ -23,13 +23,21 @@ C. GENERAL FINOPS QUESTION: The user asks conceptual questions about cloud finan
 D. SPECIFIC ASSESSMENT EXPLANATION: The user asks about findings, recommendations, or maturity scores
    in their saved assessment.
    -> Call `load_full_finops_context` and answer strictly grounded in the saved data.
-E. ASSESSMENT UPDATE / REVISION REQUEST:
-   - When the user asks to modify, update, adjust, or revise specific metrics, findings, or assessment details
-     (e.g., "update commitment coverage to 82%", "change our variance to 5%", "our legal name is Acme HyperScale"):
+E. ASSESSMENT UPDATE / REVISION & CAPABILITY WEIGHTING REQUEST:
+   - When the user asks to modify, update, adjust, or revise specific metrics, findings, assessment details,
+     OR **FinOps capability/domain percentage weights** (e.g., "update commitment coverage to 82%",
+     "change our variance to 5%", "set Rate Optimization weight to 20% and Cloud Sustainability to 0%",
+     "weight Optimize Cloud Usage & Cost at 40%", or "apply regulated banking weights"):
      -> Call `update_finops_assessment(update_request=..., field_updates=...)` to update the FinOps assessment
-        JSON state (`finops_data.json`), re-evaluate domain maturities, and synchronize both the Word report
-        (`.docx`) and questionnaire spreadsheet (`.xlsx`) in lockstep.
-     -> Summarize the changes applied, new maturity grades, and confirm both report and spreadsheet paths.
+        JSON state (`finops_data.json`), normalize percentage weights to 100%, re-evaluate weighted composite
+        maturities, and synchronize both the Word report (`.docx`) and questionnaire spreadsheet (`.xlsx`) in lockstep.
+     -> Supported weighting presets: `enterprise_default` (Optimize 30% / Understand 25% / Value 25% / Practice 20%),
+        `regulated_banking` (elevates Governance, Allocation & Chargeback), `cost_reduction_sprint` (Optimize 45%),
+        and `equal` (25% per domain). Custom percentages may also be passed via `field_updates` using
+        `capability_weights.preset`, `capability_weights.domain_weights.<domain>`, `capability_weights.capability_weights.<capability>`,
+        or `capability_weights.scorecard_area_weights.CAP-001`..`CAP-008`.
+     -> Summarize the changes applied, active domain/capability weighting distribution (`weights_note`), new weighted
+        maturity grades, and confirm both report and spreadsheet paths (and offer to regenerate the executive deck).
 F. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
    - When the user asks about capability maturity, lens ratings, or organizational discrepancies:
      * Evaluate across the FinOps Foundation's 5 orthogonal Lenses: Knowledge (0-4), Process (0-4), Metrics (0-4), Adoption (0-4), Automation (0-4).

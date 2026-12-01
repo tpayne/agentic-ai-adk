@@ -9,6 +9,7 @@ Generates 16:9 widescreen presentation decks featuring:
 - Phased implementation roadmap cards (30-60-90-180 days)
 """
 
+import math
 import os
 import re
 import logging
@@ -16,6 +17,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import pptx
+from pptx.oxml import parse_xml
 from pptx.util import Inches, Pt
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.dml.color import RGBColor
@@ -74,6 +76,488 @@ def _init_widescreen_presentation() -> pptx.Presentation:
     return prs
 
 
+# ==============================================================================
+# SPACE-AWARE TYPOGRAPHY & AUTO-FIT ENGINE
+# ==============================================================================
+
+_EMU_PER_PT = 12700.0
+_NARROW_CHARS = set("iIlj1!|.,;:'\"()[]")
+_SEMI_NARROW_CHARS = set("ftr- /")
+_WIDE_CHARS = set("mwWMQO@%&")
+
+
+def _estimate_text_width_pt(text: str, font_pt: float, bold: bool = False) -> float:
+    """Estimates rendered width (in points) of a single line of Arial text."""
+    if not text:
+        return 0.0
+    total = 0.0
+    for ch in text:
+        if ch in _NARROW_CHARS:
+            total += 0.30
+        elif ch in _SEMI_NARROW_CHARS:
+            total += 0.38
+        elif ch in _WIDE_CHARS:
+            total += 0.84
+        elif ch.isupper():
+            total += 0.67
+        else:
+            total += 0.54
+    bold_mult = 1.07 if bold else 1.0
+    # 1.05 cross-platform metric safety factor (PowerPoint macOS / Windows / Google Slides)
+    return total * font_pt * bold_mult * 1.05
+
+
+def _count_wrapped_lines(text: str, avail_w_pt: float, font_pt: float, bold: bool = False) -> int:
+    """Counts wrapped lines word-by-word for a paragraph within `avail_w_pt`."""
+    if not text:
+        return 0
+    avail = max(24.0, avail_w_pt)
+    space_w = _estimate_text_width_pt(" ", font_pt, bold)
+    total_lines = 0
+    for segment in text.split("\n"):
+        words = segment.split()
+        if not words:
+            total_lines += 1
+            continue
+        lines = 1
+        cur_w = 0.0
+        for w in words:
+            ww = _estimate_text_width_pt(w, font_pt, bold)
+            if cur_w == 0.0:
+                if ww > avail:
+                    extra = int(math.ceil(ww / avail)) - 1
+                    lines += extra
+                    cur_w = ww - extra * avail
+                else:
+                    cur_w = ww
+            elif cur_w + space_w + ww <= avail:
+                cur_w += space_w + ww
+            else:
+                lines += 1
+                if ww > avail:
+                    extra = int(math.ceil(ww / avail)) - 1
+                    lines += extra
+                    cur_w = ww - extra * avail
+                else:
+                    cur_w = ww
+        total_lines += lines
+    return max(1, total_lines)
+
+
+def _autofit_single_line_pt(
+    text: str,
+    avail_w_pt: float,
+    min_pt: float = 11.0,
+    max_pt: float = 26.0,
+    bold: bool = True,
+) -> float:
+    """Returns the largest 0.5pt-step font size where `text` fits cleanly on 1 line."""
+    best = min_pt
+    steps = int(round((max_pt - min_pt) * 2))
+    for i in range(steps, -1, -1):
+        cand = min_pt + i * 0.5
+        if _estimate_text_width_pt(text, cand, bold) <= avail_w_pt * 0.94:
+            best = cand
+            break
+    return best
+
+
+def _extract_paragraph_spec(p: Any, default_pt: float = 10.0) -> Tuple[str, float, bool, float, float]:
+    """Extracts (text, font_pt, is_bold, space_before_pt, space_after_pt) from a paragraph."""
+    txt = p.text or ""
+    fs = (p.font.size / _EMU_PER_PT) if p.font.size else None
+    is_bold = bool(p.font.bold)
+    if fs is None and p.runs:
+        run_sizes = [(r.font.size / _EMU_PER_PT) for r in p.runs if r.font.size]
+        if run_sizes:
+            fs = max(run_sizes)
+        if any(r.font.bold for r in p.runs):
+            is_bold = True
+    if fs is None:
+        fs = default_pt
+    sb = (p.space_before / _EMU_PER_PT) if p.space_before else 0.0
+    sa = (p.space_after / _EMU_PER_PT) if p.space_after else 0.0
+    return txt, fs, is_bold, sb, sa
+
+
+def _estimate_shape_text_height_pt(shape: Any, scale: float = 1.0, spacing_boost: float = 1.0) -> Tuple[float, float]:
+    """Returns (estimated_text_height_pt, available_interior_height_pt) for a shape's text_frame."""
+    tf = shape.text_frame
+    m_left = (tf.margin_left if tf.margin_left is not None else 91440) / _EMU_PER_PT
+    m_right = (tf.margin_right if tf.margin_right is not None else 91440) / _EMU_PER_PT
+    m_top = (tf.margin_top if tf.margin_top is not None else 45720) / _EMU_PER_PT
+    m_bot = (tf.margin_bottom if tf.margin_bottom is not None else 45720) / _EMU_PER_PT
+
+    avail_w = max(24.0, shape.width / _EMU_PER_PT - m_left - m_right)
+    avail_h = max(12.0, shape.height / _EMU_PER_PT - m_top - m_bot)
+
+    total_h = 0.0
+    for idx, p in enumerate(tf.paragraphs):
+        txt, fs, is_bold, sb, sa = _extract_paragraph_spec(p)
+        if not txt.strip():
+            continue
+        scaled_fs = max(7.0, round(fs * scale * 2.0) / 2.0)
+        lines = _count_wrapped_lines(txt, avail_w, scaled_fs, is_bold)
+        eff_sb = (sb * scale * spacing_boost) if idx > 0 else 0.0
+        eff_sa = sa * scale * spacing_boost
+        total_h += eff_sb + lines * (scaled_fs * 1.28) + eff_sa
+    return total_h, avail_h
+
+
+def _apply_scale_to_shape(shape: Any, scale: float, spacing_boost: float = 1.0) -> None:
+    """Applies a proportional font & spacing scale factor cleanly to a shape's text_frame
+    and ensures non-centered AutoShapes don't silently leave paragraph[0] center-aligned."""
+    tf = shape.text_frame
+    enforce_left = (tf.vertical_anchor == MSO_ANCHOR.TOP)
+    for idx, p in enumerate(tf.paragraphs):
+        if not (p.text or "").strip():
+            continue
+        if enforce_left and p.alignment is None:
+            p.alignment = PP_ALIGN.LEFT
+        if p.font.size:
+            orig_pt = p.font.size / _EMU_PER_PT
+            new_pt = max(7.5, round(orig_pt * scale * 2.0) / 2.0)
+            p.font.size = Pt(new_pt)
+        for r in p.runs:
+            if r.font.size:
+                r_pt = r.font.size / _EMU_PER_PT
+                r.font.size = Pt(max(7.5, round(r_pt * scale * 2.0) / 2.0))
+        if idx > 0 and p.space_before:
+            sb_pt = p.space_before / _EMU_PER_PT
+            p.space_before = Pt(round(sb_pt * scale * spacing_boost, 1))
+        if p.space_after:
+            sa_pt = p.space_after / _EMU_PER_PT
+            p.space_after = Pt(round(sa_pt * scale * spacing_boost, 1))
+
+
+def _set_paragraph_indent(paragraph: Any, left_in: float = 0.22, hanging_in: float = 0.0) -> None:
+    """Sets clean OOXML left margin (`marL`) and optional hanging indent (`indent`) on a paragraph
+    so bullet markers and multi-line descriptions align cleanly on the same vertical axis."""
+    pPr = paragraph._p.get_or_add_pPr()
+    pPr.set("marL", str(int(round(left_in * 914400))))
+    if hanging_in > 0:
+        pPr.set("indent", str(-int(round(hanging_in * 914400))))
+    else:
+        pPr.set("indent", "0")
+
+
+def _add_dissolve_animations(
+    slide: Any,
+    steps: List[Tuple[List[Any], int]],
+    duration_ms: int = 850,
+) -> None:
+    """Adds ECMA-376 compliant native PowerPoint 'Dissolve In' entrance animations (`<p:timing>`)
+    to strategic graphics or card groups on `slide`.
+
+    Each entry in `steps` is `(shapes_list, delay_ms)`:
+    - First step auto-triggers after `delay_ms` (e.g. 1500ms = 1.5s) upon entering the slide.
+    - Subsequent steps auto-trigger `delay_ms` after the previous step finishes (`afterEffect`).
+    - Multiple shapes in the same `shapes_list` dissolve in simultaneously (`withEffect`),
+      keeping composite elements (such as a roadmap card + its colored header bar) unified.
+    """
+    valid_steps: List[Tuple[List[int], int]] = []
+    for shape_group, delay_ms in steps:
+        spids = [s.shape_id for s in shape_group if s is not None]
+        if spids:
+            valid_steps.append((spids, max(0, int(delay_ms))))
+    if not valid_steps:
+        return
+
+    # Remove any existing <p:timing> element cleanly before inserting
+    sld_el = slide._element
+    ns_p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    existing = sld_el.find(f"{ns_p}timing")
+    if existing is not None:
+        sld_el.remove(existing)
+
+    ctn_id = 3  # 1 = tmRoot, 2 = mainSeq
+    step_xml_parts: List[str] = []
+    bld_xml_parts: List[str] = []
+    cumulative_delay_ms = 0
+
+    for step_idx, (spids, delay_ms) in enumerate(valid_steps):
+        cumulative_delay_ms += delay_ms
+        ctn_id += 1
+        outer_id = ctn_id
+        inner_pars: List[str] = []
+
+        for sh_idx, spid in enumerate(spids):
+            # First shape in step 0 starts after slide entry (afterEffect); subsequent steps
+            # use cumulative delay from slide entry so multi-step cascades time deterministically
+            # in PowerPoint (macOS/Windows), Keynote, and Google Slides.
+            node_type = "afterEffect" if (step_idx == 0 and sh_idx == 0) else "withEffect"
+            eff_delay = cumulative_delay_ms if sh_idx == 0 else 0
+
+            ctn_id += 1
+            eff_ctn_id = ctn_id
+            ctn_id += 1
+            set_ctn_id = ctn_id
+            ctn_id += 1
+            anim_ctn_id = ctn_id
+
+            inner_pars.append(
+                f'<p:par>'
+                f'  <p:cTn id="{eff_ctn_id}" presetID="9" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">'
+                f'    <p:stCondLst><p:cond delay="{eff_delay}"/></p:stCondLst>'
+                f'    <p:childTnLst>'
+                f'      <p:set>'
+                f'        <p:cBhvr>'
+                f'          <p:cTn id="{set_ctn_id}" dur="1" fill="hold">'
+                f'            <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+                f'          </p:cTn>'
+                f'          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
+                f'          <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>'
+                f'        </p:cBhvr>'
+                f'        <p:to><p:strVal val="visible"/></p:to>'
+                f'      </p:set>'
+                f'      <p:animEffect transition="in" filter="dissolve">'
+                f'        <p:cBhvr>'
+                f'          <p:cTn id="{anim_ctn_id}" dur="{duration_ms}"/>'
+                f'          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
+                f'        </p:cBhvr>'
+                f'      </p:animEffect>'
+                f'    </p:childTnLst>'
+                f'  </p:cTn>'
+                f'</p:par>'
+            )
+            bld_xml_parts.append(f'<p:bldP spid="{spid}" grpId="0"/>')
+
+        step_xml_parts.append(
+            f'<p:par>'
+            f'  <p:cTn id="{outer_id}" fill="hold">'
+            f'    <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+            f'    <p:childTnLst>{"".join(inner_pars)}</p:childTnLst>'
+            f'  </p:cTn>'
+            f'</p:par>'
+        )
+
+    timing_xml = (
+        '<p:timing xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+        '          xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        '  <p:tnLst>'
+        '    <p:par>'
+        '      <p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">'
+        '        <p:childTnLst>'
+        '          <p:seq concurrent="1" nextAc="seek">'
+        '            <p:cTn id="2" dur="indefinite" nodeType="mainSeq">'
+        '              <p:childTnLst>'
+        '                <p:par>'
+        '                  <p:cTn id="3" fill="hold">'
+        '                    <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+        f'                    <p:childTnLst>{"".join(step_xml_parts)}</p:childTnLst>'
+        '                  </p:cTn>'
+        '                </p:par>'
+        '              </p:childTnLst>'
+        '            </p:cTn>'
+        '            <p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
+        '            <p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>'
+        '          </p:seq>'
+        '        </p:childTnLst>'
+        '      </p:cTn>'
+        '    </p:par>'
+        '  </p:tnLst>'
+        f'  <p:bldLst>{"".join(bld_xml_parts)}</p:bldLst>'
+        '</p:timing>'
+    )
+    timing_el = parse_xml(timing_xml)
+
+    # ECMA-376 <p:sld> child order: cSld, clrMapOvr, transition, timing, extLst
+    ext_lst = sld_el.find(f"{ns_p}extLst")
+    if ext_lst is not None:
+        ext_lst.addprevious(timing_el)
+    else:
+        sld_el.append(timing_el)
+
+
+def _autofit_card_group(
+    shapes: List[Any],
+    min_body_pt: float = 9.5,
+    max_body_pt: float = 13.5,
+    max_header_pt: float = 16.0,
+    max_fill: float = 0.86,
+    allow_spacing_boost: bool = True,
+) -> float:
+    """Synchronously scales typography across a group of sibling cards/boxes to the LARGEST
+    readable executive font size that fills each box comfortably without overflowing.
+
+    Preserves relative hierarchy (headers vs. body) and keeps all sibling cards identical
+    in font scale for cohesive executive visual rhythm.
+    """
+    valid = [s for s in shapes if s is not None and s.has_text_frame and s.text_frame.text.strip()]
+    if not valid:
+        return 1.0
+
+    # Discover smallest (body) and largest (header) font sizes across the group
+    all_sizes: List[float] = []
+    for s in valid:
+        for p in s.text_frame.paragraphs:
+            txt, fs, _, _, _ = _extract_paragraph_spec(p)
+            if txt.strip():
+                all_sizes.append(fs)
+    if not all_sizes:
+        return 1.0
+
+    ref_min = min(all_sizes)
+    ref_max = max(all_sizes)
+
+    min_scale = max(0.65, min_body_pt / max(ref_min, 1.0))
+    max_scale_by_body = max_body_pt / max(ref_min, 1.0)
+    max_scale_by_hdr = max_header_pt / max(ref_max, 1.0)
+    max_scale = max(min_scale, min(max_scale_by_body, max_scale_by_hdr))
+
+    # Search from largest candidate scale down in 0.025 increments until ALL cards fit cleanly
+    chosen_scale = min_scale
+    steps = max(1, int(round((max_scale - min_scale) / 0.025)))
+    for i in range(steps, -1, -1):
+        cand = min_scale + i * ((max_scale - min_scale) / steps)
+        fits_all = True
+        for s in valid:
+            est_h, avail_h = _estimate_shape_text_height_pt(s, scale=cand)
+            if est_h > avail_h * max_fill:
+                fits_all = False
+                break
+        if fits_all:
+            chosen_scale = cand
+            break
+
+    # If cards still have significant unused vertical space even at max_scale, gently open paragraph spacing
+    spacing_boost = 1.0
+    if allow_spacing_boost:
+        max_ratio = 0.0
+        for s in valid:
+            est_h, avail_h = _estimate_shape_text_height_pt(s, scale=chosen_scale)
+            max_ratio = max(max_ratio, est_h / max(avail_h, 1.0))
+        if max_ratio < 0.65:
+            for cand_boost in (1.55, 1.40, 1.25, 1.15):
+                if all(
+                    _estimate_shape_text_height_pt(s, scale=chosen_scale, spacing_boost=cand_boost)[0]
+                    <= _estimate_shape_text_height_pt(s, scale=chosen_scale, spacing_boost=cand_boost)[1] * max_fill
+                    for s in valid
+                ):
+                    spacing_boost = cand_boost
+                    break
+
+    for s in valid:
+        _apply_scale_to_shape(s, chosen_scale, spacing_boost=spacing_boost)
+    return chosen_scale
+
+
+def _autofit_table_fonts(
+    table_shape: Any,
+    min_pt: float = 9.0,
+    max_pt: float = 11.5,
+    max_fill: float = 0.94,
+) -> float:
+    """Computes the largest readable font size for a PowerPoint table that fits all wrapped
+    rows comfortably inside `table_shape.height`, and distributes row heights proportionally."""
+    table = table_shape.table
+    n_rows = len(table.rows)
+    n_cols = len(table.columns)
+    if n_rows == 0 or n_cols == 0:
+        return min_pt
+
+    col_avail_w = [max(24.0, (table.columns[c].width / _EMU_PER_PT) - 10.0) for c in range(n_cols)]
+    avail_total_h = table_shape.height / _EMU_PER_PT
+
+    def _row_heights_for(body_pt: float) -> List[float]:
+        hdr_pt = body_pt + 0.5
+        heights: List[float] = []
+        for r in range(n_rows):
+            is_hdr = (r == 0)
+            f_pt = hdr_pt if is_hdr else body_pt
+            max_lines = 1
+            for c in range(n_cols):
+                txt = table.cell(r, c).text_frame.text or ""
+                lines = _count_wrapped_lines(txt, col_avail_w[c], f_pt, bold=is_hdr)
+                if lines > max_lines:
+                    max_lines = lines
+            pad = 8.0 if is_hdr else 7.0
+            heights.append(max_lines * (f_pt * 1.28) + pad)
+        return heights
+
+    chosen_pt = min_pt
+    chosen_heights = _row_heights_for(min_pt)
+    steps = int(round((max_pt - min_pt) * 2))
+    for i in range(steps, -1, -1):
+        cand = min_pt + i * 0.5
+        rh = _row_heights_for(cand)
+        if sum(rh) <= avail_total_h * max_fill:
+            chosen_pt = cand
+            chosen_heights = rh
+            break
+
+    # Apply solved font sizes
+    hdr_pt = chosen_pt + 0.5
+    for r in range(n_rows):
+        f_pt = hdr_pt if r == 0 else chosen_pt
+        for c in range(n_cols):
+            for p in table.cell(r, c).text_frame.paragraphs:
+                p.font.size = Pt(f_pt)
+
+    # Distribute row heights smoothly to fill the allocated table height cleanly (capped so rows never look stretched)
+    raw_sum = sum(chosen_heights)
+    if raw_sum > 0:
+        target_sum = min(avail_total_h, raw_sum * 1.22)
+        ratio = target_sum / raw_sum
+        for r, h_pt in enumerate(chosen_heights):
+            table.rows[r].height = int(round(h_pt * ratio * _EMU_PER_PT))
+
+    return chosen_pt
+
+
+def _autofit_slide_cards(slide: Any) -> None:
+    """Automatically scales sibling rounded-rectangle content cards on a slide so legacy
+    and generic decks (Design, Process, TOGAF, ITSM) also get crisp, space-aware typography."""
+    # Group rounded-rectangle content cards by rounded (width, height) dimensions
+    groups: Dict[Tuple[int, int], List[Any]] = {}
+    for sh in slide.shapes:
+        if not sh.has_text_frame or not sh.text_frame.text.strip():
+            continue
+        # Only target AutoShape content cards (height >= 1.2in and width >= 2.5in, not full-slide backgrounds)
+        w_in = sh.width / 914400.0
+        h_in = sh.height / 914400.0
+        if w_in < 2.5 or h_in < 0.75 or h_in > 6.2:
+            continue
+        if sh.shape_type != 1:  # MSO_SHAPE_TYPE.AUTO_SHAPE == 1
+            continue
+        # Skip KPI cards (already auto-fitted by _add_kpi_card)
+        tf = sh.text_frame
+        non_empty_ps = [p for p in tf.paragraphs if p.text.strip()]
+        if h_in <= 1.65 and len(non_empty_ps) <= 3 and non_empty_ps and non_empty_ps[0].alignment == PP_ALIGN.CENTER:
+            continue
+        # Ensure clean margins & top anchoring for taller multi-paragraph cards
+        if h_in >= 1.6 and len(non_empty_ps) >= 3:
+            if tf.margin_top is None or tf.margin_top < Inches(0.5):
+                tf.vertical_anchor = MSO_ANCHOR.TOP
+                tf.margin_top = Inches(0.14)
+                tf.margin_bottom = Inches(0.10)
+            tf.margin_left = Inches(0.18)
+            tf.margin_right = Inches(0.18)
+        key = (int(round(w_in * 4)), int(round(h_in * 4)))
+        groups.setdefault(key, []).append(sh)
+
+    for (w_q, h_q), card_list in groups.items():
+        h_in = h_q / 4.0
+        if h_in <= 1.25:
+            # Banner strips
+            _autofit_card_group(card_list, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86, allow_spacing_boost=False)
+        else:
+            # Multi-item content cards
+            _autofit_card_group(card_list, min_body_pt=9.5, max_body_pt=12.5, max_header_pt=15.0, max_fill=0.86, allow_spacing_boost=True)
+
+
+def _polish_deck_slides(prs: pptx.Presentation) -> None:
+    """Applies space-aware typography auto-fitting to all body content slides
+    (skipping Cover, Agenda, and closing Summary slides which self-fit) and adds
+    subtle 1.5s dissolve-in entrance animations to primary visual charts."""
+    slides = list(prs.slides)
+    for slide in slides[2:-1]:
+        _autofit_slide_cards(slide)
+        charts = [sh for sh in slide.shapes if sh.has_chart]
+        if charts:
+            _add_dissolve_animations(slide, [(charts, 1500)])
+
+
 def _add_cover_slide(
     prs: pptx.Presentation,
     title: str,
@@ -130,28 +614,36 @@ def _add_cover_slide(
     p_s.font.size = Pt(16)
     p_s.font.color.rgb = RGBColor(203, 213, 225)
 
-    # Optional Badge Pill (e.g. "Walk Maturity | 3.2 Score")
+    # Optional Badge Pill (full canvas width so long maturity + benchmark badges never overflow)
     if badge_text:
-        badge = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(1.0), Inches(4.7), Inches(4.5), Inches(0.55))
+        badge = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(1.0), Inches(4.62), Inches(11.3), Inches(0.62))
         badge.fill.solid()
         badge.fill.fore_color.rgb = COLOR_ROYAL_BLUE
         badge.line.color.rgb = COLOR_PRIMARY_BLUE
         tf_b = badge.text_frame
+        tf_b.word_wrap = True
+        tf_b.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_b.margin_left = Inches(0.2)
+        tf_b.margin_right = Inches(0.2)
+        tf_b.margin_top = Inches(0.06)
+        tf_b.margin_bottom = Inches(0.06)
         p_b = tf_b.paragraphs[0]
         p_b.text = f"★  {badge_text}"
         p_b.font.name = "Arial"
-        p_b.font.size = Pt(13)
+        badge_avail_w = (Inches(11.3) - Inches(0.4)) / _EMU_PER_PT
+        p_b.font.size = Pt(_autofit_single_line_pt(p_b.text, badge_avail_w, min_pt=10.5, max_pt=14.0, bold=True))
         p_b.font.bold = True
         p_b.font.color.rgb = COLOR_WHITE
         p_b.alignment = PP_ALIGN.CENTER
 
     # Metadata Cards at Bottom
     if metadata_items:
-        card_w = Inches(2.6)
-        card_h = Inches(1.1)
+        card_w = Inches(2.65)
+        card_h = Inches(1.32)
         start_x = Inches(1.0)
-        gap = Inches(0.3)
-        y_pos = Inches(5.6)
+        gap = Inches(0.23)
+        y_pos = Inches(5.52)
+        meta_cards = []
 
         for idx, (label, val) in enumerate(metadata_items[:4]):
             x_pos = start_x + idx * (card_w + gap)
@@ -162,20 +654,29 @@ def _add_cover_slide(
 
             tf_m = m_card.text_frame
             tf_m.word_wrap = True
+            tf_m.vertical_anchor = MSO_ANCHOR.TOP
+            tf_m.margin_left = Inches(0.14)
+            tf_m.margin_right = Inches(0.14)
+            tf_m.margin_top = Inches(0.10)
+            tf_m.margin_bottom = Inches(0.08)
             p_lbl = tf_m.paragraphs[0]
             p_lbl.text = label.upper()
             p_lbl.font.name = "Arial"
-            p_lbl.font.size = Pt(8)
+            p_lbl.font.size = Pt(8.5)
             p_lbl.font.bold = True
             p_lbl.font.color.rgb = COLOR_TEXT_MUTED
 
+            val_str = str(val)
             p_val = tf_m.add_paragraph()
-            p_val.text = str(val)
+            p_val.text = val_str
             p_val.font.name = "Arial"
-            p_val.font.size = Pt(11)
+            p_val.font.size = Pt(11.0)
             p_val.font.bold = True
             p_val.font.color.rgb = COLOR_WHITE
             p_val.space_before = Pt(4)
+            meta_cards.append(m_card)
+
+        _autofit_card_group(meta_cards, min_body_pt=8.5, max_body_pt=10.0, max_header_pt=12.5, max_fill=0.86, allow_spacing_boost=False)
 
     return slide
 
@@ -222,17 +723,23 @@ def _add_content_slide(
     p_t.font.bold = True
     p_t.font.color.rgb = COLOR_DARK_NAVY
 
-    # Footer
-    tx_f = slide.shapes.add_textbox(Inches(0.8), Inches(7.05), Inches(11.7), Inches(0.35))
+    # Footer (side-by-side left caption and right-aligned slide number so text never wraps/overflows)
+    tx_f = slide.shapes.add_textbox(Inches(0.8), Inches(7.08), Inches(9.5), Inches(0.30))
     tf_f = tx_f.text_frame
+    tf_f.margin_top = Inches(0.02)
+    tf_f.margin_bottom = Inches(0.02)
     p_f = tf_f.paragraphs[0]
-    p_f.text = f"Enterprise Architecture & FinOps Advisory | Confidential"
+    p_f.text = "Enterprise Architecture & FinOps Advisory | Confidential"
     p_f.font.name = "Arial"
     p_f.font.size = Pt(8)
     p_f.font.color.rgb = COLOR_TEXT_MUTED
 
     if slide_num:
-        p_num = tf_f.add_paragraph()
+        tx_n = slide.shapes.add_textbox(Inches(10.5), Inches(7.08), Inches(2.0), Inches(0.30))
+        tf_n = tx_n.text_frame
+        tf_n.margin_top = Inches(0.02)
+        tf_n.margin_bottom = Inches(0.02)
+        p_num = tf_n.paragraphs[0]
         p_num.text = str(slide_num)
         p_num.font.name = "Arial"
         p_num.font.size = Pt(8)
@@ -270,11 +777,16 @@ def _add_kpi_card(
     tf = card.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.margin_left = Inches(0.08)
+    tf.margin_right = Inches(0.08)
+    tf.margin_top = Inches(0.12)
+    tf.margin_bottom = Inches(0.06)
 
     p_val = tf.paragraphs[0]
     p_val.text = value_text
     p_val.font.name = "Arial"
-    p_val.font.size = Pt(24)
+    kpi_avail_w = (width - Inches(0.16)) / _EMU_PER_PT
+    p_val.font.size = Pt(_autofit_single_line_pt(str(value_text), kpi_avail_w, min_pt=13.5, max_pt=25.0, bold=True))
     p_val.font.bold = True
     p_val.font.color.rgb = accent_color
     p_val.alignment = PP_ALIGN.CENTER
@@ -282,7 +794,7 @@ def _add_kpi_card(
     p_lbl = tf.add_paragraph()
     p_lbl.text = label_text.upper()
     p_lbl.font.name = "Arial"
-    p_lbl.font.size = Pt(9)
+    p_lbl.font.size = Pt(9.2)
     p_lbl.font.bold = True
     p_lbl.font.color.rgb = COLOR_DARK_NAVY
     p_lbl.alignment = PP_ALIGN.CENTER
@@ -292,7 +804,7 @@ def _add_kpi_card(
         p_sub = tf.add_paragraph()
         p_sub.text = sub_text
         p_sub.font.name = "Arial"
-        p_sub.font.size = Pt(8)
+        p_sub.font.size = Pt(8.5)
         p_sub.font.color.rgb = COLOR_TEXT_MUTED
         p_sub.alignment = PP_ALIGN.CENTER
         p_sub.space_before = Pt(2)
@@ -326,10 +838,16 @@ def _add_styled_table(
         cell = table.cell(0, idx)
         cell.fill.solid()
         cell.fill.fore_color.rgb = COLOR_DARK_NAVY
+        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        cell.margin_top = Pt(3)
+        cell.margin_bottom = Pt(3)
+        cell.margin_left = Pt(5)
+        cell.margin_right = Pt(5)
+        cell.text_frame.word_wrap = True
         p = cell.text_frame.paragraphs[0]
         p.text = h_text
         p.font.name = "Arial"
-        p.font.size = Pt(9)
+        p.font.size = Pt(8.5)
         p.font.bold = True
         p.font.color.rgb = COLOR_WHITE
         p.alignment = PP_ALIGN.CENTER
@@ -343,11 +861,17 @@ def _add_styled_table(
             cell = table.cell(r_idx, c_idx)
             cell.fill.solid()
             cell.fill.fore_color.rgb = row_bg
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.margin_top = Pt(2.5)
+            cell.margin_bottom = Pt(2.5)
+            cell.margin_left = Pt(5)
+            cell.margin_right = Pt(5)
+            cell.text_frame.word_wrap = True
 
             p = cell.text_frame.paragraphs[0]
             p.text = str(val)
             p.font.name = "Arial"
-            p.font.size = Pt(8.5)
+            p.font.size = Pt(8.0)
 
             # Apply pill highlighting if status keyword
             val_lower = str(val).lower()
@@ -369,6 +893,7 @@ def _add_styled_table(
             else:
                 p.alignment = PP_ALIGN.LEFT
 
+    _autofit_table_fonts(table_shape, min_pt=9.0, max_pt=11.5, max_fill=0.94)
     return table_shape
 
 
@@ -403,8 +928,43 @@ def _add_agenda_slide(
     slide_num: int,
 ) -> None:
     """Adds a numbered agenda slide listing the deck's remaining content
-    sections, in order. Always Slide 2, right after the cover."""
+    sections, in order. Always Slide 2, right after the cover.
+    Automatically splits into 2 balanced columns when > 10 items so text never overflows."""
     slide, x, y, w, h = _add_content_slide(prs, "Agenda", category, slide_num)
+
+    if len(items) > 10:
+        mid = (len(items) + 1) // 2
+        col_gap = Inches(0.3)
+        col_w = (w - col_gap) / 2
+        columns = [
+            (x, items[:mid], 0),
+            (x + col_w + col_gap, items[mid:], mid),
+        ]
+        agenda_boxes = []
+        for cx, col_items, offset in columns:
+            box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, cx, y, col_w, h)
+            box.fill.solid()
+            box.fill.fore_color.rgb = COLOR_CARD_BG
+            box.line.color.rgb = COLOR_CARD_BORDER
+            tf = box.text_frame
+            tf.word_wrap = True
+            tf.vertical_anchor = MSO_ANCHOR.TOP
+            tf.margin_left = Inches(0.35)
+            tf.margin_right = Inches(0.25)
+            tf.margin_top = Inches(0.28)
+            tf.margin_bottom = Inches(0.20)
+            for idx_c, item in enumerate(col_items):
+                p = tf.paragraphs[0] if idx_c == 0 else tf.add_paragraph()
+                p.text = f"{offset + idx_c + 1:02d}   {item}"
+                p.font.name = "Arial"
+                p.font.size = Pt(12.0)
+                p.font.bold = True
+                p.font.color.rgb = COLOR_DARK_NAVY
+                p.space_before = Pt(0) if idx_c == 0 else Pt(11)
+                p.alignment = PP_ALIGN.LEFT
+            agenda_boxes.append(box)
+        _autofit_card_group(agenda_boxes, min_body_pt=11.0, max_body_pt=14.0, max_header_pt=14.0, max_fill=0.86)
+        return
 
     box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h)
     box.fill.solid()
@@ -413,29 +973,24 @@ def _add_agenda_slide(
 
     tf = box.text_frame
     tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.TOP
     tf.margin_left = Inches(0.5)
-    tf.margin_top = Inches(0.4)
+    tf.margin_top = Inches(0.35)
     tf.margin_right = Inches(0.5)
+    tf.margin_bottom = Inches(0.2)
 
     for i, item in enumerate(items):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         p.text = f"{i + 1:02d}   {item}"
         p.font.name = "Arial"
-        if len(items) > 12:
-            p.font.size = Pt(11.5)
-            p.space_before = Pt(0) if i == 0 else Pt(6.5)
-        elif len(items) > 9:
+        if len(items) > 8:
             p.font.size = Pt(13.5)
             p.space_before = Pt(0) if i == 0 else Pt(11)
         else:
-            p.font.size = Pt(16)
-            p.space_before = Pt(0) if i == 0 else Pt(18)
+            p.font.size = Pt(15.5)
+            p.space_before = Pt(0) if i == 0 else Pt(16)
         p.font.bold = True
         p.font.color.rgb = COLOR_DARK_NAVY
-        # Without this, the autoshape's own default paragraph (item 01)
-        # renders center-aligned while every paragraph added afterward
-        # via add_paragraph() renders left-aligned -- an inconsistent look
-        # with no alignment set explicitly on either.
         p.alignment = PP_ALIGN.LEFT
 
 
@@ -450,7 +1005,7 @@ def _add_summary_qa_slide(
     banner, a key-takeaways card, and a Q&A callout. Always the final slide."""
     slide, x, y, w, h = _add_content_slide(prs, "Summary, Conclusion & Q&A", category, slide_num)
 
-    headline_h = Inches(0.9)
+    headline_h = Inches(0.95)
     banner = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, headline_h)
     banner.fill.solid()
     banner.fill.fore_color.rgb = COLOR_ROYAL_BLUE
@@ -458,36 +1013,46 @@ def _add_summary_qa_slide(
     tf_b = banner.text_frame
     tf_b.word_wrap = True
     tf_b.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf_b.margin_left = Inches(0.22)
+    tf_b.margin_right = Inches(0.22)
+    tf_b.margin_top = Inches(0.08)
+    tf_b.margin_bottom = Inches(0.08)
     p_b = tf_b.paragraphs[0]
     p_b.text = headline
     p_b.font.name = "Arial"
     p_b.font.bold = True
-    p_b.font.size = Pt(13)
+    p_b.font.size = Pt(12 if len(headline) > 120 else 13)
     p_b.font.color.rgb = COLOR_WHITE
+    p_b.alignment = PP_ALIGN.LEFT
 
-    takeaway_y = y + headline_h + Inches(0.25)
-    takeaway_h = Inches(3.0)
+    takeaway_y = y + headline_h + Inches(0.22)
+    takeaway_h = Inches(3.05)
     box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, takeaway_y, w, takeaway_h)
     box.fill.solid()
     box.fill.fore_color.rgb = COLOR_CARD_BG
     box.line.color.rgb = COLOR_CARD_BORDER
     tf_t = box.text_frame
     tf_t.word_wrap = True
+    tf_t.vertical_anchor = MSO_ANCHOR.TOP
+    tf_t.margin_left = Inches(0.24)
+    tf_t.margin_right = Inches(0.24)
+    tf_t.margin_top = Inches(0.16)
+    tf_t.margin_bottom = Inches(0.12)
     p_th = tf_t.paragraphs[0]
     p_th.text = "KEY TAKEAWAYS"
     p_th.font.name = "Arial"
     p_th.font.bold = True
-    p_th.font.size = Pt(11)
+    p_th.font.size = Pt(10.5)
     p_th.font.color.rgb = COLOR_ROYAL_BLUE
     for item in takeaways:
         p = tf_t.add_paragraph()
         p.text = f"•  {item}"
         p.font.name = "Arial"
-        p.font.size = Pt(11)
+        p.font.size = Pt(10.5 if len(takeaways) <= 5 else 9.5)
         p.font.color.rgb = COLOR_DARK_NAVY
-        p.space_before = Pt(10)
+        p.space_before = Pt(8 if len(takeaways) <= 4 else 5.5)
 
-    qa_y = takeaway_y + takeaway_h + Inches(0.25)
+    qa_y = takeaway_y + takeaway_h + Inches(0.20)
     qa_h = y + h - qa_y
     qa_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, qa_y, w, qa_h)
     qa_box.fill.solid()
@@ -496,6 +1061,8 @@ def _add_summary_qa_slide(
     tf_q = qa_box.text_frame
     tf_q.word_wrap = True
     tf_q.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf_q.margin_top = Inches(0.06)
+    tf_q.margin_bottom = Inches(0.06)
     p_q = tf_q.paragraphs[0]
     p_q.text = "QUESTIONS & DISCUSSION"
     p_q.font.name = "Arial"
@@ -506,9 +1073,12 @@ def _add_summary_qa_slide(
     p_qs = tf_q.add_paragraph()
     p_qs.text = "Thank you — we welcome your questions and feedback."
     p_qs.font.name = "Arial"
-    p_qs.font.size = Pt(10)
+    p_qs.font.size = Pt(11)
     p_qs.font.color.rgb = RGBColor(203, 213, 225)
     p_qs.alignment = PP_ALIGN.CENTER
+
+    _autofit_card_group([banner], min_body_pt=11.0, max_body_pt=14.5, max_header_pt=14.5, max_fill=0.84, allow_spacing_boost=False)
+    _autofit_card_group([box], min_body_pt=10.5, max_body_pt=13.5, max_header_pt=14.5, max_fill=0.85, allow_spacing_boost=True)
 
 
 # ==============================================================================
@@ -537,16 +1107,29 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
     try:
         profile = (chart_bundle or {}).get("profile") or {}
+        from process_toolkit.finops.weights import format_domain_weights_note, resolve_weights
+        resolved_weights = profile.get("weights") or resolve_weights(data)
+        weights_note = profile.get("weights_note") or format_domain_weights_note(resolved_weights)
+        sc_area_w = resolved_weights.get("scorecard_area_weights") or {}
         exec_summary = data.get("executive_summary") or {}
-        # `or` catches an explicit JSON null too, unlike .get(key, default) which
-        # only substitutes when the key is absent -- a real in-progress
-        # assessment can have overall_maturity present but null.
-        overall_mat = exec_summary.get("overall_maturity") or profile.get("overall_current_maturity") or "Walk"
-        mat_score = str(exec_summary.get("maturity_score") or profile.get("overall_current") or "3.2")
-        target_score = str(exec_summary.get("target_maturity_score") or profile.get("overall_target") or "4.5")
-        bench_score = str(exec_summary.get("industry_benchmark_score") or profile.get("overall_benchmark") or "2.6")
+        # Always prefer profile's percentage-weighted computed scores when available so
+        # custom capability_weights immediately flow into the Cover, KPI cards, and Summary.
+        overall_mat = profile.get("overall_current_maturity") or exec_summary.get("overall_maturity") or "Walk"
+        mat_score = str(profile.get("overall_current") if profile.get("overall_current") is not None else (exec_summary.get("maturity_score") or "3.2"))
+        target_score = str(profile.get("overall_target") if profile.get("overall_target") is not None else (exec_summary.get("target_maturity_score") or "4.5"))
+        bench_score = str(profile.get("overall_benchmark") if profile.get("overall_benchmark") is not None else (exec_summary.get("industry_benchmark_score") or "2.6"))
+        unweighted_score = str(profile.get("unweighted_current") if profile.get("unweighted_current") is not None else mat_score)
         spend = str(exec_summary.get("annual_cloud_spend_estimate") or exec_summary.get("annual_cloud_spend") or "$12.0M")
         savings = str(exec_summary.get("estimated_savings_percentage") or exec_summary.get("identified_savings_potential") or "22% - 28%")
+
+        # Split long savings text like "18% - 24% ($4.4M - $5.9M/yr)" cleanly into KPI value + subtext
+        savings_kpi_val = savings
+        savings_kpi_sub = "Identified Waste & Rate Arbitrage"
+        if "(" in savings and ")" in savings:
+            m_sav = re.match(r"^\s*([^(]+?)\s*\(([^)]+)\)\s*$", savings)
+            if m_sav:
+                savings_kpi_val = m_sav.group(1).strip()
+                savings_kpi_sub = f"{m_sav.group(2).strip()} Addressable Savings"
 
         raw_domains = data.get("domains")
         if isinstance(raw_domains, dict):
@@ -569,15 +1152,16 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             ("Date", meta.get("assessment_date") or assess_meta.get("assessment_date") or datetime.now().strftime("%Y-%m-%d")),
             ("Cloud Scope", meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope") or "Multi-Cloud (AWS / Azure / GCP)"),
         ]
-        badge = f"{overall_mat.upper()} MATURITY  |  Current {mat_score} -> Target {target_score} / 5.0  (Benchmark {bench_score})"
+        badge = f"{overall_mat.upper()} MATURITY  |  Weighted {mat_score} -> Target {target_score} / 5.0  (Benchmark {bench_score})"
         _add_cover_slide(prs, title, subtitle, "CLOUD FINANCIAL MANAGEMENT (FINOPS FOUNDATION)", metadata_cards, badge)
 
         # -------------------------------------------------------------------------
-        # SLIDE 2: AGENDA
+        # SLIDE 2: AGENDA (2-Column Balanced Layout for 16 Sections)
         # -------------------------------------------------------------------------
         _add_agenda_slide(prs, [
             "Executive Summary & Cloud Financial Baseline",
             "FinOps Foundation Maturity Overview vs. Industry Benchmark",
+            "Scoring Methodology & Capability Weighting Model",
             "Full FinOps Maturity Dashboard (4 Domains x 22 Capabilities)",
             "CFO Cloud Spend & Addressable Savings Waterfall Bridge",
             "FinOps Framework Domain Evaluations",
@@ -598,46 +1182,52 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(prs, "Executive Summary & Cloud Financial Baseline", "FINOPS OVERVIEW", 3)
 
-        # 4 Top KPI Cards
+        # 4 Top KPI Cards (with auto-scaled font sizes & split savings subtext)
         kpi_w = (w - Inches(0.6)) / 4
-        kpi_h = Inches(1.3)
+        kpi_h = Inches(1.22)
         _add_kpi_card(slide, x, y, kpi_w, kpi_h, spend, "Annual Cloud Spend", "Total Enterprise Footprint", COLOR_ROYAL_BLUE)
-        _add_kpi_card(slide, x + kpi_w + Inches(0.2), y, kpi_w, kpi_h, f"{overall_mat} ({mat_score})", "Current vs. Target Maturity", f"Target {target_score} | Benchmark {bench_score}", COLOR_PRIMARY_BLUE)
-        _add_kpi_card(slide, x + (kpi_w + Inches(0.2)) * 2, y, kpi_w, kpi_h, savings, "Target Savings Potential", "Identified Waste & Rate Arbitrage", COLOR_TEAL)
+        _add_kpi_card(slide, x + kpi_w + Inches(0.2), y, kpi_w, kpi_h, f"{overall_mat} ({mat_score})", "Weighted Maturity Score", f"Target {target_score} | Bench {bench_score}", COLOR_PRIMARY_BLUE)
+        _add_kpi_card(slide, x + (kpi_w + Inches(0.2)) * 2, y, kpi_w, kpi_h, savings_kpi_val, "Target Savings Potential", savings_kpi_sub, COLOR_TEAL)
         _add_kpi_card(slide, x + (kpi_w + Inches(0.2)) * 3, y, kpi_w, kpi_h, f"{cov} / {util}", "Commitment Coverage / Util", "RI / Savings Plans / GCP CUDs", COLOR_INDIGO)
 
         # Executive Takeaway Narrative Box
-        y_narrative = y + kpi_h + Inches(0.25)
-        box_narrative = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y_narrative, w, Inches(1.6))
+        y_narrative = y + kpi_h + Inches(0.16)
+        h_narrative = Inches(1.74)
+        box_narrative = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y_narrative, w, h_narrative)
         box_narrative.fill.solid()
         box_narrative.fill.fore_color.rgb = COLOR_CARD_BG
         box_narrative.line.color.rgb = COLOR_CARD_BORDER
 
         tf_n = box_narrative.text_frame
         tf_n.word_wrap = True
+        tf_n.vertical_anchor = MSO_ANCHOR.TOP
+        tf_n.margin_left = Inches(0.18)
+        tf_n.margin_right = Inches(0.18)
+        tf_n.margin_top = Inches(0.10)
+        tf_n.margin_bottom = Inches(0.08)
         p_n_title = tf_n.paragraphs[0]
         p_n_title.text = "EXECUTIVE TAKEAWAY & STRATEGIC FINDINGS"
         p_n_title.font.name = "Arial"
-        p_n_title.font.size = Pt(10)
+        p_n_title.font.size = Pt(9.5)
         p_n_title.font.bold = True
         p_n_title.font.color.rgb = COLOR_ROYAL_BLUE
 
         p_n_body = tf_n.add_paragraph()
         takeaway_text = exec_summary.get("executive_takeaway") or (
-            f"The organization is currently operating at a {overall_mat} maturity posture ({mat_score}/5.0 vs. {bench_score} industry benchmark). "
+            f"The organization is currently operating at a {overall_mat} maturity posture ({mat_score}/5.0 weighted vs. {bench_score} industry benchmark). "
             f"By formalizing preventative tagging enforcement, scaling commitment coverage, and automating non-prod waste remediation, "
             f"the enterprise can advance toward {target_score}/5.0 and capture an estimated {savings} in annualized run-rate savings."
         )
         p_n_body.text = takeaway_text
         p_n_body.font.name = "Arial"
-        p_n_body.font.size = Pt(11)
+        p_n_body.font.size = Pt(9.2 if len(takeaway_text) > 360 else 10.0)
         p_n_body.font.color.rgb = COLOR_DARK_NAVY
-        p_n_body.space_before = Pt(6)
+        p_n_body.space_before = Pt(4)
 
         # Strengths vs Gaps Callout Columns below
-        y_cols = y_narrative + Inches(1.8)
+        y_cols = y_narrative + h_narrative + Inches(0.16)
         col_w = (w - Inches(0.3)) / 2
-        col_h = Inches(1.8)
+        col_h = y + h - y_cols  # ~2.22 inches
 
         # Strengths box
         box_s = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y_cols, col_w, col_h)
@@ -646,10 +1236,15 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         box_s.line.color.rgb = COLOR_GREEN_TEXT
         tf_s = box_s.text_frame
         tf_s.word_wrap = True
+        tf_s.vertical_anchor = MSO_ANCHOR.TOP
+        tf_s.margin_left = Inches(0.16)
+        tf_s.margin_right = Inches(0.16)
+        tf_s.margin_top = Inches(0.10)
+        tf_s.margin_bottom = Inches(0.08)
         p_s_h = tf_s.paragraphs[0]
         p_s_h.text = "✓ KEY OBSERVED STRENGTHS"
         p_s_h.font.bold = True
-        p_s_h.font.size = Pt(10)
+        p_s_h.font.size = Pt(9.5)
         p_s_h.font.color.rgb = COLOR_GREEN_TEXT
         for s_item in (exec_summary.get("key_strengths") or [
             "Consolidated master billing hierarchy active across accounts",
@@ -657,9 +1252,9 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         ])[:2]:
             p = tf_s.add_paragraph()
             p.text = f"• {s_item}"
-            p.font.size = Pt(9.5)
+            p.font.size = Pt(8.8)
             p.font.color.rgb = COLOR_DARK_NAVY
-            p.space_before = Pt(3)
+            p.space_before = Pt(4)
 
         # Gaps box
         box_g = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + col_w + Inches(0.3), y_cols, col_w, col_h)
@@ -668,10 +1263,15 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         box_g.line.color.rgb = COLOR_RED_TEXT
         tf_g = box_g.text_frame
         tf_g.word_wrap = True
+        tf_g.vertical_anchor = MSO_ANCHOR.TOP
+        tf_g.margin_left = Inches(0.16)
+        tf_g.margin_right = Inches(0.16)
+        tf_g.margin_top = Inches(0.10)
+        tf_g.margin_bottom = Inches(0.08)
         p_g_h = tf_g.paragraphs[0]
         p_g_h.text = "⚠ CRITICAL VULNERABILITIES & BOTTLENECKS"
         p_g_h.font.bold = True
-        p_g_h.font.size = Pt(10)
+        p_g_h.font.size = Pt(9.5)
         p_g_h.font.color.rgb = COLOR_RED_TEXT
         for g_item in (exec_summary.get("critical_gaps") or [
             "Incomplete preventative tagging enforcement allowing untagged spend",
@@ -679,9 +1279,12 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         ])[:2]:
             p = tf_g.add_paragraph()
             p.text = f"• {g_item}"
-            p.font.size = Pt(9.5)
+            p.font.size = Pt(8.8)
             p.font.color.rgb = COLOR_DARK_NAVY
-            p.space_before = Pt(3)
+            p.space_before = Pt(4)
+
+        _autofit_card_group([box_narrative], min_body_pt=10.0, max_body_pt=13.0, max_header_pt=13.5, max_fill=0.86)
+        _autofit_card_group([box_s, box_g], min_body_pt=10.0, max_body_pt=12.5, max_header_pt=13.5, max_fill=0.86)
 
         # -------------------------------------------------------------------------
         # SLIDE 4: FINOPS MATURITY OVERVIEW vs. INDUSTRY BENCHMARK (VISUAL GAUGES)
@@ -689,61 +1292,175 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         slide, x, y, w, h = _add_content_slide(
             prs, "FinOps Foundation Maturity Overview vs. Industry Benchmark", "BENCHMARKING", 4
         )
+        pic_s4 = None
         if chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]):
-            slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.25), y, width=w - Inches(0.5))
-        banner_y = y + Inches(4.55)
-        b_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, banner_y, w, Inches(0.75))
+            pic_s4 = slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.45), y, width=w - Inches(0.90))
+        banner_y = y + Inches(4.36)
+        b_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, banner_y, w, Inches(1.04))
         b_box.fill.solid()
         b_box.fill.fore_color.rgb = COLOR_ROYAL_BLUE
         b_box.line.color.rgb = COLOR_PRIMARY_BLUE
         tf_b4 = b_box.text_frame
         tf_b4.word_wrap = True
+        tf_b4.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_b4.margin_left = Inches(0.18)
+        tf_b4.margin_right = Inches(0.18)
+        tf_b4.margin_top = Inches(0.06)
+        tf_b4.margin_bottom = Inches(0.06)
         p4 = tf_b4.paragraphs[0]
         p4.text = (
-            f"FINOPS FOUNDATION ALIGNMENT: Current Maturity {mat_score}/5.0 ({overall_mat}) vs. Industry Benchmark {bench_score}/5.0  —  "
-            f"Tailored target maturity of {target_score}/5.0 prioritizes high-ROI capabilities rather than uniform 'Run' across all 22 areas."
+            f"FINOPS FOUNDATION ALIGNMENT: Weighted Maturity {mat_score}/5.0 ({overall_mat}) vs. Industry Benchmark {bench_score}/5.0  —  "
+            f"Target {target_score}/5.0 prioritizes high-ROI capabilities rather than uniform 'Run' across all 22 areas."
         )
         p4.font.bold = True
-        p4.font.size = Pt(9.5)
+        p4.font.size = Pt(9.0)
         p4.font.color.rgb = COLOR_WHITE
+        p4.alignment = PP_ALIGN.LEFT
+
+        p4_w = tf_b4.add_paragraph()
+        p4_w.text = f"{weights_note}  (See Slide 5 for full Weighting Model & Customization options)"
+        p4_w.font.size = Pt(8.2)
+        p4_w.font.color.rgb = RGBColor(0xDB, 0xEA, 0xFE)
+        p4_w.space_before = Pt(3)
+        p4_w.alignment = PP_ALIGN.LEFT
+
+        _autofit_card_group([b_box], min_body_pt=9.5, max_body_pt=11.5, max_header_pt=12.5, max_fill=0.86, allow_spacing_boost=False)
+        if pic_s4 is not None:
+            _add_dissolve_animations(slide, [([pic_s4], 1500)])
 
         # -------------------------------------------------------------------------
-        # SLIDE 5: FULL 22-CAPABILITY FINOPS MATURITY DASHBOARD
+        # SLIDE 5: DEDICATED SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps Foundation Maturity Dashboard (4 Domains × 22 Capabilities)", "MATURITY DASHBOARD", 5
+            prs, "Scoring Methodology & Capability Weighting Model", "WEIGHTING MODEL", 5
+        )
+        pic_s5 = None
+        if chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]):
+            pic_s5 = slide.shapes.add_picture(chart_bundle["weighting_model"], x + Inches(0.65), y - Inches(0.04), height=Inches(3.32))
+            _add_dissolve_animations(slide, [([pic_s5], 1500)])
+
+        w_card_y = y + Inches(3.38)
+        w_card_h = y + h - w_card_y  # ~2.12 inches
+        w_col_w = (w - Inches(0.3)) / 2
+
+        preset_disp = str(resolved_weights.get("preset") or "enterprise_default").replace("_", " ").title()
+        rationale_disp = str(resolved_weights.get("rationale") or "").strip()
+
+        # Left card: Active Weighting Profile & Rationale
+        w_left = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, w_card_y, w_col_w, w_card_h)
+        w_left.fill.solid()
+        w_left.fill.fore_color.rgb = COLOR_CARD_BG
+        w_left.line.color.rgb = COLOR_PRIMARY_BLUE
+        tf_wl = w_left.text_frame
+        tf_wl.word_wrap = True
+        tf_wl.vertical_anchor = MSO_ANCHOR.TOP
+        tf_wl.margin_left = Inches(0.16)
+        tf_wl.margin_right = Inches(0.16)
+        tf_wl.margin_top = Inches(0.10)
+        tf_wl.margin_bottom = Inches(0.08)
+
+        pwl_h = tf_wl.paragraphs[0]
+        pwl_h.text = f"ACTIVE PROFILE: {preset_disp.upper()}  (PERCENTAGE-NORMALIZED 100%)"
+        pwl_h.font.bold = True
+        pwl_h.font.size = Pt(9.2)
+        pwl_h.font.color.rgb = COLOR_ROYAL_BLUE
+
+        pwl_sc = tf_wl.add_paragraph()
+        pwl_sc.text = f"Weighted Maturity Score: {mat_score}/5.0  |  Unweighted Baseline: {unweighted_score}/5.0"
+        pwl_sc.font.bold = True
+        pwl_sc.font.size = Pt(8.6)
+        pwl_sc.font.color.rgb = COLOR_DARK_NAVY
+        pwl_sc.space_before = Pt(4)
+
+        pwl_rat = tf_wl.add_paragraph()
+        pwl_rat.text = rationale_disp
+        pwl_rat.font.size = Pt(8.3)
+        pwl_rat.font.color.rgb = COLOR_MID_SLATE
+        pwl_rat.space_before = Pt(4)
+
+        # Right card: Built-In Presets & How to Customize
+        w_right = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + w_col_w + Inches(0.3), w_card_y, w_col_w, w_card_h)
+        w_right.fill.solid()
+        w_right.fill.fore_color.rgb = COLOR_CARD_BG
+        w_right.line.color.rgb = COLOR_TEAL
+        tf_wr = w_right.text_frame
+        tf_wr.word_wrap = True
+        tf_wr.vertical_anchor = MSO_ANCHOR.TOP
+        tf_wr.margin_left = Inches(0.16)
+        tf_wr.margin_right = Inches(0.16)
+        tf_wr.margin_top = Inches(0.10)
+        tf_wr.margin_bottom = Inches(0.08)
+
+        pwr_h = tf_wr.paragraphs[0]
+        pwr_h.text = "CONFIGURABLE WEIGHTING PRESETS & GOVERNANCE"
+        pwr_h.font.bold = True
+        pwr_h.font.size = Pt(9.2)
+        pwr_h.font.color.rgb = COLOR_TEAL
+
+        preset_bullets = [
+            "Enterprise Default (30/25/25/20): Prioritizes Allocation, Rate, Workload & Forecasting.",
+            "Regulated Banking (30% Practice): Elevates Policy, Governance, Allocation & Chargeback.",
+            "Cost-Reduction Sprint (45% Optimize): Concentrates weight on immediate savings levers.",
+            "Live Customization: Edit in Excel ('Capability Weights & Config') or ask the FinOps Consultant Agent — weights auto-normalize to 100%.",
+        ]
+        for pb_txt in preset_bullets:
+            p_b = tf_wr.add_paragraph()
+            p_b.text = f"• {pb_txt}"
+            p_b.font.size = Pt(8.0)
+            p_b.font.color.rgb = COLOR_DARK_NAVY
+            p_b.space_before = Pt(3)
+
+        _autofit_card_group([w_left, w_right], min_body_pt=9.0, max_body_pt=11.5, max_header_pt=12.5, max_fill=0.86)
+
+        # -------------------------------------------------------------------------
+        # SLIDE 6: FULL 22-CAPABILITY FINOPS MATURITY DASHBOARD
+        # -------------------------------------------------------------------------
+        slide, x, y, w, h = _add_content_slide(
+            prs, "FinOps Foundation Maturity Dashboard (4 Domains × 22 Capabilities)", "MATURITY DASHBOARD", 6
         )
         if chart_bundle and chart_bundle.get("full_dashboard") and os.path.isfile(chart_bundle["full_dashboard"]):
-            slide.shapes.add_picture(chart_bundle["full_dashboard"], x + Inches(0.85), y - Inches(0.05), height=Inches(5.35))
+            pic_s6 = slide.shapes.add_picture(chart_bundle["full_dashboard"], x + Inches(0.85), y - Inches(0.05), height=Inches(5.35))
+            _add_dissolve_animations(slide, [([pic_s6], 1500)])
 
         # -------------------------------------------------------------------------
-        # SLIDE 6: CFO CLOUD SPEND & ADDRESSABLE SAVINGS WATERFALL BRIDGE
+        # SLIDE 7: CFO CLOUD SPEND & ADDRESSABLE SAVINGS WATERFALL BRIDGE
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "CFO Cloud Spend & Addressable Savings Waterfall Bridge", "FINANCIAL IMPACT", 6
+            prs, "CFO Cloud Spend & Addressable Savings Waterfall Bridge", "FINANCIAL IMPACT", 7
         )
+        pic_s7 = None
         if chart_bundle and chart_bundle.get("savings_waterfall") and os.path.isfile(chart_bundle["savings_waterfall"]):
-            slide.shapes.add_picture(chart_bundle["savings_waterfall"], x + Inches(0.35), y - Inches(0.02), width=w - Inches(0.7))
-        wf_banner_y = y + Inches(4.62)
-        wf_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, wf_banner_y, w, Inches(0.70))
+            pic_s7 = slide.shapes.add_picture(chart_bundle["savings_waterfall"], x + Inches(0.45), y - Inches(0.02), width=w - Inches(0.90))
+        wf_banner_y = y + Inches(4.54)
+        wf_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, wf_banner_y, w, Inches(0.84))
         wf_box.fill.solid()
         wf_box.fill.fore_color.rgb = COLOR_ROYAL_BLUE
         wf_box.line.color.rgb = COLOR_PRIMARY_BLUE
         tf_wf = wf_box.text_frame
         tf_wf.word_wrap = True
+        tf_wf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_wf.margin_left = Inches(0.18)
+        tf_wf.margin_right = Inches(0.18)
+        tf_wf.margin_top = Inches(0.06)
+        tf_wf.margin_bottom = Inches(0.06)
         pwf = tf_wf.paragraphs[0]
         pwf.text = (
             f"CFO VALUE REALIZATION: Combining Rate Commitments, Automated Rightsizing, Storage Lifecycle Hygiene, and Network/AI "
             f"Optimization unlocks {savings} in annualized run-rate savings against {spend} baseline spend."
         )
         pwf.font.bold = True
-        pwf.font.size = Pt(9.2)
+        pwf.font.size = Pt(9.0)
         pwf.font.color.rgb = COLOR_WHITE
+        pwf.alignment = PP_ALIGN.LEFT
+
+        _autofit_card_group([wf_box], min_body_pt=9.5, max_body_pt=12.0, max_header_pt=12.0, max_fill=0.84, allow_spacing_boost=False)
+        if pic_s7 is not None:
+            _add_dissolve_animations(slide, [([pic_s7], 1500)])
 
         # -------------------------------------------------------------------------
-        # SLIDE 7: FINOPS FOUNDATION DOMAIN MATURITY MATRIX
+        # SLIDE 8: FINOPS FOUNDATION DOMAIN MATURITY MATRIX
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "FinOps Framework Domain Evaluations", "MATURITY MATRIX", 7)
+        slide, x, y, w, h = _add_content_slide(prs, "FinOps Framework Domain Evaluations", "MATURITY MATRIX", 8)
 
         alloc_dom = domains.get("cost_allocation_and_metadata") or {}
         budg_dom = domains.get("budgeting_and_forecasting") or {}
@@ -752,28 +1469,57 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         gov_dom = domains.get("organizational_governance_and_culture") or {}
         sust_dom = domains.get("sustainability") or {}
 
+        w_uuc = round(float(sc_area_w.get("CAP-001", 15.0)) + float(sc_area_w.get("CAP-002", 10.0)), 1)
+        w_qbv = round(float(sc_area_w.get("CAP-003", 15.0)) + float(sc_area_w.get("CAP-004", 10.0)), 1)
+        w_rate = round(float(sc_area_w.get("CAP-005", 12.0)), 1)
+        w_work = round(float(sc_area_w.get("CAP-006", 11.0)), 1)
+        w_net = round(float(sc_area_w.get("CAP-007", 7.0)), 1)
+        w_gov = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.8, 1)
+        w_sust = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.2, 1)
+
         domain_rows = [
-            ["Understand Usage & Cost", "Cost Allocation & FOCUS 1.1", alloc_dom.get("maturity", "Walk"), f"{alloc_dom.get('allocation_percentage', '84%')} Allocated", "Preventative SCP / Azure Policy deny rules & FOCUS 1.1"],
+            ["Understand Usage & Cost", "Cost Allocation & FOCUS 1.1", f"{w_uuc:.0f}%", alloc_dom.get("maturity", "Walk"), f"{alloc_dom.get('allocation_percentage', '84%')} Allocated", "Preventative SCP / Azure Policy deny rules & FOCUS 1.1"],
             # CONFIRMED AS A REAL BUG: "variance_percentage" is not the
             # canonical field (historical_variance_percentage, written by
             # spreadsheet.py/update.py); "finops_certified_practitioners_count"
             # is not the canonical FOCP field either (focp_certified_engineers_count).
-            ["Quantify Business Value", "Forecasting & Unit Economics", budg_dom.get("maturity", "Walk"), f"{budg_dom.get('historical_variance_percentage') or budg_dom.get('variance_threshold_percentage', '6.8%')} Variance", "Dynamic ML rolling forecast & real-time unit economics"],
-            ["Optimize Usage & Cost", "Rate & Commitment Coverage", rate_dom.get("maturity", "Run"), f"{cov} Coverage", "Quarterly laddered expiration & Hybrid Benefit"],
-            ["Optimize Usage & Cost", "Workload Rightsizing & Waste", work_dom.get("maturity", "Walk"), f"{work_dom.get('average_cpu_utilization', '24%')} Avg CPU", "Automated non-prod schedules & continuous rightsizing"],
-            ["Optimize Usage & Cost", "Network, Egress & GenAI", net_dom.get("maturity", "Walk"), f"{net_dom.get('egress_spend_percentage', '6.2%')} Egress", "PrivateLink bypass & LLM token/prompt caching"],
-            ["Manage FinOps Practice", "Operating Model & Culture", gov_dom.get("maturity", "Run"), str(gov_dom.get("focp_certified_engineers_count", "FinOps CoE"))[:24], "CI/CD PR cost estimation (Infracost) & FOCP training"],
-            ["Manage FinOps Practice", "Sustainability & Carbon", sust_dom.get("maturity", "Walk"), str(sust_dom.get("emissions_tracking_status", "Scopes 1-3"))[:24], "Default new workloads to low-carbon cloud regions"],
+            ["Quantify Business Value", "Forecasting & Unit Economics", f"{w_qbv:.0f}%", budg_dom.get("maturity", "Walk"), f"{budg_dom.get('historical_variance_percentage') or budg_dom.get('variance_threshold_percentage', '6.8%')} Variance", "Dynamic ML rolling forecast & real-time unit economics"],
+            ["Optimize Usage & Cost", "Rate & Commitment Coverage", f"{w_rate:.0f}%", rate_dom.get("maturity", "Run"), f"{cov} Coverage", "Quarterly laddered expiration & Hybrid Benefit"],
+            ["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", work_dom.get("maturity", "Walk"), f"{work_dom.get('average_cpu_utilization', '24%')} Avg CPU", "Automated non-prod schedules & continuous rightsizing"],
+            ["Optimize Usage & Cost", "Network, Egress & GenAI", f"{w_net:.0f}%", net_dom.get("maturity", "Walk"), f"{net_dom.get('egress_spend_percentage', '6.2%')} Egress", "PrivateLink bypass & LLM token/prompt caching"],
+            ["Manage FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", gov_dom.get("maturity", "Run"), str(gov_dom.get("focp_certified_engineers_count", "FinOps CoE"))[:24], "CI/CD PR cost estimation (Infracost) & FOCP training"],
+            ["Manage FinOps Practice", "Sustainability & Carbon", f"{w_sust:.0f}%", sust_dom.get("maturity", "Walk"), str(sust_dom.get("emissions_tracking_status", "Scopes 1-3"))[:24], "Default new workloads to low-carbon cloud regions"],
         ]
 
-        t_headers = ["FinOps Domain", "Capability Scope", "Current Maturity", "Observed Baseline", "Strategic Priority Action"]
-        t_widths = [Inches(2.5), Inches(2.3), Inches(1.5), Inches(1.8), Inches(3.6)]
-        _add_styled_table(slide, x, y, w, Inches(4.8), t_headers, domain_rows, t_widths)
+        t_headers = ["FinOps Domain", "Capability Scope", "Weight", "Maturity", "Observed Baseline", "Strategic Priority Action"]
+        t_widths = [Inches(2.35), Inches(2.2), Inches(0.8), Inches(1.15), Inches(1.75), Inches(3.45)]
+        _add_styled_table(slide, x, y, w, Inches(4.55), t_headers, domain_rows, t_widths)
+
+        # Weighting methodology note cleanly below table (no overlap)
+        w7_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y + Inches(4.74), w, Inches(0.70))
+        w7_box.fill.solid()
+        w7_box.fill.fore_color.rgb = COLOR_CARD_BG
+        w7_box.line.color.rgb = COLOR_CARD_BORDER
+        tf_w7 = w7_box.text_frame
+        tf_w7.word_wrap = True
+        tf_w7.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_w7.margin_left = Inches(0.16)
+        tf_w7.margin_right = Inches(0.16)
+        tf_w7.margin_top = Inches(0.06)
+        tf_w7.margin_bottom = Inches(0.06)
+        pw7 = tf_w7.paragraphs[0]
+        pw7.text = f"WEIGHTING NOTE: {weights_note} — Adjust weights anytime via the FinOps Consultant Agent or Excel 'Capability Weights & Config' tab."
+        pw7.font.size = Pt(8.2)
+        pw7.font.bold = True
+        pw7.font.color.rgb = COLOR_ROYAL_BLUE
+        pw7.alignment = PP_ALIGN.LEFT
+
+        _autofit_card_group([w7_box], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.0, max_fill=0.84, allow_spacing_boost=False)
 
         # -------------------------------------------------------------------------
-        # SLIDE 8: 5-LENS CAPABILITY MATURITY ANALYSIS (CHART 1)
+        # SLIDE 9: 5-LENS CAPABILITY MATURITY ANALYSIS (CHART 1)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "5-Lens Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-LENS ASSESSMENT", 8)
+        slide, x, y, w, h = _add_content_slide(prs, "5-Lens Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-LENS ASSESSMENT", 9)
 
         lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict)][:6]
         if lens_assessments:
@@ -813,6 +1559,11 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
         tf_sb = side_box.text_frame
         tf_sb.word_wrap = True
+        tf_sb.vertical_anchor = MSO_ANCHOR.TOP
+        tf_sb.margin_left = Inches(0.16)
+        tf_sb.margin_right = Inches(0.16)
+        tf_sb.margin_top = Inches(0.16)
+        tf_sb.margin_bottom = Inches(0.12)
         p_sb_t = tf_sb.paragraphs[0]
         p_sb_t.text = "DIAGNOSTIC OBSERVATIONS"
         p_sb_t.font.bold = True
@@ -850,19 +1601,22 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             p2.font.color.rgb = COLOR_TEXT_MUTED
             p2.space_before = Pt(2)
 
-        # -------------------------------------------------------------------------
-        # SLIDE 9: 5-LENS MATURITY RADAR & BOTTLENECK DASHBOARD
-        # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard", "5-LENS RADAR", 9
-        )
-        if chart_bundle and chart_bundle.get("lens_radar") and os.path.isfile(chart_bundle["lens_radar"]):
-            slide.shapes.add_picture(chart_bundle["lens_radar"], x + Inches(0.30), y + Inches(0.08), width=w - Inches(0.6))
+        _autofit_card_group([side_box], min_body_pt=10.5, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.84)
 
         # -------------------------------------------------------------------------
-        # SLIDE 10: 5-LENS ORTHOGONAL PROFILE ACROSS CAPABILITIES (CHART 2)
+        # SLIDE 10: 5-LENS MATURITY RADAR & BOTTLENECK DASHBOARD
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "5-Lens Orthogonal Diagnostic Profile (0-4 Scale)", "ROOT CAUSE ANALYSIS", 10)
+        slide, x, y, w, h = _add_content_slide(
+            prs, "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard", "5-LENS RADAR", 10
+        )
+        if chart_bundle and chart_bundle.get("lens_radar") and os.path.isfile(chart_bundle["lens_radar"]):
+            pic_s10 = slide.shapes.add_picture(chart_bundle["lens_radar"], x + Inches(0.30), y + Inches(0.08), width=w - Inches(0.6))
+            _add_dissolve_animations(slide, [([pic_s10], 1500)])
+
+        # -------------------------------------------------------------------------
+        # SLIDE 11: 5-LENS ORTHOGONAL PROFILE ACROSS CAPABILITIES (CHART 2)
+        # -------------------------------------------------------------------------
+        slide, x, y, w, h = _add_content_slide(prs, "5-Lens Orthogonal Diagnostic Profile (0-4 Scale)", "ROOT CAUSE ANALYSIS", 11)
 
         lens_names = ("knowledge", "process", "metrics", "adoption", "automation")
         if parsed_lenses:
@@ -887,7 +1641,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             chart_data2.add_series(f"{lens.capitalize()} (0-4)", lens_series[lens])
 
         ch2_w = Inches(11.7)
-        ch2_h = Inches(4.2)
+        ch2_h = Inches(4.02)
         ch2_shape = slide.shapes.add_chart(
             XL_CHART_TYPE.COLUMN_CLUSTERED, x, y, ch2_w, ch2_h, chart_data2
         )
@@ -897,8 +1651,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         ch2.legend.include_in_layout = False
 
         # Takeaway footer banner below chart
-        banner_y = y + ch2_h + Inches(0.2)
-        banner_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, banner_y, w, Inches(0.85))
+        banner_y = y + ch2_h + Inches(0.18)
+        banner_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, banner_y, w, Inches(1.16))
         banner_box.fill.solid()
         banner_box.fill.fore_color.rgb = COLOR_ROYAL_BLUE
         banner_box.line.color.rgb = COLOR_PRIMARY_BLUE
@@ -912,14 +1666,20 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
         tf_bb = banner_box.text_frame
         tf_bb.word_wrap = True
+        tf_bb.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_bb.margin_left = Inches(0.18)
+        tf_bb.margin_right = Inches(0.18)
+        tf_bb.margin_top = Inches(0.08)
+        tf_bb.margin_bottom = Inches(0.08)
         p_bb = tf_bb.paragraphs[0]
         p_bb.text = (
             f"★ KEY LENS DIAGNOSTIC: THE PRIMARY BOTTLENECK ACROSS CAPABILITIES IS "
             f"{bottleneck_lens.upper()} (AVG {lens_averages[bottleneck_lens]} / 4.0)"
         )
         p_bb.font.bold = True
-        p_bb.font.size = Pt(10)
+        p_bb.font.size = Pt(9.5)
         p_bb.font.color.rgb = COLOR_WHITE
+        p_bb.alignment = PP_ALIGN.LEFT
 
         p_bb_sub = tf_bb.add_paragraph()
         strongest = ", ".join(f"{lens.capitalize()} (Avg {lens_averages[lens]})" for lens in other_lenses[:2])
@@ -930,11 +1690,14 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         p_bb_sub.font.size = Pt(8.5)
         p_bb_sub.font.color.rgb = RGBColor(226, 232, 240)
         p_bb_sub.space_before = Pt(3)
+        p_bb_sub.alignment = PP_ALIGN.LEFT
+
+        _autofit_card_group([banner_box], min_body_pt=9.5, max_body_pt=11.5, max_header_pt=13.0, max_fill=0.86, allow_spacing_boost=False)
 
         # -------------------------------------------------------------------------
-        # SLIDE 11: CRITICAL GAPS & RISK ANALYSIS
+        # SLIDE 12: CRITICAL GAPS & RISK ANALYSIS
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", 11)
+        slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", 12)
 
         obs = data.get("observations_and_findings", [])
         if not obs:
@@ -945,14 +1708,15 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 {"id": "GAP-04", "severity": "Medium", "domain": "AI / GenAI Platforms", "title": "Unmonitored GPU & Token Attribution", "description": "GPU cluster slice allocation lacks granular per-model cost attribution.", "business_impact": "Rapidly expanding GenAI expenditure without defined per-query unit margins."},
             ]
 
-        gap_card_w = (w - Inches(0.4)) / 2
-        gap_card_h = Inches(2.4)
+        gap_card_w = (w - Inches(0.35)) / 2
+        gap_card_h = Inches(2.55)
+        gap_cards = []
 
         for idx, item in enumerate(obs[:4]):
             col_idx = idx % 2
             row_idx = idx // 2
-            gx = x + col_idx * (gap_card_w + Inches(0.4))
-            gy = y + row_idx * (gap_card_h + Inches(0.3))
+            gx = x + col_idx * (gap_card_w + Inches(0.35))
+            gy = y + row_idx * (gap_card_h + Inches(0.25))
 
             sev = item.get("severity") or "Medium"
             is_high = (sev.lower() == "high")
@@ -966,39 +1730,48 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
             tf_g = gcard.text_frame
             tf_g.word_wrap = True
+            tf_g.vertical_anchor = MSO_ANCHOR.TOP
+            tf_g.margin_left = Inches(0.16)
+            tf_g.margin_right = Inches(0.16)
+            tf_g.margin_top = Inches(0.12)
+            tf_g.margin_bottom = Inches(0.10)
 
             p_h = tf_g.paragraphs[0]
             p_h.text = f"[{item.get('id', 'GAP')}]  {item.get('title', 'Observation')}  ({sev.upper()} SEVERITY)"
             p_h.font.bold = True
-            p_h.font.size = Pt(10)
+            p_h.font.size = Pt(9.2)
             p_h.font.color.rgb = card_border
 
             p_dom = tf_g.add_paragraph()
             p_dom.text = f"Domain: {item.get('domain', 'FinOps')} | Impact: {item.get('business_impact', 'Operational loss')}"
-            p_dom.font.size = Pt(8.5)
+            p_dom.font.size = Pt(8.2)
             p_dom.font.bold = True
             p_dom.font.color.rgb = COLOR_DARK_NAVY
-            p_dom.space_before = Pt(3)
+            p_dom.space_before = Pt(4)
 
             p_desc = tf_g.add_paragraph()
             p_desc.text = str(item.get("description", ""))
-            p_desc.font.size = Pt(8.5)
+            p_desc.font.size = Pt(8.2)
             p_desc.font.color.rgb = COLOR_MID_SLATE
             p_desc.space_before = Pt(4)
+            gap_cards.append(gcard)
+
+        _autofit_card_group(gap_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
 
         # -------------------------------------------------------------------------
-        # SLIDE 12: ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX
+        # SLIDE 13: ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", 12
+            prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", 13
         )
         if chart_bundle and chart_bundle.get("roi_matrix") and os.path.isfile(chart_bundle["roi_matrix"]):
-            slide.shapes.add_picture(chart_bundle["roi_matrix"], x + Inches(0.25), y + Inches(0.05), width=w - Inches(0.5))
+            pic_s13 = slide.shapes.add_picture(chart_bundle["roi_matrix"], x + Inches(0.25), y + Inches(0.05), width=w - Inches(0.5))
+            _add_dissolve_animations(slide, [([pic_s13], 1500)])
 
         # -------------------------------------------------------------------------
-        # SLIDE 13: PRIORITIZED ACTIONABLE RECOMMENDATIONS
+        # SLIDE 14: PRIORITIZED ACTIONABLE RECOMMENDATIONS
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", 13)
+        slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", 14)
 
         recs = data.get("actionable_recommendations", [])
         rec_rows = []
@@ -1024,16 +1797,16 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             ]
 
         r_headers = ["ID", "Priority", "Domain", "Action Title", "Effort", "Financial Impact", "Horizon"]
-        r_widths = [Inches(1.0), Inches(1.1), Inches(2.2), Inches(3.6), Inches(1.1), Inches(1.5), Inches(1.2)]
-        _add_styled_table(slide, x, y, w, Inches(4.8), r_headers, rec_rows, r_widths)
+        r_widths = [Inches(1.0), Inches(0.95), Inches(2.15), Inches(3.85), Inches(1.05), Inches(1.5), Inches(1.2)]
+        _add_styled_table(slide, x, y, w, Inches(4.7), r_headers, rec_rows, r_widths)
 
         # -------------------------------------------------------------------------
-        # SLIDE 14: PHASED IMPLEMENTATION ROADMAP
+        # SLIDE 15: PHASED IMPLEMENTATION ROADMAP
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", 14)
+        slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", 15)
 
         phase_w = (w - Inches(0.4)) / 3
-        phase_h = Inches(5.0)
+        phase_h = Inches(5.2)
 
         phases_data = [
             ("PHASE 1: QUICK WINS", "Days 0 – 30", COLOR_PRIMARY_BLUE, [
@@ -1053,6 +1826,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             ]),
         ]
 
+        phase_cards = []
+        phase_groups: List[List[Any]] = []
         for idx, (p_title, p_time, accent_col, p_actions) in enumerate(phases_data):
             px = x + idx * (phase_w + Inches(0.2))
 
@@ -1068,54 +1843,74 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
             tf_pb = p_bar.text_frame
             tf_pb.word_wrap = True
+            tf_pb.vertical_anchor = MSO_ANCHOR.MIDDLE
+            tf_pb.margin_top = Inches(0.06)
+            tf_pb.margin_bottom = Inches(0.06)
             p_t1 = tf_pb.paragraphs[0]
             p_t1.text = p_title
             p_t1.font.bold = True
-            p_t1.font.size = Pt(11)
+            p_t1.font.size = Pt(12)
             p_t1.font.color.rgb = COLOR_WHITE
             p_t1.alignment = PP_ALIGN.CENTER
 
             p_t2 = tf_pb.add_paragraph()
             p_t2.text = p_time
-            p_t2.font.size = Pt(8.5)
+            p_t2.font.size = Pt(9.5)
             p_t2.font.color.rgb = RGBColor(226, 232, 240)
             p_t2.alignment = PP_ALIGN.CENTER
             p_t2.space_before = Pt(2)
 
+            # Top margin clears the 0.85" header bar + 0.10" offset so text never overlaps p_bar
             tf_card = p_card.text_frame
             tf_card.word_wrap = True
-            tf_card.paragraphs[0].text = ""
+            tf_card.vertical_anchor = MSO_ANCHOR.TOP
+            tf_card.margin_top = Inches(1.12)
+            tf_card.margin_left = Inches(0.18)
+            tf_card.margin_right = Inches(0.18)
+            tf_card.margin_bottom = Inches(0.14)
 
-            for a_name, a_desc in p_actions:
-                p_a1 = tf_card.add_paragraph()
+            for a_idx, (a_name, a_desc) in enumerate(p_actions):
+                p_a1 = tf_card.paragraphs[0] if a_idx == 0 else tf_card.add_paragraph()
                 p_a1.text = f"▶  {a_name}"
                 p_a1.font.bold = True
                 p_a1.font.size = Pt(9.5)
                 p_a1.font.color.rgb = COLOR_DARK_NAVY
-                p_a1.space_before = Pt(12)
+                p_a1.alignment = PP_ALIGN.LEFT
+                p_a1.space_before = Pt(0) if a_idx == 0 else Pt(11)
+                _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
 
                 p_a2 = tf_card.add_paragraph()
                 p_a2.text = a_desc
-                p_a2.font.size = Pt(8.5)
+                p_a2.font.size = Pt(8.3)
                 p_a2.font.color.rgb = COLOR_MID_SLATE
-                p_a2.space_before = Pt(3)
+                p_a2.alignment = PP_ALIGN.LEFT
+                p_a2.space_before = Pt(2)
+                _set_paragraph_indent(p_a2, left_in=0.22, hanging_in=0.0)
+            phase_cards.append(p_card)
+            phase_groups.append([p_card, p_bar])
+
+        _autofit_card_group(phase_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
+        # Cascade Phase 2 (1.5s) and Phase 3 (+1.5s) smoothly onto the timeline
+        if len(phase_groups) >= 3:
+            _add_dissolve_animations(slide, [(phase_groups[1], 1500), (phase_groups[2], 1500)])
 
         # -------------------------------------------------------------------------
-        # SLIDE 15: FINOPS ADOPTION PLAYBOOK & CHANGE MANAGEMENT (OCM)
+        # SLIDE 16: FINOPS ADOPTION PLAYBOOK & CHANGE MANAGEMENT (OCM)
         # -------------------------------------------------------------------------
         slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps 3-Stage Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", 15
+            prs, "FinOps 3-Stage Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", 16
         )
         if chart_bundle and chart_bundle.get("adoption_playbook") and os.path.isfile(chart_bundle["adoption_playbook"]):
-            slide.shapes.add_picture(chart_bundle["adoption_playbook"], x + Inches(0.45), y - Inches(0.05), height=Inches(5.35))
+            pic_s16 = slide.shapes.add_picture(chart_bundle["adoption_playbook"], x + Inches(0.45), y - Inches(0.05), height=Inches(5.35))
+            _add_dissolve_animations(slide, [([pic_s16], 1500)])
 
         # -------------------------------------------------------------------------
-        # SLIDE 16: CONCLUSION & GOVERNANCE CADENCE
+        # SLIDE 17: CONCLUSION & GOVERNANCE CADENCE
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", 16)
+        slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", 17)
 
         c_box_w = (w - Inches(0.4)) / 2
-        c_box_h = Inches(4.8)
+        c_box_h = Inches(5.15)
 
         box_l = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, c_box_w, c_box_h)
         box_l.fill.solid()
@@ -1123,6 +1918,11 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         box_l.line.color.rgb = COLOR_CARD_BORDER
         tf_l = box_l.text_frame
         tf_l.word_wrap = True
+        tf_l.vertical_anchor = MSO_ANCHOR.TOP
+        tf_l.margin_left = Inches(0.18)
+        tf_l.margin_right = Inches(0.18)
+        tf_l.margin_top = Inches(0.16)
+        tf_l.margin_bottom = Inches(0.12)
         p_lh = tf_l.paragraphs[0]
         p_lh.text = "FINOPS GOVERNANCE OPERATING MODEL"
         p_lh.font.bold = True
@@ -1154,6 +1954,11 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         box_r.line.color.rgb = COLOR_CARD_BORDER
         tf_r = box_r.text_frame
         tf_r.word_wrap = True
+        tf_r.vertical_anchor = MSO_ANCHOR.TOP
+        tf_r.margin_left = Inches(0.18)
+        tf_r.margin_right = Inches(0.18)
+        tf_r.margin_top = Inches(0.16)
+        tf_r.margin_bottom = Inches(0.12)
         p_rh = tf_r.paragraphs[0]
         p_rh.text = "IMMEDIATE 14-DAY ACTION ITEMS"
         p_rh.font.bold = True
@@ -1179,21 +1984,24 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             p2.font.color.rgb = COLOR_TEXT_MUTED
             p2.space_before = Pt(2)
 
+        _autofit_card_group([box_l, box_r], min_body_pt=10.0, max_body_pt=12.5, max_header_pt=15.0, max_fill=0.86)
+
         # -------------------------------------------------------------------------
-        # SLIDE 17: SUMMARY, CONCLUSION & Q&A
+        # SLIDE 18: SUMMARY, CONCLUSION & Q&A
         # -------------------------------------------------------------------------
         _add_summary_qa_slide(
             prs,
-            f"{org_name} is at {overall_mat.upper()} maturity ({mat_score} / 5.0 vs. {bench_score} benchmark), "
+            f"{org_name} is at {overall_mat.upper()} maturity (Weighted {mat_score} / 5.0 vs. {bench_score} benchmark), "
             f"targeting {target_score} / 5.0 with a {savings} savings opportunity on {spend} annual spend.",
             [
                 "Aligned with the official FinOps Foundation Framework & Playbook (CC BY 4.0) across 4 Domains and 22 Capabilities.",
+                f"{weights_note} — configurable via FinOps Consultant Agent & Excel.",
                 "CFO Savings Waterfall & ROI/Effort Matrix prioritize immediate high-return initiatives.",
                 "5-Lens Radar & Orthogonal diagnostics isolate systemic automation and process bottlenecks.",
                 "3-Stage Adoption Playbook, OCM curve, and 180-day roadmap govern federated rollout.",
             ],
             "CLOUD FINANCIAL MANAGEMENT (FINOPS)",
-            17,
+            18,
         )
 
         # Save
@@ -1551,6 +2359,7 @@ def generate_design_deck(data: Dict[str, Any], process_name: str = "Architecture
         10,
     )
 
+    _polish_deck_slides(prs)
     out_path = paths.output_path(f"{safe_filename_component(sys_name)}_Executive_Deck.pptx")
     prs.save(out_path)
     logger.info("Saved design executive deck: %s", out_path)
@@ -1814,6 +2623,7 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
         9,
     )
 
+    _polish_deck_slides(prs)
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
     logger.info("Saved process executive deck: %s", out_path)
@@ -2201,6 +3011,7 @@ def generate_togaf_deck(
         9,
     )
 
+    _polish_deck_slides(prs)
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
     logger.info("Saved TOGAF executive deck: %s", out_path)
@@ -2576,6 +3387,7 @@ def generate_itsm_deck(
         9,
     )
 
+    _polish_deck_slides(prs)
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
     logger.info("Saved ITSM executive deck: %s", out_path)

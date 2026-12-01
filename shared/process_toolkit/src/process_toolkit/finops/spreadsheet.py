@@ -39,6 +39,18 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from process_toolkit import paths
+from process_toolkit.finops.weights import (
+    DEFAULT_CAPABILITY_WEIGHTS,
+    DEFAULT_SCORECARD_AREA_WEIGHTS,
+    DOMAIN_DISPLAY_NAMES,
+    DOMAIN_TO_CAPABILITIES,
+    LEGACY_DOMAIN_WEIGHT_KEYS,
+    SCORECARD_AREA_LABELS,
+    WEIGHTING_PRESETS,
+    apply_weight_updates,
+    compute_weighted_average,
+    resolve_weights,
+)
 from process_toolkit.schema.finops_json import (
     load_master_finops_json,
     persist_final_finops_json,
@@ -1750,17 +1762,21 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
 
 
 
-def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
-    """Builds the comprehensive FinOps Maturity Assessment Scorecard & Grading tab."""
+def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
+    """Builds the comprehensive FinOps Maturity Assessment Scorecard & Grading tab with configurable percentage weights."""
     ws = wb.create_sheet(title="Maturity Scorecard & Grading")
     ws.views.sheetView[0].showGridLines = True
     ws.sheet_properties.tabColor = "0F172A"
+
+    resolved_w = resolve_weights(data)
+    sc_weights = resolved_w["scorecard_area_weights"]
 
     dark_navy_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     dark_slate_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
     light_slate_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
     blue_header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
     amber_header_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+    input_fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
 
     green_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
     yellow_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
@@ -1775,22 +1791,26 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     font_table_hdr = Font(name="Arial", size=9, bold=True, color="FFFFFF")
     font_bold = Font(name="Arial", size=9, bold=True)
     font_regular = Font(name="Arial", size=9)
+    font_input = Font(name="Arial", size=9, bold=True, color="1E3A8A")
+    font_note = Font(name="Arial", size=8, italic=True, color="334155")
 
     thin_border_side = Side(style="thin", color="CBD5E1")
     cell_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
+    thick_input_side = Side(style="medium", color="3B82F6")
+    input_border = Border(left=thick_input_side, right=thick_input_side, top=thin_border_side, bottom=thin_border_side)
 
     # 1. Main Banner
-    ws.merge_cells("A1:I1")
+    ws.merge_cells("A1:K1")
     ws["A1"] = "FINOPS MATURITY ASSESSMENT SCORECARD & GAP ANALYSIS"
     ws["A1"].font = font_banner
     ws["A1"].fill = dark_navy_fill
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 28
 
-    ws.merge_cells("A2:I2")
+    ws.merge_cells("A2:K2")
     ws["A2"] = (
         "FinOps Foundation Framework (2025/2026) | FOCUS 1.1 Specification | "
-        "Automated Maturity Scoring, Benchmark Grading, and Strategic Advancement Rubric"
+        "Percentage-Weighted Maturity Scoring, Benchmark Grading & Configurable Capability Weights"
     )
     ws["A2"].font = font_subbanner
     ws["A2"].fill = dark_navy_fill
@@ -1807,23 +1827,24 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     ws["A4"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("A5:C5")
-    # Overall maturity evaluated from average score in cell E22
-    ws["A5"] = '=IF(E22>=3.8, "Run", IF(E22>=2.3, "Walk", "Crawl"))'
+    # Overall maturity evaluated from weighted composite score in cell E18
+    ws["A5"] = '=IF(E18>=3.8, "Run", IF(E18>=2.3, "Walk", "Crawl"))'
     ws["A5"].font = font_kpi_value
     ws["A5"].fill = light_slate_fill
     ws["A5"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("D4:F4")
-    ws["D4"] = "COMPOSITE MATURITY SCORE (1.0 - 5.0)"
+    ws["D4"] = "WEIGHTED COMPOSITE SCORE (1.0 - 5.0)"
     ws["D4"].font = font_kpi_label
     ws["D4"].fill = light_slate_fill
     ws["D4"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("D5:F5")
-    ws["D5"] = "=E22"
+    ws["D5"] = "=E18"
     ws["D5"].font = font_kpi_value
     ws["D5"].fill = light_slate_fill
     ws["D5"].alignment = Alignment(horizontal="center", vertical="center")
+    ws["D5"].number_format = "0.00"
 
     ws.merge_cells("G4:I4")
     ws["G4"] = "TARGET MATURITY LEVEL"
@@ -1837,15 +1858,28 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     ws["G5"].fill = light_slate_fill
     ws["G5"].alignment = Alignment(horizontal="center", vertical="center")
 
+    ws.merge_cells("J4:K4")
+    ws["J4"] = "TOTAL CONFIGURED WEIGHT"
+    ws["J4"].font = font_kpi_label
+    ws["J4"].fill = light_slate_fill
+    ws["J4"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.merge_cells("J5:K5")
+    ws["J5"] = "=I18"
+    ws["J5"].font = font_kpi_value
+    ws["J5"].fill = light_slate_fill
+    ws["J5"].alignment = Alignment(horizontal="center", vertical="center")
+    ws["J5"].number_format = "0.0%"
+
     for r in range(4, 6):
         ws.row_dimensions[r].height = 22
-        for c in range(1, 10):
+        for c in range(1, 12):
             ws.cell(row=r, column=c).border = cell_border
 
     # Section 1: Domain-Level Scorecard Table
     ws.row_dimensions[7].height = 12
-    ws.merge_cells("A8:H8")
-    ws["A8"] = "1. CAPABILITY DOMAIN MATURITY ASSESSMENT (EVALUATED FROM TAB RESPONSES)"
+    ws.merge_cells("A8:K8")
+    ws["A8"] = "1. CAPABILITY DOMAIN MATURITY ASSESSMENT (WEIGHTED COMPOSITE EVALUATED FROM TAB RESPONSES)"
     ws["A8"].font = font_sec_title
     ws.row_dimensions[8].height = 22
 
@@ -1858,6 +1892,9 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
         ("Current Assessment Grading", 28),
         ("What Is Good / Observed Strengths", 44),
         ("Needs Improvement / Priority Action", 48),
+        ("Weight (%) [Edit]", 16),
+        ("Effective Weight (%)", 18),
+        ("Weighted Score", 16),
     ]
 
     hdr_row = 9
@@ -1998,7 +2035,30 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
         c8.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         c8.border = cell_border
 
-    # Summary Row: Composite Averages (Rows 10 through 17 are the 8 capabilities)
+        # Col I (9): Editable Percentage Weight (stored as decimal fraction formatted 0.0%)
+        weight_pct = float(sc_weights.get(spec["id"], DEFAULT_SCORECARD_AREA_WEIGHTS.get(spec["id"], 12.5)))
+        c9 = ws.cell(row=idx, column=9, value=round(weight_pct / 100.0, 4))
+        c9.font = font_input
+        c9.fill = input_fill
+        c9.alignment = Alignment(horizontal="center", vertical="center")
+        c9.border = input_border
+        c9.number_format = "0.0%"
+
+        # Col J (10): Effective Auto-Normalized Weight (%)
+        c10 = ws.cell(row=idx, column=10, value=f"=IF(SUM($I$10:$I$17)>0, I{idx}/SUM($I$10:$I$17), 0)")
+        c10.font = font_regular
+        c10.alignment = Alignment(horizontal="center", vertical="center")
+        c10.border = cell_border
+        c10.number_format = "0.0%"
+
+        # Col K (11): Weighted Score Contribution
+        c11 = ws.cell(row=idx, column=11, value=f"=IF(ISNUMBER(E{idx}), E{idx}*J{idx}, 0)")
+        c11.font = font_bold
+        c11.alignment = Alignment(horizontal="center", vertical="center")
+        c11.border = cell_border
+        c11.number_format = "0.00"
+
+    # Summary Row: Weighted Composite Averages (Rows 10 through 17 are the 8 capabilities)
     summary_row = 18
     ws.row_dimensions[summary_row].height = 28
 
@@ -2007,7 +2067,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     c_tot_label.fill = amber_header_fill
     c_tot_label.alignment = Alignment(horizontal="center", vertical="center")
 
-    c_tot_desc = ws.cell(row=summary_row, column=2, value="FinOps Foundation Framework Average")
+    c_tot_desc = ws.cell(row=summary_row, column=2, value="FinOps Foundation Framework Weighted Composite")
     c_tot_desc.font = font_bold
     c_tot_desc.fill = amber_header_fill
     c_tot_desc.alignment = Alignment(horizontal="left", vertical="center")
@@ -2022,11 +2082,16 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     c_tot_mat.fill = amber_header_fill
     c_tot_mat.alignment = Alignment(horizontal="center", vertical="center")
 
-    # AVERAGE automatically ignores text entries like "N/A"
-    c_tot_score = ws.cell(row=summary_row, column=5, value="=AVERAGE(E10:E17)")
+    # Weighted average using auto-normalized Col J weights and safely ignoring "N/A" cells
+    c_tot_score = ws.cell(
+        row=summary_row,
+        column=5,
+        value='=IF(SUMIF(E10:E17, ">0", J10:J17)>0, SUM(K10:K17)/SUMIF(E10:E17, ">0", J10:J17), AVERAGE(E10:E17))',
+    )
     c_tot_score.font = font_kpi_value
     c_tot_score.fill = amber_header_fill
     c_tot_score.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_score.number_format = "0.00"
 
     c_tot_grade = ws.cell(row=summary_row, column=6, value='=IF(D18="Run", "GOOD (Best Practice)", IF(D18="Walk", "NEEDS WORK (Progressing)", "CRITICAL GAP (Urgent Action)"))')
     c_tot_grade.font = font_bold
@@ -2043,8 +2108,59 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
     c_tot_bad.fill = amber_header_fill
     c_tot_bad.alignment = Alignment(horizontal="left", vertical="center")
 
-    for col_c in range(1, 9):
+    c_tot_w = ws.cell(row=summary_row, column=9, value="=SUM(I10:I17)")
+    c_tot_w.font = font_bold
+    c_tot_w.fill = amber_header_fill
+    c_tot_w.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_w.number_format = "0.0%"
+
+    c_tot_eff = ws.cell(row=summary_row, column=10, value="=SUM(J10:J17)")
+    c_tot_eff.font = font_bold
+    c_tot_eff.fill = amber_header_fill
+    c_tot_eff.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_eff.number_format = "0.0%"
+
+    c_tot_wscore = ws.cell(row=summary_row, column=11, value="=SUM(K10:K17)")
+    c_tot_wscore.font = font_bold
+    c_tot_wscore.fill = amber_header_fill
+    c_tot_wscore.alignment = Alignment(horizontal="center", vertical="center")
+    c_tot_wscore.number_format = "0.00"
+
+    for col_c in range(1, 12):
         ws.cell(row=summary_row, column=col_c).border = cell_border
+
+    # Row 19: Weighting Configuration Note
+    ws.merge_cells("A19:K19")
+    preset_label = resolved_w.get("preset", "enterprise_default")
+    ws["A19"] = (
+        f"Weighting Note (Active Profile: {preset_label}): Edit yellow percentage weights in Col I to prioritize client capability areas "
+        "(or edit all 22 FinOps Foundation capability weights on the 'Capability Weights & Config' tab). "
+        "Effective weights in Col J auto-normalize to 100% and sync back to finops_data.json on import."
+    )
+    ws["A19"].font = font_note
+    ws["A19"].fill = light_slate_fill
+    ws["A19"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    ws.row_dimensions[19].height = 24
+    for col_c in range(1, 12):
+        ws.cell(row=19, column=col_c).border = cell_border
+
+    # Highlight total configured weight green at 100%, amber if unnormalized
+    ws.conditional_formatting.add(
+        "I18",
+        CellIsRule(operator="between", formula=["0.995", "1.005"], fill=green_fill, font=Font(name="Arial", size=9, bold=True, color="166534")),
+    )
+    ws.conditional_formatting.add(
+        "I18",
+        CellIsRule(operator="notBetween", formula=["0.995", "1.005"], fill=yellow_fill, font=Font(name="Arial", size=9, bold=True, color="92400E")),
+    )
+    ws.conditional_formatting.add(
+        "J5",
+        CellIsRule(operator="between", formula=["0.995", "1.005"], fill=green_fill, font=Font(name="Arial", size=14, bold=True, color="166534")),
+    )
+    ws.conditional_formatting.add(
+        "J5",
+        CellIsRule(operator="notBetween", formula=["0.995", "1.005"], fill=yellow_fill, font=Font(name="Arial", size=14, bold=True, color="92400E")),
+    )
 
     # Dropdown validation for scorecard maturity overrides
     dv_scorecard_mat = DataValidation(
@@ -2214,6 +2330,445 @@ def _create_scorecard_tab(wb: openpyxl.Workbook) -> None:
         c_g.border = cell_border
 
 
+def _create_capability_weights_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
+    """Builds the configurable 'Capability Weights & Config' tab for all 22 FinOps Foundation
+    Capabilities, 4 Domain Rollups, and 8 Scorecard Capability Areas (percentage-normalized to 100%)."""
+    ws = wb.create_sheet(title="Capability Weights & Config")
+    ws.views.sheetView[0].showGridLines = True
+    ws.sheet_properties.tabColor = "7C3AED"
+
+    resolved_w = resolve_weights(data)
+    cap_weights = resolved_w["capability_weights"]
+    preset_name = resolved_w.get("preset", "enterprise_default")
+    rationale = resolved_w.get("rationale", "")
+
+    dark_purple_fill = PatternFill(start_color="4C1D95", end_color="4C1D95", fill_type="solid")
+    header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    dark_slate_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    light_slate_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+    amber_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+    green_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    input_fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
+
+    font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
+    font_subbanner = Font(name="Arial", size=9, italic=True, color="EDE9FE")
+    font_sec = Font(name="Arial", size=11, bold=True, color="0F172A")
+    font_hdr = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+    font_bold = Font(name="Arial", size=9, bold=True, color="0F172A")
+    font_regular = Font(name="Arial", size=9, color="1E293B")
+    font_input = Font(name="Arial", size=9, bold=True, color="1E3A8A")
+    font_kpi_label = Font(name="Arial", size=8, bold=True, color="475569")
+    font_kpi_val = Font(name="Arial", size=12, bold=True, color="4C1D95")
+
+    thin_side = Side(style="thin", color="CBD5E1")
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+    thick_input_side = Side(style="medium", color="3B82F6")
+    input_border = Border(left=thick_input_side, right=thick_input_side, top=thin_side, bottom=thin_side)
+
+    # 1. Banner
+    ws.merge_cells("A1:G1")
+    ws["A1"] = "FINOPS CAPABILITY WEIGHTING CONFIGURATION (PERCENTAGE-NORMALIZED)"
+    ws["A1"].font = font_banner
+    ws["A1"].fill = dark_purple_fill
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+
+    ws.merge_cells("A2:G2")
+    ws["A2"] = (
+        "Edit yellow percentage cells in Column D to customize capability weights for this client. "
+        "Effective weights auto-normalize to 100% and sync back into finops_data.json, Word report, and Executive Deck on import."
+    )
+    ws["A2"].font = font_subbanner
+    ws["A2"].fill = dark_purple_fill
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 20
+
+    # 2. Metadata & Live Status Block (Rows 4-7)
+    ws.row_dimensions[3].height = 8
+    ws["A4"] = "Active Weighting Preset"
+    ws["A4"].font = font_bold
+    ws["A4"].fill = light_slate_fill
+    ws["A4"].border = cell_border
+
+    ws["B4"] = preset_name
+    ws["B4"].font = font_input
+    ws["B4"].fill = input_fill
+    ws["B4"].border = input_border
+    ws["B4"].alignment = Alignment(horizontal="center", vertical="center")
+
+    dv_preset = DataValidation(
+        type="list",
+        formula1='"enterprise_default,regulated_banking,cost_reduction_sprint,equal,custom"',
+        allow_blank=True,
+    )
+    ws.add_data_validation(dv_preset)
+    dv_preset.add("B4")
+
+    ws["A5"] = "Weighting Method"
+    ws["A5"].font = font_bold
+    ws["A5"].fill = light_slate_fill
+    ws["A5"].border = cell_border
+
+    ws["B5"] = resolved_w.get("weighting_method", "percentage_normalized")
+    ws["B5"].font = font_regular
+    ws["B5"].alignment = Alignment(horizontal="center", vertical="center")
+    ws["B5"].border = cell_border
+
+    ws.merge_cells("D4:E4")
+    ws["D4"] = "CONFIGURED CAPABILITY WEIGHT SUM"
+    ws["D4"].font = font_kpi_label
+    ws["D4"].fill = light_slate_fill
+    ws["D4"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.merge_cells("D5:E5")
+    ws["D5"] = "=SUM(D11:D32)"
+    ws["D5"].font = font_kpi_val
+    ws["D5"].fill = light_slate_fill
+    ws["D5"].alignment = Alignment(horizontal="center", vertical="center")
+    ws["D5"].number_format = "0.0%"
+
+    ws.merge_cells("F4:G4")
+    ws["F4"] = "NORMALIZATION STATUS"
+    ws["F4"].font = font_kpi_label
+    ws["F4"].fill = light_slate_fill
+    ws["F4"].alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.merge_cells("F5:G5")
+    ws["F5"] = '=IF(ABS(D5-1)<0.005, "BALANCED (100.0%)", "AUTO-NORMALIZED FROM " & TEXT(D5,"0.0%"))'
+    ws["F5"].font = font_bold
+    ws["F5"].fill = light_slate_fill
+    ws["F5"].alignment = Alignment(horizontal="center", vertical="center")
+
+    for r in (4, 5):
+        ws.row_dimensions[r].height = 22
+        for c in range(4, 8):
+            ws.cell(row=r, column=c).border = cell_border
+
+    ws["A6"] = "Weighting Rationale [Edit]"
+    ws["A6"].font = font_bold
+    ws["A6"].fill = light_slate_fill
+    ws["A6"].border = cell_border
+
+    ws.merge_cells("B6:G6")
+    ws["B6"] = rationale
+    ws["B6"].font = font_input
+    ws["B6"].fill = input_fill
+    ws["B6"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    ws.row_dimensions[6].height = 34
+    for c in range(2, 8):
+        ws.cell(row=6, column=c).border = input_border if c == 2 else cell_border
+
+    # Column Widths
+    col_widths = {
+        "A": 30,
+        "B": 32,
+        "C": 18,
+        "D": 22,
+        "E": 22,
+        "F": 20,
+        "G": 46,
+    }
+    for col_let, w in col_widths.items():
+        ws.column_dimensions[col_let].width = w
+
+    # 3. Section 1: 22 FinOps Foundation Capability Weights
+    ws.row_dimensions[8].height = 10
+    ws.merge_cells("A9:G9")
+    ws["A9"] = "1. FINOPS FOUNDATION CAPABILITY WEIGHTS (22 CAPABILITIES — EDIT YELLOW CELLS IN COLUMN D)"
+    ws["A9"].font = font_sec
+    ws.row_dimensions[9].height = 22
+
+    cap_headers = [
+        "FinOps Domain",
+        "FinOps Capability (Official 22)",
+        "Default Weight (%)",
+        "Configured Weight (%) [Edit]",
+        "Effective Normalized (%)",
+        "Domain Subtotal (%)",
+        "Weighting Guidance & Influence",
+    ]
+    ws.row_dimensions[10].height = 26
+    for c_idx, h_text in enumerate(cap_headers, start=1):
+        c = ws.cell(row=10, column=c_idx, value=h_text)
+        c.font = font_hdr
+        c.fill = header_fill
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = cell_border
+
+    cap_guidance = {
+        "Data Ingestion": "CUR/FOCUS 1.1 billing pipeline completeness & ingestion latency.",
+        "Allocation": "Core cost attribution, tagging/labeling, and shared K8s/network splits.",
+        "Reporting & Analytics": "Showback visibility, persona dashboards, and self-service reporting.",
+        "Anomaly Management": "Real-time spend spike detection, triage SLAs, and root-cause alerting.",
+        "Architecting for Cloud": "Cost-aware architecture, serverless/modernization, and egress design.",
+        "Workload Optimization": "Compute rightsizing, idle/orphaned cleanup, and non-prod scheduling.",
+        "Licensing & SaaS": "BYOL/AHB portability, database licensing, and SaaS spend governance.",
+        "Rate Optimization": "Savings Plans, RIs, CUDs, Spot adoption, and commitment laddering.",
+        "Cloud Sustainability": "Cloud carbon telemetry, green region placement, and ESG reporting.",
+        "Planning & Estimating": "Pre-deployment cost modeling, migration TCO, and FinOps design reviews.",
+        "Forecasting": "Rolling 12-month forecast cadence and forecast-to-actual variance.",
+        "Budgeting": "Dynamic cloud budgets, threshold alerts, and funding guardrails.",
+        "Benchmarking": "Internal/external efficiency comparisons and industry peer scoring.",
+        "Unit Economics": "Cloud cost per business unit output (order, user, transaction, token).",
+        "FinOps Practice Operations": "FinOps CoE charter, operating cadence, and cross-functional RACI.",
+        "FinOps Education & Enablement": "FOCP training, engineering playbooks, and cost-aware culture.",
+        "Cloud Policy & Governance": "Preventative SCP/Azure Policy/Org Policy guardrails and compliance.",
+        "Invoicing & Chargeback": "ERP/GL integration, amortization accounting, and BU chargeback.",
+        "FinOps Assessment": "Periodic maturity tracking, 5-Lens reviews, and executive reporting.",
+        "Onboarding Workloads": "FinOps intake gates for new apps, AI workloads, and migrations.",
+        "FinOps Tools & Services": "Cloud-native + 3rd-party FinOps tooling stack and automation.",
+        "Intersecting Disciplines": "Alignment with ITAM, TBM, ITFM, Security, and Sustainability teams.",
+    }
+
+    row_cursor = 11
+    for dom_key, caps in DOMAIN_TO_CAPABILITIES.items():
+        dom_label = DOMAIN_DISPLAY_NAMES[dom_key]
+        for cap_name in caps:
+            ws.row_dimensions[row_cursor].height = 22
+            def_w = float(DEFAULT_CAPABILITY_WEIGHTS.get(cap_name, 0.0)) / 100.0
+            cur_w = float(cap_weights.get(cap_name, DEFAULT_CAPABILITY_WEIGHTS.get(cap_name, 0.0))) / 100.0
+
+            c1 = ws.cell(row=row_cursor, column=1, value=dom_label)
+            c1.font = font_bold
+            c1.alignment = Alignment(horizontal="left", vertical="center")
+            c1.border = cell_border
+
+            c2 = ws.cell(row=row_cursor, column=2, value=cap_name)
+            c2.font = font_regular
+            c2.alignment = Alignment(horizontal="left", vertical="center")
+            c2.border = cell_border
+
+            c3 = ws.cell(row=row_cursor, column=3, value=round(def_w, 4))
+            c3.font = font_regular
+            c3.alignment = Alignment(horizontal="center", vertical="center")
+            c3.border = cell_border
+            c3.number_format = "0.0%"
+
+            c4 = ws.cell(row=row_cursor, column=4, value=round(cur_w, 4))
+            c4.font = font_input
+            c4.fill = input_fill
+            c4.alignment = Alignment(horizontal="center", vertical="center")
+            c4.border = input_border
+            c4.number_format = "0.0%"
+
+            c5 = ws.cell(row=row_cursor, column=5, value=f"=IF(SUM($D$11:$D$32)>0, D{row_cursor}/SUM($D$11:$D$32), 0)")
+            c5.font = font_bold
+            c5.alignment = Alignment(horizontal="center", vertical="center")
+            c5.border = cell_border
+            c5.number_format = "0.0%"
+
+            c6 = ws.cell(row=row_cursor, column=6, value=f'=SUMIF($A$11:$A$32, A{row_cursor}, $E$11:$E$32)')
+            c6.font = font_regular
+            c6.alignment = Alignment(horizontal="center", vertical="center")
+            c6.border = cell_border
+            c6.number_format = "0.0%"
+
+            c7 = ws.cell(row=row_cursor, column=7, value=cap_guidance.get(cap_name, ""))
+            c7.font = font_regular
+            c7.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            c7.border = cell_border
+
+            row_cursor += 1
+
+    # Row 33: Total Row
+    tot_row = row_cursor  # 33
+    ws.row_dimensions[tot_row].height = 24
+    ws.cell(row=tot_row, column=1, value="TOTAL (ALL 22 CAPABILITIES)").font = font_bold
+    ws.cell(row=tot_row, column=2, value="22 Official Capabilities").font = font_bold
+    c_def_tot = ws.cell(row=tot_row, column=3, value="=SUM(C11:C32)")
+    c_def_tot.number_format = "0.0%"
+    c_cfg_tot = ws.cell(row=tot_row, column=4, value="=SUM(D11:D32)")
+    c_cfg_tot.number_format = "0.0%"
+    c_eff_tot = ws.cell(row=tot_row, column=5, value="=SUM(E11:E32)")
+    c_eff_tot.number_format = "0.0%"
+    ws.cell(row=tot_row, column=6, value="100.0%").alignment = Alignment(horizontal="center", vertical="center")
+    ws.cell(row=tot_row, column=7, value="Set any capability to 0% to exclude it; remaining weights auto-normalize to 100%.")
+
+    for c_idx in range(1, 8):
+        cell = ws.cell(row=tot_row, column=c_idx)
+        cell.font = font_bold
+        cell.fill = amber_fill
+        cell.border = cell_border
+        if c_idx in (3, 4, 5, 6):
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    ws.conditional_formatting.add(
+        f"D{tot_row}",
+        CellIsRule(operator="between", formula=["0.995", "1.005"], fill=green_fill, font=Font(name="Arial", size=9, bold=True, color="166534")),
+    )
+    ws.conditional_formatting.add(
+        "D5",
+        CellIsRule(operator="between", formula=["0.995", "1.005"], fill=green_fill, font=Font(name="Arial", size=12, bold=True, color="166534")),
+    )
+    ws.conditional_formatting.add(
+        "D5",
+        CellIsRule(operator="notBetween", formula=["0.995", "1.005"], fill=amber_fill, font=Font(name="Arial", size=12, bold=True, color="92400E")),
+    )
+
+    # 4. Section 2: 4 FinOps Domain Weight Rollup Summary (Rows 35-41)
+    ws.row_dimensions[34].height = 10
+    ws.merge_cells("A35:G35")
+    ws["A35"] = "2. FINOPS DOMAIN WEIGHT ROLLUP (DERIVED AUTOMATICALLY FROM SECTION 1)"
+    ws["A35"].font = font_sec
+    ws.row_dimensions[35].height = 22
+
+    dom_headers = [
+        "FinOps Foundation Domain",
+        "Capabilities in Domain",
+        "Default Domain Weight (%)",
+        "Configured Sum (%)",
+        "Effective Domain Weight (%)",
+        "Delta vs. Default",
+        "Notes",
+    ]
+    ws.row_dimensions[36].height = 24
+    for c_idx, h_text in enumerate(dom_headers, start=1):
+        c = ws.cell(row=36, column=c_idx, value=h_text)
+        c.font = font_hdr
+        c.fill = dark_slate_fill
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = cell_border
+
+    for d_idx, (dom_key, caps) in enumerate(DOMAIN_TO_CAPABILITIES.items(), start=37):
+        dom_label = DOMAIN_DISPLAY_NAMES[dom_key]
+        ws.row_dimensions[d_idx].height = 22
+        c1 = ws.cell(row=d_idx, column=1, value=dom_label)
+        c1.font = font_bold
+        c1.border = cell_border
+
+        c2 = ws.cell(row=d_idx, column=2, value=len(caps))
+        c2.font = font_regular
+        c2.alignment = Alignment(horizontal="center", vertical="center")
+        c2.border = cell_border
+
+        c3 = ws.cell(row=d_idx, column=3, value=f'=SUMIF($A$11:$A$32, A{d_idx}, $C$11:$C$32)')
+        c3.font = font_regular
+        c3.alignment = Alignment(horizontal="center", vertical="center")
+        c3.border = cell_border
+        c3.number_format = "0.0%"
+
+        c4 = ws.cell(row=d_idx, column=4, value=f'=SUMIF($A$11:$A$32, A{d_idx}, $D$11:$D$32)')
+        c4.font = font_regular
+        c4.alignment = Alignment(horizontal="center", vertical="center")
+        c4.border = cell_border
+        c4.number_format = "0.0%"
+
+        c5 = ws.cell(row=d_idx, column=5, value=f'=SUMIF($A$11:$A$32, A{d_idx}, $E$11:$E$32)')
+        c5.font = font_bold
+        c5.alignment = Alignment(horizontal="center", vertical="center")
+        c5.border = cell_border
+        c5.number_format = "0.0%"
+
+        c6 = ws.cell(row=d_idx, column=6, value=f"=E{d_idx}-C{d_idx}")
+        c6.font = font_regular
+        c6.alignment = Alignment(horizontal="center", vertical="center")
+        c6.border = cell_border
+        c6.number_format = "+0.0%;-0.0%;0.0%"
+
+        c7 = ws.cell(row=d_idx, column=7, value=f"Weighted average across {len(caps)} capabilities in {dom_label}.")
+        c7.font = font_regular
+        c7.border = cell_border
+
+    ws.row_dimensions[41].height = 24
+    ws.cell(row=41, column=1, value="TOTAL (4 DOMAINS)").font = font_bold
+    ws.cell(row=41, column=2, value="=SUM(B37:B40)").alignment = Alignment(horizontal="center", vertical="center")
+    ws.cell(row=41, column=3, value="=SUM(C37:C40)").number_format = "0.0%"
+    ws.cell(row=41, column=4, value="=SUM(D37:D40)").number_format = "0.0%"
+    ws.cell(row=41, column=5, value="=SUM(E37:E40)").number_format = "0.0%"
+    ws.cell(row=41, column=6, value="=SUM(F37:F40)").number_format = "+0.0%;-0.0%;0.0%"
+    ws.cell(row=41, column=7, value="Applied to Word Report Executive Summary & PowerPoint Domain Charts.")
+    for c_idx in range(1, 8):
+        cell = ws.cell(row=41, column=c_idx)
+        cell.font = font_bold
+        cell.fill = amber_fill
+        cell.border = cell_border
+        if c_idx in (2, 3, 4, 5, 6):
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    # 5. Section 3: 8 Scorecard Capability Area Weights (Live Link to Scorecard Col I)
+    ws.row_dimensions[42].height = 10
+    ws.merge_cells("A43:G43")
+    ws["A43"] = "3. SCORECARD CAPABILITY AREA WEIGHTS (LIVE SYNC WITH 'MATURITY SCORECARD & GRADING' COL I)"
+    ws["A43"].font = font_sec
+    ws.row_dimensions[43].height = 22
+
+    sc_headers = [
+        "Scorecard ID",
+        "Scorecard Capability Area",
+        "Default Weight (%)",
+        "Active Weight (Scorecard Col I)",
+        "Effective Normalized (%)",
+        "Scorecard Score (1-5)",
+        "Where to Edit",
+    ]
+    ws.row_dimensions[44].height = 24
+    for c_idx, h_text in enumerate(sc_headers, start=1):
+        c = ws.cell(row=44, column=c_idx, value=h_text)
+        c.font = font_hdr
+        c.fill = dark_slate_fill
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = cell_border
+
+    for idx_i in range(8):
+        cap_id = f"CAP-00{idx_i + 1}"
+        r_target = 45 + idx_i
+        sc_row = 10 + idx_i
+        ws.row_dimensions[r_target].height = 22
+
+        c1 = ws.cell(row=r_target, column=1, value=cap_id)
+        c1.font = font_bold
+        c1.alignment = Alignment(horizontal="center", vertical="center")
+        c1.border = cell_border
+
+        c2 = ws.cell(row=r_target, column=2, value=SCORECARD_AREA_LABELS[cap_id])
+        c2.font = font_regular
+        c2.border = cell_border
+
+        c3 = ws.cell(row=r_target, column=3, value=round(DEFAULT_SCORECARD_AREA_WEIGHTS[cap_id] / 100.0, 4))
+        c3.font = font_regular
+        c3.alignment = Alignment(horizontal="center", vertical="center")
+        c3.border = cell_border
+        c3.number_format = "0.0%"
+
+        c4 = ws.cell(row=r_target, column=4, value=f"='Maturity Scorecard & Grading'!I{sc_row}")
+        c4.font = font_bold
+        c4.alignment = Alignment(horizontal="center", vertical="center")
+        c4.border = cell_border
+        c4.number_format = "0.0%"
+
+        c5 = ws.cell(row=r_target, column=5, value=f"='Maturity Scorecard & Grading'!J{sc_row}")
+        c5.font = font_bold
+        c5.alignment = Alignment(horizontal="center", vertical="center")
+        c5.border = cell_border
+        c5.number_format = "0.0%"
+
+        c6 = ws.cell(row=r_target, column=6, value=f"='Maturity Scorecard & Grading'!E{sc_row}")
+        c6.font = font_regular
+        c6.alignment = Alignment(horizontal="center", vertical="center")
+        c6.border = cell_border
+        c6.number_format = "0.00"
+
+        c7 = ws.cell(row=r_target, column=7, value=f"Edit on 'Maturity Scorecard & Grading' cell I{sc_row} (or ask FinOps Consultant Agent).")
+        c7.font = font_regular
+        c7.border = cell_border
+
+    ws.row_dimensions[53].height = 24
+    ws.cell(row=53, column=1, value="TOTAL").font = font_bold
+    ws.cell(row=53, column=2, value="8 Scorecard Capability Areas").font = font_bold
+    ws.cell(row=53, column=3, value="=SUM(C45:C52)").number_format = "0.0%"
+    ws.cell(row=53, column=4, value="=SUM(D45:D52)").number_format = "0.0%"
+    ws.cell(row=53, column=5, value="=SUM(E45:E52)").number_format = "0.0%"
+    ws.cell(row=53, column=6, value="='Maturity Scorecard & Grading'!E18").number_format = "0.00"
+    ws.cell(row=53, column=7, value="Weighted Composite Maturity Score (1.0 - 5.0 scale).")
+    for c_idx in range(1, 8):
+        cell = ws.cell(row=53, column=c_idx)
+        cell.font = font_bold
+        cell.fill = amber_fill
+        cell.border = cell_border
+        if c_idx in (1, 3, 4, 5, 6):
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+
+
 def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
     """Builds the comprehensive Step-by-Step User Guide and Framework reference tab."""
     ws = wb.create_sheet(title="Instructions & Framework")
@@ -2259,7 +2814,8 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
 
     guide_sections = [
         ("OVERVIEW: WORKBOOK ARCHITECTURE", [
-            ("12-Worksheet Architecture", "This workbook combines interview-based discovery with the official FinOps Foundation 5-Lens capability scoring model: 1 Overview tab, 6 Domain Question tabs, 1 Rubric reference tab, 1 5-Lens Assessment tab, 1 Scorecard tab, this Step-by-Step Guide, and 1 Visual Analytics Charts tab (the last page)."),
+            ("13-Worksheet Architecture", "This workbook combines interview-based discovery with the official FinOps Foundation 5-Lens capability scoring model and configurable percentage weighting: 1 Overview tab, 6 Domain Question tabs, 1 Rubric reference tab, 1 5-Lens Assessment tab, 1 Weighted Scorecard tab, 1 Capability Weights & Config tab, this Step-by-Step Guide, and 1 Visual Analytics Charts tab (the last page)."),
+            ("Configurable Capability Weighting", "Default enterprise percentage weights (Optimize 30%, Understand 25%, Business Value 25%, Practice 20%) can be tailored per client on the 'Capability Weights & Config' tab (22 capabilities) and 'Maturity Scorecard & Grading' Col I (8 scorecard areas). Weights auto-normalize to 100% and sync back to finops_data.json on import."),
             ("Dual Assessment Tracks", "Track A (Interview Discovery): Detailed domain questions across Inform, Optimize, and Operate. Track B (Official 5-Lens Model): Evaluates 22 Framework Capabilities across 5 orthogonal lenses (0-4) and stakeholder cohorts. Both tracks feed the automated Scorecard and Visual Charts."),
             ("Multi-Cloud Alignment", "Fully aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.1 EffectiveCost specification."),
         ]),
@@ -2783,10 +3339,11 @@ def export_finops_assessment_spreadsheet(
             c_k.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_k.border = cell_border
 
-    # Build 5-Lens Assessment, 5-Lens Rubric, Scorecard, Instructions, and Visual Analytics tabs
+    # Build 5-Lens Assessment, 5-Lens Rubric, Scorecard, Capability Weights, Instructions, and Visual Analytics tabs
     _create_5_lens_rubric_tab(wb)
     _create_5_lens_assessment_tab(wb, data)
-    _create_scorecard_tab(wb)
+    _create_scorecard_tab(wb, data)
+    _create_capability_weights_tab(wb, data)
     _create_instructions_tab(wb)
     _create_visual_analytics_tab(wb, data)
 
@@ -2828,6 +3385,49 @@ def _extract_clean_number(text: Any) -> Optional[float]:
         except ValueError:
             return None
     return None
+
+
+def _parse_weight_column(raw_pairs: List[Tuple[str, Any]]) -> Dict[str, float]:
+    """Parses a list of (key, raw_cell_value) pairs from an Excel percentage weight column
+    into 0..100 percentage floats.
+
+    Handles:
+      - Excel decimal percentage storage (e.g. 0.15 for 15.0% when column sum <= 2.5)
+      - Explicit percentage strings (e.g. '15%', '12.5%')
+      - Whole-number percentage entries (e.g. 15, 25.0)
+      - Explicit zero (0 or 0.0) to exclude a capability
+    """
+    parsed_raw: List[Tuple[str, float, bool]] = []  # (key, numeric_val, had_pct_sign)
+    for key, val in raw_pairs:
+        if val is None or val == "":
+            continue
+        if isinstance(val, (int, float)):
+            parsed_raw.append((key, max(0.0, float(val)), False))
+        else:
+            s = str(val).strip()
+            if not s or s.startswith("="):
+                continue
+            has_pct = "%" in s
+            num = _extract_clean_number(s)
+            if num is not None:
+                parsed_raw.append((key, max(0.0, float(num)), has_pct))
+
+    if not parsed_raw:
+        return {}
+
+    # Detect whether numeric cells without '%' are stored as Excel decimal fractions (sum ~ 1.0)
+    non_pct_vals = [v for _, v, has_pct in parsed_raw if not has_pct]
+    is_decimal_fraction = bool(non_pct_vals) and sum(non_pct_vals) <= 2.5 and max(non_pct_vals) <= 1.0
+
+    result: Dict[str, float] = {}
+    for key, v, has_pct in parsed_raw:
+        if has_pct:
+            result[key] = round(v, 2)
+        elif is_decimal_fraction:
+            result[key] = round(v * 100.0, 2)
+        else:
+            result[key] = round(v, 2)
+    return result
 
 
 def import_finops_assessment_spreadsheet(
@@ -2887,10 +3487,41 @@ def import_finops_assessment_spreadsheet(
         "domains.sustainability.emissions_tracking_status": "sustainability",
     }
 
-    # Iterate through all worksheets (excluding reference/scorecard tabs)
+    excel_cap_weight_pairs: List[Tuple[str, Any]] = []
+    excel_sc_weight_pairs: List[Tuple[str, Any]] = []
+    excel_weight_preset: Optional[str] = None
+    excel_weight_rationale: Optional[str] = None
+
+    # Iterate through all worksheets
     for ws in wb.worksheets:
         title_lower = ws.title.lower()
-        if any(term in title_lower for term in ("instruction", "framework", "reference", "scorecard", "grading")):
+
+        # Extract editable 22-capability weights from 'Capability Weights & Config' tab
+        if "weight" in title_lower:
+            p_cell = ws.cell(row=4, column=2).value
+            if p_cell:
+                excel_weight_preset = str(p_cell).strip()
+            r_cell = ws.cell(row=6, column=2).value
+            if r_cell:
+                excel_weight_rationale = str(r_cell).strip()
+            for r_idx in range(11, 33):
+                cap_name_cell = ws.cell(row=r_idx, column=2).value
+                cfg_w_cell = ws.cell(row=r_idx, column=4).value
+                if cap_name_cell and str(cap_name_cell).strip():
+                    excel_cap_weight_pairs.append((str(cap_name_cell).strip(), cfg_w_cell))
+            tabs_scanned.append(ws.title)
+            continue
+
+        # Extract editable 8-area weights from 'Maturity Scorecard & Grading' Col I (Rows 10-17)
+        if "scorecard" in title_lower or "grading" in title_lower:
+            for r_idx in range(10, 18):
+                cap_id_cell = ws.cell(row=r_idx, column=1).value
+                w_cell = ws.cell(row=r_idx, column=9).value
+                if cap_id_cell and str(cap_id_cell).strip().startswith("CAP-"):
+                    excel_sc_weight_pairs.append((str(cap_id_cell).strip(), w_cell))
+            continue
+
+        if any(term in title_lower for term in ("instruction", "framework", "reference", "visual", "analytics")):
             continue
 
         tabs_scanned.append(ws.title)
@@ -3131,20 +3762,64 @@ def import_finops_assessment_spreadsheet(
     if not wo.get("compute_rightsizing_cadence") and wo.get("rightsizing_tools"):
         wo["compute_rightsizing_cadence"] = f"Continuous reviews via {wo['rightsizing_tools']}"
 
-    # Compute composite maturity score across domains. A domain with no
+    # Reconcile configurable capability & scorecard weights imported from Excel
+    parsed_cap_weights = _parse_weight_column(excel_cap_weight_pairs)
+    parsed_sc_weights = _parse_weight_column(excel_sc_weight_pairs)
+
+    if parsed_cap_weights or parsed_sc_weights or excel_weight_preset:
+        cap_changed = any(
+            abs(parsed_cap_weights.get(c, DEFAULT_CAPABILITY_WEIGHTS[c]) - DEFAULT_CAPABILITY_WEIGHTS[c]) > 0.05
+            for c in parsed_cap_weights
+            if c in DEFAULT_CAPABILITY_WEIGHTS
+        )
+        sc_changed = any(
+            abs(parsed_sc_weights.get(k, DEFAULT_SCORECARD_AREA_WEIGHTS[k]) - DEFAULT_SCORECARD_AREA_WEIGHTS[k]) > 0.05
+            for k in parsed_sc_weights
+            if k in DEFAULT_SCORECARD_AREA_WEIGHTS
+        )
+        if cap_changed or sc_changed:
+            apply_weight_updates(
+                current_data,
+                capability_updates=parsed_cap_weights if cap_changed else None,
+                scorecard_updates=parsed_sc_weights if sc_changed else None,
+                rationale=excel_weight_rationale or None,
+            )
+            extracted_count += len(parsed_cap_weights) + len(parsed_sc_weights)
+        elif excel_weight_preset and excel_weight_preset in WEIGHTING_PRESETS:
+            apply_weight_updates(
+                current_data,
+                preset=excel_weight_preset,
+                rationale=excel_weight_rationale or None,
+            )
+
+    # Compute percentage-weighted composite maturity score across domains. A domain with no
     # maturity set yet still counts, at the conservative "Crawl" floor --
     # otherwise an assessment that only answered 2 of 9 domains would
     # average just those 2 and could report a misleadingly high
     # overall_maturity despite being mostly unanswered.
     level_scores = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
-    scores = []
-    for _, d_val in domains.items():
+    resolved_weights = resolve_weights(current_data)
+    sc_area_weights = resolved_weights["scorecard_area_weights"]
+    weighted_pairs: List[Tuple[float, float]] = []
+    for d_key, d_val in domains.items():
         if isinstance(d_val, dict):
             mat = d_val.get("maturity", "Crawl")
-            scores.append(level_scores.get(mat, 1.5))
+            score_val = level_scores.get(mat, 1.5)
+            sc_id, default_sub_w = LEGACY_DOMAIN_WEIGHT_KEYS.get(d_key, ("CAP-008", 10.0))
+            if d_key == "network_and_data_transfer":
+                dom_w = sc_area_weights.get(sc_id, 7.0) * (4.0 / 7.0)
+            elif d_key == "ai_and_data_platforms":
+                dom_w = sc_area_weights.get(sc_id, 7.0) * (3.0 / 7.0)
+            elif d_key == "organizational_governance_and_culture":
+                dom_w = sc_area_weights.get(sc_id, 20.0) * (16.0 / 20.0)
+            elif d_key == "sustainability":
+                dom_w = sc_area_weights.get(sc_id, 20.0) * (4.0 / 20.0)
+            else:
+                dom_w = sc_area_weights.get(sc_id, default_sub_w)
+            weighted_pairs.append((score_val, dom_w))
 
-    if scores:
-        avg_score = round(sum(scores) / len(scores), 2)
+    avg_score = compute_weighted_average(weighted_pairs)
+    if avg_score is not None:
         exec_summary = current_data.setdefault("executive_summary", {})
         exec_summary["maturity_score"] = avg_score
         if avg_score >= 3.8:

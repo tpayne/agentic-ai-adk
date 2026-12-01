@@ -405,6 +405,28 @@
         "early_adopter_teams": { "type": "array", "items": { "type": "string" } },
         "federated_pacing_notes": { "type": "string" }
       }
+    },
+    "capability_weights": {
+      "type": "object",
+      "description": "Configurable percentage-normalized weighting model across the 4 FinOps Foundation Domains, 22 Capabilities, and 8 Scorecard Capability Areas (normalized to 100%).",
+      "properties": {
+        "weighting_method": { "type": "string" },
+        "preset": { "type": "string" },
+        "is_custom": { "type": "boolean" },
+        "rationale": { "type": "string" },
+        "domain_weights": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0.0, "maximum": 100.0 }
+        },
+        "capability_weights": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0.0, "maximum": 100.0 }
+        },
+        "scorecard_area_weights": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0.0, "maximum": 100.0 }
+        }
+      }
     }
   }
 }

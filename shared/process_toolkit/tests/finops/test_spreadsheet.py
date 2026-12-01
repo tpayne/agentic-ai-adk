@@ -18,13 +18,14 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
 
     wb = openpyxl.load_workbook(result_path)
 
-    # Check that all 7 domain tabs + 5-lens tabs + scorecard + instructions + visual analytics exist
+    # Check that all 7 domain tabs + 5-lens tabs + scorecard + weights + instructions + visual analytics exist
     expected_tabs = (
         [tab["title"] for tab in QUESTIONNAIRE_TABS]
         + [
             "5-Lens Rubric & Framework",
             "5-Lens Assessment",
             "Maturity Scorecard & Grading",
+            "Capability Weights & Config",
             "Instructions & Framework",
             "Visual Analytics & Results",
         ]
@@ -242,3 +243,48 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     assert "maturity_score" in data["executive_summary"]
     assert isinstance(data["executive_summary"]["maturity_score"], (int, float))
     assert data["executive_summary"]["overall_maturity"] in ("Crawl", "Walk", "Run")
+
+
+def test_spreadsheet_configurable_weights_roundtrip(tmp_path):
+    output_file = tmp_path / "weighted_questionnaire.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(output_file))
+
+    wb = openpyxl.load_workbook(str(output_file))
+
+    # Verify Scorecard weighting columns (I, J, K) and weighted composite formula in E18
+    ws_score = wb["Maturity Scorecard & Grading"]
+    assert "Weight" in str(ws_score.cell(row=9, column=9).value)
+    assert "Effective" in str(ws_score.cell(row=9, column=10).value)
+    assert "Weighted" in str(ws_score.cell(row=9, column=11).value)
+    assert ws_score.cell(row=10, column=9).value == pytest.approx(0.15, abs=0.001)
+    assert "SUM(K10:K17)" in str(ws_score.cell(row=18, column=5).value)
+    assert str(ws_score["D5"].value) == "=E18"
+
+    # Verify Capability Weights & Config tab lists all 22 capabilities summing to 100%
+    ws_w = wb["Capability Weights & Config"]
+    cap_rows = [ws_w.cell(row=r, column=2).value for r in range(11, 33)]
+    assert len(cap_rows) == 22
+    assert "Rate Optimization" in cap_rows
+    assert "Cloud Sustainability" in cap_rows
+
+    # Simulate assessor customizing weights in Excel:
+    # Set Rate Optimization (Row 18) to 25% (0.25) and Cloud Sustainability (Row 19) to 0% (0.0)
+    for r in range(11, 33):
+        if ws_w.cell(row=r, column=2).value == "Rate Optimization":
+            ws_w.cell(row=r, column=4, value=0.25)
+        elif ws_w.cell(row=r, column=2).value == "Cloud Sustainability":
+            ws_w.cell(row=r, column=4, value=0.0)
+
+    # Also customize Scorecard CAP-005 (Rate Optimization, Row 14) to 30%
+    ws_score.cell(row=14, column=9, value=0.30)
+    wb.save(str(output_file))
+
+    res = import_finops_assessment_spreadsheet(file_path=str(output_file), persist=False)
+    assert res["status"] == "SUCCESS"
+    cw = res["data"]["capability_weights"]
+    assert cw["is_custom"] is True
+    assert cw["capability_weights"]["Cloud Sustainability"] == 0.0
+    assert cw["capability_weights"]["Rate Optimization"] > 20.0
+    assert abs(sum(cw["capability_weights"].values()) - 100.0) < 0.2
+    assert cw["scorecard_area_weights"]["CAP-005"] > 20.0
+    assert abs(sum(cw["scorecard_area_weights"].values()) - 100.0) < 0.2

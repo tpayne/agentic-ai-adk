@@ -29,6 +29,12 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from matplotlib.patches import FancyBboxPatch, Wedge
 
+from process_toolkit.finops.weights import (
+    compute_weighted_average,
+    format_domain_weights_note,
+    resolve_weights,
+)
+
 logger = logging.getLogger("ProcessArchitect.FinOpsCharts")
 
 # CONFIRMED AS A REAL BUG: generate_finops_chart_bundle (~11 matplotlib
@@ -825,11 +831,16 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     # Index maturity_matrix entries
     matrix_items = [m for m in (data.get("maturity_matrix") or []) if isinstance(m, dict)]
 
+    # Resolve percentage-normalized capability & domain weights
+    resolved_weights = resolve_weights(data)
+    cap_weight_map = resolved_weights["capability_weights"]
+    dom_weight_map = resolved_weights["domain_weights"]
+
     # Build normalized domain -> capabilities tree
     resolved_domains: List[Dict[str, Any]] = []
-    all_current_scores: List[float] = []
-    all_target_scores: List[float] = []
-    all_benchmarks: List[float] = []
+    all_current_pairs: List[Tuple[float, float]] = []
+    all_target_pairs: List[Tuple[float, float]] = []
+    all_benchmark_pairs: List[Tuple[float, float]] = []
 
     for dom_def in FINOPS_FRAMEWORK_DOMAINS:
         dom_caps: List[Dict[str, Any]] = []
@@ -985,6 +996,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     else:
                         benefits.append(("", s.strip()))
 
+            cap_w = float(cap_weight_map.get(cap_def["name"], 4.5))
             cap_entry = {
                 "id": cap_def["id"],
                 "name": cap_def["name"],
@@ -993,6 +1005,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "domain_title": dom_def["title"],
                 "definition": cap_def["definition"],
                 "assessed": assessed,
+                "weight_pct": round(cap_w, 2),
                 "current_score": current_score,
                 "target_score": target_score,
                 "gap": round(target_score - current_score, 1),
@@ -1006,14 +1019,17 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             }
             dom_caps.append(cap_entry)
             if assessed:
-                all_current_scores.append(current_score)
-                all_target_scores.append(target_score)
-                all_benchmarks.append(benchmark)
+                all_current_pairs.append((current_score, cap_w))
+                all_target_pairs.append((target_score, cap_w))
+                all_benchmark_pairs.append((benchmark, cap_w))
 
         assessed_dom_caps = [c for c in dom_caps if c["assessed"]]
-        dom_cur = round(sum(c["current_score"] for c in assessed_dom_caps) / len(assessed_dom_caps), 1) if assessed_dom_caps else overall_fallback
-        dom_tgt = round(sum(c["target_score"] for c in assessed_dom_caps) / len(assessed_dom_caps), 1) if assessed_dom_caps else target_fallback
-        dom_bench = round(sum(c["industry_benchmark"] for c in assessed_dom_caps) / len(assessed_dom_caps), 1) if assessed_dom_caps else 2.6
+        dom_cur_val = compute_weighted_average([(c["current_score"], c["weight_pct"]) for c in assessed_dom_caps])
+        dom_tgt_val = compute_weighted_average([(c["target_score"], c["weight_pct"]) for c in assessed_dom_caps])
+        dom_bench_val = compute_weighted_average([(c["industry_benchmark"], c["weight_pct"]) for c in assessed_dom_caps])
+        dom_cur = round(dom_cur_val, 1) if dom_cur_val is not None else overall_fallback
+        dom_tgt = round(dom_tgt_val, 1) if dom_tgt_val is not None else target_fallback
+        dom_bench = round(dom_bench_val, 1) if dom_bench_val is not None else 2.6
 
         resolved_domains.append({
             "number": dom_def["number"],
@@ -1022,6 +1038,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             "short_label": dom_def["short_label"],
             "overview_label": dom_def["overview_label"],
             "description": dom_def["description"],
+            "weight_pct": round(float(dom_weight_map.get(dom_def["key"], 25.0)), 1),
             "current_score": dom_cur,
             "target_score": dom_tgt,
             "industry_benchmark": dom_bench,
@@ -1030,28 +1047,54 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             "capabilities": dom_caps,
         })
 
-    overall_current = (
-        round(float(exec_sum["maturity_score"]), 1)
-        if isinstance(exec_sum.get("maturity_score"), (int, float))
-        else (round(sum(all_current_scores) / len(all_current_scores), 1) if all_current_scores else overall_fallback)
+    w_cur_calc = compute_weighted_average(all_current_pairs)
+    w_tgt_calc = compute_weighted_average(all_target_pairs)
+    w_bench_calc = compute_weighted_average(all_benchmark_pairs)
+    unweighted_cur = (
+        round(sum(v for v, _ in all_current_pairs) / len(all_current_pairs), 1)
+        if all_current_pairs
+        else overall_fallback
     )
-    overall_target = (
-        round(float(exec_sum["target_maturity_score"]), 1)
-        if isinstance(exec_sum.get("target_maturity_score"), (int, float))
-        else (round(sum(all_target_scores) / len(all_target_scores), 1) if all_target_scores else target_fallback)
+
+    # Always prefer the percentage-weighted calculation whenever real capability/domain/lens
+    # assessment signals or custom weights are present so changing capability_weights immediately
+    # updates overall_current, overall_target, and overall_current_maturity everywhere.
+    has_capability_signals = bool(
+        explicit_caps
+        or lens_by_cap
+        or legacy_domains
+        or resolved_weights.get("is_custom")
     )
+    if has_capability_signals and w_cur_calc is not None:
+        overall_current = round(w_cur_calc, 1)
+    elif isinstance(exec_sum.get("maturity_score"), (int, float)):
+        overall_current = round(float(exec_sum["maturity_score"]), 1)
+    else:
+        overall_current = round(w_cur_calc, 1) if w_cur_calc is not None else overall_fallback
+
+    if has_capability_signals and w_tgt_calc is not None:
+        overall_target = round(w_tgt_calc, 1)
+    elif isinstance(exec_sum.get("target_maturity_score"), (int, float)):
+        overall_target = round(float(exec_sum["target_maturity_score"]), 1)
+    else:
+        overall_target = round(w_tgt_calc, 1) if w_tgt_calc is not None else target_fallback
+
     overall_benchmark = (
         round(float(exec_sum["industry_benchmark_score"]), 1)
         if isinstance(exec_sum.get("industry_benchmark_score"), (int, float))
-        else (round(sum(all_benchmarks) / len(all_benchmarks), 1) if all_benchmarks else 2.6)
+        else (round(w_bench_calc, 1) if w_bench_calc is not None else 2.6)
     )
 
     return {
         "overall_current": overall_current,
         "overall_target": overall_target,
         "overall_benchmark": overall_benchmark,
-        "overall_current_maturity": exec_sum.get("overall_maturity") or score_to_maturity(overall_current),
+        "weighted_calculated_current": round(w_cur_calc, 1) if w_cur_calc is not None else overall_current,
+        "unweighted_current": unweighted_cur,
+        "overall_current_maturity": score_to_maturity(overall_current) if has_capability_signals else (exec_sum.get("overall_maturity") or score_to_maturity(overall_current)),
         "overall_target_maturity": score_to_maturity(overall_target),
+        "weights": resolved_weights,
+        "weights_note": format_domain_weights_note(resolved_weights),
         "domains": resolved_domains,
     }
 
@@ -1351,7 +1394,12 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax_r.set_xticks([0.8, 2.5, 4.3])
     ax_r.set_xticklabels(["CRAWL", "WALK", "RUN"], fontsize=8.0, fontweight="bold", color=HEX_SLATE)
     ax_r.set_yticks(y_pos)
-    ax_r.set_yticklabels([d["overview_label"] for d in domains], fontsize=7.5, fontweight="bold", color=HEX_SLATE)
+    ax_r.set_yticklabels(
+        [f"{d['overview_label']}\n({d.get('weight_pct', 25.0):.0f}% wt)" for d in domains],
+        fontsize=7.0,
+        fontweight="bold",
+        color=HEX_SLATE,
+    )
     ax_r.axvline(2.2, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
     ax_r.axvline(3.6, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
     ax_r.spines["top"].set_visible(False)
@@ -1552,9 +1600,10 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     for dom, rect in zip(domains, card_rects):
         _draw_domain_card_on_axes(fig, rect, dom, compact=True)
 
-    # Subtle attribution footer
-    fig.text(0.50, 0.004, "FinOps Foundation Framework Alignment (CC BY 4.0)  |  Blue = Current Rating   Green = Target Rating   Tick = Industry Benchmark",
-             ha="center", va="bottom", fontsize=7.0, color=HEX_LIGHT_TEXT)
+    # Subtle attribution & weighting footer
+    w_note = profile.get("weights_note") or "Weighted Composite Scoring (Normalized 100%)"
+    fig.text(0.50, 0.004, f"FinOps Foundation Framework (CC BY 4.0)  |  {w_note}  |  Blue = Current  Green = Target  Tick = Benchmark",
+             ha="center", va="bottom", fontsize=6.8, color=HEX_LIGHT_TEXT)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=220, bbox_inches="tight", facecolor="#FFFFFF")
@@ -2264,6 +2313,130 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
     return out_path
 
 
+def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
+    """Renders a high-resolution 2-panel Capability Weighting Model visual dashboard PNG:
+    - Left panel: 4 FinOps Foundation Domains percentage weight distribution (summing to 100%)
+    - Right panel: Top 10 Weighted Capabilities across the 22 capabilities (color-coded by domain)"""
+    fig = plt.figure(figsize=(10.8, 4.6), dpi=240)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    weights_info = profile.get("weights") or {}
+    preset_raw = str(weights_info.get("preset") or "enterprise_default")
+    preset_label = preset_raw.replace("_", " ").title()
+    is_custom = bool(weights_info.get("is_custom"))
+    domains = profile.get("domains") or []
+
+    dom_colors = {
+        "understand_usage_and_cost": "#0284C7",  # Sky blue
+        "optimize_usage_and_cost": "#1E3A8A",    # Royal navy
+        "quantify_business_value": "#0D9488",    # Teal
+        "manage_finops_practice": "#6366F1",     # Indigo
+    }
+
+    # Outer header
+    ax_hdr = fig.add_axes([0.01, 0.87, 0.98, 0.12])
+    ax_hdr.set_xlim(0, 100)
+    ax_hdr.set_ylim(0, 10)
+    ax_hdr.axis("off")
+    ax_hdr.text(
+        0.5, 6.8,
+        "FINOPS SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL (100% NORMALIZED)",
+        ha="left", va="center", fontsize=11.0, fontweight="bold", color=HEX_NAVY,
+    )
+    w_cur = profile.get("overall_current", 3.0)
+    u_cur = profile.get("unweighted_current", w_cur)
+    ax_hdr.text(
+        0.5, 2.0,
+        f"Active Profile: {preset_label} ({'Custom' if is_custom else 'Default'})  |  "
+        f"Weighted Score: {w_cur:.1f}/5.0  (Unweighted Baseline: {u_cur:.1f}/5.0)  |  "
+        "Configurable via FinOps Consultant Agent & Excel Workbook",
+        ha="left", va="center", fontsize=7.6, color=HEX_MUTED,
+    )
+
+    # Left Card: 4 Domain Percentage Weights
+    ax_l_bg = fig.add_axes([0.01, 0.03, 0.45, 0.82])
+    ax_l_bg.set_xlim(0, 100)
+    ax_l_bg.set_ylim(0, 100)
+    ax_l_bg.axis("off")
+    ax_l_bg.add_patch(FancyBboxPatch(
+        (0.8, 0.8), 98.4, 98.4,
+        boxstyle="round,pad=0.3,rounding_size=2.2",
+        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_l_bg.text(4, 92, "DOMAIN WEIGHT DISTRIBUTION (SUM = 100%)", ha="left", va="center", fontsize=8.5, fontweight="bold", color=HEX_NAVY)
+
+    ax_l = fig.add_axes([0.175, 0.12, 0.265, 0.62])
+    ax_l.set_facecolor("#F8FAFC")
+    y_dom = list(range(len(domains) - 1, -1, -1))
+    max_dom_w = max([float(d.get("weight_pct", 25.0)) for d in domains] + [35.0])
+    for idx, d in enumerate(domains):
+        w_val = float(d.get("weight_pct", 25.0))
+        c = dom_colors.get(d["key"], HEX_CURRENT_BLUE)
+        ax_l.barh(y_dom[idx], w_val, height=0.52, color=c, edgecolor="none", zorder=3)
+        ax_l.text(
+            w_val + max_dom_w * 0.03, y_dom[idx],
+            f"{w_val:.0f}%  (Score {d['current_score']:.1f})",
+            va="center", ha="left", fontsize=7.4, fontweight="bold", color=HEX_NAVY, zorder=4,
+        )
+    ax_l.set_xlim(0, max_dom_w * 1.56)
+    ax_l.set_yticks(y_dom)
+    ax_l.set_yticklabels([d["overview_label"] for d in domains], fontsize=7.0, fontweight="bold", color=HEX_SLATE)
+    ax_l.set_xlabel("Domain Share (%)", fontsize=7.2, color=HEX_MUTED)
+    ax_l.spines["top"].set_visible(False)
+    ax_l.spines["right"].set_visible(False)
+    ax_l.spines["bottom"].set_color(HEX_BORDER)
+    ax_l.spines["left"].set_color(HEX_SLATE)
+    ax_l.tick_params(axis="both", labelsize=7.0, colors=HEX_MUTED, length=0)
+    ax_l.grid(axis="x", linestyle="--", alpha=0.4, color=HEX_BORDER, zorder=1)
+
+    # Right Card: Top 10 Weighted Capabilities across all 22
+    ax_r_bg = fig.add_axes([0.48, 0.03, 0.51, 0.82])
+    ax_r_bg.set_xlim(0, 100)
+    ax_r_bg.set_ylim(0, 100)
+    ax_r_bg.axis("off")
+    ax_r_bg.add_patch(FancyBboxPatch(
+        (0.8, 0.8), 98.4, 98.4,
+        boxstyle="round,pad=0.3,rounding_size=2.2",
+        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_r_bg.text(3.5, 92, "TOP 10 WEIGHTED CAPABILITIES (OUT OF 22 FINOPS CAPABILITIES)", ha="left", va="center", fontsize=8.5, fontweight="bold", color=HEX_NAVY)
+
+    all_caps = []
+    for d in domains:
+        for c in d.get("capabilities", []):
+            all_caps.append((c["name"], float(c.get("weight_pct", 0.0)), d["key"], c["current_score"]))
+    all_caps.sort(key=lambda item: (-item[1], item[0]))
+    top_caps = all_caps[:10]
+
+    ax_r = fig.add_axes([0.665, 0.12, 0.30, 0.62])
+    ax_r.set_facecolor("#F8FAFC")
+    y_cap = list(range(len(top_caps) - 1, -1, -1))
+    max_cap_w = max([item[1] for item in top_caps] + [10.0])
+    for idx, (c_name, c_w, d_key, c_score) in enumerate(top_caps):
+        col = dom_colors.get(d_key, HEX_CURRENT_BLUE)
+        ax_r.barh(y_cap[idx], c_w, height=0.60, color=col, edgecolor="none", zorder=3)
+        ax_r.text(
+            c_w + max_cap_w * 0.03, y_cap[idx],
+            f"{c_w:.1f}%",
+            va="center", ha="left", fontsize=7.2, fontweight="bold", color=HEX_NAVY, zorder=4,
+        )
+    ax_r.set_xlim(0, max_cap_w * 1.25)
+    ax_r.set_yticks(y_cap)
+    ax_r.set_yticklabels([item[0] for item in top_caps], fontsize=6.9, fontweight="bold", color=HEX_SLATE)
+    ax_r.set_xlabel("Capability Weight (%)", fontsize=7.2, color=HEX_MUTED)
+    ax_r.spines["top"].set_visible(False)
+    ax_r.spines["right"].set_visible(False)
+    ax_r.spines["bottom"].set_color(HEX_BORDER)
+    ax_r.spines["left"].set_color(HEX_SLATE)
+    ax_r.tick_params(axis="both", labelsize=7.0, colors=HEX_MUTED, length=0)
+    ax_r.grid(axis="x", linestyle="--", alpha=0.4, color=HEX_BORDER, zorder=1)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
 def _safe_render(label: str, fn, *args: Any) -> Optional[str]:
     """Runs one chart renderer, returning None (and logging) on failure
     instead of propagating -- CONFIRMED AS A REAL BUG: a single failing
@@ -2312,6 +2485,7 @@ def generate_finops_chart_bundle(
     savings_waterfall = _safe_render("savings_waterfall", render_spend_savings_waterfall, data, os.path.join(target_dir, "finops_savings_waterfall.png"))
     lens_radar = _safe_render("lens_radar", render_5lens_radar_dashboard, data, os.path.join(target_dir, "finops_5lens_radar.png"))
     roi_matrix = _safe_render("roi_matrix", render_roi_effort_matrix, data, profile, os.path.join(target_dir, "finops_roi_effort_matrix.png"))
+    weighting_model = _safe_render("weighting_model", render_weighting_model_chart, profile, os.path.join(target_dir, "finops_weighting_model.png"))
 
     domain_charts: Dict[str, str] = {}
     for dom in profile["domains"]:
@@ -2329,6 +2503,7 @@ def generate_finops_chart_bundle(
         "savings_waterfall": savings_waterfall,
         "lens_radar": lens_radar,
         "roi_matrix": roi_matrix,
+        "weighting_model": weighting_model,
         "domain_charts": domain_charts,
         "chart_dir": target_dir,
     }

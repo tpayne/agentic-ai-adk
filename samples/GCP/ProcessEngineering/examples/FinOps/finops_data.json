@@ -26,10 +26,10 @@
     "annual_cloud_spend_estimate": "$24,500,000",
     "estimated_savings_percentage": "18% - 24% ($4.4M - $5.9M/yr)",
     "overall_maturity": "Walk",
-    "maturity_score": 3.2,
-    "target_maturity_score": 4.4,
+    "maturity_score": 3.4,
+    "target_maturity_score": 4.5,
     "industry_benchmark_score": 2.7,
-    "executive_takeaway": "Acme HyperScale Cloud Corp operates at a solid Walk maturity level (3.2/5.0, ahead of the 2.7 financial services peer benchmark) with mature commitment rate optimization (82% coverage, 96% utilization) and a strong 5-person FOCP Center of Excellence. Closing the remaining gaps in preventative tag enforcement, automated workload rightsizing, shift-left CI/CD estimation, and real-time unit economics will advance the organization toward its 4.4/5.0 target state while recapturing $4.4M to $5.9M in annualized run-rate savings.",
+    "executive_takeaway": "Acme HyperScale Cloud Corp operates at a solid Walk maturity level (3.4/5.0 percentage-weighted across 22 FinOps capabilities, ahead of the 2.7 financial services peer benchmark) with mature commitment rate optimization (82% coverage, 96% utilization) and a strong 5-person FOCP Center of Excellence. Closing the remaining gaps in preventative tag enforcement, automated workload rightsizing, shift-left CI/CD estimation, and real-time unit economics will advance the organization toward its 4.5/5.0 target state while recapturing $4.4M to $5.9M in annualized run-rate savings.",
     "key_strengths": [
       "Production FOCUS 1.1 billing normalization active across AWS, Azure, and GCP with 84% allocated spend",
       "High-performing commitment portfolio achieving 82% coverage and 96% utilization with quarterly laddered governance",
@@ -42,6 +42,52 @@
       "Unit economics ($0.0034/order) are ingested daily but not yet tied into engineering sprint OKRs or automated product margin alerts",
       "Cloud carbon telemetry is ingested monthly but not yet integrated into architectural region-selection gates"
     ]
+  },
+  "capability_weights": {
+    "weighting_method": "percentage_normalized",
+    "preset": "enterprise_default",
+    "is_custom": false,
+    "rationale": "Default enterprise percentage weighting prioritizing direct financial levers (Allocation 9%, Rate Optimization 9%, Workload Optimization 9%, Forecasting 7%) across Optimize (30%), Understand (25%), Business Value (25%), and Practice Governance (20%).",
+    "domain_weights": {
+      "understand_usage_and_cost": 25.0,
+      "optimize_usage_and_cost": 30.0,
+      "quantify_business_value": 25.0,
+      "manage_finops_practice": 20.0
+    },
+    "capability_weights": {
+      "Data Ingestion": 5.0,
+      "Allocation": 9.0,
+      "Reporting & Analytics": 6.0,
+      "Anomaly Management": 5.0,
+      "Architecting for Cloud": 5.0,
+      "Workload Optimization": 9.0,
+      "Licensing & SaaS": 5.0,
+      "Rate Optimization": 9.0,
+      "Cloud Sustainability": 2.0,
+      "Planning & Estimating": 5.0,
+      "Forecasting": 7.0,
+      "Budgeting": 5.0,
+      "Benchmarking": 3.0,
+      "Unit Economics": 5.0,
+      "FinOps Practice Operations": 5.0,
+      "FinOps Education & Enablement": 2.0,
+      "Cloud Policy & Governance": 4.0,
+      "Invoicing & Chargeback": 3.0,
+      "FinOps Assessment": 1.5,
+      "Onboarding Workloads": 1.5,
+      "FinOps Tools & Services": 1.5,
+      "Intersecting Disciplines": 1.5
+    },
+    "scorecard_area_weights": {
+      "CAP-001": 15.0,
+      "CAP-002": 10.0,
+      "CAP-003": 15.0,
+      "CAP-004": 10.0,
+      "CAP-005": 12.0,
+      "CAP-006": 11.0,
+      "CAP-007": 7.0,
+      "CAP-008": 20.0
+    }
   },
   "domains": {
     "cost_allocation_and_metadata": {

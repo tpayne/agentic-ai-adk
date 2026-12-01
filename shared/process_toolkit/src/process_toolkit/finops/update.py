@@ -12,7 +12,6 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
-from ..docgen.generation import create_standard_doc_from_file
 from ..schema.finops_json import (
     load_master_finops_json,
     load_finops_template,
@@ -24,6 +23,16 @@ from .spreadsheet import (
     _extract_clean_number,
     _set_nested_val,
     _get_nested_val,
+)
+from .weights import (
+    DEFAULT_CAPABILITY_WEIGHTS,
+    DEFAULT_SCORECARD_AREA_WEIGHTS,
+    DOMAIN_DISPLAY_NAMES,
+    LEGACY_DOMAIN_WEIGHT_KEYS,
+    apply_weight_updates,
+    compute_weighted_average,
+    format_domain_weights_note,
+    resolve_weights,
 )
 
 logger = logging.getLogger("process_toolkit.finops.update")
@@ -105,18 +114,45 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
     elif ai_track:
         ai_plat["maturity"] = "Crawl"
 
-    # Calculate overall composite average score across domains
+    # Calculate weighted composite average score across domains using capability_weights
+    resolved_w = resolve_weights(data)
+    sc_weights = resolved_w["scorecard_area_weights"]
     maturity_map = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
-    domain_scores: List[float] = []
+    weighted_pairs: List[tuple] = []
     for d_key, d_val in domains.items():
         if isinstance(d_val, dict):
             mat = d_val.get("maturity")
             if mat in maturity_map:
-                domain_scores.append(maturity_map[mat])
+                sc_id, default_w = LEGACY_DOMAIN_WEIGHT_KEYS.get(d_key, ("", 10.0))
+                # Split shared scorecard buckets (CAP-007: network/ai; CAP-008: governance/sustainability)
+                if d_key == "network_and_data_transfer":
+                    w = sc_weights.get("CAP-007", 7.0) * 0.57
+                elif d_key == "ai_and_data_platforms":
+                    w = sc_weights.get("CAP-007", 7.0) * 0.43
+                elif d_key == "organizational_governance_and_culture":
+                    w = sc_weights.get("CAP-008", 20.0) * 0.80
+                elif d_key == "sustainability":
+                    w = sc_weights.get("CAP-008", 20.0) * 0.20
+                else:
+                    w = sc_weights.get(sc_id, default_w)
+                weighted_pairs.append((maturity_map[mat], float(w)))
 
     exec_summary = data.setdefault("executive_summary", {})
-    if domain_scores:
-        avg_score = round(sum(domain_scores) / len(domain_scores), 2)
+    avg_score: Optional[float] = None
+    # If detailed capabilities or lens_assessments exist, align composite score with the
+    # 22-capability weighted framework profile so JSON, Word, and PowerPoint match identically.
+    if data.get("capabilities") or data.get("lens_assessments"):
+        try:
+            from ..docgen.finops_charts import resolve_finops_framework_profile
+            prof = resolve_finops_framework_profile(data)
+            if isinstance(prof.get("weighted_calculated_current"), (int, float)):
+                avg_score = round(float(prof["weighted_calculated_current"]), 2)
+        except Exception:
+            avg_score = None
+    if avg_score is None and weighted_pairs:
+        avg_score = compute_weighted_average(weighted_pairs)
+
+    if avg_score is not None:
         exec_summary["maturity_score"] = avg_score
         if avg_score >= 3.8:
             exec_summary["overall_maturity"] = "Run"
@@ -126,39 +162,95 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
             exec_summary["overall_maturity"] = "Crawl"
 
 
+def _parse_weight_updates_from_text(text: str) -> Dict[str, Any]:
+    """Parses capability/domain/scorecard percentage weight changes or presets from NL text."""
+    result: Dict[str, Any] = {
+        "preset": None,
+        "domain_updates": {},
+        "capability_updates": {},
+        "scorecard_updates": {},
+    }
+    if not text or not re.search(r"weight|preset|equal|unweighted", text, re.IGNORECASE):
+        return result
+
+    t_low = text.lower()
+    if re.search(r"regulated\s+bank|banking\s+weight|public\s+sector\s+weight", t_low):
+        result["preset"] = "regulated_banking"
+    elif re.search(r"cost[\s-]reduction\s+(?:sprint\s+)?weight", t_low):
+        result["preset"] = "cost_reduction_sprint"
+    elif re.search(r"equal\s+weight|unweighted", t_low):
+        result["preset"] = "equal"
+    elif re.search(r"default\s+weight|reset\s+.*weight", t_low):
+        result["preset"] = "enterprise_default"
+
+    # Match 4 FinOps Foundation Domains (e.g., "Optimize Cloud Usage & Cost weight to 40%")
+    domain_aliases = {
+        "understand_usage_and_cost": ["understand cloud usage & cost", "understand usage & cost", "understand usage and cost", "cost management"],
+        "optimize_usage_and_cost": ["optimize cloud usage & cost", "optimize usage & cost", "optimize usage and cost", "cost optimization"],
+        "quantify_business_value": ["quantify business value", "business value"],
+        "manage_finops_practice": ["manage the finops practice", "manage finops practice", "finops practice"],
+    }
+    for dom_key, aliases in domain_aliases.items():
+        for alias in aliases:
+            pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(alias)}[\s\w]*?(?:weight|at|to|=|:)\s*(?:to\s+|at\s+)?(\d+(?:\.\d+)?)\s*%"
+            m = re.search(pat, text, re.IGNORECASE)
+            if m:
+                result["domain_updates"][dom_key] = float(m.group(1))
+                break
+
+    # Match 22 FinOps Foundation Capabilities (e.g., "Rate Optimization weight to 18%", "set Cloud Sustainability weight to 0%")
+    for cap_name in DEFAULT_CAPABILITY_WEIGHTS:
+        pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(cap_name)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            result["capability_updates"][cap_name] = float(m.group(1))
+
+    # Match CAP-001..CAP-008 scorecard area IDs
+    for cap_id in DEFAULT_SCORECARD_AREA_WEIGHTS:
+        pat = rf"{re.escape(cap_id)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            result["scorecard_updates"][cap_id] = float(m.group(1))
+
+    return result
+
+
 def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     """Extracts known FinOps metrics from freeform user request text."""
     inferred: Dict[str, Any] = {}
     if not text:
         return inferred
 
+    # Guard: avoid mis-parsing "Rate Optimization weight to 20%" or "Allocation weight to 15%" as metric values
+    metric_text = re.sub(r"[^.,;\n]*\bweight(?:s|ed|ing)?\b[^.,;\n]*", "", text, flags=re.IGNORECASE)
+
     # Commitment coverage: e.g. "commitment coverage to 85%"
-    m = re.search(r"(?:commitment coverage|coverage percentage|coverage)[\s\w]*?(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    m = re.search(r"(?:commitment coverage|coverage percentage|coverage)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
     if m:
         inferred["domains.rate_optimization.commitment_coverage_percentage"] = f"{m.group(1)}%"
 
     # Commitment utilization: e.g. "commitment utilization to 95%"
-    m = re.search(r"(?:commitment utilization|utilization percentage|utilization)[\s\w]*?(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    m = re.search(r"(?:commitment utilization|utilization percentage|utilization)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
     if m:
         inferred["domains.rate_optimization.commitment_utilization_percentage"] = f"{m.group(1)}%"
 
     # Cost allocation: e.g. "allocation to 88%" or "allocated percentage 88%"
-    m = re.search(r"(?:cost allocation|allocation percentage|allocation|allocated)[\s\w]*?(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    m = re.search(r"(?:cost allocation|allocation percentage|allocation|allocated)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
     if m:
         inferred["domains.cost_allocation_and_metadata.allocation_percentage"] = f"{m.group(1)}%"
 
     # Annual cloud spend: e.g. "annual spend of $18,500,000"
-    m = re.search(r"(?:annual cloud spend|annual spend|total cloud spend|total spend)[\s\w:]*?(\$[\d,]+(?:\.\d+)?(?:k|m|b)?)", text, re.IGNORECASE)
+    m = re.search(r"(?:annual cloud spend|annual spend|total cloud spend|total spend)[\s\w:]*?(\$[\d,]+(?:\.\d+)?(?:k|m|b)?)", metric_text, re.IGNORECASE)
     if m:
         inferred["executive_summary.annual_cloud_spend_estimate"] = m.group(1)
 
     # Forecast variance: e.g. "forecast variance to 6%"
-    m = re.search(r"(?:forecast variance|budget variance|variance)[\s\w]*?(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    m = re.search(r"(?:forecast variance|budget variance|variance)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
     if m:
         inferred["domains.budgeting_and_forecasting.historical_variance_percentage"] = f"{m.group(1)}%"
 
     # Egress spend: e.g. "egress to 5.2%"
-    m = re.search(r"(?:egress spend|egress percentage|egress)[\s\w]*?(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    m = re.search(r"(?:egress spend|egress percentage|egress)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
     if m:
         inferred["domains.network_and_data_transfer.egress_spend_percentage"] = f"{m.group(1)}%"
 
@@ -202,17 +294,60 @@ def update_finops_assessment(
         logger.info("No master FinOps data found; loading template fallback.")
         data = load_finops_template()
 
-    # 2. Collect field updates
+    # 2. Collect field updates and capability weight updates
     all_updates: Dict[str, Any] = {}
+    weight_cap_updates: Dict[str, float] = {}
+    weight_dom_updates: Dict[str, float] = {}
+    weight_sc_updates: Dict[str, float] = {}
+    weight_preset: Optional[str] = None
+    weight_rationale: Optional[str] = None
+
     if field_updates:
-        all_updates.update(field_updates)
+        for k, v in field_updates.items():
+            if k == "capability_weights.preset":
+                weight_preset = str(v)
+            elif k == "capability_weights.rationale":
+                weight_rationale = str(v)
+            elif k.startswith("capability_weights.capability_weights."):
+                cap_k = k[len("capability_weights.capability_weights."):]
+                weight_cap_updates[cap_k] = float(_extract_clean_number(v) or 0.0)
+            elif k.startswith("capability_weights.domain_weights."):
+                dom_k = k[len("capability_weights.domain_weights."):]
+                weight_dom_updates[dom_k] = float(_extract_clean_number(v) or 0.0)
+            elif k.startswith("capability_weights.scorecard_area_weights."):
+                sc_k = k[len("capability_weights.scorecard_area_weights."):]
+                weight_sc_updates[sc_k] = float(_extract_clean_number(v) or 0.0)
+            elif k == "capability_weights" and isinstance(v, dict):
+                if v.get("preset"):
+                    weight_preset = str(v["preset"])
+                if v.get("rationale"):
+                    weight_rationale = str(v["rationale"])
+                for ck, cv in (v.get("capability_weights") or {}).items():
+                    weight_cap_updates[ck] = float(_extract_clean_number(cv) or 0.0)
+                for dk, dv in (v.get("domain_weights") or {}).items():
+                    weight_dom_updates[dk] = float(_extract_clean_number(dv) or 0.0)
+                for sk, sv in (v.get("scorecard_area_weights") or {}).items():
+                    weight_sc_updates[sk] = float(_extract_clean_number(sv) or 0.0)
+            else:
+                all_updates[k] = v
+
+    nl_weights = _parse_weight_updates_from_text(update_request)
+    if nl_weights["preset"] and not weight_preset:
+        weight_preset = nl_weights["preset"]
+    for dk, dv in nl_weights["domain_updates"].items():
+        weight_dom_updates.setdefault(dk, dv)
+    for ck, cv in nl_weights["capability_updates"].items():
+        weight_cap_updates.setdefault(ck, cv)
+    for sk, sv in nl_weights["scorecard_updates"].items():
+        weight_sc_updates.setdefault(sk, sv)
 
     inferred_updates = _parse_metrics_from_text(update_request)
     for k, v in inferred_updates.items():
         if k not in all_updates:
             all_updates[k] = v
 
-    if not all_updates and not update_request:
+    has_weight_changes = bool(weight_preset or weight_cap_updates or weight_dom_updates or weight_sc_updates or weight_rationale)
+    if not all_updates and not has_weight_changes and not update_request:
         return {
             "status": "NOOP",
             "message": "No updates specified or detected in the update request.",
@@ -228,8 +363,20 @@ def update_finops_assessment(
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
 
-    # 4. Re-calculate domain maturities and composite score
+    if has_weight_changes:
+        apply_weight_updates(
+            data,
+            capability_updates=weight_cap_updates or None,
+            domain_updates=weight_dom_updates or None,
+            scorecard_updates=weight_sc_updates or None,
+            preset=weight_preset,
+            rationale=weight_rationale,
+        )
+        applied_keys.append("capability_weights")
+
+    # 4. Re-calculate domain maturities and weighted composite score
     _recalculate_maturities_and_score(data)
+    resolved_weights = resolve_weights(data)
 
     # 5. Append revision record
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -248,6 +395,7 @@ def update_finops_assessment(
     report_path: Optional[str] = None
     if regenerate_report:
         try:
+            from ..docgen.generation import create_standard_doc_from_file
             report_path = create_standard_doc_from_file(schema_type="finops")
             logger.info("Regenerated FinOps Word report: %s", report_path)
         except Exception as e:
@@ -275,4 +423,6 @@ def update_finops_assessment(
         "spreadsheet_path": spreadsheet_path,
         "overall_maturity": data.get("executive_summary", {}).get("overall_maturity", "Unknown"),
         "maturity_score": data.get("executive_summary", {}).get("maturity_score", 0.0),
+        "weights_note": format_domain_weights_note(resolved_weights),
+        "domain_weights": resolved_weights["domain_weights"],
     }
