@@ -246,20 +246,22 @@ def _add_dissolve_animations(
     steps: List[Tuple[List[Any], int]],
     duration_ms: int = 850,
 ) -> None:
-    """Adds ECMA-376 compliant native PowerPoint 'Dissolve In' entrance animations (`<p:timing>`)
-    to strategic graphics or card groups on `slide`.
+    """Adds ECMA-376 / Microsoft PowerPoint canonical 'Dissolve In' entrance animations
+    (`<p:timing>`) to strategic graphics or card groups on `slide`.
 
     Each entry in `steps` is `(shapes_list, delay_ms)`:
-    - First step auto-triggers after `delay_ms` (e.g. 1500ms = 1.5s) upon entering the slide.
-    - Subsequent steps auto-trigger `delay_ms` after the previous step finishes (`afterEffect`).
-    - Multiple shapes in the same `shapes_list` dissolve in simultaneously (`withEffect`),
-      keeping composite elements (such as a roadmap card + its colored header bar) unified.
+    - Every animated shape in `shapes_list` starts with `delay="{delay_ms}"` (e.g. 1500ms = 1.5s)
+      — never `0` — so co-animated elements (like a roadmap card + its colored header bar)
+      wait the full 1.5s and dissolve in together cleanly.
+    - Step 1 auto-triggers on slide entry (`afterEffect`, Delay 1.50s).
+    - Subsequent steps chain off the previous step's completion (`evt="onEnd"` on previous step's
+      `<p:cTn>`) and then wait their own `delay_ms` (1.50s) before dissolving in.
     """
     valid_steps: List[Tuple[List[int], int]] = []
     for shape_group, delay_ms in steps:
         spids = [s.shape_id for s in shape_group if s is not None]
         if spids:
-            valid_steps.append((spids, max(0, int(delay_ms))))
+            valid_steps.append((spids, max(1, int(delay_ms))))
     if not valid_steps:
         return
 
@@ -270,23 +272,21 @@ def _add_dissolve_animations(
     if existing is not None:
         sld_el.remove(existing)
 
-    ctn_id = 3  # 1 = tmRoot, 2 = mainSeq
+    ctn_id = 3  # 1 = tmRoot, 2 = mainSeq, 3 = auto-start sequence group
     step_xml_parts: List[str] = []
     bld_xml_parts: List[str] = []
-    cumulative_delay_ms = 0
+    prev_outer_id: Optional[int] = None
 
     for step_idx, (spids, delay_ms) in enumerate(valid_steps):
-        cumulative_delay_ms += delay_ms
         ctn_id += 1
         outer_id = ctn_id
         inner_pars: List[str] = []
 
         for sh_idx, spid in enumerate(spids):
-            # First shape in step 0 starts after slide entry (afterEffect); subsequent steps
-            # use cumulative delay from slide entry so multi-step cascades time deterministically
-            # in PowerPoint (macOS/Windows), Keynote, and Google Slides.
-            node_type = "afterEffect" if (step_idx == 0 and sh_idx == 0) else "withEffect"
-            eff_delay = cumulative_delay_ms if sh_idx == 0 else 0
+            # First shape in each step is `afterEffect`; co-animated shapes in the same step
+            # are `withEffect` with the EXACT same `delay_ms` so every element waits the full
+            # 1.5s and dissolves in together cleanly.
+            node_type = "afterEffect" if sh_idx == 0 else "withEffect"
 
             ctn_id += 1
             eff_ctn_id = ctn_id
@@ -298,7 +298,7 @@ def _add_dissolve_animations(
             inner_pars.append(
                 f'<p:par>'
                 f'  <p:cTn id="{eff_ctn_id}" presetID="9" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">'
-                f'    <p:stCondLst><p:cond delay="{eff_delay}"/></p:stCondLst>'
+                f'    <p:stCondLst><p:cond delay="{delay_ms}"/></p:stCondLst>'
                 f'    <p:childTnLst>'
                 f'      <p:set>'
                 f'        <p:cBhvr>'
@@ -322,14 +322,20 @@ def _add_dissolve_animations(
             )
             bld_xml_parts.append(f'<p:bldP spid="{spid}" grpId="0"/>')
 
+        if prev_outer_id is None:
+            outer_st_cond = '<p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+        else:
+            outer_st_cond = f'<p:stCondLst><p:cond evt="onEnd" delay="0"><p:tn val="{prev_outer_id}"/></p:cond></p:stCondLst>'
+
         step_xml_parts.append(
             f'<p:par>'
             f'  <p:cTn id="{outer_id}" fill="hold">'
-            f'    <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+            f'    {outer_st_cond}'
             f'    <p:childTnLst>{"".join(inner_pars)}</p:childTnLst>'
             f'  </p:cTn>'
             f'</p:par>'
         )
+        prev_outer_id = outer_id
 
     timing_xml = (
         '<p:timing xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
@@ -1890,9 +1896,12 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             phase_groups.append([p_card, p_bar])
 
         _autofit_card_group(phase_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
-        # Cascade Phase 2 (1.5s) and Phase 3 (+1.5s) smoothly onto the timeline
+        # Cascade Phase 1 -> Phase 2 -> Phase 3 cleanly, each with a 1.5s delay
         if len(phase_groups) >= 3:
-            _add_dissolve_animations(slide, [(phase_groups[1], 1500), (phase_groups[2], 1500)])
+            _add_dissolve_animations(
+                slide,
+                [(phase_groups[0], 1500), (phase_groups[1], 1500), (phase_groups[2], 1500)],
+            )
 
         # -------------------------------------------------------------------------
         # SLIDE 16: FINOPS ADOPTION PLAYBOOK & CHANGE MANAGEMENT (OCM)

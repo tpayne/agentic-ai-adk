@@ -176,6 +176,7 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
             assert pPr is not None and int(pPr.get("marL", "0")) > 0
 
     # Verify 1.5s dissolve-in animations (<p:timing>) exist on strategic FinOps slides
+    # and EVERY entrance effect strictly has delay="1500" (never immediate delay="0")
     ns_p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
     animated_slides = (4, 5, 6, 7, 10, 13, 15, 16)
     for slide_num in animated_slides:
@@ -184,11 +185,22 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
         assert timing is not None, f"Slide {slide_num} missing <p:timing> animation"
         xml_str = timing.xml
         assert 'filter="dissolve"' in xml_str
-        assert 'delay="1500"' in xml_str
+        entr_nodes = [
+            ctn for ctn in timing.findall(f".//{ns_p}cTn")
+            if ctn.get("presetClass") == "entr"
+        ]
+        assert len(entr_nodes) >= 1
+        for ctn in entr_nodes:
+            cond = ctn.find(f"{ns_p}stCondLst/{ns_p}cond")
+            assert cond is not None and cond.get("delay") == "1500", (
+                f"Slide {slide_num} entrance effect delay must be 1500ms, got {cond.get('delay') if cond is not None else None}"
+            )
         # Every targeted spid must match an actual shape on the slide
         valid_spids = {str(sh.shape_id) for sh in sl.shapes}
         for bld in timing.findall(f".//{ns_p}bldP"):
             assert bld.get("spid") in valid_spids
-    # Roadmap slide (Slide 15) should cascade Phase 2 (1500ms) -> Phase 3 (3000ms)
-    s15_xml = prs.slides[14]._element.find(f"{ns_p}timing").xml
-    assert 'delay="3000"' in s15_xml
+    # Roadmap slide (Slide 15) should cascade all 3 phases (6 shapes: 3 cards + 3 header bars), each with 1.5s delay
+    s15_timing = prs.slides[14]._element.find(f"{ns_p}timing")
+    s15_entr = [ctn for ctn in s15_timing.findall(f".//{ns_p}cTn") if ctn.get("presetClass") == "entr"]
+    assert len(s15_entr) == 6
+    assert 'evt="onEnd"' in s15_timing.xml
