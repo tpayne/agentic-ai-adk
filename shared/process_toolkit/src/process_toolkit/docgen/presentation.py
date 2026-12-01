@@ -245,24 +245,33 @@ def _add_dissolve_animations(
     slide: Any,
     steps: List[Tuple[List[Any], int]],
     duration_ms: int = 850,
+    click_steps: Optional[List[List[Any]]] = None,
 ) -> None:
     """Adds ECMA-376 / Microsoft PowerPoint canonical 'Dissolve In' entrance animations
-    (`<p:timing>`) to strategic graphics or card groups on `slide`.
+    (`<p:timing>`) to strategic graphics and callouts on `slide`.
 
-    Each entry in `steps` is `(shapes_list, delay_ms)`:
-    - Every animated shape in `shapes_list` starts with `delay="{delay_ms}"` (e.g. 1500ms = 1.5s)
-      — never `0` — so co-animated elements (like a roadmap card + its colored header bar)
-      wait the full 1.5s and dissolve in together cleanly.
-    - Step 1 auto-triggers on slide entry (`afterEffect`, Delay 1.50s).
-    - Subsequent steps chain off the previous step's completion (`evt="onEnd"` on previous step's
-      `<p:cTn>`) and then wait their own `delay_ms` (1.50s) before dissolving in.
+    - `steps`: list of `(shapes_list, delay_ms)` auto-triggered on slide entry using
+      explicit cumulative Level-2 offsets (e.g., 1500ms, 3850ms, 6200ms) with zero
+      fragile `evt="onEnd"` references.
+    - `click_steps`: optional list of `shapes_list` groups that each dissolve in on
+      presenter key click / remote advance (`delay="indefinite"`, `nodeType="clickEffect"`,
+      co-animated shapes `nodeType="withEffect"`). Ideal for revealing executive
+      callout banners ("Key Takeaway", "Strategic Implication", "Bottom-Line Impact")
+      once the main visual diagram is already showing.
     """
     valid_steps: List[Tuple[List[int], int]] = []
     for shape_group, delay_ms in steps:
         spids = [s.shape_id for s in shape_group if s is not None]
         if spids:
             valid_steps.append((spids, max(1, int(delay_ms))))
-    if not valid_steps:
+
+    valid_click_steps: List[List[int]] = []
+    for shape_group in (click_steps or []):
+        spids = [s.shape_id for s in shape_group if s is not None]
+        if spids:
+            valid_click_steps.append(spids)
+
+    if not valid_steps and not valid_click_steps:
         return
 
     # Remove any existing <p:timing> element cleanly before inserting
@@ -272,70 +281,102 @@ def _add_dissolve_animations(
     if existing is not None:
         sld_el.remove(existing)
 
-    ctn_id = 3  # 1 = tmRoot, 2 = mainSeq, 3 = auto-start sequence group
-    step_xml_parts: List[str] = []
+    ctn_id = 2  # 1 = tmRoot, 2 = mainSeq
+    main_seq_children: List[str] = []
     bld_xml_parts: List[str] = []
-    prev_outer_id: Optional[int] = None
 
-    for step_idx, (spids, delay_ms) in enumerate(valid_steps):
+    def _build_shape_par(spid: int, node_type: str) -> str:
+        nonlocal ctn_id
         ctn_id += 1
-        outer_id = ctn_id
-        inner_pars: List[str] = []
-
-        for sh_idx, spid in enumerate(spids):
-            # First shape in each step is `afterEffect`; co-animated shapes in the same step
-            # are `withEffect` with the EXACT same `delay_ms` so every element waits the full
-            # 1.5s and dissolves in together cleanly.
-            node_type = "afterEffect" if sh_idx == 0 else "withEffect"
-
-            ctn_id += 1
-            eff_ctn_id = ctn_id
-            ctn_id += 1
-            set_ctn_id = ctn_id
-            ctn_id += 1
-            anim_ctn_id = ctn_id
-
-            inner_pars.append(
-                f'<p:par>'
-                f'  <p:cTn id="{eff_ctn_id}" presetID="9" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">'
-                f'    <p:stCondLst><p:cond delay="{delay_ms}"/></p:stCondLst>'
-                f'    <p:childTnLst>'
-                f'      <p:set>'
-                f'        <p:cBhvr>'
-                f'          <p:cTn id="{set_ctn_id}" dur="1" fill="hold">'
-                f'            <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
-                f'          </p:cTn>'
-                f'          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
-                f'          <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>'
-                f'        </p:cBhvr>'
-                f'        <p:to><p:strVal val="visible"/></p:to>'
-                f'      </p:set>'
-                f'      <p:animEffect transition="in" filter="dissolve">'
-                f'        <p:cBhvr>'
-                f'          <p:cTn id="{anim_ctn_id}" dur="{duration_ms}"/>'
-                f'          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
-                f'        </p:cBhvr>'
-                f'      </p:animEffect>'
-                f'    </p:childTnLst>'
-                f'  </p:cTn>'
-                f'</p:par>'
-            )
-            bld_xml_parts.append(f'<p:bldP spid="{spid}" grpId="0"/>')
-
-        if prev_outer_id is None:
-            outer_st_cond = '<p:stCondLst><p:cond delay="0"/></p:stCondLst>'
-        else:
-            outer_st_cond = f'<p:stCondLst><p:cond evt="onEnd" delay="0"><p:tn val="{prev_outer_id}"/></p:cond></p:stCondLst>'
-
-        step_xml_parts.append(
+        eff_ctn_id = ctn_id
+        ctn_id += 1
+        set_ctn_id = ctn_id
+        ctn_id += 1
+        anim_ctn_id = ctn_id
+        bld_xml_parts.append(f'<p:bldP spid="{spid}" grpId="0"/>')
+        return (
             f'<p:par>'
-            f'  <p:cTn id="{outer_id}" fill="hold">'
-            f'    {outer_st_cond}'
-            f'    <p:childTnLst>{"".join(inner_pars)}</p:childTnLst>'
+            f'  <p:cTn id="{eff_ctn_id}" presetID="9" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">'
+            f'    <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+            f'    <p:childTnLst>'
+            f'      <p:set>'
+            f'        <p:cBhvr>'
+            f'          <p:cTn id="{set_ctn_id}" dur="1" fill="hold">'
+            f'            <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+            f'          </p:cTn>'
+            f'          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
+            f'          <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>'
+            f'        </p:cBhvr>'
+            f'        <p:to><p:strVal val="visible"/></p:to>'
+            f'      </p:set>'
+            f'      <p:animEffect transition="in" filter="dissolve">'
+            f'        <p:cBhvr>'
+            f'          <p:cTn id="{anim_ctn_id}" dur="{duration_ms}"/>'
+            f'          <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
+            f'        </p:cBhvr>'
+            f'      </p:animEffect>'
+            f'    </p:childTnLst>'
             f'  </p:cTn>'
             f'</p:par>'
         )
-        prev_outer_id = outer_id
+
+    # 1. Auto-triggered group on slide entry (e.g., 1.5s delayed graphic dissolve)
+    if valid_steps:
+        ctn_id += 1
+        auto_group_id = ctn_id
+        step_xml_parts: List[str] = []
+        cursor_ms = 0
+        for spids, delay_ms in valid_steps:
+            start_ms = cursor_ms + delay_ms
+            cursor_ms = start_ms + duration_ms
+            ctn_id += 1
+            outer_id = ctn_id
+            inner_pars = [
+                _build_shape_par(spid, "afterEffect" if sh_idx == 0 else "withEffect")
+                for sh_idx, spid in enumerate(spids)
+            ]
+            step_xml_parts.append(
+                f'<p:par>'
+                f'  <p:cTn id="{outer_id}" fill="hold">'
+                f'    <p:stCondLst><p:cond delay="{start_ms}"/></p:stCondLst>'
+                f'    <p:childTnLst>{"".join(inner_pars)}</p:childTnLst>'
+                f'  </p:cTn>'
+                f'</p:par>'
+            )
+        main_seq_children.append(
+            f'<p:par>'
+            f'  <p:cTn id="{auto_group_id}" fill="hold">'
+            f'    <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+            f'    <p:childTnLst>{"".join(step_xml_parts)}</p:childTnLst>'
+            f'  </p:cTn>'
+            f'</p:par>'
+        )
+
+    # 2. On-click reveal groups (e.g., executive callouts on presenter click)
+    for spids in valid_click_steps:
+        ctn_id += 1
+        click_group_id = ctn_id
+        ctn_id += 1
+        outer_id = ctn_id
+        inner_pars = [
+            _build_shape_par(spid, "clickEffect" if sh_idx == 0 else "withEffect")
+            for sh_idx, spid in enumerate(spids)
+        ]
+        main_seq_children.append(
+            f'<p:par>'
+            f'  <p:cTn id="{click_group_id}" fill="hold">'
+            f'    <p:stCondLst><p:cond delay="indefinite"/></p:stCondLst>'
+            f'    <p:childTnLst>'
+            f'      <p:par>'
+            f'        <p:cTn id="{outer_id}" fill="hold">'
+            f'          <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+            f'          <p:childTnLst>{"".join(inner_pars)}</p:childTnLst>'
+            f'        </p:cTn>'
+            f'      </p:par>'
+            f'    </p:childTnLst>'
+            f'  </p:cTn>'
+            f'</p:par>'
+        )
 
     timing_xml = (
         '<p:timing xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
@@ -346,14 +387,7 @@ def _add_dissolve_animations(
         '        <p:childTnLst>'
         '          <p:seq concurrent="1" nextAc="seek">'
         '            <p:cTn id="2" dur="indefinite" nodeType="mainSeq">'
-        '              <p:childTnLst>'
-        '                <p:par>'
-        '                  <p:cTn id="3" fill="hold">'
-        '                    <p:stCondLst><p:cond delay="0"/></p:stCondLst>'
-        f'                    <p:childTnLst>{"".join(step_xml_parts)}</p:childTnLst>'
-        '                  </p:cTn>'
-        '                </p:par>'
-        '              </p:childTnLst>'
+        f'              <p:childTnLst>{"".join(main_seq_children)}</p:childTnLst>'
         '            </p:cTn>'
         '            <p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
         '            <p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>'
@@ -562,6 +596,51 @@ def _polish_deck_slides(prs: pptx.Presentation) -> None:
         charts = [sh for sh in slide.shapes if sh.has_chart]
         if charts:
             _add_dissolve_animations(slide, [(charts, 1500)])
+
+
+def _add_executive_callout_banner(
+    slide: Any,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    headline: str,
+    detail: str = "",
+) -> Any:
+    """Adds a high-contrast royal-blue executive callout banner ('Key Takeaway',
+    'Strategic Implication', or 'Bottom-Line Impact') beneath a visual diagram."""
+    box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
+    box.fill.solid()
+    box.fill.fore_color.rgb = COLOR_ROYAL_BLUE
+    box.line.color.rgb = RGBColor(56, 189, 248)  # Crisp sky-blue callout accent border
+    box.line.width = Pt(1.75)
+    tf = box.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.margin_left = Inches(0.18)
+    tf.margin_right = Inches(0.18)
+    tf.margin_top = Inches(0.06)
+    tf.margin_bottom = Inches(0.06)
+
+    p1 = tf.paragraphs[0]
+    p1.text = headline
+    p1.font.name = "Arial"
+    p1.font.bold = True
+    p1.font.size = Pt(9.5)
+    p1.font.color.rgb = COLOR_WHITE
+    p1.alignment = PP_ALIGN.LEFT
+
+    if detail:
+        p2 = tf.add_paragraph()
+        p2.text = detail
+        p2.font.name = "Arial"
+        p2.font.size = Pt(8.8)
+        p2.font.color.rgb = RGBColor(0xE2, 0xE8, 0xF0)
+        p2.space_before = Pt(3)
+        p2.alignment = PP_ALIGN.LEFT
+
+    _autofit_card_group([box], min_body_pt=9.5, max_body_pt=11.5, max_header_pt=12.0, max_fill=0.86, allow_spacing_boost=False)
+    return box
 
 
 def _add_cover_slide(
@@ -1301,38 +1380,26 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         pic_s4 = None
         if chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]):
             pic_s4 = slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.45), y, width=w - Inches(0.90))
-        banner_y = y + Inches(4.36)
-        b_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, banner_y, w, Inches(1.04))
-        b_box.fill.solid()
-        b_box.fill.fore_color.rgb = COLOR_ROYAL_BLUE
-        b_box.line.color.rgb = COLOR_PRIMARY_BLUE
-        tf_b4 = b_box.text_frame
-        tf_b4.word_wrap = True
-        tf_b4.vertical_anchor = MSO_ANCHOR.MIDDLE
-        tf_b4.margin_left = Inches(0.18)
-        tf_b4.margin_right = Inches(0.18)
-        tf_b4.margin_top = Inches(0.06)
-        tf_b4.margin_bottom = Inches(0.06)
-        p4 = tf_b4.paragraphs[0]
-        p4.text = (
-            f"FINOPS FOUNDATION ALIGNMENT: Weighted Maturity {mat_score}/5.0 ({overall_mat}) vs. Industry Benchmark {bench_score}/5.0  —  "
-            f"Target {target_score}/5.0 prioritizes high-ROI capabilities rather than uniform 'Run' across all 22 areas."
+        prof_doms = profile.get("domains") or []
+        lowest_dom = min(prof_doms, key=lambda d: float(d.get("current_score", 5.0))) if prof_doms else None
+        highest_dom = max(prof_doms, key=lambda d: float(d.get("current_score", 0.0))) if prof_doms else None
+        dw_map = resolved_weights.get("domain_weights") or {}
+        s4_headline = (
+            f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer average — "
+            f"improving {lowest_dom['title']} ({lowest_dom['current_score']:.1f}) offers the biggest jump toward your {target_score} goal."
+            if lowest_dom
+            else f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer average, targeting {target_score}/5.0 on priority capabilities."
         )
-        p4.font.bold = True
-        p4.font.size = Pt(9.0)
-        p4.font.color.rgb = COLOR_WHITE
-        p4.alignment = PP_ALIGN.LEFT
-
-        p4_w = tf_b4.add_paragraph()
-        p4_w.text = f"{weights_note}  (See Slide 5 for full Weighting Model & Customization options)"
-        p4_w.font.size = Pt(8.2)
-        p4_w.font.color.rgb = RGBColor(0xDB, 0xEA, 0xFE)
-        p4_w.space_before = Pt(3)
-        p4_w.alignment = PP_ALIGN.LEFT
-
-        _autofit_card_group([b_box], min_body_pt=9.5, max_body_pt=11.5, max_header_pt=12.5, max_fill=0.86, allow_spacing_boost=False)
-        if pic_s4 is not None:
-            _add_dissolve_animations(slide, [([pic_s4], 1500)])
+        callout_s4 = _add_executive_callout_banner(
+            slide, x, y + Inches(4.36), w, Inches(1.06),
+            s4_headline,
+            f"Scores are weighted across all four domains ({weights_note}) — see Slide 5 for full weighting details.",
+        )
+        _add_dissolve_animations(
+            slide,
+            [([pic_s4], 1500)] if pic_s4 is not None else [],
+            click_steps=[[callout_s4]],
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 5: DEDICATED SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL
@@ -1342,17 +1409,20 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         )
         pic_s5 = None
         if chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]):
-            pic_s5 = slide.shapes.add_picture(chart_bundle["weighting_model"], x + Inches(0.65), y - Inches(0.04), height=Inches(3.32))
-            _add_dissolve_animations(slide, [([pic_s5], 1500)])
+            # Full-width boardroom-legible chart (~11.2" wide x 3.89" tall, cleanly above bottom cards)
+            pic_s5 = slide.shapes.add_picture(chart_bundle["weighting_model"], x + Inches(0.25), y - Inches(0.05), width=w - Inches(0.50))
 
-        w_card_y = y + Inches(3.38)
-        w_card_h = y + h - w_card_y  # ~2.12 inches
-        w_col_w = (w - Inches(0.3)) / 2
+        w_card_y = y + Inches(3.92)
+        w_card_h = y + h - w_card_y  # ~1.58 inches compact cards
+        w_col_w = (w - Inches(0.25)) / 2
 
-        preset_disp = str(resolved_weights.get("preset") or "enterprise_default").replace("_", " ").title()
-        rationale_disp = str(resolved_weights.get("rationale") or "").strip()
+        opt_w = float(dw_map.get("optimize_usage_and_cost", 30.0))
+        uuc_w = float(dw_map.get("understand_usage_and_cost", 25.0))
+        val_w = float(dw_map.get("quantify_business_value", 25.0))
+        prac_w = float(dw_map.get("manage_finops_practice", 20.0))
+        direct_spend_w = round(opt_w + uuc_w + val_w)
 
-        # Left card: Active Weighting Profile & Rationale
+        # Left card: Key Takeaway on Weighted vs Unweighted Score
         w_left = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, w_card_y, w_col_w, w_card_h)
         w_left.fill.solid()
         w_left.fill.fore_color.rgb = COLOR_CARD_BG
@@ -1360,63 +1430,67 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         tf_wl = w_left.text_frame
         tf_wl.word_wrap = True
         tf_wl.vertical_anchor = MSO_ANCHOR.TOP
-        tf_wl.margin_left = Inches(0.16)
-        tf_wl.margin_right = Inches(0.16)
-        tf_wl.margin_top = Inches(0.10)
-        tf_wl.margin_bottom = Inches(0.08)
+        tf_wl.margin_left = Inches(0.14)
+        tf_wl.margin_right = Inches(0.14)
+        tf_wl.margin_top = Inches(0.08)
+        tf_wl.margin_bottom = Inches(0.06)
 
         pwl_h = tf_wl.paragraphs[0]
-        pwl_h.text = f"ACTIVE PROFILE: {preset_disp.upper()}  (PERCENTAGE-NORMALIZED 100%)"
+        pwl_h.text = f"KEY TAKEAWAY — WEIGHTED SCORE {mat_score} vs. UNWEIGHTED {unweighted_score}"
         pwl_h.font.bold = True
         pwl_h.font.size = Pt(9.2)
         pwl_h.font.color.rgb = COLOR_ROYAL_BLUE
-
-        pwl_sc = tf_wl.add_paragraph()
-        pwl_sc.text = f"Weighted Maturity Score: {mat_score}/5.0  |  Unweighted Baseline: {unweighted_score}/5.0"
-        pwl_sc.font.bold = True
-        pwl_sc.font.size = Pt(8.6)
-        pwl_sc.font.color.rgb = COLOR_DARK_NAVY
-        pwl_sc.space_before = Pt(4)
+        pwl_h.alignment = PP_ALIGN.LEFT
 
         pwl_rat = tf_wl.add_paragraph()
-        pwl_rat.text = rationale_disp
-        pwl_rat.font.size = Pt(8.3)
-        pwl_rat.font.color.rgb = COLOR_MID_SLATE
+        pwl_rat.text = (
+            f"The three domains that directly control cloud spending carry {direct_spend_w:.0f}% of the score, "
+            f"while internal governance carries {prac_w:.0f}%. As a result, gaps in cost tagging and workload sizing "
+            f"carry more weight than strong governance scores."
+        )
+        pwl_rat.font.size = Pt(8.5)
+        pwl_rat.font.color.rgb = COLOR_DARK_NAVY
         pwl_rat.space_before = Pt(4)
+        pwl_rat.alignment = PP_ALIGN.LEFT
 
         # Right card: Built-In Presets & How to Customize
-        w_right = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + w_col_w + Inches(0.3), w_card_y, w_col_w, w_card_h)
+        w_right = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + w_col_w + Inches(0.25), w_card_y, w_col_w, w_card_h)
         w_right.fill.solid()
         w_right.fill.fore_color.rgb = COLOR_CARD_BG
         w_right.line.color.rgb = COLOR_TEAL
         tf_wr = w_right.text_frame
         tf_wr.word_wrap = True
         tf_wr.vertical_anchor = MSO_ANCHOR.TOP
-        tf_wr.margin_left = Inches(0.16)
-        tf_wr.margin_right = Inches(0.16)
-        tf_wr.margin_top = Inches(0.10)
-        tf_wr.margin_bottom = Inches(0.08)
+        tf_wr.margin_left = Inches(0.14)
+        tf_wr.margin_right = Inches(0.14)
+        tf_wr.margin_top = Inches(0.08)
+        tf_wr.margin_bottom = Inches(0.06)
 
         pwr_h = tf_wr.paragraphs[0]
-        pwr_h.text = "CONFIGURABLE WEIGHTING PRESETS & GOVERNANCE"
+        pwr_h.text = "BUILT-IN PROFILES & HOW TO ADJUST WEIGHTS"
         pwr_h.font.bold = True
         pwr_h.font.size = Pt(9.2)
         pwr_h.font.color.rgb = COLOR_TEAL
+        pwr_h.alignment = PP_ALIGN.LEFT
 
         preset_bullets = [
-            "Enterprise Default (30/25/25/20): Prioritizes Allocation, Rate, Workload & Forecasting.",
-            "Regulated Banking (30% Practice): Elevates Policy, Governance, Allocation & Chargeback.",
-            "Cost-Reduction Sprint (45% Optimize): Concentrates weight on immediate savings levers.",
-            "Live Customization: Edit in Excel ('Capability Weights & Config') or ask the FinOps Consultant Agent — weights auto-normalize to 100%.",
+            "Built-in profiles: Enterprise Default, Regulated Banking (higher governance weight), Cost Sprint (45% optimization), or Equal.",
+            "Easy to tailor: Change any weight in Excel ('Capability Weights & Config') or ask the FinOps Consultant — totals automatically stay at 100%.",
         ]
         for pb_txt in preset_bullets:
             p_b = tf_wr.add_paragraph()
             p_b.text = f"• {pb_txt}"
-            p_b.font.size = Pt(8.0)
+            p_b.font.size = Pt(8.5)
             p_b.font.color.rgb = COLOR_DARK_NAVY
             p_b.space_before = Pt(3)
+            p_b.alignment = PP_ALIGN.LEFT
 
-        _autofit_card_group([w_left, w_right], min_body_pt=9.0, max_body_pt=11.5, max_header_pt=12.5, max_fill=0.86)
+        _autofit_card_group([w_left, w_right], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.5, max_fill=0.88)
+        _add_dissolve_animations(
+            slide,
+            [([pic_s5], 1500)] if pic_s5 is not None else [],
+            click_steps=[[w_left, w_right]],
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 6: FULL 22-CAPABILITY FINOPS MATURITY DASHBOARD
@@ -1424,9 +1498,30 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         slide, x, y, w, h = _add_content_slide(
             prs, "FinOps Foundation Maturity Dashboard (4 Domains × 22 Capabilities)", "MATURITY DASHBOARD", 6
         )
+        pic_s6 = None
         if chart_bundle and chart_bundle.get("full_dashboard") and os.path.isfile(chart_bundle["full_dashboard"]):
-            pic_s6 = slide.shapes.add_picture(chart_bundle["full_dashboard"], x + Inches(0.85), y - Inches(0.05), height=Inches(5.35))
-            _add_dissolve_animations(slide, [([pic_s6], 1500)])
+            pic_s6 = slide.shapes.add_picture(chart_bundle["full_dashboard"], x, y - Inches(0.04), height=Inches(4.42))
+            if pic_s6.width > w:
+                ratio = w / pic_s6.width
+                pic_s6.width = int(w)
+                pic_s6.height = int(pic_s6.height * ratio)
+            pic_s6.left = int(x + (w - pic_s6.width) / 2)
+        s6_headline = (
+            f"KEY TAKEAWAY: {highest_dom['title']} is your strongest area ({highest_dom['current_score']:.1f}/5.0), "
+            f"while {lowest_dom['title']} ({lowest_dom['current_score']:.1f}/5.0) has the most room to improve."
+            if (highest_dom and lowest_dom)
+            else "KEY TAKEAWAY: Blue bars show current maturity and Green bars show your target goals across all 22 FinOps capabilities."
+        )
+        callout_s6 = _add_executive_callout_banner(
+            slide, x, y + Inches(4.48), w, Inches(0.96),
+            s6_headline,
+            "How to read the bars: Blue shows where you are today, Green shows your target state, and the dark tick marks the industry average.",
+        )
+        _add_dissolve_animations(
+            slide,
+            [([pic_s6], 1500)] if pic_s6 is not None else [],
+            click_steps=[[callout_s6]],
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 7: CFO CLOUD SPEND & ADDRESSABLE SAVINGS WATERFALL BRIDGE
@@ -1437,31 +1532,16 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         pic_s7 = None
         if chart_bundle and chart_bundle.get("savings_waterfall") and os.path.isfile(chart_bundle["savings_waterfall"]):
             pic_s7 = slide.shapes.add_picture(chart_bundle["savings_waterfall"], x + Inches(0.45), y - Inches(0.02), width=w - Inches(0.90))
-        wf_banner_y = y + Inches(4.54)
-        wf_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, wf_banner_y, w, Inches(0.84))
-        wf_box.fill.solid()
-        wf_box.fill.fore_color.rgb = COLOR_ROYAL_BLUE
-        wf_box.line.color.rgb = COLOR_PRIMARY_BLUE
-        tf_wf = wf_box.text_frame
-        tf_wf.word_wrap = True
-        tf_wf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        tf_wf.margin_left = Inches(0.18)
-        tf_wf.margin_right = Inches(0.18)
-        tf_wf.margin_top = Inches(0.06)
-        tf_wf.margin_bottom = Inches(0.06)
-        pwf = tf_wf.paragraphs[0]
-        pwf.text = (
-            f"CFO VALUE REALIZATION: Combining Rate Commitments, Automated Rightsizing, Storage Lifecycle Hygiene, and Network/AI "
-            f"Optimization unlocks {savings} in annualized run-rate savings against {spend} baseline spend."
+        callout_s7 = _add_executive_callout_banner(
+            slide, x, y + Inches(4.50), w, Inches(0.92),
+            f"BOTTOM-LINE IMPACT: These four optimization levers can reduce your {spend} annual cloud bill by {savings}.",
+            "Over 70% of the savings come from just two actions — expanding commitment discounts and rightsizing underused servers — making them the top financial priorities.",
         )
-        pwf.font.bold = True
-        pwf.font.size = Pt(9.0)
-        pwf.font.color.rgb = COLOR_WHITE
-        pwf.alignment = PP_ALIGN.LEFT
-
-        _autofit_card_group([wf_box], min_body_pt=9.5, max_body_pt=12.0, max_header_pt=12.0, max_fill=0.84, allow_spacing_boost=False)
-        if pic_s7 is not None:
-            _add_dissolve_animations(slide, [([pic_s7], 1500)])
+        _add_dissolve_animations(
+            slide,
+            [([pic_s7], 1500)] if pic_s7 is not None else [],
+            click_steps=[[callout_s7]],
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 8: FINOPS FOUNDATION DOMAIN MATURITY MATRIX
@@ -1528,11 +1608,58 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         slide, x, y, w, h = _add_content_slide(prs, "5-Lens Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-LENS ASSESSMENT", 9)
 
         lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict)][:6]
+        cohort_divergence_note: Optional[Tuple[str, str]] = None
         if lens_assessments:
-            caps = [la.get("capability") or f"Capability {i + 1}" for i, la in enumerate(lens_assessments)]
+            raw_cap_names = [str(la.get("capability") or f"Capability {i + 1}").strip() for i, la in enumerate(lens_assessments)]
+            cap_counts: Dict[str, int] = {}
+            for cn in raw_cap_names:
+                cap_counts[cn.lower()] = cap_counts.get(cn.lower(), 0) + 1
+
+            def _short_cohort(group_str: str) -> str:
+                g = group_str.strip()
+                gl = g.lower()
+                if "finops" in gl:
+                    return "FinOps"
+                if "engineer" in gl:
+                    return "Eng"
+                if "finance" in gl:
+                    return "Finance"
+                if "cloudops" in gl or "platform" in gl:
+                    return "Platform"
+                if "exec" in gl:
+                    return "Exec"
+                return g[:10] if g else "Team"
+
+            caps = []
+            for idx_la, la in enumerate(lens_assessments):
+                cn = raw_cap_names[idx_la]
+                if cap_counts[cn.lower()] > 1:
+                    tg = str(la.get("target_group") or f"Cohort {idx_la + 1}")
+                    caps.append(f"{cn} ({_short_cohort(tg)})")
+                else:
+                    caps.append(cn)
+
             parsed_lenses = [extract_lens_scores_0_to_20(la) for la in lens_assessments]
             current_scores = tuple(p[0] for p in parsed_lenses)
             target_scores = tuple(p[1] for p in parsed_lenses)
+
+            # Detect cross-cohort divergence on any shared capability
+            by_cap: Dict[str, List[Tuple[str, int]]] = {}
+            for idx_la, la in enumerate(lens_assessments):
+                cn = raw_cap_names[idx_la]
+                tg = str(la.get("target_group") or "Team").strip()
+                by_cap.setdefault(cn, []).append((tg, current_scores[idx_la]))
+            for cn, entries in by_cap.items():
+                if len(entries) >= 2:
+                    entries_sorted = sorted(entries, key=lambda item: -item[1])
+                    hi_g, hi_s = entries_sorted[0]
+                    lo_g, lo_s = entries_sorted[-1]
+                    if hi_s != lo_s:
+                        cohort_divergence_note = (
+                            f"Cohort Divergence on {cn} ({hi_s - lo_s}-pt split)",
+                            f"{hi_g} rates {hi_s}/20 vs. {lo_g} at {lo_s}/20 — align tooling & CI/CD feedback across both teams.",
+                        )
+                        break
         else:
             caps = ["Allocation", "Forecasting", "Commitments", "Workload Opt", "Unit Economics", "Practice Ops"]
             parsed_lenses = []
@@ -1583,9 +1710,11 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             avg_gap = round(sum(gaps) / len(gaps), 1) if gaps else 0
             points = [
                 (f"{caps[leader_idx]} leads ({current_scores[leader_idx]}/20)", "The most mature capability assessed in this 5-Lens exercise."),
-                (f"{caps[laggard_idx]} lags ({current_scores[laggard_idx]}/20)", "The primary bottleneck -- highest priority for structured remediation."),
-                ("Target Gap Pacing", f"Average gap of {avg_gap} points across assessed capabilities drives the transformation roadmap's pacing."),
+                (f"{caps[laggard_idx]} lags ({current_scores[laggard_idx]}/20)", "Primary bottleneck — highest priority for structured remediation."),
+                ("Target Gap Pacing", f"Average gap of {avg_gap} points across assessed capabilities drives roadmap pacing."),
             ]
+            if cohort_divergence_note:
+                points.insert(2, cohort_divergence_note)
         else:
             points = [
                 ("Commitment Discounts leads (16/20)", "High compute reservation coverage operating at a Run maturity posture."),
@@ -1615,9 +1744,32 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         slide, x, y, w, h = _add_content_slide(
             prs, "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard", "5-LENS RADAR", 10
         )
+        lens_names = ("knowledge", "process", "metrics", "adoption", "automation")
+        if parsed_lenses:
+            lens_avgs_s10 = {
+                ln: round(sum(p[2][ln] for p in parsed_lenses) / len(parsed_lenses), 1)
+                for ln in lens_names
+            }
+        else:
+            lens_avgs_s10 = {"knowledge": 3.0, "process": 2.7, "metrics": 2.8, "adoption": 2.5, "automation": 1.8}
+        strongest_ln = max(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
+        weakest_ln = min(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
+
+        pic_s10 = None
         if chart_bundle and chart_bundle.get("lens_radar") and os.path.isfile(chart_bundle["lens_radar"]):
-            pic_s10 = slide.shapes.add_picture(chart_bundle["lens_radar"], x + Inches(0.30), y + Inches(0.08), width=w - Inches(0.6))
-            _add_dissolve_animations(slide, [([pic_s10], 1500)])
+            pic_s10 = slide.shapes.add_picture(chart_bundle["lens_radar"], x, y - Inches(0.02), height=Inches(4.32))
+            pic_s10.left = int(x + (w - pic_s10.width) / 2)
+        callout_s10 = _add_executive_callout_banner(
+            slide, x, y + Inches(4.42), w, Inches(1.02),
+            f"STRATEGIC IMPLICATION: Your teams know FinOps well ({strongest_ln.capitalize()} {lens_avgs_s10[strongest_ln]}/4.0), "
+            f"but {weakest_ln.capitalize()} ({lens_avgs_s10[weakest_ln]}/4.0) is holding maturity back.",
+            "The next step is not more training — it is automating routine checks like blocking untagged cloud resources and scheduling non-production shutdowns.",
+        )
+        _add_dissolve_animations(
+            slide,
+            [([pic_s10], 1500)] if pic_s10 is not None else [],
+            click_steps=[[callout_s10]],
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 11: 5-LENS ORTHOGONAL PROFILE ACROSS CAPABILITIES (CHART 2)
@@ -1770,9 +1922,23 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         slide, x, y, w, h = _add_content_slide(
             prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", 13
         )
+        pic_s13 = None
         if chart_bundle and chart_bundle.get("roi_matrix") and os.path.isfile(chart_bundle["roi_matrix"]):
-            pic_s13 = slide.shapes.add_picture(chart_bundle["roi_matrix"], x + Inches(0.25), y + Inches(0.05), width=w - Inches(0.5))
-            _add_dissolve_animations(slide, [([pic_s13], 1500)])
+            pic_s13 = slide.shapes.add_picture(chart_bundle["roi_matrix"], x, y - Inches(0.02), height=Inches(4.32))
+            pic_s13.left = int(x + (w - pic_s13.width) / 2)
+        recs_all = data.get("actionable_recommendations") or []
+        p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1"][:3]
+        p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
+        callout_s13 = _add_executive_callout_banner(
+            slide, x, y + Inches(4.42), w, Inches(1.02),
+            f"BOTTOM-LINE IMPACT: Start with the top-left Quick Wins ({p1_str}) — they deliver the highest savings for the least engineering work.",
+            "Lower-right initiatives take more effort for smaller near-term returns, so hold off on them until core tagging, commitments, and rightsizing are in place.",
+        )
+        _add_dissolve_animations(
+            slide,
+            [([pic_s13], 1500)] if pic_s13 is not None else [],
+            click_steps=[[callout_s13]],
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 14: PRIORITIZED ACTIONABLE RECOMMENDATIONS
@@ -1909,9 +2075,20 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         slide, x, y, w, h = _add_content_slide(
             prs, "FinOps 3-Stage Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", 16
         )
+        pic_s16 = None
         if chart_bundle and chart_bundle.get("adoption_playbook") and os.path.isfile(chart_bundle["adoption_playbook"]):
-            pic_s16 = slide.shapes.add_picture(chart_bundle["adoption_playbook"], x + Inches(0.45), y - Inches(0.05), height=Inches(5.35))
-            _add_dissolve_animations(slide, [([pic_s16], 1500)])
+            pic_s16 = slide.shapes.add_picture(chart_bundle["adoption_playbook"], x, y - Inches(0.02), height=Inches(4.32))
+            pic_s16.left = int(x + (w - pic_s16.width) / 2)
+        callout_s16 = _add_executive_callout_banner(
+            slide, x, y + Inches(4.42), w, Inches(1.02),
+            "STRATEGIC IMPLICATION: Roll out FinOps in three planned stages by business unit rather than forcing every team to adopt everything at once.",
+            "Start with early-adopter teams to prove real savings first, building broad support across the business (Awareness → Acceptance → Adoption → Advocacy).",
+        )
+        _add_dissolve_animations(
+            slide,
+            [([pic_s16], 1500)] if pic_s16 is not None else [],
+            click_steps=[[callout_s16]],
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 17: CONCLUSION & GOVERNANCE CADENCE

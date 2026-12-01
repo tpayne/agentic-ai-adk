@@ -1529,7 +1529,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     fig.patch.set_facecolor("#FFFFFF")
 
     # Column 1 Top: Overall Gauges
-    ax_tl = fig.add_axes([0.01, 0.51, 0.30, 0.47])
+    ax_tl = fig.add_axes([0.01, 0.53, 0.30, 0.45])
     ax_tl.set_xlim(0, 100)
     ax_tl.set_ylim(0, 82)
     ax_tl.axis("off")
@@ -1555,7 +1555,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     _draw_semi_gauge(ax_tl, 73, 20, 18.0, profile["overall_target"], HEX_TARGET_GREEN, "TARGET RATING", f"Benchmark {bench:.1f}", benchmark=bench, font_scale=0.88)
 
     # Column 1 Bottom: Overview Horizontal Bar Chart
-    ax_bl_bg = fig.add_axes([0.01, 0.02, 0.30, 0.46])
+    ax_bl_bg = fig.add_axes([0.01, 0.055, 0.30, 0.45])
     ax_bl_bg.set_xlim(0, 100)
     ax_bl_bg.set_ylim(0, 82)
     ax_bl_bg.axis("off")
@@ -1563,7 +1563,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
                                       facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1))
     ax_bl_bg.text(50, 75.0, "OVERVIEW", ha="center", va="center", fontsize=10.2, fontweight="bold", color=HEX_NAVY)
 
-    ax_bl = fig.add_axes([0.115, 0.08, 0.18, 0.32])
+    ax_bl = fig.add_axes([0.115, 0.11, 0.18, 0.31])
     ax_bl.set_facecolor("#FFFFFF")
     domains = profile["domains"]
     y_pos = list(range(len(domains) - 1, -1, -1))
@@ -1592,18 +1592,21 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
 
     # Columns 2 & 3: 4 Domain Cards
     card_rects = [
-        [0.33, 0.51, 0.32, 0.47],  # 1.0 Understand Usage & Cost
-        [0.33, 0.02, 0.32, 0.46],  # 2.0 Optimize Usage & Cost
-        [0.67, 0.51, 0.32, 0.47],  # 3.0 Quantify Business Value
-        [0.67, 0.02, 0.32, 0.46],  # 4.0 Manage FinOps Practice
+        [0.33, 0.53, 0.32, 0.45],   # 1.0 Understand Usage & Cost
+        [0.33, 0.055, 0.32, 0.45],  # 2.0 Optimize Usage & Cost
+        [0.67, 0.53, 0.32, 0.45],   # 3.0 Quantify Business Value
+        [0.67, 0.055, 0.32, 0.45],  # 4.0 Manage FinOps Practice
     ]
     for dom, rect in zip(domains, card_rects):
         _draw_domain_card_on_axes(fig, rect, dom, compact=True)
 
-    # Subtle attribution & weighting footer
+    # High-contrast, large, easily readable legend & weighting footer bar
     w_note = profile.get("weights_note") or "Weighted Composite Scoring (Normalized 100%)"
-    fig.text(0.50, 0.004, f"FinOps Foundation Framework (CC BY 4.0)  |  {w_note}  |  Blue = Current  Green = Target  Tick = Benchmark",
-             ha="center", va="bottom", fontsize=6.8, color=HEX_LIGHT_TEXT)
+    fig.text(
+        0.50, 0.010,
+        f"LEGEND:  Blue = Current Rating   |   Green = Target Rating   |   Black Tick = Peer Benchmark   |   {w_note}",
+        ha="center", va="bottom", fontsize=9.4, fontweight="bold", color=HEX_NAVY,
+    )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=220, bbox_inches="tight", facecolor="#FFFFFF")
@@ -2314,10 +2317,10 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
 
 
 def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
-    """Renders a high-resolution 2-panel Capability Weighting Model visual dashboard PNG:
+    """Renders a high-resolution, boardroom-legible 2-panel Capability Weighting Model PNG:
     - Left panel: 4 FinOps Foundation Domains percentage weight distribution (summing to 100%)
     - Right panel: Top 10 Weighted Capabilities across the 22 capabilities (color-coded by domain)"""
-    fig = plt.figure(figsize=(10.8, 4.6), dpi=240)
+    fig = plt.figure(figsize=(12.2, 4.15), dpi=240)
     fig.patch.set_facecolor("#FFFFFF")
 
     weights_info = profile.get("weights") or {}
@@ -2334,72 +2337,72 @@ def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
     }
 
     # Outer header
-    ax_hdr = fig.add_axes([0.01, 0.87, 0.98, 0.12])
+    ax_hdr = fig.add_axes([0.01, 0.86, 0.98, 0.13])
     ax_hdr.set_xlim(0, 100)
     ax_hdr.set_ylim(0, 10)
     ax_hdr.axis("off")
     ax_hdr.text(
-        0.5, 6.8,
+        0.5, 7.0,
         "FINOPS SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL (100% NORMALIZED)",
-        ha="left", va="center", fontsize=11.0, fontweight="bold", color=HEX_NAVY,
+        ha="left", va="center", fontsize=12.2, fontweight="bold", color=HEX_NAVY,
     )
     w_cur = profile.get("overall_current", 3.0)
     u_cur = profile.get("unweighted_current", w_cur)
     ax_hdr.text(
         0.5, 2.0,
-        f"Active Profile: {preset_label} ({'Custom' if is_custom else 'Default'})  |  "
-        f"Weighted Score: {w_cur:.1f}/5.0  (Unweighted Baseline: {u_cur:.1f}/5.0)  |  "
-        "Configurable via FinOps Consultant Agent & Excel Workbook",
-        ha="left", va="center", fontsize=7.6, color=HEX_MUTED,
+        f"Active Profile: {preset_label} ({'Custom' if is_custom else 'Default'})   |   "
+        f"Weighted Score: {w_cur:.1f}/5.0  (Unweighted: {u_cur:.1f}/5.0)   |   "
+        "Configurable via FinOps Consultant & Excel",
+        ha="left", va="center", fontsize=9.0, fontweight="bold", color=HEX_SLATE,
     )
 
     # Left Card: 4 Domain Percentage Weights
-    ax_l_bg = fig.add_axes([0.01, 0.03, 0.45, 0.82])
+    ax_l_bg = fig.add_axes([0.01, 0.02, 0.46, 0.82])
     ax_l_bg.set_xlim(0, 100)
     ax_l_bg.set_ylim(0, 100)
     ax_l_bg.axis("off")
     ax_l_bg.add_patch(FancyBboxPatch(
-        (0.8, 0.8), 98.4, 98.4,
+        (0.6, 0.8), 98.8, 98.4,
         boxstyle="round,pad=0.3,rounding_size=2.2",
-        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.2, zorder=1,
     ))
-    ax_l_bg.text(4, 92, "DOMAIN WEIGHT DISTRIBUTION (SUM = 100%)", ha="left", va="center", fontsize=8.5, fontweight="bold", color=HEX_NAVY)
+    ax_l_bg.text(3.5, 92, "DOMAIN WEIGHT DISTRIBUTION (SUM = 100%)", ha="left", va="center", fontsize=9.8, fontweight="bold", color=HEX_NAVY)
 
-    ax_l = fig.add_axes([0.175, 0.12, 0.265, 0.62])
+    ax_l = fig.add_axes([0.175, 0.12, 0.275, 0.61])
     ax_l.set_facecolor("#F8FAFC")
     y_dom = list(range(len(domains) - 1, -1, -1))
     max_dom_w = max([float(d.get("weight_pct", 25.0)) for d in domains] + [35.0])
     for idx, d in enumerate(domains):
         w_val = float(d.get("weight_pct", 25.0))
         c = dom_colors.get(d["key"], HEX_CURRENT_BLUE)
-        ax_l.barh(y_dom[idx], w_val, height=0.52, color=c, edgecolor="none", zorder=3)
+        ax_l.barh(y_dom[idx], w_val, height=0.56, color=c, edgecolor="none", zorder=3)
         ax_l.text(
             w_val + max_dom_w * 0.03, y_dom[idx],
-            f"{w_val:.0f}%  (Score {d['current_score']:.1f})",
-            va="center", ha="left", fontsize=7.4, fontweight="bold", color=HEX_NAVY, zorder=4,
+            f"{w_val:.0f}% (Score {d['current_score']:.1f})",
+            va="center", ha="left", fontsize=9.0, fontweight="bold", color=HEX_NAVY, zorder=4,
         )
-    ax_l.set_xlim(0, max_dom_w * 1.56)
+    ax_l.set_xlim(0, max_dom_w * 1.68)
     ax_l.set_yticks(y_dom)
-    ax_l.set_yticklabels([d["overview_label"] for d in domains], fontsize=7.0, fontweight="bold", color=HEX_SLATE)
-    ax_l.set_xlabel("Domain Share (%)", fontsize=7.2, color=HEX_MUTED)
+    ax_l.set_yticklabels([d["overview_label"] for d in domains], fontsize=8.4, fontweight="bold", color=HEX_NAVY)
+    ax_l.set_xlabel("Domain Share (%)", fontsize=8.5, fontweight="bold", color=HEX_SLATE)
     ax_l.spines["top"].set_visible(False)
     ax_l.spines["right"].set_visible(False)
     ax_l.spines["bottom"].set_color(HEX_BORDER)
     ax_l.spines["left"].set_color(HEX_SLATE)
-    ax_l.tick_params(axis="both", labelsize=7.0, colors=HEX_MUTED, length=0)
+    ax_l.tick_params(axis="both", labelsize=8.2, colors=HEX_SLATE, length=0)
     ax_l.grid(axis="x", linestyle="--", alpha=0.4, color=HEX_BORDER, zorder=1)
 
     # Right Card: Top 10 Weighted Capabilities across all 22
-    ax_r_bg = fig.add_axes([0.48, 0.03, 0.51, 0.82])
+    ax_r_bg = fig.add_axes([0.49, 0.02, 0.50, 0.82])
     ax_r_bg.set_xlim(0, 100)
     ax_r_bg.set_ylim(0, 100)
     ax_r_bg.axis("off")
     ax_r_bg.add_patch(FancyBboxPatch(
-        (0.8, 0.8), 98.4, 98.4,
+        (0.6, 0.8), 98.8, 98.4,
         boxstyle="round,pad=0.3,rounding_size=2.2",
-        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.2, zorder=1,
     ))
-    ax_r_bg.text(3.5, 92, "TOP 10 WEIGHTED CAPABILITIES (OUT OF 22 FINOPS CAPABILITIES)", ha="left", va="center", fontsize=8.5, fontweight="bold", color=HEX_NAVY)
+    ax_r_bg.text(3.2, 92, "TOP 10 WEIGHTED CAPABILITIES (OF 22 TOTAL)", ha="left", va="center", fontsize=9.8, fontweight="bold", color=HEX_NAVY)
 
     all_caps = []
     for d in domains:
@@ -2408,27 +2411,27 @@ def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
     all_caps.sort(key=lambda item: (-item[1], item[0]))
     top_caps = all_caps[:10]
 
-    ax_r = fig.add_axes([0.665, 0.12, 0.30, 0.62])
+    ax_r = fig.add_axes([0.695, 0.12, 0.275, 0.61])
     ax_r.set_facecolor("#F8FAFC")
     y_cap = list(range(len(top_caps) - 1, -1, -1))
     max_cap_w = max([item[1] for item in top_caps] + [10.0])
     for idx, (c_name, c_w, d_key, c_score) in enumerate(top_caps):
         col = dom_colors.get(d_key, HEX_CURRENT_BLUE)
-        ax_r.barh(y_cap[idx], c_w, height=0.60, color=col, edgecolor="none", zorder=3)
+        ax_r.barh(y_cap[idx], c_w, height=0.64, color=col, edgecolor="none", zorder=3)
         ax_r.text(
             c_w + max_cap_w * 0.03, y_cap[idx],
             f"{c_w:.1f}%",
-            va="center", ha="left", fontsize=7.2, fontweight="bold", color=HEX_NAVY, zorder=4,
+            va="center", ha="left", fontsize=8.6, fontweight="bold", color=HEX_NAVY, zorder=4,
         )
-    ax_r.set_xlim(0, max_cap_w * 1.25)
+    ax_r.set_xlim(0, max_cap_w * 1.28)
     ax_r.set_yticks(y_cap)
-    ax_r.set_yticklabels([item[0] for item in top_caps], fontsize=6.9, fontweight="bold", color=HEX_SLATE)
-    ax_r.set_xlabel("Capability Weight (%)", fontsize=7.2, color=HEX_MUTED)
+    ax_r.set_yticklabels([item[0] for item in top_caps], fontsize=8.2, fontweight="bold", color=HEX_NAVY)
+    ax_r.set_xlabel("Capability Weight (%)", fontsize=8.5, fontweight="bold", color=HEX_SLATE)
     ax_r.spines["top"].set_visible(False)
     ax_r.spines["right"].set_visible(False)
     ax_r.spines["bottom"].set_color(HEX_BORDER)
     ax_r.spines["left"].set_color(HEX_SLATE)
-    ax_r.tick_params(axis="both", labelsize=7.0, colors=HEX_MUTED, length=0)
+    ax_r.tick_params(axis="both", labelsize=8.2, colors=HEX_SLATE, length=0)
     ax_r.grid(axis="x", linestyle="--", alpha=0.4, color=HEX_BORDER, zorder=1)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
