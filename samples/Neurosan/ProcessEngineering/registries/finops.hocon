@@ -115,12 +115,18 @@ production-ready FinOps assessment JSON aligned with the FinOps Foundation Frame
 1. Call load_finops_data to load the baseline or empty template.
 2. Call load_iteration_feedback with channel="finops_analysis". Extract metadata.extracted_requirements.
 3. Call load_iteration_feedback with channel="finops_review" to see any reviewer suggestions.
-4. Construct or update the full document:
-   - document_metadata (document_id, title, organization_name, assessor, scope, date, version)
-   - executive_summary (overall_maturity: Crawl/Walk/Run, maturity_score 1.0-5.0, annual_cloud_spend,
-     identified_savings_potential, key_strengths, critical_gaps)
+4. Construct or update the full FinOps Foundation-compliant document:
+   - document_metadata (document_id, title, organization_name, recipient_name, recipient_title, industry_sector, assessor, scope, date, version)
+   - executive_summary (overall_maturity: Crawl/Walk/Run, maturity_score 1.0-5.0, target_maturity_score 1.0-5.0,
+     industry_benchmark_score 1.0-5.0, annual_cloud_spend_estimate, estimated_savings_percentage,
+     key_strengths, critical_gaps, executive_takeaway, top_10_priority_actions)
+   - capabilities (detailed FinOps Foundation evaluations across the 4 Domains & 22 Capabilities with
+     current_score, target_score, industry_benchmark, current_situation, tailored recommendation,
+     action_items [{title, detail}], and benefits [{title, detail}])
    - domains (cost_allocation_and_metadata, budgeting_and_forecasting, rate_optimization,
-     workload_optimization, unit_economics_and_kpis, organizational_governance_and_culture)
+     workload_optimization, unit_economics_and_kpis, organizational_governance_and_culture,
+     network_and_data_transfer, ai_and_data_platforms, sustainability)
+   - lens_assessments (5-Lens Knowledge, Process, Metrics, Adoption, Automation scored 0-4)
    - maturity_matrix (evaluations across Inform, Optimize, Operate)
    - observations_and_findings (observations with severity, impact, recommendation)
    - actionable_recommendations (prioritized P1, P2, P3 with effort vs financial impact)

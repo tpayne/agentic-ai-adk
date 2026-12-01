@@ -147,15 +147,20 @@ from process_toolkit.docgen.itsm_sections import (
     _add_glossary_and_references_section as _add_itsm_glossary_and_references_section,
 )
 from process_toolkit.docgen.finops_sections import (
+    _add_finops_attribution_notice_section,
     _add_finops_executive_summary_section,
+    _add_finops_maturity_dashboard_section,
+    _add_finops_capability_details_section,
     _add_finops_domains_section,
     _add_finops_maturity_matrix_section,
     _add_finops_lens_assessments_section,
     _add_finops_findings_section,
     _add_finops_recommendations_section,
     _add_finops_roadmap_section,
+    _add_finops_adoption_playbook_section,
     _add_finops_glossary_section,
 )
+from process_toolkit.docgen.finops_charts import generate_finops_chart_bundle
 from process_toolkit.docgen.proposal_response_sections import (
     _add_executive_summary_section,
     _add_win_themes_section,
@@ -1155,6 +1160,15 @@ def _strip_finops_doc_type_label(title: str) -> str:
 
 
 _FINOPS_CONSUMED_KEYS = {
+    "schema_version", "framework_version", "focus_version",
+    "assessment_metadata", "capabilities", "lens_assessments",
+    "adoption_playbook",
+    # CONFIRMED AS A REAL BUG: "scopes" and "prioritized_recommendations"
+    # were marked consumed here even though no section anywhere renders
+    # either -- real, schema-legal assessment data (the scope tags, and
+    # any prioritized_recommendations distinct from actionable_recommendations)
+    # was silently dropped entirely instead of falling through to the
+    # appendix catch-all like every other genuinely-unrendered key does.
     "document_metadata", "executive_summary", "domains", "maturity_matrix",
     "observations_and_findings", "actionable_recommendations", "roadmap",
     "glossary_and_references", "appendix",
@@ -1162,88 +1176,189 @@ _FINOPS_CONSUMED_KEYS = {
 
 
 def _build_finops_document(doc: docx.Document, data: dict, process_name: str) -> str:
-    """Builds the FinOps assessment report document and saves it."""
+    """Builds the FinOps Foundation-compliant assessment report document (.docx)
+    with embedded Maturity Dashboard, Domains & Capabilities Map, Per-Domain Bar
+    Charts, and 22-Capability deep-dive recommendations. Returns the saved path."""
+    from docx.shared import RGBColor
+
     metadata = data.get("document_metadata") or {}
+    assess_meta = data.get("assessment_metadata") or {}
     raw_title = str(metadata.get("title") or "")
     title_stripped = _strip_finops_doc_type_label(raw_title)
-    raw_name = title_stripped or str(metadata.get("organization_name") or process_name)
+    org_name = str(metadata.get("organization_name") or title_stripped or process_name)
+    raw_name = title_stripped or org_name
     name = _strip_finops_doc_type_label(raw_name) or raw_name
     version = str(metadata.get("version", "1.0"))
+    assessor = str(metadata.get("assessor") or metadata.get("assessment_lead") or assess_meta.get("assessor") or "FinOps Assessment Lead")
+    scope = str(metadata.get("scope") or metadata.get("assessment_scope") or assess_meta.get("scope") or "")
+    assessment_date = str(metadata.get("assessment_date") or assess_meta.get("assessment_date") or datetime.now().strftime("%Y-%m-%d"))
 
     consumed_keys = set(_FINOPS_CONSUMED_KEYS)
 
-    # ---- COVER PAGE ----
-    p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = p.add_run(name)
-    run.bold = True
-    run.font.size = Pt(28)
+    # Configure running header & confidential footer (suppressed on cover page)
+    for sec in doc.sections:
+        sec.different_first_page_header_footer = True
+        hdr_p = sec.header.paragraphs[0]
+        hdr_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        hdr_r = hdr_p.add_run(f"{org_name}  |  FinOps Maturity Assessment Report")
+        hdr_r.font.size = Pt(8.5)
+        hdr_r.font.color.rgb = RGBColor(100, 116, 139)
 
-    p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.add_run("FinOps Maturity & Optimization Assessment Report").font.size = Pt(18)
+        ftr_p = sec.footer.paragraphs[0]
+        ftr_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        ftr_r = ftr_p.add_run(
+            f"Private and Confidential — Prepared exclusively for {org_name}. "
+            f"Adapted from the FinOps Foundation Framework (CC BY 4.0)."
+        )
+        ftr_r.italic = True
+        ftr_r.font.size = Pt(8.0)
+        ftr_r.font.color.rgb = RGBColor(100, 116, 139)
 
-    doc.add_paragraph()
-    doc.add_paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    if metadata.get("assessor"):
-        doc.add_paragraph(f"Assessor: {metadata['assessor']}")
-    if metadata.get("scope"):
-        doc.add_paragraph(f"Assessment Scope: {metadata['scope']}")
+    # Generate high-resolution FinOps Foundation visual charts bundle
+    chart_bundle = None
+    try:
+        chart_bundle = generate_finops_chart_bundle(data)
+    except Exception:
+        logger.exception("Failed to generate FinOps visual chart bundle; proceeding without charts.")
 
-    add_iso_page_break(doc)
+    try:
+        # ---- COVER PAGE ----
+        doc.add_paragraph()
+        p_kicker = doc.add_paragraph()
+        p_kicker.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        rk = p_kicker.add_run("FINOPS FOUNDATION FRAMEWORK COMPLIANT")
+        rk.bold = True
+        rk.font.size = Pt(10.5)
+        rk.font.color.rgb = RGBColor(30, 91, 136)
 
-    # ---- DOCUMENT CONTROL + TOC ----
-    _add_version_history_table(
-        doc,
-        version=version,
-        author=str(metadata.get("assessor") or "FinOps Assessment Lead"),
-        description="Initial generated FinOps assessment report.",
-    )
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before = Pt(18)
+        run = p.add_run(name)
+        run.bold = True
+        run.font.size = Pt(28)
+        run.font.color.rgb = RGBColor(15, 23, 42)
 
-    add_iso_page_break(doc)
-    _add_table_of_contents(doc)
-    add_iso_page_break(doc)
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_after = Pt(24)
+        rs = p.add_run("FinOps Maturity & Optimization Assessment Report")
+        rs.font.size = Pt(18)
+        rs.font.color.rgb = RGBColor(71, 85, 105)
 
-    # ---- BODY SECTIONS ----
-    rendered = _add_finops_executive_summary_section(doc, data.get("executive_summary"))
+        p_prep = doc.add_paragraph()
+        p_prep.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_prep.add_run("Prepared for").font.size = Pt(11)
 
-    if rendered:
+        p_org = doc.add_paragraph()
+        p_org.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_org.paragraph_format.space_after = Pt(24)
+        ro = p_org.add_run(org_name)
+        ro.bold = True
+        ro.font.size = Pt(16)
+        ro.font.color.rgb = RGBColor(30, 91, 136)
+
+        doc.add_paragraph()
+        if metadata.get("recipient_name"):
+            recip = str(metadata["recipient_name"])
+            if metadata.get("recipient_title"):
+                recip = f"{recip}, {metadata['recipient_title']}"
+            doc.add_paragraph(f"For: {recip}")
+        doc.add_paragraph(f"Assessment Date: {assessment_date}")
+        doc.add_paragraph(f"Assessor: {assessor}")
+        if scope:
+            doc.add_paragraph(f"Assessment Scope: {scope}")
+        if metadata.get("industry_sector"):
+            doc.add_paragraph(f"Industry Sector: {metadata['industry_sector']}")
+        doc.add_paragraph(f"Framework Alignment: {data.get('framework_version', 'FinOps Framework (4 Domains, 22 Capabilities)')} / {data.get('focus_version', 'FOCUS 1.1')}")
+        doc.add_paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
         add_iso_page_break(doc)
-    rendered = _add_finops_domains_section(doc, data.get("domains"))
 
-    if rendered:
+        # ---- DOCUMENT CONTROL + ATTRIBUTION + TOC ----
+        _add_version_history_table(
+            doc,
+            version=version,
+            author=assessor,
+            description="FinOps Foundation-compliant maturity assessment report with visual dashboard and 22-capability roadmap.",
+        )
+
         add_iso_page_break(doc)
-    rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
+        _add_finops_attribution_notice_section(doc, org_name=org_name)
 
-    lens_rendered = _add_finops_lens_assessments_section(doc, data.get("lens_assessments"))
-    if rendered or lens_rendered:
         add_iso_page_break(doc)
-    rendered = _add_finops_findings_section(doc, data.get("observations_and_findings"))
-
-    if rendered:
+        _add_table_of_contents(doc)
         add_iso_page_break(doc)
-    rendered = _add_finops_recommendations_section(doc, data.get("actionable_recommendations"))
 
-    if rendered:
-        add_iso_page_break(doc)
-    rendered = _add_finops_roadmap_section(doc, data.get("roadmap"))
+        # ---- BODY SECTIONS ----
+        rendered = _add_finops_executive_summary_section(
+            doc,
+            data.get("executive_summary"),
+            chart_bundle=chart_bundle,
+            data=data,
+        )
 
-    glossary = data.get("glossary_and_references")
-    if glossary:
+        if chart_bundle:
+            if rendered:
+                add_iso_page_break(doc)
+            rendered = _add_finops_maturity_dashboard_section(doc, chart_bundle)
+
+            if rendered:
+                add_iso_page_break(doc)
+            rendered = _add_finops_capability_details_section(
+                doc,
+                chart_bundle["profile"],
+                domain_charts=chart_bundle.get("domain_charts"),
+            )
+
         if rendered:
             add_iso_page_break(doc)
-        rendered = _add_finops_glossary_section(doc, glossary)
+        rendered = _add_finops_domains_section(doc, data.get("domains"))
 
-    if rendered:
-        add_iso_page_break(doc)
-    rendered = _add_additional_data_section(doc, data, consumed_keys)
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
 
-    _renumber_design_document_headings(doc)
+        lens_rendered = _add_finops_lens_assessments_section(doc, data.get("lens_assessments"), chart_bundle=chart_bundle)
+        if rendered or lens_rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_findings_section(doc, data.get("observations_and_findings"))
 
-    # Save
-    out_path = paths.output_path(f"{safe_filename_component(name)}_FinOps_Assessment.docx")
-    doc.save(out_path)
-    return out_path
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_recommendations_section(doc, data.get("actionable_recommendations"), chart_bundle=chart_bundle)
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_roadmap_section(doc, data.get("roadmap"))
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_adoption_playbook_section(doc, data=data, chart_bundle=chart_bundle)
+
+        glossary = data.get("glossary_and_references")
+        if glossary:
+            if rendered:
+                add_iso_page_break(doc)
+            rendered = _add_finops_glossary_section(doc, glossary)
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_additional_data_section(doc, data, consumed_keys)
+
+        _renumber_design_document_headings(doc)
+
+        # Save
+        out_path = paths.output_path(f"{safe_filename_component(name)}_FinOps_Assessment.docx")
+        doc.save(out_path)
+        return out_path
+    finally:
+        # generate_finops_chart_bundle now caches by content hash (see its
+        # own docstring) so the pptx deck builder can reuse this same
+        # chart_dir for the same data instead of re-rendering from
+        # scratch -- cleanup is owned by that cache's own bounded
+        # eviction, not by this one caller.
+        pass
 
 
 

@@ -10,7 +10,7 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 
 | Sample File | Domain / Scope | Slides | Native Charts | Structured Tables | Source Example Data |
 |---|---|:---:|:---:|:---:|---|
-| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment | 11 | 2 | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
+| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 17 | 2 (+6 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
 | **[`architecture_hld_executive_deck.pptx`](architecture_hld_executive_deck.pptx)** | System Architecture & High-Level Design (HLD) | 10 | 1 | 2 | [`examples/HAMSAMHLD/design_data.json`](../HAMSAMHLD/design_data.json) |
 | **[`process_engineering_executive_deck.pptx`](process_engineering_executive_deck.pptx)** | Business Process Engineering & Optimization | 9 | 1 | 2 | [`examples/HAMCM/process_data.json`](../HAMCM/process_data.json) |
 | **[`togaf_enterprise_architecture_executive_deck.pptx`](togaf_enterprise_architecture_executive_deck.pptx)** | TOGAF Enterprise Architecture (ADM Phase A-F) | 9 | 1 | 1 | [`examples/TOGAF/BackUpAWS/togaf_data.json`](../TOGAF/BackUpAWS/togaf_data.json) |
@@ -21,17 +21,23 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 ## Detailed Deck Outlines
 
 ### 1. `finops_assessment_executive_deck.pptx`
-- **Slide 1**: Executive Cover with Client Scope, FOCP Assessor, and Walk Maturity Badge (3.2 / 5.0)
+- **Slide 1**: Executive Cover with Client Scope, FOCP Assessor, and Current/Target/Benchmark Maturity Badge
 - **Slide 2**: Agenda
-- **Slide 3**: Financial KPI Scorecard (Spend, Maturity, Savings, Tagging) + Strengths & Gaps
-- **Slide 4**: FinOps Foundation Domain Evaluation Matrix (4 Domains with RUN/WALK/CRAWL badges)
-- **Slide 5**: 5-Lens Capability Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
-- **Slide 6**: 5-Lens Orthogonal Diagnostic Profile (Native Clustered Column Chart: Knowledge, Process, Metrics, Adoption, Automation)
-- **Slide 7**: Rate Optimization, Waste Reduction, and Idle Resource Analysis
-- **Slide 8**: High-Impact Recommendations Backlog Table (Prioritization, Effort, Savings)
-- **Slide 9**: 180-Day Phased Transformation Roadmap (0-30d, 30-90d, 90-180d)
-- **Slide 10**: FinOps Governance Operating Cadence & Immediate 14-Day Sprint Plan
-- **Slide 11**: Summary, Conclusion & Q&A
+- **Slide 3**: Financial KPI Scorecard (Spend, Maturity, Savings, Commitment Coverage) + Strengths & Gaps
+- **Slide 4**: FinOps Foundation Maturity Overview vs. Industry Benchmark (Semi-Circular Gauges + 4-Domain Bar Chart)
+- **Slide 5**: Full FinOps Foundation Maturity Dashboard (6-Panel Graphic across all 4 Domains & 22 Capabilities)
+- **Slide 6**: CFO Cloud Spend & Addressable Savings Waterfall Bridge (Annualized Run-Rate Reduction)
+- **Slide 7**: FinOps Foundation Domain Evaluation Matrix (with RUN/WALK/CRAWL badges)
+- **Slide 8**: 5-Lens Capability Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
+- **Slide 9**: 5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard (Spider Chart + Lens Gap Callouts)
+- **Slide 10**: 5-Lens Orthogonal Diagnostic Profile (Native Clustered Column Chart: Knowledge, Process, Metrics, Adoption, Automation)
+- **Slide 11**: Critical Vulnerabilities & Governance Gaps
+- **Slide 12**: ROI vs. Implementation Effort Prioritization Matrix (2×2 Quadrant: Quick Wins, Strategic Bets & Cost-to-Optimize Guardrails)
+- **Slide 13**: High-Impact Recommendations Backlog Table (Prioritization, Effort, Savings)
+- **Slide 14**: 180-Day Phased Transformation Roadmap (0-30d, 30-90d, 90-180d)
+- **Slide 15**: FinOps 3-Stage Adoption Playbook & Organizational Change Management (OCM) Curve
+- **Slide 16**: FinOps Governance Operating Cadence & Immediate 14-Day Sprint Plan
+- **Slide 17**: Summary, Conclusion & Q&A
 
 ### 2. `architecture_hld_executive_deck.pptx`
 - **Slide 1**: Cover with Architecture Style Kicker, Lead Architect, and ARB Approval Badge

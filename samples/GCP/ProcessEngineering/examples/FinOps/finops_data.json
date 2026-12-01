@@ -3,19 +3,45 @@
   "framework_version": "FinOps Framework 2026",
   "focus_version": "FOCUS 1.1",
   "document_metadata": {
+    "document_id": "FINOPS-ACME-2026-001",
+    "title": "Acme HyperScale Cloud Corp — FinOps Maturity Assessment",
     "organization_name": "Acme HyperScale Cloud Corp",
+    "recipient_name": "Sarah Jenkins",
+    "recipient_title": "VP of Cloud & Infrastructure",
+    "industry_sector": "Financial Services & Digital Commerce",
+    "assessor": "FinOps Certified Practitioner (FOCP)",
     "assessment_lead": "FinOps Certified Practitioner (FOCP)",
+    "assessment_date": "2026-12-01",
+    "version": "2.0",
+    "status": "final",
     "primary_cloud_providers": [
       "AWS",
       "Azure",
       "GCP"
     ],
+    "scope": "Global Enterprise Multi-Cloud Infrastructure & GenAI (AWS, Azure, GCP)",
     "assessment_scope": "Global Enterprise Multi-Cloud Infrastructure & GenAI"
   },
   "executive_summary": {
     "annual_cloud_spend_estimate": "$24,500,000",
+    "estimated_savings_percentage": "18% - 24% ($4.4M - $5.9M/yr)",
     "overall_maturity": "Walk",
-    "maturity_score": 3.2
+    "maturity_score": 3.2,
+    "target_maturity_score": 4.4,
+    "industry_benchmark_score": 2.7,
+    "executive_takeaway": "Acme HyperScale Cloud Corp operates at a solid Walk maturity level (3.2/5.0, ahead of the 2.7 financial services peer benchmark) with mature commitment rate optimization (82% coverage, 96% utilization) and a strong 5-person FOCP Center of Excellence. Closing the remaining gaps in preventative tag enforcement, automated workload rightsizing, shift-left CI/CD estimation, and real-time unit economics will advance the organization toward its 4.4/5.0 target state while recapturing $4.4M to $5.9M in annualized run-rate savings.",
+    "key_strengths": [
+      "Production FOCUS 1.1 billing normalization active across AWS, Azure, and GCP with 84% allocated spend",
+      "High-performing commitment portfolio achieving 82% coverage and 96% utilization with quarterly laddered governance",
+      "Established FinOps Center of Excellence with 5 FOCP certified practitioners and monthly executive Steering Committee",
+      "Advanced GenAI token-level attribution ($0.0018/1k tokens) and LiteLLM semantic prompt caching"
+    ],
+    "critical_gaps": [
+      "16% of multi-cloud spend ($3.9M/yr) remains unallocated due to legacy shared Kubernetes clusters and missing CI/CD tag gates",
+      "Compute rightsizing still relies on manual monthly engineering sign-off, leaving average CPU utilization at 24%",
+      "Unit economics ($0.0034/order) are ingested daily but not yet tied into engineering sprint OKRs or automated product margin alerts",
+      "Cloud carbon telemetry is ingested monthly but not yet integrated into architectural region-selection gates"
+    ]
   },
   "domains": {
     "cost_allocation_and_metadata": {
@@ -185,6 +211,330 @@
       "adoption_target": 4,
       "automation_target": 3,
       "notes": "Central FinOps CoE established with 5 FOCP certified members; embedded champion network active in core engineering squads."
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "1.1",
+      "domain": "Understand Cloud Usage & Cost",
+      "capability": "Data Ingestion",
+      "assessed": true,
+      "current_score": 3.4,
+      "target_score": 4.5,
+      "industry_benchmark": 2.9,
+      "current_maturity": "Walk",
+      "target_maturity": "Run",
+      "current_situation": "Acme HyperScale continuously ingests AWS CUR 2.0, Azure Cost Management, and GCP BigQuery exports into a centralized data warehouse normalized to FOCUS 1.1. However, SaaS observability and third-party AI vendor invoices still require manual monthly CSV uploads and ad hoc completeness spot-checks.",
+      "recommendation": "Extend the automated FOCUS 1.1 ingestion pipeline to encompass major SaaS and AI providers, add automated daily data quality and freshness SLAs, and join container-level Kubecost/OpenCost telemetry directly into the unified billing lakehouse.",
+      "action_items": [
+        { "title": "Onboard SaaS & AI Billing Feeds", "detail": "Automate API ingestion for Snowflake, Datadog, and LLM gateway invoices into the FOCUS 1.1 warehouse schema." },
+        { "title": "Implement Automated Data Quality Gates", "detail": "Deploy dbt freshness, row-count, and invoice-reconciliation assertions running daily after billing drops." },
+        { "title": "Join Observability & Utilization Metrics", "detail": "Correlate resource-level billing lines with CPU, memory, and GPU utilization telemetry for contextual optimization." }
+      ],
+      "benefits": [
+        { "title": "Unified Total Cloud View", "detail": "Eliminates blind spots across IaaS, PaaS, SaaS, and GenAI spend in a single trusted FOCUS 1.1 dataset." },
+        { "title": "Zero Manual Reconciliation Toil", "detail": "Replaces manual CSV spot-checks with automated daily completeness alerts." },
+        { "title": "Faster Executive Reporting", "detail": "Compresses monthly cloud financial close and executive reporting preparation by 60%." }
+      ]
+    },
+    {
+      "id": "1.2",
+      "domain": "Understand Cloud Usage & Cost",
+      "capability": "Allocation",
+      "assessed": true,
+      "current_score": 2.9,
+      "target_score": 4.4,
+      "industry_benchmark": 2.8,
+      "current_maturity": "Walk",
+      "target_maturity": "Run",
+      "current_situation": "Overall cost allocation stands at 84% with 91% tag coverage across five mandatory keys (CostCenter, Environment, Owner, ApplicationID, ServiceName). Preventative cloud deny policies are active in production accounts, but $45k/month of unallocated shared Kubernetes and transit network spend is absorbed as central platform overhead.",
+      "recommendation": "Close the final 16% attribution gap by automating Kubecost/OpenCost proportional namespace chargeback for shared clusters, extending preventative tag-on-create guardrails into pre-production IaC pipelines, and formalizing shared network allocation rules.",
+      "action_items": [
+        { "title": "Enforce IaC Tag Linting in CI/CD", "detail": "Block Terraform and Bicep pull requests lacking any of the five mandatory cost-allocation tags across all environments." },
+        { "title": "Automate Shared Kubernetes Split", "detail": "Implement proportional CPU/RAM namespace allocation with idle-capacity split rules across EKS, AKS, and GKE clusters." },
+        { "title": "Assign Transit & Security Overhead", "detail": "Distribute AWS Transit Gateway and Azure ExpressRoute hub costs proportionally by spoke egress volume." }
+      ],
+      "benefits": [
+        { "title": "Over 95% Cost Attribution", "detail": "Reduces opaque central IT overhead from $3.9M/yr to under $1.0M/yr." },
+        { "title": "Accurate Product P&L Ownership", "detail": "Provides every business unit and squad with defensible, auditable cloud cost visibility." }
+      ]
+    },
+    {
+      "id": "2.1",
+      "domain": "Optimize Cloud Usage & Cost",
+      "capability": "Architecting for Cloud",
+      "assessed": true,
+      "current_score": 3.1,
+      "target_score": 4.3,
+      "industry_benchmark": 2.5,
+      "current_maturity": "Walk",
+      "target_maturity": "Run",
+      "current_situation": "Over 45% of compute workloads have migrated to Graviton3/Ampere ARM64 and VPC PrivateLink endpoints cover high-traffic S3/DynamoDB paths, keeping egress at 6.2%. However, cost-efficiency architecture reviews remain inconsistent across newer product teams and cross-AZ traffic still generates $18.5k/month.",
+      "recommendation": "Embed mandatory FinOps cost-architecture checkpoints into Architecture Review Board (ARB) approvals, establish ARM64-by-default blueprints for stateless services, and remediate high-chatter cross-AZ microservice paths.",
+      "action_items": [
+        { "title": "Mandate FinOps ARB Design Gates", "detail": "Require expected monthly run-rate, egress topology, and ARM64/serverless evaluation for every new HLD." },
+        { "title": "Eliminate Avoidable Cross-AZ Traffic", "detail": "Enable topology-aware Kubernetes routing and local zone affinity for top 10 chatty internal services." },
+        { "title": "Standardize Serverless & Auto-Scaling Blueprints", "detail": "Publish golden IaC modules defaulting to Aurora Serverless v2, Graviton3, and scale-to-zero patterns." }
+      ],
+      "benefits": [
+        { "title": "Structural Unit Cost Reduction", "detail": "Captures 20%-30% price-performance improvements at architecture design time." },
+        { "title": "Lower Network Transfer Spend", "detail": "Cuts cross-AZ and NAT Gateway fees by an estimated $150k-$220k annually." }
+      ]
+    },
+    {
+      "id": "2.2",
+      "domain": "Optimize Cloud Usage & Cost",
+      "capability": "Workload Optimization",
+      "assessed": true,
+      "current_score": 2.8,
+      "target_score": 4.2,
+      "industry_benchmark": 2.7,
+      "current_maturity": "Walk",
+      "target_maturity": "Run",
+      "current_situation": "Automated nightly/weekend shutdowns for non-production clusters and automated cleanup of unattached storage volumes are active, maintaining zero orphaned disks. However, production compute averages 24% CPU utilization because monthly rightsizing recommendations still require manual engineering sign-off.",
+      "recommendation": "Transition from manual monthly rightsizing reviews to automated PR-driven rightsizing recommendations integrated into engineering backlogs, paired with Kubernetes Vertical Pod Autoscaling (VPA) in recommendation and auto modes.",
+      "action_items": [
+        { "title": "Automate Rightsizing Pull Requests", "detail": "Generate automated Terraform/Helm rightsizing PRs directly from AWS Compute Optimizer, Azure Advisor, and GCP Recommender." },
+        { "title": "Deploy Kubernetes Request/Limit Guardrails", "detail": "Enable VPA and Karpenter/GKE Autopilot bin-packing to raise cluster compute efficiency above 55%." },
+        { "title": "Expand Storage Lifecycle Coverage", "detail": "Audit remaining object buckets and database backup retention windows for automated cold-tiering." }
+      ],
+      "benefits": [
+        { "title": "Substantial Compute Recapture", "detail": "Targets $1.1M-$1.6M in annual compute savings without degrading P99 latency SLOs." },
+        { "title": "Reduced Engineering Toil", "detail": "Eliminates repetitive manual sizing spreadsheets through automated GitOps workflows." }
+      ]
+    },
+    {
+      "id": "2.4",
+      "domain": "Optimize Cloud Usage & Cost",
+      "capability": "Rate Optimization",
+      "assessed": true,
+      "current_score": 4.0,
+      "target_score": 4.7,
+      "industry_benchmark": 3.0,
+      "current_maturity": "Run",
+      "target_maturity": "Run",
+      "current_situation": "Commitment coverage sits at a strong 82% with 96% utilization across AWS Compute Savings Plans, Azure Savings Plans, and active Azure Hybrid Benefit, governed through quarterly laddered expirations. Spot/Preemptible adoption is 28% on stateless pools, with remaining upside in database commitments and automated hourly arbitrage.",
+      "recommendation": "Maintain >95% commitment utilization while expanding database and analytics commitment coverage (RDS, SQL, BigQuery Slots), raising Spot adoption on batch/CI workloads to 40%, and introducing automated Effective Savings Rate (ESR) tracking.",
+      "action_items": [
+        { "title": "Extend Commitments to Managed Databases", "detail": "Cover steady-state RDS, Azure SQL, and Cloud SQL baselines with 1-year and 3-year reservations." },
+        { "title": "Track Effective Savings Rate (ESR)", "detail": "Publish monthly ESR by cloud provider alongside coverage and utilization metrics." },
+        { "title": "Expand Spot Compute on Batch & CI/CD", "detail": "Migrate non-critical CI runners and stateless analytics workers onto Spot/Preemptible pools." }
+      ],
+      "benefits": [
+        { "title": "Additional Rate Savings", "detail": "Captures an incremental $600k-$900k annually across database and batch compute tiers." },
+        { "title": "Protected Downside Flexibility", "detail": "Quarterly laddering prevents over-commitment during architecture modernization." }
+      ]
+    },
+    {
+      "id": "3.1",
+      "domain": "Quantify Business Value",
+      "capability": "Planning & Estimating",
+      "assessed": true,
+      "current_score": 2.6,
+      "target_score": 4.2,
+      "industry_benchmark": 2.4,
+      "current_maturity": "Walk",
+      "target_maturity": "Run",
+      "current_situation": "Infracost PR comments provide developer-level Terraform cost estimates for core squads, but business-case estimation prior to project funding remains inconsistent across divisions and rarely captures shared platform, support, or AI token scaling costs.",
+      "recommendation": "Standardize a multi-stage cloud cost estimation workflow spanning business case, architecture design, and CI/CD pull request gates, storing all estimates centrally for automated 60-day estimate-vs-actual variance tracking.",
+      "action_items": [
+        { "title": "Roll Out Multi-Stage Estimation Templates", "detail": "Require standardized TCO templates (compute, storage, egress, support, shared services, AI tokens) at funding approval." },
+        { "title": "Mandate Infracost Across 100% of IaC Repos", "detail": "Expand shift-left PR cost-delta checks and configurable budget threshold warnings to every engineering repository." },
+        { "title": "Automate Estimate-vs-Actual Feedback", "detail": "Compare approved project estimates against FOCUS actuals at 30, 60, and 90 days post-launch." }
+      ],
+      "benefits": [
+        { "title": "Elimination of Launch Bill Shock", "detail": "Surfaces unbudgeted architectural costs before production deployment." },
+        { "title": "Higher Capital Allocation Accuracy", "detail": "Enables product leadership to compare ROI scenarios consistently across initiatives." }
+      ]
+    },
+    {
+      "id": "3.2",
+      "domain": "Quantify Business Value",
+      "capability": "Forecasting",
+      "assessed": true,
+      "current_score": 3.5,
+      "target_score": 4.5,
+      "industry_benchmark": 2.6,
+      "current_maturity": "Walk",
+      "target_maturity": "Run",
+      "current_situation": "Finance maintains monthly rolling forecasts with dynamic ML trend updates and a strong 6.8% forecast variance across cost centers. However, upcoming engineering product launches and rapid GenAI feature rollouts are still incorporated manually via quarterly email check-ins.",
+      "recommendation": "Integrate engineering roadmap launch drivers and AI token growth assumptions directly into the monthly ML forecasting pipeline to tighten variance below +/- 5% and enable scenario modeling.",
+      "action_items": [
+        { "title": "Integrate Product Growth Drivers", "detail": "Feed quarterly order-volume and GenAI query projections directly into the BigQuery ML forecast model." },
+        { "title": "Build Best/Base/Peak Scenarios", "detail": "Publish monthly sensitivity bands to guide FP&A accruals and commitment purchase sizing." }
+      ],
+      "benefits": [
+        { "title": "Sub-5% Forecast Accuracy", "detail": "Improves CFO confidence in quarterly cloud OPEX/COGS guidance." },
+        { "title": "Proactive Commitment Alignment", "detail": "Eliminates conservative under-buying of Savings Plans and CUDs." }
+      ]
+    },
+    {
+      "id": "4.1",
+      "domain": "Manage the FinOps Practice",
+      "capability": "FinOps Practice Operations",
+      "assessed": true,
+      "current_score": 3.8,
+      "target_score": 4.6,
+      "industry_benchmark": 2.6,
+      "current_maturity": "Run",
+      "target_maturity": "Run",
+      "current_situation": "A hybrid FinOps operating model is well established with a 5-person FOCP-certified central CoE, embedded domain champions across core engineering squads, and a monthly cross-functional Steering Committee spanning Finance, Engineering, and Product.",
+      "recommendation": "Scale the embedded champion network to 100% of product squads, codify a formal RACI decision matrix for urgent anomaly and commitment actions, and link quarterly engineering OKRs directly to unit margin and rightsizing targets.",
+      "action_items": [
+        { "title": "Expand Domain Champion Coverage", "detail": "Onboard designated FinOps Champions across remaining regional and data engineering squads." },
+        { "title": "Formalize Executive Decision Rights", "detail": "Publish a board-approved FinOps RACI defining pre-approved commitment spending thresholds and SLA escalation paths." },
+        { "title": "Embed Unit Margin OKRs", "detail": "Align quarterly product and platform leadership scorecards to cost-per-order and rightsizing closure velocity." }
+      ],
+      "benefits": [
+        { "title": "Institutionalized Cloud Culture", "detail": "Sustains FinOps gains across organizational growth and leadership transitions." },
+        { "title": "Accelerated Decision Velocity", "detail": "Removes approval bottlenecks for high-ROI rate and architecture optimizations." }
+      ]
+    }
+  ],
+  "observations_and_findings": [
+    {
+      "id": "FIND-001",
+      "domain": "Cost Allocation",
+      "severity": "High",
+      "title": "16% Unallocated Multi-Cloud & Shared Kubernetes Spend",
+      "description": "Legacy non-production accounts and shared EKS/AKS clusters lack automated proportional allocation, leaving $3.9M annually in central IT overhead.",
+      "business_impact": "Obscures true product-level gross margins and reduces engineering accountability for shared cluster growth."
+    },
+    {
+      "id": "FIND-002",
+      "domain": "Workload Optimization",
+      "severity": "High",
+      "title": "Low Production Compute Utilization (24% Avg CPU) Due to Manual Rightsizing",
+      "description": "Rightsizing recommendations are reviewed manually once a month rather than automated via GitOps pull requests and Kubernetes VPA.",
+      "business_impact": "Estimated $1.4M/yr in avoidable over-provisioned compute expenditure across AWS, Azure, and GCP."
+    },
+    {
+      "id": "FIND-003",
+      "domain": "Rate Optimization",
+      "severity": "Medium",
+      "title": "Database & Batch Workloads Under-Covered by Commitments and Spot",
+      "description": "Compute Savings Plans are mature (82%), but managed databases (RDS/Cloud SQL) and stateless CI/batch pools remain largely on-demand.",
+      "business_impact": "Missed annualized rate savings of $650k-$900k across steady-state data and batch workloads."
+    },
+    {
+      "id": "FIND-004",
+      "domain": "Network & Data Transfer",
+      "severity": "Medium",
+      "title": "Avoidable Cross-AZ Microservice Traffic ($18.5k/mo)",
+      "description": "High-chatter internal Kubernetes services route across availability zones without topology-aware routing enabled.",
+      "business_impact": "$222k/yr in preventable cross-AZ data transfer charges."
+    }
+  ],
+  "actionable_recommendations": [
+    {
+      "id": "REC-001",
+      "priority": "P1",
+      "domain": "Workload Optimization",
+      "title": "Automate Rightsizing Pull Requests & Kubernetes VPA Bin-Packing",
+      "effort": "Medium",
+      "financial_impact": "$1.4M/yr Savings",
+      "horizon": "30-90 Days",
+      "action_plan": "1. Connect AWS Compute Optimizer, Azure Advisor, and GCP Recommender into automated Terraform/Helm PR generation.\n2. Deploy Kubernetes VPA and Karpenter bin-packing targeting >55% average compute utilization.\n3. Track weekly rightsizing closure velocity in FinOps Steering Committee."
+    },
+    {
+      "id": "REC-002",
+      "priority": "P1",
+      "domain": "Cost Allocation",
+      "title": "Deploy Preventative IaC Tag Linting & Automated Kubernetes Namespace Split",
+      "effort": "Low",
+      "financial_impact": "$3.9M Spend Attributed",
+      "horizon": "0-30 Days",
+      "action_plan": "1. Enforce mandatory 5-tag schema in Terraform/Bicep CI checks across all dev, staging, and prod accounts.\n2. Activate Kubecost/OpenCost proportional namespace chargeback for shared EKS/AKS/GKE clusters.\n3. Drive allocated spend above 95% within 60 days."
+    },
+    {
+      "id": "REC-003",
+      "priority": "P1",
+      "domain": "Rate Optimization",
+      "title": "Expand Database Reservations & Raise Stateless Spot Compute to 40%",
+      "effort": "Low",
+      "financial_impact": "$850k/yr Savings",
+      "horizon": "0-30 Days",
+      "action_plan": "1. Purchase 1-year and 3-year reservations for steady-state RDS, Azure SQL, and Cloud SQL instances.\n2. Shift stateless CI runners and batch analytics workers to Spot/Preemptible capacity.\n3. Track Effective Savings Rate (ESR) monthly."
+    },
+    {
+      "id": "REC-004",
+      "priority": "P2",
+      "domain": "Network & Data Transfer",
+      "title": "Enable Topology-Aware Routing to Cut Cross-AZ Egress",
+      "effort": "Low",
+      "financial_impact": "$200k/yr Savings",
+      "horizon": "30-90 Days",
+      "action_plan": "1. Identify top 10 cross-AZ chatty services via VPC Flow Logs.\n2. Enable Kubernetes Topology Aware Hints and local AZ read replicas.\n3. Monitor monthly egress spend % targeting <4.5%."
+    },
+    {
+      "id": "REC-005",
+      "priority": "P2",
+      "domain": "Planning & Estimating",
+      "title": "Mandate Multi-Stage Estimation & 100% Infracost CI/CD Coverage",
+      "effort": "Medium",
+      "financial_impact": "Preventative Avoidance",
+      "horizon": "30-90 Days",
+      "action_plan": "1. Standardize pre-funding cloud TCO templates including shared and AI token costs.\n2. Roll out Infracost PR comments across 100% of IaC repositories.\n3. Automate 60-day estimate-vs-actual variance tracking."
+    },
+    {
+      "id": "REC-006",
+      "priority": "P3",
+      "domain": "Unit Economics & Sustainability",
+      "title": "Embed Unit Margin OKRs & Low-Carbon Region Architecture Gates",
+      "effort": "Medium",
+      "financial_impact": "Strategic Margin & ESG",
+      "horizon": "90-180 Days",
+      "action_plan": "1. Publish real-time cost-per-order ($0.0034) and cost-per-1k-tokens ($0.0018) on product executive scorecards.\n2. Integrate carbon intensity guidance into ARB region-selection policies."
+    }
+  ],
+  "roadmap": {
+    "phase_1_quick_wins": [
+      "Enforce mandatory 5-tag schema in CI/CD IaC pipelines across all non-prod and production repositories",
+      "Purchase 1-year/3-year database reservations for steady-state RDS, Azure SQL, and Cloud SQL baselines",
+      "Activate Kubecost/OpenCost automated proportional namespace allocation on shared Kubernetes clusters",
+      "Shift stateless CI/CD runners and batch worker pools onto Spot/Preemptible compute (target 40%)"
+    ],
+    "phase_2_foundations": [
+      "Automate Terraform/Helm rightsizing PR generation from Compute Optimizer, Azure Advisor, and GCP Recommender",
+      "Enable Kubernetes Topology Aware Routing to cut cross-AZ data transfer by >50%",
+      "Onboard Snowflake, Datadog, and LLM vendor billing feeds into the unified FOCUS 1.1 warehouse with automated dbt quality checks",
+      "Expand Infracost PR cost estimation and multi-stage TCO templates across 100% of product squads"
+    ],
+    "phase_3_scale_and_culture": [
+      "Integrate product growth and GenAI query volume drivers into monthly BigQuery ML rolling forecasts (target <5% variance)",
+      "Transition monthly showback statements to automated ERP/general ledger chargeback for P&L owners",
+      "Embed unit margin OKRs ($/order, $/1k AI tokens) and carbon-intensity guidelines into ARB gates and quarterly leadership reviews"
+    ]
+  },
+  "adoption_playbook": {
+    "organizational_home": "Hybrid FinOps Center of Excellence (CCoE) reporting jointly to CIO and CFO Office",
+    "data_classification": "Confidential Financial Telemetry — Native AWS/Azure/GCP billing tools approved by InfoSec; external SaaS tools gated by Authorizing Official",
+    "reseller_or_cmsp_model": "Direct AWS EDP, Microsoft MCA, and GCP Enterprise Billing accounts (no reseller billing restrictions); CMSP RACI codified for managed database layers",
+    "contractual_commitment_constraints": "1-year and 3-year No-Upfront commitments permitted under Finance steering thresholds; amortized monthly via FOCUS EffectiveCost",
+    "ocm_stage": "Adoption",
+    "early_adopter_teams": ["Core Payments Platform", "Digital Banking API Squad", "Enterprise Data Lakehouse"],
+    "federated_pacing_notes": "Phased KPI waves calibrated per business unit maturity; early-adopter squads lead rightsizing automation while regulated legacy divisions complete Wave-1 tagging"
+  },
+  "glossary_and_references": [
+    {
+      "term": "FinOps Foundation Framework",
+      "definition": "Open industry standard operating framework organized into 4 Domains (Understand Cloud Usage & Cost, Optimize Cloud Usage & Cost, Quantify Business Value, Manage the FinOps Practice) and 22 Capabilities across the Crawl, Walk, and Run maturity continuum (CC BY 4.0)."
+    },
+    {
+      "term": "FOCUS (FinOps Open Cost & Usage Specification)",
+      "definition": "Vendor-neutral open billing data specification developed by the FinOps Foundation enabling unified multi-cloud and SaaS cost normalization (EffectiveCost, BilledCost, ListCost)."
+    },
+    {
+      "term": "5-Lens Assessment Model",
+      "definition": "Official FinOps Foundation orthogonal maturity scoring model evaluating each capability across Knowledge, Process, Metrics, Adoption, and Automation (0-4 each, 0-20 total)."
+    },
+    {
+      "term": "Effective Savings Rate (ESR)",
+      "definition": "Composite rate-optimization KPI measuring net percentage discount realized across total eligible cloud spend after accounting for commitment coverage, discount rate, and utilization."
+    },
+    {
+      "term": "Unit Economics",
+      "definition": "Correlating cloud expenditure to core business output metrics (e.g., Cost per Processed Order, Cost per Active Session, Cost per 1k AI Tokens) to measure efficiency independent of growth."
     }
   ]
 }

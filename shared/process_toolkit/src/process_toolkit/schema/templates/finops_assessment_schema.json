@@ -30,8 +30,53 @@
     },
     "capabilities": {
       "type": "array",
+      "description": "FinOps Foundation 22-capability detailed maturity assessments (Current Situation, Recommendation, Action Items, Benefits, 0-5 Current/Target/Benchmark scores).",
       "items": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "domain": { "type": "string" },
+          "capability": { "type": "string" },
+          "name": { "type": "string" },
+          "assessed": { "type": "boolean" },
+          "current_score": { "type": "number", "minimum": 0.0, "maximum": 5.0 },
+          "target_score": { "type": "number", "minimum": 0.0, "maximum": 5.0 },
+          "industry_benchmark": { "type": "number", "minimum": 0.0, "maximum": 5.0 },
+          "current_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
+          "target_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
+          "current_situation": { "type": "string" },
+          "recommendation": { "type": "string" },
+          "action_items": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "title": { "type": "string" },
+                    "detail": { "type": "string" }
+                  }
+                }
+              ]
+            }
+          },
+          "benefits": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "title": { "type": "string" },
+                    "detail": { "type": "string" }
+                  }
+                }
+              ]
+            }
+          }
+        }
       }
     },
     "lens_assessments": {
@@ -124,6 +169,15 @@
         },
         "scope": {
           "type": "string"
+        },
+        "recipient_name": {
+          "type": "string"
+        },
+        "recipient_title": {
+          "type": "string"
+        },
+        "industry_sector": {
+          "type": "string"
         }
       }
     },
@@ -140,7 +194,17 @@
         },
         "maturity_score": {
           "type": "number",
-          "minimum": 1.0,
+          "minimum": 0.0,
+          "maximum": 5.0
+        },
+        "target_maturity_score": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 5.0
+        },
+        "industry_benchmark_score": {
+          "type": "number",
+          "minimum": 0.0,
           "maximum": 5.0
         },
         "annual_cloud_spend_estimate": {
@@ -163,6 +227,26 @@
         },
         "executive_takeaway": {
           "type": "string"
+        },
+        "top_10_priority_actions": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "properties": {
+                  "rank": { "type": "integer" },
+                  "capability": { "type": "string" },
+                  "domain": { "type": "string" },
+                  "action": { "type": "string" },
+                  "effort": { "type": "string" },
+                  "roi_impact": { "type": "string" },
+                  "timeframe": { "type": "string" }
+                }
+              }
+            ]
+          }
         }
       }
     },
@@ -307,6 +391,19 @@
             "type": "string"
           }
         }
+      }
+    },
+    "adoption_playbook": {
+      "type": "object",
+      "description": "FinOps Foundation 3-Stage Adoption Playbook & Regulated Enterprise OCM context (organizational home, data classification, reseller/CMSP model, contractual commitment constraints, and launch readiness).",
+      "properties": {
+        "organizational_home": { "type": "string" },
+        "data_classification": { "type": "string" },
+        "reseller_or_cmsp_model": { "type": "string" },
+        "contractual_commitment_constraints": { "type": "string" },
+        "ocm_stage": { "type": "string", "enum": ["Awareness", "Acceptance", "Adoption", "Advocacy"] },
+        "early_adopter_teams": { "type": "array", "items": { "type": "string" } },
+        "federated_pacing_notes": { "type": "string" }
       }
     }
   }

@@ -23,8 +23,10 @@ high-impact improvement recommendations are provided.
 5. ALLOCATION & UNIT ECONOMICS:
    - Is there a clear path to >80% cost allocation and FOCUS 1.1 EffectiveCost normalization?
    - Are business unit economics defined (e.g. cost per transaction, cost per active customer)?
-6. ACTIONABILITY & IMPLEMENTATION ROADMAP:
-   - Are recommendations prioritized (P1, P2, P3) with realistic effort vs financial impact ratings, capability IDs, and prerequisites?
+6. FINOPS FOUNDATION 22-CAPABILITY REPORT COMPLETENESS & ACTIONABILITY:
+   - Are `capabilities` entries populated with specific, non-generic `current_situation`, tailored `recommendation`, concrete `action_items`, and business `benefits`?
+   - Are target maturity scores (`target_score`) realistically calibrated to organizational ROI (not blindly set to 5.0 "Run" everywhere)?
+   - Are recommendations prioritized (P1, P2, P3) with realistic effort vs financial impact ratings, capability IDs, and prerequisites, plus a curated `top_10_priority_actions` summary?
    - Is the 30-60-90+ day roadmap clear, pragmatic, and achievable?
 
 # WORKFLOW

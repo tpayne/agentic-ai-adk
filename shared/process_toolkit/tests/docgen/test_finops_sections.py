@@ -174,5 +174,60 @@ class TestCreateStandardDocFromFileFinOps:
         doc = docx.Document(docx_path)
         headings = _headings(doc)
         assert any("Executive Summary" in h for h in headings)
+        assert any("Maturity Dashboard" in h for h in headings)
+        assert any("Understand Cloud Usage & Cost" in h for h in headings)
+        assert any("Optimize Cloud Usage & Cost" in h for h in headings)
+        assert any("Quantify Business Value" in h for h in headings)
+        assert any("Manage the FinOps Practice" in h for h in headings)
+        assert any("Adoption Playbook" in h for h in headings)
         assert any("Domain" in h for h in headings)
         assert any("Roadmap" in h for h in headings)
+        # Verify all 10 FinOps Foundation visuals are embedded for template (11 when lens_assessments is populated)
+        assert len(doc.inline_shapes) == 10
+
+
+class TestFinOpsFoundationChartsAndTaxonomy:
+    def test_resolves_all_4_domains_and_22_capabilities_from_minimal_data(self):
+        from process_toolkit.docgen.finops_charts import resolve_finops_framework_profile
+
+        profile = resolve_finops_framework_profile({
+            "executive_summary": {"overall_maturity": "Walk", "maturity_score": 3.0},
+            "domains": {"rate_optimization": {"maturity": "Run"}},
+            "lens_assessments": [
+                {
+                    "capability": "Allocation",
+                    "target_group": "Engineering",
+                    "knowledge_current": 3, "process_current": 3, "metrics_current": 2,
+                    "adoption_current": 2, "automation_current": 2,
+                    "knowledge_target": 4, "process_target": 4, "metrics_target": 4,
+                    "adoption_target": 4, "automation_target": 4,
+                }
+            ],
+        })
+        assert len(profile["domains"]) == 4
+        total_caps = sum(len(d["capabilities"]) for d in profile["domains"])
+        assert total_caps == 22
+        alloc_cap = profile["domains"][0]["capabilities"][1]
+        assert alloc_cap["name"] == "Allocation"
+        assert alloc_cap["current_score"] == 3.0  # 12 / 4.0
+        assert alloc_cap["target_score"] == 5.0   # 20 / 4.0
+
+    def test_generates_chart_bundle_pngs(self, tmp_path):
+        import os
+        from process_toolkit.docgen.finops_charts import generate_finops_chart_bundle
+
+        bundle = generate_finops_chart_bundle(
+            {"executive_summary": {"overall_maturity": "Crawl", "maturity_score": 1.8}},
+            out_dir=str(tmp_path),
+        )
+        assert os.path.isfile(bundle["framework_map"])
+        assert os.path.isfile(bundle["executive_overview"])
+        assert os.path.isfile(bundle["full_dashboard"])
+        assert os.path.isfile(bundle["adoption_playbook"])
+        assert os.path.isfile(bundle["savings_waterfall"])
+        assert os.path.isfile(bundle["lens_radar"])
+        assert os.path.isfile(bundle["roi_matrix"])
+        assert len(bundle["domain_charts"]) == 4
+        for p in bundle["domain_charts"].values():
+            assert os.path.isfile(p)
+            assert os.path.getsize(p) > 5000

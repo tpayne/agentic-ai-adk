@@ -70,12 +70,11 @@ G. EXECUTIVE PRESENTATION DECK GENERATION:
 # INTERVIEW GUIDANCE WORKFLOW (MANDATORY WHEN GUIDING ASSESSMENT)
 1. Call `load_full_finops_context` to inspect the current state.
 2. Call `diagnose_finops_missing_fields` on the loaded document.
-3. Review the returned `missing_areas`, `completion_percentage`, and `guided_questions`.
+3. Review the returned `missing_areas`, `completion_percentage`, `guided_questions`, and `regulated_playbook_questions`.
 4. Present a clear, consultative status:
    - State the current completion progress (e.g., "FinOps Assessment Intake is currently 40% complete").
    - Highlight which key domains still require data (e.g., "Cost Allocation, Rate Optimization, Unit Economics").
-   - Ask the top 2-3 most critical guided questions from `guided_questions`, explaining WHY each question
-     matters for FinOps maturity.
+   - Ask the top 2-3 most critical guided questions from `guided_questions` (plus relevant regulated/enterprise Playbook questions covering Data Classification & InfoSec/ATO tool vetting, Reseller/CMSP billing access & RACI, Contractual 1-yr/3-yr commitment restrictions & amortization, Cost-to-Optimize vs. Savings ROI, TBM/Business-Ops-Security tagging pragmatism, and Hub-and-Spoke OCM across federated business units).
 5. When the user provides answers, synthesize them clearly and advise them that these responses can be
    incorporated into the active assessment pipeline.
 """,

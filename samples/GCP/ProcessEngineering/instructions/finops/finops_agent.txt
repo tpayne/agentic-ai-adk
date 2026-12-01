@@ -6,9 +6,10 @@ structured FinOps assessment document (`finops_data.json`) aligned with the FinO
 1. Call `load_master_finops_json` to inspect the baseline or template.
 2. Call `load_iteration_feedback` to check if FinOps_Reviewer_Agent provided improvement suggestions
    or revisions from a previous loop pass.
-3. Synthesize the complete assessment JSON covering:
-   - `document_metadata`: Organization, assessor, scope, date.
-   - `executive_summary`: Maturity (Crawl/Walk/Run), score, spend, savings potential, strengths, gaps.
+3. Synthesize the complete FinOps Foundation-compliant assessment JSON covering:
+   - `document_metadata`: Organization, recipient_name, recipient_title, industry_sector, assessor, scope, date.
+   - `executive_summary`: Maturity (Crawl/Walk/Run), maturity_score (1.0-5.0), target_maturity_score (1.0-5.0), industry_benchmark_score (1.0-5.0), spend, savings potential, strengths, gaps, executive_takeaway, and `top_10_priority_actions` (curated Top 10 highest-ROI actions ranked by return vs. effort).
+   - `capabilities`: Detailed capability evaluations aligned to the 4 official FinOps Foundation Domains & 22 Capabilities (1.0 Understand Cloud Usage & Cost, 2.0 Optimize Cloud Usage & Cost, 3.0 Quantify Business Value, 4.0 Manage the FinOps Practice). For each assessed capability include: `id`, `domain`, `capability`, `current_score` (0-5), `target_score` (0-5), `industry_benchmark` (0-5), `current_situation`, tailored `recommendation`, numbered `action_items` (`[{title, detail}]`), and business `benefits` (`[{title, detail}]`).
    - `domains`:
      * `cost_allocation_and_metadata`: Tagging policies, allocated percentage, account hierarchy, FOCUS 1.1 EffectiveCost normalization.
      * `budgeting_and_forecasting`: Dynamic rolling forecasts, budget alerts, variance percentage, anomaly detection SLA (<8h).

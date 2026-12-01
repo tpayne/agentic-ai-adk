@@ -16,7 +16,29 @@
     "SaaS & Shared Services",
     "FinOps Practice & Culture"
   ],
-  "capabilities": [],
+  "capabilities": [
+    {
+      "id": "1.1",
+      "domain": "Understand Cloud Usage & Cost",
+      "capability": "Data Ingestion",
+      "assessed": true,
+      "current_score": 2.0,
+      "target_score": 4.2,
+      "industry_benchmark": 2.9,
+      "current_maturity": "Crawl",
+      "target_maturity": "Run",
+      "current_situation": "Cloud billing exports are collected from AWS CUR, Azure Cost Management, and GCP BigQuery, but analyzed separately in manual spreadsheets without FOCUS normalization or automated quality checks.",
+      "recommendation": "Establish a centralized FOCUS 1.1 data ingestion pipeline that normalizes multi-cloud billing and resource telemetry with automated completeness validation.",
+      "action_items": [
+        { "title": "Normalize Cost Metrics with FOCUS 1.1", "detail": "Transform AWS, Azure, and GCP billing exports into the FinOps Open Cost & Usage Specification (FOCUS 1.1) schema." },
+        { "title": "Automate Data Quality Checks", "detail": "Add automated daily reconciliation and freshness checks to eliminate manual spot checking." }
+      ],
+      "benefits": [
+        { "title": "Enhanced Visibility", "detail": "Unified resource-level cost and usage data across all cloud providers." },
+        { "title": "Reporting Consistency", "detail": "Single trusted financial dataset powering executive, finance, and engineering dashboards." }
+      ]
+    }
+  ],
   "lens_assessments": [],
   "document_metadata": {
     "document_id": "FINOPS-ASSESS-001",
@@ -26,11 +48,16 @@
     "status": "draft",
     "assessor": "FinOps Principal Lead",
     "assessment_date": "2026-11-28",
+    "recipient_name": "Executive Sponsor",
+    "recipient_title": "IT & Cloud Leadership",
+    "industry_sector": "Enterprise",
     "scope": "Multi-Cloud (AWS, Azure, and Google Cloud Platform Production & Pre-Production Workloads)"
   },
   "executive_summary": {
     "overall_maturity": "Crawl",
     "maturity_score": 2.2,
+    "target_maturity_score": 4.1,
+    "industry_benchmark_score": 2.6,
     "annual_cloud_spend_estimate": "$12,000,000",
     "estimated_savings_percentage": "22% - 28%",
     "key_strengths": [

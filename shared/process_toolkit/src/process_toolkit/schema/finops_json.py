@@ -698,12 +698,62 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
     completed_areas = total_core_areas - len(missing_areas)
     completion_score = int((completed_areas / total_core_areas) * 100)
 
+    # Regulated / Public-Sector Playbook Readiness Diagnostics (non-breaking additive signals)
+    playbook_data = json_content.get("adoption_playbook") or {}
+    gov_dom = (json_content.get("domains") or {}).get("organizational_governance_and_culture") or {}
+    alloc_dom = (json_content.get("domains") or {}).get("cost_allocation_and_metadata") or {}
+    rate_dom = (json_content.get("domains") or {}).get("rate_optimization") or {}
+    regulated_playbook_questions: List[Dict[str, Any]] = []
+
+    if not (playbook_data.get("data_classification") or gov_dom.get("infosec_tool_vetting_status")):
+        regulated_playbook_questions.append({
+            "stage": "Stage 1: Groundwork",
+            "topic": "Data Classification & InfoSec Tool Vetting",
+            "question": (
+                "What is the data classification of your cloud billing exports, and has InfoSec / your Authorizing "
+                "Official vetted which native cloud billing services (including commercial vs. sovereign regions) "
+                "or 3rd-party FinOps tools are approved for use?"
+            ),
+            "target_fields": ["adoption_playbook.data_classification", "domains.organizational_governance_and_culture.infosec_tool_vetting_status"],
+        })
+    if not (playbook_data.get("reseller_or_cmsp_model") or alloc_dom.get("reseller_billing_access")):
+        regulated_playbook_questions.append({
+            "stage": "Stage 1: Groundwork",
+            "topic": "Reseller & CMSP Billing Access / RACI",
+            "question": (
+                "Do you procure cloud through a Reseller or operate via a Cloud Managed Service Provider (CMSP)? "
+                "If so, do you have direct, timely access to resource-level billing data (CUR/FOCUS) and a clear RACI for optimization actions?"
+            ),
+            "target_fields": ["adoption_playbook.reseller_or_cmsp_model", "domains.cost_allocation_and_metadata.reseller_billing_access"],
+        })
+    if not (playbook_data.get("contractual_commitment_constraints") or rate_dom.get("contractual_commitment_guardrails")):
+        regulated_playbook_questions.append({
+            "stage": "Stage 2: Socialization",
+            "topic": "Contractual Commitment & Amortization Constraints",
+            "question": (
+                "Are there contractual or fiscal funding restrictions on purchasing 1-year or 3-year Reserved Instances / "
+                "Savings Plans / CUDs (e.g., purchase timing windows or upfront cash limits), and how does Finance amortize commitments?"
+            ),
+            "target_fields": ["adoption_playbook.contractual_commitment_constraints", "domains.rate_optimization.contractual_commitment_guardrails"],
+        })
+    if not (playbook_data.get("organizational_home") or gov_dom.get("ocm_and_federated_pacing")):
+        regulated_playbook_questions.append({
+            "stage": "Stage 2/3: OCM & Readiness",
+            "topic": "Organizational Home, Federated Pacing & Wave-1 KPIs",
+            "question": (
+                "Where will the FinOps function sit organizationally (CCoE, CFO, PMO, Capital Planning), how will "
+                "adoption be paced across business units at differing maturity levels, and which early-adopter teams can prove quick wins?"
+            ),
+            "target_fields": ["adoption_playbook.organizational_home", "domains.organizational_governance_and_culture.ocm_and_federated_pacing"],
+        })
+
     return {
         "is_complete": len(missing_areas) == 0,
         "completion_percentage": completion_score,
         "missing_areas": missing_areas,
         "guided_questions": guided_questions,
         "total_questions_remaining": len(guided_questions),
+        "regulated_playbook_questions": regulated_playbook_questions,
     }
 
 
