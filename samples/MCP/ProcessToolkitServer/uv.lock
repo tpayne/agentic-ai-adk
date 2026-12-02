@@ -1674,6 +1674,7 @@ version = "0.1.0"
 source = { editable = "../../../shared/process_toolkit" }
 dependencies = [
     { name = "botocore" },
+    { name = "cryptography" },
     { name = "jsonschema" },
     { name = "matplotlib" },
     { name = "networkx" },
@@ -1696,6 +1697,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "botocore", specifier = ">=1.43.106" },
+    { name = "cryptography", specifier = ">=41.0.0" },
     { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "networkx", specifier = ">=3.7" },

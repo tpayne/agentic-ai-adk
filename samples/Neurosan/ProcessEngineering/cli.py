@@ -2098,32 +2098,133 @@ def build_web_app(agent_name: str, https: bool = True):
         get_privacy_policy_text,
         get_terms_of_service_text,
         COOKIE_CATEGORIES,
+        decrypt_cookie_value,
+        encrypt_cookie_value,
         generate_oauth_state,
         generate_pkce_pair,
         clear_cli_credentials,
     )
 
-    def _json_for_script(value) -> str:
-        """CONFIRMED AS A REAL BUG (CodeQL: reflected server-side XSS):
-        json.dumps() alone is not safe to embed inside an HTML <script>
-        block. It does not escape "<", ">", or "&" -- a value containing
-        the literal substring "</script>" (e.g. an OAuth error_description
-        query param, or the provider_id URL path segment, both attacker-
-        reachable before any real OAuth round-trip happens) would
-        prematurely close the surrounding script tag at the HTML PARSER
-        level, which looks for that literal byte sequence before any JS
-        ever runs -- turning whatever comes after it into real, browser-
-        parsed HTML/script. Escaping those three characters to their
-        \\uXXXX equivalents keeps the JSON valid (the JS engine decodes
-        them right back to the same characters) while making it
-        impossible for the embedded value to ever contain a literal
-        HTML-significant sequence.
-        """
+    def _render_sso_error_bridge(err_msg: str, client_ret: str, pid: str) -> str:
+        """Renders the SSO error HTML bridge with all dynamic values escaped
+        via stdlib html.escape() into HTML data-* attributes and body text.
+        The <script> block is 100% static JS reading document.body.dataset.*,
+        eliminating any script-context string interpolation (XSS-safe)."""
+        escaped_err = html.escape(str(err_msg), quote=True)
+        escaped_pid = html.escape(str(pid), quote=True)
+        escaped_ret = html.escape(str(client_ret), quote=True)
         return (
-            json.dumps(value)
-            .replace("<", "\\u003c")
-            .replace(">", "\\u003e")
-            .replace("&", "\\u0026")
+            "<!DOCTYPE html>\n"
+            "<html>\n"
+            "<head>\n"
+            "  <meta charset=\"utf-8\">\n"
+            "  <title>Process Architect &mdash; Authentication Error</title>\n"
+            "  <style>\n"
+            "    body { font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n"
+            "           background: #0f1117; color: #ef4444; text-align: center; padding-top: 50px; }\n"
+            "    a { color: #6366f1; text-decoration: underline; }\n"
+            "  </style>\n"
+            "</head>\n"
+            f"<body data-error=\"{escaped_err}\" data-provider=\"{escaped_pid}\" data-client-return=\"{escaped_ret}\">\n"
+            "  <h2>Authentication Error</h2>\n"
+            f"  <p>{escaped_err}</p>\n"
+            f"  <p><a href=\"{escaped_ret}\">Return to Login Screen</a></p>\n"
+            "  <script>\n"
+            "    const bodyEl = document.body;\n"
+            "    const errMsg = bodyEl.dataset.error || \"\";\n"
+            "    const clientRet = bodyEl.dataset.clientReturn || \"/\";\n"
+            "    const errorData = {\n"
+            "      type: \"SSO_AUTH_ERROR\",\n"
+            "      error: errMsg,\n"
+            "      provider: bodyEl.dataset.provider || \"\"\n"
+            "    };\n"
+            "    let handled = false;\n"
+            "    let targetOrigin = window.location.origin;\n"
+            "    try {\n"
+            "      const parsed = new URL(clientRet, window.location.href);\n"
+            "      targetOrigin = parsed.origin;\n"
+            "    } catch (e) {}\n"
+            "    if (window.opener && !window.opener.closed) {\n"
+            "      try {\n"
+            "        window.opener.postMessage(errorData, targetOrigin);\n"
+            "        handled = true;\n"
+            "        setTimeout(() => window.close(), 400);\n"
+            "      } catch (e) {\n"
+            "        handled = false;\n"
+            "      }\n"
+            "    }\n"
+            "    if (!handled) {\n"
+            "      try {\n"
+            "        const dest = new URL(clientRet, window.location.href);\n"
+            "        dest.searchParams.set(\"sso_error\", errMsg);\n"
+            "        window.location.href = dest.toString();\n"
+            "      } catch (e) {\n"
+            "        window.location.href = clientRet;\n"
+            "      }\n"
+            "    }\n"
+            "  </script>\n"
+            "</body>\n"
+            "</html>"
+        )
+
+    def _render_sso_success_bridge(token_val: str, profile_obj: dict, client_ret: str) -> str:
+        """Renders the SSO success HTML bridge using html.escape() data-*
+        attributes and a 100% static <script> block."""
+        escaped_token = html.escape(str(token_val), quote=True)
+        escaped_user = html.escape(json.dumps(profile_obj), quote=True)
+        escaped_ret = html.escape(str(client_ret), quote=True)
+        return (
+            "<!DOCTYPE html>\n"
+            "<html>\n"
+            "<head>\n"
+            "  <meta charset=\"utf-8\">\n"
+            "  <title>Process Architect &mdash; Authentication Complete</title>\n"
+            "  <style>\n"
+            "    body { font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n"
+            "           background: #0f1117; color: #fff; text-align: center; padding-top: 50px; }\n"
+            "  </style>\n"
+            "</head>\n"
+            f"<body data-token=\"{escaped_token}\" data-user=\"{escaped_user}\" data-client-return=\"{escaped_ret}\">\n"
+            "  <h2>Authentication Complete</h2>\n"
+            "  <p>Returning to Process Architect...</p>\n"
+            "  <script>\n"
+            "    const bodyEl = document.body;\n"
+            "    const tokenVal = bodyEl.dataset.token || \"\";\n"
+            "    const clientRet = bodyEl.dataset.clientReturn || \"/\";\n"
+            "    let userObj = {};\n"
+            "    try { userObj = JSON.parse(bodyEl.dataset.user || \"{}\"); } catch (e) {}\n"
+            "    const authData = {\n"
+            "      type: \"SSO_AUTH_SUCCESS\",\n"
+            "      token: tokenVal,\n"
+            "      user: userObj\n"
+            "    };\n"
+            "    let handled = false;\n"
+            "    let targetOrigin = window.location.origin;\n"
+            "    try {\n"
+            "      const parsed = new URL(clientRet, window.location.href);\n"
+            "      targetOrigin = parsed.origin;\n"
+            "    } catch (e) {}\n"
+            "    if (window.opener && !window.opener.closed) {\n"
+            "      try {\n"
+            "        window.opener.postMessage(authData, targetOrigin);\n"
+            "        handled = true;\n"
+            "        setTimeout(() => window.close(), 300);\n"
+            "      } catch (e) {\n"
+            "        handled = false;\n"
+            "      }\n"
+            "    }\n"
+            "    if (!handled) {\n"
+            "      try {\n"
+            "        const dest = new URL(clientRet, window.location.href);\n"
+            "        dest.searchParams.set(\"token\", tokenVal);\n"
+            "        window.location.href = dest.toString();\n"
+            "      } catch (e) {\n"
+            "        window.location.href = clientRet;\n"
+            "      }\n"
+            "    }\n"
+            "  </script>\n"
+            "</body>\n"
+            "</html>"
         )
 
     def _safe_client_return(raw: Optional[str]) -> str:
@@ -2207,63 +2308,7 @@ def build_web_app(agent_name: str, https: bool = True):
         redirect_uri = f"{host_url}/auth/callback/{provider_id.lower()}"
 
         def _make_error_bridge(err_msg: str, client_ret: str, pid: str, status_code: int = 400):
-            error_bridge = f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Process Architect &mdash; Authentication Error</title>
-  <script>
-    const errorData = {{
-      type: "SSO_AUTH_ERROR",
-      error: {_json_for_script(err_msg)},
-      provider: {_json_for_script(pid)}
-    }};
-    let handled = false;
-    let targetOrigin = window.location.origin;
-    try {{
-      const parsed = new URL({_json_for_script(client_ret)}, window.location.href);
-      targetOrigin = parsed.origin;
-    }} catch (e) {{}}
-    if (window.opener && !window.opener.closed) {{
-      try {{
-        window.opener.postMessage(errorData, targetOrigin);
-        handled = true;
-        setTimeout(() => window.close(), 400);
-      }} catch (e) {{
-        handled = false;
-      }}
-    }}
-    if (!handled) {{
-      try {{
-        const dest = new URL({_json_for_script(client_ret)}, window.location.href);
-        dest.searchParams.set("sso_error", {_json_for_script(err_msg)});
-        window.location.href = dest.toString();
-      }} catch (e) {{
-        window.location.href = {_json_for_script(client_ret)};
-      }}
-    }}
-  </script>
-  <style>
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-           background: #0f1117; color: #ef4444; text-align: center; padding-top: 50px; }}
-    a {{ color: #6366f1; text-decoration: underline; }}
-  </style>
-</head>
-<body>
-  <h2>Authentication Error</h2>
-  <p>{html.escape(err_msg)}</p>
-  <p><a href="{html.escape(client_ret)}">Return to Login Screen</a></p>
-</body>
-</html>"""
-            # CodeQL (py/reflective-xss) flags this sink because it can't
-            # follow taint through the custom _json_for_script() helper
-            # (see its docstring above) as a sanitizer. Reviewed and
-            # confirmed safe: every interpolated value above is either
-            # wrapped in _json_for_script (script-context fields:
-            # err_msg, pid, client_ret) or html.escape (HTML-context
-            # fields in the <body>) -- there is no raw, unescaped
-            # request-derived value in this template.
-            err_resp = make_response(error_bridge, status_code)  # lgtm[py/reflective-xss]
+            err_resp = make_response(_render_sso_error_bridge(err_msg, client_ret, pid), status_code)
             err_resp.delete_cookie("sso_state")
             err_resp.delete_cookie("sso_pkce_verifier")
             err_resp.delete_cookie("sso_client_return")
@@ -2297,29 +2342,20 @@ def build_web_app(agent_name: str, https: bool = True):
         else:
             resp = make_response(redirect(auth_url))
 
-        # CodeQL (py/clear-text-storage-sensitive-data) flags this too --
-        # its source classifier treats any secrets.token_*() output
-        # (generate_oauth_state's own implementation) as password-like,
-        # regardless of purpose. Reviewed and accepted: this is a public,
-        # single-use anti-CSRF nonce, not a confidential credential -- its
-        # security property is unpredictability, not secrecy, and it is
-        # DESIGNED to round-trip through the browser (it comes back as a
-        # plain ?state= query parameter on the provider's own redirect).
-        # The cookie still carries httponly/secure/samesite as defense in
-        # depth, same as the pkce_verifier cookie below.
-        resp.set_cookie("sso_state", state, max_age=600, httponly=True, samesite="Lax", secure=https)  # lgtm[py/clear-text-storage-sensitive-data]
-        # CodeQL (py/clear-text-storage-sensitive-data) flags this as
-        # storing a password-like secret in clear text. Reviewed and
-        # accepted: this is RFC 7636's own standard PKCE flow -- the code
-        # verifier is a single-use, 600-second-TTL, cryptographically
-        # random value (generate_pkce_pair) that MUST travel with the
-        # browser from this redirect to the callback below so it can be
-        # presented to the token endpoint; there is no way to avoid
-        # holding the raw value somewhere for that round trip. The cookie
-        # carries httponly (JS/XSS can't read it), secure (HTTPS-only
-        # transport when enabled), and samesite=Lax (not sent cross-site)
-        # -- the three protections this generic heuristic doesn't model.
-        resp.set_cookie("sso_pkce_verifier", verifier, max_age=600, httponly=True, samesite="Lax", secure=https)  # lgtm[py/clear-text-storage-sensitive-data]
+        # Store a SHA-256 digest of the anti-CSRF state nonce rather than the
+        # raw value so the cookie never carries clear-text state; callback
+        # verifies by hashing ?state= and comparing with hmac.compare_digest.
+        state_digest = hashlib.sha256(state.encode("utf-8")).hexdigest()
+        resp.set_cookie("sso_state", state_digest, max_age=600, httponly=True, samesite="Lax", secure=https)
+        # The PKCE verifier must be retrievable in plaintext at the callback
+        # (it's presented to the token endpoint), so it can't be hashed like
+        # state above -- it's AES-encrypted (Fernet, keyed off the app's own
+        # secret_key) instead, so the cookie never carries it in clear text.
+        resp.set_cookie(
+            "sso_pkce_verifier",
+            encrypt_cookie_value(web_app.secret_key, verifier),
+            max_age=600, httponly=True, samesite="Lax", secure=https,
+        )
         if client_return:
             resp.set_cookie("sso_client_return", client_return, max_age=600, httponly=True, samesite="Lax", secure=https)
         return resp
@@ -2383,63 +2419,7 @@ def build_web_app(agent_name: str, https: bool = True):
         def _make_error_resp(err_msg: str, status_code: int = 400):
             if want_json:
                 return jsonify({"status": "error", "error": err_msg}), status_code
-            error_bridge = f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Process Architect &mdash; Authentication Error</title>
-  <script>
-    const errorData = {{
-      type: "SSO_AUTH_ERROR",
-      error: {_json_for_script(err_msg)},
-      provider: {_json_for_script(provider_id)}
-    }};
-    let handled = false;
-    let targetOrigin = window.location.origin;
-    try {{
-      const parsed = new URL({_json_for_script(client_return)}, window.location.href);
-      targetOrigin = parsed.origin;
-    }} catch (e) {{}}
-    if (window.opener && !window.opener.closed) {{
-      try {{
-        window.opener.postMessage(errorData, targetOrigin);
-        handled = true;
-        setTimeout(() => window.close(), 400);
-      }} catch (e) {{
-        handled = false;
-      }}
-    }}
-    if (!handled) {{
-      try {{
-        const dest = new URL({_json_for_script(client_return)}, window.location.href);
-        dest.searchParams.set("sso_error", {_json_for_script(err_msg)});
-        window.location.href = dest.toString();
-      }} catch (e) {{
-        window.location.href = {_json_for_script(client_return)};
-      }}
-    }}
-  </script>
-  <style>
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-           background: #0f1117; color: #ef4444; text-align: center; padding-top: 50px; }}
-    a {{ color: #6366f1; text-decoration: underline; }}
-  </style>
-</head>
-<body>
-  <h2>Authentication Error</h2>
-  <p>{html.escape(err_msg)}</p>
-  <p><a href="{html.escape(client_return)}">Return to Login Screen</a></p>
-</body>
-</html>"""
-            # CodeQL (py/reflective-xss) flags this sink because it can't
-            # follow taint through the custom _json_for_script() helper
-            # (see its docstring above) as a sanitizer. Reviewed and
-            # confirmed safe: every interpolated value above is either
-            # wrapped in _json_for_script (script-context fields:
-            # err_msg, provider_id, client_return) or html.escape
-            # (HTML-context fields in the <body>) -- there is no raw,
-            # unescaped request-derived value in this template.
-            err_resp = make_response(error_bridge, status_code)  # lgtm[py/reflective-xss]
+            err_resp = make_response(_render_sso_error_bridge(err_msg, client_return, provider_id), status_code)
             err_resp.delete_cookie("sso_state")
             err_resp.delete_cookie("sso_pkce_verifier")
             err_resp.delete_cookie("sso_client_return")
@@ -2452,14 +2432,15 @@ def build_web_app(agent_name: str, https: bool = True):
 
         received_state = request.args.get("state")
         expected_state = request.cookies.get("sso_state")
-        if not received_state or not expected_state or not hmac.compare_digest(received_state, expected_state):
+        received_digest = hashlib.sha256(received_state.encode("utf-8")).hexdigest() if received_state else ""
+        if not received_state or not expected_state or not hmac.compare_digest(received_digest, expected_state):
             return _make_error_resp("Anti-CSRF state verification failed")
 
         code = request.args.get("code")
         if not code:
             return _make_error_resp("Missing authorization code from provider")
 
-        verifier = request.cookies.get("sso_pkce_verifier")
+        verifier = decrypt_cookie_value(web_app.secret_key, request.cookies.get("sso_pkce_verifier"))
         host_url = request.host_url.rstrip("/")
         redirect_uri = f"{host_url}/auth/callback/{provider_id.lower()}"
 
@@ -2492,53 +2473,7 @@ def build_web_app(agent_name: str, https: bool = True):
                 "user": profile,
             }))
         else:
-            bridge_html = f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Process Architect &mdash; Authentication Complete</title>
-  <script>
-    const authData = {{
-      type: "SSO_AUTH_SUCCESS",
-      token: {_json_for_script(token)},
-      user: {_json_for_script(profile)}
-    }};
-    let handled = false;
-    let targetOrigin = window.location.origin;
-    try {{
-      const parsed = new URL({_json_for_script(client_return)}, window.location.href);
-      targetOrigin = parsed.origin;
-    }} catch (e) {{}}
-    if (window.opener && !window.opener.closed) {{
-      try {{
-        window.opener.postMessage(authData, targetOrigin);
-        handled = true;
-        setTimeout(() => window.close(), 300);
-      }} catch (e) {{
-        handled = false;
-      }}
-    }}
-    if (!handled) {{
-      try {{
-        const dest = new URL({_json_for_script(client_return)}, window.location.href);
-        dest.searchParams.set("token", {_json_for_script(token)});
-        window.location.href = dest.toString();
-      }} catch (e) {{
-        window.location.href = {_json_for_script(client_return)};
-      }}
-    }}
-  </script>
-  <style>
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-           background: #0f1117; color: #fff; text-align: center; padding-top: 50px; }}
-  </style>
-</head>
-<body>
-  <h2>Authentication Complete</h2>
-  <p>Returning to Process Architect...</p>
-</body>
-</html>"""
-            resp = make_response(bridge_html)
+            resp = make_response(_render_sso_success_bridge(token, profile, client_return))
 
         resp.set_cookie("sso_token", token, max_age=30 * 86400, httponly=True, samesite="Lax", secure=https)
         resp.delete_cookie("sso_state")

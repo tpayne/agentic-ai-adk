@@ -1,4 +1,6 @@
 import os
+import re
+from urllib.parse import urlparse
 import pptx
 import pytest
 from pptx.enum.text import PP_ALIGN
@@ -71,7 +73,8 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     # Verify CC BY 4.0 FinOps Foundation attribution and non-endorsement footnotes
     cover_text = _slide_text(prs.slides[0])
     assert "CC BY 4.0" in cover_text
-    assert "https://www.finops.org/" in cover_text
+    cover_urls = re.findall(r"https?://[^\s)\"']+", cover_text)
+    assert any(urlparse(u).scheme == "https" and urlparse(u).hostname == "www.finops.org" for u in cover_urls)
     assert "not affiliated with, endorsed by, or certified by the FinOps Foundation" in cover_text
     assert "official FinOps Foundation" not in all_deck_text
     closing_text = _slide_text(prs.slides[-1])

@@ -21,9 +21,44 @@ import re
 import secrets
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+from cryptography.fernet import Fernet, InvalidToken
 
 from process_toolkit.sso.compliance import MINIMAL_SCOPES
+
+
+def _derive_fernet_key(secret_key: Union[str, bytes]) -> bytes:
+    """Derives a valid Fernet key (32 url-safe base64-encoded bytes) from the
+    Flask app's own arbitrary-length secret_key, since Fernet requires an
+    exact key shape that an app secret_key won't generally already have.
+    """
+    if isinstance(secret_key, str):
+        secret_key = secret_key.encode("utf-8")
+    return base64.urlsafe_b64encode(hashlib.sha256(secret_key).digest())
+
+
+def encrypt_cookie_value(secret_key: Union[str, bytes], value: str) -> str:
+    """Encrypts a short-lived SSO round-trip cookie value (anti-CSRF state,
+    PKCE verifier) with AES (via Fernet) keyed off the Flask app's own
+    secret_key, so it is genuinely encrypted at rest in the browser rather
+    than stored as plain text. httponly/secure/samesite already stop the
+    realistic theft vectors for these cookies; this is defense in depth.
+    """
+    return Fernet(_derive_fernet_key(secret_key)).encrypt(value.encode("utf-8")).decode("ascii")
+
+
+def decrypt_cookie_value(secret_key: Union[str, bytes], token: Optional[str]) -> Optional[str]:
+    """Reverses encrypt_cookie_value. Returns None for a missing, expired, or
+    tampered token instead of raising, since every caller treats a missing
+    cookie and an invalid one identically (verification/exchange fails).
+    """
+    if not token:
+        return None
+    try:
+        return Fernet(_derive_fernet_key(secret_key)).decrypt(token.encode("ascii")).decode("utf-8")
+    except InvalidToken:
+        return None
 
 
 def generate_pkce_pair() -> Tuple[str, str]:

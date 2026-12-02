@@ -1,4 +1,6 @@
 import os
+import re
+from urllib.parse import urlparse
 import openpyxl
 import pytest
 
@@ -98,7 +100,10 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     ov_texts = [str(c.value or "") for row in ws_ov.iter_rows() for c in row]
     assert any(
         "CC BY 4.0" in t
-        and "https://www.finops.org/" in t
+        and any(
+            urlparse(u).scheme == "https" and urlparse(u).hostname == "www.finops.org"
+            for u in re.findall(r"https?://[^\s)\"']+", t)
+        )
         and "not affiliated with, endorsed by, or certified by the FinOps Foundation" in t
         for t in ov_texts
     )

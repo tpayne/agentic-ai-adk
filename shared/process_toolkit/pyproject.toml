@@ -5,6 +5,7 @@ description = "Framework-agnostic business logic shared by the ADK and neuro-san
 requires-python = ">=3.12"
 dependencies = [
     "botocore>=1.43.106",
+    "cryptography>=41.0.0",
     "jsonschema>=4.23.0",
     "matplotlib>=3.11.2",
     "networkx>=3.7",
