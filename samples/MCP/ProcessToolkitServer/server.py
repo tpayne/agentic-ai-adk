@@ -70,6 +70,19 @@ from process_toolkit.docgen.project_plan_export import (
     parse_mspdi_project,
 )
 from process_toolkit.itsm.simulation import simulate_itsm_risk_and_coverage as _simulate_itsm_risk_and_coverage
+from process_toolkit.schema.finops_json import (
+    diagnose_finops_missing_fields as _diagnose_finops_missing_fields,
+)
+from process_toolkit.finops.simulation import (
+    simulate_finops_savings_and_risk as _simulate_finops_savings_and_risk,
+)
+from process_toolkit.finops.spreadsheet import (
+    export_finops_assessment_spreadsheet as _export_finops_assessment_spreadsheet,
+    import_finops_assessment_spreadsheet as _import_finops_assessment_spreadsheet,
+)
+from process_toolkit.finops.update import (
+    update_finops_assessment as _update_finops_assessment,
+)
 from process_toolkit.drawio.persistence import load_drawio_xml as _load_drawio_xml, reset_drawio_xml as _reset_drawio_xml
 from process_toolkit.cloudarch.simulation import simulate_cloudarch_architecture as _simulate_cloudarch_architecture
 from process_toolkit.cloudarch.attack_simulation import simulate_cloudarch_attack as _simulate_cloudarch_attack
@@ -172,7 +185,8 @@ if _rate_limiting_enabled():
 
 
 def _domain_or_error(schema_type: str) -> dispatch.DomainOps:
-    ops = dispatch.DOMAINS.get(schema_type)
+    canonical = dispatch.resolve_schema_type(schema_type)
+    ops = dispatch.DOMAINS.get(canonical)
     if ops is None:
         raise ToolError(
             f"Unknown schema_type '{schema_type}'. Expected one of: {sorted(dispatch.DOMAINS)}."
@@ -295,7 +309,7 @@ def generate_document(
 ) -> dict:
     """Generates the Word document(s) for `schema_type` from its currently
     persisted JSON (call persist_json first). `variant` only matters for
-    "design" ("hld"|"lld"|"both") and "togaf" ("vision"|"definition"|
+    "design" ("hld"|"lld"|"both") and "enterprise_architecture" ("vision"|"definition"|
     "both") -- ignored for every other schema_type. Returns the produced
     file(s) as base64, since an external MCP client has no shared
     filesystem with this server."""
@@ -310,9 +324,30 @@ def generate_document(
 
 
 @mcp.tool
+def generate_executive_deck(
+    schema_type: Optional[str] = None,
+    session_id: Optional[str] = None,
+    process_name: str = "Process",
+) -> dict:
+    """Generates an executive-ready PowerPoint presentation deck (.pptx)
+    from the session's persisted data (FinOps, Design, Process, Enterprise Architecture, etc.).
+    Returns {"message": message, "deck": deck} where deck is {"filename": ..., "base64": ...}
+    or None if generation failed."""
+    if schema_type:
+        _domain_or_error(schema_type)
+    with _session(session_id):
+        directory = paths.output_dir()
+        before = _snapshot_mtimes(directory, ".pptx")
+        message = dispatch.generate_executive_deck_for(schema_type, process_name)
+        changed = _new_or_changed(before, directory, ".pptx")
+        deck = _encode_file(os.path.join(directory, changed[0])) if changed else None
+    return {"message": message, "deck": deck}
+
+
+@mcp.tool
 def generate_diagram(schema_type: str, session_id: Optional[str] = None) -> dict:
     """Generates the whole-document flow/architecture diagram for
-    `schema_type` (meaningful for "design" and "process" only -- "togaf"'s
+    `schema_type` (meaningful for "design" and "process" only -- "enterprise_architecture"'s
     and "itsm"'s diagrams are per-section and rendered inline by
     generate_document instead; requirements/proposal_response/
     test_specification have no diagram at all). Returns {"message": ...,
@@ -669,6 +704,88 @@ def simulate_itsm_risk(session_id: Optional[str] = None) -> dict:
     design."""
     with _session(session_id):
         return _simulate_itsm_risk_and_coverage()
+
+
+@mcp.tool
+def diagnose_finops_missing_fields(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Diagnoses missing or incomplete domains and fields in a FinOps assessment
+    JSON object and returns completion percentage and guided interview questions.
+    If `data` is omitted or empty, evaluates the session's currently saved
+    finops_data.json."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _diagnose_finops_missing_fields(data)
+
+
+@mcp.tool
+def simulate_finops(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Runs a FinOps financial optimization and savings simulation over the
+    session's saved FinOps assessment baseline (or provided `data`), calculating
+    rate optimization sensitivity (commitment coverage vs on-demand), workload
+    waste reclamation (idle resources and rightsizing), and 12-month spend
+    trajectory."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _simulate_finops_savings_and_risk(data)
+
+
+@mcp.tool
+def export_finops_spreadsheet(
+    output_path: Optional[str] = None,
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+) -> str:
+    """Exports a structured question/answer spreadsheet (.xlsx) for the FinOps assessment.
+    If `data` is omitted, populates from current assessment baseline or template with blank answer cells.
+    Returns the absolute path to the generated spreadsheet."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _export_finops_assessment_spreadsheet(output_path, data)
+
+
+@mcp.tool
+def import_finops_spreadsheet(
+    file_path: Optional[str] = None,
+    persist: bool = True,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Imports a completed FinOps question/answer spreadsheet (.xlsx) and updates
+    or populates the session's FinOps assessment JSON state."""
+    with _session(session_id):
+        return _import_finops_assessment_spreadsheet(file_path, persist=persist)
+
+
+@mcp.tool
+def update_finops_assessment(
+    update_request: str,
+    field_updates: Optional[dict] = None,
+    regenerate_report: bool = True,
+    regenerate_spreadsheet: bool = True,
+    spreadsheet_output_path: Optional[str] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Updates the session's existing FinOps assessment baseline based on a natural-
+    language request and/or explicit field_updates — including percentage-normalized
+    capability, domain, and scorecard weighting changes or weighting presets
+    (enterprise_default, regulated_banking, cost_reduction_sprint, equal).
+    Re-evaluates domain maturities and the weighted composite score, and regenerates
+    the Word report and Excel questionnaire in lockstep. Returns status, updated
+    fields, active weights_note, file paths, and the overall maturity summary."""
+    with _session(session_id):
+        return _update_finops_assessment(
+            update_request=update_request,
+            field_updates=field_updates,
+            regenerate_report=regenerate_report,
+            regenerate_spreadsheet=regenerate_spreadsheet,
+            spreadsheet_output_path=spreadsheet_output_path,
+        )
 
 
 @mcp.tool

@@ -183,9 +183,9 @@ Replace `example_llm_call` with your actual LLM integration. `LlmAgent` expects 
 
 ---
 
-## License
+## License & Disclaimer
 
-This repository contains sample code. Apply your preferred license. No license is included by default.
+This sample is released under the repository's **MIT License** (see [LICENSE](../../../LICENSE) and [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md)). It is provided for educational and demonstration purposes only and is **not financial or investment advice**. `Yahoo Finance`® is a registered trademark of Yahoo Inc.; this project is not affiliated with or endorsed by Yahoo Inc., and `yfinance` is an unofficial open-source library whose use is subject to Yahoo's Terms of Service.
 
 ---
 

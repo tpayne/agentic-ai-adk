@@ -45,13 +45,13 @@ def test_iac_approved_marker_updates_cumulative_approval_state():
     assert state["iac_status"] == "APPROVED"
 
 
-def test_togaf_compliance_approved_marker_updates_cumulative_approval_state():
+def test_ea_governance_approved_marker_updates_cumulative_approval_state():
     # Regression for the TOGAF pipeline feature -- TOGAF_COMPLIANCE_APPROVED
     # must be a registered marker, matching the literal "status" value
     # TOGAF_Compliance_Agent saves, or loop_control's own
     # required={"togaf_compliance_status": "APPROVED"} check would never
     # be satisfied.
-    save_iteration_feedback({"status": "TOGAF_COMPLIANCE_APPROVED", "data": []}, channel="togaf_compliance")
+    save_iteration_feedback({"status": "EA_GOVERNANCE_APPROVED", "data": []}, channel="ea_governance")
 
     import json
     from process_toolkit.feedback.iteration_feedback import APPROVAL_FILENAME
@@ -59,7 +59,7 @@ def test_togaf_compliance_approved_marker_updates_cumulative_approval_state():
 
     with open(output_path(APPROVAL_FILENAME), "r", encoding="utf-8") as f:
         state = json.load(f)
-    assert state["togaf_compliance_status"] == "APPROVED"
+    assert state["ea_governance_status"] == "APPROVED"
 
 
 def test_separate_channels_do_not_overwrite_each_other():
@@ -143,12 +143,12 @@ def test_format_review_status_summary_handles_no_review_yet():
     assert "no review has run yet this turn" in summary
 
 
-def test_format_review_status_summary_renders_a_readable_togaf_compliance_label():
+def test_format_review_status_summary_renders_a_readable_ea_governance_label():
     # Regression: plain channel.capitalize() rendered "togaf_compliance" as "Togaf_compliance"
     # (no underscore handling, no second capital) -- confirmed live-reachable via togaf.hocon's
     # own step 7, which always calls channels=["togaf_compliance"].
-    summary = format_review_status_summary(channels=("togaf_compliance",))
-    assert "TOGAF Compliance: no review has run yet this turn." in summary
+    summary = format_review_status_summary(channels=("ea_governance",))
+    assert "Enterprise Architecture Governance: no review has run yet this turn." in summary
     assert "Togaf_compliance" not in summary
 
 

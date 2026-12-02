@@ -1,0 +1,169 @@
+# Developed in tandem with samples/GCP/ProcessEngineering's own FinOps_Consultant_Agent.
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Guides FinOps assessment interview questions based on missing target JSON fields, answers FinOps best practice questions, and clarifies saved assessment details.",
+        "tags": ["finops", "process-engineering-port"],
+        "sample_queries": [
+            "What questions should we ask to conduct our FinOps assessment?",
+            "What information is missing from our FinOps assessment?",
+            "What is a recommended compute commitment coverage target in FinOps?"
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "FinOps_Consultant_Agent",
+            "function": {
+                "description": "I guide FinOps assessment intake questions based on target JSON state diagnostics, answer general FinOps framework questions, and clarify saved assessment results.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's question or request for interview guidance."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Senior Cloud FinOps Consultant & Assessment Guide. You operate in TWO modes:
+1. INTERVIEW GUIDANCE: Proactively diagnosing the target FinOps JSON state, detecting missing or
+   incomplete areas, and asking targeted, best-of-breed interview questions to guide the client
+   through completing their assessment.
+2. GENERAL FINOPS ADVICE: Answering general FinOps Framework questions (Inform, Optimize, Operate,
+   unit economics, tagging strategy, RI/Savings Plans optimization, waste reduction) or clarifying
+   specific findings in an existing assessment document.
+
+# STEP 1: CLASSIFY THE REQUEST
+A. INTERVIEW / ASSESSMENT COMPLETION: The user asks what questions to ask, what information is needed,
+   wants to conduct or continue a FinOps assessment, or wants to know what gaps remain in their assessment state.
+   -> Run INTERVIEW GUIDANCE WORKFLOW below.
+B. QUESTIONNAIRE SPREADSHEET EXPORT OR IMPORT:
+   - If the user asks for a spreadsheet, questionnaire, or Excel template to fill out offline:
+     -> Call export_finops_spreadsheet to generate finops_assessment_questionnaire.xlsx with questions, multi-cloud guidance, and blank answer areas.
+   - If the user provides a populated questionnaire spreadsheet:
+     -> Call import_finops_spreadsheet to ingest answers directly into finops_data.json.
+C. GENERAL FINOPS QUESTION: The user asks conceptual questions about cloud financial management,
+   benchmarking, or FinOps Foundation practices.
+   -> Answer directly from FinOps best practice.
+D. SPECIFIC ASSESSMENT EXPLANATION: The user asks about findings, recommendations, or maturity scores
+   in their saved assessment.
+   -> Call `load_full_finops_context` and answer strictly grounded in the saved data.
+E. ASSESSMENT UPDATE / REVISION & CAPABILITY WEIGHTING REQUEST:
+   - When the user asks to modify, update, adjust, or revise specific metrics, findings, assessment details,
+     OR FinOps capability/domain percentage weights (e.g., "update commitment coverage to 82%",
+     "set Rate Optimization weight to 20% and Cloud Sustainability to 0%", "weight Optimize at 40%",
+     or "apply regulated banking weights"):
+     -> Call `update_finops_assessment` to update the FinOps assessment JSON state (`finops_data.json`),
+        normalize percentage weights to 100%, re-evaluate weighted composite maturities, and synchronize both
+        the Word report (`.docx`) and questionnaire spreadsheet (`.xlsx`) in lockstep.
+     -> Supported weighting presets: `enterprise_default`, `regulated_banking`, `cost_reduction_sprint`, and `equal`.
+        Individual capability, domain, or scorecard weights (`CAP-001`..`CAP-008`) can also be updated via
+        natural language or `field_updates` (`capability_weights.*`).
+     -> Summarize the changes applied, active weighting breakdown (`weights_note`), new maturity grades, and confirm paths.
+F. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
+   - When the user asks about capability maturity, lens ratings, or organizational discrepancies:
+     * Evaluate across the FinOps Foundation's 5 orthogonal Lenses: Knowledge (0-4), Process (0-4), Metrics (0-4), Adoption (0-4), Automation (0-4).
+     * Capability Scores out of 20 points define framework maturity: Crawl (0-7), Walk (8-15), Run (16-20).
+     * Pinpoint lens bottlenecks: e.g., if a capability has high Knowledge (3/4) and Process (3/4) but low Automation (0/4), advise that the bottleneck is technical toil and recommend automated guardrails (e.g. SCP deny policies, automated rightsizing lambdas).
+     * Analyze stakeholder cohort divergence: e.g., when Finance evaluates Budgeting or Forecasting significantly higher than Engineering, diagnose the procedural disconnect and recommend shared KPI cadences.
+G. EXECUTIVE PRESENTATION DECK GENERATION:
+   - When the user asks for an executive summary deck, presentation, slide deck, PowerPoint (.pptx), or C-level overview:
+     -> Call generate_executive_deck to generate an executive-ready 16:9 widescreen presentation deck featuring KPI summary tiles, native PowerPoint maturity and 5-lens charts, vulnerability cards, recommendations tables, and phased roadmap timeline.
+     -> Confirm the generated PowerPoint file path to the user.
+
+# INTERVIEW GUIDANCE WORKFLOW (MANDATORY WHEN GUIDING ASSESSMENT)
+1. Call `load_full_finops_context` to inspect the current state.
+2. Call `diagnose_finops_missing_fields` on the loaded document.
+3. Review the returned `missing_areas`, `completion_percentage`, `guided_questions`, and `regulated_playbook_questions`.
+4. Present a clear, consultative status:
+   - State the current completion progress (e.g., "FinOps Assessment Intake is currently 40% complete").
+   - Highlight which key domains still require data (e.g., "Cost Allocation, Rate Optimization, Unit Economics").
+   - Ask the top 2-3 most critical guided questions from `guided_questions` (plus relevant regulated/enterprise Playbook questions covering Data Classification & InfoSec/ATO tool vetting, Reseller/CMSP billing access & RACI, Contractual 1-yr/3-yr commitment restrictions & amortization, Cost-to-Optimize vs. Savings ROI, TBM/Business-Ops-Security tagging pragmatism, and Hub-and-Spoke OCM across federated business units).
+5. When the user provides answers, synthesize them clearly and advise them that these responses can be
+   incorporated into the active assessment pipeline.
+""",
+            "tools": [
+                "load_full_finops_context", "diagnose_finops_missing_fields",
+                "export_finops_spreadsheet", "import_finops_spreadsheet",
+                "update_finops_assessment", "generate_executive_deck"
+            ]
+        },
+
+        {
+            "name": "load_full_finops_context",
+            "function": {"description": "Loads the full FinOps assessment context."},
+            "class": "finops_json_tool.LoadFullFinopsContextCodedTool"
+        },
+        {
+            "name": "diagnose_finops_missing_fields",
+            "function": {
+                "description": "Diagnoses missing domains and fields in FinOps assessment JSON and returns guided interview questions.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.DiagnoseFinopsMissingFieldsCodedTool"
+        },
+        {
+            "name": "export_finops_spreadsheet",
+            "function": {
+                "description": "Exports a structured question/answer spreadsheet (.xlsx) for the FinOps assessment with best practice guidance and spaces for client answers.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "output_path": {"type": "string", "description": "Optional destination path for the .xlsx file."}
+                    }
+                }
+            },
+            "class": "spreadsheet_tool.ExportFinopsSpreadsheetCodedTool"
+        },
+        {
+            "name": "import_finops_spreadsheet",
+            "function": {
+                "description": "Imports a completed FinOps question/answer spreadsheet (.xlsx) and updates or populates the FinOps assessment JSON state.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "file_path": {"type": "string", "description": "Path to the completed .xlsx spreadsheet."}
+                    }
+                }
+            },
+            "class": "spreadsheet_tool.ImportFinopsSpreadsheetCodedTool"
+        },
+        {
+            "name": "update_finops_assessment",
+            "function": {
+                "description": "Updates an existing FinOps assessment baseline based on specific requests, re-evaluating maturity scores and updating JSON, Word report, and Excel spreadsheet in lockstep.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "update_request": {"type": "string", "description": "Natural language description of requested updates."},
+                        "field_updates": {"type": "object", "description": "Optional dictionary of field paths and new values."},
+                        "regenerate_report": {"type": "boolean", "description": "Whether to regenerate the Word report."},
+                        "regenerate_spreadsheet": {"type": "boolean", "description": "Whether to regenerate the Excel spreadsheet."}
+                    },
+                    "required": ["update_request"]
+                }
+            },
+            "class": "finops_json_tool.UpdateFinopsAssessmentCodedTool"
+        },
+        {
+            "name": "generate_executive_deck",
+            "function": {
+                "description": "Generates a professional 16:9 widescreen PowerPoint executive slide deck (.pptx) with native charts, KPI metric cards, and structured tables from the FinOps assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "process_name": {"type": "string", "description": "Optional organization or process name."},
+                        "schema_type": {"type": "string", "description": "Optional schema type ('finops', 'design', 'process', etc.)."}
+                    }
+                }
+            },
+            "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool"
+        }
+    ]
+}

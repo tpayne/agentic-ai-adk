@@ -30,12 +30,15 @@ from process_toolkit.schema.requirements_json import REQUIREMENTS_SUMMARY_FILENA
 from process_toolkit.schema.test_specification_json import TEST_SPECIFICATION_FILENAME
 from process_toolkit.schema.proposal_response_json import PROPOSAL_RESPONSE_FILENAME
 from process_toolkit.schema.design_json import DESIGN_TEMPLATE
-from process_toolkit.schema.togaf_json import TOGAF_JSON_FILENAME
+from process_toolkit.schema.ea_json import EA_JSON_FILENAME, LEGACY_EA_JSON_FILENAME
 from process_toolkit.schema.itsm_json import ITSM_JSON_FILENAME
+from process_toolkit.schema.finops_json import FINOPS_JSON_FILENAME
 from process_toolkit.docgen.themes import apply_theme
 from process_toolkit.docgen.structure import (
     _add_version_history_table,
     _add_table_of_contents,
+    _renumber_document_headings,
+    finalize_standard_document,
     _label_from_key,
     add_iso_page_break,
 )
@@ -105,7 +108,7 @@ from process_toolkit.docgen.test_specification_sections import (
     _add_test_dependency_register_section,
     _add_test_specification_glossary_section,
 )
-from process_toolkit.docgen.togaf_sections import (
+from process_toolkit.docgen.ea_sections import (
     _add_architecture_vision_section,
     _add_architecture_requirements_section,
     _add_architecture_principles_section,
@@ -116,7 +119,7 @@ from process_toolkit.docgen.togaf_sections import (
     _add_opportunities_and_solutions_section,
     _add_migration_planning_section,
     _add_architecture_compliance_assessment_section,
-    _add_glossary_and_references_section as _add_togaf_glossary_and_references_section,
+    _add_glossary_and_references_section as _add_ea_glossary_and_references_section,
 )
 from process_toolkit.docgen.itsm_sections import (
     _add_service_catalog_section,
@@ -145,6 +148,21 @@ from process_toolkit.docgen.itsm_sections import (
     _add_risks_and_controls_section as _add_itsm_risks_and_controls_section,
     _add_glossary_and_references_section as _add_itsm_glossary_and_references_section,
 )
+from process_toolkit.docgen.finops_sections import (
+    _add_finops_attribution_notice_section,
+    _add_finops_executive_summary_section,
+    _add_finops_maturity_dashboard_section,
+    _add_finops_capability_details_section,
+    _add_finops_domains_section,
+    _add_finops_maturity_matrix_section,
+    _add_finops_lens_assessments_section,
+    _add_finops_findings_section,
+    _add_finops_recommendations_section,
+    _add_finops_roadmap_section,
+    _add_finops_adoption_playbook_section,
+    _add_finops_glossary_section,
+)
+from process_toolkit.docgen.finops_charts import generate_finops_chart_bundle
 from process_toolkit.docgen.proposal_response_sections import (
     _add_executive_summary_section,
     _add_win_themes_section,
@@ -259,33 +277,29 @@ def _apply_global_styles(doc: docx.Document):
 
 def create_standard_doc_from_file(
     process_name: str = "Process", schema_type: Optional[str] = None, design_variant: Optional[str] = None,
-    togaf_variant: Optional[str] = None,
+    ea_variant: Optional[str] = None, togaf_variant: Optional[str] = None,
 ) -> str:
     """
     Generate a structured, ISO-formatted Word document from the master
     JSON (output/process_data.json, output/design_data.json,
-    output/requirements_summary.json, output/proposal_response.json, or
-    output/togaf_data.json).
+    output/requirements_summary.json, output/proposal_response.json,
+    output/test_specification.json, output/ea_data.json, output/itsm_data.json,
+    or output/finops_data.json).
     `schema_type` defaults to auto-detecting from which master file exists
     on disk (detect_schema_type_from_disk) -- note that auto-detect NEVER
-    resolves to "requirements"/"proposal_response"/"togaf": detect_schema_
-    type_from_disk() only ever returns "process"/"design", by design (none
-    of the other three is ever the thing someone wants rendered often
-    enough to guess at from whichever file happens to exist). A
-    requirements, proposal-response, or TOGAF document is only ever built
-    when schema_type is passed explicitly.
-
-    `design_variant` ("hld"|"lld"|"both", default "both") is only
-    meaningful when `resolved_type == "design"` -- see
-    _build_design_documents's own docstring. `togaf_variant`
-    ("vision"|"definition"|"both", default "both") is only meaningful when
-    `resolved_type == "togaf"` -- see _build_togaf_documents's own
-    docstring. Each is ignored for every other schema type.
+    resolves to "requirements"/"proposal_response"/"enterprise_architecture":
+    an explicit `schema_type` is required for those document types.
+    Backwards-compatible aliases `"ea"` and `"togaf"` resolve to
+    `"enterprise_architecture"`, and `togaf_variant` aliases `ea_variant`.
     """
     logger.debug(f"Creating document for process: {process_name}...")
 
     try:
+        effective_ea_variant = ea_variant if ea_variant is not None else togaf_variant
         resolved_type = schema_type or detect_schema_type_from_disk()
+        if resolved_type in ("ea", "togaf"):
+            resolved_type = "enterprise_architecture"
+
         if resolved_type == "requirements":
             data_filename = REQUIREMENTS_SUMMARY_FILENAME
         elif resolved_type == "proposal_response":
@@ -294,26 +308,26 @@ def create_standard_doc_from_file(
             data_filename = TEST_SPECIFICATION_FILENAME
         elif resolved_type == "design":
             data_filename = DESIGN_JSON_FILENAME
-        elif resolved_type == "togaf":
-            data_filename = TOGAF_JSON_FILENAME
+        elif resolved_type == "enterprise_architecture":
+            data_filename = EA_JSON_FILENAME
         elif resolved_type == "itsm":
             data_filename = ITSM_JSON_FILENAME
+        elif resolved_type == "finops":
+            data_filename = FINOPS_JSON_FILENAME
         elif resolved_type == "process":
             data_filename = PROCESS_JSON_FILENAME
         else:
             return (
                 f"ERROR: Unrecognized schema_type '{schema_type}' -- expected 'process', 'design', "
-                f"'requirements', 'proposal_response', 'test_specification', 'togaf', or 'itsm'."
+                f"'requirements', 'proposal_response', 'test_specification', 'enterprise_architecture', 'itsm', or 'finops'."
             )
 
         data_path = paths.output_path(data_filename)
+        if not os.path.exists(data_path) and resolved_type == "enterprise_architecture":
+            legacy_path = paths.output_path(LEGACY_EA_JSON_FILENAME)
+            if os.path.exists(legacy_path):
+                data_path = legacy_path
         if not os.path.exists(data_path):
-            # A routine, fully-expected condition (nothing has been
-            # created/saved yet for this schema type -- the standard
-            # "regenerate before anything exists" case) -- return the
-            # same "ERROR: ... No such file ..." shape callers already
-            # match on, without the traceback.print_exc() below, which
-            # is reserved for genuinely unexpected failures.
             return f"ERROR: No such file or directory: '{data_path}'"
 
         with open(data_path, "r", encoding="utf-8") as f:
@@ -321,14 +335,12 @@ def create_standard_doc_from_file(
 
         data = raw_data.get("process_design") if isinstance(raw_data, dict) and "process_design" in raw_data else raw_data
 
-        # Design and TOGAF documents build their own Document()/apply_
-        # theme() per file (one or two), unlike every other schema type
-        # below, which share a single document -- see
-        # _build_design_documents/_build_togaf_documents.
+        # Design and Enterprise Architecture documents build their own
+        # Document()/apply_theme() per file (one or two).
         if resolved_type == "design":
             return _build_design_documents(data, process_name, design_variant)
-        if resolved_type == "togaf":
-            return _build_togaf_documents(data, process_name, togaf_variant)
+        if resolved_type == "enterprise_architecture":
+            return _build_ea_documents(data, process_name, effective_ea_variant)
 
         doc = docx.Document()
         apply_theme(doc)
@@ -341,6 +353,8 @@ def create_standard_doc_from_file(
             out_path = _build_test_specification_document(doc, data, process_name)
         elif resolved_type == "itsm":
             out_path = _build_itsm_document(doc, data, process_name)
+        elif resolved_type == "finops":
+            out_path = _build_finops_document(doc, data, process_name)
         else:
             out_path = _build_process_document(doc, data, process_name)
 
@@ -534,10 +548,15 @@ def _build_process_document(doc: docx.Document, data: dict, process_name: str) -
 
     _add_glossary(doc)
 
+    finalize_standard_document(doc)
+
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+
 
 
 def _build_requirements_document(doc: docx.Document, data: dict, process_name: str) -> str:
@@ -696,12 +715,15 @@ def _build_requirements_document(doc: docx.Document, data: dict, process_name: s
     # rendered above -- same mechanism _build_design_document already
     # uses, needed for the same reason (conditional sections mean fixed
     # literal numbers would collide/gap).
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+
 
 
 def _build_test_specification_document(doc: docx.Document, data: dict, process_name: str) -> str:
@@ -788,12 +810,15 @@ def _build_test_specification_document(doc: docx.Document, data: dict, process_n
         add_iso_page_break(doc)
     rendered = _add_additional_data_section(doc, data, consumed_keys)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+
 
 
 _ITSM_DOC_TYPE_LABEL = r"(?:itsm process document|itsm|it service management)"
@@ -854,6 +879,20 @@ def _build_itsm_document(doc: docx.Document, data: dict, process_name: str) -> s
 
     doc.add_paragraph()
     doc.add_paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
+    p_notice = doc.add_paragraph()
+    p_notice.paragraph_format.space_before = Pt(12)
+    r_nlbl = p_notice.add_run("Framework & Trademark Notice: ")
+    r_nlbl.bold = True
+    r_nlbl.font.size = Pt(8.5)
+    r_ntxt = p_notice.add_run(
+        "This document is generated by an independent, MIT-licensed open-source utility structured "
+        "around general IT Service Management (ITSM) best practices. ITIL® is a registered trademark "
+        "of PeopleCert / AXELOS Limited; this tool and its outputs are not affiliated with, endorsed "
+        "by, or certified by PeopleCert or AXELOS Limited."
+    )
+    r_ntxt.italic = True
+    r_ntxt.font.size = Pt(8.5)
 
     add_iso_page_break(doc)
 
@@ -926,12 +965,15 @@ def _build_itsm_document(doc: docx.Document, data: dict, process_name: str) -> s
         add_iso_page_break(doc)
     rendered = _add_additional_data_section(doc, data, consumed_keys)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+
 
 
 def _build_proposal_response_document(doc: docx.Document, data: dict, process_name: str) -> str:
@@ -1104,12 +1146,241 @@ def _build_proposal_response_document(doc: docx.Document, data: dict, process_na
     # Fix up section numbers from the final set of headings that actually
     # rendered above -- same mechanism _build_requirements_document/
     # _build_design_document already use.
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     # Save
     out_path = paths.output_path(f"{safe_filename_component(name)}.docx")
     doc.save(out_path)
     return out_path
+
+
+_FINOPS_DOC_TYPE_LABEL = r"(?:finops assessment report|finops assessment|cloud finops assessment|finops)"
+_FINOPS_TITLE_LEADING_LABEL_RE = re.compile(
+    rf"^\s*{_FINOPS_DOC_TYPE_LABEL}\s*(?:for)?\s*[:\-]?\s*", re.IGNORECASE
+)
+_FINOPS_TITLE_TRAILING_LABEL_RE = re.compile(
+    rf"\s*[:\-]?\s*{_FINOPS_DOC_TYPE_LABEL}\s*$", re.IGNORECASE
+)
+
+
+def _strip_finops_doc_type_label(title: str) -> str:
+    stripped = _FINOPS_TITLE_LEADING_LABEL_RE.sub("", title, count=1)
+    stripped = _FINOPS_TITLE_TRAILING_LABEL_RE.sub("", stripped, count=1)
+    return stripped.strip(" :-")
+
+
+_FINOPS_CONSUMED_KEYS = {
+    "schema_version", "framework_version", "focus_version",
+    "assessment_metadata", "capabilities", "lens_assessments",
+    "adoption_playbook", "capability_weights",
+    # CONFIRMED AS A REAL BUG: "scopes" and "prioritized_recommendations"
+    # were marked consumed here even though no section anywhere renders
+    # either -- real, schema-legal assessment data (the scope tags, and
+    # any prioritized_recommendations distinct from actionable_recommendations)
+    # was silently dropped entirely instead of falling through to the
+    # appendix catch-all like every other genuinely-unrendered key does.
+    "document_metadata", "executive_summary", "domains", "maturity_matrix",
+    "observations_and_findings", "actionable_recommendations", "roadmap",
+    "glossary_and_references", "appendix",
+}
+
+
+def _build_finops_document(doc: docx.Document, data: dict, process_name: str) -> str:
+    """Builds the FinOps Foundation-compliant assessment report document (.docx)
+    with embedded Maturity Dashboard, Domains & Capabilities Map, Per-Domain Bar
+    Charts, and 22-Capability deep-dive recommendations. Returns the saved path."""
+    from docx.shared import RGBColor
+
+    metadata = data.get("document_metadata") or {}
+    assess_meta = data.get("assessment_metadata") or {}
+    raw_title = str(metadata.get("title") or "")
+    title_stripped = _strip_finops_doc_type_label(raw_title)
+    org_name = str(metadata.get("organization_name") or title_stripped or process_name)
+    raw_name = title_stripped or org_name
+    name = _strip_finops_doc_type_label(raw_name) or raw_name
+    version = str(metadata.get("version", "1.0"))
+    assessor = str(metadata.get("assessor") or metadata.get("assessment_lead") or assess_meta.get("assessor") or "FinOps Assessment Lead")
+    scope = str(metadata.get("scope") or metadata.get("assessment_scope") or assess_meta.get("scope") or "")
+    assessment_date = str(metadata.get("assessment_date") or assess_meta.get("assessment_date") or datetime.now().strftime("%Y-%m-%d"))
+
+    consumed_keys = set(_FINOPS_CONSUMED_KEYS)
+
+    # Configure running header & confidential footer (suppressed on cover page)
+    for sec in doc.sections:
+        sec.different_first_page_header_footer = True
+        hdr_p = sec.header.paragraphs[0]
+        hdr_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        hdr_r = hdr_p.add_run(f"{org_name}  |  FinOps Maturity Assessment Report")
+        hdr_r.font.size = Pt(8.5)
+        hdr_r.font.color.rgb = RGBColor(100, 116, 139)
+
+        ftr_p = sec.footer.paragraphs[0]
+        ftr_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        ftr_r = ftr_p.add_run(
+            f"Private and Confidential — Prepared exclusively for {org_name}. "
+            f"Adapted from the FinOps Foundation Framework (CC BY 4.0)."
+        )
+        ftr_r.italic = True
+        ftr_r.font.size = Pt(8.0)
+        ftr_r.font.color.rgb = RGBColor(100, 116, 139)
+
+    # Generate high-resolution FinOps Foundation visual charts bundle
+    chart_bundle = None
+    try:
+        chart_bundle = generate_finops_chart_bundle(data)
+    except Exception:
+        logger.exception("Failed to generate FinOps visual chart bundle; proceeding without charts.")
+
+    try:
+        # ---- COVER PAGE ----
+        doc.add_paragraph()
+        p_kicker = doc.add_paragraph()
+        p_kicker.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        rk = p_kicker.add_run("FINOPS FOUNDATION FRAMEWORK COMPLIANT")
+        rk.bold = True
+        rk.font.size = Pt(10.5)
+        rk.font.color.rgb = RGBColor(30, 91, 136)
+
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before = Pt(18)
+        run = p.add_run(name)
+        run.bold = True
+        run.font.size = Pt(28)
+        run.font.color.rgb = RGBColor(15, 23, 42)
+
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_after = Pt(24)
+        rs = p.add_run("FinOps Maturity & Optimization Assessment Report")
+        rs.font.size = Pt(18)
+        rs.font.color.rgb = RGBColor(71, 85, 105)
+
+        p_prep = doc.add_paragraph()
+        p_prep.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_prep.add_run("Prepared for").font.size = Pt(11)
+
+        p_org = doc.add_paragraph()
+        p_org.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_org.paragraph_format.space_after = Pt(24)
+        ro = p_org.add_run(org_name)
+        ro.bold = True
+        ro.font.size = Pt(16)
+        ro.font.color.rgb = RGBColor(30, 91, 136)
+
+        doc.add_paragraph()
+        if metadata.get("recipient_name"):
+            recip = str(metadata["recipient_name"])
+            if metadata.get("recipient_title"):
+                recip = f"{recip}, {metadata['recipient_title']}"
+            doc.add_paragraph(f"For: {recip}")
+        doc.add_paragraph(f"Assessment Date: {assessment_date}")
+        doc.add_paragraph(f"Assessor: {assessor}")
+        if scope:
+            doc.add_paragraph(f"Assessment Scope: {scope}")
+        if metadata.get("industry_sector"):
+            doc.add_paragraph(f"Industry Sector: {metadata['industry_sector']}")
+        doc.add_paragraph(f"Framework Alignment: {data.get('framework_version', 'FinOps Framework (4 Domains, 22 Capabilities)')} / {data.get('focus_version', 'FOCUS 1.1')}")
+        doc.add_paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
+        add_iso_page_break(doc)
+
+        # ---- DOCUMENT CONTROL + ATTRIBUTION + TOC ----
+        _add_version_history_table(
+            doc,
+            version=version,
+            author=assessor,
+            description="FinOps Foundation-compliant maturity assessment report with visual dashboard and 22-capability roadmap.",
+        )
+
+        add_iso_page_break(doc)
+        _add_finops_attribution_notice_section(doc, org_name=org_name)
+
+        add_iso_page_break(doc)
+        doc.add_heading("Table of Contents", level=1)
+        _add_table_of_contents(doc)
+        add_iso_page_break(doc)
+
+        # ---- BODY SECTIONS ----
+        rendered = _add_finops_executive_summary_section(
+            doc,
+            data.get("executive_summary"),
+            chart_bundle=chart_bundle,
+            data=data,
+        )
+
+        if chart_bundle:
+            if rendered:
+                add_iso_page_break(doc)
+            rendered = _add_finops_maturity_dashboard_section(doc, chart_bundle)
+
+            if rendered:
+                add_iso_page_break(doc)
+            rendered = _add_finops_capability_details_section(
+                doc,
+                chart_bundle["profile"],
+                domain_charts=chart_bundle.get("domain_charts"),
+            )
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_domains_section(doc, data.get("domains"))
+
+        if rendered:
+            add_iso_page_break(doc)
+        matrix_rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
+
+        lens_rendered = _add_finops_lens_assessments_section(
+            doc,
+            data.get("lens_assessments"),
+            heading=(
+                "5.1 FinOps Foundation 5-Lens Capability Assessment"
+                if matrix_rendered
+                else "5.0 FinOps Foundation 5-Lens Capability Assessment"
+            ),
+            chart_bundle=chart_bundle,
+            heading_level=2 if matrix_rendered else 1,
+        )
+        if matrix_rendered or lens_rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_findings_section(doc, data.get("observations_and_findings"))
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_recommendations_section(doc, data.get("actionable_recommendations"), chart_bundle=chart_bundle)
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_roadmap_section(doc, data.get("roadmap"))
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_finops_adoption_playbook_section(doc, data=data, chart_bundle=chart_bundle)
+
+        glossary = data.get("glossary_and_references")
+        if glossary:
+            if rendered:
+                add_iso_page_break(doc)
+            rendered = _add_finops_glossary_section(doc, glossary)
+
+        if rendered:
+            add_iso_page_break(doc)
+        rendered = _add_additional_data_section(doc, data, consumed_keys)
+
+        finalize_standard_document(doc)
+
+        # Save
+        out_path = paths.output_path(f"{safe_filename_component(name)}_FinOps_Assessment.docx")
+        doc.save(out_path)
+        return out_path
+    finally:
+        # generate_finops_chart_bundle now caches by content hash (see its
+        # own docstring) so the pptx deck builder can reuse this same
+        # chart_dir for the same data instead of re-rendering from
+        # scratch -- cleanup is owned by that cache's own bounded
+        # eviction, not by this one caller.
+        pass
+
 
 
 # A document_metadata.title/system_name sometimes bakes in a doc-type label
@@ -1486,7 +1757,7 @@ def _build_hld_document(doc: docx.Document, data: dict, process_name: str, has_l
 
     rendered = _add_design_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' HLD')}.docx")
     doc.save(out_path)
@@ -1515,7 +1786,7 @@ def _build_lld_document(doc: docx.Document, data: dict, process_name: str, has_h
 
     rendered = _add_design_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' LLD')}.docx")
     doc.save(out_path)
@@ -1615,57 +1886,44 @@ def _build_design_documents(data: dict, process_name: str, design_variant: Optio
 
 
 # ============================================================
-# TOGAF ARCHITECTURE VISION / ARCHITECTURE DEFINITION DOCUMENTS
+# ENTERPRISE ARCHITECTURE (ADM PHASE A-G) VISION / DEFINITION DOCUMENTS
 # ============================================================
 
-# "Architecture Vision Document"/"Architecture Definition Document"/"TOGAF"
-# must never leak into document_metadata.system_name/.title and from there
-# into the saved filename -- the exact confirmed-bug precedent as design's
-# own _strip_design_doc_type_label (a title like "Combined HLD/LLD for X"
-# produced a saved file literally named "..._LLD.docx" with the composition
-# description baked in).
-_TOGAF_DOC_TYPE_LABEL = r"(?:architecture vision document|architecture definition document|togaf)"
-_TOGAF_TITLE_LEADING_LABEL_RE = re.compile(
-    rf"^\s*{_TOGAF_DOC_TYPE_LABEL}\s*(?:for)?\s*[:\-]?\s*", re.IGNORECASE
+# "Architecture Vision Document"/"Architecture Definition Document"/"Enterprise Architecture"
+# (or legacy "TOGAF") must never leak into document_metadata.system_name/.title
+# and from there into the saved filename.
+_EA_DOC_TYPE_LABEL = r"(?:architecture vision document|architecture definition document|enterprise architecture|togaf)"
+_EA_TITLE_LEADING_LABEL_RE = re.compile(
+    rf"^\s*{_EA_DOC_TYPE_LABEL}\s*(?:for)?\s*[:\-]?\s*", re.IGNORECASE
 )
-_TOGAF_TITLE_TRAILING_LABEL_RE = re.compile(
-    rf"\s*[:\-]?\s*{_TOGAF_DOC_TYPE_LABEL}\s*$", re.IGNORECASE
+_EA_TITLE_TRAILING_LABEL_RE = re.compile(
+    rf"\s*[:\-]?\s*{_EA_DOC_TYPE_LABEL}\s*$", re.IGNORECASE
 )
 
 
-def _strip_togaf_doc_type_label(title: str) -> str:
-    stripped = _TOGAF_TITLE_LEADING_LABEL_RE.sub("", title, count=1)
-    stripped = _TOGAF_TITLE_TRAILING_LABEL_RE.sub("", stripped, count=1)
+def _strip_ea_doc_type_label(title: str) -> str:
+    stripped = _EA_TITLE_LEADING_LABEL_RE.sub("", title, count=1)
+    stripped = _EA_TITLE_TRAILING_LABEL_RE.sub("", stripped, count=1)
     return stripped.strip(" :-")
 
 
-class _TogafMeta:
+class _EAMeta:
     """Small bag of cover-page/title fields derived from document_metadata
     -- shared by both _build_architecture_vision_document and
-    _build_architecture_definition_document so the two can never silently
-    diverge on how they compute the system's own name."""
+    _build_architecture_definition_document."""
 
     __slots__ = ("name", "version")
 
     def __init__(self, data: dict, process_name: str):
         metadata = data.get("document_metadata") or {}
         raw_title = str(metadata.get("title") or "")
-        title_stripped = _strip_togaf_doc_type_label(raw_title)
-        # CONFIRMED AS A REAL BUG: falling back to raw_title here (as an earlier version of
-        # this line did) re-introduces the exact naming-hygiene bug this stripping exists to
-        # fix -- if raw_title stripped to "" it means raw_title WAS entirely a doc-type label
-        # (e.g. "Architecture Vision Document"), so falling back to that same unstripped
-        # label is always wrong. system_name/process_name are the only safe fallbacks.
+        title_stripped = _strip_ea_doc_type_label(raw_title)
         raw_name = title_stripped or str(metadata.get("system_name") or process_name)
-        self.name = _strip_togaf_doc_type_label(raw_name) or raw_name
+        self.name = _strip_ea_doc_type_label(raw_name) or raw_name
         self.version = str(metadata.get("version", "1.0"))
 
 
-# Every top-level togaf_data.json key this renderer knows how to handle,
-# across BOTH documents -- same reasoning as design's own
-# _DESIGN_CONSUMED_KEYS: each document only renders its own half, but both
-# must keep the full set out of their own Additional Data catch-all.
-_TOGAF_CONSUMED_KEYS = {
+_EA_CONSUMED_KEYS = {
     "document_metadata", "architecture_vision", "architecture_requirements_specification",
     "architecture_principles", "business_architecture", "data_architecture",
     "application_architecture", "technology_architecture", "opportunities_and_solutions",
@@ -1674,10 +1932,9 @@ _TOGAF_CONSUMED_KEYS = {
 }
 
 
-def _add_togaf_cover_and_toc(doc: docx.Document, meta: _TogafMeta, subtitle: str) -> None:
-    """Cover page + Document Control (version history) + Table of
-    Contents -- identical structure for both TOGAF documents, just a
-    different subtitle."""
+def _add_ea_cover_and_toc(doc: docx.Document, meta: _EAMeta, subtitle: str) -> None:
+    """Cover page + Document Control (version history & independent notice) + Table of
+    Contents -- identical structure for both Enterprise Architecture documents."""
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run = p.add_run(meta.name)
@@ -1696,7 +1953,17 @@ def _add_togaf_cover_and_toc(doc: docx.Document, meta: _TogafMeta, subtitle: str
 
     _add_version_history_table(
         doc, version=meta.version, author="Enterprise Architect",
-        description="Initial generated TOGAF architecture artifact",
+        description="Initial generated Enterprise Architecture (ADM Phase A-G) artifact",
+    )
+
+    p_notice = doc.add_paragraph()
+    r_nl = p_notice.add_run("Framework & Trademark Notice: ")
+    r_nl.bold = True
+    p_notice.add_run(
+        "This document is generated by an independent, MIT-licensed open-source utility loosely "
+        "aligned with general Enterprise Architecture and Architecture Development Method (ADM) "
+        "Phase A-G concepts. It is not affiliated with, endorsed by, or certified by The Open Group. "
+        "TOGAF is a registered trademark of The Open Group."
     )
 
     add_iso_page_break(doc)
@@ -1706,17 +1973,16 @@ def _add_togaf_cover_and_toc(doc: docx.Document, meta: _TogafMeta, subtitle: str
     add_iso_page_break(doc)
 
 
-def _add_togaf_trailing_sections(doc: docx.Document, data: dict, rendered: bool) -> bool:
+def _add_ea_trailing_sections(doc: docx.Document, data: dict, rendered: bool) -> bool:
     """Glossary and References, Appendix, and Additional Data -- common to
-    BOTH TOGAF documents, duplicated into each so either one is genuinely
-    standalone-usable on its own."""
+    BOTH Enterprise Architecture documents."""
     glossary_and_references = data.get("glossary_and_references")
     appendix = data.get("appendix") if isinstance(data.get("appendix"), dict) else None
 
     if glossary_and_references:
         if rendered:
             add_iso_page_break(doc)
-        rendered = _add_togaf_glossary_and_references_section(doc, glossary_and_references)
+        rendered = _add_ea_glossary_and_references_section(doc, glossary_and_references)
 
     if appendix:
         if rendered:
@@ -1725,7 +1991,7 @@ def _add_togaf_trailing_sections(doc: docx.Document, data: dict, rendered: bool)
 
     if rendered:
         add_iso_page_break(doc)
-    rendered = _add_additional_data_section(doc, data, _TOGAF_CONSUMED_KEYS)
+    rendered = _add_additional_data_section(doc, data, _EA_CONSUMED_KEYS)
 
     return rendered
 
@@ -1734,12 +2000,10 @@ def _build_architecture_vision_document(
     doc: docx.Document, data: dict, process_name: str, has_definition_companion: bool,
 ) -> str:
     """Builds the Architecture Vision Document: ADM Phase A, the
-    Architecture Requirements Specification, and Architecture Principles
-    -- everything a stakeholder needs to understand WHY this architecture
-    exists and WHAT it must satisfy, as a standalone document."""
-    meta = _TogafMeta(data, process_name)
+    Architecture Requirements Specification, and Architecture Principles."""
+    meta = _EAMeta(data, process_name)
 
-    _add_togaf_cover_and_toc(doc, meta, "Architecture Vision Document")
+    _add_ea_cover_and_toc(doc, meta, "Architecture Vision Document")
 
     rendered = True
     doc.add_heading("Document Overview", level=1)
@@ -1777,9 +2041,9 @@ def _build_architecture_vision_document(
             doc, architecture_principles, heading="3.0 Architecture Principles",
         )
 
-    rendered = _add_togaf_trailing_sections(doc, data, rendered)
+    rendered = _add_ea_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' Architecture Vision')}.docx")
     doc.save(out_path)
@@ -1791,12 +2055,10 @@ def _build_architecture_definition_document(
 ) -> str:
     """Builds the Architecture Definition Document: Business, Data,
     Application, and Technology Architecture, Opportunities and Solutions,
-    Migration Planning, and the Architecture Compliance Assessment --
-    everything a reader needs to understand HOW this architecture is
-    structured and the plan to get there, as a standalone document."""
-    meta = _TogafMeta(data, process_name)
+    Migration Planning, and Architecture Compliance Assessment."""
+    meta = _EAMeta(data, process_name)
 
-    _add_togaf_cover_and_toc(doc, meta, "Architecture Definition Document")
+    _add_ea_cover_and_toc(doc, meta, "Architecture Definition Document")
 
     rendered = True
     doc.add_heading("Document Overview", level=1)
@@ -1804,7 +2066,7 @@ def _build_architecture_definition_document(
         f"This document presents the Architecture Definition for {meta.name}: "
         "its business, data, application, and technology architecture, the "
         "gaps between its current and target state, the plan to migrate "
-        "toward it, and its compliance against known standards and "
+        "toward it, and its alignment against known standards and "
         "requirements."
     )
     if has_vision_companion:
@@ -1833,9 +2095,9 @@ def _build_architecture_definition_document(
                 add_iso_page_break(doc)
             rendered = renderer(doc, value, heading=heading)
 
-    rendered = _add_togaf_trailing_sections(doc, data, rendered)
+    rendered = _add_ea_trailing_sections(doc, data, rendered)
 
-    _renumber_design_document_headings(doc)
+    finalize_standard_document(doc)
 
     out_path = paths.output_path(f"{safe_filename_component(meta.name + ' Architecture Definition')}.docx")
     doc.save(out_path)
@@ -1843,32 +2105,12 @@ def _build_architecture_definition_document(
 
 
 def _as_dict(value: Any) -> dict:
-    """`value or {}` only guards against falsy values (None, "", 0) --
-    CONFIRMED AS A REAL BUG via a live run: an agent-generated
-    business_architecture.capabilities list containing a bare int
-    (instead of a {"name": ...} object) is truthy, so `int_value or {}`
-    keeps the int, and the subsequent `.get("name")` raised
-    AttributeError, aborting TOGAF document generation entirely even
-    though the content had already been validated and APPROVED. Any
-    field an LLM populates can be any JSON type regardless of the
-    template's own shape, so every one of this function's dict-shaped
-    reads goes through this instead of a bare `or {}`."""
     return value if isinstance(value, dict) else {}
 
 
-def _togaf_has_real_definition_content(data: dict) -> bool:
+def _ea_has_real_definition_content(data: dict) -> bool:
     """True only if at least one Architecture Definition section has a
-    real, agent-populated entry -- NOT just a truthy section object.
-    TOGAF_TEMPLATE's own sections are deliberately non-empty "one-item
-    example shapes" (see that module's own docstring: "so the generating
-    agent lands on real key names"), which makes a plain
-    `bool(data.get(key))` truthy even for the pristine, never-filled-in
-    template. CONFIRMED AS A REAL BUG this way: _resolve_togaf_variant
-    called with "definition" against the raw TOGAF_TEMPLATE returned
-    {"definition"} instead of the intended hard-empty ERROR, because
-    every section's own placeholder dict/list is itself non-empty. Checks
-    each section's own identifying field instead -- empty string there
-    means "still the placeholder", not "real content"."""
+    real, agent-populated entry -- NOT just a truthy template placeholder."""
     business_architecture = _as_dict(data.get("business_architecture"))
     if any(_as_dict(c).get("name") for c in business_architecture.get("capabilities") or []):
         return True
@@ -1911,27 +2153,14 @@ def _togaf_has_real_definition_content(data: dict) -> bool:
     return False
 
 
-def _resolve_togaf_variant(togaf_variant: Optional[str], data: dict):
-    """
-    Resolves which TOGAF document(s) to build: {"vision"}, {"definition"},
-    or {"vision", "definition"} -- or an "ERROR: ..." string for an
-    invalid/unsatisfiable request. `togaf_variant` is
-    "vision"|"definition"|"both", case-insensitive; None/"" is treated as
-    "both". Mirrors _resolve_design_variant's own contract exactly.
-
-    Unlike design's LLD (which has a hard-empty case -- a document titled
-    "Low-Level Design" with nothing in it would be actively misleading),
-    the Architecture Vision Document has no equivalent: Document Overview
-    always renders, and architecture_vision/architecture_requirements_
-    specification/architecture_principles are foundational content
-    TOGAF_Agent always populates. An explicitly-requested "definition"
-    with NONE of its own content present is the one hard-empty case here.
-    """
-    variant = (togaf_variant or "both").strip().lower()
+def _resolve_ea_variant(ea_variant: Optional[str], data: dict):
+    """Resolves which Enterprise Architecture document(s) to build:
+    {"vision"}, {"definition"}, or {"vision", "definition"}."""
+    variant = (ea_variant or "both").strip().lower()
     if variant not in ("vision", "definition", "both"):
-        return f"ERROR: Unrecognized togaf_variant '{togaf_variant}' -- expected 'vision', 'definition', or 'both'."
+        return f"ERROR: Unrecognized ea_variant '{ea_variant}' -- expected 'vision', 'definition', or 'both'."
 
-    has_definition = _togaf_has_real_definition_content(data)
+    has_definition = _ea_has_real_definition_content(data)
 
     if variant == "vision":
         return {"vision"}
@@ -1939,38 +2168,30 @@ def _resolve_togaf_variant(togaf_variant: Optional[str], data: dict):
         if not has_definition:
             return (
                 "ERROR: Cannot build an Architecture Definition Document -- no business, data, "
-                "application, or technology architecture content is present in the saved TOGAF data."
+                "application, or technology architecture content is present in the saved Enterprise Architecture data."
             )
         return {"definition"}
 
-    # "both": whichever the data actually supports -- always include
-    # "vision" (foundational, always has something), include "definition"
-    # only if it has real content.
     result = {"vision"}
     if has_definition:
         result.add("definition")
     return result
 
 
-def _format_togaf_build_result(results: dict) -> str:
-    """Formats the SUCCESS string for _build_togaf_documents. Mirrors
-    _format_design_build_result's own two-shape convention exactly."""
+def _format_ea_build_result(results: dict) -> str:
     if set(results) == {"vision", "definition"}:
         return f"SUCCESS: Professional documents saved -- Vision: {results['vision']}; Definition: {results['definition']}"
     if results:
         return f"SUCCESS: Professional document saved at {next(iter(results.values()))}"
-    return "ERROR: No document variant was selected to build."  # unreachable given the resolver above
+    return "ERROR: No document variant was selected to build."
 
 
-def _build_togaf_documents(data: dict, process_name: str, togaf_variant: Optional[str]) -> str:
-    """
-    Builds and saves the Architecture Vision Document, the Architecture
-    Definition Document, or both, depending on `togaf_variant` -- the
-    TOGAF-schema counterpart to _build_design_documents.
-    """
-    variant = _resolve_togaf_variant(togaf_variant, data)
+def _build_ea_documents(data: dict, process_name: str, ea_variant: Optional[str]) -> str:
+    """Builds and saves the Architecture Vision Document, the Architecture
+    Definition Document, or both, depending on `ea_variant`."""
+    variant = _resolve_ea_variant(ea_variant, data)
     if isinstance(variant, str):
-        return variant  # already an "ERROR: ..." string
+        return variant
 
     results = {}
     if "vision" in variant:
@@ -1986,74 +2207,11 @@ def _build_togaf_documents(data: dict, process_name: str, togaf_variant: Optiona
             doc, data, process_name, has_vision_companion=("vision" in variant),
         )
 
-    return _format_togaf_build_result(results)
+    return _format_ea_build_result(results)
 
 
 # ============================================================
-# HEADING RENUMBERING (design document)
+# HEADING RENUMBERING (delegated to shared structure.py helper)
 # ============================================================
 
-_LEADING_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)*\s+")
-_APPENDIX_PREFIX_RE = re.compile(r"^Appendix\s+[A-Za-z]:\s*", re.IGNORECASE)
-_SUBSECTION_NUMBER_RE = re.compile(r"^\d+\.(\d+)\s+(.*)$")
-
-
-def _set_paragraph_text(paragraph, new_text: str) -> None:
-    """Replaces a heading paragraph's visible text while keeping its
-    existing run formatting. doc.add_heading() always creates the heading
-    text in a single run, so this only needs to touch runs[0]."""
-    if not paragraph.runs:
-        paragraph.add_run(new_text)
-        return
-    paragraph.runs[0].text = new_text
-    for extra_run in paragraph.runs[1:]:
-        extra_run.text = ""
-
-
-def _renumber_design_document_headings(doc: docx.Document) -> None:
-    """
-    Re-derives every top-level section number and appendix letter from
-    the FINAL, actual set of Heading 1 paragraphs in the document, in the
-    order they were really rendered -- rather than trusting the literal
-    "N.0 ..."/"Appendix X: ..." text each section-adding function
-    hardcodes when it writes its own heading.
-
-    This is necessary because several section renderers here carry fixed
-    numbers that assume every earlier optional section always renders,
-    which is not the normal case -- which sections render depends on
-    what's actually present in the source JSON. Renumbering after the
-    fact sidesteps collisions/gaps: a section that didn't render is
-    simply not there to be numbered.
-
-    Heading 2 subsections (e.g. "12.1 Runtime Processing and Sequence
-    Flows") are also corrected: their trailing ".Y title" is kept as-is,
-    and only the leading section number is swapped for whatever
-    `section_no` its enclosing Heading 1 was actually just corrected to.
-    """
-    section_no = 0
-    appendix_idx = 0
-    for paragraph in doc.paragraphs:
-        if paragraph.style is None:
-            continue
-
-        if paragraph.style.name == "Heading 2":
-            match = _SUBSECTION_NUMBER_RE.match(paragraph.text)
-            if match and section_no:
-                subsection_idx, rest = match.groups()
-                _set_paragraph_text(paragraph, f"{section_no}.{subsection_idx} {rest}")
-            continue
-
-        if paragraph.style.name != "Heading 1":
-            continue
-        text = paragraph.text
-
-        if _APPENDIX_PREFIX_RE.match(text):
-            rest = _APPENDIX_PREFIX_RE.sub("", text).strip()
-            letter = chr(ord("A") + appendix_idx)
-            appendix_idx += 1
-            _set_paragraph_text(paragraph, f"Appendix {letter}: {rest}")
-        elif _LEADING_NUMBER_RE.match(text):
-            rest = _LEADING_NUMBER_RE.sub("", text).strip()
-            section_no += 1
-            _set_paragraph_text(paragraph, f"{section_no}.0 {rest}")
-        # else: unnumbered heading (Document Control, Table of Contents) -- leave as-is.
+_renumber_design_document_headings = _renumber_document_headings

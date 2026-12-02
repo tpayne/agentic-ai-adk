@@ -148,7 +148,7 @@ def test_domain_disambiguation_covers_all_seven_domains():
     assert "Signal words for a PROPOSAL RESPONSE:" in text
     assert "Signal words for a TEST SPECIFICATION:" in text
     assert "Enterprise Agile Portfolio Backlog" in text
-    assert "Signal words for TOGAF ARCHITECTURE ARTIFACTS:" in text
+    assert "Signal words for ENTERPRISE ARCHITECTURE ARTIFACTS:" in text
 
 
 def test_rule_10_ambiguous_intent_rejects_recency_based_defaulting():

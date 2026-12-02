@@ -65,7 +65,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
         agent_type="orchestrator",
         inputs=["user_prompt", "attachment_directory", "file_context"],
         outputs=["routed_response", "lifecycle_report"],
-        artifacts=["process_definition", "high_level_design", "cloud_architecture", "requirements_summary", "proposal_response", "test_specification", "portfolio_backlog", "togaf_artifacts", "itsm_artifacts", "project_plan", "pert_cpm"],
+        artifacts=["process_definition", "high_level_design", "cloud_architecture", "requirements_summary", "proposal_response", "test_specification", "portfolio_backlog", "ea_artifacts", "itsm_artifacts", "finops_artifacts", "project_plan", "pert_cpm"],
         dependencies=[],
         tags=["orchestrator", "router", "intent_classification", "multi_domain"],
     ),
@@ -473,40 +473,40 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
 
     # -------------------------------------------------------------
-    # TOGAF Enterprise Architecture Domain
+    # Enterprise Architecture (ADM Phase A-G) Domain
     # -------------------------------------------------------------
-    "togaf": AgentCard(
-        name="togaf",
-        description="Generates TOGAF-compliant enterprise architecture deliverables: Architecture Vision Document and Architecture Definition Document.",
+    "enterprise_architecture": AgentCard(
+        name="enterprise_architecture",
+        description="Generates Enterprise Architecture deliverables loosely aligned with general ADM Phase A-G concepts: Architecture Vision Document and Architecture Definition Document.",
         category="governance",
         agent_type="generator",
         inputs=["high_level_design", "requirements_summary"],
-        outputs=["togaf_artifacts", "architecture_vision_docx", "architecture_definition_docx"],
-        artifacts=["togaf_artifacts"],
+        outputs=["ea_artifacts", "architecture_vision_docx", "architecture_definition_docx"],
+        artifacts=["ea_artifacts"],
         dependencies=["design"],
-        tags=["togaf", "adm", "architecture_vision", "architecture_definition", "traceability_matrix"],
+        tags=["enterprise_architecture", "adm", "architecture_vision", "architecture_definition", "traceability_matrix"],
     ),
-    "togaf_scenario_tester": AgentCard(
-        name="togaf_scenario_tester",
-        description="Traces qualitative impacts of capability deprecation, vendor changes, and compliance risks across TOGAF matrices.",
+    "ea_scenario_tester": AgentCard(
+        name="ea_scenario_tester",
+        description="Traces qualitative impacts of capability deprecation, vendor changes, and compliance risks across Enterprise Architecture matrices.",
         category="governance",
         agent_type="simulator",
-        inputs=["togaf_artifacts", "what_if_scenario"],
+        inputs=["ea_artifacts", "what_if_scenario"],
         outputs=["impact_assessment"],
-        artifacts=["togaf_artifacts"],
-        dependencies=["togaf"],
-        tags=["togaf_what_if", "capability_impact", "traceability_audit"],
+        artifacts=["ea_artifacts"],
+        dependencies=["enterprise_architecture"],
+        tags=["ea_what_if", "capability_impact", "traceability_audit"],
     ),
-    "togaf_consultant": AgentCard(
-        name="togaf_consultant",
-        description="Answers questions about an existing TOGAF architecture artifact set, or general TOGAF/enterprise-architecture questions that need no saved artifact set at all.",
+    "ea_consultant": AgentCard(
+        name="ea_consultant",
+        description="Answers questions about an existing Enterprise Architecture artifact set, or general enterprise-architecture (ADM Phase A-G) questions that need no saved artifact set at all.",
         category="governance",
         agent_type="consultant",
-        inputs=["togaf_artifacts", "query"],
+        inputs=["ea_artifacts", "query"],
         outputs=["explanation_report"],
-        artifacts=["togaf_artifacts"],
-        dependencies=["togaf"],
-        tags=["togaf_qa", "adm", "read_only", "general_knowledge"],
+        artifacts=["ea_artifacts"],
+        dependencies=["enterprise_architecture"],
+        tags=["ea_qa", "adm", "read_only", "general_knowledge"],
     ),
 
     # -------------------------------------------------------------
@@ -591,6 +591,76 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
 
     # -------------------------------------------------------------
+    # FinOps Domain
+    # -------------------------------------------------------------
+    "finops": AgentCard(
+        name="finops",
+        description="Comprehensive Cloud FinOps maturity and optimization assessment aligned with FinOps Foundation best practices across Inform, Optimize, and Operate phases.",
+        category="finops",
+        agent_type="pipeline",
+        inputs=["finops_brief", "directory_context", "cloud_spend_data"],
+        outputs=["finops_artifacts", "finops_document_docx", "finops_executive_deck_pptx", "finops_assessment_spreadsheet_xlsx"],
+        artifacts=["finops_artifacts", "executive_deck"],
+        dependencies=[],
+        tags=["finops", "cloud_financial_management", "cost_optimization", "maturity_assessment", "executive_deck"],
+    ),
+    "finops_update": AgentCard(
+        name="finops_update",
+        description="State-aware updater for an existing FinOps assessment that updates commitment coverage, spend figures, or policies and regenerates the Word report and executive presentation deck.",
+        category="finops",
+        agent_type="pipeline",
+        inputs=["finops_artifacts", "modification_request"],
+        outputs=["finops_artifacts", "finops_document_docx", "finops_executive_deck_pptx", "finops_assessment_spreadsheet_xlsx"],
+        artifacts=["finops_artifacts", "executive_deck"],
+        dependencies=["finops"],
+        tags=["finops", "update", "delta_analysis"],
+    ),
+    "finops_import": AgentCard(
+        name="finops_import",
+        description="Directly imports a directory of source assets (billing exports, cost reports, architecture docs) into finops_data.json.",
+        category="finops",
+        agent_type="importer",
+        inputs=["directory_path"],
+        outputs=["finops_artifacts"],
+        artifacts=["finops_artifacts"],
+        dependencies=[],
+        tags=["import", "finops", "billing_import", "file_extraction"],
+    ),
+    "finops_consultant": AgentCard(
+        name="finops_consultant",
+        description="Dual-mode consultant that guides FinOps assessment interview questions by diagnosing missing JSON fields, and answers general FinOps framework questions.",
+        category="finops",
+        agent_type="consultant",
+        inputs=["finops_artifacts", "query"],
+        outputs=["interview_guidance", "finops_consultation"],
+        artifacts=["finops_artifacts"],
+        dependencies=["finops"],
+        tags=["finops", "consultant", "interview_guidance", "questionnaire"],
+    ),
+    "finops_reviewer": AgentCard(
+        name="finops_reviewer",
+        description="Audits a saved FinOps assessment for quality, FinOps Foundation framework alignment, and suggests high-impact cost optimization improvements.",
+        category="finops",
+        agent_type="reviewer",
+        inputs=["finops_artifacts"],
+        outputs=["audit_findings", "suggested_improvements"],
+        artifacts=["finops_artifacts"],
+        dependencies=["finops"],
+        tags=["audit", "finops", "quality_review", "recommendations"],
+    ),
+    "finops_simulation_query": AgentCard(
+        name="finops_simulation_query",
+        description="Simulates cloud cost trajectories, commitment coverage sensitivity (1-year vs 3-year term commitments), workload waste elimination, and 12-month savings curves over an existing FinOps assessment.",
+        category="finops",
+        agent_type="simulator",
+        inputs=["finops_artifacts", "query"],
+        outputs=["simulation_report"],
+        artifacts=["finops_artifacts", "simulation_report"],
+        dependencies=["finops"],
+        tags=["simulation", "finops", "cost_trajectory", "commitment_sensitivity"],
+    ),
+
+    # -------------------------------------------------------------
     # Document Regeneration Utility
     # -------------------------------------------------------------
     "regenerate_document": AgentCard(
@@ -600,7 +670,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
         agent_type="generator",
         inputs=["saved_json_artifact"],
         outputs=["rendered_docx", "rendered_png"],
-        artifacts=["process_definition", "high_level_design", "requirements_summary", "proposal_response", "test_specification", "togaf_artifacts", "itsm_artifacts"],
+        artifacts=["process_definition", "high_level_design", "requirements_summary", "proposal_response", "test_specification", "ea_artifacts", "itsm_artifacts", "finops_artifacts"],
         dependencies=[],
         tags=["docgen", "docx", "rendering"],
     ),

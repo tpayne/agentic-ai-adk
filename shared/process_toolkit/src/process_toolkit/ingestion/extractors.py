@@ -7,7 +7,10 @@ framework-specific, so the logic carries over unchanged.
 
 import base64
 import os
+import re
+import struct
 import tempfile
+from datetime import datetime, timedelta
 from typing import Optional
 
 from process_toolkit.docgen.project_plan_export import mspdi_project_title, parse_mspdi_tasks
@@ -186,19 +189,96 @@ def _extract_eml_file(path: str) -> str:
     return "\n".join(header_lines) + "\n\n" + (body or "")
 
 
-def _extract_msg_file(path: str) -> str:
-    import extract_msg
-    msg = extract_msg.Message(path)
+def _read_ole_mapi_string(ole, prop_id: str) -> str:
+    """Reads a MAPI string property from an Outlook .msg OLE2/CFBF container
+    (prefers UTF-16LE 001F stream, falls back to CP1252 001E stream)."""
+    for suffix, encoding in (("001F", "utf-16-le"), ("001E", "cp1252")):
+        stream_name = f"__substg1.0_{prop_id}{suffix}"
+        if ole.exists(stream_name):
+            raw = ole.openstream(stream_name).read()
+            return raw.decode(encoding, errors="replace").rstrip("\x00").strip()
+    return ""
+
+
+def _read_ole_mapi_filetime(ole, prop_id: str) -> Optional[datetime]:
+    """Reads a MAPI FILETIME property (64-bit, 100ns intervals since
+    1601-01-01) and converts it to a naive datetime, or None if the
+    stream doesn't exist or can't be parsed."""
+    stream_name = f"__substg1.0_{prop_id}0040"
+    if not ole.exists(stream_name):
+        return None
+    raw = ole.openstream(stream_name).read()
+    if len(raw) < 8:
+        return None
+    filetime = struct.unpack("<Q", raw[:8])[0]
+    if filetime == 0:
+        return None
     try:
+        return datetime(1601, 1, 1) + timedelta(microseconds=filetime / 10)
+    except OverflowError:
+        return None
+
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_HTML_SCRIPT_STYLE_RE = re.compile(r"(?is)<(script|style)\b.*?</\1>")
+_HTML_ENTITIES = (
+    ("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"),
+)
+
+
+def _html_to_plain_text(html: str) -> str:
+    """Minimal HTML-to-text conversion for a .msg's PR_HTML body when no
+    plain-text PR_BODY stream exists -- strips tags and a handful of
+    common entities, collapsing blank lines. Deliberately not a full HTML
+    parser; this is a fallback for the common case, not a general-purpose
+    renderer."""
+    text = _HTML_SCRIPT_STYLE_RE.sub("", html)
+    text = _HTML_TAG_RE.sub(" ", text)
+    for entity, repl in _HTML_ENTITIES:
+        text = text.replace(entity, repl)
+    lines = [ln.strip() for ln in text.splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _extract_msg_file(path: str) -> str:
+    """Extracts subject/sender/recipient/date headers and the message body
+    from a Microsoft Outlook .msg (OLE2/CFBF) file using BSD-licensed
+    `olefile` (avoids the GPL-licensed `extract_msg` dependency -- see
+    THIRD_PARTY_NOTICES.md's dependency-license policy).
+
+    CONFIRMED AS A REAL BUG: this used to read ONLY the plain-text PR_BODY
+    (MAPI property 1000) with no fallback, and dropped the Date header
+    entirely. Outlook's default compose format is HTML/RTF, not plain
+    text, so a .msg with no PR_BODY stream (the common case) silently
+    extracted to an empty body with no error. Falls back to a stripped-
+    down PR_HTML (1013) when PR_BODY is empty; PR_RTF_COMPRESSED-only
+    bodies (Outlook's LZFu-compressed RTF, no HTML or plain-text stream at
+    all) remain unsupported -- decompressing LZFu is out of scope for this
+    lightweight extractor.
+    """
+    import olefile
+
+    with olefile.OleFileIO(path) as ole:
+        subject = _read_ole_mapi_string(ole, "0037")
+        sender = _read_ole_mapi_string(ole, "0C1A") or _read_ole_mapi_string(ole, "0C1F")
+        recipient = _read_ole_mapi_string(ole, "0E04")
+        sent_at = _read_ole_mapi_filetime(ole, "0039") or _read_ole_mapi_filetime(ole, "0E06")
+        body = _read_ole_mapi_string(ole, "1000")
+        if not body:
+            html_body = _read_ole_mapi_string(ole, "1013")
+            if html_body:
+                body = _html_to_plain_text(html_body)
         header_lines = [
-            f"{label}: {value}" for label, value in (
-                ("Subject", msg.subject), ("From", msg.sender),
-                ("To", msg.to), ("Date", msg.date),
-            ) if value
+            f"{label}: {value}"
+            for label, value in (
+                ("Subject", subject),
+                ("From", sender),
+                ("To", recipient),
+                ("Date", sent_at.strftime("%Y-%m-%d %H:%M:%S") if sent_at else ""),
+            )
+            if value
         ]
-        return "\n".join(header_lines) + "\n\n" + (msg.body or "")
-    finally:
-        msg.close()
+        return "\n".join(header_lines) + ("\n\n" if header_lines else "") + body
 
 
 _EXCEL_MAX_ROWS_PER_SHEET = 200

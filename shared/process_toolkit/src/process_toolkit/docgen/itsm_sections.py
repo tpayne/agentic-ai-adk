@@ -19,7 +19,7 @@ from docx.shared import Inches, Pt
 from process_toolkit.docgen.structure import apply_iso_table_formatting, _set_cell_bullets, _leading_number
 from process_toolkit.docgen.content import _render_diagram_descriptor
 from process_toolkit.docgen.design_sections import _natural_sort_key, _bullet_at, _add_bulleted_group
-from process_toolkit.docgen.togaf_sections import _as_integration_points_context
+from process_toolkit.docgen.ea_sections import _as_integration_points_context
 
 
 def _set_header_row(table, headers) -> None:

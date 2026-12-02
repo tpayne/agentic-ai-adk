@@ -1,0 +1,101 @@
+"""Wiring coverage for the FinOps assessment pipeline family in Neurosan:
+registries/finops.hocon (create/conduct), registries/finops_update.hocon (update),
+and the standalone networks (finops_import, finops_consultant, finops_reviewer).
+"""
+
+from pathlib import Path
+import pytest
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+REGISTRIES = PROJECT_ROOT / "registries"
+
+
+def test_manifest_registers_all_five_finops_networks():
+    text = (REGISTRIES / "manifest.hocon").read_text(encoding="utf-8")
+    for name in (
+        "finops.hocon",
+        "finops_update.hocon",
+        "finops_import.hocon",
+        "finops_consultant.hocon",
+        "finops_reviewer.hocon",
+        "finops_simulation_query.hocon",
+    ):
+        assert f'"{name}": true' in text
+
+
+def test_router_routes_and_enables_every_finops_network():
+    text = (REGISTRIES / "process_architect.hocon").read_text(encoding="utf-8")
+    orchestrator_start = text.index('"name": "Process_Architect_Orchestrator"')
+    tools_start = text.index('"tools": [', orchestrator_start)
+    tools_text = text[tools_start:text.index("]", tools_start)]
+
+    for route in (
+        "/finops",
+        "/finops_update",
+        "/finops_import",
+        "/finops_consultant",
+        "/finops_reviewer",
+        "/finops_simulation_query",
+    ):
+        assert f'"{route}"' in tools_text
+
+    assert "### 1j. FINOPS ASSESSMENT GENERATION OR UPDATE" in text
+    assert "### 3h. FINOPS COST OPTIMIZATION & COMMITMENT SIMULATION" in text
+    assert "### 4p. FINOPS ASSESSMENT INTERVIEW GUIDANCE / Q&A" in text
+    assert "### 4q. FINOPS ASSESSMENT QUALITY AUDIT & IMPROVEMENT SUGGESTIONS" in text
+
+
+def test_finops_coded_tools_importable():
+    from coded_tools.finops.finops_json_tool import (
+        LoadMasterFinopsJsonCodedTool,
+        LoadFullFinopsContextCodedTool,
+        LoadFinopsTemplateCodedTool,
+        ValidateFinopsJsonCodedTool,
+        PersistFinalFinopsJsonCodedTool,
+        DiagnoseFinopsMissingFieldsCodedTool,
+    )
+    from coded_tools.finops.doc_generation_tool import GenerateFinopsDocumentCodedTool
+    from coded_tools.finops.load_directory_context_tool import LoadDirectoryContextCodedTool
+    from coded_tools.finops.format_review_status_tool import FormatReviewStatusCodedTool
+    from coded_tools.finops.simulation_tool import SimulateFinopsSavingsCodedTool
+    from coded_tools.finops.spreadsheet_tool import (
+        ExportFinopsSpreadsheetCodedTool,
+        ImportFinopsSpreadsheetCodedTool,
+    )
+
+    assert LoadMasterFinopsJsonCodedTool is not None
+    assert GenerateFinopsDocumentCodedTool is not None
+    assert DiagnoseFinopsMissingFieldsCodedTool is not None
+    assert SimulateFinopsSavingsCodedTool is not None
+    assert ExportFinopsSpreadsheetCodedTool is not None
+    assert ImportFinopsSpreadsheetCodedTool is not None
+
+    from coded_tools.finops_simulation_query.simulation_tool import (
+        SimulateFinopsSavingsCodedTool as SimTool,
+    )
+    from coded_tools.finops_simulation_query.finops_json_tool import (
+        LoadFullFinopsContextCodedTool as LoadContextTool,
+    )
+    assert SimTool is not None
+    assert LoadContextTool is not None
+
+
+def test_finops_consultant_deck_generation_tool_resolves_at_its_declared_class_path():
+    """Regression coverage for a real bug: finops_consultant.hocon declares
+    "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool", which
+    Neuro-San resolves relative to coded_tools/finops_consultant/ (this
+    network's own name) -- the exact same convention finops_json_tool.py
+    and spreadsheet_tool.py already use correctly in this same hocon file.
+    The module was mistakenly created under coded_tools/finops/ instead,
+    where nothing in finops.hocon/finops_update.hocon ever referenced it,
+    so the tool silently failed to resolve for FinOps_Consultant_Agent."""
+    from coded_tools.finops_consultant.deck_generation_tool import (
+        GenerateExecutiveDeckCodedTool,
+    )
+
+    assert GenerateExecutiveDeckCodedTool is not None
+
+
+def test_cli_artifacts_route_recognizes_finops():
+    cli_text = (PROJECT_ROOT / "cli.py").read_text(encoding="utf-8")
+    assert '"finops": "finops_data.json"' in cli_text

@@ -17,7 +17,7 @@ from process_toolkit.schema.process_json import (
 from process_toolkit.schema.requirements_json import REQUIREMENTS_SUMMARY_FILENAME
 from process_toolkit.schema.proposal_response_json import PROPOSAL_RESPONSE_FILENAME
 from process_toolkit.schema.test_specification_json import TEST_SPECIFICATION_FILENAME
-from process_toolkit.schema.togaf_json import TOGAF_JSON_FILENAME
+from process_toolkit.schema.ea_json import EA_JSON_FILENAME
 from process_toolkit.schema.itsm_json import ITSM_JSON_FILENAME
 from process_toolkit.docgen.generation import create_standard_doc_from_file
 from process_toolkit.docgen.structure import add_iso_page_break
@@ -864,7 +864,7 @@ class TestDesignDocumentGeneration:
         assert _blank_page_gaps(lld_path) == []
 
 
-SAMPLE_TOGAF = {
+SAMPLE_EA = {
     "document_metadata": {
         "title": "Checkout Service Architecture", "system_name": "Checkout",
         "version": "1.0",
@@ -914,7 +914,7 @@ SAMPLE_TOGAF = {
 }
 
 
-class TestTogafDocumentGeneration:
+class TestEADocumentGeneration:
     """TOGAF architecture artifacts are split into two SEPARATE .docx
     files (Architecture Vision Document and Architecture Definition
     Document) -- see generation.py's
@@ -932,13 +932,13 @@ class TestTogafDocumentGeneration:
     _as_integration_points_context)."""
 
     def _write_sample(self, data=None):
-        with open(paths.output_path(TOGAF_JSON_FILENAME), "w", encoding="utf-8") as f:
-            json.dump(data or SAMPLE_TOGAF, f)
+        with open(paths.output_path(EA_JSON_FILENAME), "w", encoding="utf-8") as f:
+            json.dump(data or SAMPLE_EA, f)
 
     def test_default_both_variant_produces_two_files_with_the_expected_sections(self):
         self._write_sample()
 
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture")
         assert result.startswith("SUCCESS: Professional documents saved -- Vision: ")
         assert "; Definition: " in result
 
@@ -975,40 +975,40 @@ class TestTogafDocumentGeneration:
 
     def test_explicit_vision_variant_produces_only_the_vision_file(self):
         self._write_sample()
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf", togaf_variant="vision")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture", ea_variant="vision")
         assert result.startswith("SUCCESS: Professional document saved at ")
         out_path = result.split("SUCCESS: Professional document saved at ", 1)[1]
         assert out_path.endswith("Checkout_Service_Architecture_Architecture_Vision.docx")
 
     def test_explicit_definition_variant_produces_only_the_definition_file(self):
         self._write_sample()
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf", togaf_variant="definition")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture", ea_variant="definition")
         assert result.startswith("SUCCESS: Professional document saved at ")
         out_path = result.split("SUCCESS: Professional document saved at ", 1)[1]
         assert out_path.endswith("Checkout_Service_Architecture_Architecture_Definition.docx")
 
     def test_explicit_definition_variant_errors_when_no_definition_content_present(self):
-        data = {"document_metadata": SAMPLE_TOGAF["document_metadata"], "architecture_vision": SAMPLE_TOGAF["architecture_vision"]}
+        data = {"document_metadata": SAMPLE_EA["document_metadata"], "architecture_vision": SAMPLE_EA["architecture_vision"]}
         self._write_sample(data)
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf", togaf_variant="definition")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture", ea_variant="definition")
         assert result.startswith("ERROR:")
 
     def test_explicit_definition_variant_errors_against_the_raw_unfilled_template(self):
-        # Regression: TOGAF_TEMPLATE's own sections are deliberately non-empty "one-item example
+        # Regression: EA_TEMPLATE's own sections are deliberately non-empty "one-item example
         # shapes" (placeholder dicts/lists with empty-string values, not missing keys) -- a plain
         # truthiness check on each section object is truthy even for the pristine template, which
         # made the hard-empty "definition" guard above unreachable for this exact shape. Confirmed
-        # directly: _resolve_togaf_variant("definition", TOGAF_TEMPLATE) used to return
+        # directly: _resolve_togaf_variant("definition", EA_TEMPLATE) used to return
         # {"definition"} instead of this ERROR.
-        from process_toolkit.schema.togaf_json import TOGAF_TEMPLATE
+        from process_toolkit.schema.ea_json import EA_TEMPLATE
 
-        self._write_sample(TOGAF_TEMPLATE)
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf", togaf_variant="definition")
+        self._write_sample(EA_TEMPLATE)
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture", ea_variant="definition")
         assert result.startswith("ERROR:")
 
         # "both" against the same raw template must resolve to vision-only, not both.
-        self._write_sample(TOGAF_TEMPLATE)
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf", togaf_variant="both")
+        self._write_sample(EA_TEMPLATE)
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture", ea_variant="both")
         assert result.startswith("SUCCESS: Professional document saved at ")
         assert "Definition" not in result
 
@@ -1021,42 +1021,42 @@ class TestTogafDocumentGeneration:
         # even though the content had already been validated and
         # APPROVED. Any already-dict-shaped sibling entries in the same
         # list must still be found as real content.
-        data = dict(SAMPLE_TOGAF)
+        data = dict(SAMPLE_EA)
         data["business_architecture"] = dict(data["business_architecture"])
         data["business_architecture"]["capabilities"] = [
             42,
             {"id": "CAP-001", "name": "Supplier Onboarding", "description": "Onboard suppliers."},
         ]
         self._write_sample(data)
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf", togaf_variant="both")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture", ea_variant="both")
         assert result.startswith("SUCCESS: Professional documents saved"), result
         assert "Definition" in result
 
     def test_unrecognized_togaf_variant_is_a_clean_error(self):
         self._write_sample()
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf", togaf_variant="bogus")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture", ea_variant="bogus")
         assert result.startswith("ERROR:")
         assert "bogus" in result
 
     def test_title_baked_in_doc_type_label_is_stripped_from_both_filenames(self):
-        data = dict(SAMPLE_TOGAF)
+        data = dict(SAMPLE_EA)
         data["document_metadata"] = dict(data["document_metadata"])
         data["document_metadata"]["title"] = "Architecture Vision Document for Checkout Service"
         del data["document_metadata"]["system_name"]
         self._write_sample(data)
 
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture")
         assert "Combined" not in result
         assert "Architecture Vision Document" not in result.split("Vision: ", 1)[1]
 
     def test_generic_title_falls_back_to_system_name(self):
-        data = dict(SAMPLE_TOGAF)
+        data = dict(SAMPLE_EA)
         data["document_metadata"] = dict(data["document_metadata"])
         data["document_metadata"]["title"] = "Architecture Vision Document"
         data["document_metadata"]["system_name"] = "Checkout Service"
         self._write_sample(data)
 
-        result = create_standard_doc_from_file("Fallback", schema_type="togaf")
+        result = create_standard_doc_from_file("Fallback", schema_type="enterprise_architecture")
         assert "Checkout_Service_Architecture_Vision.docx" in result
 
     def test_title_that_is_exactly_a_bare_label_falls_back_to_process_name_not_the_label(self):
@@ -1066,13 +1066,13 @@ class TestTogafDocumentGeneration:
         # back to that same label re-introduced the exact naming-hygiene bug the stripping
         # exists to prevent. With no system_name present either, process_name is the only
         # safe fallback left.
-        data = dict(SAMPLE_TOGAF)
+        data = dict(SAMPLE_EA)
         data["document_metadata"] = dict(data["document_metadata"])
         data["document_metadata"]["title"] = "Architecture Vision Document"
         del data["document_metadata"]["system_name"]
         self._write_sample(data)
 
-        result = create_standard_doc_from_file("Checkout Service", schema_type="togaf")
+        result = create_standard_doc_from_file("Checkout Service", schema_type="enterprise_architecture")
         assert "Architecture_Vision_Document" not in result
         assert "Checkout_Service_Architecture_Vision.docx" in result
 
@@ -1082,7 +1082,7 @@ class TestTogafDocumentGeneration:
 
     def test_neither_document_leaks_the_others_content_into_additional_data(self):
         self._write_sample()
-        result = create_standard_doc_from_file("Checkout", schema_type="togaf")
+        result = create_standard_doc_from_file("Checkout", schema_type="enterprise_architecture")
         vision_path = result.split("Vision: ", 1)[1].split("; Definition: ", 1)[0]
         definition_path = result.split("; Definition: ", 1)[1]
 
@@ -1253,3 +1253,42 @@ class TestItsmDocumentGeneration:
 
         text = "\n".join(p.text for p in docx.Document(out_path).paragraphs)
         assert "Additional Data" not in text or "incident_management" not in text.lower()
+
+
+def test_all_document_types_use_shared_finalizer_and_pass_standard_lint(tmp_path, monkeypatch):
+    """Verifies that every standard document builder in generation.py runs through
+    the single shared `finalize_standard_document` pipeline (sequential Heading 1/2/3,
+    sequential Figure numbering, smart subsection pagination, populated TOC fallback,
+    and zero blank pages)."""
+    from process_toolkit.docgen.structure import lint_standard_docx
+
+    monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    cases = [
+        (PROCESS_JSON_FILENAME, SAMPLE_PROCESS_NO_APPENDIX_NO_EXTRA_DATA, "process", "Order Fulfillment"),
+        (REQUIREMENTS_SUMMARY_FILENAME, SAMPLE_REQUIREMENTS_SUMMARY, "requirements", "Payments Platform"),
+        (PROPOSAL_RESPONSE_FILENAME, SAMPLE_PROPOSAL_RESPONSE, "proposal_response", "Vendor Portal"),
+        (TEST_SPECIFICATION_FILENAME, SAMPLE_TEST_SPECIFICATION, "test_specification", "Billing API"),
+        (DESIGN_JSON_FILENAME, SAMPLE_DESIGN, "design", "Payments Core"),
+        (EA_JSON_FILENAME, SAMPLE_EA, "enterprise_architecture", "Enterprise Cloud"),
+        (ITSM_JSON_FILENAME, SAMPLE_ITSM, "itsm", "Checkout Service"),
+    ]
+
+    for filename, payload, schema_type, name in cases:
+        sub = tmp_path / schema_type
+        sub.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(paths, "OUTPUT_DIR", str(sub))
+        monkeypatch.setattr(paths, "output_dir", lambda s=sub: str(s))
+        (sub / filename).write_text(json.dumps(payload), encoding="utf-8")
+
+        result = create_standard_doc_from_file(name, schema_type=schema_type)
+        assert result.startswith("SUCCESS:"), f"{schema_type} failed: {result}"
+
+        docxs = sorted(sub.glob("*.docx"))
+        assert docxs, f"{schema_type} produced no .docx"
+        for docx_file in docxs:
+            issues = lint_standard_docx(str(docx_file))
+            assert issues == [], f"{schema_type} ({docx_file.name}) failed standard lint: {issues}"
+            gaps = _blank_page_gaps(str(docx_file))
+            assert gaps == [], f"{schema_type} ({docx_file.name}) had blank pages: {gaps}"

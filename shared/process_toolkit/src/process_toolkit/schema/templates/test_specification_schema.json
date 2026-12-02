@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/test_specification_schema.json",
+  "title": "Test Specification Schema",
+  "description": "Schema for test specification documents, matching test_specification_json.py's own validate_test_specification structural rules -- a soft, test_cases-focused check, not an exhaustive schema of every narrative section.",
+  "type": "object",
+  "properties": {
+    "test_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string" },
+          "type": { "type": "string" },
+          "description": { "type": "string" },
+          "preconditions": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "steps": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "test_data": { "type": "string" },
+          "expected_result": { "type": "string" },
+          "acceptance_criteria": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "priority": { "type": "string" },
+          "status": { "type": "string" },
+          "traces_to": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "source_artifact": { "type": "string" },
+          "verification_method": { "type": "string" },
+          "owner": { "type": "string" }
+        }
+      }
+    }
+  }
+}

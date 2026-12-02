@@ -106,10 +106,14 @@ def test_create_standard_doc_from_file_builds_a_real_docx_with_expected_sections
     assert "1.0 Process Overview" in heading_texts
     assert "2.0 Stakeholders and Responsibilities" in heading_texts
     assert "3.0 Process Workflow" in heading_texts
-    assert "12.0 Governance Requirements" in heading_texts
-    assert "13.0 Risks and Controls" in heading_texts
-    assert any(h.startswith("Appendix A") for h in heading_texts)
-    assert any(h.startswith("Appendix C: Glossary") for h in heading_texts)
+    # Exact numbers, not just substring checks -- finalize_standard_document's
+    # number_all_h2=True resequences every Heading 2, so a future regression
+    # that drops/duplicates a section number or mislabels an appendix letter
+    # would otherwise go uncaught.
+    assert "7.0 Governance Requirements" in heading_texts
+    assert "8.0 Risks and Controls" in heading_texts
+    assert "Appendix A: Reference Documents" in heading_texts
+    assert "Appendix B: Glossary" in heading_texts
 
 
 def test_process_document_generates_and_embeds_subprocess_diagrams():

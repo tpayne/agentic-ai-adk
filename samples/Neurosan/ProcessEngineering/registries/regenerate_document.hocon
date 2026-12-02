@@ -25,15 +25,15 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Regenerates the current process/design/requirements/proposal-response/test-specification/TOGAF/ITSM document (and, for process/design, its flow diagram) from whatever is already saved on disk -- no re-analysis, no compliance/simulation review, just re-rendering the existing content.",
-        "tags": ["process", "design", "requirements", "proposal-response", "test-specification", "togaf", "itsm", "process-engineering-port"],
+        "description": "Regenerates the current process/design/requirements/proposal-response/test-specification/Enterprise Architecture/ITSM document (and, for process/design, its flow diagram) from whatever is already saved on disk -- no re-analysis, no compliance/simulation review, just re-rendering the existing content.",
+        "tags": ["process", "design", "requirements", "proposal-response", "test-specification", "enterprise_architecture", "itsm", "process-engineering-port"],
         "sample_queries": [
             "Please regenerate the process document.",
             "Regenerate the design document.",
             "Regenerate the requirements document.",
             "Regenerate the proposal response document.",
             "Regenerate the test specification document.",
-            "Regenerate the TOGAF architecture documents.",
+            "Regenerate the Enterprise Architecture documents.",
             "Regenerate the ITSM process document."
         ]
     },
@@ -46,7 +46,7 @@
                 "description": """
 I regenerate ONLY the final Word document (and, for process/design, its flow/architecture diagram)
 for the current process, design, requirements summary, proposal response, test specification,
-TOGAF artifact set, or ITSM process document -- from whatever is already saved on disk. I never
+Enterprise Architecture artifact set, or ITSM process document -- from whatever is already saved on disk. I never
 re-run analysis, design generation, or compliance/simulation review, and I never change the saved
 content itself. Tell me to regenerate the document.
 """,
@@ -83,15 +83,15 @@ Before calling either tool, check whether "inquiry" itself names a domain:
   UNLIKE "requirements"/"proposal_response", the saved test_specification.json DOES have its own
   "name" field (set by Test_Specification_Agent), so no fallback title needs inventing for it.
 - If it explicitly says "TOGAF" / "architecture vision document" / "architecture definition
-  document" / "TOGAF architecture artifacts", schema_type = "togaf" -- same reasoning as
+  document" / "Enterprise Architecture artifacts", schema_type = "enterprise_architecture" -- same reasoning as
   "requirements", NEVER auto-detected. UNLIKE "requirements"/"proposal_response", the saved
-  togaf_data.json DOES have its own document_metadata.system_name/.title, so no fallback title
+  ea_data.json DOES have its own document_metadata.system_name/.title, so no fallback title
   needs inventing for it.
 - If it explicitly says "ITSM" / "ITSM process document" / "IT service management document",
   schema_type = "itsm" -- same reasoning as "requirements", NEVER auto-detected. UNLIKE
   "requirements"/"proposal_response", the saved itsm_data.json DOES have its own
   document_metadata.system_name/.title, so no fallback title needs inventing for it. ITSM has no
-  variant knob at all (always exactly one document) -- do not set design_variant/togaf_variant for it.
+  variant knob at all (always exactly one document) -- do not set design_variant/ea_variant for it.
 - Otherwise (a generic "regenerate the document" with no domain named), leave schema_type unset --
   do NOT guess. This case falls back to whichever single file actually exists on disk (process or
   design only -- never requirements/proposal_response/test_specification); if BOTH a process and a
@@ -110,38 +110,38 @@ The High-Level Design and Low-Level Design are always SEPARATE documents (never 
   doesn't specify -- leave design_variant unset (regenerates whichever of the two the saved design
   data actually supports; typically both).
 This determination is meaningless for every other schema_type -- do not set design_variant at all
-when schema_type is "process"/"requirements"/"proposal_response"/"test_specification"/"togaf"/"itsm".
+when schema_type is "process"/"requirements"/"proposal_response"/"test_specification"/"enterprise_architecture"/"itsm".
 
-# DETERMINE togaf_variant (ONLY relevant when schema_type is, or will resolve to, "togaf")
+# DETERMINE ea_variant (ONLY relevant when schema_type is, or will resolve to, "enterprise_architecture")
 The Architecture Vision Document and the Architecture Definition Document are always SEPARATE
 documents (never one combined file) -- check whether "inquiry" names which one it wants:
 - If it explicitly asks for only the Architecture Vision Document (and does not also mention the
-  Architecture Definition Document or "both"), togaf_variant = "vision".
+  Architecture Definition Document or "both"), ea_variant = "vision".
 - If it explicitly asks for only the Architecture Definition Document (and does not also mention
-  the Architecture Vision Document or "both"), togaf_variant = "definition".
-- Otherwise -- it asks for "the TOGAF documents", "both", or simply doesn't specify -- leave
-  togaf_variant unset (regenerates whichever of the two the saved TOGAF data actually supports;
+  the Architecture Vision Document or "both"), ea_variant = "definition".
+- Otherwise -- it asks for "the Enterprise Architecture documents", "both", or simply doesn't specify -- leave
+  ea_variant unset (regenerates whichever of the two the saved Enterprise Architecture data actually supports;
   typically both).
-This determination is meaningless for every other schema_type -- do not set togaf_variant at all
-when schema_type is not "togaf".
+This determination is meaningless for every other schema_type -- do not set ea_variant at all
+when schema_type is not "enterprise_architecture".
 
 # SEQUENCE
-1. If schema_type is "requirements", "proposal_response", "test_specification", "togaf", or
+1. If schema_type is "requirements", "proposal_response", "test_specification", "enterprise_architecture", or
    "itsm", SKIP this step entirely -- none of these has a single whole-document flow/architecture
-   diagram to regenerate (TOGAF/ITSM each render several independent diagrams inline per-section
-   instead -- see docgen/togaf_sections.py/docgen/itsm_sections.py) -- and go straight to step 2.
+   diagram to regenerate (Enterprise Architecture / ITSM each render several independent diagrams inline per-section
+   instead -- see docgen/ea_sections.py/docgen/itsm_sections.py) -- and go straight to step 2.
    Otherwise, call regenerate_flow_diagram,
    passing {"schema_type": ...} if you determined one above (omit the argument entirely otherwise).
    ALWAYS produces some diagram, even a minimal placeholder when nothing real is saved yet for that
    domain -- so its own result alone does NOT tell you whether a real document exists to regenerate.
    Always proceed to step 2 regardless of what this returns.
 2. Call regenerate_document with the SAME schema_type determination, plus design_variant if you
-   determined one above and schema_type is "design", or togaf_variant if you determined one above
-   and schema_type is "togaf" (no "process_name" argument needed -- the saved JSON's own name/title
+   determined one above and schema_type is "design", or ea_variant if you determined one above
+   and schema_type is "enterprise_architecture" (no "process_name" argument needed -- the saved JSON's own name/title
    takes precedence over the fallback, except for "requirements"/"proposal_response", neither of
    which has a title field at all -- pass a reasonable title yourself, e.g. "<industry_sector>
    Requirements Specification" or "<industry_sector> Proposal Response" if the loaded data names a
-   sector, else "Requirements Specification"/"Proposal Response". "test_specification", "togaf",
+   sector, else "Requirements Specification"/"Proposal Response". "test_specification", "enterprise_architecture",
    and "itsm" DO have their own "name"/"system_name" fields, so no fallback title is needed for any
    of them -- pass "process_name" only as a harmless default if you have nothing better). This is
    the real check: if
@@ -149,10 +149,10 @@ when schema_type is not "togaf".
    there is nothing to regenerate, and that they should create one first (e.g. "create a process for
    ..." / "create a design document for ..." / "read the files in <directory> and summarize the
    requirements" / "respond to this proposal ..." / "create a test specification for the saved
-   requirements" / "generate TOGAF architecture artifacts from the saved design" / "create an ITSM
+   requirements" / "generate Enterprise Architecture artifacts from the saved design" / "create an ITSM
    process document for ..."). If it starts with
    "SUCCESS", report that the document was regenerated from the current saved content (and, for
-   process/design, that the flow diagram was too) -- for "design"/"togaf", the SUCCESS text itself
+   process/design, that the flow diagram was too) -- for "design"/"enterprise_architecture", the SUCCESS text itself
    names which document(s) were actually produced ("...saved at <path>" for one, "...saved -- HLD:
    <path>; LLD: <path>" / "...saved -- Vision: <path>; Definition: <path>" for both); relay that,
    don't assume both always exist.
@@ -182,28 +182,28 @@ Plain prose only in your final reply -- no raw JSON, tool names, or internal fie
         {
             "name": "regenerate_document",
             "function": {
-                "description": "Regenerates the final Word document from whichever process/design/requirements/proposal-response/test-specification/TOGAF/ITSM JSON is already saved on disk.",
+                "description": "Regenerates the final Word document from whichever process/design/requirements/proposal-response/test-specification/Enterprise Architecture/ITSM JSON is already saved on disk.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "schema_type": {
                             "type": "string",
-                            "enum": ["process", "design", "requirements", "proposal_response", "test_specification", "togaf", "itsm"],
-                            "description": "Pass this when the user's own request names which document they mean. \"requirements\"/\"proposal_response\"/\"test_specification\"/\"togaf\"/\"itsm\" must ALWAYS be passed explicitly -- none of these is ever auto-detected. Omit this entirely only for a genuinely generic process/design request -- it then auto-detects from whichever single file exists on disk, which is ambiguous whenever both do."
+                            "enum": ["process", "design", "requirements", "proposal_response", "test_specification", "enterprise_architecture", "itsm"],
+                            "description": "Pass this when the user's own request names which document they mean. \"requirements\"/\"proposal_response\"/\"test_specification\"/\"enterprise_architecture\"/\"itsm\" must ALWAYS be passed explicitly -- none of these is ever auto-detected. Omit this entirely only for a genuinely generic process/design request -- it then auto-detects from whichever single file exists on disk, which is ambiguous whenever both do."
                         },
                         "process_name": {
                             "type": "string",
-                            "description": "Optional fallback document title, used only if the saved JSON itself has no name/title (always required in practice for schema_type=\"requirements\"/\"proposal_response\", neither of which has a title field at all; test_specification, togaf, and itsm have their own \"name\"/\"system_name\" fields so this is just a harmless default for any of them)."
+                            "description": "Optional fallback document title, used only if the saved JSON itself has no name/title (always required in practice for schema_type=\"requirements\"/\"proposal_response\", neither of which has a title field at all; test_specification, enterprise_architecture, and itsm have their own \"name\"/\"system_name\" fields so this is just a harmless default for any of them)."
                         },
                         "design_variant": {
                             "type": "string",
                             "enum": ["hld", "lld", "both"],
                             "description": "Only meaningful when schema_type is \"design\". Which of the two separate design documents to regenerate -- the High-Level Design, the Low-Level Design, or both. Omit to regenerate both (or whichever of the two the current design data actually contains, if only one does)."
                         },
-                        "togaf_variant": {
+                        "ea_variant": {
                             "type": "string",
                             "enum": ["vision", "definition", "both"],
-                            "description": "Only meaningful when schema_type is \"togaf\". Which of the two separate TOGAF documents to regenerate -- the Architecture Vision Document, the Architecture Definition Document, or both. Omit to regenerate both (or whichever of the two the current TOGAF data actually supports, if only one does)."
+                            "description": "Only meaningful when schema_type is \"enterprise_architecture\". Which of the two separate Enterprise Architecture documents to regenerate -- the Architecture Vision Document, the Architecture Definition Document, or both. Omit to regenerate both (or whichever of the two the current Enterprise Architecture data actually supports, if only one does)."
                         }
                     }
                 }

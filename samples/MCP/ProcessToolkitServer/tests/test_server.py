@@ -63,8 +63,8 @@ def _generate_self_signed_cert(tmp_path) -> tuple[str, str]:
     return str(certfile), str(keyfile)
 
 
-def _minimal_valid_togaf_doc() -> dict:
-    data = server.dispatch.DOMAINS["togaf"].load_template()
+def _minimal_valid_ea_doc() -> dict:
+    data = server.dispatch.DOMAINS["enterprise_architecture"].load_template()
     data["document_metadata"].update({
         "document_id": "ARCH-TEST-001",
         "system_name": "Checkout Service",
@@ -73,7 +73,7 @@ def _minimal_valid_togaf_doc() -> dict:
     data["architecture_requirements_specification"]["functional_requirements"] = []
     data["architecture_requirements_specification"]["non_functional_requirements"] = []
     # The template's one-item example shapes (business_architecture.capabilities,
-    # etc.) are placeholders with blank "" values -- validate_togaf_json now
+    # etc.) are placeholders with blank "" values -- validate_ea_json now
     # structurally validates these sections too, so clear them the same way the
     # requirements lists above already are.
     data["business_architecture"]["capabilities"] = []
@@ -98,7 +98,7 @@ def _minimal_valid_itsm_doc() -> dict:
     })
     # The template's one-item example shapes are placeholders with blank
     # "" values -- validate_itsm_json structurally validates these
-    # sections too, so clear them the same way _minimal_valid_togaf_doc
+    # sections too, so clear them the same way _minimal_valid_ea_doc
     # above does.
     data["service_catalog"]["services"] = []
     data["incident_management"]["priority_matrix"] = []
@@ -121,14 +121,14 @@ class TestListSchemaTypes:
         async with Client(server.mcp) as client:
             result = await client.call_tool("list_schema_types")
         assert result.data == sorted([
-            "design", "togaf", "itsm", "process", "requirements", "proposal_response", "test_specification",
+            "design", "enterprise_architecture", "itsm", "finops", "process", "requirements", "proposal_response", "test_specification",
         ])
 
 
 class TestLoadTemplate:
-    async def test_togaf_template_has_document_metadata_shape(self):
+    async def test_ea_template_has_document_metadata_shape(self):
         async with Client(server.mcp) as client:
-            result = await client.call_tool("load_template", {"schema_type": "togaf"})
+            result = await client.call_tool("load_template", {"schema_type": "enterprise_architecture"})
         assert "document_metadata" in result.data
         assert "architecture_vision" in result.data
 
@@ -138,28 +138,28 @@ class TestLoadTemplate:
                 await client.call_tool("load_template", {"schema_type": "nope"})
 
 
-class TestTogafRoundTrip:
+class TestEARoundTrip:
     async def test_validate_persist_generate_document_and_download(self):
-        data = _minimal_valid_togaf_doc()
+        data = _minimal_valid_ea_doc()
         async with Client(server.mcp) as client:
             validation = (await client.call_tool(
-                "validate_json", {"schema_type": "togaf", "data": data},
+                "validate_json", {"schema_type": "enterprise_architecture", "data": data},
             )).data
             assert validation["valid"], validation["issues"]
 
             persisted = (await client.call_tool(
-                "persist_json", {"schema_type": "togaf", "data": data, "session_id": "s1"},
+                "persist_json", {"schema_type": "enterprise_architecture", "data": data, "session_id": "s1"},
             )).data
             assert persisted["success"], persisted["message"]
 
             context = (await client.call_tool(
-                "load_context", {"schema_type": "togaf", "session_id": "s1"},
+                "load_context", {"schema_type": "enterprise_architecture", "session_id": "s1"},
             )).data
             assert context["document_metadata"]["system_name"] == "Checkout Service"
 
             generated = (await client.call_tool(
                 "generate_document",
-                {"schema_type": "togaf", "session_id": "s1", "variant": "vision"},
+                {"schema_type": "enterprise_architecture", "session_id": "s1", "variant": "vision"},
             )).data
             assert generated["message"].startswith("SUCCESS"), generated["message"]
             assert len(generated["documents"]) == 1
@@ -180,10 +180,10 @@ class TestTogafRoundTrip:
             assert fetched["base64"] == doc["base64"]
 
     async def test_sessions_do_not_see_each_others_artifacts(self):
-        data = _minimal_valid_togaf_doc()
+        data = _minimal_valid_ea_doc()
         async with Client(server.mcp) as client:
-            await client.call_tool("persist_json", {"schema_type": "togaf", "data": data, "session_id": "a"})
-            await client.call_tool("generate_document", {"schema_type": "togaf", "session_id": "a"})
+            await client.call_tool("persist_json", {"schema_type": "enterprise_architecture", "data": data, "session_id": "a"})
+            await client.call_tool("generate_document", {"schema_type": "enterprise_architecture", "session_id": "a"})
             artifacts_b = (await client.call_tool("list_artifacts", {"session_id": "b"})).data
         assert artifacts_b == []
 
@@ -261,7 +261,7 @@ class TestItsmRoundTrip:
 class TestGenerateDiagram:
     async def test_not_applicable_schema_types_report_cleanly_without_fabricating_a_diagram(self):
         async with Client(server.mcp) as client:
-            for schema_type in ("requirements", "proposal_response", "test_specification", "togaf", "itsm"):
+            for schema_type in ("requirements", "proposal_response", "test_specification", "enterprise_architecture", "itsm"):
                 result = (await client.call_tool(
                     "generate_diagram", {"schema_type": schema_type, "session_id": "s1"},
                 )).data
@@ -272,7 +272,7 @@ class TestGenerateDiagram:
 class TestExportProcessDesignVsdx:
     async def test_not_applicable_schema_types_report_cleanly_without_fabricating_a_vsdx(self):
         async with Client(server.mcp) as client:
-            for schema_type in ("requirements", "proposal_response", "test_specification", "togaf", "itsm"):
+            for schema_type in ("requirements", "proposal_response", "test_specification", "enterprise_architecture", "itsm"):
                 result = (await client.call_tool(
                     "export_process_design_vsdx", {"schema_type": schema_type, "session_id": "s1"},
                 )).data
@@ -328,7 +328,7 @@ class TestExportCloudarchVsdx:
 class TestExportProjectPlan:
     async def test_not_applicable_schema_types_report_cleanly_without_fabricating_a_plan(self):
         async with Client(server.mcp) as client:
-            for schema_type in ("requirements", "process", "design", "test_specification", "togaf", "itsm"):
+            for schema_type in ("requirements", "process", "design", "test_specification", "enterprise_architecture", "itsm"):
                 result = (await client.call_tool(
                     "export_project_plan", {"schema_type": schema_type, "session_id": "s1"},
                 )).data
@@ -523,10 +523,10 @@ class TestExportProjectPlan:
 
 
 class TestPersistJsonValidatesFirst:
-    async def test_invalid_togaf_data_is_rejected_without_writing_anything(self):
+    async def test_invalid_ea_data_is_rejected_without_writing_anything(self):
         async with Client(server.mcp) as client:
             result = (await client.call_tool(
-                "persist_json", {"schema_type": "togaf", "data": {}, "session_id": "s1"},
+                "persist_json", {"schema_type": "enterprise_architecture", "data": {}, "session_id": "s1"},
             )).data
             assert not result["success"]
 
@@ -645,7 +645,7 @@ class TestRealStreamableHttpTransport:
 
         async with Client(f"http://127.0.0.1:{port}/mcp") as client:
             result = await client.call_tool("list_schema_types")
-        assert "togaf" in result.data
+        assert "enterprise_architecture" in result.data
 
 
 class TestRealHttpsTransport:
@@ -680,7 +680,7 @@ class TestRealHttpsTransport:
         trust_context = ssl.create_default_context(cafile=certfile)
         async with Client(f"https://127.0.0.1:{port}/mcp", verify=trust_context) as client:
             result = await client.call_tool("list_schema_types")
-        assert "togaf" in result.data
+        assert "enterprise_architecture" in result.data
 
     async def test_plain_http_is_rejected_by_a_tls_only_client(self, tmp_path):
         # Same server, same port range, but this time started WITHOUT TLS --

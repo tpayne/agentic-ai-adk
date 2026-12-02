@@ -25,11 +25,11 @@ class TestDomainsTable:
         second = ops.load_template()
         assert "_mutated" not in second
 
-    def test_only_design_and_togaf_declare_a_document_variant_kwarg(self):
+    def test_only_design_and_enterprise_architecture_declare_a_document_variant_kwarg(self):
         variant_domains = {name for name, ops in dispatch.DOMAINS.items() if ops.doc_variant_kwarg}
-        assert variant_domains == {"design", "togaf"}
+        assert variant_domains == {"design", "enterprise_architecture"}
         assert dispatch.DOMAINS["design"].doc_variant_kwarg == "design_variant"
-        assert dispatch.DOMAINS["togaf"].doc_variant_kwarg == "togaf_variant"
+        assert dispatch.DOMAINS["enterprise_architecture"].doc_variant_kwarg == "ea_variant"
 
     def test_only_design_and_process_declare_a_whole_document_diagram(self):
         diagram_domains = {name for name, ops in dispatch.DOMAINS.items() if ops.has_diagram}
@@ -63,7 +63,18 @@ class TestGenerateDocumentFor:
         dispatch.generate_document_for("design", "Checkout", "hld")
         assert captured == {"process_name": "Checkout", "schema_type": "design", "design_variant": "hld"}
 
-    def test_togaf_variant_is_forwarded_as_togaf_variant_kwarg(self, monkeypatch):
+    def test_ea_variant_is_forwarded_as_ea_variant_kwarg(self, monkeypatch):
+        captured = {}
+
+        def fake_create(**kwargs):
+            captured.update(kwargs)
+            return "SUCCESS: fake"
+
+        monkeypatch.setattr(dispatch, "create_standard_doc_from_file", fake_create)
+        dispatch.generate_document_for("enterprise_architecture", "Checkout", "vision")
+        assert captured == {"process_name": "Checkout", "schema_type": "enterprise_architecture", "ea_variant": "vision"}
+
+    def test_legacy_togaf_alias_resolves_to_enterprise_architecture(self, monkeypatch):
         captured = {}
 
         def fake_create(**kwargs):
@@ -72,7 +83,7 @@ class TestGenerateDocumentFor:
 
         monkeypatch.setattr(dispatch, "create_standard_doc_from_file", fake_create)
         dispatch.generate_document_for("togaf", "Checkout", "vision")
-        assert captured == {"process_name": "Checkout", "schema_type": "togaf", "togaf_variant": "vision"}
+        assert captured == {"process_name": "Checkout", "schema_type": "enterprise_architecture", "ea_variant": "vision"}
 
     def test_variant_is_dropped_entirely_for_domains_with_no_variant_kwarg(self, monkeypatch):
         captured = {}

@@ -1,0 +1,135 @@
+{
+  "process_name": "",
+  "version": "1.0",
+  "introduction": "",
+  "purpose": "",
+  "scope": "",
+  "process_owner": "",
+  "industry_sector": "",
+  "stakeholders": [
+    {
+      "stakeholder_name": "",
+      "role": "",
+      "responsibilities": []
+    }
+  ],
+  "process_steps": [
+    {
+      "step_name": "",
+      "description": "",
+      "responsible_party": "",
+      "estimated_duration": "",
+      "deliverables": [
+        ""
+      ],
+      "inputs": [
+        ""
+      ],
+      "outputs": [
+        ""
+      ],
+      "dependencies": [
+        ""
+      ],
+      "success_criteria": [
+        ""
+      ],
+      "purpose": "",
+      "scope": "",
+      "process_owner": "",
+      "process_triggers": [
+        ""
+      ],
+      "process_end_conditions": [
+        ""
+      ],
+      "step_risks_and_controls": [
+        {
+          "risk": "",
+          "control": ""
+        }
+      ],
+      "governance_requirements": [
+        ""
+      ],
+      "change_management": [
+        {
+          "change_request_process": "",
+          "versioning_rules": ""
+        }
+      ],
+      "continuous_improvement": [
+        {
+          "review_frequency": "",
+          "improvement_inputs": [
+            ""
+          ]
+        }
+      ]
+    }
+  ],
+  "process_goals": [],
+  "system_requirements": [
+    {
+      "name": "",
+      "details": ""
+    }
+  ],
+  "tools_summary": [
+    {
+      "category": "",
+      "tools": []
+    }
+  ],
+  "metrics": [
+    {
+      "name": "",
+      "description": "",
+      "measurement_frequency": "",
+      "target": ""
+    }
+  ],
+  "critical_success_factors": [
+    {
+      "name": "",
+      "description": ""
+    }
+  ],
+  "critical_failure_factors": [
+    {
+      "name": "",
+      "description": ""
+    }
+  ],
+  "constraints": [],
+  "assumptions": [],
+  "process_triggers": [],
+  "process_end_conditions": [],
+  "risks_and_controls": [
+    {
+      "risk": "",
+      "control": ""
+    }
+  ],
+  "governance_requirements": [],
+  "change_management": [
+    {
+      "change_request_process": "",
+      "versioning_rules": ""
+    }
+  ],
+  "continuous_improvement": [
+    {
+      "review_frequency": "",
+      "improvement_inputs": []
+    }
+  ],
+  "reporting_and_analytics": [
+    {
+      "metric": "",
+      "description": ""
+    }
+  ],
+  "requirements_register": [],
+  "appendix": {}
+}

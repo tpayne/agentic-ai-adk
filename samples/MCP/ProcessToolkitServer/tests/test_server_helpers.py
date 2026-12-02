@@ -108,8 +108,9 @@ class TestToolCallRateLimitingMiddleware:
 
 class TestDomainOrError:
     def test_returns_the_matching_domain_ops(self):
-        ops = server._domain_or_error("togaf")
-        assert ops is server.dispatch.DOMAINS["togaf"]
+        ops = server._domain_or_error("enterprise_architecture")
+        assert ops is server.dispatch.DOMAINS["enterprise_architecture"]
+        assert server._domain_or_error("togaf") is ops
 
     def test_raises_a_tool_error_naming_the_valid_schema_types(self):
         with pytest.raises(ToolError, match="Unknown schema_type 'bogus'"):

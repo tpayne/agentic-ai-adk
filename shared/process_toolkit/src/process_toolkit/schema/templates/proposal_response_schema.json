@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/proposal_response_schema.json",
+  "title": "Proposal Response Schema",
+  "description": "Schema for commercial proposal/RFP response documents, matching proposal_response_json.py's own validate_proposal_response structural rules -- a soft, compliance_matrix-focused check, not an exhaustive schema of every narrative section.",
+  "type": "object",
+  "properties": {
+    "compliance_matrix": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "requirement_id": { "type": "string", "minLength": 1 },
+          "response_status": {
+            "enum": ["Fully Compliant", "Partially Compliant", "Not Compliant", "Exception"]
+          }
+        }
+      }
+    }
+  }
+}

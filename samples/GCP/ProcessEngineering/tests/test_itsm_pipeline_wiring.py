@@ -377,7 +377,7 @@ def test_doc_creation_pinning_has_no_variant_for_itsm():
     text = _read("process_agents/common/doc_creation_agent.py")
 
     assert 'if schema_type == "design"' in text
-    assert 'if schema_type == "togaf"' in text
+    assert 'if schema_type in ("enterprise_architecture", "ea", "togaf")' in text
     assert "itsm" not in text.lower()
 
 

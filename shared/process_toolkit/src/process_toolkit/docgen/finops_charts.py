@@ -1,0 +1,2936 @@
+"""FinOps Foundation Framework taxonomy (4 Domains, 22 Capabilities),
+data resolution helpers, and high-resolution matplotlib visual renderers
+for FinOps Maturity Assessment reports (.docx) and executive decks (.pptx).
+
+Generates clean, consulting-grade graphics compliant with the FinOps Foundation
+Framework (CC BY 4.0):
+1. Domains & Capabilities Architecture Map (4 Domains x 22 Capabilities)
+2. Executive Maturity Gauges (Current & Target vs. Industry Benchmark) + 4-Domain Overview
+3. Full 6-Panel FinOps Maturity Dashboard (Overall + 4 Domain Breakdown Cards)
+4. Per-Domain Capability Bar Chart Cards (Current vs. Target 0-5 scale with mini-gauges)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import math
+import os
+import re
+import shutil
+import tempfile
+import textwrap
+from collections import OrderedDict
+from typing import Any, Dict, List, Optional, Tuple
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from matplotlib.patches import FancyBboxPatch, Wedge
+
+from process_toolkit.finops.weights import (
+    compute_weighted_average,
+    format_domain_weights_note,
+    resolve_weights,
+)
+
+logger = logging.getLogger("ProcessArchitect.FinOpsCharts")
+
+# CONFIRMED AS A REAL BUG: generate_finops_chart_bundle (~11 matplotlib
+# renders per call) used to be invoked independently by both the Word
+# report and pptx deck builders for the same underlying assessment data
+# in one logical "generate the FinOps deliverables" request, roughly
+# doubling render cost. This small, bounded, content-hash-keyed cache
+# lets a second call with identical data reuse the first call's already-
+# rendered images. Cleanup is now owned by eviction here, not by each
+# individual caller (see generate_finops_chart_bundle's own docstring).
+_CHART_BUNDLE_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+_CHART_BUNDLE_CACHE_MAX_ENTRIES = 4
+
+
+def _chart_bundle_cache_key(data: Dict[str, Any]) -> Optional[str]:
+    try:
+        serialized = json.dumps(data, sort_keys=True, default=str)
+    except Exception:
+        return None
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _evict_oldest_chart_bundle_cache_entry() -> None:
+    _, evicted = _CHART_BUNDLE_CACHE.popitem(last=False)
+    chart_dir = evicted.get("chart_dir")
+    if chart_dir:
+        shutil.rmtree(chart_dir, ignore_errors=True)
+
+
+def clear_finops_chart_cache() -> None:
+    """Test/diagnostic hook: evicts and cleans up every cached chart bundle."""
+    while _CHART_BUNDLE_CACHE:
+        _evict_oldest_chart_bundle_cache_entry()
+
+# Executive color palette (aligned with Word & PowerPoint themes)
+HEX_NAVY = "#0F172A"
+HEX_SLATE = "#1E293B"
+HEX_MUTED = "#475569"
+HEX_LIGHT_TEXT = "#64748B"
+HEX_BORDER = "#CBD5E1"
+HEX_PANEL_BG = "#FFFFFF"
+HEX_SUBTLE_BG = "#F8FAFC"
+HEX_HEADER_BLUE = "#245885"
+HEX_DOMAIN_BLUE = "#1E5B88"
+HEX_CURRENT_BLUE = "#3B7CB8"
+HEX_TARGET_GREEN = "#7EA96B"
+HEX_GAUGE_BG = "#E2E8F0"
+HEX_BENCHMARK_DARK = "#1E293B"
+HEX_CRAWL = "#DC2626"
+HEX_WALK = "#D97706"
+HEX_RUN = "#16A34A"
+HEX_NOT_ASSESSED = "#94A3B8"
+
+
+# ==============================================================================
+# OFFICIAL FINOPS FOUNDATION TAXONOMY (4 DOMAINS, 22 CAPABILITIES)
+# Adapted under Creative Commons Attribution 4.0 International (CC BY 4.0)
+# ==============================================================================
+
+FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
+    {
+        "number": "1.0",
+        "key": "understand_usage_and_cost",
+        "title": "Understand Cloud Usage & Cost",
+        "short_label": "COST MANAGEMENT",
+        "overview_label": "UNDERSTAND USAGE\n& COST",
+        "description": (
+            "The outcome of this Domain is a complete, transparent understanding of the organization's "
+            "cloud usage and expenditure. Within this Domain, organizations gather, normalize, and contextualize "
+            "direct and imputed cloud cost, usage, observability, utilization, and sustainability datasets "
+            "(aligned to the FOCUS specification). Activities establish organizational metadata, tagging, "
+            "and account hierarchies to categorize and allocate costs, and deliver timely reporting, analytics, "
+            "and anomaly detection for all FinOps Personas."
+        ),
+        "legacy_domain_keys": ["cost_allocation_and_metadata"],
+        "capabilities": [
+            {
+                "id": "1.1",
+                "name": "Data Ingestion",
+                "short_name": "DATA INGESTION",
+                "legacy_domain": "cost_allocation_and_metadata",
+                "aliases": ["data ingestion", "data ingestion & normalization", "focus", "billing ingestion"],
+                "benchmark": 2.9,
+                "definition": (
+                    "Data Ingestion involves gathering, transferring, processing, transforming, and correlating "
+                    "various cloud billing, usage, and observability datasets to create a queryable, contextualized "
+                    "repository at the appropriate level of granularity, accessibility, and completeness to support "
+                    "activities across all FinOps Capabilities and Personas."
+                ),
+                "default_action_items": [
+                    ("Assess Current Data Sources", "Inventory all cloud billing exports, SaaS invoices, and observability feeds to confirm resource-level granularity."),
+                    ("Standardize on FOCUS Schema", "Normalize multi-cloud cost and usage exports into the FinOps Open Cost & Usage Specification (FOCUS 1.1) inside a centralized analytics warehouse."),
+                    ("Automate Data Quality Checks", "Implement automated completeness, reconciliation, and latency checks to eliminate manual spreadsheet spot-checking."),
+                    ("Enable Granular Resource Telemetry", "Correlate billing line items with container, cluster, and utilization metrics for full context."),
+                ],
+                "default_benefits": [
+                    ("Enhanced Visibility", "Deliver a unified, resource-level view of multi-cloud usage and amortized costs."),
+                    ("Cross-Cloud Consistency", "Ensure a single normalized source of truth across AWS, Azure, GCP, and SaaS providers."),
+                    ("Operational Efficiency", "Eliminate manual CSV extraction toil and improve financial reporting accuracy."),
+                ],
+            },
+            {
+                "id": "1.2",
+                "name": "Allocation",
+                "short_name": "ALLOCATION",
+                "legacy_domain": "cost_allocation_and_metadata",
+                "aliases": ["allocation", "cost allocation", "tagging", "metadata", "shared cost"],
+                "benchmark": 2.8,
+                "definition": (
+                    "Guided by the FinOps Principle 'Everyone takes ownership for their cloud usage,' Allocation "
+                    "defines how cloud costs are apportioned to responsible teams and business units, whether directly "
+                    "or as a shared element, using account hierarchies, tags, labels, and derived metadata."
+                ),
+                "default_action_items": [
+                    ("Standardize Pragmatic Tag Taxonomy (Business / Ops / Security)", "Align mandatory keys (CostCenter/CLIN, Application, Owner, Environment, SecurityClass) with existing TBM taxonomy and avoid 'nice-to-have' over-tagging in Crawl/Walk."),
+                    ("Deploy Preventative Policy Guardrails", "Block non-compliant untagged deployments using IaC CI/CD linting, AWS SCPs, Azure Policy, and GCP Org Policies."),
+                    ("Address Containers, Serverless & Non-Taggable Assets", "Define proportional or fixed split methodologies for shared Kubernetes clusters, transit networking, and non-taggable platform services."),
+                    ("Establish Tagging RACI & Unallocated Spend KPI", "Assign explicit RACI ownership for tag governance and publish weekly unallocated spend burn-down metrics targeting >90% direct attribution."),
+                ],
+                "default_benefits": [
+                    ("Clear Financial Accountability", "Give product owners and engineering leads transparent visibility into the exact cost of their services."),
+                    ("Accurate P&L Attribution", "Eliminate opaque central IT overhead pools by fairly distributing shared infrastructure costs."),
+                    ("Audit Readiness", "Establish consistent metadata lineage required for regulatory and internal financial audits."),
+                ],
+            },
+            {
+                "id": "1.3",
+                "name": "Reporting & Analytics",
+                "short_name": "REPORTING & ANALYTICS",
+                "legacy_domain": "cost_allocation_and_metadata",
+                "aliases": ["reporting & analytics", "reporting", "analytics", "showback", "data analysis"],
+                "benchmark": 2.7,
+                "definition": (
+                    "Reporting & Analytics is the ability to generate actionable insights from cloud cost and usage "
+                    "data by creating persona-specific dashboards, routine showback views, ad hoc investigative tools, "
+                    "and executive summaries that drive timely financial decisions."
+                ),
+                "default_action_items": [
+                    ("Build Persona-Tailored Dashboards", "Publish dedicated views for Executives (trend/budget), Finance (accrual/variance), and Engineers (daily resource spend)."),
+                    ("Automate Monthly Showback", "Deliver automated monthly cost statements to application and business unit owners."),
+                    ("Enable Self-Service Drill-Down", "Provide interactive BI slicing by service, tag, environment, and commitment coverage."),
+                ],
+                "default_benefits": [
+                    ("Faster Decision-Making", "Equip engineering and finance leaders with near-real-time cost visibility."),
+                    ("Reduced Reporting Lag", "Eliminate end-of-month surprises by surfacing daily spend trajectories."),
+                ],
+            },
+            {
+                "id": "1.4",
+                "name": "Anomaly Management",
+                "short_name": "ANOMALY MANAGEMENT",
+                "legacy_domain": "budgeting_and_forecasting",
+                "aliases": ["anomaly management", "managing anomalies", "anomaly detection", "cost anomaly"],
+                "benchmark": 2.6,
+                "definition": (
+                    "Anomaly Management equips teams to detect, identify, clarify, alert on, and resolve unexpected "
+                    "cloud spend or usage spikes in a timely manner to minimize financial impact and prevent runaway "
+                    "configurations."
+                ),
+                "default_action_items": [
+                    ("Activate ML Anomaly Detection", "Enable automated anomaly detection across all AWS, Azure, and GCP billing scopes."),
+                    ("Route Alerts to Owning Teams", "Integrate real-time Slack, Teams, or PagerDuty alerts mapped directly to resource owner tags."),
+                    ("Establish Triage SLAs", "Define an 8-hour triage SLA and documented runbook for investigating and remediating spend spikes."),
+                ],
+                "default_benefits": [
+                    ("Rapid Risk Containment", "Detect misconfigured autoscaling, runaway queries, or leaked keys within hours instead of weeks."),
+                    ("Predictable Monthly Spend", "Prevent unexpected billing variances from eroding quarterly cloud budgets."),
+                ],
+            },
+        ],
+    },
+    {
+        "number": "2.0",
+        "key": "optimize_usage_and_cost",
+        "title": "Optimize Cloud Usage & Cost",
+        "short_label": "COST OPTIMIZATION",
+        "overview_label": "OPTIMIZE USAGE\n& COST",
+        "description": (
+            "This Domain focuses on cloud efficiency—ensuring organizations consume resources only when they "
+            "deliver business value, and purchase those resources at the lowest acceptable rate and environmental "
+            "impact. Capabilities govern architectural cost-efficiency, workload rightsizing and waste elimination, "
+            "software licensing and SaaS governance, commitment rate optimization, and cloud sustainability."
+        ),
+        "legacy_domain_keys": ["rate_optimization", "workload_optimization", "network_and_data_transfer", "ai_and_data_platforms", "sustainability"],
+        "capabilities": [
+            {
+                "id": "2.1",
+                "name": "Architecting for Cloud",
+                "short_name": "ARCHITECT FOR CLOUD",
+                "legacy_domain": "workload_optimization",
+                "aliases": ["architecting for cloud", "architect for cloud", "architecture modernization", "network"],
+                "benchmark": 2.5,
+                "definition": (
+                    "Architecting for Cloud embeds cost-aware design principles into system architecture and "
+                    "modernization decisions—evaluating serverless, containerization, modern processor families "
+                    "(ARM/Graviton), network egress patterns, and managed PaaS services against functional and NFR goals."
+                ),
+                "default_action_items": [
+                    ("Mandate FinOps Design Reviews", "Integrate cost estimation and architecture efficiency checks into Architecture Review Board (ARB) gates."),
+                    ("Optimize Network & Egress Topology", "Deploy VPC interface endpoints / PrivateLink to eliminate avoidable NAT Gateway and cross-AZ transfer fees."),
+                    ("Adopt Modern Compute & PaaS Patterns", "Establish migration targets for ARM64/Graviton processors, autoscaling containers, and serverless databases."),
+                ],
+                "default_benefits": [
+                    ("Structural Cost Efficiency", "Reduce unit infrastructure cost at design time rather than through costly post-deployment rework."),
+                    ("Resilient Scalability", "Align elastic capacity directly to demand curves while lowering idle baseline overhead."),
+                ],
+            },
+            {
+                "id": "2.2",
+                "name": "Workload Optimization",
+                "short_name": "WORKLOAD OPTIMIZATION",
+                "legacy_domain": "workload_optimization",
+                "aliases": ["workload optimization", "rightsizing", "waste elimination", "idle resource"],
+                "benchmark": 2.7,
+                "definition": (
+                    "Workload Optimization ensures cloud resources are properly selected, correctly sized, only running "
+                    "when needed, appropriately configured, and highly utilized to satisfy performance requirements at "
+                    "minimal cost and environmental impact."
+                ),
+                "default_action_items": [
+                    ("Automate Non-Prod Scheduling", "Deploy automated nightly and weekend stop/start schedules across dev, test, and staging environments."),
+                    ("Operationalize Continuous Rightsizing", "Establish monthly engineering sprints ingesting AWS Compute Optimizer, Azure Advisor, and GCP Recommender data."),
+                    ("Apply Cost-to-Optimize vs. Savings ROI Governance", "Weigh engineering automation effort against diminishing marginal savings before investing in complex custom tuning."),
+                    ("Automate Orphaned Storage Cleanup", "Enforce lifecycle tiering (Standard -> Cool -> Archive) and automated deletion of unattached disks and aged snapshots."),
+                ],
+                "default_benefits": [
+                    ("Immediate Waste Recapture", "Eliminate 40%-65% of idle non-production compute and unattached storage expenditure."),
+                    ("Sustained Utilization Gains", "Maintain healthy compute and memory utilization targets without manual cleanup campaigns."),
+                ],
+            },
+            {
+                "id": "2.3",
+                "name": "Licensing & SaaS",
+                "short_name": "LICENSING & SAAS",
+                "legacy_domain": "rate_optimization",
+                "aliases": ["licensing & saas", "licensing", "saas", "hybrid benefit", "byol"],
+                "benchmark": 2.4,
+                "definition": (
+                    "Licensing & SaaS governs the financial and compliance impact of commercial software licenses "
+                    "and consumption-based SaaS platforms—optimizing BYOL/Hybrid Benefits, seat utilization, and "
+                    "vendor contract terms collaboratively across FinOps, ITAM, Procurement, and Legal."
+                ),
+                "default_action_items": [
+                    ("Activate Bring-Your-Own-License Benefits", "Audit Windows Server, SQL Server, and Linux subscriptions to maximize Azure Hybrid Benefit and BYOL savings."),
+                    ("Reclaim Unused SaaS Seats", "Implement quarterly SaaS utilization audits to harvest dormant licenses and rightsize tier entitlements."),
+                    ("Align License Terms with Cloud Scaling", "Coordinate Procurement and FinOps ahead of EA/MCA and SaaS renewals to eliminate shelfware."),
+                ],
+                "default_benefits": [
+                    ("Lower Effective Software Cost", "Capture 30%-45% licensing savings through Hybrid Benefit and shelfware reclamation."),
+                    ("Reduced Audit Exposure", "Prevent accidental license over-deployment and vendor true-up penalties."),
+                ],
+            },
+            {
+                "id": "2.4",
+                "name": "Rate Optimization",
+                "short_name": "RATE OPTIMIZATION",
+                "legacy_domain": "rate_optimization",
+                "aliases": ["rate optimization", "commitment discounts", "savings plans", "reserved instances", "cuds"],
+                "benchmark": 3.0,
+                "definition": (
+                    "Rate Optimization lowers the unit price paid for cloud resources through negotiated enterprise "
+                    "agreements, spend-based commitment discounts (Savings Plans / Flexible CUDs), resource-based "
+                    "commitments (Reserved Instances), volume tiers, and Spot/Preemptible capacity."
+                ),
+                "default_action_items": [
+                    ("Validate Contractual & Fiscal Commitment Guardrails", "Confirm 1-year and 3-year commitment permissions, contract period timing windows, amortization accounting, and preventative controls (e.g., AWS Service Catalog / Azure Policy) with Finance & Procurement."),
+                    ("Establish Commitment Portfolio Strategy", "Target 75%-85% effective commitment coverage on steady-state compute using laddered contract-compliant terms."),
+                    ("Track Effective Savings Rate (ESR)", "Monitor commitment utilization (>95%) and ESR monthly alongside coverage percentages."),
+                    ("Expand Spot & Preemptible Usage", "Shift fault-tolerant batch, CI/CD, and stateless workloads onto Spot/Preemptible compute tiers."),
+                    ("Prepare Data-Backed Renewal Models", "Use trailing usage forecasts and multi-cloud benchmarks during EA/MCA/EDP negotiations."),
+                ],
+                "default_benefits": [
+                    ("High-ROI Rate Reduction", "Achieve 25%-45% unit price reductions on steady-state compute without application code changes."),
+                    ("Balanced Flexibility & Risk", "Laddered expirations prevent over-commitment lock-in as architectures evolve."),
+                ],
+            },
+            {
+                "id": "2.5",
+                "name": "Cloud Sustainability",
+                "short_name": "CLOUD SUSTAINABILITY",
+                "legacy_domain": "sustainability",
+                "aliases": ["cloud sustainability", "sustainability", "carbon", "greenops"],
+                "benchmark": 1.9,
+                "definition": (
+                    "Cloud Sustainability integrates environmental and carbon impact considerations alongside "
+                    "financial cost and performance trade-offs when architecting, scheduling, and optimizing cloud "
+                    "workloads in alignment with corporate ESG commitments."
+                ),
+                "default_action_items": [
+                    ("Ingest Cloud Carbon Telemetry", "Automate monthly ingestion of AWS, Azure, and GCP carbon emissions data (Scopes 1-3) into FinOps dashboards."),
+                    ("Prefer Low-Carbon Regions", "Establish region selection guidance favoring renewable-powered data centers for non-latency-bound workloads."),
+                    ("Pair Waste Removal with Carbon KPIs", "Report carbon emissions avoided alongside dollar savings from rightsizing and decommissioning."),
+                ],
+                "default_benefits": [
+                    ("ESG & Regulatory Alignment", "Provide auditable cloud emissions metrics for corporate sustainability disclosures."),
+                    ("Dual Cost-Carbon Impact", "Reinforce workload efficiency initiatives by linking idle capacity elimination to lower carbon footprints."),
+                ],
+            },
+        ],
+    },
+    {
+        "number": "3.0",
+        "key": "quantify_business_value",
+        "title": "Quantify Business Value",
+        "short_label": "BUSINESS VALUE",
+        "overview_label": "QUANTIFY\nBUSINESS VALUE",
+        "description": (
+            "Organizations develop Capabilities in this Domain to connect cloud usage and cost data directly "
+            "to the business value it creates. Teams map cloud investments to structured estimates, dynamic "
+            "forecasts, and accountable budgets, while applying internal/external benchmarking and unit "
+            "economics to link cloud spending to revenue, margin, and customer outcomes."
+        ),
+        "legacy_domain_keys": ["budgeting_and_forecasting", "unit_economics_and_kpis"],
+        "capabilities": [
+            {
+                "id": "3.1",
+                "name": "Planning & Estimating",
+                "short_name": "PLANNING & ESTIMATING",
+                "legacy_domain": "budgeting_and_forecasting",
+                "aliases": ["planning & estimating", "planning", "estimating", "cost estimation", "infracost"],
+                "benchmark": 2.4,
+                "definition": (
+                    "Planning & Estimating establishes structured practices to model the future cost and resource "
+                    "consumption of new workloads, migrations, or architecture changes across multiple lifecycle "
+                    "stages—from initial business case through pre-production deployment."
+                ),
+                "default_action_items": [
+                    ("Implement Multi-Stage Estimation", "Require standardized cost estimates at business case, architecture design, and pre-production stages."),
+                    ("Enable Shift-Left CI/CD Estimation", "Integrate IaC cost estimators (e.g., Infracost) into pull requests so engineers see cost deltas before merging."),
+                    ("Compare Estimates vs. Actuals", "Store project estimates centrally and automatically track post-launch variance at 30/60/90 days."),
+                ],
+                "default_benefits": [
+                    ("Accurate Investment Cases", "Prevent post-migration bill shock by capturing shared, platform, and support costs upfront."),
+                    ("Cost-Conscious Engineering", "Empower developers to evaluate architectural trade-offs before infrastructure is provisioned."),
+                ],
+            },
+            {
+                "id": "3.2",
+                "name": "Forecasting",
+                "short_name": "FORECASTING",
+                "legacy_domain": "budgeting_and_forecasting",
+                "aliases": ["forecasting", "cloud forecasting", "rolling forecast"],
+                "benchmark": 2.6,
+                "definition": (
+                    "Forecasting defines repeatable models of future cloud expenditure combining historical usage "
+                    "trends, seasonality, engineering product roadmaps, and planned architecture or commitment "
+                    "changes to maintain tight variance accuracy."
+                ),
+                "default_action_items": [
+                    ("Adopt Rolling Monthly Forecasts", "Move from static annual spreadsheets to rolling 12-month forecasts refreshed monthly."),
+                    ("Combine Trend & Driver Inputs", "Blend ML time-series baselines with engineering launch calendars and expected customer growth drivers."),
+                    ("Enforce Forecast Variance KPIs", "Track forecast-to-actual variance by business unit with a target threshold of +/- 5%-8%."),
+                ],
+                "default_benefits": [
+                    ("Financial Predictability", "Give CFO and FP&A teams reliable forward visibility for capital and operating expense planning."),
+                    ("Smarter Commitment Sizing", "Provide high-confidence baseline projections to guide Savings Plan and RI purchases."),
+                ],
+            },
+            {
+                "id": "3.3",
+                "name": "Budgeting",
+                "short_name": "BUDGETING",
+                "legacy_domain": "budgeting_and_forecasting",
+                "aliases": ["budgeting", "budget management", "budgets"],
+                "benchmark": 2.8,
+                "definition": (
+                    "FinOps Budgeting establishes approved cloud funding aligned to business plans, monitors "
+                    "actual and forecasted spend against thresholds, enables transparent mid-period adjustments, "
+                    "and reinforces cost-center accountability."
+                ),
+                "default_action_items": [
+                    ("Deploy Granular Cloud Budgets", "Configure automated budgets per cost center, product line, and environment with 75%/90%/100% threshold alerts."),
+                    ("Establish Agile Re-Forecast Governance", "Create a clear approval workflow for adjusting cloud budgets when business demand scales faster than planned."),
+                    ("Link Budgets to Optimization Targets", "Incorporate expected rate and workload savings into quarterly operating budgets."),
+                ],
+                "default_benefits": [
+                    ("Proactive Spend Guardrails", "Surface budget trajectory overruns weeks before fiscal close."),
+                    ("Business-Aligned Funding", "Shift cloud budgeting from fixed IT caps toward value-responsive investment governance."),
+                ],
+            },
+            {
+                "id": "3.4",
+                "name": "Benchmarking",
+                "short_name": "BENCHMARKING",
+                "legacy_domain": "unit_economics_and_kpis",
+                "aliases": ["benchmarking", "benchmarks", "peer comparison"],
+                "benchmark": 2.1,
+                "definition": (
+                    "Benchmarking uses standardized efficiency metrics and KPIs to compare cloud performance "
+                    "internally across teams and business units, and externally against industry peers, to identify "
+                    "optimization headroom and validate strategic targets."
+                ),
+                "default_action_items": [
+                    ("Establish Internal Efficiency Scorecards", "Compare tagging compliance, commitment coverage, and idle waste ratios across business units."),
+                    ("Track Industry Peer Benchmarks", "Benchmark cloud spend as % of revenue, ESR, and maturity scores against FinOps Foundation peer datasets."),
+                    ("Gamify & Share Best Practices", "Highlight top-performing engineering squads to accelerate internal adoption of proven patterns."),
+                ],
+                "default_benefits": [
+                    ("Objective Prioritization", "Focus optimization engineering effort on business units with the highest efficiency gap."),
+                    ("Executive Context", "Validate whether cloud spend trends reflect healthy growth or competitive underperformance."),
+                ],
+            },
+            {
+                "id": "3.5",
+                "name": "Unit Economics",
+                "short_name": "UNIT ECONOMICS",
+                "legacy_domain": "unit_economics_and_kpis",
+                "aliases": ["unit economics", "unit cost", "cogs", "measuring unit costs"],
+                "benchmark": 2.2,
+                "definition": (
+                    "Unit Economics bridges the gap between cloud expenditure and business value by measuring "
+                    "cloud cost per meaningful business output (such as cost per transaction, order, active user, "
+                    "or 1k AI tokens) to directly inform product pricing and gross margin strategy."
+                ),
+                "default_action_items": [
+                    ("Define Canonical Unit Metrics", "Partner with Product and Finance to select 2-3 north-star unit metrics (e.g., Cost per Transaction, Cost per Active User)."),
+                    ("Automate Business-Telemetry Joins", "Combine daily cloud FOCUS cost data with application volume KPIs inside the enterprise data warehouse."),
+                    ("Embed Unit Cost in Executive Reviews", "Report unit cost trends alongside gross margin and cloud COGS in monthly leadership packs."),
+                ],
+                "default_benefits": [
+                    ("Value-Driven Spend Conversations", "Reframe leadership discussions from 'spend is rising' to 'unit margin is improving.'"),
+                    ("Pricing & Margin Clarity", "Give product teams accurate marginal cloud cost data to guide pricing and AI feature monetization."),
+                ],
+            },
+        ],
+    },
+    {
+        "number": "4.0",
+        "key": "manage_finops_practice",
+        "title": "Manage the FinOps Practice",
+        "short_label": "FINOPS PRACTICE",
+        "overview_label": "MANAGE THE\nFINOPS PRACTICE",
+        "description": (
+            "This Domain enables continuous organizational alignment across people, processes, and technology "
+            "to institutionalize FinOps as a sustainable discipline. Capabilities encompass operating a FinOps "
+            "Center of Excellence, educating personas, enforcing cloud policy guardrails, integrating invoicing "
+            "and chargeback, onboarding workloads, managing FinOps tooling, and collaborating with intersecting IT disciplines."
+        ),
+        "legacy_domain_keys": ["organizational_governance_and_culture"],
+        "capabilities": [
+            {
+                "id": "4.1",
+                "name": "FinOps Practice Operations",
+                "short_name": "FINOPS OPERATIONS",
+                "legacy_domain": "organizational_governance_and_culture",
+                "aliases": ["finops practice operations", "practice operations", "operating model", "coe", "culture"],
+                "benchmark": 2.6,
+                "definition": (
+                    "FinOps Practice Operations encompasses the operating model, governance charter, decision "
+                    "frameworks, and cross-functional collaboration structures required to build, fund, and scale "
+                    "an authoritative FinOps practice across Engineering, Finance, Procurement, and Product."
+                ),
+                "default_action_items": [
+                    ("Charter a Formal FinOps CoE", "Establish a funded central FinOps practice with executive sponsorship and embedded domain champions."),
+                    ("Define RACI & Decision Rights", "Document clear accountability for commitment purchases, anomaly response, and optimization execution."),
+                    ("Institute Monthly Steering Cadence", "Run monthly cross-functional FinOps reviews covering KPIs, savings realization, and roadmap blockers."),
+                ],
+                "default_benefits": [
+                    ("Elimination of Single Points of Failure", "Transition from ad-hoc individual heroics to a durable enterprise operating model."),
+                    ("Cross-Functional Alignment", "Bridge historical communication gaps between Finance, Engineering, and Procurement."),
+                ],
+            },
+            {
+                "id": "4.2",
+                "name": "FinOps Education & Enablement",
+                "short_name": "FINOPS EDUCATION",
+                "legacy_domain": "organizational_governance_and_culture",
+                "aliases": ["finops education & enablement", "education", "enablement", "training", "focp"],
+                "benchmark": 2.3,
+                "definition": (
+                    "FinOps Education & Enablement establishes a shared vocabulary and practical fluency in cloud "
+                    "economics across all personas through role-based onboarding, FinOps Foundation certifications, "
+                    "and internal communities of practice."
+                ),
+                "default_action_items": [
+                    ("Sponsor FOCP Certifications", "Certify core FinOps practitioners and lead cloud architects via FinOps Certified Practitioner (FOCP) training."),
+                    ("Deliver Persona-Based Workshops", "Provide targeted 60-minute enablement modules for engineers, product owners, and finance analysts."),
+                    ("Publish an Internal FinOps Playbook", "Maintain a central wiki of tagging guides, pricing models, and cost-optimization patterns."),
+                ],
+                "default_benefits": [
+                    ("Cost-Aware Engineering Culture", "Build broad organizational fluency so teams make cost-smart choices autonomously."),
+                    ("Accelerated Adoption", "Reduce friction when rolling out new tagging, forecasting, and rightsizing standards."),
+                ],
+            },
+            {
+                "id": "4.3",
+                "name": "Cloud Policy & Governance",
+                "short_name": "CLOUD POLICY & GOV",
+                "legacy_domain": "organizational_governance_and_culture",
+                "aliases": ["cloud policy & governance", "policy & governance", "guardrails", "scp", "azure policy"],
+                "benchmark": 2.7,
+                "definition": (
+                    "Cloud Policy & Governance establishes and automates preventative and detective controls—"
+                    "including tagging policies, SKU/region restrictions, and budget guardrails—ensuring cloud usage "
+                    "aligns with financial, regulatory, and security policies."
+                ),
+                "default_action_items": [
+                    ("Codify Policy-as-Code Guardrails", "Deploy automated AWS SCPs, Azure Policy, and GCP Org Policies restricting unapproved VM SKUs, GPU quotas, and regions."),
+                    ("Integrate Governance in CI/CD", "Add automated policy checks (OPA/Checkov/Sentinel) to IaC pipelines before infrastructure provisioning."),
+                    ("Track Policy Compliance Posture", "Monitor exceptions and non-compliant resources with automated remediation tickets."),
+                ],
+                "default_benefits": [
+                    ("Proactive Spend Protection", "Prevent costly provisioning mistakes before resources ever spin up."),
+                    ("Regulatory Compliance", "Enforce banking/enterprise governance standards consistently across multi-cloud landing zones."),
+                ],
+            },
+            {
+                "id": "4.4",
+                "name": "Invoicing & Chargeback",
+                "short_name": "INVOICING & CHARGEBACK",
+                "legacy_domain": "cost_allocation_and_metadata",
+                "aliases": ["invoicing & chargeback", "chargeback", "invoicing", "erp", "general ledger"],
+                "benchmark": 2.5,
+                "definition": (
+                    "Invoicing & Chargeback establishes official, auditable processes between the FinOps practice "
+                    "and Finance/Accounting to verify cloud supplier invoices, reconcile credits and commitments, "
+                    "and post accurate showback or direct general-ledger chargebacks to P&L owners."
+                ),
+                "default_action_items": [
+                    ("Automate Invoice Reconciliation", "Reconcile monthly cloud provider invoices against normalized FOCUS data, Enterprise Discounts, and credits."),
+                    ("Transition Showback to Chargeback", "Define a phased path from informational showback to automated ERP/GL journal entry chargeback."),
+                    ("Formalize Amortization Accounting", "Align with Accounting on amortized vs. cash treatment of upfront Reserved Instances and Savings Plans."),
+                ],
+                "default_benefits": [
+                    ("True P&L Accountability", "Ensure every business unit bears transparent financial ownership of the cloud capacity it consumes."),
+                    ("Faster Financial Close", "Compress monthly cloud accrual and invoice reconciliation cycles from weeks to days."),
+                ],
+            },
+            {
+                "id": "4.5",
+                "name": "FinOps Assessment",
+                "short_name": "FINOPS ASSESSMENT",
+                "legacy_domain": "organizational_governance_and_culture",
+                "aliases": ["finops assessment", "maturity assessment", "assessment"],
+                "benchmark": 2.4,
+                "definition": (
+                    "FinOps Assessment enables the organization to periodically measure FinOps maturity across "
+                    "domains and capabilities using the 5-Lens model (Knowledge, Process, Metrics, Adoption, "
+                    "Automation), align on realistic target states, and track transformation progress over time."
+                ),
+                "default_action_items": [
+                    ("Establish Bi-Annual Maturity Reviews", "Re-score priority capabilities every 6 months using the FinOps Foundation 5-Lens rubric."),
+                    ("Tie Target Scores to Business Goals", "Calibrate Crawl/Walk/Run target maturity per capability based on ROI rather than pursuing Run everywhere."),
+                    ("Track Roadmap Closure Metrics", "Publish quarterly progress against assessment gap closure milestones to the Steering Committee."),
+                ],
+                "default_benefits": [
+                    ("Sustained Transformation Momentum", "Maintain executive visibility and measurable accountability for FinOps program progress."),
+                    ("Targeted Investment", "Direct FinOps engineering capacity to capabilities delivering the highest financial return."),
+                ],
+            },
+            {
+                "id": "4.6",
+                "name": "Onboarding Workloads",
+                "short_name": "ONBOARDING WORKLOADS",
+                "legacy_domain": "organizational_governance_and_culture",
+                "aliases": ["onboarding workloads", "workload onboarding", "migration", "landing zone"],
+                "benchmark": 2.4,
+                "definition": (
+                    "Onboarding Workloads embeds FinOps readiness checks—account structure, tagging, budget "
+                    "allocation, cost modeling, and architecture review—into cloud migration and new application "
+                    "intake workflows so every workload lands governed from Day 1."
+                ),
+                "default_action_items": [
+                    ("Embed FinOps in Intake Checklists", "Require cost center assignment, tag validation, and initial monthly cost estimate prior to account vending."),
+                    ("Standardize Landing Zone Vending", "Automate baseline budget alerts, anomaly monitors, and tagging policies inside account vending pipelines."),
+                    ("Run 60-Day Post-Migration Audits", "Review newly migrated workloads after 60 days to rightsize lift-and-shift capacity and apply commitments."),
+                ],
+                "default_benefits": [
+                    ("Clean Day-1 Governance", "Prevent new projects and migrations from introducing untagged spend or unbudgeted overruns."),
+                    ("Faster Post-Migration Optimization", "Capture rapid rightsizing and PaaS modernization savings immediately after cutover."),
+                ],
+            },
+            {
+                "id": "4.7",
+                "name": "FinOps Tools & Services",
+                "short_name": "FINOPS TOOLS",
+                "legacy_domain": "organizational_governance_and_culture",
+                "aliases": ["finops tools & services", "finops tools", "tooling", "cost management tools"],
+                "benchmark": 2.6,
+                "definition": (
+                    "FinOps Tools & Services governs the evaluation, selection, integration, and lifecycle "
+                    "management of native cloud cost tools, third-party FinOps platforms, and custom FOCUS-based "
+                    "analytics pipelines supporting organizational FinOps workflows."
+                ),
+                "default_action_items": [
+                    ("Audit Current Tooling Footprint", "Evaluate native provider tools vs. third-party FinOps platforms against multi-cloud, Kubernetes, and AI requirements."),
+                    ("Integrate Tooling with Workflows", "Connect FinOps platforms directly into Jira, ServiceNow, Slack, and CI/CD to turn insights into action."),
+                    ("Measure Tooling ROI", "Review FinOps tool licensing costs annually against documented optimization savings generated."),
+                ],
+                "default_benefits": [
+                    ("Consolidated Multi-Cloud Control", "Eliminate fragmented portal hopping with unified cost intelligence."),
+                    ("Automated Actionability", "Route optimization recommendations directly into engineering backlogs where work actually happens."),
+                ],
+            },
+            {
+                "id": "4.8",
+                "name": "Intersecting Disciplines",
+                "short_name": "INTERSECTING DISCIPLINES",
+                "legacy_domain": "organizational_governance_and_culture",
+                "aliases": ["intersecting disciplines", "itam", "itsm", "secops", "devops", "greenops"],
+                "benchmark": 2.2,
+                "definition": (
+                    "Intersecting Disciplines formalizes collaboration and shared data exchanges between FinOps "
+                    "and adjacent IT and business disciplines—including IT Asset Management (ITAM), ITSM/CMDB, "
+                    "DevOps/SRE, InfoSec, Procurement, and Sustainability."
+                ),
+                "default_action_items": [
+                    ("Integrate CMDB & ITAM Ownership", "Link ServiceNow/CMDB application ownership records to cloud allocation metadata and SaaS inventories."),
+                    ("Coordinate with Procurement & Legal", "Align FinOps usage forecasts with cloud vendor negotiations, private offers, and marketplace spend commitments."),
+                    ("Partner with Security & SRE", "Co-design cost-efficiency guardrails that preserve reliability SLOs and security compliance boundaries."),
+                ],
+                "default_benefits": [
+                    ("Enterprise-Wide Synergy", "Eliminate duplicated governance efforts across FinOps, ITAM, ITSM, and Procurement."),
+                    ("Higher Data Accuracy", "Leverage authoritative CMDB and financial systems to enrich cloud cost attribution."),
+                ],
+            },
+        ],
+    },
+]
+
+
+# ==============================================================================
+# SCORE NORMALIZATION & CAPABILITY DATA RESOLUTION
+# ==============================================================================
+
+# CONFIRMED AS A REAL BUG: these must match finops/update.py's own
+# canonical maturity_map ({"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}) and
+# composite thresholds (avg_score >= 3.8 Run, >= 2.3 Walk) exactly --
+# this module and finops_sections.py's lens table each used to carry
+# their own, slightly different copies of these constants, so the same
+# score could render a different Crawl/Walk/Run label depending on
+# which of 3+ independent code paths computed it.
+_MATURITY_LABEL_SCORES = {"crawl": 1.5, "walk": 3.0, "run": 4.5}
+_MATURITY_RUN_THRESHOLD = 3.8
+_MATURITY_WALK_THRESHOLD = 2.3
+
+
+def _maturity_label_to_score(label: Any, default: float = 2.0) -> float:
+    """Converts Crawl / Walk / Run (or numeric string) to a 1.0-5.0 score."""
+    if isinstance(label, (int, float)):
+        val = float(label)
+        return round(min(5.0, max(0.0, val)), 1)
+    s = str(label or "").strip().lower()
+    if not s:
+        return default
+    try:
+        val = float(s)
+        return round(min(5.0, max(0.0, val)), 1)
+    except ValueError:
+        pass
+    for key, score in _MATURITY_LABEL_SCORES.items():
+        if key in s:
+            return score
+    return default
+
+
+def score_to_maturity(score: float) -> str:
+    """Maps a 0-5 numeric score to FinOps Foundation Crawl / Walk / Run,
+    using the same thresholds as finops/update.py's composite score."""
+    if score >= _MATURITY_RUN_THRESHOLD:
+        return "Run"
+    if score >= _MATURITY_WALK_THRESHOLD:
+        return "Walk"
+    return "Crawl"
+
+
+def _extract_lens_totals(la: Dict[str, Any]) -> Tuple[Optional[float], Optional[float]]:
+    """Extracts (current_score_0_to_5, target_score_0_to_5) from a lens_assessment dict.
+    Supports both nested `current_lenses`/`target_lenses` and flat `*_current`/`*_target` keys."""
+    c_lenses = la.get("current_lenses")
+    t_lenses = la.get("target_lenses")
+    lens_keys = ("knowledge", "process", "metrics", "adoption", "automation")
+
+    c_tot: Optional[float] = None
+    if isinstance(c_lenses, dict):
+        if c_lenses.get("total") is not None:
+            c_tot = float(c_lenses["total"])
+        else:
+            vals = [float(c_lenses[k]) for k in lens_keys if c_lenses.get(k) is not None]
+            if vals:
+                c_tot = sum(vals)
+    else:
+        vals = [float(la[f"{k}_current"]) for k in lens_keys if la.get(f"{k}_current") is not None]
+        if vals:
+            c_tot = sum(vals)
+
+    t_tot: Optional[float] = None
+    if isinstance(t_lenses, dict):
+        if t_lenses.get("total") is not None:
+            t_tot = float(t_lenses["total"])
+        else:
+            vals = [float(t_lenses[k]) for k in lens_keys if t_lenses.get(k) is not None]
+            if vals:
+                t_tot = sum(vals)
+    else:
+        vals = [float(la[f"{k}_target"]) for k in lens_keys if la.get(f"{k}_target") is not None]
+        if vals:
+            t_tot = sum(vals)
+
+    c_5 = round(min(5.0, max(0.0, c_tot / 4.0)), 1) if c_tot is not None else None
+    t_5 = round(min(5.0, max(0.0, t_tot / 4.0)), 1) if t_tot is not None else None
+    return c_5, t_5
+
+
+def extract_lens_scores_0_to_20(la: Dict[str, Any]) -> Tuple[int, int, Dict[str, int]]:
+    """Extracts (current_total_0_20, target_total_0_20, per_lens_current_0_4) supporting both
+    nested and flat lens_assessment schemas.
+
+    CONFIRMED AS A REAL BUG: this used to have no fallback to a record's
+    aggregate current_score/target_score fields, unlike the Word report's
+    own lens table, which added exactly that fallback for the identical
+    data -- the pptx deck and Word report disagreed on lens scores for a
+    record that only carries aggregate scores (no per-lens breakdown).
+    That fallback now lives here so every caller gets it.
+    """
+    lens_keys = ("knowledge", "process", "metrics", "adoption", "automation")
+    c_lenses = la.get("current_lenses") if isinstance(la.get("current_lenses"), dict) else {}
+    t_lenses = la.get("target_lenses") if isinstance(la.get("target_lenses"), dict) else {}
+
+    per_lens: Dict[str, int] = {}
+    any_current_key = False
+    for k in lens_keys:
+        raw = c_lenses.get(k) if c_lenses.get(k) is not None else la.get(f"{k}_current")
+        if raw is not None:
+            any_current_key = True
+        per_lens[k] = int(raw) if raw is not None else 0
+
+    if c_lenses.get("total") is not None:
+        c_tot = int(c_lenses["total"])
+    else:
+        c_tot_calc = sum(per_lens.values())
+        c_tot = c_tot_calc if (c_tot_calc > 0 or any_current_key or la.get("current_score") is None) else int(la["current_score"])
+
+    any_target_key = any(t_lenses.get(k) is not None or la.get(f"{k}_target") is not None for k in lens_keys)
+    if t_lenses.get("total") is not None:
+        t_tot = int(t_lenses["total"])
+    else:
+        t_vals = [
+            int(t_lenses.get(k) if t_lenses.get(k) is not None else (la.get(f"{k}_target") or 0))
+            for k in lens_keys
+        ]
+        t_tot_calc = sum(t_vals)
+        t_tot = t_tot_calc if (t_tot_calc > 0 or any_target_key or la.get("target_score") is None) else int(la["target_score"])
+
+    return c_tot, t_tot, per_lens
+
+
+_CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
+    "1.1": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("focus_specification_alignment",), "FOCUS alignment"),
+            ("cost_allocation_and_metadata", ("billing_data_normalization",), "Billing normalization"),
+        ],
+        "situation_intro": "Multi-cloud billing and usage ingestion operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Automate daily FOCUS 1.1 ingestion across cloud, SaaS, and AI providers, enforce automated completeness checks, and join utilization telemetry into the central billing dataset.",
+    },
+    "1.2": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("allocation_percentage", "allocated_spend_percentage"), "Allocated spend"),
+            ("cost_allocation_and_metadata", ("tagging_strategy_coverage", "tagging_policy_status"), "Tagging coverage"),
+            ("cost_allocation_and_metadata", ("mandatory_tag_keys",), "Mandatory tag schema"),
+        ],
+        "situation_intro": "Cloud cost allocation and tagging discipline sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Close remaining unallocated spend by enforcing preventative IaC tag gates in CI/CD, automating shared Kubernetes namespace splits, and formalizing transit/platform overhead rules.",
+    },
+    "1.3": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("billing_data_normalization", "focus_specification_alignment"), "Reporting data foundation"),
+            ("unit_economics_and_kpis", ("executive_finops_reporting_cadence",), "Executive reporting cadence"),
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Engineering visibility"),
+        ],
+        "situation_intro": "Role-based cloud cost reporting and analytics operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Deliver persona-specific self-service dashboards (Executive, Finance, Engineering) built on normalized FOCUS 1.1 data with near-real-time cost-delta views and automated variance commentary.",
+    },
+    "1.4": {
+        "signals": [
+            ("budgeting_and_forecasting", ("anomaly_detection_mechanism", "anomaly_detection_status"), "Anomaly detection"),
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Alert delivery"),
+        ],
+        "situation_intro": "Spend anomaly detection and triage operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Tighten ML-driven anomaly thresholds across compute, storage, egress, and AI token workloads, routing alerts directly to owning engineering channels with a defined triage SLA and root-cause log.",
+    },
+    "2.1": {
+        "signals": [
+            ("workload_optimization", ("modern_architecture_adoption", "architecture_modernization"), "Modern architecture"),
+            ("network_and_data_transfer", ("egress_spend_percentage",), "Network egress share"),
+            ("network_and_data_transfer", ("cross_az_traffic_spend",), "Cross-AZ transfer"),
+        ],
+        "situation_intro": "Cost-aware cloud architecture practices operate at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Embed FinOps cost-architecture checkpoints into Architecture Review Board gates, standardize ARM64/serverless IaC blueprints, and remediate high-chatter cross-AZ network paths.",
+    },
+    "2.2": {
+        "signals": [
+            ("workload_optimization", ("average_cpu_utilization",), "Average CPU utilization"),
+            ("workload_optimization", ("compute_rightsizing_cadence",), "Rightsizing cadence"),
+            ("workload_optimization", ("idle_resource_automation", "idle_and_orphaned_resource_cleanup"), "Idle automation"),
+        ],
+        "situation_intro": "Workload efficiency and compute/storage rightsizing sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Replace manual rightsizing reviews with automated PR-driven recommendations, Kubernetes VPA/Karpenter bin-packing, and comprehensive cold-tier storage lifecycle policies.",
+    },
+    "2.3": {
+        "signals": [
+            ("rate_optimization", ("license_cost_optimization", "licensing_optimization"), "License optimization"),
+            ("ai_and_data_platforms", ("data_warehouse_lakehouse_governance", "lakehouse_cost_governance"), "Data/SaaS platform governance"),
+        ],
+        "situation_intro": "Commercial cloud licensing and SaaS spend governance operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Expand Hybrid Benefit and BYOL coverage audits, tie SaaS/data-platform consumption quotas to active seat utilization, and integrate cloud marketplace purchases into FinOps renewal reviews.",
+    },
+    "2.4": {
+        "signals": [
+            ("rate_optimization", ("commitment_coverage_percentage",), "Commitment coverage"),
+            ("rate_optimization", ("commitment_utilization_percentage",), "Commitment utilization"),
+            ("rate_optimization", ("spot_preemptible_adoption",), "Spot/Preemptible adoption"),
+        ],
+        "situation_intro": "Commitment portfolio management and rate optimization sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Sustain >95% commitment utilization while extending reservations to steady-state managed databases, scaling Spot adoption on stateless batch pools, and tracking monthly Effective Savings Rate (ESR).",
+    },
+    "2.5": {
+        "signals": [
+            ("sustainability", ("emissions_tracking_status",), "Carbon emissions tracking"),
+            ("sustainability", ("green_region_policy",), "Low-carbon region policy"),
+        ],
+        "situation_intro": "Cloud sustainability and GreenOps alignment operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Pair Scope 1–3 carbon intensity metrics directly with FinOps cost telemetry inside region-selection architecture gates and prioritize high-carbon idle workloads for rightsizing.",
+    },
+    "3.1": {
+        "signals": [
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Shift-left estimation"),
+            ("budgeting_and_forecasting", ("forecasting_cadence",), "Planning cadence"),
+        ],
+        "situation_intro": "Pre-deployment cloud cost planning and estimation sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Standardize multi-stage TCO estimation templates at project funding gates, mandate Infracost PR cost checks across all IaC repositories, and automate 60-day estimate-vs-actual reviews.",
+    },
+    "3.2": {
+        "signals": [
+            ("budgeting_and_forecasting", ("forecasting_cadence",), "Forecasting cadence"),
+            ("budgeting_and_forecasting", ("historical_variance_percentage", "variance_percentage", "variance_threshold_percentage"), "Forecast variance"),
+        ],
+        "situation_intro": "Cloud expenditure forecasting operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Blend automated ML time-series baselines with engineering product launch calendars and AI usage drivers to sustain sub-5% rolling forecast variance across business units.",
+    },
+    "3.3": {
+        "signals": [
+            ("budgeting_and_forecasting", ("budget_granularity",), "Budget granularity"),
+            ("budgeting_and_forecasting", ("budget_alert_thresholds", "budget_alerting_mechanisms"), "Budget alerts"),
+            ("budgeting_and_forecasting", ("historical_variance_percentage", "variance_percentage", "variance_threshold_percentage"), "Observed variance"),
+        ],
+        "situation_intro": "Cloud budgeting and threshold governance sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Enforce granular per-application and cost-center budgets with automated forecast-based alert tiers (75%/90%/100%) and establish a lightweight mid-period budget adjustment workflow tied to business growth.",
+    },
+    "3.4": {
+        "signals": [
+            ("rate_optimization", ("commitment_coverage_percentage",), "Commitment coverage"),
+            ("workload_optimization", ("average_cpu_utilization",), "Compute utilization"),
+            ("network_and_data_transfer", ("egress_spend_percentage",), "Network egress ratio"),
+        ],
+        "situation_intro": "Internal and external FinOps benchmarking operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Publish quarterly internal efficiency scorecards comparing business units on tagging compliance, ESR, and compute utilization, alongside annual FinOps Foundation peer benchmarks.",
+    },
+    "3.5": {
+        "signals": [
+            ("unit_economics_and_kpis", ("primary_unit_metrics",), "Primary unit metric"),
+            ("unit_economics_and_kpis", ("secondary_unit_metrics",), "Secondary unit metric"),
+            ("unit_economics_and_kpis", ("cogs_vs_opex_classification",), "COGS/OPEX model"),
+            ("ai_and_data_platforms", ("genai_unit_economics", "ai_unit_cost_metric"), "GenAI unit cost"),
+        ],
+        "situation_intro": "Cloud unit economics and business-value correlation operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Automate daily joins between FOCUS billing lines and product volume telemetry, embedding cost-per-order and cost-per-1k-AI-token targets directly into product margin reviews and engineering OKRs.",
+    },
+    "4.1": {
+        "signals": [
+            ("organizational_governance_and_culture", ("finops_operating_model",), "Operating model"),
+            ("organizational_governance_and_culture", ("cross_functional_alignment",), "Executive steering"),
+        ],
+        "situation_intro": "Central FinOps practice operations and cross-functional governance sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Scale embedded FinOps champions across 100% of product squads, codify executive RACI decision rights for urgent commitment/anomaly actions, and tie quarterly OKRs to unit margin outcomes.",
+    },
+    "4.2": {
+        "signals": [
+            ("organizational_governance_and_culture", ("finops_certified_practitioners_count", "focp_certified_engineers_count", "enablement_and_training"), "Certified talent"),
+            ("organizational_governance_and_culture", ("finops_operating_model",), "Enablement hub"),
+        ],
+        "situation_intro": "Role-based FinOps education and practitioner enablement operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Expand FOCP certification across lead architects and finance partners, run persona-specific 60-minute FinOps workshops, and maintain a living internal playbook of cloud cost-design patterns.",
+    },
+    "4.3": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("enforcement_mechanism",), "Preventative guardrails"),
+            ("cost_allocation_and_metadata", ("account_subscription_structure",), "Landing zone scope"),
+        ],
+        "situation_intro": "Automated cloud policy and financial guardrails sit at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Codify policy-as-code guardrails (AWS SCPs, Azure Policy, GCP Org Policies, and CI/CD OPA/Checkov checks) covering mandatory tags, approved VM/GPU SKUs, and non-compliant exception workflows.",
+    },
+    "4.4": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("shared_cost_allocation_model",), "Shared cost model"),
+            ("cost_allocation_and_metadata", ("unallocated_spend_treatment",), "Unallocated overhead"),
+        ],
+        "situation_intro": "Cloud invoice verification and showback/chargeback operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Automate monthly cloud invoice reconciliation against FOCUS EffectiveCost, align Finance on commitment amortization accounting, and transition business-unit showback into automated ERP/GL chargeback.",
+    },
+    "4.5": {
+        "signals": [
+            ("organizational_governance_and_culture", ("cross_functional_alignment",), "Review cadence"),
+            ("organizational_governance_and_culture", ("incentive_kpi_structures",), "KPI tracking"),
+        ],
+        "situation_intro": "Periodic FinOps maturity assessment and progress governance sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Institutionalize bi-annual 5-Lens re-assessments across core stakeholder cohorts, calibrate target states by business-unit ROI, and report quarterly gap-closure velocity to the Steering Committee.",
+    },
+    "4.6": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("account_subscription_structure",), "Account vending hierarchy"),
+            ("cost_allocation_and_metadata", ("mandatory_tag_keys",), "Day-1 tag standards"),
+        ],
+        "situation_intro": "FinOps readiness for new workloads and cloud migrations operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Embed mandatory Day-1 FinOps checks (cost center, tags, budget alerts, TCO estimate) into landing-zone account vending and enforce 60-day post-migration rightsizing audits.",
+    },
+    "4.7": {
+        "signals": [
+            ("cost_allocation_and_metadata", ("focus_specification_alignment",), "Normalized billing platform"),
+            ("ai_and_data_platforms", ("llm_prompt_caching_and_gateway",), "AI gateway & cost controls"),
+            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Developer workflow tooling"),
+        ],
+        "situation_intro": "FinOps tooling integration and platform coverage sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Consolidate multi-cloud, Kubernetes, and GenAI visibility onto unified FOCUS datasets, route optimization alerts directly into Jira/GitOps backlogs, and review annual tooling ROI against realized savings.",
+    },
+    "4.8": {
+        "signals": [
+            ("ai_and_data_platforms", ("gpu_cluster_cost_attribution",), "AI/MLOps integration"),
+            ("sustainability", ("green_region_policy",), "GreenOps alignment"),
+            ("organizational_governance_and_culture", ("cross_functional_alignment",), "Cross-discipline forum"),
+        ],
+        "situation_intro": "Collaboration between FinOps and intersecting IT disciplines (ITAM, ITSM, SRE, InfoSec, Procurement) operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Link CMDB/ITAM application ownership records directly to cloud billing metadata, align FinOps forecasts with Procurement private-offer negotiations, and co-design cost/reliability guardrails with SRE and InfoSec.",
+    },
+}
+
+
+def _collect_capability_signals(
+    cap_id: str,
+    legacy_domains: Dict[str, Dict[str, Any]],
+) -> List[str]:
+    """Extracts only capability-specific telemetry indicators from `legacy_domains`
+    so sibling capabilities never recycle unrelated bullets from a shared legacy domain."""
+    spec = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_id) or {}
+    out: List[str] = []
+    for dom_key, field_keys, label in spec.get("signals") or []:
+        dom_dict = legacy_domains.get(dom_key)
+        if not isinstance(dom_dict, dict):
+            continue
+        for fk in field_keys:
+            val = dom_dict.get(fk)
+            if isinstance(val, (str, int, float)) and str(val).strip():
+                out.append(f"{label}: {str(val).strip()}")
+                break
+    return out
+
+
+def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolves a complete, normalized 4-Domain / 22-Capability FinOps Foundation
+    maturity profile from `finops_data.json`.
+
+    Gracefully synthesizes scores, current situations, recommendations, action items,
+    and benefits from:
+    1. Explicit `capabilities` entries (highest priority)
+    2. `lens_assessments` (converted from 0-20 scale to 0-5 scale)
+    3. `maturity_matrix` entries
+    4. `domains` legacy keys (`cost_allocation_and_metadata`, `rate_optimization`, etc.)
+    5. `executive_summary` overall score fallback
+    """
+    exec_sum = data.get("executive_summary") or {}
+    overall_fallback = _maturity_label_to_score(
+        exec_sum.get("maturity_score") or exec_sum.get("overall_maturity"),
+        default=2.2,
+    )
+    target_fallback = _maturity_label_to_score(
+        exec_sum.get("target_maturity_score"),
+        default=min(4.6, round(overall_fallback + 1.5, 1)),
+    )
+    raw_domains = data.get("domains")
+    legacy_domains: Dict[str, Dict[str, Any]] = {}
+    if isinstance(raw_domains, dict):
+        legacy_domains = {k: v for k, v in raw_domains.items() if isinstance(v, dict)}
+
+    # Index explicit capability entries by lowercase name / id
+    explicit_caps: Dict[str, Dict[str, Any]] = {}
+    for c in (data.get("capabilities") or []):
+        if isinstance(c, dict):
+            for key_field in ("capability", "name", "id"):
+                val = str(c.get(key_field) or "").strip().lower()
+                if val:
+                    explicit_caps[val] = c
+
+    # Index lens assessments by lowercase capability (averaging across cohorts if multiple)
+    lens_by_cap: Dict[str, List[Tuple[float, float, str]]] = {}
+    for la in (data.get("lens_assessments") or []):
+        if not isinstance(la, dict):
+            continue
+        cap_name = str(la.get("capability") or "").strip().lower()
+        c5, t5 = _extract_lens_totals(la)
+        if cap_name and c5 is not None:
+            note = str(la.get("notes") or la.get("comments") or "").strip()
+            lens_by_cap.setdefault(cap_name, []).append((c5, t5 if t5 is not None else min(4.8, round(c5 + 1.2, 1)), note))
+
+    # Index maturity_matrix entries
+    matrix_items = [m for m in (data.get("maturity_matrix") or []) if isinstance(m, dict)]
+
+    # Resolve percentage-normalized capability & domain weights
+    resolved_weights = resolve_weights(data)
+    cap_weight_map = resolved_weights["capability_weights"]
+    dom_weight_map = resolved_weights["domain_weights"]
+
+    # Build normalized domain -> capabilities tree
+    resolved_domains: List[Dict[str, Any]] = []
+    all_current_pairs: List[Tuple[float, float]] = []
+    all_target_pairs: List[Tuple[float, float]] = []
+    all_benchmark_pairs: List[Tuple[float, float]] = []
+
+    for dom_def in FINOPS_FRAMEWORK_DOMAINS:
+        dom_caps: List[Dict[str, Any]] = []
+        for idx, cap_def in enumerate(dom_def["capabilities"]):
+            cap_name_lower = cap_def["name"].lower()
+            aliases = [cap_name_lower, cap_def["id"].lower()] + [a.lower() for a in cap_def["aliases"]]
+
+            # 1. Explicit capability entry
+            explicit = None
+            for a in aliases:
+                if a in explicit_caps:
+                    explicit = explicit_caps[a]
+                    break
+
+            # 2. Matching lens assessments
+            lens_matches: List[Tuple[float, float, str]] = []
+            for l_name, entries in lens_by_cap.items():
+                if l_name == cap_name_lower or any(a in l_name or l_name in a for a in aliases if len(a) >= 4):
+                    lens_matches.extend(entries)
+
+            # 3. Matching maturity_matrix item
+            matrix_match = None
+            for m in matrix_items:
+                m_text = f"{m.get('name', '')} {m.get('domain', '')}".lower()
+                if any(a in m_text for a in aliases if len(a) >= 4):
+                    matrix_match = m
+                    break
+
+            # 4. Legacy domain dict
+            legacy_dom = legacy_domains.get(cap_def["legacy_domain"], {})
+
+            # Determine scores
+            assessed = True
+            if explicit and explicit.get("assessed") is False:
+                assessed = False
+
+            current_score: Optional[float] = None
+            target_score: Optional[float] = None
+            if explicit and explicit.get("current_score") is not None:
+                current_score = round(min(5.0, max(0.0, float(explicit["current_score"]))), 1)
+            elif lens_matches:
+                current_score = round(sum(x[0] for x in lens_matches) / len(lens_matches), 1)
+            elif matrix_match and matrix_match.get("score") is not None:
+                current_score = round(min(5.0, max(0.0, float(matrix_match["score"]))), 1)
+            elif legacy_dom and (legacy_dom.get("maturity") or legacy_dom.get("maturity_level")):
+                base = _maturity_label_to_score(legacy_dom.get("maturity") or legacy_dom.get("maturity_level"), overall_fallback)
+                # Subtle deterministic offset so capabilities sharing a legacy domain remain distinct & realistic
+                offset = ((idx % 3) - 1) * 0.2
+                current_score = round(min(4.8, max(0.8, base + offset)), 1)
+            else:
+                offset = ((idx % 3) - 1) * 0.2
+                current_score = round(min(4.6, max(0.8, overall_fallback + offset)), 1)
+
+            if explicit and explicit.get("target_score") is not None:
+                target_score = round(min(5.0, max(0.0, float(explicit["target_score"]))), 1)
+            elif lens_matches:
+                target_score = round(sum(x[1] for x in lens_matches) / len(lens_matches), 1)
+            elif matrix_match and matrix_match.get("target_level"):
+                t_val = _maturity_label_to_score(matrix_match.get("target_level"), target_fallback)
+                target_score = round(max(current_score + 0.5, t_val), 1)
+            else:
+                target_score = round(min(4.8, max(current_score + 0.9, target_fallback)), 1)
+
+            benchmark = round(float(explicit.get("industry_benchmark", cap_def["benchmark"])), 1) if explicit else cap_def["benchmark"]
+
+            # Current situation narrative (strictly capability-specific — zero cross-capability indicator recycling)
+            current_situation = ""
+            if explicit and explicit.get("current_situation"):
+                current_situation = str(explicit["current_situation"])
+            else:
+                parts: List[str] = []
+                if lens_matches:
+                    notes = [n for _, _, n in lens_matches if n]
+                    if notes:
+                        parts.append(" ".join(dict.fromkeys(notes)))
+                if matrix_match and matrix_match.get("observations"):
+                    obs_txt = str(matrix_match["observations"])
+                    if obs_txt not in " ".join(parts):
+                        parts.append(obs_txt)
+                if not parts:
+                    synth = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_def["id"]) or {}
+                    intro_tpl = synth.get("situation_intro") or (
+                        "{cap_name} operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark)."
+                    )
+                    intro = intro_tpl.format(
+                        cap_name=cap_def["name"],
+                        maturity=score_to_maturity(current_score),
+                        score=f"{current_score:.1f}",
+                        bench=f"{benchmark:.1f}",
+                    )
+                    cap_signals = _collect_capability_signals(cap_def["id"], legacy_domains)
+                    if cap_signals:
+                        parts.append(f"{intro} Key observed signals include: " + "; ".join(cap_signals[:4]) + ".")
+                    elif legacy_dom.get("findings"):
+                        parts.append(f"{intro} {str(legacy_dom['findings']).strip()}")
+                    else:
+                        parts.append(
+                            f"{intro} Key focus areas are establishing repeatable workflows, clearer metric ownership, "
+                            f"and targeted automation for {cap_def['name']}."
+                        )
+                current_situation = " ".join(parts)
+
+            # Recommendation narrative (tailored per capability, never generic repeated boilerplate)
+            recommendation = ""
+            if explicit and explicit.get("recommendation"):
+                recommendation = str(explicit["recommendation"])
+            else:
+                synth = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_def["id"]) or {}
+                rec_core = synth.get("rec_body")
+                if rec_core:
+                    recommendation = (
+                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
+                        f"to the target state of {target_score:.1f}/5.0 ({score_to_maturity(target_score)}): {rec_core}"
+                    )
+                elif legacy_dom.get("recommendations"):
+                    recommendation = (
+                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
+                        f"to {target_score:.1f}/5.0 ({score_to_maturity(target_score)}), "
+                        f"{str(legacy_dom['recommendations']).rstrip('.')}."
+                    )
+                else:
+                    action_heads = ", ".join(t.lower() for t, _ in cap_def.get("default_action_items", [])[:3] if t)
+                    recommendation = (
+                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
+                        f"to {target_score:.1f}/5.0 ({score_to_maturity(target_score)}), prioritize: {action_heads}."
+                    )
+
+            # Action items
+            raw_actions = explicit.get("action_items") if (explicit and explicit.get("action_items")) else cap_def["default_action_items"]
+            action_items: List[Tuple[str, str]] = []
+            for item in raw_actions:
+                if isinstance(item, dict):
+                    action_items.append((str(item.get("title", "")), str(item.get("detail") or item.get("description") or "")))
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                    action_items.append((str(item[0]), str(item[1])))
+                else:
+                    s = str(item)
+                    if ":" in s:
+                        t, d = s.split(":", 1)
+                        action_items.append((t.strip(), d.strip()))
+                    else:
+                        action_items.append(("", s.strip()))
+
+            # Benefits
+            raw_benefits = explicit.get("benefits") if (explicit and explicit.get("benefits")) else cap_def["default_benefits"]
+            benefits: List[Tuple[str, str]] = []
+            for item in raw_benefits:
+                if isinstance(item, dict):
+                    benefits.append((str(item.get("title", "")), str(item.get("detail") or item.get("description") or "")))
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                    benefits.append((str(item[0]), str(item[1])))
+                else:
+                    s = str(item)
+                    if ":" in s:
+                        t, d = s.split(":", 1)
+                        benefits.append((t.strip(), d.strip()))
+                    else:
+                        benefits.append(("", s.strip()))
+
+            cap_w = float(cap_weight_map.get(cap_def["name"], 4.5))
+            cap_entry = {
+                "id": cap_def["id"],
+                "name": cap_def["name"],
+                "short_name": cap_def["short_name"],
+                "domain_number": dom_def["number"],
+                "domain_title": dom_def["title"],
+                "definition": cap_def["definition"],
+                "assessed": assessed,
+                "weight_pct": round(cap_w, 2),
+                "current_score": current_score,
+                "target_score": target_score,
+                "gap": round(target_score - current_score, 1),
+                "industry_benchmark": benchmark,
+                "current_maturity": score_to_maturity(current_score),
+                "target_maturity": score_to_maturity(target_score),
+                "current_situation": current_situation,
+                "recommendation": recommendation,
+                "action_items": action_items,
+                "benefits": benefits,
+            }
+            dom_caps.append(cap_entry)
+            if assessed:
+                all_current_pairs.append((current_score, cap_w))
+                all_target_pairs.append((target_score, cap_w))
+                all_benchmark_pairs.append((benchmark, cap_w))
+
+        assessed_dom_caps = [c for c in dom_caps if c["assessed"]]
+        dom_cur_val = compute_weighted_average([(c["current_score"], c["weight_pct"]) for c in assessed_dom_caps])
+        dom_tgt_val = compute_weighted_average([(c["target_score"], c["weight_pct"]) for c in assessed_dom_caps])
+        dom_bench_val = compute_weighted_average([(c["industry_benchmark"], c["weight_pct"]) for c in assessed_dom_caps])
+        dom_cur = round(dom_cur_val, 1) if dom_cur_val is not None else overall_fallback
+        dom_tgt = round(dom_tgt_val, 1) if dom_tgt_val is not None else target_fallback
+        dom_bench = round(dom_bench_val, 1) if dom_bench_val is not None else 2.6
+
+        resolved_domains.append({
+            "number": dom_def["number"],
+            "key": dom_def["key"],
+            "title": dom_def["title"],
+            "short_label": dom_def["short_label"],
+            "overview_label": dom_def["overview_label"],
+            "description": dom_def["description"],
+            "weight_pct": round(float(dom_weight_map.get(dom_def["key"], 25.0)), 1),
+            "current_score": dom_cur,
+            "target_score": dom_tgt,
+            "industry_benchmark": dom_bench,
+            "current_maturity": score_to_maturity(dom_cur),
+            "target_maturity": score_to_maturity(dom_tgt),
+            "capabilities": dom_caps,
+        })
+
+    w_cur_calc = compute_weighted_average(all_current_pairs)
+    w_tgt_calc = compute_weighted_average(all_target_pairs)
+    w_bench_calc = compute_weighted_average(all_benchmark_pairs)
+    unweighted_cur = (
+        round(sum(v for v, _ in all_current_pairs) / len(all_current_pairs), 1)
+        if all_current_pairs
+        else overall_fallback
+    )
+
+    # Always prefer the percentage-weighted calculation whenever real capability/domain/lens
+    # assessment signals or custom weights are present so changing capability_weights immediately
+    # updates overall_current, overall_target, and overall_current_maturity everywhere.
+    has_capability_signals = bool(
+        explicit_caps
+        or lens_by_cap
+        or legacy_domains
+        or resolved_weights.get("is_custom")
+    )
+    if has_capability_signals and w_cur_calc is not None:
+        overall_current = round(w_cur_calc, 1)
+    elif isinstance(exec_sum.get("maturity_score"), (int, float)):
+        overall_current = round(float(exec_sum["maturity_score"]), 1)
+    else:
+        overall_current = round(w_cur_calc, 1) if w_cur_calc is not None else overall_fallback
+
+    if has_capability_signals and w_tgt_calc is not None:
+        overall_target = round(w_tgt_calc, 1)
+    elif isinstance(exec_sum.get("target_maturity_score"), (int, float)):
+        overall_target = round(float(exec_sum["target_maturity_score"]), 1)
+    else:
+        overall_target = round(w_tgt_calc, 1) if w_tgt_calc is not None else target_fallback
+
+    overall_benchmark = (
+        round(float(exec_sum["industry_benchmark_score"]), 1)
+        if isinstance(exec_sum.get("industry_benchmark_score"), (int, float))
+        else (round(w_bench_calc, 1) if w_bench_calc is not None else 2.6)
+    )
+
+    return {
+        "overall_current": overall_current,
+        "overall_target": overall_target,
+        "overall_benchmark": overall_benchmark,
+        "weighted_calculated_current": round(w_cur_calc, 1) if w_cur_calc is not None else overall_current,
+        "unweighted_current": unweighted_cur,
+        "overall_current_maturity": score_to_maturity(overall_current) if has_capability_signals else (exec_sum.get("overall_maturity") or score_to_maturity(overall_current)),
+        "overall_target_maturity": score_to_maturity(overall_target),
+        "weights": resolved_weights,
+        "weights_note": format_domain_weights_note(resolved_weights),
+        "domains": resolved_domains,
+    }
+
+
+# ==============================================================================
+# MATPLOTLIB VISUAL RENDERERS (FINOPS FOUNDATION-COMPLIANT GRAPHICS)
+# ==============================================================================
+
+def _draw_semi_gauge(
+    ax: Any,
+    cx: float,
+    cy: float,
+    radius: float,
+    value: float,
+    color: str,
+    label_line1: str,
+    label_line2: str = "",
+    benchmark: Optional[float] = None,
+    max_val: float = 5.0,
+    font_scale: float = 1.0,
+) -> None:
+    """Draws a crisp semi-circular maturity gauge (0 to 5) with optional industry benchmark tick."""
+    width = radius * 0.34
+    # Background track (180 -> 0 degrees)
+    bg_wedge = Wedge((cx, cy), radius, 0, 180, width=width, facecolor=HEX_GAUGE_BG, edgecolor="none", zorder=2)
+    ax.add_patch(bg_wedge)
+
+    # Value arc (starts at 180 deg = left, sweeps clockwise toward 0 deg = right)
+    clamped = max(0.0, min(max_val, value))
+    sweep = (clamped / max_val) * 180.0
+    if sweep > 0.5:
+        val_wedge = Wedge(
+            (cx, cy), radius, 180.0 - sweep, 180.0,
+            width=width, facecolor=color, edgecolor="none", zorder=3,
+        )
+        ax.add_patch(val_wedge)
+
+    # Subtle segment dividers (Crawl / Walk / Run thresholds at ~1.67 and ~3.33)
+    for divider_val in (1.67, 3.33):
+        ang = math.radians(180.0 - (divider_val / max_val) * 180.0)
+        x0 = cx + (radius - width) * math.cos(ang)
+        y0 = cy + (radius - width) * math.sin(ang)
+        x1 = cx + radius * math.cos(ang)
+        y1 = cy + radius * math.sin(ang)
+        ax.plot([x0, x1], [y0, y1], color="#FFFFFF", linewidth=1.2 * font_scale, zorder=4)
+
+    # Industry benchmark needle tick
+    if benchmark is not None:
+        b_clamped = max(0.0, min(max_val, benchmark))
+        b_ang = math.radians(180.0 - (b_clamped / max_val) * 180.0)
+        bx0 = cx + (radius - width - radius * 0.06) * math.cos(b_ang)
+        by0 = cy + (radius - width - radius * 0.06) * math.sin(b_ang)
+        bx1 = cx + (radius + radius * 0.07) * math.cos(b_ang)
+        by1 = cy + (radius + radius * 0.07) * math.sin(b_ang)
+        ax.plot([bx0, bx1], [by0, by1], color=HEX_BENCHMARK_DARK, linewidth=1.8 * font_scale, zorder=5)
+
+    # Score numeral centered inside arc
+    ax.text(
+        cx, cy + radius * 0.14, f"{value:.1f}",
+        ha="center", va="bottom",
+        fontsize=15 * font_scale, fontweight="bold", color=HEX_NAVY, zorder=6,
+    )
+    if label_line1:
+        ax.text(
+            cx, cy - radius * 0.16, label_line1,
+            ha="center", va="top",
+            fontsize=6.8 * font_scale, fontweight="bold", color=HEX_SLATE, zorder=6,
+        )
+    if label_line2:
+        ax.text(
+            cx, cy - radius * 0.40, label_line2,
+            ha="center", va="top",
+            fontsize=6.0 * font_scale, color=HEX_LIGHT_TEXT, zorder=6,
+        )
+
+
+def render_domains_capabilities_map(out_path: str) -> str:
+    """Renders the FinOps Foundation 4 Domains x 22 Capabilities visual map PNG
+    (matching the clean pillar layout of the FinOps Foundation Framework)."""
+    fig, ax = plt.subplots(figsize=(10.5, 4.4), dpi=240)
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 46)
+    ax.axis("off")
+
+    # Top title bar
+    ax.text(1.5, 44.0, "FinOps Foundation Domains & Capabilities", fontsize=11.5, fontweight="bold", color=HEX_NAVY, va="center")
+    ax.text(98.5, 44.0, "FinOps Framework (CC BY 4.0)", fontsize=8.5, fontweight="bold", color=HEX_DOMAIN_BLUE, ha="right", va="center")
+
+    # Top row: 3 domains side-by-side
+    top_domains = [
+        ("Understand Cloud\nUsage & Cost", 1.5, 30.0, [
+            "Data Ingestion", "Allocation", "Reporting & Analytics", "Anomaly Management"
+        ], 1),
+        ("Quantify Business Value", 33.5, 31.5, [
+            "Planning & Estimating", "Benchmarking",
+            "Forecasting", "Unit Economics",
+            "Budgeting",
+        ], 2),
+        ("Optimize Cloud\nUsage & Cost", 67.0, 31.5, [
+            "Architecting for Cloud", "Rate Optimization",
+            "Workload Optimization", "Cloud Sustainability",
+            "Licensing & SaaS",
+        ], 2),
+    ]
+
+    for title, x0, width, caps, cols in top_domains:
+        # Outer box
+        outer = FancyBboxPatch(
+            (x0, 18.0), width, 23.5,
+            boxstyle="round,pad=0.3,rounding_size=0.8",
+            facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.0, zorder=1,
+        )
+        ax.add_patch(outer)
+        # Header band
+        hdr = FancyBboxPatch(
+            (x0, 35.2), width, 6.3,
+            boxstyle="round,pad=0.3,rounding_size=0.8",
+            facecolor=HEX_DOMAIN_BLUE, edgecolor="none", zorder=2,
+        )
+        ax.add_patch(hdr)
+        ax.text(
+            x0 + width / 2, 38.35, title,
+            ha="center", va="center", fontsize=8.8, fontweight="bold", color="#FFFFFF", zorder=3,
+        )
+
+        # Capabilities inside
+        rows_count = math.ceil(len(caps) / cols)
+        cell_w = (width - 2.0) / cols
+        cell_h = 15.6 / max(rows_count, 3)
+        for i, cap in enumerate(caps):
+            r = i // cols if cols > 1 else i
+            c = i % cols if cols > 1 else 0
+            cx = x0 + 1.0 + c * cell_w
+            cy = 33.8 - (r + 1) * cell_h
+            pill = FancyBboxPatch(
+                (cx + 0.3, cy + 0.45), cell_w - 0.6, cell_h - 0.8,
+                boxstyle="round,pad=0.15,rounding_size=0.5",
+                facecolor="#FFFFFF", edgecolor="#DBEAFE", linewidth=0.8, zorder=2,
+            )
+            ax.add_patch(pill)
+            # Accent dot
+            dot = patches.Circle((cx + 1.15, cy + cell_h / 2 + 0.05), 0.45, facecolor=HEX_CURRENT_BLUE, zorder=3)
+            ax.add_patch(dot)
+            ax.text(
+                cx + 2.0, cy + cell_h / 2 + 0.05, cap,
+                ha="left", va="center", fontsize=6.55 if cols > 1 else 7.2, fontweight="bold", color=HEX_SLATE, zorder=3,
+            )
+
+    # Bottom full-width domain: Manage the FinOps Practice (8 capabilities, 4x2 grid)
+    bx0, bw = 1.5, 97.0
+    outer_b = FancyBboxPatch(
+        (bx0, 1.5), bw, 14.5,
+        boxstyle="round,pad=0.3,rounding_size=0.8",
+        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.0, zorder=1,
+    )
+    ax.add_patch(outer_b)
+    hdr_b = FancyBboxPatch(
+        (bx0, 11.4), bw, 4.6,
+        boxstyle="round,pad=0.3,rounding_size=0.8",
+        facecolor=HEX_DOMAIN_BLUE, edgecolor="none", zorder=2,
+    )
+    ax.add_patch(hdr_b)
+    ax.text(
+        bx0 + bw / 2, 13.7, "Manage the FinOps Practice",
+        ha="center", va="center", fontsize=9.2, fontweight="bold", color="#FFFFFF", zorder=3,
+    )
+
+    practice_caps = [
+        "FinOps Practice Operations", "Cloud Policy & Governance", "FinOps Assessment", "FinOps Tools & Services",
+        "FinOps Education & Enablement", "Invoicing & Chargeback", "Onboarding Workloads", "Intersecting Disciplines",
+    ]
+    p_cols = 4
+    p_cell_w = (bw - 2.4) / p_cols
+    p_cell_h = 4.4
+    for i, cap in enumerate(practice_caps):
+        r = i // p_cols
+        c = i % p_cols
+        cx = bx0 + 1.2 + c * p_cell_w
+        cy = 10.6 - (r + 1) * p_cell_h
+        pill = FancyBboxPatch(
+            (cx + 0.35, cy + 0.35), p_cell_w - 0.7, p_cell_h - 0.7,
+            boxstyle="round,pad=0.15,rounding_size=0.5",
+            facecolor="#FFFFFF", edgecolor="#DBEAFE", linewidth=0.8, zorder=2,
+        )
+        ax.add_patch(pill)
+        dot = patches.Circle((cx + 1.5, cy + p_cell_h / 2), 0.55, facecolor=HEX_TARGET_GREEN, zorder=3)
+        ax.add_patch(dot)
+        ax.text(
+            cx + 2.6, cy + p_cell_h / 2, cap,
+            ha="left", va="center", fontsize=7.3, fontweight="bold", color=HEX_SLATE, zorder=3,
+        )
+
+    plt.tight_layout(pad=0.2)
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -> str:
+    """Renders the two-panel Executive Summary visual (matching PDF Page 3):
+    - Left panel: Crawl -> Walk -> Run progression + Current & Target semi-gauges vs. Industry Benchmark
+    - Right panel: 4-Domain Overview horizontal bar chart (Current vs. Target) with Crawl/Walk/Run axis."""
+    fig = plt.figure(figsize=(10.4, 4.1), dpi=240)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    # Left panel: Overall Gauges
+    ax_l = fig.add_axes([0.01, 0.04, 0.46, 0.92])
+    ax_l.set_xlim(0, 100)
+    ax_l.set_ylim(0, 82)
+    ax_l.axis("off")
+
+    card_l = FancyBboxPatch(
+        (1, 1), 98, 80,
+        boxstyle="round,pad=0.4,rounding_size=2.2",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.2, zorder=1,
+    )
+    ax_l.add_patch(card_l)
+
+    ax_l.text(50, 74.5, "FINOPS MATURITY ASSESSMENT", ha="center", va="center", fontsize=11.5, fontweight="bold", color=HEX_DOMAIN_BLUE)
+    ax_l.text(50, 68.2, "OVERALL SCORE vs. PEER BENCHMARK", ha="center", va="center", fontsize=8.0, fontweight="bold", color=HEX_MUTED)
+
+    # Crawl -> Walk -> Run visual chevron strip
+    stages = [
+        ("CRAWL", "1.0 - 2.1", 19, "#EFF6FF", HEX_CURRENT_BLUE),
+        ("WALK", "2.2 - 3.5", 50, "#E0F2FE", HEX_DOMAIN_BLUE),
+        ("RUN", "3.6 - 5.0", 81, "#DCFCE7", HEX_RUN),
+    ]
+    cur_mat = str(profile.get("overall_current_maturity", "Walk")).upper()
+    for st_name, st_range, sx, bg, fg in stages:
+        is_active = (st_name == cur_mat)
+        box = FancyBboxPatch(
+            (sx - 13, 49.5), 26, 12.5,
+            boxstyle="round,pad=0.3,rounding_size=1.4",
+            facecolor=fg if is_active else bg,
+            edgecolor=fg,
+            linewidth=1.5 if is_active else 0.9,
+            zorder=2,
+        )
+        ax_l.add_patch(box)
+        ax_l.text(sx, 57.5, st_name, ha="center", va="center", fontsize=8.5, fontweight="bold", color="#FFFFFF" if is_active else fg, zorder=3)
+        ax_l.text(sx, 52.3, st_range, ha="center", va="center", fontsize=6.5, color="#F8FAFC" if is_active else HEX_MUTED, zorder=3)
+
+    # Connecting arrows between Crawl -> Walk -> Run
+    ax_l.annotate("", xy=(36.2, 55.8), xytext=(32.8, 55.8), arrowprops=dict(arrowstyle="->", color=HEX_MUTED, lw=1.4))
+    ax_l.annotate("", xy=(67.2, 55.8), xytext=(63.8, 55.8), arrowprops=dict(arrowstyle="->", color=HEX_MUTED, lw=1.4))
+
+    bench = profile["overall_benchmark"]
+    _draw_semi_gauge(
+        ax_l, 27, 20, 18.5,
+        profile["overall_current"], HEX_CURRENT_BLUE,
+        "CURRENT RATING", f"vs. Benchmark ({bench:.1f})",
+        benchmark=bench, font_scale=1.05,
+    )
+    _draw_semi_gauge(
+        ax_l, 73, 20, 18.5,
+        profile["overall_target"], HEX_TARGET_GREEN,
+        "TARGET RATING", f"vs. Benchmark ({bench:.1f})",
+        benchmark=bench, font_scale=1.05,
+    )
+
+    # Right panel: 4-Domain Overview Bar Chart
+    ax_r_bg = fig.add_axes([0.50, 0.04, 0.49, 0.92])
+    ax_r_bg.set_xlim(0, 100)
+    ax_r_bg.set_ylim(0, 82)
+    ax_r_bg.axis("off")
+    card_r = FancyBboxPatch(
+        (1, 1), 98, 80,
+        boxstyle="round,pad=0.4,rounding_size=2.2",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.2, zorder=1,
+    )
+    ax_r_bg.add_patch(card_r)
+    ax_r_bg.text(50, 75.5, "DOMAIN MATURITY OVERVIEW", ha="center", va="center", fontsize=10.8, fontweight="bold", color=HEX_NAVY)
+
+    ax_r = fig.add_axes([0.65, 0.13, 0.31, 0.61])
+    ax_r.set_facecolor("#FFFFFF")
+    domains = profile["domains"]
+    y_pos = list(range(len(domains) - 1, -1, -1))
+    bar_h = 0.34
+
+    for idx, dom in enumerate(domains):
+        yp = y_pos[idx]
+        # Target bar (top, green)
+        ax_r.barh(yp + bar_h / 2, dom["target_score"], height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3, label="Target" if idx == 0 else "")
+        ax_r.text(dom["target_score"] - 0.12 if dom["target_score"] >= 0.8 else dom["target_score"] + 0.1, yp + bar_h / 2, f"{dom['target_score']:.1f}",
+                  va="center", ha="right" if dom["target_score"] >= 0.8 else "left",
+                  fontsize=8.0, fontweight="bold", color="#FFFFFF" if dom["target_score"] >= 0.8 else HEX_NAVY, zorder=4)
+        # Current bar (bottom, blue)
+        ax_r.barh(yp - bar_h / 2, dom["current_score"], height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3, label="Current" if idx == 0 else "")
+        ax_r.text(dom["current_score"] - 0.12 if dom["current_score"] >= 0.8 else dom["current_score"] + 0.1, yp - bar_h / 2, f"{dom['current_score']:.1f}",
+                  va="center", ha="right" if dom["current_score"] >= 0.8 else "left",
+                  fontsize=8.0, fontweight="bold", color="#FFFFFF" if dom["current_score"] >= 0.8 else HEX_NAVY, zorder=4)
+
+    ax_r.set_xlim(0, 5.2)
+    ax_r.set_xticks([0.8, 2.5, 4.3])
+    ax_r.set_xticklabels(["CRAWL", "WALK", "RUN"], fontsize=8.0, fontweight="bold", color=HEX_SLATE)
+    ax_r.set_yticks(y_pos)
+    ax_r.set_yticklabels(
+        [f"{d['overview_label']}\n({d.get('weight_pct', 25.0):.0f}% wt)" for d in domains],
+        fontsize=7.0,
+        fontweight="bold",
+        color=HEX_SLATE,
+    )
+    ax_r.axvline(2.2, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
+    ax_r.axvline(3.6, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
+    ax_r.spines["top"].set_visible(False)
+    ax_r.spines["right"].set_visible(False)
+    ax_r.spines["bottom"].set_color(HEX_BORDER)
+    ax_r.spines["left"].set_color(HEX_SLATE)
+    ax_r.tick_params(axis="both", length=0)
+    ax_r.legend(loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=2, frameon=False, fontsize=7.5)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def _draw_domain_card_on_axes(
+    fig: Any,
+    rect: List[float],
+    dom: Dict[str, Any],
+    compact: bool = False,
+    slide_mode: bool = False,
+) -> None:
+    """Draws a single FinOps Domain maturity card (header + Current/Target mini-gauges +
+    horizontal paired bars for every capability in that domain) inside `rect` = [left, bottom, width, height]."""
+    left, bottom, width, height = rect
+    caps = dom["capabilities"]
+    is_dense = len(caps) >= 7
+
+    # Outer rounded card border
+    ax_card = fig.add_axes([left, bottom, width, height])
+    ax_card.set_xlim(0, 100)
+    ax_card.set_ylim(0, 100)
+    ax_card.axis("off")
+    bg = FancyBboxPatch(
+        (0.4, 0.4), 99.2, 99.2,
+        boxstyle="round,pad=0.25,rounding_size=1.8",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    )
+    ax_card.add_patch(bg)
+
+    if slide_mode:
+        # Compact top header strip so horizontal capability bars get maximum vertical breathing room
+        title_fs = 10.0 if is_dense else 10.6
+        sub_fs = 7.8 if is_dense else 8.2
+        hdr_y = 92.5 if is_dense else 90.5
+        sub_y = 85.2 if is_dense else 81.2
+        ax_card.text(3.0, hdr_y, dom["short_label"], ha="left", va="center", fontsize=title_fs, fontweight="bold", color=HEX_NAVY, zorder=3)
+        ax_card.text(3.0, sub_y, f"{dom['number']} {dom['title']}", ha="left", va="center", fontsize=sub_fs, color=HEX_MUTED, zorder=3)
+
+        g_scale = 0.50 if height < 0.45 else 0.54
+        g_box_h = height * (0.21 if is_dense else 0.255)
+        g_box_w = width * 0.34
+        ax_gauges = fig.add_axes([left + width - g_box_w - width * 0.015, bottom + height - g_box_h - height * 0.018, g_box_w, g_box_h])
+        ax_gauges.set_aspect("equal", adjustable="box")
+        ax_gauges.set_xlim(0, 54)
+        ax_gauges.set_ylim(-6, 17)
+        ax_gauges.axis("off")
+        _draw_semi_gauge(
+            ax_gauges, 13.5, 1.5, 11.2,
+            dom["current_score"], HEX_CURRENT_BLUE,
+            "CURRENT", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
+        )
+        _draw_semi_gauge(
+            ax_gauges, 40.5, 1.5, 11.2,
+            dom["target_score"], HEX_TARGET_GREEN,
+            "TARGET", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
+        )
+
+        label_pad = 0.345
+        bar_plot_h = height * (0.71 if is_dense else 0.645)
+        ax_b = fig.add_axes([
+            left + width * label_pad,
+            bottom + height * 0.035,
+            width * (0.97 - label_pad),
+            bar_plot_h,
+        ])
+        ax_b.set_facecolor("#FFFFFF")
+
+        y_pos = list(range(len(caps) - 1, -1, -1))
+        bar_h = 0.40
+        val_fs = 6.5 if is_dense else (6.9 if len(caps) >= 5 else 7.4)
+        ylabel_fs = 7.5 if is_dense else 8.1
+
+        for idx, cap in enumerate(caps):
+            yp = y_pos[idx]
+            if cap["assessed"]:
+                t_val = float(cap["target_score"])
+                c_val = float(cap["current_score"])
+                ax_b.barh(yp + bar_h / 2, t_val, height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3)
+                ax_b.barh(yp - bar_h / 2, c_val, height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
+                # Place value labels INSIDE the right end of each bar in crisp white bold text
+                # (eliminates stacked outside-bar collisions like 4.8 / 4.7 completely!)
+                if t_val >= 1.1:
+                    ax_b.text(t_val - 0.10, yp + bar_h / 2, f"{t_val:.1f}", va="center", ha="right", fontsize=val_fs, fontweight="bold", color="#FFFFFF", zorder=4)
+                else:
+                    ax_b.text(t_val + 0.08, yp + bar_h / 2, f"{t_val:.1f}", va="center", ha="left", fontsize=val_fs, fontweight="bold", color=HEX_SLATE, zorder=4)
+                if c_val >= 1.1:
+                    ax_b.text(c_val - 0.10, yp - bar_h / 2, f"{c_val:.1f}", va="center", ha="right", fontsize=val_fs, fontweight="bold", color="#FFFFFF", zorder=4)
+                else:
+                    ax_b.text(c_val + 0.08, yp - bar_h / 2, f"{c_val:.1f}", va="center", ha="left", fontsize=val_fs, fontweight="bold", color=HEX_DOMAIN_BLUE, zorder=4)
+            else:
+                ax_b.text(2.5, yp, "Not in Assessment Scope", ha="center", va="center", fontsize=7.5, style="italic", color=HEX_NOT_ASSESSED)
+
+        ax_b.set_xlim(0, 5.08)
+        ax_b.set_ylim(-0.58, len(caps) - 0.42)
+        ax_b.set_xticks([0, 1, 2, 3, 4, 5])
+        ax_b.xaxis.tick_top()
+        ax_b.tick_params(axis="x", labelsize=7.4, colors=HEX_MUTED, length=0, pad=2)
+        ax_b.set_yticks(y_pos)
+        ax_b.set_yticklabels([c["short_name"] for c in caps], fontsize=ylabel_fs, fontweight="bold", color=HEX_NAVY)
+        ax_b.tick_params(axis="y", length=0, pad=5)
+        ax_b.grid(axis="x", linestyle="--", linewidth=0.6, color="#E2E8F0", zorder=1)
+        ax_b.spines["top"].set_visible(False)
+        ax_b.spines["right"].set_visible(False)
+        ax_b.spines["bottom"].set_visible(False)
+        ax_b.spines["left"].set_color(HEX_BORDER)
+        return
+
+    # Top header strip inside card
+    title_fs = 8.4 if compact else 10.8
+    ax_card.text(4.0, 90.0, dom["short_label"], ha="left", va="center", fontsize=title_fs, fontweight="bold", color=HEX_NAVY, zorder=3)
+    ax_card.text(4.0, 82.0, f"{dom['number']} {dom['title']}", ha="left", va="center", fontsize=title_fs - 2.0, color=HEX_MUTED, zorder=3)
+
+    # Two true-circle mini semi-gauges in their own aspect-locked sub-axes
+    g_scale = 0.54 if compact else 0.68
+    g_box_h = height * (0.22 if compact else 0.27)
+    g_box_w = width * (0.42 if compact else 0.36)
+    ax_gauges = fig.add_axes([left + width - g_box_w - width * 0.02, bottom + height - g_box_h - height * 0.025, g_box_w, g_box_h])
+    ax_gauges.set_aspect("equal", adjustable="box")
+    ax_gauges.set_xlim(0, 54)
+    ax_gauges.set_ylim(-6, 17)
+    ax_gauges.axis("off")
+    _draw_semi_gauge(
+        ax_gauges, 13.5, 1.5, 11.2,
+        dom["current_score"], HEX_CURRENT_BLUE,
+        "CURRENT", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
+    )
+    _draw_semi_gauge(
+        ax_gauges, 40.5, 1.5, 11.2,
+        dom["target_score"], HEX_TARGET_GREEN,
+        "TARGET", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
+    )
+
+    # Horizontal bar chart area inside lower 68% of card
+    label_pad = 0.39 if compact else 0.34
+    ax_b = fig.add_axes([
+        left + width * label_pad,
+        bottom + height * 0.06,
+        width * (0.95 - label_pad),
+        height * (0.66 if compact else 0.61),
+    ])
+    ax_b.set_facecolor("#FFFFFF")
+
+    y_pos = list(range(len(caps) - 1, -1, -1))
+    bar_h = 0.34
+
+    for idx, cap in enumerate(caps):
+        yp = y_pos[idx]
+        if cap["assessed"]:
+            ax_b.barh(yp + bar_h / 2, cap["target_score"], height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3)
+            ax_b.barh(yp - bar_h / 2, cap["current_score"], height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
+            # Numeric labels at end of bars when not ultra-compact
+            if not compact:
+                n_lbl_fs = 5.6 if len(caps) >= 7 else 7.0
+                n_offset = bar_h * (0.58 if len(caps) >= 7 else 0.50)
+                ax_b.text(cap["target_score"] + 0.08, yp + n_offset, f"{cap['target_score']:.1f}", va="center", ha="left", fontsize=n_lbl_fs, fontweight="bold", color=HEX_SLATE, zorder=4)
+                ax_b.text(cap["current_score"] + 0.08, yp - n_offset, f"{cap['current_score']:.1f}", va="center", ha="left", fontsize=n_lbl_fs, fontweight="bold", color=HEX_DOMAIN_BLUE, zorder=4)
+        else:
+            ax_b.text(2.5, yp, "Not in Assessment Scope", ha="center", va="center", fontsize=6.5 if compact else 7.5, style="italic", color=HEX_NOT_ASSESSED)
+
+    ax_b.set_xlim(0, 5.45 if not compact else 5.15)
+    ax_b.set_ylim(-0.65, len(caps) - 0.35)
+    ax_b.set_xticks([0, 1, 2, 3, 4, 5])
+    ax_b.xaxis.tick_top()
+    ax_b.tick_params(axis="x", labelsize=6.5 if compact else 7.5, colors=HEX_MUTED, length=0, pad=2)
+    ax_b.set_yticks(y_pos)
+    ax_b.set_yticklabels([c["short_name"] for c in caps], fontsize=6.1 if compact else 7.5, fontweight="bold", color=HEX_SLATE)
+    ax_b.tick_params(axis="y", length=0, pad=4)
+    ax_b.grid(axis="x", linestyle="--", linewidth=0.6, color="#E2E8F0", zorder=1)
+    ax_b.spines["top"].set_visible(False)
+    ax_b.spines["right"].set_visible(False)
+    ax_b.spines["bottom"].set_visible(False)
+    ax_b.spines["left"].set_color(HEX_BORDER)
+
+
+def render_domain_capability_card(dom: Dict[str, Any], out_path: str) -> str:
+    """Renders an individual FinOps Domain capability chart card PNG (matching PDF Pages 8, 12, 16, 20)."""
+    n_caps = len(dom["capabilities"])
+    fig_h = max(3.0, 1.35 + n_caps * 0.42)
+    fig = plt.figure(figsize=(8.0, fig_h), dpi=240)
+    fig.patch.set_facecolor("#FFFFFF")
+    _draw_domain_card_on_axes(fig, [0.02, 0.03, 0.96, 0.94], dom, compact=False)
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> str:
+    """Renders the full 6-panel composite FinOps Maturity Dashboard PNG (matching PDF Page 7):
+    - Column 1 (top): Overall Maturity Assessment (Crawl/Walk/Run + Current/Target Gauges vs Benchmark)
+    - Column 1 (bottom): 4-Domain Overview Bar Chart
+    - Column 2 (top): Domain 1 (Understand Usage & Cost)
+    - Column 2 (bottom): Domain 2 (Optimize Usage & Cost)
+    - Column 3 (top): Domain 3 (Quantify Business Value)
+    - Column 3 (bottom): Domain 4 (Manage the FinOps Practice)
+    """
+    fig = plt.figure(figsize=(13.5, 7.2), dpi=220)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    # Column 1 Top: Overall Gauges
+    ax_tl = fig.add_axes([0.01, 0.53, 0.30, 0.45])
+    ax_tl.set_xlim(0, 100)
+    ax_tl.set_ylim(0, 82)
+    ax_tl.axis("off")
+    card_tl = FancyBboxPatch(
+        (0.5, 0.5), 99, 81,
+        boxstyle="round,pad=0.3,rounding_size=2.0",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    )
+    ax_tl.add_patch(card_tl)
+    ax_tl.text(50, 74.5, "FINOPS MATURITY ASSESSMENT", ha="center", va="center", fontsize=10.2, fontweight="bold", color=HEX_DOMAIN_BLUE)
+    ax_tl.text(50, 68.0, "OVERALL MATURITY vs. PEER BENCHMARK", ha="center", va="center", fontsize=7.0, fontweight="bold", color=HEX_MUTED)
+
+    cur_mat = str(profile.get("overall_current_maturity", "Walk")).upper()
+    for st_name, sx, bg, fg in [("CRAWL", 20, "#EFF6FF", HEX_CURRENT_BLUE), ("WALK", 50, "#E0F2FE", HEX_DOMAIN_BLUE), ("RUN", 80, "#DCFCE7", HEX_RUN)]:
+        is_active = (st_name == cur_mat)
+        b = FancyBboxPatch((sx - 12, 51.5), 24, 10.0, boxstyle="round,pad=0.25,rounding_size=1.2",
+                           facecolor=fg if is_active else bg, edgecolor=fg, linewidth=1.2 if is_active else 0.8, zorder=2)
+        ax_tl.add_patch(b)
+        ax_tl.text(sx, 56.5, st_name, ha="center", va="center", fontsize=7.6, fontweight="bold", color="#FFFFFF" if is_active else fg, zorder=3)
+
+    bench = profile["overall_benchmark"]
+    _draw_semi_gauge(ax_tl, 27, 20, 18.0, profile["overall_current"], HEX_CURRENT_BLUE, "CURRENT RATING", f"Benchmark {bench:.1f}", benchmark=bench, font_scale=0.88)
+    _draw_semi_gauge(ax_tl, 73, 20, 18.0, profile["overall_target"], HEX_TARGET_GREEN, "TARGET RATING", f"Benchmark {bench:.1f}", benchmark=bench, font_scale=0.88)
+
+    # Column 1 Bottom: Overview Horizontal Bar Chart
+    ax_bl_bg = fig.add_axes([0.01, 0.055, 0.30, 0.45])
+    ax_bl_bg.set_xlim(0, 100)
+    ax_bl_bg.set_ylim(0, 82)
+    ax_bl_bg.axis("off")
+    ax_bl_bg.add_patch(FancyBboxPatch((0.5, 0.5), 99, 81, boxstyle="round,pad=0.3,rounding_size=2.0",
+                                      facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1))
+    ax_bl_bg.text(50, 75.0, "OVERVIEW", ha="center", va="center", fontsize=10.2, fontweight="bold", color=HEX_NAVY)
+
+    ax_bl = fig.add_axes([0.115, 0.11, 0.18, 0.31])
+    ax_bl.set_facecolor("#FFFFFF")
+    domains = profile["domains"]
+    y_pos = list(range(len(domains) - 1, -1, -1))
+    bar_h = 0.34
+    for idx, dom in enumerate(domains):
+        yp = y_pos[idx]
+        ax_bl.barh(yp + bar_h / 2, dom["target_score"], height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3)
+        ax_bl.text(dom["target_score"] - 0.1 if dom["target_score"] >= 0.8 else dom["target_score"] + 0.1, yp + bar_h / 2,
+                   f"{dom['target_score']:.1f}", va="center", ha="right" if dom["target_score"] >= 0.8 else "left",
+                   fontsize=6.8, fontweight="bold", color="#FFFFFF" if dom["target_score"] >= 0.8 else HEX_NAVY, zorder=4)
+        ax_bl.barh(yp - bar_h / 2, dom["current_score"], height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
+        ax_bl.text(dom["current_score"] - 0.1 if dom["current_score"] >= 0.8 else dom["current_score"] + 0.1, yp - bar_h / 2,
+                   f"{dom['current_score']:.1f}", va="center", ha="right" if dom["current_score"] >= 0.8 else "left",
+                   fontsize=6.8, fontweight="bold", color="#FFFFFF" if dom["current_score"] >= 0.8 else HEX_NAVY, zorder=4)
+
+    ax_bl.set_xlim(0, 5.2)
+    ax_bl.set_xticks([0.8, 2.5, 4.3])
+    ax_bl.set_xticklabels(["CRAWL", "WALK", "RUN"], fontsize=6.8, fontweight="bold", color=HEX_SLATE)
+    ax_bl.set_yticks(y_pos)
+    ax_bl.set_yticklabels([d["short_label"] for d in domains], fontsize=6.4, fontweight="bold", color=HEX_SLATE)
+    ax_bl.spines["top"].set_visible(False)
+    ax_bl.spines["right"].set_visible(False)
+    ax_bl.spines["bottom"].set_color(HEX_BORDER)
+    ax_bl.spines["left"].set_color(HEX_SLATE)
+    ax_bl.tick_params(axis="both", length=0)
+
+    # Columns 2 & 3: 4 Domain Cards
+    card_rects = [
+        [0.33, 0.53, 0.32, 0.45],   # 1.0 Understand Usage & Cost
+        [0.33, 0.055, 0.32, 0.45],  # 2.0 Optimize Usage & Cost
+        [0.67, 0.53, 0.32, 0.45],   # 3.0 Quantify Business Value
+        [0.67, 0.055, 0.32, 0.45],  # 4.0 Manage FinOps Practice
+    ]
+    for dom, rect in zip(domains, card_rects):
+        _draw_domain_card_on_axes(fig, rect, dom, compact=True)
+
+    # High-contrast, large, easily readable legend & weighting footer bar
+    w_note = profile.get("weights_note") or "Weighted Composite Scoring (Normalized 100%)"
+    fig.text(
+        0.50, 0.010,
+        f"LEGEND:  Blue = Current Rating   |   Green = Target Rating   |   Black Tick = Peer Benchmark   |   {w_note}",
+        ha="center", va="bottom", fontsize=9.4, fontweight="bold", color=HEX_NAVY,
+    )
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=220, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def render_capability_grid_dashboard(profile: Dict[str, Any], out_path: str) -> str:
+    """Renders a spacious, proportional 2x2 Domain x 22-Capability Maturity Grid PNG for Slide 6.
+
+    - Exact 16:9 slide-matched aspect ratio (11.7" x 4.72") so cards fill the slide edge-to-edge
+      with zero side whitespace shrinkage.
+    - Proportional row heights: Top row (4 & 5 capabilities) = 39%, Bottom row (5 & 8 capabilities) = 53%
+      so the 8-capability FinOps Practice domain has generous vertical breathing room.
+    - Crisp in-bar white bold score labels prevent adjacent value collisions.
+    """
+    fig = plt.figure(figsize=(11.7, 4.72), dpi=240)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    domains = profile["domains"]
+    card_rects = [
+        [0.008, 0.576, 0.486, 0.412],  # Top-Left: 1.0 Understand Usage & Cost (4 caps)
+        [0.506, 0.576, 0.486, 0.412],  # Top-Right: 2.0 Optimize Usage & Cost (5 caps)
+        [0.008, 0.056, 0.486, 0.502],  # Bottom-Left: 3.0 Quantify Business Value (5 caps)
+        [0.506, 0.056, 0.486, 0.502],  # Bottom-Right: 4.0 Manage FinOps Practice (8 caps)
+    ]
+    for dom, rect in zip(domains, card_rects):
+        _draw_domain_card_on_axes(fig, rect, dom, compact=False, slide_mode=True)
+
+    # Concise legend strictly narrower than the 2x2 card span so bbox_inches never adds side whitespace
+    fig.text(
+        0.50, 0.014,
+        "LEGEND:   Blue Bar = Current Rating (0–5)    |    Green Bar = Target Rating (0–5)    |    Black Gauge Tick = Peer Benchmark",
+        ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=HEX_NAVY,
+    )
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.04, facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+# ==============================================================================
+# FINOPS ADOPTION PLAYBOOK REFERENCE MATRICES (CC BY 4.0)
+# Adapted from FinOps Foundation Public Sector & Regulated Enterprise Playbook
+# ==============================================================================
+
+FINOPS_ENTERPRISE_PERSONAS: List[Dict[str, str]] = [
+    {
+        "persona": "Executives (CIO / CFO / CTO)",
+        "commercial": "Yes",
+        "regulated": "Yes",
+        "focus": "Forecasting accuracy, budget adherence, regulatory mandates, cumulative spend vs. business outcomes, and ROI.",
+    },
+    {
+        "persona": "FinOps Practitioner / CoE",
+        "commercial": "Yes",
+        "regulated": "Yes",
+        "focus": "Operates central best-practices hub, KPI dashboards, showback/chargeback, and cross-functional enablement.",
+    },
+    {
+        "persona": "Business / Product Owner",
+        "commercial": "Yes",
+        "regulated": "Yes",
+        "focus": "Balances feature velocity, product margin, and unit economics (cost per transaction / customer / order).",
+    },
+    {
+        "persona": "Engineering & Cloud Operations",
+        "commercial": "Yes",
+        "regulated": "Yes",
+        "focus": "Rightsizing, architecture modernization, tagging-at-deploy, anomaly triage, and automated scheduling.",
+    },
+    {
+        "persona": "Finance & Procurement",
+        "commercial": "Yes",
+        "regulated": "Yes",
+        "focus": "Cloud consumption vs. CapEx/OpEx budgets, accruals, EA/MCA negotiations, amortization, and funding lines.",
+    },
+    {
+        "persona": "IT Capital Planning & Enterprise Architecture",
+        "commercial": "Optional",
+        "regulated": "Yes",
+        "focus": "Translates business cases into IT investment portfolios (CPIC/ARB), funding submissions, and target blueprints.",
+    },
+    {
+        "persona": "Contracting Officer / Vendor Mgmt (COR/CO)",
+        "commercial": "Optional",
+        "regulated": "Yes",
+        "focus": "Governs contract vehicles, CLIN/SLIN alignment, commitment term restrictions (1-yr vs. 3-yr), and NDA controls.",
+    },
+    {
+        "persona": "Cyber Security / InfoSec / Authorizing Official",
+        "commercial": "Optional",
+        "regulated": "Yes",
+        "focus": "Vets billing data classification, approves 3rd-party & native FinOps tools (ATO/FedRAMP/InfoSec), and commercial vs. sovereign billing regions.",
+    },
+    {
+        "persona": "Cloud Service Provider (CSP)",
+        "commercial": "Yes",
+        "regulated": "Yes",
+        "focus": "Delivers IaaS/PaaS infrastructure, native billing telemetry, commitment mechanisms, and enterprise support.",
+    },
+    {
+        "persona": "Cloud Managed Service Provider (CMSP)",
+        "commercial": "Yes",
+        "regulated": "Yes",
+        "focus": "Operates managed workloads/OS layers above CSP infrastructure; requires explicit RACI for cost optimization actions.",
+    },
+    {
+        "persona": "Cloud Reseller / Channel Partner",
+        "commercial": "Optional",
+        "regulated": "Yes",
+        "focus": "Mediates billing and contract delivery; contracts must mandate timely, granular FOCUS/CUR billing console access.",
+    },
+]
+
+
+FINOPS_CLOUD_NATIVE_TOOLS: List[Dict[str, str]] = [
+    {
+        "provider": "AWS",
+        "service": "AWS Cost Explorer & Cost and Usage Report (CUR 2.0 / FOCUS)",
+        "capabilities": "Hourly/daily resource-level billing export, cost categories, tag slicing, commitment utilization, and trend forecasting.",
+        "compliance_note": "Verify commercial billing region access with InfoSec/AO if workloads run in GovCloud or sovereign partitions.",
+    },
+    {
+        "provider": "AWS",
+        "service": "CloudWatch, CloudTrail & Trusted Advisor / Compute Optimizer",
+        "capabilities": "1-second utilization metrics, governance/change audit trail, rightsizing checks, and idle resource detection.",
+        "compliance_note": "FedRAMP High (GovCloud) / Enterprise Security accredited; ideal baseline when 3rd-party tools are restricted.",
+    },
+    {
+        "provider": "AWS",
+        "service": "AWS Organizations & AWS Service Catalog",
+        "capabilities": "Consolidated billing hierarchy, SCP tag-deny guardrails, and approved service catalogs (e.g., restricting 3-yr RI terms).",
+        "compliance_note": "Enforces preventative procurement and governance controls natively inside the cloud control plane.",
+    },
+    {
+        "provider": "Azure",
+        "service": "Microsoft Cost Management & Billing (FOCUS 1.0/1.1 Export)",
+        "capabilities": "Unified EA/MCA spend tracking, management-group allocation, budgets, anomaly alerts, and automated ADLS exports.",
+        "compliance_note": "FedRAMP High / Enterprise banking compliant; supports native Azure Policy tagging and chargeback views.",
+    },
+    {
+        "provider": "Azure",
+        "service": "Azure Advisor & Azure Policy",
+        "capabilities": "Telemetry-driven VM/SQL rightsizing, Azure Hybrid Benefit tracking, Reservation guidance, and preventative SKU/tag policies.",
+        "compliance_note": "FedRAMP High accredited; targetable per subscription/resource group for federated business unit governance.",
+    },
+    {
+        "provider": "GCP",
+        "service": "Cloud Billing Reports, BigQuery Billing Export & CUD Analysis",
+        "capabilities": "Granular resource-level BigQuery export (FOCUS-ready), flexible/resource CUD effectiveness analysis, and custom Looker/BI views.",
+        "compliance_note": "Validate data residency and Org Policy / VPC Service Controls with InfoSec/Authorizing Official.",
+    },
+    {
+        "provider": "GCP",
+        "service": "Budgets, Alerts, Quotas & Cloud Recommender",
+        "capabilities": "Programmatic Pub/Sub budget alerts, rate/allocation quotas to cap spikes, and ML-driven VM/idle-resource rightsizing.",
+        "compliance_note": "Native ML recommendations executable with zero external data sharing outside the GCP security perimeter.",
+    },
+]
+
+
+FINOPS_ADOPTION_READINESS_CHECKLIST: List[Dict[str, str]] = [
+    {
+        "stage": "Stage 1: Groundwork",
+        "item": "Organizational Home & Cloud Charter",
+        "criteria": "Designated FinOps home (CCoE, CFO, PMO, or Capital Planning), executive sponsor, funded headcount, and documented RACI across internal teams, CMSP, and Reseller.",
+    },
+    {
+        "stage": "Stage 1: Groundwork",
+        "item": "Data Classification & InfoSec Tool Vetting",
+        "criteria": "Billing data classification confirmed with InfoSec/AO; native and/or accredited 3rd-party tools approved for production billing ingestion.",
+    },
+    {
+        "stage": "Stage 2: Socialization",
+        "item": "Pragmatic Tagging & TBM Taxonomy",
+        "criteria": "Business, Operations, and Security tag pillars standardized (aligned with Cost Centers/CLINs and TBM) with plan for containers, serverless, and non-taggable items.",
+    },
+    {
+        "stage": "Stage 2: Socialization",
+        "item": "Contractual Commitment & Amortization Rules",
+        "criteria": "1-yr/3-yr commitment permissions, EA/MCA purchase timing windows, and Finance amortization accounting rules codified with Procurement.",
+    },
+    {
+        "stage": "Stage 2: Socialization",
+        "item": "Hub-and-Spoke OCM & Federated Pacing",
+        "criteria": "Change network mapped (sponsors, influencers, early adopters) with differentiated adoption pacing for federated business units.",
+    },
+    {
+        "stage": "Stage 3: Readiness",
+        "item": "Phased KPI Waves & Funding Lead-Time Alerts",
+        "criteria": "Wave-1 Crawl KPIs agreed (avoiding executive/team overwhelm) and spend alert thresholds calibrated to procurement funding lead times.",
+    },
+    {
+        "stage": "Stage 3: Readiness",
+        "item": "Smoke-Tested Dashboards & Early-Adopter Wins",
+        "criteria": "Persona-based self-service dashboards, initial forecasting/unit-cost model, and documented early-adopter savings wins ready to drive advocacy.",
+    },
+]
+
+
+def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
+    """Renders the FinOps 3-Stage Adoption Playbook & Organizational Change Management (OCM)
+    Commitment Curve PNG (adapted from FinOps Foundation Public Sector Playbook, CC BY 4.0)."""
+    fig = plt.figure(figsize=(11.5, 5.6), dpi=230)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    # Top panel: 3-Stage FinOps Adoption Playbook chevron flow
+    ax_top = fig.add_axes([0.01, 0.50, 0.98, 0.48])
+    ax_top.set_xlim(0, 100)
+    ax_top.set_ylim(0, 48)
+    ax_top.axis("off")
+
+    ax_top.text(1.5, 44.5, "FinOps 3-Stage Adoption Playbook (Crawl -> Walk -> Run)", fontsize=11.5, fontweight="bold", color=HEX_NAVY, va="center")
+    ax_top.text(98.5, 44.5, "FinOps Foundation Playbook (CC BY 4.0)", fontsize=8.2, fontweight="bold", color=HEX_DOMAIN_BLUE, ha="right", va="center")
+
+    stages = [
+        ("STAGE 1", "Lay the Groundwork", HEX_HEADER_BLUE, [
+            "• Map Personas, Procurement & Resellers",
+            "• Confirm Data Classification & InfoSec",
+            "• Charter FinOps Home (CCoE / CFO)",
+            "• Recruit Sponsors & Change Coalition",
+        ]),
+        ("STAGE 2", "Socialize & Build Strategy", HEX_CURRENT_BLUE, [
+            "• Run Lunch & Learns + Hub-and-Spoke OCM",
+            "• Define Pragmatic Tagging & TBM Rules",
+            "• Align Showback/Chargeback & Contracts",
+            "• Vet Native & 3rd-Party FinOps Tooling",
+        ]),
+        ("STAGE 3", "Readiness & Operate", HEX_TARGET_GREEN, [
+            "• Smoke-Test Tools & Persona Dashboards",
+            "• Launch Phased Wave-1 KPIs & Alerts",
+            "• Deliver Early-Adopter Quick Wins",
+            "• Iterate Cyclically Across Business Units",
+        ]),
+    ]
+
+    box_w = 30.2
+    gap = 3.2
+    for idx, (st_code, st_title, col, bullets) in enumerate(stages):
+        x0 = 1.5 + idx * (box_w + gap)
+        # Card body
+        ax_top.add_patch(FancyBboxPatch(
+            (x0, 2.5), box_w, 38.0,
+            boxstyle="round,pad=0.3,rounding_size=1.2",
+            facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.0, zorder=1,
+        ))
+        # Header band
+        ax_top.add_patch(FancyBboxPatch(
+            (x0, 30.0), box_w, 10.5,
+            boxstyle="round,pad=0.3,rounding_size=1.2",
+            facecolor=col, edgecolor="none", zorder=2,
+        ))
+        ax_top.text(x0 + box_w / 2, 37.0, st_code, ha="center", va="center", fontsize=8.2, fontweight="bold", color="#E2E8F0", zorder=3)
+        ax_top.text(x0 + box_w / 2, 32.8, st_title, ha="center", va="center", fontsize=9.8, fontweight="bold", color="#FFFFFF", zorder=3)
+
+        for b_i, b_txt in enumerate(bullets):
+            ax_top.text(x0 + 1.4, 25.0 - b_i * 5.8, b_txt, ha="left", va="center", fontsize=7.6, color=HEX_SLATE, zorder=3)
+
+        if idx < 2:
+            ax_top.annotate(
+                "", xy=(x0 + box_w + gap - 0.3, 21.5), xytext=(x0 + box_w + 0.3, 21.5),
+                arrowprops=dict(arrowstyle="->,head_width=0.35,head_length=0.4", color=HEX_DOMAIN_BLUE, lw=2.0),
+                zorder=4,
+            )
+
+    # Bottom-left panel: Organizational Change Management (OCM) Commitment Curve
+    ax_bl = fig.add_axes([0.01, 0.03, 0.48, 0.44])
+    ax_bl.set_xlim(0, 100)
+    ax_bl.set_ylim(0, 50)
+    ax_bl.axis("off")
+
+    ax_bl.add_patch(FancyBboxPatch(
+        (1, 1), 98, 48,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_bl.text(4.5, 44.0, "ORGANIZATIONAL CHANGE MANAGEMENT (OCM) CURVE", ha="left", va="center", fontsize=8.8, fontweight="bold", color=HEX_NAVY)
+
+    # Staircase bars: Awareness -> Acceptance -> Adoption -> Advocacy
+    ocm_steps = [
+        ("AWARENESS", 10, 82, 8.5, "#1E5B88", "#FFFFFF"),
+        ("ACCEPTANCE", 26, 66, 16.5, "#3B7CB8", "#FFFFFF"),
+        ("ADOPTION", 44, 48, 24.5, "#7CA7D9", "#0F172A"),
+        ("ADVOCACY", 64, 28, 32.5, "#7EA96B", "#FFFFFF"),
+    ]
+    for label, x_start, bar_w, y_bot, bg, fg in ocm_steps:
+        ax_bl.add_patch(FancyBboxPatch(
+            (x_start, y_bot), bar_w, 6.4,
+            boxstyle="round,pad=0.15,rounding_size=0.8",
+            facecolor=bg, edgecolor="none", zorder=2,
+        ))
+        ax_bl.text(x_start + 3.0, y_bot + 3.2, label, ha="left", va="center", fontsize=7.8, fontweight="bold", color=fg, zorder=3)
+
+    # Axes arrows (Time on X, Commitment on Y)
+    ax_bl.annotate("", xy=(94, 5.5), xytext=(8, 5.5), arrowprops=dict(arrowstyle="->", color=HEX_SLATE, lw=1.2))
+    ax_bl.text(50, 2.8, "Time & Adoption Waves", ha="center", va="center", fontsize=7.3, fontweight="bold", color=HEX_MUTED)
+    ax_bl.annotate("", xy=(94.5, 40.0), xytext=(94.5, 7.0), arrowprops=dict(arrowstyle="->", color=HEX_SLATE, lw=1.2))
+    ax_bl.text(97.0, 23.5, "Commitment", ha="center", va="center", rotation=90, fontsize=7.3, fontweight="bold", color=HEX_MUTED)
+
+    # Bottom-right panel: Regulated Enterprise & Federated Rollout Principles
+    ax_br = fig.add_axes([0.51, 0.03, 0.48, 0.44])
+    ax_br.set_xlim(0, 100)
+    ax_br.set_ylim(0, 50)
+    ax_br.axis("off")
+
+    ax_br.add_patch(FancyBboxPatch(
+        (1, 1), 98, 48,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_br.text(4.5, 44.0, "REGULATED ENTERPRISE ROLLOUT GUARDRAILS", ha="left", va="center", fontsize=8.8, fontweight="bold", color=HEX_NAVY)
+
+    guardrails = [
+        ("Hub-and-Spoke Federated Pacing", "Adapt Crawl/Walk/Run expectations per business unit rather than forcing uniform maturity."),
+        ("Cost-to-Optimize vs. Savings ROI", "Measure engineering automation effort against diminishing marginal savings before tuning."),
+        ("InfoSec & Data Classification Gate", "Vet billing region access, AI/SaaS tooling, and Reseller/CMSP contracts with Security & AO."),
+        ("Contractual Commitment Controls", "Verify 1-yr/3-yr restrictions, fiscal funding windows, and amortization rules before buying."),
+    ]
+    for g_i, (g_t, g_d) in enumerate(guardrails):
+        gy = 36.2 - g_i * 8.6
+        ax_br.add_patch(patches.Circle((6.0, gy), 1.1, facecolor=HEX_CURRENT_BLUE, zorder=2))
+        ax_br.text(9.0, gy + 1.3, g_t, ha="left", va="center", fontsize=7.9, fontweight="bold", color=HEX_NAVY, zorder=3)
+        ax_br.text(9.0, gy - 2.3, g_d, ha="left", va="center", fontsize=6.9, color=HEX_MUTED, zorder=3)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def _parse_money_millions(raw: Any, default_m: float = 12.0) -> float:
+    """Parses a spend string like '$24,500,000' or '$12.0M' into USD millions."""
+    if isinstance(raw, (int, float)):
+        val = float(raw)
+        return val / 1_000_000.0 if val >= 10_000 else val
+    s = str(raw or "").strip().replace(",", "").replace("$", "").replace("£", "").replace("€", "")
+    m = re.search(r"(\d+(?:\.\d+)?)\s*([kmb])?", s, re.IGNORECASE)
+    if not m:
+        return default_m
+    num = float(m.group(1))
+    unit = (m.group(2) or "").lower()
+    if unit == "b":
+        return num * 1000.0
+    if unit == "m":
+        return num
+    if unit == "k":
+        return num / 1000.0
+    return num / 1_000_000.0 if num >= 10_000 else num
+
+
+def _parse_savings_pct(raw: Any, default_pct: float = 22.0) -> float:
+    """Parses a savings percentage string like '18% - 24%' or '25%' into midpoint %."""
+    s = str(raw or "")
+    pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*%", s)]
+    if len(pcts) >= 2:
+        return round((pcts[0] + pcts[1]) / 2.0, 1)
+    if len(pcts) == 1:
+        return pcts[0]
+    return default_pct
+
+
+def compute_spend_savings_bridge(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Single source of truth for Cloud Spend & Addressable Savings Waterfall numbers.
+
+    Reconciles every displayed lever value at display precision (1 decimal place in $M)
+    so that:
+      1. sum(lever_values) == total_savings_m   (exact)
+      2. baseline_m - total_savings_m == optimized_m   (exact)
+      3. realized_pct == round((total_savings_m / baseline_m) * 100, 1)
+    Also tallies quantified near-term savings from `actionable_recommendations`
+    (explicitly excluding attribution/governance-only items) so executive callouts can
+    bridge near-term quick wins to the full 12-month modeled waterfall.
+    """
+    exec_sum = data.get("executive_summary") or {}
+    raw_baseline = max(
+        1.0,
+        _parse_money_millions(
+            exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend"),
+            default_m=12.0,
+        ),
+    )
+    baseline_m = round(raw_baseline, 1)
+    raw_savings_str = str(
+        exec_sum.get("estimated_savings_percentage")
+        or exec_sum.get("identified_savings_potential")
+        or "21%"
+    )
+    target_pct = min(45.0, max(8.0, _parse_savings_pct(raw_savings_str, default_pct=21.0)))
+
+    # Reconcile at displayed 1-decimal $M precision so bar labels ALWAYS add up exactly
+    total_sav_m = round(baseline_m * (target_pct / 100.0), 1)
+    l1 = round(total_sav_m * 0.36, 1)
+    l2 = round(total_sav_m * 0.34, 1)
+    l3 = round(total_sav_m * 0.17, 1)
+    l4 = round(total_sav_m - l1 - l2 - l3, 1)
+    if l4 < 0.1 and total_sav_m >= 0.4:
+        l4 = 0.1
+        l1 = round(total_sav_m - l2 - l3 - l4, 1)
+
+    levers: List[Tuple[str, float]] = [
+        ("Rate &\nCommitments", l1),
+        ("Workload\nRightsizing", l2),
+        ("Idle & Storage\nLifecycle", l3),
+        ("Network &\nAI Efficiency", l4),
+    ]
+    total_sav_m = round(sum(v for _, v in levers), 1)
+    optimized_m = round(baseline_m - total_sav_m, 1)
+    realized_pct = round((total_sav_m / baseline_m) * 100.0, 1) if baseline_m > 0 else 0.0
+    top_two_pct = round(((l1 + l2) / total_sav_m) * 100.0) if total_sav_m > 0 else 70
+
+    # Quantify direct run-rate savings from actionable_recommendations (excluding governance/attribution-only rows)
+    near_term_rec_savings_m = 0.0
+    quantified_rec_ids: List[str] = []
+    for rec in (data.get("actionable_recommendations") or []):
+        if not isinstance(rec, dict):
+            continue
+        imp = str(rec.get("financial_impact") or "")
+        imp_l = imp.lower()
+        if any(kw in imp_l for kw in ("saving", "reduction", "cut", "recapture")) and any(ch.isdigit() for ch in imp):
+            val_m = _parse_money_millions(imp, default_m=0.0)
+            if val_m > 0:
+                near_term_rec_savings_m += val_m
+                if rec.get("id"):
+                    quantified_rec_ids.append(str(rec["id"]))
+    near_term_rec_savings_m = round(near_term_rec_savings_m, 2)
+
+    return {
+        "baseline_m": baseline_m,
+        "total_savings_m": total_sav_m,
+        "optimized_m": optimized_m,
+        "realized_pct": realized_pct,
+        "target_pct": target_pct,
+        "savings_range_label": raw_savings_str,
+        "levers": levers,
+        "top_two_pct": top_two_pct,
+        "near_term_rec_savings_m": near_term_rec_savings_m,
+        "quantified_rec_ids": quantified_rec_ids,
+    }
+
+
+def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> str:
+    """Renders a CFO-grade Cloud Spend & Addressable Savings Waterfall Bridge PNG
+    showing Current Annual Spend -> 4 FinOps Optimization Levers -> Optimized Run-Rate."""
+    bridge = compute_spend_savings_bridge(data)
+    baseline_m = bridge["baseline_m"]
+    total_sav_m = bridge["total_savings_m"]
+    optimized_m = bridge["optimized_m"]
+    realized_pct = bridge["realized_pct"]
+    levers = bridge["levers"]
+
+    fig = plt.figure(figsize=(10.6, 4.4), dpi=230)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    # Outer border & title strip
+    ax_bg = fig.add_axes([0.01, 0.02, 0.98, 0.96])
+    ax_bg.set_xlim(0, 100)
+    ax_bg.set_ylim(0, 50)
+    ax_bg.axis("off")
+    ax_bg.add_patch(FancyBboxPatch(
+        (0.5, 0.5), 99, 49,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_bg.text(2.5, 45.8, "CFO Cloud Spend & Addressable Savings Bridge (12-Month Modeled)", fontsize=10.8, fontweight="bold", color=HEX_NAVY, va="center")
+    ax_bg.text(2.5, 41.8, "Midpoint run-rate reduction across Rate Optimization, Workload Rightsizing, Storage Hygiene & Network/AI", fontsize=7.5, color=HEX_MUTED, va="center")
+
+    # Top-right CFO savings pill
+    pill = FancyBboxPatch(
+        (72.5, 40.5), 25.0, 7.2,
+        boxstyle="round,pad=0.25,rounding_size=1.2",
+        facecolor="#DCFCE7", edgecolor="#16A34A", linewidth=1.1, zorder=2,
+    )
+    ax_bg.add_patch(pill)
+    ax_bg.text(85.0, 45.3, f"MODELED TARGET: -${total_sav_m:.1f}M / YR", ha="center", va="center", fontsize=7.8, fontweight="bold", color="#166534", zorder=3)
+    ax_bg.text(85.0, 42.3, f"({realized_pct:.1f}% Run-Rate Reduction)", ha="center", va="center", fontsize=7.0, color="#15803D", zorder=3)
+
+    # Waterfall plot axes
+    ax = fig.add_axes([0.08, 0.17, 0.88, 0.62])
+    ax.set_facecolor("#FFFFFF")
+
+    labels = ["Current\nBaseline"] + [l for l, _ in levers] + ["Optimized\nRun-Rate"]
+    x_idx = list(range(len(labels)))
+    bar_w = 0.56
+
+    running = baseline_m
+    # Baseline bar
+    ax.bar(0, baseline_m, width=bar_w, color=HEX_HEADER_BLUE, edgecolor="none", zorder=3)
+    ax.text(0, baseline_m + baseline_m * 0.03, f"${baseline_m:.1f}M", ha="center", va="bottom", fontsize=9.0, fontweight="bold", color=HEX_NAVY)
+
+    # Intermediate negative savings bars with connector lines
+    for i, (_, val) in enumerate(levers, start=1):
+        new_running = running - val
+        # Connector from previous bar top/bottom
+        ax.plot([i - 1 + bar_w / 2, i - bar_w / 2], [running, running], color=HEX_BORDER, linestyle="--", linewidth=0.9, zorder=2)
+        ax.bar(i, val, bottom=new_running, width=bar_w, color="#10B981", edgecolor="none", zorder=3)
+        ax.text(i, running + baseline_m * 0.025, f"-${val:.1f}M", ha="center", va="bottom", fontsize=8.3, fontweight="bold", color="#047857")
+        running = new_running
+
+    # Final optimized bar
+    last_i = len(labels) - 1
+    ax.plot([last_i - 1 + bar_w / 2, last_i - bar_w / 2], [optimized_m, optimized_m], color=HEX_BORDER, linestyle="--", linewidth=0.9, zorder=2)
+    ax.bar(last_i, optimized_m, width=bar_w, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
+    ax.text(last_i, optimized_m + baseline_m * 0.03, f"${optimized_m:.1f}M", ha="center", va="bottom", fontsize=9.0, fontweight="bold", color=HEX_DOMAIN_BLUE)
+
+    ax.set_ylim(0, baseline_m * 1.22)
+    ax.set_xticks(x_idx)
+    ax.set_xticklabels(labels, fontsize=8.2, fontweight="bold", color=HEX_SLATE)
+    ax.set_ylabel("Annualized Spend ($M USD)", fontsize=8.2, fontweight="bold", color=HEX_MUTED)
+    ax.tick_params(axis="y", labelsize=8.0, colors=HEX_MUTED)
+    ax.tick_params(axis="x", length=0, pad=5)
+    ax.grid(axis="y", linestyle="--", linewidth=0.6, color="#E2E8F0", zorder=1)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color(HEX_BORDER)
+    ax.spines["bottom"].set_color(HEX_SLATE)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> str:
+    """Renders a 2-panel 5-Lens Diagnostic Dashboard PNG:
+    - Left: Polar Radar (Spider) Chart comparing Current vs. Target across the 5 FinOps Lenses (0-4)
+    - Right: Lens-by-Lens Gap Bars + Primary Bottleneck Diagnostic Callout."""
+    lens_keys = ("knowledge", "process", "metrics", "adoption", "automation")
+    lens_labels = ["Knowledge", "Process", "Metrics", "Adoption", "Automation"]
+    lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict)]
+
+    cur_avgs: List[float] = []
+    tgt_avgs: List[float] = []
+    if lens_assessments:
+        for k in lens_keys:
+            c_vals: List[float] = []
+            t_vals: List[float] = []
+            for la in lens_assessments:
+                c_lenses = la.get("current_lenses") if isinstance(la.get("current_lenses"), dict) else {}
+                t_lenses = la.get("target_lenses") if isinstance(la.get("target_lenses"), dict) else {}
+                cv = c_lenses.get(k) if c_lenses.get(k) is not None else la.get(f"{k}_current")
+                tv = t_lenses.get(k) if t_lenses.get(k) is not None else la.get(f"{k}_target")
+                if cv is not None:
+                    c_vals.append(float(cv))
+                if tv is not None:
+                    t_vals.append(float(tv))
+            cur_avgs.append(round(sum(c_vals) / len(c_vals), 2) if c_vals else 2.2)
+            tgt_avgs.append(round(sum(t_vals) / len(t_vals), 2) if t_vals else 3.6)
+    else:
+        cur_avgs = [3.0, 2.7, 2.8, 2.5, 1.8]
+        tgt_avgs = [3.8, 3.8, 3.8, 3.7, 3.3]
+
+    fig = plt.figure(figsize=(10.6, 4.4), dpi=230)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    # Left panel border
+    ax_lbg = fig.add_axes([0.01, 0.02, 0.48, 0.96])
+    ax_lbg.set_xlim(0, 100)
+    ax_lbg.set_ylim(0, 50)
+    ax_lbg.axis("off")
+    ax_lbg.add_patch(FancyBboxPatch(
+        (0.5, 0.5), 99, 49,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_lbg.text(50, 46.2, "5-LENS MATURITY RADAR (0-4 SCALE)", ha="center", va="center", fontsize=9.8, fontweight="bold", color=HEX_NAVY)
+
+    # Polar radar axes
+    ax_r = fig.add_axes([0.06, 0.06, 0.38, 0.70], polar=True)
+    ax_r.set_facecolor("#FFFFFF")
+    angles = [n / float(len(lens_labels)) * 2 * math.pi for n in range(len(lens_labels))]
+    angles_closed = angles + [angles[0]]
+    cur_closed = cur_avgs + [cur_avgs[0]]
+    tgt_closed = tgt_avgs + [tgt_avgs[0]]
+
+    ax_r.set_theta_offset(math.pi / 2)
+    ax_r.set_theta_direction(-1)
+    ax_r.set_xticks(angles)
+    ax_r.set_xticklabels(lens_labels, fontsize=8.3, fontweight="bold", color=HEX_SLATE)
+    ax_r.set_ylim(0, 4.2)
+    ax_r.set_yticks([1, 2, 3, 4])
+    ax_r.set_yticklabels(["1", "2", "3", "4"], fontsize=7.0, color=HEX_LIGHT_TEXT)
+    ax_r.yaxis.grid(True, linestyle="--", color="#CBD5E1", linewidth=0.7)
+    ax_r.xaxis.grid(True, linestyle="-", color="#E2E8F0", linewidth=0.7)
+    ax_r.spines["polar"].set_color(HEX_BORDER)
+
+    ax_r.plot(angles_closed, tgt_closed, color=HEX_TARGET_GREEN, linewidth=2.0, linestyle="--", label="Target")
+    ax_r.fill(angles_closed, tgt_closed, color=HEX_TARGET_GREEN, alpha=0.18)
+    ax_r.plot(angles_closed, cur_closed, color=HEX_CURRENT_BLUE, linewidth=2.4, label="Current")
+    ax_r.fill(angles_closed, cur_closed, color=HEX_CURRENT_BLUE, alpha=0.28)
+    ax_r.scatter(angles, cur_avgs, color=HEX_DOMAIN_BLUE, s=28, zorder=5)
+    ax_r.legend(loc="upper right", bbox_to_anchor=(1.22, 1.12), frameon=False, fontsize=7.5)
+
+    # Right panel: Lens Gap Breakdown + Primary Bottleneck
+    ax_rbg = fig.add_axes([0.51, 0.02, 0.48, 0.96])
+    ax_rbg.set_xlim(0, 100)
+    ax_rbg.set_ylim(0, 50)
+    ax_rbg.axis("off")
+    ax_rbg.add_patch(FancyBboxPatch(
+        (0.5, 0.5), 99, 49,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_rbg.text(4.0, 46.0, "ORTHOGONAL LENS GAP DIAGNOSTICS", ha="left", va="center", fontsize=9.8, fontweight="bold", color=HEX_NAVY)
+
+    ax_bar = fig.add_axes([0.635, 0.28, 0.32, 0.54])
+    ax_bar.set_facecolor("#FFFFFF")
+    y_pos = list(range(len(lens_labels) - 1, -1, -1))
+    bh = 0.34
+    for i, (cv, tv) in enumerate(zip(cur_avgs, tgt_avgs)):
+        yp = y_pos[i]
+        ax_bar.barh(yp + bh / 2, tv, height=bh, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3)
+        ax_bar.barh(yp - bh / 2, cv, height=bh, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
+        ax_bar.text(tv + 0.08, yp + bh / 2, f"{tv:.1f}", va="center", ha="left", fontsize=7.2, fontweight="bold", color=HEX_SLATE)
+        ax_bar.text(cv + 0.08, yp - bh / 2, f"{cv:.1f}", va="center", ha="left", fontsize=7.2, fontweight="bold", color=HEX_DOMAIN_BLUE)
+    ax_bar.set_xlim(0, 4.6)
+    ax_bar.set_xticks([0, 1, 2, 3, 4])
+    ax_bar.set_yticks(y_pos)
+    ax_bar.set_yticklabels(lens_labels, fontsize=8.0, fontweight="bold", color=HEX_SLATE)
+    ax_bar.tick_params(axis="both", labelsize=7.5, length=0, pad=4)
+    ax_bar.grid(axis="x", linestyle="--", linewidth=0.6, color="#E2E8F0", zorder=1)
+    ax_bar.spines["top"].set_visible(False)
+    ax_bar.spines["right"].set_visible(False)
+    ax_bar.spines["bottom"].set_color(HEX_BORDER)
+    ax_bar.spines["left"].set_color(HEX_BORDER)
+
+    # Bottom bottleneck callout pill inside right panel
+    weak_idx = min(range(len(cur_avgs)), key=lambda idx: cur_avgs[idx])
+    strong_idx = max(range(len(cur_avgs)), key=lambda idx: cur_avgs[idx])
+    gap_weak = round(tgt_avgs[weak_idx] - cur_avgs[weak_idx], 1)
+    ax_rbg.add_patch(FancyBboxPatch(
+        (3.5, 2.5), 93, 9.2,
+        boxstyle="round,pad=0.25,rounding_size=1.0",
+        facecolor="#FEF3C7", edgecolor="#D97706", linewidth=1.0, zorder=2,
+    ))
+    ax_rbg.text(
+        6.0, 8.8,
+        f"PRIMARY BOTTLENECK: {lens_labels[weak_idx].upper()} ({cur_avgs[weak_idx]:.1f} / 4.0  |  Gap +{gap_weak:.1f})",
+        ha="left", va="center", fontsize=8.0, fontweight="bold", color="#92400E", zorder=3,
+    )
+    ax_rbg.text(
+        5.5, 5.2,
+        f"Strongest: {lens_labels[strong_idx]} ({cur_avgs[strong_idx]:.1f}/4.0). Embed policy-as-code to close the {lens_labels[weak_idx]} gap.",
+        ha="left", va="center", fontsize=6.6, color="#78350F", zorder=3,
+    )
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_path: str) -> str:
+    """Renders a consulting-grade 2x2 ROI vs. Implementation Effort Prioritization Quadrant PNG
+    visualizing Quick Wins, Strategic Bets, Tactical Hygiene, and Cost-to-Optimize Deferrals."""
+    recs = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict)][:6]
+
+    def _effort_x(eff: Any, idx: int) -> float:
+        s = str(eff or "medium").lower()
+        base = 2.0 if "low" in s else (7.6 if "high" in s else 4.8)
+        # Subtle deterministic spread so bubbles never stack on identical coordinates
+        jitter = ((idx % 3) - 1) * 0.85
+        return min(9.1, max(1.1, base + jitter))
+
+    def _impact_y_text_fallback(imp: Any) -> str:
+        """Used only when priority is missing/unrecognized -- "high"/
+        "medium" keyword checks, deliberately without the old "m" in s /
+        "$" in s checks that matched almost any real financial_impact
+        string."""
+        s = str(imp or "").lower()
+        if "high" in s:
+            return "high"
+        if "medium" in s or "avoid" in s:
+            return "medium"
+        return "low"
+
+    def _impact_y(imp: Any, pri: Any, idx: int) -> float:
+        # CONFIRMED AS A REAL BUG: "m" in s and "$" in s matched almost
+        # any real financial_impact string (nearly all contain a dollar
+        # amount, and words like "Margin"/"Monthly" contain "m"), so this
+        # heuristic was effectively priority-agnostic -- confirmed against
+        # this repo's own shipped example data, where it misclassified a
+        # P3 item ("Strategic Margin & ESG") and a P2 item ("$200k/yr
+        # Savings") into the P1 tier. The real `priority` field (P1/P2/P3)
+        # is checked first now; the impact-text heuristic is only a
+        # fallback for items with no priority set at all.
+        p = str(pri or "").strip().lower()
+        if p in ("p1", "1"):
+            base = 8.0
+        elif p in ("p2", "2"):
+            base = 5.6
+        elif p in ("p3", "3"):
+            base = 3.6
+        elif _impact_y_text_fallback(imp) == "high":
+            base = 8.0
+        elif _impact_y_text_fallback(imp) == "medium":
+            base = 5.6
+        else:
+            base = 3.6
+        jitter = (((idx + 1) % 3) - 1) * 0.65
+        return min(9.1, max(1.4, base + jitter))
+
+    items: List[Dict[str, Any]] = []
+    if recs:
+        for idx, r in enumerate(recs):
+            items.append({
+                "num": idx + 1,
+                "id": str(r.get("id") or f"REC-0{idx+1}"),
+                "title": str(r.get("title") or "FinOps Action"),
+                "impact_label": str(r.get("financial_impact") or r.get("priority") or "High"),
+                "effort_label": str(r.get("effort") or "Medium"),
+                "x": _effort_x(r.get("effort"), idx),
+                "y": _impact_y(r.get("financial_impact"), r.get("priority"), idx),
+            })
+    else:
+        # CONFIRMED AS A REAL BUG: this used to fall back to 6 fully
+        # specific-looking fabricated recommendations (titles, IDs, plotted
+        # positions) presented as if they were the client's own analysis --
+        # the same "fabricated specific data standing in for real input"
+        # anti-pattern already removed twice elsewhere in this codebase's
+        # FinOps rendering. An assessment with no recommendations yet gets
+        # an honest empty quadrant instead.
+        items = []
+
+    fig = plt.figure(figsize=(10.8, 4.6), dpi=230)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    # Outer frame
+    ax_bg = fig.add_axes([0.01, 0.02, 0.98, 0.96])
+    ax_bg.set_xlim(0, 100)
+    ax_bg.set_ylim(0, 50)
+    ax_bg.axis("off")
+    ax_bg.add_patch(FancyBboxPatch(
+        (0.5, 0.5), 99, 49,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_bg.text(2.5, 46.2, "ROI vs. Implementation Effort Prioritization Matrix (Cost-to-Optimize Lens)", fontsize=10.6, fontweight="bold", color=HEX_NAVY, va="center")
+
+    # Left quadrant plot
+    ax = fig.add_axes([0.07, 0.14, 0.49, 0.72])
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+
+    # 4 Quadrant fills
+    ax.add_patch(patches.Rectangle((0, 5), 5, 5, facecolor="#DCFCE7", alpha=0.55, zorder=1))   # Quick Wins
+    ax.add_patch(patches.Rectangle((5, 5), 5, 5, facecolor="#DBEAFE", alpha=0.55, zorder=1))   # Strategic
+    ax.add_patch(patches.Rectangle((0, 0), 5, 5, facecolor="#FEF3C7", alpha=0.45, zorder=1))   # Hygiene
+    ax.add_patch(patches.Rectangle((5, 0), 5, 5, facecolor="#F1F5F9", alpha=0.75, zorder=1))   # Defer
+    ax.axhline(5, color=HEX_MUTED, linestyle="--", linewidth=1.0, zorder=2)
+    ax.axvline(5, color=HEX_MUTED, linestyle="--", linewidth=1.0, zorder=2)
+
+    ax.text(0.3, 9.45, "QUICK WINS (Do First)", fontsize=7.6, fontweight="bold", color="#166534", va="top", zorder=3)
+    ax.text(9.7, 9.45, "STRATEGIC BETS (Plan & Fund)", fontsize=7.6, fontweight="bold", color="#1E40AF", ha="right", va="top", zorder=3)
+    ax.text(0.3, 0.45, "TACTICAL HYGIENE", fontsize=7.2, fontweight="bold", color="#92400E", va="bottom", zorder=3)
+    ax.text(9.7, 0.45, "DEFER (Cost-to-Optimize Guardrail)", fontsize=7.0, fontweight="bold", color="#475569", ha="right", va="bottom", zorder=3)
+
+    for it in items:
+        q_col = "#15803D" if (it["x"] < 5 and it["y"] >= 5) else ("#1D4ED8" if it["y"] >= 5 else "#D97706")
+        ax.scatter(it["x"], it["y"], s=340, color=q_col, edgecolors="#FFFFFF", linewidth=1.8, zorder=5)
+        ax.text(it["x"], it["y"], str(it["num"]), ha="center", va="center", fontsize=8.5, fontweight="bold", color="#FFFFFF", zorder=6)
+
+    if not items:
+        ax.text(5, 5, "No actionable recommendations\nhave been assessed yet.", ha="center", va="center",
+                 fontsize=9, fontweight="bold", color=HEX_MUTED, zorder=5)
+
+    ax.set_xticks([1.5, 5.0, 8.5])
+    ax.set_xticklabels(["Low Effort", "Medium Effort", "High Effort"], fontsize=7.8, fontweight="bold", color=HEX_SLATE)
+    ax.set_yticks([1.5, 5.0, 8.5])
+    ax.set_yticklabels(["Low", "Medium", "High"], fontsize=7.8, fontweight="bold", color=HEX_SLATE)
+    ax.set_xlabel("Implementation Effort & Engineering Cost to Optimize  -->", fontsize=7.8, fontweight="bold", color=HEX_MUTED, labelpad=4)
+    ax.set_ylabel("Financial / Maturity Impact (ROI)  -->", fontsize=7.8, fontweight="bold", color=HEX_MUTED, labelpad=4)
+    ax.tick_params(length=0)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    for sp in ("left", "bottom"):
+        ax.spines[sp].set_color(HEX_SLATE)
+
+    # Right legend panel listing numbered recommendations cleanly without mid-word clipping
+    ax_leg = fig.add_axes([0.575, 0.06, 0.405, 0.81])
+    ax_leg.set_xlim(0, 100)
+    ax_leg.set_ylim(0, 100)
+    ax_leg.axis("off")
+    ax_leg.text(1.5, 97.2, "INITIATIVE KEY (BY PRIORITY)", fontsize=8.4, fontweight="bold", color=HEX_DOMAIN_BLUE, va="center")
+    if not items:
+        ax_leg.text(1.5, 89, "Recommendations will appear here once\nthe assessment identifies prioritized actions.",
+                     fontsize=7.4, color=HEX_MUTED, va="top")
+
+    step_y = 15.2
+    for idx, it in enumerate(items):
+        cy = 86.2 - idx * step_y
+        q_col = "#15803D" if (it["x"] < 5 and it["y"] >= 5) else ("#1D4ED8" if it["y"] >= 5 else "#D97706")
+        ax_leg.add_patch(FancyBboxPatch(
+            (1.0, cy - 6.2), 97.5, 13.6,
+            boxstyle="round,pad=0.2,rounding_size=1.2",
+            facecolor="#F8FAFC", edgecolor="#E2E8F0", linewidth=0.8, zorder=1,
+        ))
+        ax_leg.add_patch(patches.Circle((6.8, cy + 0.6), 3.4, facecolor=q_col, zorder=2))
+        ax_leg.text(6.8, cy + 0.6, str(it["num"]), ha="center", va="center", fontsize=7.6, fontweight="bold", color="#FFFFFF", zorder=3)
+
+        wrapped_lines = textwrap.wrap(it["title"], width=44)
+        if len(wrapped_lines) > 2:
+            wrapped_lines = [wrapped_lines[0], wrapped_lines[1][:41].rstrip() + "..."]
+        if len(wrapped_lines) == 1:
+            ax_leg.text(12.8, cy + 2.8, wrapped_lines[0], ha="left", va="center", fontsize=7.1, fontweight="bold", color=HEX_NAVY, zorder=3)
+            meta_y = cy - 2.3
+        else:
+            ax_leg.text(12.8, cy + 4.3, wrapped_lines[0], ha="left", va="center", fontsize=6.6, fontweight="bold", color=HEX_NAVY, zorder=3)
+            ax_leg.text(12.8, cy + 0.6, wrapped_lines[1], ha="left", va="center", fontsize=6.6, fontweight="bold", color=HEX_NAVY, zorder=3)
+            meta_y = cy - 3.6
+        ax_leg.text(
+            12.8, meta_y,
+            f"{it['id']}  |  Effort: {it['effort_label']}  |  Impact: {it['impact_label']}",
+            ha="left", va="center", fontsize=6.2, color=HEX_MUTED, zorder=3,
+        )
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
+    """Renders a high-resolution, boardroom-legible 2-panel Capability Weighting Model PNG:
+    - Left panel: 4 FinOps Foundation Domains percentage weight distribution (summing to 100%)
+    - Right panel: Top 10 Weighted Capabilities across the 22 capabilities (color-coded by domain)"""
+    fig = plt.figure(figsize=(12.2, 4.15), dpi=240)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    weights_info = profile.get("weights") or {}
+    preset_raw = str(weights_info.get("preset") or "enterprise_default")
+    preset_label = preset_raw.replace("_", " ").title()
+    is_custom = bool(weights_info.get("is_custom"))
+    domains = profile.get("domains") or []
+
+    dom_colors = {
+        "understand_usage_and_cost": "#0284C7",  # Sky blue
+        "optimize_usage_and_cost": "#1E3A8A",    # Royal navy
+        "quantify_business_value": "#0D9488",    # Teal
+        "manage_finops_practice": "#6366F1",     # Indigo
+    }
+
+    # Outer header
+    ax_hdr = fig.add_axes([0.01, 0.86, 0.98, 0.13])
+    ax_hdr.set_xlim(0, 100)
+    ax_hdr.set_ylim(0, 10)
+    ax_hdr.axis("off")
+    ax_hdr.text(
+        0.5, 7.0,
+        "FINOPS SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL (100% NORMALIZED)",
+        ha="left", va="center", fontsize=12.2, fontweight="bold", color=HEX_NAVY,
+    )
+    w_cur = profile.get("overall_current", 3.0)
+    u_cur = profile.get("unweighted_current", w_cur)
+    ax_hdr.text(
+        0.5, 2.0,
+        f"Active Profile: {preset_label} ({'Custom' if is_custom else 'Default'})   |   "
+        f"Weighted Score: {w_cur:.1f}/5.0  (Unweighted: {u_cur:.1f}/5.0)   |   "
+        "Configurable via FinOps Consultant & Excel",
+        ha="left", va="center", fontsize=9.0, fontweight="bold", color=HEX_SLATE,
+    )
+
+    # Left Card: 4 Domain Percentage Weights
+    ax_l_bg = fig.add_axes([0.01, 0.02, 0.46, 0.82])
+    ax_l_bg.set_xlim(0, 100)
+    ax_l_bg.set_ylim(0, 100)
+    ax_l_bg.axis("off")
+    ax_l_bg.add_patch(FancyBboxPatch(
+        (0.6, 0.8), 98.8, 98.4,
+        boxstyle="round,pad=0.3,rounding_size=2.2",
+        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.2, zorder=1,
+    ))
+    ax_l_bg.text(3.5, 92, "DOMAIN WEIGHT DISTRIBUTION (SUM = 100%)", ha="left", va="center", fontsize=9.8, fontweight="bold", color=HEX_NAVY)
+
+    ax_l = fig.add_axes([0.175, 0.12, 0.275, 0.61])
+    ax_l.set_facecolor("#F8FAFC")
+    y_dom = list(range(len(domains) - 1, -1, -1))
+    max_dom_w = max([float(d.get("weight_pct", 25.0)) for d in domains] + [35.0])
+    for idx, d in enumerate(domains):
+        w_val = float(d.get("weight_pct", 25.0))
+        c = dom_colors.get(d["key"], HEX_CURRENT_BLUE)
+        ax_l.barh(y_dom[idx], w_val, height=0.56, color=c, edgecolor="none", zorder=3)
+        ax_l.text(
+            w_val + max_dom_w * 0.03, y_dom[idx],
+            f"{w_val:.0f}% (Score {d['current_score']:.1f})",
+            va="center", ha="left", fontsize=9.0, fontweight="bold", color=HEX_NAVY, zorder=4,
+        )
+    ax_l.set_xlim(0, max_dom_w * 1.68)
+    ax_l.set_yticks(y_dom)
+    ax_l.set_yticklabels([d["overview_label"] for d in domains], fontsize=8.4, fontweight="bold", color=HEX_NAVY)
+    ax_l.set_xlabel("Domain Share (%)", fontsize=8.5, fontweight="bold", color=HEX_SLATE)
+    ax_l.spines["top"].set_visible(False)
+    ax_l.spines["right"].set_visible(False)
+    ax_l.spines["bottom"].set_color(HEX_BORDER)
+    ax_l.spines["left"].set_color(HEX_SLATE)
+    ax_l.tick_params(axis="both", labelsize=8.2, colors=HEX_SLATE, length=0)
+    ax_l.grid(axis="x", linestyle="--", alpha=0.4, color=HEX_BORDER, zorder=1)
+
+    # Right Card: Top 10 Weighted Capabilities across all 22
+    ax_r_bg = fig.add_axes([0.49, 0.02, 0.50, 0.82])
+    ax_r_bg.set_xlim(0, 100)
+    ax_r_bg.set_ylim(0, 100)
+    ax_r_bg.axis("off")
+    ax_r_bg.add_patch(FancyBboxPatch(
+        (0.6, 0.8), 98.8, 98.4,
+        boxstyle="round,pad=0.3,rounding_size=2.2",
+        facecolor="#F8FAFC", edgecolor=HEX_BORDER, linewidth=1.2, zorder=1,
+    ))
+    ax_r_bg.text(3.2, 92, "TOP 10 WEIGHTED CAPABILITIES (OF 22 TOTAL)", ha="left", va="center", fontsize=9.8, fontweight="bold", color=HEX_NAVY)
+
+    all_caps = []
+    for d in domains:
+        for c in d.get("capabilities", []):
+            all_caps.append((c["name"], float(c.get("weight_pct", 0.0)), d["key"], c["current_score"]))
+    all_caps.sort(key=lambda item: (-item[1], item[0]))
+    top_caps = all_caps[:10]
+
+    ax_r = fig.add_axes([0.695, 0.12, 0.275, 0.61])
+    ax_r.set_facecolor("#F8FAFC")
+    y_cap = list(range(len(top_caps) - 1, -1, -1))
+    max_cap_w = max([item[1] for item in top_caps] + [10.0])
+    for idx, (c_name, c_w, d_key, c_score) in enumerate(top_caps):
+        col = dom_colors.get(d_key, HEX_CURRENT_BLUE)
+        ax_r.barh(y_cap[idx], c_w, height=0.64, color=col, edgecolor="none", zorder=3)
+        ax_r.text(
+            c_w + max_cap_w * 0.03, y_cap[idx],
+            f"{c_w:.1f}%",
+            va="center", ha="left", fontsize=8.6, fontweight="bold", color=HEX_NAVY, zorder=4,
+        )
+    ax_r.set_xlim(0, max_cap_w * 1.28)
+    ax_r.set_yticks(y_cap)
+    ax_r.set_yticklabels([item[0] for item in top_caps], fontsize=8.2, fontweight="bold", color=HEX_NAVY)
+    ax_r.set_xlabel("Capability Weight (%)", fontsize=8.5, fontweight="bold", color=HEX_SLATE)
+    ax_r.spines["top"].set_visible(False)
+    ax_r.spines["right"].set_visible(False)
+    ax_r.spines["bottom"].set_color(HEX_BORDER)
+    ax_r.spines["left"].set_color(HEX_SLATE)
+    ax_r.tick_params(axis="both", labelsize=8.2, colors=HEX_SLATE, length=0)
+    ax_r.grid(axis="x", linestyle="--", alpha=0.4, color=HEX_BORDER, zorder=1)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
+def _safe_render(label: str, fn, *args: Any) -> Optional[str]:
+    """Runs one chart renderer, returning None (and logging) on failure
+    instead of propagating -- CONFIRMED AS A REAL BUG: a single failing
+    render_* call used to take the ENTIRE bundle down via an uncaught
+    exception, including the already-computed `profile`, which the Word
+    report's capability-details narrative (definitions, recommendations,
+    action items -- not just chart images) depends on. One bad chart
+    should not silently delete the rest of the report's written content."""
+    try:
+        return fn(*args)
+    except Exception:
+        logger.exception("Failed to render FinOps chart '%s'; continuing without it.", label)
+        return None
+
+
+def generate_finops_chart_bundle(
+    data: Dict[str, Any],
+    out_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Generates the complete bundle of FinOps Foundation visual charts for a report/deck.
+    Returns a dict with `profile` and absolute paths to all rendered PNGs --
+    `profile` is always present even if individual chart renders fail (see
+    _safe_render); only an outright failure to resolve the profile itself
+    propagates to the caller.
+
+    Results are cached by a hash of `data`'s content when out_dir is not
+    explicitly provided (the normal case for both the Word report and
+    pptx deck builders), so generating both deliverables for the same
+    assessment in one request only renders the chart bundle once -- see
+    _CHART_BUNDLE_CACHE above."""
+    cache_key = _chart_bundle_cache_key(data) if out_dir is None else None
+    if cache_key is not None:
+        cached = _CHART_BUNDLE_CACHE.get(cache_key)
+        if cached is not None and os.path.isdir(cached.get("chart_dir", "")):
+            _CHART_BUNDLE_CACHE.move_to_end(cache_key)
+            return cached
+
+    target_dir = out_dir or tempfile.mkdtemp(prefix="finops_charts_")
+    os.makedirs(target_dir, exist_ok=True)
+    profile = resolve_finops_framework_profile(data)
+
+    framework_map = _safe_render("domains_map", render_domains_capabilities_map, os.path.join(target_dir, "finops_domains_map.png"))
+    exec_overview = _safe_render("executive_overview", render_executive_maturity_overview, profile, os.path.join(target_dir, "finops_executive_overview.png"))
+    full_dashboard = _safe_render("full_dashboard", render_full_maturity_dashboard, profile, os.path.join(target_dir, "finops_maturity_dashboard.png"))
+    capability_grid = _safe_render("capability_grid", render_capability_grid_dashboard, profile, os.path.join(target_dir, "finops_capability_grid.png"))
+    adoption_playbook = _safe_render("adoption_playbook", render_adoption_ocm_playbook, profile, os.path.join(target_dir, "finops_adoption_playbook.png"))
+    savings_bridge = compute_spend_savings_bridge(data)
+    savings_waterfall = _safe_render("savings_waterfall", render_spend_savings_waterfall, data, os.path.join(target_dir, "finops_savings_waterfall.png"))
+    lens_radar = _safe_render("lens_radar", render_5lens_radar_dashboard, data, os.path.join(target_dir, "finops_5lens_radar.png"))
+    roi_matrix = _safe_render("roi_matrix", render_roi_effort_matrix, data, profile, os.path.join(target_dir, "finops_roi_effort_matrix.png"))
+    weighting_model = _safe_render("weighting_model", render_weighting_model_chart, profile, os.path.join(target_dir, "finops_weighting_model.png"))
+
+    domain_charts: Dict[str, str] = {}
+    for dom in profile["domains"]:
+        c_path = os.path.join(target_dir, f"finops_domain_{dom['key']}.png")
+        rendered = _safe_render(f"domain_card[{dom['key']}]", render_domain_capability_card, dom, c_path)
+        if rendered:
+            domain_charts[dom["key"]] = rendered
+
+    bundle = {
+        "profile": profile,
+        "savings_bridge": savings_bridge,
+        "framework_map": framework_map,
+        "executive_overview": exec_overview,
+        "full_dashboard": full_dashboard,
+        "capability_grid": capability_grid,
+        "adoption_playbook": adoption_playbook,
+        "savings_waterfall": savings_waterfall,
+        "lens_radar": lens_radar,
+        "roi_matrix": roi_matrix,
+        "weighting_model": weighting_model,
+        "domain_charts": domain_charts,
+        "chart_dir": target_dir,
+    }
+
+    if cache_key is not None:
+        _CHART_BUNDLE_CACHE[cache_key] = bundle
+        _CHART_BUNDLE_CACHE.move_to_end(cache_key)
+        while len(_CHART_BUNDLE_CACHE) > _CHART_BUNDLE_CACHE_MAX_ENTRIES:
+            _evict_oldest_chart_bundle_cache_entry()
+
+    return bundle

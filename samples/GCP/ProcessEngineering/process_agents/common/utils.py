@@ -433,6 +433,8 @@ def _detect_schema_type(data: Any) -> str:
     payload clearly indicates otherwise.
     """
     if isinstance(data, dict):
+        if "domains" in data or "maturity_matrix" in data:
+            return "finops"
         if "document_metadata" in data:
             return "design"
         if "process_name" in data or "process_steps" in data:
@@ -530,9 +532,24 @@ def _validate_design_json(data: dict):
     return issues
 
 
+def _validate_finops_json(data: dict):
+    """Validates a FinOps assessment JSON payload against the structural rules
+    of finops_assessment_schema.json."""
+    if not isinstance(data, dict):
+        logger.error("FinOps JSON does not contain a JSON object.")
+        return None
+    from process_interface.schema.finops_json import validate_finops_json
+    res = validate_finops_json(data)
+    return res.get("issues", [])
+
+
 def _validator_for_schema(schema_type: str):
     """Resolves which private validator a given schema_type dispatches to."""
-    return _validate_design_json if schema_type == "design" else _validate_process_json
+    if schema_type == "design":
+        return _validate_design_json
+    if schema_type == "finops":
+        return _validate_finops_json
+    return _validate_process_json
 
 
 def _paths_for_schema(schema_type: str) -> dict:
@@ -544,17 +561,42 @@ def _paths_for_schema(schema_type: str) -> dict:
     paths, unchanged, to preserve default behavior.
     """
     output_dir = toolkit_paths.output_dir()
-    if schema_type == "design":
+    # CONFIRMED AS A REAL BUG: this used to point at a hand-maintained
+    # SECOND copy of every template/schema file under this project's own
+    # process_agents/templates/, kept in sync with process_toolkit's real
+    # copy (schema/templates/) by hand, with no automated check. Reading
+    # from process_toolkit's own directory directly makes it the one
+    # source of truth both packages actually read from.
+    from process_interface.schema.template_loader import TEMPLATES_DIR as templates_dir
+    schema_map = {
+        "design": ("design_data.json", ".design_data.lock", "design_document_template.json", "design_data_raw.json"),
+        "finops": ("finops_data.json", ".finops_data.lock", "finops_assessment_template.json", "finops_data_raw.json"),
+        "itsm": ("itsm_data.json", ".itsm_data.lock", "itsm_template.json", "itsm_data_raw.json"),
+        "enterprise_architecture": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
+        "ea": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
+        "togaf": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
+        "requirements": ("requirements_summary.json", ".requirements_summary.lock", "requirements_summary_template.json", "requirements_summary_raw.json"),
+        "proposal": ("proposal_response.json", ".proposal_response.lock", "proposal_response_template.json", "proposal_response_raw.json"),
+        "test_specification": ("test_specification.json", ".test_specification.lock", "test_specification_template.json", "test_specification_raw.json"),
+    }
+    if schema_type in schema_map:
+        data_f, lock_f, tpl_f, raw_f = schema_map[schema_type]
         return {
-            "data_file": os.path.join(output_dir, "design_data.json"),
-            "lock_file": os.path.join(output_dir, ".design_data.lock"),
-            "template_file": os.path.join(PROJECT_ROOT, "process_agents/templates/", "design_document_template.json"),
-            "raw_file": os.path.join(output_dir, "design_data_raw.json"),
+            "data_file": os.path.join(output_dir, data_f),
+            "lock_file": os.path.join(output_dir, lock_f),
+            "template_file": os.path.join(templates_dir, tpl_f),
+            "raw_file": os.path.join(output_dir, raw_f),
         }
     return {
         "data_file": os.path.join(output_dir, "process_data.json"),
         "lock_file": os.path.join(output_dir, ".process_data.lock"),
-        "template_file": os.path.join(PROJECT_ROOT, "process_agents/templates/", "process_schema.json"),
+        # CONFIRMED AS A REAL BUG: this pointed at process_schema.json (the
+        # formal JSON Schema document) instead of process_template.json
+        # (the instance-shaped placeholder template this "template_file"
+        # entry is actually for) -- load_process_template's own validator
+        # check would reject the schema document's own shape every time,
+        # since it isn't an instance of itself.
+        "template_file": os.path.join(templates_dir, "process_template.json"),
         "raw_file": os.path.join(output_dir, "process_data_raw.json"),
     }
 
@@ -566,22 +608,15 @@ def _detect_schema_type_from_disk() -> str:
     template) where there's no in-memory JSON payload yet to fingerprint
     with _detect_schema_type().
 
-    Rule: "design" only when output/design_data.json exists AND
-    output/process_data.json does NOT -- i.e. an unambiguous design-only
-    workspace. Every other case (only process exists, both exist, or
-    neither exists) resolves to "process", which is exactly the original
-    hardcoded-path behavior this function replaces, so existing
-    process-only callers that never pass schema_type are unaffected.
-
-    This is the single source of truth for that file-existence check --
-    load_master_process_json, load_process_template, and
-    load_full_process_context all resolve an omitted schema_type through
-    this function, and doc_generation_agent.py / edge_inference_agent.py
-    use it too, so the "which schema is this workspace running" decision
-    lives in exactly one place instead of being copy-pasted per caller.
+    Rule: "finops" when output/finops_data.json exists; "design" only when
+    output/design_data.json exists AND output/process_data.json does NOT.
+    Every other case resolves to "process".
     """
     process_path = _paths_for_schema("process")["data_file"]
     design_path = _paths_for_schema("design")["data_file"]
+    finops_path = _paths_for_schema("finops")["data_file"]
+    if os.path.exists(finops_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
+        return "finops"
     if os.path.exists(design_path) and not os.path.exists(process_path):
         return "design"
     return "process"
@@ -3030,12 +3065,12 @@ def update_proposal_response(patch: dict, tool_context: Optional[ToolContext] = 
 # generator and reviewer always read/write the one saved output/
 # togaf_data.json file directly, exactly like Design_Doc_Agent does for
 # design_data.json).
-from process_interface.schema.togaf_json import (  # noqa: E402,F401
-    load_togaf_template,
-    load_master_togaf_json,
-    load_full_togaf_context,
-    validate_togaf_json,
-    persist_final_togaf_json,
+from process_interface.schema.ea_json import (  # noqa: E402,F401
+    load_ea_template,
+    load_master_ea_json,
+    load_full_ea_context,
+    validate_ea_json,
+    persist_final_ea_json,
 )
 
 
@@ -3061,53 +3096,84 @@ from process_interface.itsm.simulation import (  # noqa: E402,F401
     simulate_itsm_risk_and_coverage,
 )
 
+# FinOps cloud financial management assessment persistence
+from process_interface.schema.finops_json import (  # noqa: E402,F401
+    load_finops_template,
+    load_master_finops_json,
+    load_full_finops_context,
+    validate_finops_json,
+    diagnose_finops_missing_fields,
+    persist_final_finops_json,
+)
+from process_interface.finops.simulation import (  # noqa: E402,F401
+    simulate_finops_savings_and_risk,
+)
+from process_interface.finops.spreadsheet import (  # noqa: E402,F401
+    export_finops_assessment_spreadsheet,
+    import_finops_assessment_spreadsheet,
+)
+from process_interface.finops.update import (  # noqa: E402,F401
+    update_finops_assessment,
+)
+
 
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:
     """
-    Loads a JSON template from the process_agents/templates directory.
-    Returns the parsed JSON as a dict, or None if loading/parsing fails.
+    Loads a JSON template from the templates directory. Returns the parsed
+    JSON as a dict, or None if loading/parsing fails.
 
-    schema_type: "process" (default) or "design", selects which private
-    validator checks the loaded template. When schema_type is not given,
-    it defaults to "process" -- preserving the original behavior exactly
-    for existing callers.
+    schema_type: "process" (default) or "design" -- used only to sharpen
+    the diagnostic if the file at this path turns out to be the wrong
+    one (see below), never to validate its CONTENT.
+
+    CONFIRMED AS A REAL BUG: this used to run the SAME strict, real-
+    content validator used for actual user documents (_validator_for_schema)
+    against the template itself. A template is a deliberately placeholder-
+    shaped skeleton (empty strings, one-item example lists) -- exactly the
+    shape that validator's own "required field must be non-empty" /
+    "must be one of these enum values" checks are designed to reject. The
+    result: load_process_template("process") and load_design_template()
+    -- both real tools exposed directly to the design-doc LLM agents --
+    always silently returned None, long before any of this turn's
+    directory-consolidation changes.
     """
-    if not os.path.exists(template_path):
+    if not os.path.isfile(template_path):
         logger.error(f"Template file {template_path} not found.")
         return None
 
-    if os.path.exists(template_path):
-        try:
-            logger.debug(f"Loading template JSON from {template_path}...")
-            with open(template_path, "r", encoding="utf-8") as f:
-                template_data = json.load(f)
-            # Validate template data before returning
-            validator = _validator_for_schema(schema_type or "process")
-            issues = validator(template_data)
-            if issues is None or len(issues) > 0:
-                if schema_type == "design" and "document_metadata" not in (template_data or {}):
-                    # Defensive fallback: if the file at this path turns
-                    # out to be the formal JSON Schema (with
-                    # $schema/$defs/properties keywords) rather than the
-                    # instance-shaped design_document_template.json this
-                    # path is supposed to hold, give a clear diagnostic
-                    # instead of a confusing generic validation error.
-                    logger.warning(
-                        f"Template file {template_path} appears to be the formal design JSON "
-                        "Schema definition, not an instance-shaped template. Expected an "
-                        "instance-shaped design_document_template.json (mirroring "
-                        "process_schema.json's flat placeholder style) at this path."
-                    )
-                else:
-                    logger.error(f"Template file {template_path} is invalid or has issues: {issues}")
-                return None
-            return template_data
-        except Exception as e:
-            logger.error(f"Failed to load or parse template file {template_path}: {e}")
-            return None
-    else:
-        logger.error(f"Template file {template_path} does not exist.")
-        return None    
+    try:
+        logger.debug(f"Loading template JSON from {template_path}...")
+        with open(template_path, "r", encoding="utf-8") as f:
+            template_data = json.load(f)
+    except Exception as e:
+        logger.error(f"Failed to load or parse template file {template_path}: {e}")
+        return None
+
+    if not isinstance(template_data, dict) or not template_data:
+        logger.error(f"Template file {template_path} did not contain a non-empty JSON object.")
+        return None
+
+    # Sanity checks, not content validation -- catch the one real failure
+    # mode the old validator-based check happened to also catch: the file
+    # at this path turning out to be the formal JSON Schema (with
+    # $schema/properties keywords) instead of the instance-shaped template
+    # it's supposed to be, or a design template missing its one
+    # structural anchor key.
+    if "$schema" in template_data or "properties" in template_data:
+        logger.warning(
+            f"Template file {template_path} appears to be a formal JSON Schema definition, "
+            "not an instance-shaped template."
+        )
+        return None
+    if schema_type == "design" and "document_metadata" not in template_data:
+        logger.warning(
+            f"Template file {template_path} is missing 'document_metadata' -- expected an "
+            "instance-shaped design_document_template.json at this path."
+        )
+        return None
+
+    return template_data
+
 
 def load_process_template(schema_type: Optional[str] = None) -> Optional[dict]:
     """
@@ -3591,3 +3657,17 @@ def inspect_project_plan(schema_type: str = "portfolio_backlog") -> dict:
         "total_cost": parsed.get("total_cost"),
         "phases": phases,
     }
+
+
+def create_executive_deck(
+    process_name: str = "Process",
+    schema_type: Optional[str] = None,
+) -> str:
+    """Generates an executive-ready PowerPoint presentation deck (.pptx)
+    with native charts, KPI metric cards, and structured summary tables
+    from the current session's analysis data (FinOps, Design, Process, Enterprise Architecture, ITSM, etc.).
+    Returns the path to the generated .pptx presentation file.
+    """
+    from process_interface.docgen.presentation import create_executive_deck as _gen
+    return _gen(process_name=process_name, schema_type=schema_type)
+

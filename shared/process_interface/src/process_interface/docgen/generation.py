@@ -23,13 +23,36 @@ def create_standard_doc_from_file(
     process_name: str = "Process",
     schema_type: Optional[str] = None,
     design_variant: Optional[str] = None,
+    ea_variant: Optional[str] = None,
     togaf_variant: Optional[str] = None,
 ) -> str:
+    effective_ea_variant = ea_variant if ea_variant is not None else togaf_variant
     if not config.is_mcp_mode():
-        return _toolkit_create(process_name, schema_type, design_variant, togaf_variant)
+        msg = _toolkit_create(process_name, schema_type, design_variant, effective_ea_variant)
+        # CONFIRMED AS A REAL BUG: this used to trigger the companion deck
+        # unconditionally, even when msg was an ERROR -- unlike the
+        # MCP-mode branch below, which correctly gates on SUCCESS. A
+        # failed document generation would still produce/overwrite a
+        # *_Executive_Deck.pptx built from stale JSON, making a failed
+        # run look like it delivered something real.
+        if isinstance(msg, str) and msg.startswith("SUCCESS"):
+            try:
+                from process_interface.docgen.presentation import create_executive_deck
+                create_executive_deck(process_name=process_name, schema_type=schema_type)
+            except Exception:
+                pass
+        return msg
 
     resolved_type = schema_type or detect_schema_type_from_disk()
-    variant = design_variant if resolved_type == "design" else togaf_variant if resolved_type == "togaf" else None
+    if resolved_type in ("togaf", "ea"):
+        resolved_type = "enterprise_architecture"
+    variant = (
+        design_variant
+        if resolved_type == "design"
+        else effective_ea_variant
+        if resolved_type == "enterprise_architecture"
+        else None
+    )
 
     try:
         result = _transport.call(
@@ -47,4 +70,9 @@ def create_standard_doc_from_file(
     message = result["message"]
     if message.startswith("SUCCESS"):
         _artifacts.materialize(result.get("documents", []))
+        try:
+            from process_interface.docgen.presentation import create_executive_deck
+            create_executive_deck(process_name=process_name, schema_type=resolved_type)
+        except Exception:
+            pass
     return message

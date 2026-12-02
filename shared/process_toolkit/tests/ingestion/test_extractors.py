@@ -332,7 +332,7 @@ def test_blank_pdf_has_no_extractable_text_and_is_skipped():
 
 def test_msg_extension_is_wired_to_its_extractor():
     # A full positive-content test would require fabricating a valid
-    # OLE-format .msg file, which extract_msg (read-only) provides no
+    # OLE2/CFBF .msg file, which olefile (read-only) provides no
     # authoring API for. Covering the wiring and the graceful-failure
     # path (a malformed .msg must be skipped, not crash the directory
     # read) is the practical level of coverage here.
@@ -347,6 +347,63 @@ def test_msg_extension_is_wired_to_its_extractor():
     skipped = {entry["file"]: entry["reason"] for entry in result["files_skipped"]}
     assert "broken.msg" in skipped
     assert "failed to read" in skipped["broken.msg"]
+
+
+def test_html_to_plain_text_strips_tags_scripts_and_entities():
+    """CONFIRMED AS A REAL BUG: _extract_msg_file used to read only the
+    plain-text PR_BODY MAPI property with no fallback, silently
+    extracting to an empty body for any .msg composed in Outlook's
+    default HTML/RTF format (PR_BODY absent). This is the fallback's
+    own HTML-to-text helper, tested in isolation since olefile provides
+    no authoring API to fabricate a full positive-content .msg fixture."""
+    from process_toolkit.ingestion.extractors import _html_to_plain_text
+
+    html = """
+    <html><head><style>body { color: red; }</style></head>
+    <body>
+      <p>All new vendors must complete <b>KYC</b> within 5 business days.</p>
+      <script>alert('tracking pixel');</script>
+      <p>Thanks &amp; regards,<br>Ops Team</p>
+    </body></html>
+    """
+    text = _html_to_plain_text(html)
+    assert "KYC" in text
+    assert "within 5 business days" in text
+    assert "Thanks & regards" in text
+    assert "alert(" not in text
+    assert "color: red" not in text
+    assert "<" not in text and ">" not in text
+
+
+def test_read_ole_mapi_filetime_parses_a_real_windows_filetime():
+    """Covers _read_ole_mapi_filetime's conversion math directly against a
+    minimal mock OLE container, since olefile provides no write API to
+    build a full .msg fixture."""
+    import struct
+    from process_toolkit.ingestion.extractors import _read_ole_mapi_filetime
+
+    # 2024-01-15 10:30:00 UTC as a Windows FILETIME (100ns ticks since 1601-01-01)
+    from datetime import datetime
+    target = datetime(2024, 1, 15, 10, 30, 0)
+    ticks = int((target - datetime(1601, 1, 1)).total_seconds() * 10_000_000)
+    raw_bytes = struct.pack("<Q", ticks)
+
+    class _FakeStream:
+        def __init__(self, data):
+            self._data = data
+
+        def read(self):
+            return self._data
+
+    class _FakeOle:
+        def exists(self, name):
+            return name == "__substg1.0_00390040"
+
+        def openstream(self, name):
+            return _FakeStream(raw_bytes)
+
+    result = _read_ole_mapi_filetime(_FakeOle(), "0039")
+    assert result == target
 
 
 def test_extracts_vsdx_shape_text_and_connections():

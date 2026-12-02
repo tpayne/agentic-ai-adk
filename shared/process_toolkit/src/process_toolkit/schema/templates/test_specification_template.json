@@ -1,0 +1,51 @@
+{
+  "name": "",
+  "source_requirements_used": false,
+  "source_design_used": false,
+  "source_cloudarch_used": false,
+  "summary": "",
+  "test_approach": "",
+  "test_environment": "",
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "",
+      "type": "functional",
+      "description": "",
+      "preconditions": [],
+      "steps": [],
+      "test_data": "",
+      "expected_result": "",
+      "acceptance_criteria": [],
+      "priority": "medium",
+      "status": "proposed",
+      "traces_to": [],
+      "source_artifact": "requirements",
+      "verification_method": "",
+      "owner": ""
+    }
+  ],
+  "coverage_summary": {
+    "requirements_covered": [],
+    "requirements_not_covered": [],
+    "design_components_covered": [],
+    "design_components_not_covered": [],
+    "cloudarch_components_covered": [],
+    "cloudarch_components_not_covered": []
+  },
+  "risks": [],
+  "open_questions": [],
+  "dependencies": [
+    {
+      "dependency": "",
+      "description": "",
+      "status": ""
+    }
+  ],
+  "glossary": [
+    {
+      "term": "",
+      "definition": ""
+    }
+  ]
+}
