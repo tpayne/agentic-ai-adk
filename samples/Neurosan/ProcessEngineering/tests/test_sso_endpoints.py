@@ -1,12 +1,12 @@
 """Tests for SSO and regulatory compliance REST endpoints in ProcessArchitect web service."""
 
-import hashlib
 import json
 import urllib.parse
 
 import pytest
 
 import cli
+from process_toolkit.sso.providers import decrypt_cookie_value, encrypt_cookie_value
 
 
 @pytest.fixture
@@ -56,14 +56,18 @@ def test_auth_login_configured_provider_redirect_and_cookies(client, monkeypatch
     assert urllib.parse.urlparse(data["auth_url"]).hostname == "accounts.google.com"
     assert "client_id=test-google-client-id" in data["auth_url"]
 
-    # Verify anti-CSRF state cookie (stored as SHA-256 digest, never cleartext) and PKCE verifier cookie are set
+    # Verify anti-CSRF state cookie (encrypted at rest, never cleartext) and PKCE verifier cookie are set
     set_cookies = resp.headers.getlist("Set-Cookie")
     cookie_str = " ".join(set_cookies)
     assert "sso_state=" in cookie_str
     assert "sso_pkce_verifier=" in cookie_str
-    expected_state_digest = hashlib.sha256(data["state"].encode("utf-8")).hexdigest()
-    assert expected_state_digest in cookie_str
     assert data["state"] not in cookie_str
+    state_cookie_val = next(
+        c.split("=", 1)[1].split(";", 1)[0]
+        for c in set_cookies
+        if c.startswith("sso_state=")
+    )
+    assert decrypt_cookie_value(client.application.secret_key, state_cookie_val) == data["state"]
 
 
 def test_auth_callback_state_verification(client, monkeypatch):
@@ -102,8 +106,8 @@ def test_auth_callback_and_session_lifecycle(client, monkeypatch):
     state = login_resp.get_json()["state"]
 
     # Execute callback with matching state
-    client.set_cookie("sso_state", hashlib.sha256(state.encode("utf-8")).hexdigest())
-    client.set_cookie("sso_pkce_verifier", "verifier123")
+    client.set_cookie("sso_state", encrypt_cookie_value(client.application.secret_key, state))
+    client.set_cookie("sso_pkce_verifier", encrypt_cookie_value(client.application.secret_key, "verifier123"))
     resp = client.get(f"/auth/callback/google?mode=json&code=real_auth_code_xyz&state={state}")
     assert resp.status_code == 200
     data = resp.get_json()
@@ -204,8 +208,8 @@ def test_gdpr_data_erasure(client, monkeypatch):
     login_resp = client.get("/auth/login/github?json=true")
     state = login_resp.get_json()["state"]
 
-    client.set_cookie("sso_state", hashlib.sha256(state.encode("utf-8")).hexdigest())
-    client.set_cookie("sso_pkce_verifier", "verifier123")
+    client.set_cookie("sso_state", encrypt_cookie_value(client.application.secret_key, state))
+    client.set_cookie("sso_pkce_verifier", encrypt_cookie_value(client.application.secret_key, "verifier123"))
     resp = client.get(f"/auth/callback/github?mode=json&code=gh_code_123&state={state}")
     token = resp.get_json()["token"]
 
@@ -382,8 +386,8 @@ def test_auth_configured_login_and_logout_cycle(client, monkeypatch):
     login_resp = client.get("/auth/login/github?json=true")
     state = login_resp.get_json()["state"]
 
-    client.set_cookie("sso_state", hashlib.sha256(state.encode("utf-8")).hexdigest())
-    client.set_cookie("sso_pkce_verifier", "verifier123")
+    client.set_cookie("sso_state", encrypt_cookie_value(client.application.secret_key, state))
+    client.set_cookie("sso_pkce_verifier", encrypt_cookie_value(client.application.secret_key, "verifier123"))
     resp = client.get(f"/auth/callback/github?mode=json&code=gh_code_123&state={state}")
     assert resp.status_code == 200
     data = resp.get_json()
@@ -432,8 +436,8 @@ def test_auth_callback_resolves_logged_in_username_properly(client, monkeypatch)
     login_resp = client.get("/auth/login/github?json=true")
     state = login_resp.get_json()["state"]
 
-    client.set_cookie("sso_state", hashlib.sha256(state.encode("utf-8")).hexdigest())
-    client.set_cookie("sso_pkce_verifier", "verifier123")
+    client.set_cookie("sso_state", encrypt_cookie_value(client.application.secret_key, state))
+    client.set_cookie("sso_pkce_verifier", encrypt_cookie_value(client.application.secret_key, "verifier123"))
     resp = client.get(f"/auth/callback/github?mode=json&code=gh_code_123&state={state}")
     assert resp.status_code == 200
     data = resp.get_json()

@@ -57,7 +57,7 @@ def decrypt_cookie_value(secret_key: Union[str, bytes], token: Optional[str]) ->
         return None
     try:
         return Fernet(_derive_fernet_key(secret_key)).decrypt(token.encode("ascii")).decode("utf-8")
-    except InvalidToken:
+    except (InvalidToken, UnicodeEncodeError):
         return None
 
 

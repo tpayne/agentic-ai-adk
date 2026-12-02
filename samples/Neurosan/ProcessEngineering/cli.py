@@ -53,7 +53,6 @@ import asyncio
 import base64
 import binascii
 import glob
-import hashlib
 import hmac
 import json
 import logging
@@ -2342,15 +2341,14 @@ def build_web_app(agent_name: str, https: bool = True):
         else:
             resp = make_response(redirect(auth_url))
 
-        # Store a SHA-256 digest of the anti-CSRF state nonce rather than the
-        # raw value so the cookie never carries clear-text state; callback
-        # verifies by hashing ?state= and comparing with hmac.compare_digest.
-        state_digest = hashlib.sha256(state.encode("utf-8")).hexdigest()
-        resp.set_cookie("sso_state", state_digest, max_age=600, httponly=True, samesite="Lax", secure=https)
-        # The PKCE verifier must be retrievable in plaintext at the callback
-        # (it's presented to the token endpoint), so it can't be hashed like
-        # state above -- it's AES-encrypted (Fernet, keyed off the app's own
-        # secret_key) instead, so the cookie never carries it in clear text.
+        # Encrypt both the anti-CSRF state nonce and the PKCE verifier with
+        # authenticated AES (Fernet, keyed off the app's own secret_key) so
+        # neither cookie carries clear-text secrets or uses a bare hash.
+        resp.set_cookie(
+            "sso_state",
+            encrypt_cookie_value(web_app.secret_key, state),
+            max_age=600, httponly=True, samesite="Lax", secure=https,
+        )
         resp.set_cookie(
             "sso_pkce_verifier",
             encrypt_cookie_value(web_app.secret_key, verifier),
@@ -2431,9 +2429,8 @@ def build_web_app(agent_name: str, https: bool = True):
             return _make_error_resp(f"{provider.display_name} authentication failed: {err_desc}")
 
         received_state = request.args.get("state")
-        expected_state = request.cookies.get("sso_state")
-        received_digest = hashlib.sha256(received_state.encode("utf-8")).hexdigest() if received_state else ""
-        if not received_state or not expected_state or not hmac.compare_digest(received_digest, expected_state):
+        expected_state = decrypt_cookie_value(web_app.secret_key, request.cookies.get("sso_state"))
+        if not received_state or not expected_state or not hmac.compare_digest(received_state, expected_state):
             return _make_error_resp("Anti-CSRF state verification failed")
 
         code = request.args.get("code")
