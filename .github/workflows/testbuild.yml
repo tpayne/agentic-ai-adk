@@ -7,9 +7,11 @@ on:
       - '**'
     paths:
       - "samples/**"
+      - "shared/**"
   pull_request:
     paths:
       - "samples/**"
+      - "shared/**"
   workflow_dispatch:
 
 concurrency:

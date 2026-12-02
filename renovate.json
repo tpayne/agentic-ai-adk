@@ -2,5 +2,15 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "Cap Python updates below 3.15 until transitive native dependencies (pyo3-ffi/fastuuid, zstandard) support Python 3.15",
+      "matchPackageNames": [
+        "python",
+        "docker.io/library/python"
+      ],
+      "allowedVersions": "/^3\\.(1[2-4])(\\.\\d+)?(-(slim|alpine)(-[a-z0-9.]+)?)?$/"
+    }
   ]
 }

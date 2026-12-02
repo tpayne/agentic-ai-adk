@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Version-update PRs are managed by Renovate (open-pull-requests-limit: 0).
+  # Exclude LLM prompt files under instructions/ whose filenames contain
+  # "requirements" so Dependabot's pip dependency graph job does not try to
+  # parse them as Python requirements files.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    exclude-paths:
+      - "samples/GCP/ProcessEngineering/instructions/**"
