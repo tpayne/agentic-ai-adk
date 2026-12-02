@@ -265,3 +265,26 @@ def test_finops_waterfall_math_reconciles_exactly_and_roadmap_uses_client_data(c
     assert "Custom Phase 2 Automated PR Rightsizing" in s14_txt
     assert "Custom Phase 3 ERP GL Chargeback" in s14_txt
     assert "Orphaned Storage Sweep" not in s14_txt
+
+
+def test_finops_slide8_baseline_column_is_uniformly_left_aligned(clean_output_dir):
+    from pptx.enum.text import PP_ALIGN
+
+    deck_path = generate_finops_deck({"document_metadata": {"organization_name": "AlignCorp"}}, process_name="AlignCorp")
+    prs = pptx.Presentation(deck_path)
+    s8_tables = [sh.table for sh in prs.slides[7].shapes if sh.has_table]
+    assert len(s8_tables) == 1
+    tbl = s8_tables[0]
+    headers = [tbl.cell(0, c).text.strip() for c in range(len(tbl.columns))]
+    baseline_col = headers.index("Observed Baseline")
+    # Every data cell in Observed Baseline must be left-aligned (no mixed center/left)
+    for r in range(1, len(tbl.rows)):
+        assert tbl.cell(r, baseline_col).text_frame.paragraphs[0].alignment == PP_ALIGN.LEFT
+    # And no column across any table in the deck should mix alignments
+    for sl in prs.slides:
+        for sh in sl.shapes:
+            if sh.has_table:
+                t = sh.table
+                for c in range(len(t.columns)):
+                    aligns = {t.cell(r, c).text_frame.paragraphs[0].alignment for r in range(1, len(t.rows))}
+                    assert len(aligns) <= 1

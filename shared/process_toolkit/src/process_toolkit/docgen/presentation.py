@@ -940,6 +940,7 @@ def _add_styled_table(
     headers: List[str],
     rows_data: List[List[str]],
     col_widths: Optional[List[float]] = None,
+    col_alignments: Optional[List[Any]] = None,
 ) -> Any:
     """Renders a clean executive table with dark navy headers and zebra striping."""
     rows_count = len(rows_data) + 1
@@ -951,6 +952,22 @@ def _add_styled_table(
     if col_widths and len(col_widths) == cols_count:
         for idx, w in enumerate(col_widths):
             table.columns[idx].width = w
+
+    # Resolve alignment consistently per column (never mixed within a column).
+    if col_alignments and len(col_alignments) == cols_count:
+        resolved_alignments = list(col_alignments)
+    else:
+        resolved_alignments = []
+        for c_idx in range(cols_count):
+            col_vals = [
+                str(row[c_idx]).strip()
+                for row in rows_data
+                if c_idx < len(row) and str(row[c_idx]).strip()
+            ]
+            if col_vals and all(len(v) <= 12 for v in col_vals):
+                resolved_alignments.append(PP_ALIGN.CENTER)
+            else:
+                resolved_alignments.append(PP_ALIGN.LEFT)
 
     # Format Header Row
     for idx, h_text in enumerate(headers):
@@ -1006,11 +1023,7 @@ def _add_styled_table(
             else:
                 p.font.color.rgb = COLOR_DARK_NAVY
 
-            # Center short tokens, left align descriptive columns
-            if len(str(val)) <= 12:
-                p.alignment = PP_ALIGN.CENTER
-            else:
-                p.alignment = PP_ALIGN.LEFT
+            p.alignment = resolved_alignments[c_idx] if c_idx < len(resolved_alignments) else PP_ALIGN.LEFT
 
     _autofit_table_fonts(table_shape, min_pt=9.0, max_pt=11.5, max_fill=0.94)
     return table_shape
@@ -1690,7 +1703,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
         t_headers = ["FinOps Domain", "Capability Scope", "Weight", "Maturity", "Observed Baseline", "Strategic Priority Action"]
         t_widths = [Inches(2.35), Inches(2.2), Inches(0.8), Inches(1.15), Inches(1.75), Inches(3.45)]
-        _add_styled_table(slide, x, y, w, Inches(4.55), t_headers, domain_rows, t_widths)
+        t_alignments = [PP_ALIGN.LEFT, PP_ALIGN.LEFT, PP_ALIGN.CENTER, PP_ALIGN.CENTER, PP_ALIGN.LEFT, PP_ALIGN.LEFT]
+        _add_styled_table(slide, x, y, w, Inches(4.55), t_headers, domain_rows, t_widths, col_alignments=t_alignments)
 
         # Weighting methodology note cleanly below table (no overlap)
         w7_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y + Inches(4.74), w, Inches(0.70))
