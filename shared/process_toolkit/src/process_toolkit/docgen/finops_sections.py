@@ -105,7 +105,9 @@ def _add_finops_attribution_notice_section(
         "Principles, the FinOps Framework (4 Domains and 22 Capabilities), the FinOps Maturity Model "
         "(Crawl, Walk, Run), the FinOps Assessment 5-Lens Model (Knowledge, Process, Metrics, Adoption, "
         "Automation), the FinOps Foundation Public Sector FinOps Playbook, and the FinOps Open Cost & "
-        "Usage Specification (FOCUS) by the FinOps Foundation (https://www.finops.org/)."
+        "Usage Specification (FOCUS) by the FinOps Foundation (https://www.finops.org/). "
+        "This independent assessment report is not affiliated with, endorsed by, or certified by the "
+        "FinOps Foundation."
     )
 
     p3 = doc.add_paragraph()
@@ -762,7 +764,7 @@ def _add_finops_lens_assessments_section(
 
     doc.add_heading(heading, level=heading_level)
     doc.add_paragraph(
-        "Orthogonal capability maturity evaluation based on the official FinOps Foundation 5-Lens Assessment Model "
+        "Orthogonal capability maturity evaluation adapted from the FinOps Foundation 5-Lens Assessment Model (CC BY 4.0) "
         "(Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4 each, 0 to 20 total)."
     )
 

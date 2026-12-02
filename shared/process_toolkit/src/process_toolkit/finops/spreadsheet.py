@@ -1171,7 +1171,7 @@ def _create_5_lens_rubric_tab(wb: openpyxl.Workbook) -> None:
     ws.row_dimensions[1].height = 28
 
     ws.merge_cells("A2:D2")
-    ws["A2"] = "Official FinOps Foundation Framework Reference | Knowledge, Process, Metrics, Adoption, Automation | 22 Capabilities"
+    ws["A2"] = "FinOps Framework Reference (Adapted under CC BY 4.0; Independent, Not FinOps Foundation-Endorsed) | 5 Lenses | 22 Capabilities"
     ws["A2"].font = font_subbanner
     ws["A2"].fill = dark_navy_fill
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
@@ -1203,7 +1203,7 @@ def _create_5_lens_rubric_tab(wb: openpyxl.Workbook) -> None:
         ("Assessment Lens", 20),
         ("Score / Level", 14),
         ("Heading / Designation", 36),
-        ("Official FinOps Foundation Description", 78),
+        ("FinOps Framework Description (CC BY 4.0)", 78),
     ]
 
     ws.row_dimensions[8].height = 24
@@ -1809,8 +1809,8 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
 
     ws.merge_cells("A2:K2")
     ws["A2"] = (
-        "FinOps Foundation Framework (2025/2026) | FOCUS 1.1 Specification | "
-        "Percentage-Weighted Maturity Scoring, Benchmark Grading & Configurable Capability Weights"
+        "Adapted from FinOps Foundation Framework & FOCUS 1.1 (CC BY 4.0; Independent, Not Endorsed) | "
+        "Percentage-Weighted Maturity Scoring & Configurable Capability Weights"
     )
     ws["A2"].font = font_subbanner
     ws["A2"].fill = dark_navy_fill
@@ -2813,11 +2813,12 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
     ws.column_dimensions["B"].width = 110
 
     guide_sections = [
-        ("OVERVIEW: WORKBOOK ARCHITECTURE", [
-            ("13-Worksheet Architecture", "This workbook combines interview-based discovery with the official FinOps Foundation 5-Lens capability scoring model and configurable percentage weighting: 1 Overview tab, 6 Domain Question tabs, 1 Rubric reference tab, 1 5-Lens Assessment tab, 1 Weighted Scorecard tab, 1 Capability Weights & Config tab, this Step-by-Step Guide, and 1 Visual Analytics Charts tab (the last page)."),
+        ("OVERVIEW: WORKBOOK ARCHITECTURE & LICENSING ATTRIBUTION", [
+            ("13-Worksheet Architecture", "This workbook combines interview-based discovery with the FinOps Foundation 5-Lens capability scoring model (CC BY 4.0) and configurable percentage weighting: 1 Overview tab, 6 Domain Question tabs, 1 Rubric reference tab, 1 5-Lens Assessment tab, 1 Weighted Scorecard tab, 1 Capability Weights & Config tab, this Step-by-Step Guide, and 1 Visual Analytics Charts tab (the last page)."),
+            ("Attribution & Non-Endorsement (CC BY 4.0)", "Framework taxonomy, 5-Lens model, and playbook concepts are adapted from the FinOps Foundation (https://www.finops.org/) under Creative Commons Attribution 4.0 International (CC BY 4.0). This workbook is an independent open-source tool and is not affiliated with, endorsed by, or certified by the FinOps Foundation."),
             ("Configurable Capability Weighting", "Default enterprise percentage weights (Optimize 30%, Understand 25%, Business Value 25%, Practice 20%) can be tailored per client on the 'Capability Weights & Config' tab (22 capabilities) and 'Maturity Scorecard & Grading' Col I (8 scorecard areas). Weights auto-normalize to 100% and sync back to finops_data.json on import."),
-            ("Dual Assessment Tracks", "Track A (Interview Discovery): Detailed domain questions across Inform, Optimize, and Operate. Track B (Official 5-Lens Model): Evaluates 22 Framework Capabilities across 5 orthogonal lenses (0-4) and stakeholder cohorts. Both tracks feed the automated Scorecard and Visual Charts."),
-            ("Multi-Cloud Alignment", "Fully aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.1 EffectiveCost specification."),
+            ("Dual Assessment Tracks", "Track A (Interview Discovery): Detailed domain questions across Inform, Optimize, and Operate. Track B (5-Lens Model): Evaluates 22 Framework Capabilities across 5 orthogonal lenses (0-4) and stakeholder cohorts. Both tracks feed the automated Scorecard and Visual Charts."),
+            ("Multi-Cloud Alignment", "Aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.1 EffectiveCost specification."),
         ]),
         ("STEP-BY-STEP GUIDE: HOW TO CONDUCT THE ASSESSMENT", [
             ("Step 1: Scoping & Setup (Tab 1)", "Go to Tab 1: 'Overview & Scope'. Fill in your Organization Name, Assessment Lead (e.g. FOCP), Primary Cloud Providers (AWS/Azure/GCP), and Annual Cloud Spend Estimate. Establish boundaries for production vs non-production accounts."),
@@ -3339,6 +3340,19 @@ def export_finops_assessment_spreadsheet(
             c_k.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_k.border = cell_border
 
+        # Footnote row: CC BY 4.0 attribution & non-endorsement notice
+        fn_row = end_row + 2
+        ws.merge_cells(f"A{fn_row}:K{fn_row}")
+        ws[f"A{fn_row}"] = (
+            "Attribution (CC BY 4.0): Framework taxonomy, 5-Lens maturity model, and playbook concepts are adapted from "
+            "the FinOps Foundation (https://www.finops.org/) under Creative Commons Attribution 4.0 International "
+            "(CC BY 4.0). Independent open-source tool — not affiliated with, endorsed by, or certified by the FinOps Foundation."
+        )
+        ws[f"A{fn_row}"].font = Font(name="Arial", size=8, italic=True, color="475569")
+        ws[f"A{fn_row}"].fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+        ws[f"A{fn_row}"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.row_dimensions[fn_row].height = 24
+
     # Build 5-Lens Assessment, 5-Lens Rubric, Scorecard, Capability Weights, Instructions, and Visual Analytics tabs
     _create_5_lens_rubric_tab(wb)
     _create_5_lens_assessment_tab(wb, data)
@@ -3350,8 +3364,13 @@ def export_finops_assessment_spreadsheet(
     if default_sheet in wb.worksheets and len(wb.worksheets) > 1:
         wb.remove(default_sheet)
 
-    # Ensure word wrap is applied across all columns and worksheets
+    # Ensure word wrap and CC BY 4.0 print footer are applied across all worksheets
+    xls_print_footer = (
+        "Adapted from FinOps Foundation Framework & Playbook (CC BY 4.0) — Independent, not FinOps Foundation-endorsed"
+    )
     for sheet in wb.worksheets:
+        sheet.oddFooter.left.text = xls_print_footer
+        sheet.oddFooter.left.size = 7
         for row in sheet.iter_rows():
             for cell in row:
                 if cell.alignment:
@@ -3767,13 +3786,25 @@ def import_finops_assessment_spreadsheet(
     parsed_sc_weights = _parse_weight_column(excel_sc_weight_pairs)
 
     if parsed_cap_weights or parsed_sc_weights or excel_weight_preset:
+        # CONFIRMED AS A REAL BUG: this used to diff the Excel-parsed
+        # weights against the hardcoded enterprise_default weights
+        # regardless of which preset is actually active. If a non-default
+        # preset (e.g. regulated_banking) was active, its weights
+        # legitimately differ from the defaults, so cap_changed/sc_changed
+        # were always True on a pure reimport with zero user edits,
+        # silently flipping the preset identity to "custom". Compare
+        # against the ACTIVE preset's own weights instead.
+        active_preset_name = str((current_data.get("capability_weights") or {}).get("preset") or "enterprise_default")
+        active_preset = WEIGHTING_PRESETS.get(active_preset_name, WEIGHTING_PRESETS["enterprise_default"])
+        active_cap_weights = active_preset["capability_weights"]
+        active_sc_weights = active_preset["scorecard_area_weights"]
         cap_changed = any(
-            abs(parsed_cap_weights.get(c, DEFAULT_CAPABILITY_WEIGHTS[c]) - DEFAULT_CAPABILITY_WEIGHTS[c]) > 0.05
+            abs(parsed_cap_weights.get(c, active_cap_weights.get(c, 0.0)) - active_cap_weights.get(c, 0.0)) > 0.05
             for c in parsed_cap_weights
             if c in DEFAULT_CAPABILITY_WEIGHTS
         )
         sc_changed = any(
-            abs(parsed_sc_weights.get(k, DEFAULT_SCORECARD_AREA_WEIGHTS[k]) - DEFAULT_SCORECARD_AREA_WEIGHTS[k]) > 0.05
+            abs(parsed_sc_weights.get(k, active_sc_weights.get(k, 0.0)) - active_sc_weights.get(k, 0.0)) > 0.05
             for k in parsed_sc_weights
             if k in DEFAULT_SCORECARD_AREA_WEIGHTS
         )

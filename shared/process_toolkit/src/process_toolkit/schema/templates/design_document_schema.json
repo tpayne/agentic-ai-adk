@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/schemas/design_document_schema.json",
   "title": "Design Document Schema (HLD / LLD)",
-  "description": "Schema for High-Level Design (HLD) and Low-Level Design (LLD) documents produced by design agents downstream of an approved process definition (see process_schema.json). Aligned with ISO/IEC/IEEE 42010 (architecture description), ISO/IEC 25010 (quality model), ISO/IEC/IEEE 29148-style requirement records, and common industry frameworks (C4 model, arc42, TOGAF ADM, IEEE 1471) selectable via document_metadata.template_standard. Instances of this schema are the artifact that design agents populate, enrich, validate (review agent), and render into documents (doc-creation agent).",
+  "description": "Schema for High-Level Design (HLD) and Low-Level Design (LLD) documents produced by design agents downstream of an approved process definition (see process_schema.json). Loosely aligned with ISO/IEC/IEEE 42010 (architecture description), ISO/IEC 25010 (quality model), ISO/IEC/IEEE 29148-style requirement records, and common industry approaches (C4 model, arc42, ADM Phase A-G, IEEE 1471) selectable via document_metadata.template_standard. Instances of this schema are the artifact that design agents populate, enrich, validate (review agent), and render into documents (doc-creation agent).",
   "type": "object",
   "$defs": {
     "personRef": {
@@ -416,7 +416,7 @@
       "properties": {
         "standard_name": {
           "type": "string",
-          "description": "e.g. ISO/IEC/IEEE 42010, ISO/IEC 25010, ISO/IEC 27001, ISO 9001, TOGAF ADM, IEEE 1471, C4 Model."
+          "description": "e.g. ISO/IEC/IEEE 42010, ISO/IEC 25010, ISO/IEC 27001, ISO 9001, ADM Phase A-G, IEEE 1471, C4 Model."
         },
         "standard_body": {
           "type": "string"
@@ -847,7 +847,7 @@
           "type": "string",
           "enum": [
             "arc42",
-            "TOGAF",
+            "EA_ADM",
             "C4",
             "IEEE1471",
             "custom",

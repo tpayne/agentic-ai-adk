@@ -58,19 +58,19 @@ WORKFLOW_DEFINITIONS: Dict[str, WorkflowDefinition] = {
         required_inputs=["process_description"],
         produced_artifacts=["requirements_summary", "process_definition", "simulation_report"],
     ),
-    "enterprise_architecture_togaf_lifecycle": WorkflowDefinition(
-        workflow="enterprise_architecture_togaf_lifecycle",
-        name="TOGAF Enterprise Architecture Lifecycle",
-        description="TOGAF ADM Phases A-G governance lifecycle producing Architecture Vision, Architecture Requirements, Principles, and Architecture Definition deliverables.",
+    "enterprise_architecture_adm_lifecycle": WorkflowDefinition(
+        workflow="enterprise_architecture_adm_lifecycle",
+        name="Enterprise Architecture (ADM Phase A-G) Lifecycle",
+        description="Enterprise Architecture Phase A-G governance lifecycle loosely aligned with general ADM concepts, producing Architecture Vision, Architecture Requirements, Principles, and Architecture Definition deliverables.",
         version="1.0.0",
         steps=[
             "requirements_summary",
             "design",
-            "togaf",
-            "togaf_scenario_tester",
+            "enterprise_architecture",
+            "ea_scenario_tester",
         ],
         required_inputs=["requirements_summary", "high_level_design"],
-        produced_artifacts=["requirements_summary", "high_level_design", "togaf_artifacts"],
+        produced_artifacts=["requirements_summary", "high_level_design", "ea_artifacts"],
     ),
     "test_assurance_lifecycle": WorkflowDefinition(
         workflow="test_assurance_lifecycle",

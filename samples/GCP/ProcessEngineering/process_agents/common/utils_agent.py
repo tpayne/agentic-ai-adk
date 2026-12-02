@@ -465,7 +465,7 @@ iac_stop_if_ready = _build_stop_if_ready(lambda: {"iac_status": "APPROVED"})
 # (it is) -- without that, this check would never be satisfied regardless
 # of what TOGAF_Compliance_Agent reports, same failure mode CloudArch's own
 # docstring above describes.
-togaf_stop_if_ready = _build_stop_if_ready(lambda: {"togaf_compliance_status": "APPROVED"})
+ea_stop_if_ready = _build_stop_if_ready(lambda: {"ea_governance_status": "APPROVED"})
 
 # ITSM_Compliance_Agent writes itsm_compliance_status, not togaf_compliance_status
 # -- used by create_itsm_agent.py/update_itsm_agent.py's stop-controller clones.

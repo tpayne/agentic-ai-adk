@@ -56,14 +56,14 @@ def _pinned_create_standard_doc_from_file(schema_type: str):
             return _shared_create_standard_doc_from_file_pin(process_name, schema_type, design_variant, None, tool_context)
         return create_standard_doc_from_file
 
-    if schema_type == "togaf":
+    if schema_type in ("enterprise_architecture", "ea", "togaf"):
         def create_standard_doc_from_file(
             process_name: str = "Process",
-            togaf_variant: Optional[str] = None,
+            ea_variant: Optional[str] = None,
             tool_context: Optional[ToolContext] = None,
         ) -> str:
-            """Generates the final Word document(s) from the current saved TOGAF baseline -- the Architecture Vision Document, the Architecture Definition Document, or both as SEPARATE documents. process_name is an optional fallback title (the saved togaf_data.json's own document_metadata.system_name/.title takes precedence). togaf_variant ("vision"|"definition"|"both", default "both") selects which document(s) to render."""
-            return _shared_create_standard_doc_from_file_pin(process_name, schema_type, None, togaf_variant, tool_context)
+            """Generates the final Word document(s) from the current saved Enterprise Architecture baseline -- the Architecture Vision Document, the Architecture Definition Document, or both as SEPARATE documents. process_name is an optional fallback title (the saved ea_data.json's own document_metadata.system_name/.title takes precedence). ea_variant ("vision"|"definition"|"both", default "both") selects which document(s) to render."""
+            return _shared_create_standard_doc_from_file_pin(process_name, schema_type, None, ea_variant, tool_context)
         return create_standard_doc_from_file
 
     def create_standard_doc_from_file(
@@ -76,10 +76,16 @@ def _pinned_create_standard_doc_from_file(schema_type: str):
 
 
 def _shared_create_standard_doc_from_file_pin(
-    process_name: str, schema_type: str, design_variant: Optional[str], togaf_variant: Optional[str],
+    process_name: str, schema_type: str, design_variant: Optional[str], ea_variant: Optional[str],
     tool_context: Optional[ToolContext],
 ) -> str:
-    return create_standard_doc_from_file(process_name, schema_type, design_variant, togaf_variant, tool_context)
+    return create_standard_doc_from_file(
+        process_name=process_name,
+        schema_type=schema_type,
+        design_variant=design_variant,
+        ea_variant=ea_variant,
+        tool_context=tool_context,
+    )
 
 
 def build_edge_inference_instance(schema_type: Optional[str] = None):

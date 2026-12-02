@@ -59,7 +59,7 @@ The ADK pipeline provides:
   - Process diagrams (level 1 and 2) embedded in the process document.
   - A professional Word document describing the business process and related information, aligned to ITIL and ISO-style conventions.
 - **Autonomous Design Document Pipeline**: A parallel "Solution Architect" workflow (`Full_Design_Doc_Pipeline` / `Update_Design_Doc_Pipeline`) that transforms raw architecture requirements into a High-Level Design (HLD), Low-Level Design (LLD), or Combined design document, following the same requirements → design → review → normalize → document flow as the process pipeline.
-- **Self-Auditing Design Review Loop**: A design-side review/compliance loop iterates over the HLD/LLD/Combined document, checking it against `design_document_schema.json` and standards references (e.g. TOGAF ADM, C4 Model, ISO/IEC/IEEE 42010) until it is structurally and content-complete.
+- **Self-Auditing Design Review Loop**: A design-side review/compliance loop iterates over the HLD/LLD/Combined document, checking it against `design_document_schema.json` and standards references (e.g. general ADM concepts, C4 Model, ISO/IEC/IEEE 42010) until it is structurally and content-complete.
 - **Self-Auditing Design Simulation Gate**: A `Design_Architecture_Simulation_Agent` runs the same four-dimension simulation (below) as an internal gate inside `Full_Design_Doc_Pipeline`/`Update_Design_Doc_Pipeline`, triggering revisions if resilience, scalability, security, or latency issues are found — the design-side equivalent of the process pipeline's Self-Auditing Simulation Gate.
 - **Cloud Architecture Diagramming (`CloudArch_Pipeline`)**: A dedicated reviewer/generator loop (`cloudarch_agent`, `cloudarch_reviewer_agent`) produces and iteratively refines a cloud/UML-style architecture diagram from the design document's components, dependencies, and integration points. The same pipeline also applies natural-language refinements to an existing diagram (e.g. "add a WAF in front of the load balancer") — the generator loads the current diagram (`load_drawio`) before modifying it, rather than only ever starting from scratch. By default, every generation and refinement (including the automatic review-loop revision pass) is expressed as plain zones/components/edges content with no coordinates, and saved via `save_drawio_structured`: a deterministic layout engine (`cloudarch_layout_agent.py`) computes every box's size/position and every edge's route, so icons never overlap their own label, boxes are never too short for their text, and edges route as clean axis-aligned lines instead of ad hoc hand-placed waypoints — the same engine also enforces the diagram's visual conventions (icon-forward borderless components, left-to-right pipeline flow grouped into zones of 2-4 related services, AWS/Azure/GCP service-category color coding, no default edge numbering) so every diagram reads like a professional cloud-provider reference diagram rather than a block diagram. The free-hand path (`save_drawio`, a complete hand-written XML document) is only used when the user's own request explicitly asks for "native"/"raw"/"hand-written" XML — never as a fallback for an architecture the model finds hard to decompose into zones and components. Diagram XML is validated/saved locally regardless of which tool produced it. Optionally, setting `enableDrawioShapeSearch = True` in `agentapp.properties` (off by default) also gives `CloudArch_Agent` a `search_shapes` tool backed by the official [draw.io MCP server](https://www.drawio.com/docs/manual/generate/drawio-mcp-server/) (`npx -y @drawio/mcp`, requires Node.js on PATH) so it can look up accurate platform-specific shape style strings instead of guessing them; the server's other, browser-opening tools are not used since this pipeline runs unattended.
 - **Cloud Architecture Consultant & Simulation**: A `CloudArch_Consultant_Agent` answers questions about an existing cloud architecture diagram (its purpose, components, and connections) grounded strictly in the diagram's own XML, while a `CloudArch_Simulation_Query_Agent` runs a structural resilience (blast-radius Monte Carlo), scalability (fan-in bottleneck), and latency (dependency chain depth) simulation directly against the diagram — not the source design document, since the diagram is often more granular (WAF/KMS/IAM/CloudFront-level detail a design document's abstract component list wouldn't enumerate). The consultant automatically hands quantitative or "dry run" requests off to the simulation agent, and modification requests off to `CloudArch_Pipeline`.
@@ -131,11 +131,11 @@ Once a design document exists on disk, it can be queried (`Design_Consultant_Age
 │   └── Agentic Process Demo.mp4
 ├── Dockerfile
 ├── examples
-│   ├── AgileSAFE
+│   ├── ScaledAgile
 │   │   ├── iteration_feedback.json
 │   │   ├── process_data.json
-│   │   ├── safe_sdlc_process_flow.png
-│   │   ├── SAFe_SDLC_Process.docx
+│   │   ├── scaled_agile_sdlc_process_flow.png
+│   │   ├── Scaled_Agile_SDLC_Process.docx
 │   │   ├── simulation_results.json
 │   │   ├── step_diagrams
 │   │   │   ├── Innovation_and_Planning_(IP)_Iteration.png
@@ -501,7 +501,7 @@ Once a design document exists on disk, it can be queried (`Design_Consultant_Age
 │   │       ├── Root_Cause_Analysis.json
 │   │       ├── Stock-out_Identification.json
 │   │       └── Verification_and_Documentation.json
-│   ├── TOGAF
+│   ├── EnterpriseArchitecture
 │   │   ├── approval.json
 │   │   ├── iteration_feedback.json
 │   │   ├── process_data.json
@@ -526,8 +526,8 @@ Once a design document exists on disk, it can be queried (`Design_Consultant_Age
 │   │   │   ├── 7._Implementation_Governance.json
 │   │   │   ├── 8._Architecture_Change_Management.json
 │   │   │   └── 9._Architecture_Monitoring.json
-│   │   ├── togaf_enterprise_architecture_management_flow.png
-│   │   └── TOGAF_Enterprise_Architecture_Management.docx
+│   │   ├── enterprise_architecture_management_flow.png
+│   │   └── Enterprise_Architecture_Management.docx
 │   └── XML
 │       ├── DataProcessing
 │       │   ├── cloudarch_drawio.jpg
@@ -993,8 +993,8 @@ The service exposes:
 | `POST` | `/chat/stream` | Same request body; response is `text/event-stream` instead -- see [Streaming](#streaming) below. |
 | `POST` | `/chat/<session_id>/stop` | Cancel that session's in-flight `/chat/stream` turn, if any. See [Stopping a turn](#stopping-a-turn) below. |
 | `DELETE` | `/chat/<session_id>` | Drop a session's server-side state. |
-| `GET` | `/artifacts/<name>` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `togaf`, and `itsm` -- read-only access to the matching saved JSON artifact. See [Process/Design artifacts](#processdesign-artifacts) below. |
-| `GET` | `/artifacts/<name>/download` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `togaf`, and `itsm` -- download the matching JSON as a real file attachment (vs. `GET /artifacts/<name>`'s JSON-wrapped read). |
+| `GET` | `/artifacts/<name>` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `enterprise_architecture`, `itsm`, and `finops` -- read-only access to the matching saved JSON artifact. See [Process/Design artifacts](#processdesign-artifacts) below. |
+| `GET` | `/artifacts/<name>/download` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `enterprise_architecture`, `itsm`, and `finops` -- download the matching JSON as a real file attachment (vs. `GET /artifacts/<name>`'s JSON-wrapped read). |
 | `GET` | `/artifacts/portfolio_backlog_workbook/download` | Download the generated `portfolio_backlog.xlsx` Enterprise Agile Portfolio Backlog workbook as a real file attachment. |
 | `GET` | `/artifacts/documents` | List every generated `.docx` currently in `output/`. See [Downloading generated artifacts](#downloading-generated-artifacts) below. |
 | `GET` | `/artifacts/documents/<filename>/download` | Download one generated `.docx` as a real file attachment. |
@@ -1382,7 +1382,7 @@ The following are sample prompts you can use to...
 - "Create an Enterprise Architecture and Business Enterprise Architecture SDLC process to track EA decisions, outcomes, and progress, with escalation flows."
 - "Design a detailed business process for handling inventory stock-outs in a retail environment."
 - "Create an SDLC and release process for a WebDev application with microservices using an Agile Scrum base."
-- "As an enterprise architect, I want you to create a detailed enterprise level TOGAF process document that will allow me to manage the enterprise architecture for any different integrated products that created by different teams, working on different cadences and I need to makesure that all the teams are coordinated with there dependencies and features are supporting each other and have to be approved from an architectural level before being implemented"
+- "As an enterprise architect, I want you to create a detailed enterprise-level ADM-aligned Enterprise Architecture management process document that will allow me to manage the enterprise architecture for different integrated products created by different teams working on different cadences, ensuring dependencies are coordinated and features are approved at an architectural level before implementation."
 - "Please create me a data governance and management process strategy for managing corporate data that will be used in AI strategies"
 - "Please compose an HR process that utilizes generative artificial intelligence (GenAI) to augment tasks such as curriculum vitae (CV) review, job specification creation, employee reviews, employee grievance processes and ALL other standard HR process. Implement robust safeguards to ensure that human intervention is utilized when necessary, and prevent GenAI from adversely affecting processes or reputation by being excessively employed in areas where human expertise is required. Additionally, ensure that all training data or AI-generated results adhere to privacy and ethical usage regulations."
 - "Please create me an SDLC process for developing products at the Enterprise/Program-level using the latest Agile SAFe framework. I want the process to include - Program level management, release train management, ERM program release planning, big room planning, deployment management of releases, processes for handling dependencies be groups, configuration management procedures, processes for interacting with the System Team and anything else I might have missed that is relevant to SAFe."
@@ -1390,7 +1390,7 @@ The following are sample prompts you can use to...
 - "Act as a Pharma COO and Architect to design an end-to-end Level 0 Value Chain for a drug development company, covering the lifecycle from Discovery and Pre-Clinical testing through Clinical Development, Regulatory approval, Manufacturing, and Commercial market access."
 - "You are a god. you want to create a world in 1 month and you need to put together a detailed process on how you are going to create that world, with its natural processes, ecosystems and balanced life forms. Ensure the process descriptions are detailed and cover the main activities that you need to do in other to create a via and self-sustaining world. The ultimate goal you have is at the end of the month you have a world which will work without you monitoring it and which will ultimately give rise to intelligent life."
 - "I am an enterprise director working to promote the sales of AI and agentic systems into our consulting clients. I need to introduce a standard for responding to RFPs that promote the use responsible use of GenAI and Agentic systems in clients that express the need for them. I need a process that can support this for clients that have projects where AI is of use. Although I do not want to push AI into situations where it would not be a good fit."
-- "Create a process flow for Frodo Baggins to save Middleearth from the One Ring and Sauron"
+- "Create a process flow for planning, provisioning, and executing an Antarctic scientific research expedition."
 - “Act as a Pharma COO and Enterprise Architect. Produce a Level 0 Value Stream Map for the end‑to‑end drug development lifecycle. Your output must be a single, linear Level 0 value stream covering the flow of value from:
 Discovery → Pre‑Clinical → Clinical Development → Regulatory Submission & Approval → Manufacturing → Commercial Launch & Market Access. Present the value stream as 6–10 top‑level value stages. Do not include Level 1 or Level 2 detail. Focus on the flow of value, not organisational functions or capabilities.”
 - “Generate a clear, human‑centred process that uses modern AI capabilities to improve efficiency, decision‑making, and accessibility for the widest range of people. The process should emphasize responsible use of AI, scalability, and meaningful real‑world benefit across diverse users.”
@@ -1831,7 +1831,7 @@ The following table outlines the alignment of the design document JSON (`design_
 | :--- | :--- | :--- | :--- |
 | **ISO/IEC/IEEE 42010:2022** | Systems and Software Engineering — Architecture Description | **High** | `system_context`, `high_level_design`, and `low_level_design` sections map directly to architecture viewpoints and views; `quality_attributes[]` records architecturally significant requirements. |
 | **ISO/IEC/IEEE 29148:2018** | Systems and Software Engineering — Requirements Engineering | **High** | `requirements.functional_requirements`/`requirements.non_functional_requirements` (stable `FR-*`/`NFR-*` ids, `priority`, `source`, `acceptance_criteria`, `status`) and `requirements.traceability_matrix` (`requirement_id` → `design_element_id` → `verification_method`) are populated directly from the analysis-stage requirements register produced by `Analysis_Agent`/`Design_Doc_Analysis_Agent`/`Requirements_Summary_Agent`. |
-| **TOGAF ADM** | The Open Group Architecture Framework — Architecture Development Method | **Medium-High** | `system_context.external_systems`, `high_level_design.components`, and `risk_register`/`risks_and_mitigations` align to Business/Data/Application/Technology architecture phases and governance gates. |
+| **ADM (General EA Phases A–G)** | General Architecture Development Method concepts (independent implementation; not affiliated with or certified by The Open Group) | **Medium-High** | `system_context.external_systems`, `high_level_design.components`, and `risk_register`/`risks_and_mitigations` align loosely to Business/Data/Application/Technology architecture phases and governance gates. |
 | **ISO/IEC 25010:2011** | Systems and Software Quality Requirements and Evaluation (SQuaRE) | **Medium-High** | `quality_attributes[]` (`characteristic` enum including `performance_efficiency`, `security`, etc., each with a `metric`/`target`) map to SQuaRE quality characteristics. |
 | **C4 Model** | Context, Containers, Components, Code | **Medium** | `system_context` → Context; `high_level_design.components` → Containers/Components; `low_level_design` → Code-level detail. |
 | **IEEE 1471** | Recommended Practice for Architectural Description | **Medium** | Predecessor of ISO/IEC/IEEE 42010; the same `system_context`/`high_level_design` structure satisfies its stakeholder/viewpoint concerns. |

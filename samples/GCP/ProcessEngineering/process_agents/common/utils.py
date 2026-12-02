@@ -572,7 +572,9 @@ def _paths_for_schema(schema_type: str) -> dict:
         "design": ("design_data.json", ".design_data.lock", "design_document_template.json", "design_data_raw.json"),
         "finops": ("finops_data.json", ".finops_data.lock", "finops_assessment_template.json", "finops_data_raw.json"),
         "itsm": ("itsm_data.json", ".itsm_data.lock", "itsm_template.json", "itsm_data_raw.json"),
-        "togaf": ("togaf_data.json", ".togaf_data.lock", "togaf_template.json", "togaf_data_raw.json"),
+        "enterprise_architecture": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
+        "ea": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
+        "togaf": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
         "requirements": ("requirements_summary.json", ".requirements_summary.lock", "requirements_summary_template.json", "requirements_summary_raw.json"),
         "proposal": ("proposal_response.json", ".proposal_response.lock", "proposal_response_template.json", "proposal_response_raw.json"),
         "test_specification": ("test_specification.json", ".test_specification.lock", "test_specification_template.json", "test_specification_raw.json"),
@@ -3063,12 +3065,12 @@ def update_proposal_response(patch: dict, tool_context: Optional[ToolContext] = 
 # generator and reviewer always read/write the one saved output/
 # togaf_data.json file directly, exactly like Design_Doc_Agent does for
 # design_data.json).
-from process_interface.schema.togaf_json import (  # noqa: E402,F401
-    load_togaf_template,
-    load_master_togaf_json,
-    load_full_togaf_context,
-    validate_togaf_json,
-    persist_final_togaf_json,
+from process_interface.schema.ea_json import (  # noqa: E402,F401
+    load_ea_template,
+    load_master_ea_json,
+    load_full_ea_context,
+    validate_ea_json,
+    persist_final_ea_json,
 )
 
 
@@ -3663,7 +3665,7 @@ def create_executive_deck(
 ) -> str:
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
     with native charts, KPI metric cards, and structured summary tables
-    from the current session's analysis data (FinOps, Design, Process, TOGAF, etc.).
+    from the current session's analysis data (FinOps, Design, Process, Enterprise Architecture, ITSM, etc.).
     Returns the path to the generated .pptx presentation file.
     """
     from process_interface.docgen.presentation import create_executive_deck as _gen

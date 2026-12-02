@@ -4,7 +4,7 @@ import network_publishing as np
 def test_public_network_names_includes_the_real_pipelines_and_excludes_internal_support_networks():
     names = np._get_public_network_names()
 
-    for expected in ("design", "process_architect", "cloudarch_finops", "togaf", "music_nerd"):
+    for expected in ("design", "process_architect", "cloudarch_finops", "enterprise_architecture", "music_nerd"):
         assert expected in names
 
     # registries/manifest.hocon explicitly marks these "public": false -- served (so the

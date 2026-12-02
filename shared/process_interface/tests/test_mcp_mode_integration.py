@@ -91,8 +91,8 @@ def mcp_mode(monkeypatch, tmp_path):
             proc.kill()
 
 
-class TestTogafRoundTripBothModes:
-    def _minimal_valid_togaf_doc(self, load_template):
+class TestEARoundTripBothModes:
+    def _minimal_valid_ea_doc(self, load_template):
         data = load_template()
         data["document_metadata"].update({
             "document_id": "ARCH-TEST-001", "system_name": "Checkout", "title": "Checkout",
@@ -116,39 +116,39 @@ class TestTogafRoundTripBothModes:
         return data
 
     def test_local_mode_persist_load_generate(self):
-        from process_interface.schema import togaf_json
+        from process_interface.schema import ea_json
 
-        data = self._minimal_valid_togaf_doc(togaf_json.load_togaf_template)
-        assert togaf_json.persist_final_togaf_json(data).startswith("SUCCESS")
-        loaded = togaf_json.load_master_togaf_json()
+        data = self._minimal_valid_ea_doc(ea_json.load_ea_template)
+        assert ea_json.persist_final_ea_json(data).startswith("SUCCESS")
+        loaded = ea_json.load_master_ea_json()
         assert loaded["document_metadata"]["system_name"] == "Checkout"
 
         from process_interface.docgen import generation
 
-        result = generation.create_standard_doc_from_file(schema_type="togaf", togaf_variant="vision")
+        result = generation.create_standard_doc_from_file(schema_type="enterprise_architecture", ea_variant="vision")
         assert result.startswith("SUCCESS"), result
         assert os.path.isfile(paths.output_path("Checkout_Architecture_Vision.docx"))
 
     def test_mcp_mode_persist_load_generate_materializes_locally(self, mcp_mode):
         server_output_dir = mcp_mode
-        from process_interface.schema import togaf_json
+        from process_interface.schema import ea_json
 
-        data = self._minimal_valid_togaf_doc(togaf_json.load_togaf_template)
-        message = togaf_json.persist_final_togaf_json(data)
+        data = self._minimal_valid_ea_doc(ea_json.load_ea_template)
+        message = ea_json.persist_final_ea_json(data)
         assert message.startswith("SUCCESS"), message
 
         # Written on the SERVER's side (a different directory than this
         # test process's own local output dir)...
-        assert os.path.isfile(os.path.join(server_output_dir, togaf_json.TOGAF_JSON_FILENAME))
+        assert os.path.isfile(os.path.join(server_output_dir, ea_json.EA_JSON_FILENAME))
         # ...AND mirrored locally per schema/_common.py's mirror_local_copy.
-        assert os.path.isfile(paths.output_path(togaf_json.TOGAF_JSON_FILENAME))
+        assert os.path.isfile(paths.output_path(ea_json.EA_JSON_FILENAME))
 
-        loaded = togaf_json.load_master_togaf_json()
+        loaded = ea_json.load_master_ea_json()
         assert loaded["document_metadata"]["system_name"] == "Checkout"
 
         from process_interface.docgen import generation
 
-        result = generation.create_standard_doc_from_file(schema_type="togaf", togaf_variant="vision")
+        result = generation.create_standard_doc_from_file(schema_type="enterprise_architecture", ea_variant="vision")
         assert result.startswith("SUCCESS"), result
 
         local_path = paths.output_path("Checkout_Architecture_Vision.docx")

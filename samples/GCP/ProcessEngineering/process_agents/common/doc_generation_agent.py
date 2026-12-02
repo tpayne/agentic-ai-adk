@@ -20,8 +20,9 @@ def create_standard_doc_from_file(
     process_name: str = "Process",
     schema_type: Optional[str] = None,
     design_variant: Optional[str] = None,
-    togaf_variant: Optional[str] = None,
+    ea_variant: Optional[str] = None,
     tool_context: Optional[ToolContext] = None,
+    togaf_variant: Optional[str] = None,
 ) -> str:
     """Same contract as process_toolkit.docgen.generation's own function of
     this name (kept here under the identical name so this module's own
@@ -36,7 +37,7 @@ def create_standard_doc_from_file(
     saved the full pptx deck twice. The companion deck (.pptx) is still
     generated automatically; it just isn't triggered a second time here.
     """
-    result = _shared_create_standard_doc_from_file(process_name, schema_type, design_variant, togaf_variant)
+    result = _shared_create_standard_doc_from_file(process_name, schema_type, design_variant, ea_variant if ea_variant is not None else togaf_variant)
     if isinstance(result, str) and result.startswith("SUCCESS:"):
         release_pipeline_lock_for_turn(tool_context)
     return result

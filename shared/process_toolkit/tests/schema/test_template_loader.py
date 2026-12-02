@@ -11,7 +11,7 @@ from process_toolkit.schema.itsm_json import load_itsm_template
 from process_toolkit.schema.proposal_response_json import load_proposal_response_template
 from process_toolkit.schema.requirements_json import load_requirements_summary_template
 from process_toolkit.schema.test_specification_json import load_test_specification_template
-from process_toolkit.schema.togaf_json import load_togaf_template
+from process_toolkit.schema.ea_json import load_ea_template
 
 
 def test_load_all_domain_templates_from_external_files():
@@ -57,11 +57,11 @@ def test_load_all_domain_templates_from_external_files():
     assert isinstance(test_tpl, dict)
     assert "name" in test_tpl
 
-    # 8. TOGAF
-    togaf_tpl = load_togaf_template()
-    assert isinstance(togaf_tpl, dict)
-    assert "document_metadata" in togaf_tpl
-    assert "architecture_vision" in togaf_tpl
+    # 8. Enterprise Architecture (ADM Phase A-G)
+    ea_tpl = load_ea_template()
+    assert isinstance(ea_tpl, dict)
+    assert "document_metadata" in ea_tpl
+    assert "architecture_vision" in ea_tpl
 
 
 def test_load_all_domain_schemas_from_external_files():
@@ -73,7 +73,7 @@ def test_load_all_domain_schemas_from_external_files():
         "proposal_response_schema.json",
         "requirements_summary_schema.json",
         "test_specification_schema.json",
-        "togaf_schema.json",
+        "ea_schema.json",
     ]
     for s_name in schemas:
         schema = load_schema_file(s_name)

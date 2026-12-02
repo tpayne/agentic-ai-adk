@@ -273,9 +273,9 @@ from .agent_registry import (
     process_import_agent,
     design_import_agent,
     cloudarch_import_agent,
-    togaf_pipeline,
-    togaf_scenario_tester_agent,
-    togaf_consultant_agent,
+    ea_pipeline,
+    ea_scenario_tester_agent,
+    ea_consultant_agent,
     visio_export_agent,
     cloudarch_visio_export_agent,
     project_plan_export_agent,
@@ -365,9 +365,9 @@ root_agent = ProcessLlmAgent(
         process_import_agent,
         design_import_agent,
         cloudarch_import_agent,
-        togaf_pipeline,
-        togaf_scenario_tester_agent,
-        togaf_consultant_agent,
+        ea_pipeline,
+        ea_scenario_tester_agent,
+        ea_consultant_agent,
         visio_export_agent,
         cloudarch_visio_export_agent,
         project_plan_export_agent,
@@ -2323,7 +2323,7 @@ def build_web_app(https: bool = True):
     def agents():
         """Capability registry listing all agent cards.
         Supports query filtering:
-          ?category=architecture|process|cloud|testing|portfolio|proposals|togaf|itsm
+          ?category=architecture|process|cloud|testing|portfolio|proposals|enterprise_architecture|itsm
           ?artifact=requirements_summary|cloud_architecture|drawio_xml|...
           ?type=pipeline|consultant|reviewer|simulation|iac|tester|finops|router
           ?query=<text>
@@ -2479,7 +2479,7 @@ def build_web_app(https: bool = True):
         Read-only access to this web session's own output/<session_id>/
         process_data.json, design_data.json, requirements_summary.json,
         proposal_response.json, test_specification.json,
-        portfolio_backlog.json, togaf_data.json, itsm_data.json, or
+        portfolio_backlog.json, ea_data.json, itsm_data.json, or
         cloudarch_drawio.xml (or flat output/
         for a caller with no session id at all -- e.g. a direct API
         caller that never went through POST /chat first), resolved via a
@@ -2551,7 +2551,9 @@ def build_web_app(https: bool = True):
             "proposal_response": "proposal_response.json",
             "test_specification": "test_specification.json",
             "portfolio_backlog": "portfolio_backlog.json",
-            "togaf": "togaf_data.json",
+            "enterprise_architecture": "ea_data.json",
+            "ea": "ea_data.json",
+            "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
             "finops": "finops_data.json",
             **raw_xml_names,
@@ -2564,7 +2566,7 @@ def build_web_app(https: bool = True):
                 "status": "error",
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
-                    "'proposal_response', 'test_specification', 'portfolio_backlog', 'togaf', "
+                    "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
                     "'itsm', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
                     "'cloudarch_vsdx', 'portfolio_backlog_project_plan', or "
                     "'proposal_response_project_plan'. The PERT/CPM diagrams "
@@ -2589,7 +2591,9 @@ def build_web_app(https: bool = True):
                     "proposal_response": "run the proposal response pipeline at least once.",
                     "test_specification": "run the test specification pipeline at least once.",
                     "portfolio_backlog": "run the portfolio backlog pipeline at least once.",
-                    "togaf": "run the TOGAF architecture pipeline at least once.",
+                    "enterprise_architecture": "run the Enterprise Architecture pipeline at least once.",
+                    "ea": "run the Enterprise Architecture pipeline at least once.",
+                    "togaf": "run the Enterprise Architecture pipeline at least once.",
                     "itsm": "run the ITSM pipeline at least once.",
                     "finops": "run the FinOps assessment pipeline at least once.",
                 }
@@ -2909,7 +2913,9 @@ def build_web_app(https: bool = True):
             "proposal_response": "proposal_response.json",
             "test_specification": "test_specification.json",
             "portfolio_backlog": "portfolio_backlog.json",
-            "togaf": "togaf_data.json",
+            "enterprise_architecture": "ea_data.json",
+            "ea": "ea_data.json",
+            "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
         }
         filename = filenames.get(name)
@@ -2918,7 +2924,7 @@ def build_web_app(https: bool = True):
                 "status": "error",
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
-                    "'proposal_response', 'test_specification', 'portfolio_backlog', 'togaf', "
+                    "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
                     "or 'itsm'."
                 ),
             }), 400

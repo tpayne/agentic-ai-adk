@@ -35,7 +35,7 @@ from process_toolkit.schema.process_json import detect_schema_type_from_disk
 from process_toolkit.schema.finops_json import load_master_finops_json
 from process_toolkit.schema.design_json import load_master_design_json
 from process_toolkit.schema.process_json import load_master_process_json
-from process_toolkit.schema.togaf_json import load_master_togaf_json
+from process_toolkit.schema.ea_json import load_master_ea_json
 from process_toolkit.schema.itsm_json import load_master_itsm_json
 
 logger = logging.getLogger("ProcessArchitect.PresentationGen")
@@ -650,6 +650,7 @@ def _add_cover_slide(
     category_kicker: str = "EXECUTIVE ASSESSMENT & STRATEGY OVERVIEW",
     metadata_items: Optional[List[Tuple[str, str]]] = None,
     badge_text: Optional[str] = None,
+    footnote: Optional[str] = None,
 ) -> Any:
     """Adds a dark navy executive cover slide."""
     blank_layout = prs.slide_layouts[6]
@@ -763,7 +764,40 @@ def _add_cover_slide(
 
         _autofit_card_group(meta_cards, min_body_pt=8.5, max_body_pt=10.0, max_header_pt=12.5, max_fill=0.86, allow_spacing_boost=False)
 
+    if footnote:
+        tx_fn = slide.shapes.add_textbox(Inches(1.0), Inches(6.95), Inches(11.3), Inches(0.45))
+        tf_fn = tx_fn.text_frame
+        tf_fn.word_wrap = True
+        tf_fn.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_fn.margin_left = Inches(0.0)
+        tf_fn.margin_right = Inches(0.0)
+        tf_fn.margin_top = Inches(0.02)
+        tf_fn.margin_bottom = Inches(0.02)
+        p_fn = tf_fn.paragraphs[0]
+        p_fn.text = footnote
+        p_fn.font.name = "Arial"
+        p_fn.font.size = Pt(7.5)
+        p_fn.font.color.rgb = RGBColor(148, 163, 184)
+        p_fn.alignment = PP_ALIGN.LEFT
+
     return slide
+
+
+_DEFAULT_CONTENT_FOOTER = "Enterprise Architecture & FinOps Advisory | Confidential"
+
+
+def _apply_deck_footer(prs: pptx.Presentation, footer_text: str) -> None:
+    """Replaces the default content-slide footer across every non-cover slide in `prs`
+    so domain-specific attribution/licensing footnotes appear consistently on every slide."""
+    for slide in list(prs.slides)[1:]:
+        for sh in slide.shapes:
+            if sh.has_text_frame and sh.text_frame.text.strip() == _DEFAULT_CONTENT_FOOTER:
+                p = sh.text_frame.paragraphs[0]
+                p.text = footer_text
+                p.font.name = "Arial"
+                p.font.size = Pt(7.5 if len(footer_text) > 70 else 8.0)
+                p.font.color.rgb = COLOR_TEXT_MUTED
+                break
 
 
 def _add_content_slide(
@@ -814,7 +848,7 @@ def _add_content_slide(
     tf_f.margin_top = Inches(0.02)
     tf_f.margin_bottom = Inches(0.02)
     p_f = tf_f.paragraphs[0]
-    p_f.text = "Enterprise Architecture & FinOps Advisory | Confidential"
+    p_f.text = _DEFAULT_CONTENT_FOOTER
     p_f.font.name = "Arial"
     p_f.font.size = Pt(8)
     p_f.font.color.rgb = COLOR_TEXT_MUTED
@@ -1171,8 +1205,9 @@ def _add_summary_qa_slide(
 # ==============================================================================
 
 def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> str:
-    """Builds a comprehensive, high-impact 13-slide Executive PowerPoint presentation
-    for the FinOps Foundation-compliant Maturity & Optimization Assessment.
+    """Builds a comprehensive, high-impact Executive PowerPoint presentation
+    for a Cloud FinOps Maturity & Optimization Assessment (adapted from the
+    FinOps Foundation Framework & Playbook under CC BY 4.0).
     Includes embedded Maturity Gauges, Full 22-Capability Maturity Dashboard,
     native editable 5-Lens PowerPoint charts, and 180-day roadmap.
     """
@@ -1182,7 +1217,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     assess_meta = data.get("assessment_metadata") or {}
     org_name = meta.get("organization_name") or process_name
     title = f"{org_name} — Cloud FinOps Assessment"
-    subtitle = "FinOps Foundation Maturity Evaluation, 22-Capability Dashboard & 180-Day Roadmap"
+    subtitle = "FinOps Maturity Evaluation, 22-Capability Dashboard & 180-Day Roadmap"
 
     chart_bundle = None
     try:
@@ -1233,12 +1268,28 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # -------------------------------------------------------------------------
         metadata_cards = [
             ("Client / Organization", org_name),
-            ("Lead Assessor", meta.get("assessor") or meta.get("assessment_lead") or assess_meta.get("assessor") or "FinOps Certified Practitioner (FOCP)"),
+            ("Lead Assessor", meta.get("assessor") or meta.get("assessment_lead") or assess_meta.get("assessor") or "Cloud FinOps Advisory Lead"),
             ("Date", meta.get("assessment_date") or assess_meta.get("assessment_date") or datetime.now().strftime("%Y-%m-%d")),
             ("Cloud Scope", meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope") or "Multi-Cloud (AWS / Azure / GCP)"),
         ]
         badge = f"{overall_mat.upper()} MATURITY  |  Weighted {mat_score} -> Target {target_score} / 5.0  (Benchmark {bench_score})"
-        _add_cover_slide(prs, title, subtitle, "CLOUD FINANCIAL MANAGEMENT (FINOPS FOUNDATION)", metadata_cards, badge)
+        finops_cover_footnote = (
+            "Attribution (CC BY 4.0): Framework taxonomy, maturity model, and adoption playbook concepts adapted from the "
+            "FinOps Foundation (https://www.finops.org/) under Creative Commons Attribution 4.0 International (CC BY 4.0). "
+            "Independent assessment output — not affiliated with, endorsed by, or certified by the FinOps Foundation."
+        )
+        finops_slide_footer = (
+            "FinOps Advisory | Adapted from FinOps Foundation Framework & Playbook (CC BY 4.0) — Independent, not FinOps Foundation-endorsed"
+        )
+        _add_cover_slide(
+            prs,
+            title,
+            subtitle,
+            "CLOUD FINANCIAL MANAGEMENT (FINOPS ASSESSMENT)",
+            metadata_cards,
+            badge,
+            footnote=finops_cover_footnote,
+        )
 
         # -------------------------------------------------------------------------
         # SLIDE 2: AGENDA (2-Column Balanced Layout for 15 Sections)
@@ -1383,11 +1434,26 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         lowest_dom = min(prof_doms, key=lambda d: float(d.get("current_score", 5.0))) if prof_doms else None
         highest_dom = max(prof_doms, key=lambda d: float(d.get("current_score", 0.0))) if prof_doms else None
         dw_map = resolved_weights.get("domain_weights") or {}
+        # CONFIRMED AS A REAL BUG: this always said "you are ahead of" the
+        # peer benchmark regardless of whether the org's own score is
+        # actually above or below it -- a below-benchmark score (the whole
+        # reason to show the comparison) rendered a factually backwards
+        # claim to an executive audience.
+        try:
+            _mat_f, _bench_f = float(mat_score), float(bench_score)
+        except (TypeError, ValueError):
+            _mat_f = _bench_f = 0.0
+        if _mat_f > _bench_f:
+            bench_clause = f"you are ahead of the {bench_score} peer benchmark"
+        elif _mat_f < _bench_f:
+            bench_clause = f"you are behind the {bench_score} peer benchmark"
+        else:
+            bench_clause = f"you are at parity with the {bench_score} peer benchmark"
         s4_headline = (
-            f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer benchmark — "
+            f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), {bench_clause} — "
             f"improving {lowest_dom['title']} ({lowest_dom['current_score']:.1f}) offers the biggest jump toward your {target_score} goal."
             if lowest_dom
-            else f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), you are ahead of the {bench_score} peer benchmark, targeting {target_score}/5.0 on priority capabilities."
+            else f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), {bench_clause}, targeting {target_score}/5.0 on priority capabilities."
         )
         callout_s4 = _add_executive_callout_banner(
             slide, x, y + Inches(4.36), w, Inches(1.06),
@@ -1577,6 +1643,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         budg_dom = domains.get("budgeting_and_forecasting") or {}
         work_dom = domains.get("workload_optimization") or {}
         net_dom = domains.get("network_and_data_transfer") or {}
+        ai_dom = domains.get("ai_and_data_platforms") or {}
         gov_dom = domains.get("organizational_governance_and_culture") or {}
         sust_dom = domains.get("sustainability") or {}
 
@@ -1584,7 +1651,15 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         w_qbv = round(float(sc_area_w.get("CAP-003", 15.0)) + float(sc_area_w.get("CAP-004", 10.0)), 1)
         w_rate = round(float(sc_area_w.get("CAP-005", 12.0)), 1)
         w_work = round(float(sc_area_w.get("CAP-006", 11.0)), 1)
-        w_net = round(float(sc_area_w.get("CAP-007", 7.0)), 1)
+        # CONFIRMED AS A REAL BUG: this attributed the FULL CAP-007 weight
+        # to network_and_data_transfer alone and never surfaced
+        # ai_and_data_platforms anywhere in this table, even though
+        # finops/weights.py's LEGACY_DOMAIN_WEIGHT_KEYS -- the same source
+        # the composite score itself uses -- splits CAP-007 4/7 to network
+        # and 3/7 to AI & data platforms (two independently-scored domains).
+        cap007_total = float(sc_area_w.get("CAP-007", 7.0))
+        w_net = round(cap007_total * (4.0 / 7.0), 1)
+        w_ai = round(cap007_total * (3.0 / 7.0), 1)
         w_gov = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.8, 1)
         w_sust = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.2, 1)
 
@@ -1607,7 +1682,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             ["Quantify Business Value", "Forecasting & Unit Economics", f"{w_qbv:.0f}%", budg_dom.get("maturity", "Walk"), f"{budg_dom.get('historical_variance_percentage') or budg_dom.get('variance_percentage') or budg_dom.get('variance_threshold_percentage', '6.8%')} Variance", "Dynamic ML rolling forecast & real-time unit economics"],
             ["Optimize Usage & Cost", "Rate & Commitment Coverage", f"{w_rate:.0f}%", rate_dom.get("maturity", "Run"), f"{cov} Coverage", "Quarterly laddered expiration & Hybrid Benefit"],
             ["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", work_dom.get("maturity", "Walk"), f"{work_dom.get('average_cpu_utilization', '24%')} Avg CPU", "Automated non-prod schedules & continuous rightsizing"],
-            ["Optimize Usage & Cost", "Network, Egress & GenAI", f"{w_net:.0f}%", net_dom.get("maturity", "Walk"), f"{net_dom.get('egress_spend_percentage', '6.2%')} Egress", "PrivateLink bypass & LLM token/prompt caching"],
+            ["Optimize Usage & Cost", "Network & Egress", f"{w_net:.0f}%", net_dom.get("maturity", "Walk"), f"{net_dom.get('egress_spend_percentage', '6.2%')} Egress", "PrivateLink bypass & cross-AZ traffic reduction"],
+            ["Optimize Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", ai_dom.get("maturity", "Walk"), str(ai_dom.get("ai_spend_tracking_granularity", "Untracked"))[:24], "LLM token/prompt caching & GPU cluster attribution"],
             ["Manage FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", gov_dom.get("maturity", "Run"), focp_display, "CI/CD PR cost estimation (Infracost) & FOCP training"],
             ["Manage FinOps Practice", "Sustainability & Carbon", f"{w_sust:.0f}%", sust_dom.get("maturity", "Walk"), str(sust_dom.get("emissions_tracking_status", "Scopes 1-3"))[:24], "Default new workloads to low-carbon cloud regions"],
         ]
@@ -2196,7 +2272,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             f"{org_name} is at {overall_mat.upper()} maturity (Weighted {mat_score} / 5.0 vs. {bench_score} peer benchmark), "
             f"targeting {target_score} / 5.0 with a {savings} savings opportunity on {spend} annual spend.",
             [
-                "Aligned with the official FinOps Foundation Framework & Playbook (CC BY 4.0) across 4 Domains and 22 Capabilities.",
+                "Adapted from the FinOps Foundation Framework & Playbook (CC BY 4.0) across 4 Domains and 22 Capabilities (independent output; not FinOps Foundation-endorsed).",
                 f"{weights_note} — configurable via FinOps Consultant Agent & Excel.",
                 s17_bridge_line,
                 "5-Lens Capability & Radar diagnostics isolate systemic automation and cohort-alignment bottlenecks.",
@@ -2205,6 +2281,9 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             "CLOUD FINANCIAL MANAGEMENT (FINOPS)",
             17,
         )
+
+        # Apply CC BY 4.0 attribution & non-endorsement footer across all content slides
+        _apply_deck_footer(prs, finops_slide_footer)
 
         # Save
         out_path = paths.output_path(f"{safe_filename_component(org_name)}_FinOps_Executive_Deck.pptx")
@@ -2836,11 +2915,11 @@ def generate_process_deck(data: Dict[str, Any], process_name: str = "Process") -
 
 
 
-def generate_togaf_deck(
+def generate_ea_deck(
     data: Optional[Dict[str, Any]] = None,
     process_name: str = "Enterprise Architecture",
 ) -> str:
-    """Generates a 9-slide, executive-ready TOGAF Enterprise Architecture
+    """Generates a 9-slide, executive-ready Enterprise Architecture (ADM Phase A-G)
     PowerPoint presentation deck (.pptx) with:
     - Slide 1: Cover slide
     - Slide 2: Agenda
@@ -2853,7 +2932,7 @@ def generate_togaf_deck(
     - Slide 9: Summary, Conclusion & Q&A
     """
     if data is None:
-        data = load_master_togaf_json()
+        data = load_master_ea_json()
 
     meta = data.get("document_metadata", {})
     p_name = meta.get("system_name") or meta.get("title") or process_name
@@ -2861,16 +2940,16 @@ def generate_togaf_deck(
 
     # Slide 1: Cover
     metadata_cards = [
-        ("Framework", "TOGAF Standard 10th Ed."),
+        ("Methodology", "Enterprise Architecture (ADM A–G)"),
         ("System / Scope", p_name),
         ("Status / Version", f"{meta.get('status', 'Approved')} (v{meta.get('version', '1.0')})"),
         ("Date", meta.get("date", datetime.now().strftime("%Y-%m-%d"))),
     ]
     _add_cover_slide(
         prs,
-        title=f"{p_name}: TOGAF Enterprise Architecture",
+        title=f"{p_name}: Enterprise Architecture",
         subtitle="Executive Architecture Vision, Cross-Domain Target State, and Phased Realization Roadmap",
-        category_kicker="ENTERPRISE ARCHITECTURE (TOGAF)",
+        category_kicker="ENTERPRISE ARCHITECTURE (ADM PHASE A–G)",
         metadata_items=metadata_cards,
     )
 
@@ -2883,7 +2962,7 @@ def generate_togaf_deck(
         "Phased Implementation & Migration Roadmap",
         "Architecture Governance & 30-Day Transition Kickoff",
         "Summary, Conclusion & Q&A",
-    ], "ENTERPRISE ARCHITECTURE (TOGAF)", 2)
+    ], "ENTERPRISE ARCHITECTURE (ADM)", 2)
 
     # Slide 3: Vision & Executive Posture
     slide, x, y, w, h = _add_content_slide(prs, "Architecture Vision & Executive Posture", "EXECUTIVE SUMMARY", 3)
@@ -3149,7 +3228,7 @@ def generate_togaf_deck(
 
     arb_items = [
         ("Architecture Approval Status", "Target architecture specification approved with conditional milestone gates."),
-        ("Compliance & Policy Alignment", "TOGAF ADM Phase A-F deliverables verified against regulatory standards."),
+        ("Compliance & Policy Alignment", "ADM Phase A–F deliverables verified against internal and regulatory standards."),
         ("Risk & Mitigation Clearance", "Identified risks (data isolation, migration window) covered by funded work packages."),
         ("Cross-Domain Operating Model", "Steering committee established across Business, Architecture, and DevOps leads."),
     ]
@@ -3201,23 +3280,27 @@ def generate_togaf_deck(
     # Slide 9: Summary, Conclusion & Q&A
     _add_summary_qa_slide(
         prs,
-        f"{p_name}'s target enterprise architecture is approved by the Architecture Review Board, with a "
-        f"30-day transition kickoff plan ready to execute.",
+        f"{p_name}'s target enterprise architecture is ready for Architecture Review Board sign-off, with a "
+        f"30-day transition kickoff plan prepared to execute.",
         [
             "Cross-domain alignment (Business, Data, Application, Technology) defines the target state model.",
             "Capability maturity gaps are benchmarked against the target architecture.",
-            "Core architecture principles and governance guardrails are established.",
-            "A phased migration roadmap and work packages sequence the realization plan.",
+            "Core architecture principles, phased work packages, and governance guardrails are established.",
+            "Loosely aligned with general ADM Phase A–G concepts; independent open-source output not affiliated with The Open Group.",
         ],
-        "ENTERPRISE ARCHITECTURE (TOGAF)",
+        "ENTERPRISE ARCHITECTURE (ADM)",
         9,
     )
 
     _polish_deck_slides(prs)
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
-    logger.info("Saved TOGAF executive deck: %s", out_path)
+    logger.info("Saved Enterprise Architecture executive deck: %s", out_path)
     return out_path
+
+
+# Backwards-compatible alias for legacy callers
+generate_togaf_deck = generate_ea_deck
 
 
 def generate_itsm_deck(
@@ -3245,17 +3328,26 @@ def generate_itsm_deck(
 
     # Slide 1: Cover
     metadata_cards = [
-        ("Standard", "ITIL v4 Framework"),
+        ("Practice Scope", "Core ITSM Practices"),
         ("System / Scope", p_name),
         ("Status / Version", f"{meta.get('status', 'Production')} (v{meta.get('version', '1.0')})"),
         ("Date", meta.get("date", datetime.now().strftime("%Y-%m-%d"))),
     ]
+    itsm_cover_footnote = (
+        "Framework & Trademark Notice: Independent MIT-licensed utility structured around general IT Service Management (ITSM) "
+        "best practices. ITIL® is a registered trademark of PeopleCert / AXELOS Limited; this output is not affiliated with, "
+        "endorsed by, or certified by PeopleCert or AXELOS Limited."
+    )
+    itsm_slide_footer = (
+        "IT Service Management Advisory | Independent MIT-licensed utility — not affiliated with or endorsed by PeopleCert / AXELOS"
+    )
     _add_cover_slide(
         prs,
         title=f"{p_name}: IT Service Management (ITSM)",
-        subtitle="Executive Service Health, Core ITIL Practices, SLA Performance, and Modernization Roadmap",
-        category_kicker="IT SERVICE MANAGEMENT (ITIL v4)",
+        subtitle="Executive Service Health, Core ITSM Practices, SLA Performance, and Modernization Roadmap",
+        category_kicker="IT SERVICE MANAGEMENT (ITSM)",
         metadata_items=metadata_cards,
+        footnote=itsm_cover_footnote,
     )
 
     # Slide 2: Agenda
@@ -3267,7 +3359,7 @@ def generate_itsm_deck(
         "Phased ITSM Modernization Roadmap",
         "Operational Readiness & 14-Day Kickoff Plan",
         "Summary, Conclusion & Q&A",
-    ], "IT SERVICE MANAGEMENT (ITIL v4)", 2)
+    ], "IT SERVICE MANAGEMENT (ITSM)", 2)
 
     # Slide 3: Service Health & Operational KPIs
     slide, x, y, w, h = _add_content_slide(prs, "Service Health & Operational KPIs", "EXECUTIVE SUMMARY", 3)
@@ -3300,7 +3392,7 @@ def generate_itsm_deck(
     p1 = tf.add_paragraph()
     p1.text = (
         f"This executive review establishes the operational service delivery baseline for {p_name}. "
-        "Through systematic ITIL v4 practice alignment, automated change governance, and enhanced incident escalation, "
+        "Through systematic ITSM practice alignment, automated change governance, and enhanced incident escalation, "
         "the organization establishes high availability, rapid recovery, and predictable service catalog fulfillment."
     )
     p1.font.size = Pt(10)
@@ -3332,7 +3424,7 @@ def generate_itsm_deck(
         run.font.color.rgb = COLOR_MID_SLATE
 
     # Slide 3: Core ITSM Practices Matrix
-    slide, x, y, w, h = _add_content_slide(prs, "Core ITSM Practices & Governance Matrix", "ITIL PRACTICES", 4)
+    slide, x, y, w, h = _add_content_slide(prs, "Core ITSM Practices & Governance Matrix", "CORE ITSM PRACTICES", 4)
     practice_rows = [
         ["Incident Management", "Manual triage & email notifications", "< 15m P1 Triage, Automated PagerDuty", "MTTR < 45m; 99.95% Availability", "ACTIVE"],
         ["Problem Management", "Reactive post-mortems; isolated files", "Centralized KEDB; automated pattern discovery", "Recurrence Rate < 5%", "DEVELOPING"],
@@ -3342,7 +3434,7 @@ def generate_itsm_deck(
     ]
     _add_styled_table(
         slide, x, y, w, Inches(4.8),
-        ["ITIL Practice Area", "Current Baseline (As-Is)", "Target Standard (To-Be)", "Key Operational SLA / SLO", "Health Status"],
+        ["ITSM Practice Area", "Current Baseline (As-Is)", "Target Standard (To-Be)", "Key Operational SLA / SLO", "Health Status"],
         practice_rows,
         [Inches(2.2), Inches(2.8), Inches(3.2), Inches(2.3), Inches(1.2)]
     )
@@ -3577,18 +3669,19 @@ def generate_itsm_deck(
     # Slide 9: Summary, Conclusion & Q&A
     _add_summary_qa_slide(
         prs,
-        f"{p_name}'s ITSM practices are benchmarked against ITIL v4, with service transition gates and a "
+        f"{p_name}'s ITSM practices are benchmarked against target service-management goals, with service transition gates and a "
         f"14-day kickoff sprint ready for go-live.",
         [
             "Core ITSM practices (Incident, Problem, Change, Service Catalog, CMDB) are assessed end-to-end.",
-            "ITIL practice maturity gaps are identified against target benchmarks.",
+            "ITSM practice maturity gaps are identified against target benchmarks.",
             "Multi-tier escalation paths and RACI governance are defined for operational handoff.",
             "A phased modernization roadmap and 14-day kickoff sprint are ready to execute.",
         ],
-        "IT SERVICE MANAGEMENT (ITIL v4)",
+        "IT SERVICE MANAGEMENT (ITSM)",
         9,
     )
 
+    _apply_deck_footer(prs, itsm_slide_footer)
     _polish_deck_slides(prs)
     out_path = paths.output_path(f"{safe_filename_component(p_name)}_Executive_Deck.pptx")
     prs.save(out_path)
@@ -3607,7 +3700,7 @@ def generate_itsm_deck(
 #: CONFIRMED AS A REAL BUG: create_executive_deck used to silently fall
 #: through to a generic branch that generated a FinOps or Process deck
 #: for those types instead, mislabeled as the wrong document entirely.
-SUPPORTED_DECK_SCHEMA_TYPES = frozenset({"finops", "design", "togaf", "itsm", "process"})
+SUPPORTED_DECK_SCHEMA_TYPES = frozenset({"finops", "design", "enterprise_architecture", "ea", "togaf", "itsm", "process"})
 
 
 def create_executive_deck(
@@ -3615,21 +3708,18 @@ def create_executive_deck(
     schema_type: Optional[str] = None,
 ) -> Optional[str]:
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
-    from the current saved session data (FinOps, Design, Process, TOGAF, ITSM, etc.).
+    from the current saved session data (FinOps, Design, Process, Enterprise Architecture, ITSM, etc.).
 
     Detects schema_type from disk if not explicitly passed.
     Returns the absolute path to the generated .pptx presentation file, or
-    None if schema_type (explicit or detected) has no deck generator --
-    this is a best-effort companion deliverable, not a hard requirement,
-    so an unsupported type is reported as "nothing produced" rather than
-    producing a deck for the wrong document type.
+    None if schema_type (explicit or detected) has no deck generator.
     """
     if schema_type:
         resolved_type = schema_type
     elif os.path.isfile(paths.output_path("finops_data.json")):
         resolved_type = "finops"
-    elif os.path.isfile(paths.output_path("togaf_data.json")):
-        resolved_type = "togaf"
+    elif os.path.isfile(paths.output_path("ea_data.json")) or os.path.isfile(paths.output_path("togaf_data.json")):
+        resolved_type = "enterprise_architecture"
     elif os.path.isfile(paths.output_path("itsm_data.json")):
         resolved_type = "itsm"
     elif os.path.isfile(paths.output_path("design_data.json")) and not os.path.isfile(paths.output_path("process_data.json")):
@@ -3643,9 +3733,9 @@ def create_executive_deck(
     elif resolved_type == "design":
         data = load_master_design_json()
         return generate_design_deck(data, process_name)
-    elif resolved_type == "togaf":
-        data = load_master_togaf_json()
-        return generate_togaf_deck(data, process_name)
+    elif resolved_type in ("enterprise_architecture", "ea", "togaf"):
+        data = load_master_ea_json()
+        return generate_ea_deck(data, process_name)
     elif resolved_type == "itsm":
         data = load_master_itsm_json()
         return generate_itsm_deck(data, process_name)

@@ -213,7 +213,7 @@ class TestMasterJsonBothModes:
         assert master_json.load_master_json("design") == {}
 
     def test_mcp_mode_matches_load_context_once_persisted(self, mcp_mode):
-        from process_interface.schema import master_json, togaf_json
+        from process_interface.schema import master_json, ea_json
 
         # togaf is unrelated to design/process but exercises the same
         # persist_json path cheaply -- use design instead so master_json

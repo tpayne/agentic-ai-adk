@@ -81,7 +81,7 @@
     },
     "lens_assessments": {
       "type": "array",
-      "description": "Official FinOps Foundation 5-Lens capability maturity evaluations across Knowledge, Process, Metrics, Adoption, and Automation.",
+      "description": "FinOps Foundation 5-Lens capability maturity evaluations (adapted under CC BY 4.0) across Knowledge, Process, Metrics, Adoption, and Automation.",
       "items": {
         "type": "object",
         "required": [

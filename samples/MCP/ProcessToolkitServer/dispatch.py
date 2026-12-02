@@ -1,6 +1,6 @@
 """Per-domain lookup tables for server.py's generic, schema_type-dispatched
 tools. Keeps the domain-specific wiring (which process_toolkit function
-backs "load template" for togaf vs. requirements, which domains have a
+backs "load template" for enterprise_architecture vs. requirements, which domains have a
 native persist_final vs. only a bare save_*, which have a document-variant
 knob, which have a whole-document diagram) out of the tool functions
 themselves and out of process_toolkit (which stays framework/MCP-agnostic).
@@ -48,11 +48,11 @@ from process_toolkit.schema.test_specification_json import (
     load_test_specification_template,
     validate_test_specification,
 )
-from process_toolkit.schema.togaf_json import (
-    load_full_togaf_context,
-    load_togaf_template,
-    persist_final_togaf_json,
-    validate_togaf_json,
+from process_toolkit.schema.ea_json import (
+    load_full_ea_context,
+    load_ea_template,
+    persist_final_ea_json,
+    validate_ea_json,
 )
 from process_toolkit.schema.itsm_json import (
     load_full_itsm_context,
@@ -63,12 +63,6 @@ from process_toolkit.schema.itsm_json import (
 from process_toolkit.schema.finops_json import (
     load_finops_template,
     load_full_finops_context,
-    persist_final_finops_json,
-    validate_finops_json,
-)
-from process_toolkit.schema.finops_json import (
-    load_full_finops_context,
-    load_finops_template,
     persist_final_finops_json,
     validate_finops_json,
 )
@@ -99,14 +93,14 @@ DOMAINS: dict[str, DomainOps] = {
         doc_variant_kwarg="design_variant",
         has_diagram=True,
     ),
-    "togaf": DomainOps(
-        load_template=load_togaf_template,
-        load_context=load_full_togaf_context,
-        validate=validate_togaf_json,
-        persist=persist_final_togaf_json,
+    "enterprise_architecture": DomainOps(
+        load_template=load_ea_template,
+        load_context=load_full_ea_context,
+        validate=validate_ea_json,
+        persist=persist_final_ea_json,
         persist_is_native=True,
-        doc_variant_kwarg="togaf_variant",
-        has_diagram=False,  # TOGAF's diagrams are per-section, rendered inline by the document build itself
+        doc_variant_kwarg="ea_variant",
+        has_diagram=False,  # EA's diagrams are per-section, rendered inline by the document build itself
     ),
     "itsm": DomainOps(
         load_template=load_itsm_template,
@@ -175,15 +169,27 @@ DOMAINS: dict[str, DomainOps] = {
 }
 
 
+SCHEMA_TYPE_ALIASES: dict[str, str] = {
+    "ea": "enterprise_architecture",
+    "togaf": "enterprise_architecture",
+}
+
+
+def resolve_schema_type(schema_type: str) -> str:
+    """Resolve legacy/shorthand schema_type aliases to their canonical DOMAINS key."""
+    return SCHEMA_TYPE_ALIASES.get(schema_type, schema_type)
+
+
 def generate_document_for(schema_type: str, process_name: str, variant: Optional[str]) -> str:
     """Thin pass-through to the shared dispatcher in docgen/generation.py --
     kept here (rather than inlined in server.py) only so every domain's
     quirk (which variant kwarg name applies) is resolved in one place."""
-    ops = DOMAINS[schema_type]
+    canonical = resolve_schema_type(schema_type)
+    ops = DOMAINS[canonical]
     kwargs: dict[str, Any] = {}
     if ops.doc_variant_kwarg and variant:
         kwargs[ops.doc_variant_kwarg] = variant
-    return create_standard_doc_from_file(process_name=process_name, schema_type=schema_type, **kwargs)
+    return create_standard_doc_from_file(process_name=process_name, schema_type=canonical, **kwargs)
 
 
 def generate_executive_deck_for(schema_type: Optional[str], process_name: str) -> str:

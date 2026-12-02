@@ -13,15 +13,15 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 | **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 17 | 2 (+6 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
 | **[`architecture_hld_executive_deck.pptx`](architecture_hld_executive_deck.pptx)** | System Architecture & High-Level Design (HLD) | 10 | 1 | 2 | [`examples/HAMSAMHLD/design_data.json`](../HAMSAMHLD/design_data.json) |
 | **[`process_engineering_executive_deck.pptx`](process_engineering_executive_deck.pptx)** | Business Process Engineering & Optimization | 9 | 1 | 2 | [`examples/HAMCM/process_data.json`](../HAMCM/process_data.json) |
-| **[`togaf_enterprise_architecture_executive_deck.pptx`](togaf_enterprise_architecture_executive_deck.pptx)** | TOGAF Enterprise Architecture (ADM Phase A-F) | 9 | 1 | 1 | [`examples/TOGAF/BackUpAWS/togaf_data.json`](../TOGAF/BackUpAWS/togaf_data.json) |
-| **[`itsm_service_management_executive_deck.pptx`](itsm_service_management_executive_deck.pptx)** | IT Service Management (ITIL v4 Practices) | 9 | 1 | 1 | [`examples/ITSM/`](../ITSM/) |
+| **[`enterprise_architecture_executive_deck.pptx`](enterprise_architecture_executive_deck.pptx)** | Enterprise Architecture (ADM Phase A–F) | 9 | 1 | 1 | [`examples/EnterpriseArchitecture/BackUpAWS/ea_data.json`](../EnterpriseArchitecture/BackUpAWS/ea_data.json) |
+| **[`itsm_service_management_executive_deck.pptx`](itsm_service_management_executive_deck.pptx)** | IT Service Management (Core ITSM Practices) | 9 | 1 | 1 | [`examples/ITSM/`](../ITSM/) |
 
 ---
 
 ## Detailed Deck Outlines
 
 ### 1. `finops_assessment_executive_deck.pptx`
-- **Slide 1**: Executive Cover with Client Scope, FOCP Assessor, and Current/Target/Benchmark Maturity Badge
+- **Slide 1**: Executive Cover with Client Scope, Advisory Lead, Current/Target/Benchmark Maturity Badge, and CC BY 4.0 Attribution & Non-Endorsement Footnote
 - **Slide 2**: Agenda
 - **Slide 3**: Financial KPI Scorecard (Spend, Maturity, Savings, Commitment Coverage) + Strengths & Gaps
 - **Slide 4**: FinOps Foundation Maturity Overview vs. Industry Benchmark (Semi-Circular Gauges + 4-Domain Bar Chart)
@@ -62,8 +62,8 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 - **Slide 8**: RACI Governance Operating Model & 14-Day Action Plan
 - **Slide 9**: Summary, Conclusion & Q&A
 
-### 4. `togaf_enterprise_architecture_executive_deck.pptx`
-- **Slide 1**: TOGAF Standard 10th Ed. Cover with System Scope and Version Metadata
+### 4. `enterprise_architecture_executive_deck.pptx`
+- **Slide 1**: Enterprise Architecture (ADM) Cover with System Scope and Version Metadata
 - **Slide 2**: Agenda
 - **Slide 3**: Architecture Vision & Executive Posture (Horizon, Domains, Capabilities, Principles)
 - **Slide 4**: Cross-Domain Architecture Alignment Matrix (Business, Data, Application, Tech)
@@ -71,14 +71,14 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 - **Slide 6**: Core Architecture Principles & Governance Guardrails (4 Policy Cards)
 - **Slide 7**: Phased Migration & Work Packages Roadmap (0-6m, 6-18m, 18-36m)
 - **Slide 8**: Architecture Review Board (ARB) Decision & Immediate 30-Day Transition Sprint
-- **Slide 9**: Summary, Conclusion & Q&A
+- **Slide 9**: Summary, Conclusion & Q&A (includes non-affiliation notice; independent open-source utility, not affiliated with or endorsed by The Open Group)
 
 ### 5. `itsm_service_management_executive_deck.pptx`
-- **Slide 1**: ITIL v4 Executive Cover with Service Scope and Operational Status
+- **Slide 1**: IT Service Management (ITSM) Executive Cover with Service Scope, Operational Status, and Framework/Trademark Non-Affiliation Footnote
 - **Slide 2**: Agenda
 - **Slide 3**: Service Health KPIs (Availability 99.95%, MTTR 42m, Change Success 98.4%, Catalog Count)
 - **Slide 4**: Core ITSM Practices Matrix (Incident, Problem, Change, Service Catalog, CMDB)
-- **Slide 5**: ITIL Practice Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
+- **Slide 5**: ITSM Practice Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
 - **Slide 6**: Multi-Tier Incident Escalation & RACI Governance (Tier 1-3 & Major Incident Commander)
 - **Slide 7**: Phased ITSM Modernization Roadmap (0-30d, 30-90d, 90-180d)
 - **Slide 8**: Service Transition Gate Readiness & Immediate 14-Day Operational Sprint

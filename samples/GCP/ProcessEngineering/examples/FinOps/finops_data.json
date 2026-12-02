@@ -572,7 +572,7 @@
     },
     {
       "term": "5-Lens Assessment Model",
-      "definition": "Official FinOps Foundation orthogonal maturity scoring model evaluating each capability across Knowledge, Process, Metrics, Adoption, and Automation (0-4 each, 0-20 total)."
+      "definition": "FinOps Foundation orthogonal maturity scoring model (adapted under CC BY 4.0) evaluating each capability across Knowledge, Process, Metrics, Adoption, and Automation (0-4 each, 0-20 total)."
     },
     {
       "term": "Effective Savings Rate (ESR)",

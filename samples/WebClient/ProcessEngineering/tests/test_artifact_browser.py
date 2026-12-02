@@ -16,15 +16,13 @@ def test_artifact_browser_exposes_test_specification_and_backlog_json():
     assert 'portfolio_backlog: "portfolio_backlog.json"' in app
 
 
-def test_artifact_browser_exposes_togaf_json():
+def test_artifact_browser_exposes_ea_json():
     html = (WEBCLIENT_ROOT / "public" / "index.html").read_text(encoding="utf-8")
     app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
 
-    assert '<option value="togaf">TOGAF JSON</option>' in html
-    # No explicit ARTIFACT_FILENAMES entry is expected for "togaf" -- its real filename
-    # (togaf_data.json) already follows the "<artifact>_data.json" convention the download
-    # helper falls back to, the same reason "process"/"design" have no entry either.
-    assert '"togaf"' in app
+    assert '<option value="enterprise_architecture">Enterprise Architecture JSON</option>' in html
+    assert '"enterprise_architecture"' in app
+    assert 'enterprise_architecture: "ea_data.json"' in app
 
 
 def test_artifact_browser_exposes_itsm_json():
@@ -32,8 +30,8 @@ def test_artifact_browser_exposes_itsm_json():
     app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
 
     assert '<option value="itsm">ITSM JSON</option>' in html
-    # No explicit ARTIFACT_FILENAMES entry is expected for "itsm" either -- same reasoning
-    # as "togaf" above (itsm_data.json already follows the default convention).
+    # No explicit ARTIFACT_FILENAMES entry is expected for "itsm" (itsm_data.json
+    # already follows the default "<artifact>_data.json" convention).
     assert '"itsm"' in app
 
 

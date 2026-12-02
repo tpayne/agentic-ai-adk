@@ -42,7 +42,7 @@ def get_agent_manifest(base_url: str = "") -> Dict[str, Any]:
         "description": (
             "Enterprise-grade multi-agent platform for business process modeling, "
             "systems architecture, cloud diagrams, test specifications, agile backlogs, "
-            "RFP proposals, TOGAF enterprise architecture, and ITSM process management. "
+            "RFP proposals, enterprise architecture (ADM Phase A-G), and ITSM process management. "
             "This manifest describes this project's own Agent Discovery API; it is not a conformance claim "
             "against any external agent-interoperability standard."
         ),

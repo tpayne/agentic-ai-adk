@@ -94,6 +94,21 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-01"
     assert "Current Compute Commitment Coverage" in str(ws_ro.cell(row=5, column=2).value)
 
+    # Verify CC BY 4.0 attribution & non-endorsement footnote on Tab 1 and every sheet's print footer
+    ov_texts = [str(c.value or "") for row in ws_ov.iter_rows() for c in row]
+    assert any(
+        "CC BY 4.0" in t
+        and "https://www.finops.org/" in t
+        and "not affiliated with, endorsed by, or certified by the FinOps Foundation" in t
+        for t in ov_texts
+    )
+    for sheet in wb.worksheets:
+        assert "CC BY 4.0" in (sheet.oddFooter.left.text or "")
+        assert "not FinOps Foundation-endorsed" in (sheet.oddFooter.left.text or "")
+        for row in sheet.iter_rows():
+            for cell in row:
+                assert "Official FinOps Foundation" not in str(cell.value or "")
+
     # Verify Optimize - Network, Data, AI tab
     ws_tech = wb["Optimize - Network, Data, AI"]
     assert "NETWORK, AI & DATA" in str(ws_tech["A1"].value)

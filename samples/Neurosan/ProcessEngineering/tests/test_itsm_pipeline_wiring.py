@@ -101,7 +101,7 @@ def test_router_sends_bare_itsm_regenerate_requests_to_regenerate_document_agent
 
     section_1i_start = text.index("### 1i. ITSM PROCESS DOCUMENT GENERATION OR UPDATE")
     section_1i_text = text[section_1i_start:text.index("### 1j." if "### 1j." in text else "## 2.", section_1i_start)]
-    assert "same precedence pattern as TOGAF's" in section_1i_text
+    assert "same precedence pattern as Enterprise Architecture's" in section_1i_text
 
 
 def test_itsm_pipeline_loads_requirements_and_runs_a_dual_gate_loop():

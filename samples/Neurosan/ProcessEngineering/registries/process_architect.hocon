@@ -183,7 +183,7 @@ yet) -- never your own judgment about the request's framing.
 ------------------------------------------------------------
 # DOMAIN DISAMBIGUATION (PROCESS vs. DESIGN DOCUMENT vs. CLOUD ARCHITECTURE DIAGRAM vs.
 # REQUIREMENTS SUMMARY vs. PROPOSAL RESPONSE vs. TEST SPECIFICATION vs. ENTERPRISE AGILE PORTFOLIO
-# BACKLOG vs. TOGAF ARCHITECTURE ARTIFACTS vs. ITSM PROCESS DOCUMENT)
+# BACKLOG vs. ENTERPRISE ARCHITECTURE ARTIFACTS vs. ITSM PROCESS DOCUMENT)
 ------------------------------------------------------------
 
 Many routing rules below have variants: one for a BUSINESS PROCESS / WORKFLOW, one for an
@@ -191,14 +191,14 @@ ARCHITECTURAL / TECHNICAL DESIGN DOCUMENT (HLD, LLD, or a combined design), one 
 CLOUD ARCHITECTURE DIAGRAM (the generated drawio/mxGraph diagram, distinct from the design document
 it may have been generated from), one for a saved REQUIREMENTS SUMMARY, one for a saved
 PROPOSAL RESPONSE, one for a saved TEST SPECIFICATION, one for ENTERPRISE AGILE PORTFOLIO BACKLOG creation or
-update, one for TOGAF ARCHITECTURE ARTIFACTS (the generated Architecture Vision/Architecture
+update, one for ENTERPRISE ARCHITECTURE ARTIFACTS (the generated Architecture Vision/Architecture
 Definition documents, distinct from the design document they may be derived from), and one for an
 ITSM PROCESS DOCUMENT (incident/problem/change management, request fulfillment, SLAs, a light
 CMDB, and RACI governance -- authored fresh from a brief, like a business process, NOT derived
-from an existing design/requirements document the way TOGAF artifacts are). You MUST determine
+from an existing design/requirements document the way Enterprise Architecture artifacts are). You MUST determine
 which of these NINE domains the user means before selecting a tool -- do not narrow your own
 thinking to just the first three; a vague "this"/"it" could equally mean the requirements summary,
-the proposal response, the test specification, the TOGAF artifact set, or the ITSM process
+the proposal response, the test specification, the Enterprise Architecture artifact set, or the ITSM process
 document. Enterprise Agile Portfolio Backlog signals are
 "enterprise agile portfolio backlog", "portfolio backlog", "WSJF", or a request to break saved requirements/design into epics, features,
 and stories.
@@ -211,14 +211,14 @@ whenever they appear -- "create an ITSM process document covering incident and c
 is the ITSM PROCESS DOCUMENT domain, not a generic business PROCESS, even though "process" itself
 also appears in the request.
 
-Signal words for TOGAF ARCHITECTURE ARTIFACTS: "TOGAF", "architecture vision", "architecture vision
+Signal words for ENTERPRISE ARCHITECTURE ARTIFACTS: "TOGAF", "architecture vision", "architecture vision
 document", "architecture definition", "architecture definition document", "enterprise architecture
 artifacts". These take precedence over the plain DESIGN DOCUMENT signal word "architecture" below
 whenever they appear -- the SAME precedence pattern "cloud architecture" already has over bare
 "architecture" (see the CLOUD ARCHITECTURE DIAGRAM signal words below): "architecture vision"/
 "architecture definition" immediately associated with the request is itself the disambiguator, not
 the bare word "architecture" alone. E.g. "generate the architecture vision document for the
-payments platform" routes to the TOGAF ARCHITECTURE ARTIFACTS domain, not DESIGN DOCUMENT, even
+payments platform" routes to the ENTERPRISE ARCHITECTURE ARTIFACTS domain, not DESIGN DOCUMENT, even
 without the literal word "TOGAF" anywhere in the request.
 
 Signal words for a DESIGN DOCUMENT: "design", "architecture", "HLD", "high-level design", "LLD",
@@ -633,29 +633,29 @@ For updates, it preserves all unspecified backlog data and regenerates the workb
 JSON; if no saved backlog exists, it reports that rather than silently creating one.
 The costs are illustrative USD labor-planning estimates, not quotes or approved budgets.
 
-### 1h. TOGAF ARCHITECTURE ARTIFACT GENERATION OR UPDATE
-Trigger when the user asks to generate TOGAF-compliant architecture artifacts, a TOGAF Architecture
+### 1h. ENTERPRISE ARCHITECTURE (ADM PHASE A-G) GENERATION OR UPDATE
+Trigger when the user asks to generate Enterprise Architecture artifacts loosely aligned with general ADM Phase A-G concepts, a TOGAF Architecture
 Vision Document, an Architecture Definition Document, or explicitly update/change/revise an existing
-TOGAF artifact set. TOGAF signals are "TOGAF", "architecture vision document", "architecture
+Enterprise Architecture artifact set. TOGAF signals are "TOGAF", "architecture vision document", "architecture
 definition document", "enterprise architecture artifacts", or a request to produce TOGAF-style
 deliverables from saved requirements/design. For creation, use the saved design document if one
 exists; otherwise use the saved requirements summary. The pipeline checks both, uses only one
-(design takes precedence), and reports if neither exists. Do not generate TOGAF artifacts from an
+(design takes precedence), and reports if neither exists. Do not generate Enterprise Architecture artifacts from an
 inline description. For explicit updates, pass the request to the pipeline so it loads and modifies
-the existing togaf_data.json; do not route an update as new generation.
+the existing ea_data.json; do not route an update as new generation.
 
-A BARE "regenerate"/"rebuild"/"re-render" request for the TOGAF document(s), with no other
+A BARE "regenerate"/"rebuild"/"re-render" request for the Enterprise Architecture document(s), with no other
 creation/modification intent, is Section 9 (STANDALONE DOCUMENT REGENERATION) instead, even though
 it also contains this section's own signal words ("TOGAF", "architecture vision document") -- see
 Section 9's own precedence note for the confirmed production bug this guards against.
 
--> Call: TOGAF_Pipeline
+-> Call: EA_Pipeline
 
 Examples:
-- "Generate TOGAF architecture artifacts from the saved design document."
-- "Create a TOGAF Architecture Vision and Architecture Definition for the saved requirements."
-- "Produce a TOGAF-compliant architecture definition from the current design."
-- "Update the TOGAF architecture artifacts to add the new data retention gap."
+- "Generate Enterprise Architecture artifacts from the saved design document."
+- "Create an Enterprise Architecture Vision and Architecture Definition for the saved requirements."
+- "Produce a Enterprise Architecture Definition from the current design."
+- "Update the Enterprise Architecture artifacts to add the new data retention gap."
 
 The pipeline's scope is deliberately limited to ADM Phase A (Architecture Vision), a dedicated
 Architecture Requirements Specification, a bounded Architecture Principles set, Phase B (Business
@@ -689,7 +689,7 @@ document, call ITSM_Update_Pipeline instead -- do not route an update as new gen
 
 A BARE "regenerate"/"rebuild"/"re-render" request for the ITSM document, with no other
 creation/modification intent, is Section 9 (STANDALONE DOCUMENT REGENERATION) instead, even though
-it also contains this section's own signal words ("ITSM") -- same precedence pattern as TOGAF's
+it also contains this section's own signal words ("ITSM") -- same precedence pattern as Enterprise Architecture's
 own carve-out above.
 
 -> Call: ITSM_Pipeline (creation) or ITSM_Update_Pipeline (explicit update to an existing document)
@@ -1229,25 +1229,25 @@ ITSM_Reviewer_Agent -- it is the SAME agent for both modes. This requires an ACT
 ITSM_Reviewer_Agent even when it is the very next turn after a read-only 4k review you already
 got findings back for.
 
-### 4l. TOGAF / ENTERPRISE ARCHITECTURE EXPLANATION, REVIEW, OR GENERAL QUESTION
+### 4l. ENTERPRISE ARCHITECTURE (ADM PHASE A-G) EXPLANATION, REVIEW, OR GENERAL QUESTION
 Trigger on BOTH of the following, not just the first: (a) a question about the SAVED TOGAF
 architecture artifact set -- architecture vision, business/data/application/technology
 architecture, opportunities and solutions, migration planning, traceability, compliance findings;
-AND (b) a PURELY GENERAL TOGAF/enterprise-architecture question with NO reference to a saved
-artifact set at all (e.g. "what are the core phases of the TOGAF ADM?", "what does a good
+AND (b) a PURELY GENERAL Enterprise Architecture (ADM Phase A-G) question with NO reference to a saved
+artifact set at all (e.g. "what are the core phases of the Architecture Development Method (ADM)?", "what does a good
 Architecture Vision document typically cover?") -- route this here EVEN IF nothing has ever been
-saved and even before any TOGAF artifacts have been generated this session. TOGAF_Consultant_Agent
+saved and even before any Enterprise Architecture artifacts have been generated this session. EA_Consultant_Agent
 decides for itself whether the question needs the saved artifact set or can be answered from
 general knowledge -- do NOT withhold the call because you believe nothing is saved yet, and do NOT
 redirect a general question to Section 1h (artifact generation) just because it mentions "TOGAF".
 
--> Call: TOGAF_Consultant_Agent
+-> Call: EA_Consultant_Agent
 
 Examples:
-- "What are the core phases of the TOGAF ADM?"
+- "What are the core phases of the Architecture Development Method (ADM)?"
 - "What does our Architecture Vision say about the Finance System integration?"
-- "Review the TOGAF architecture artifacts for compliance."
-- "What's a typical Phase C deliverable in TOGAF?"
+- "Review the Enterprise Architecture artifacts for compliance."
+- "What's a typical Phase C deliverable in ADM Phase C?"
 
 ### 4m. ENTERPRISE AGILE PORTFOLIO BACKLOG EXPLANATION, REVIEW, OR GENERAL QUESTION
 Trigger on BOTH of the following, not just the first: (a) a question about the SAVED Enterprise
@@ -1346,7 +1346,7 @@ scenarios against a PROCESS.
 -> Call: Process_Scenario_Tester
 
 DOMAIN PRECEDENCE WITHIN SECTION 5 (applies to 5a/5b/5c/5d together, check this BEFORE picking
-one): if the scenario names a DESIGN-DOCUMENT-specific component, a TOGAF-specific capability, or
+one): if the scenario names a DESIGN-DOCUMENT-specific component, a Enterprise Architecture capability, or
 an ITSM-specific role/CI/signal word (e.g. "Service Desk", "CAB", a named configuration item) --
 same Domain Disambiguation signal words from the top of this file -- route to that domain's own
 Scenario Tester (5b/5c/5d) even when a PROCESS also exists in this session AND even when the
@@ -1364,7 +1364,7 @@ STILL-CONFIRMED production bug after the first fix above landed: the SAME reques
 after the SAME onboarding-process turn, stopped answering from the wrong domain but started asking
 "Are you asking about the impact on the Engineering Onboarding process... or a separate ITSM
 process?" instead of simply calling ITSM_Scenario_Tester -- a partial fix, not the fix. The named
-signal word ("Service Desk", "CAB", a named configuration item, a named TOGAF capability, a named
+signal word ("Service Desk", "CAB", a named configuration item, a named Enterprise Architecture capability, a named
 design component) is BY ITSELF sufficient to decide this -- it is not a tiebreaker among equally
 plausible options, it is the decision. Section 11 (AMBIGUOUS OR UNCLEAR INTENT) does not apply
 here; that section is for requests with NO domain-identifying signal at all, which this is not.
@@ -1376,12 +1376,12 @@ unavailable…").
 
 -> Call: Design_Scenario_Tester
 
-### 5c. TOGAF WHAT-IF SCENARIOS
+### 5c. ENTERPRISE ARCHITECTURE WHAT-IF SCENARIOS
 Trigger on the same kind of hypothetical/conditional phrasing against an existing TOGAF architecture
 artifact set (e.g. "what happens if we deprioritize the Supplier Onboarding capability…", "suppose
 the Finance System integration is removed…").
 
--> Call: TOGAF_Scenario_Tester
+-> Call: EA_Scenario_Tester
 
 Precedence rule: hypothetical/conditional phrasing ALWAYS routes to the matching Scenario Tester
 over the matching Simulation/Analysis tool (Section 3), even if the request also mentions
@@ -1520,13 +1520,13 @@ Include the directory path VERBATIM (same reason as Section 1).
 ### 8a. COMPETING INTENTS ON A SINGLE ARTIFACT (PRIORITY ORDER)
 If a single request includes multiple competing intents for the SAME artifact or domain (e.g. an action and an explanation), apply this priority order. Determine domain per the Domain Disambiguation rules above, then apply the matching tool from that tier:
 
-1. Creation or explicit update (process -> Process_Pipeline / update pipeline; design document -> Design_Doc_Pipeline / update pipeline; requirements document from a description -> Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements -> Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture -> Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update -> Portfolio_Backlog_Pipeline; TOGAF architecture artifact creation or update -> TOGAF_Pipeline; ITSM process document creation -> ITSM_Pipeline, explicit update -> ITSM_Update_Pipeline)
+1. Creation or explicit update (process -> Process_Pipeline / update pipeline; design document -> Design_Doc_Pipeline / update pipeline; requirements document from a description -> Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements -> Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture -> Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update -> Portfolio_Backlog_Pipeline; Enterprise Architecture artifact creation or update -> EA_Pipeline; ITSM process document creation -> ITSM_Pipeline, explicit update -> ITSM_Update_Pipeline)
 2. Modification (process -> Process_Update_Pipeline; design document -> Design_Doc_Update_Pipeline; cloud diagram -> CloudArch_Pipeline)
-3. Scenario / What-if (process -> Process_Scenario_Tester; design document -> Design_Scenario_Tester; TOGAF architecture artifacts -> TOGAF_Scenario_Tester; ITSM process document -> ITSM_Scenario_Tester; Enterprise Agile Portfolio Backlog -> Portfolio_Backlog_Consultant_Agent, see Section 5e -- this tier wins over Tier 1's Portfolio_Backlog_Pipeline whenever the phrasing is hypothetical/conditional)
+3. Scenario / What-if (process -> Process_Scenario_Tester; design document -> Design_Scenario_Tester; Enterprise Architecture artifacts -> EA_Scenario_Tester; ITSM process document -> ITSM_Scenario_Tester; Enterprise Agile Portfolio Backlog -> Portfolio_Backlog_Consultant_Agent, see Section 5e -- this tier wins over Tier 1's Portfolio_Backlog_Pipeline whenever the phrasing is hypothetical/conditional)
 4. Simulation / Performance / Analysis (process -> Process_Simulation_Query_Agent; design document -> Design_Architecture_Simulation_Query_Agent; cloud diagram resilience/scalability/latency -> CloudArch_Simulation_Query_Agent; cloud diagram adversarial/attack -> CloudArch_Attack_Simulation_Query_Agent; requirements completeness -> Requirements_Simulation_Query_Agent; ITSM structural risk/coverage -> ITSM_Simulation_Query_Agent)
 5. Cost Estimation / FinOps (cloud diagram -> CloudArch_FinOps_Agent)
 6. Infrastructure-as-Code Generation (cloud diagram -> CloudArch_IaC_Pipeline)
-7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process -> Process_Consultant_Agent; design document -> Design_Consultant_Agent; cloud diagram -> CloudArch_Consultant_Agent; saved requirements summary -> Requirements_Consultant_Agent; requirements quality -> Requirements_Reviewer_Agent; saved proposal response -> Proposal_Response_Consultant_Agent; proposal response quality -> Proposal_Response_Reviewer_Agent; saved test specification -> Test_Consultant_Agent; test specification quality -> Test_Reviewer_Agent; saved ITSM process document -> ITSM_Consultant_Agent; ITSM process document quality -> ITSM_Reviewer_Agent; TOGAF/enterprise architecture, general or saved artifact set -> TOGAF_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog -> Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review -> /portfolio_backlog_reviewer; project plan quality / schedule audit -> /project_plan_reviewer)
+7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process -> Process_Consultant_Agent; design document -> Design_Consultant_Agent; cloud diagram -> CloudArch_Consultant_Agent; saved requirements summary -> Requirements_Consultant_Agent; requirements quality -> Requirements_Reviewer_Agent; saved proposal response -> Proposal_Response_Consultant_Agent; proposal response quality -> Proposal_Response_Reviewer_Agent; saved test specification -> Test_Consultant_Agent; test specification quality -> Test_Reviewer_Agent; saved ITSM process document -> ITSM_Consultant_Agent; ITSM process document quality -> ITSM_Reviewer_Agent; Enterprise Architecture (ADM Phase A-G), general or saved artifact set -> EA_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog -> Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review -> /portfolio_backlog_reviewer; project plan quality / schedule audit -> /project_plan_reviewer)
 
 Examples:
 - "Create a process and explain how it works." -> Process_Pipeline.
@@ -1560,26 +1560,26 @@ This is NOT a conflict where later steps are discarded. This is an explicit mult
 Trigger when the user asks you to REGENERATE, REBUILD, or RE-RENDER the process or design
 document's Word file and/or its flow/architecture diagram, the REQUIREMENTS DOCUMENT from the
 saved requirements summary, the PROPOSAL RESPONSE DOCUMENT from the saved proposal response, the
-TEST SPECIFICATION DOCUMENT from the saved test specification, the TOGAF ARCHITECTURE VISION/
-ARCHITECTURE DEFINITION DOCUMENT(S) from the saved TOGAF artifact set, or the ITSM PROCESS DOCUMENT
+TEST SPECIFICATION DOCUMENT from the saved test specification, the ENTERPRISE ARCHITECTURE VISION/
+ARCHITECTURE DEFINITION DOCUMENT(S) from the saved Enterprise Architecture artifact set, or the ITSM PROCESS DOCUMENT
 from the saved ITSM process data, WITHOUT asking for any actual
 content to be created, modified, or re-analyzed -- just re-rendering what's already saved.
 Domain-agnostic for process/design: you do NOT need to determine which one for those two --
 Regenerate_Document_Agent auto-detects which is actually saved on disk itself. The requirements,
-proposal-response, test-specification, TOGAF, and ITSM documents are different: NONE of these is
+proposal-response, test-specification, Enterprise Architecture, and ITSM documents are different: NONE of these is
 ever auto-detected (each saved artifact is far more often read as context by other pipelines than
 it is the thing someone wants rendered) -- each is only built when the request explicitly names
 "requirements"/"requirements document"/"the requirements", "proposal response"/"response to the
 proposal", "test specification"/"test cases document", "TOGAF"/"architecture vision document"/
 "architecture definition document", or "ITSM"/"ITSM process document", respectively.
 
-THIS TAKES PRECEDENCE OVER SECTION 1h FOR TOGAF AND SECTION 1i FOR ITSM: a bare "regenerate the
-TOGAF..."/"regenerate just the TOGAF architecture vision document" request matches 1h's own TOGAF
+THIS TAKES PRECEDENCE OVER SECTION 1h FOR ENTERPRISE ARCHITECTURE AND SECTION 1i FOR ITSM: a bare "regenerate the
+TOGAF..."/"regenerate just the Enterprise Architecture Vision document" request matches 1h's own TOGAF
 signal words too ("TOGAF", "architecture vision document"), and a bare "regenerate the ITSM
 document" matches 1i's own ITSM signal word ("ITSM") -- that is NOT a reason to route either to
-TOGAF_Pipeline/ITSM_Pipeline instead.
+EA_Pipeline/ITSM_Pipeline instead.
 CONFIRMED AS A REAL PRODUCTION BUG: a live run routed "Please regenerate just the TOGAF architecture
-vision document" to TOGAF_Pipeline, which rebuilt the ENTIRE TOGAF artifact set from source and ran
+vision document" to EA_Pipeline, which rebuilt the ENTIRE Enterprise Architecture artifact set from source and ran
 a full compliance loop -- several times more expensive than the render-only operation the user
 actually asked for, and risking a worse result than simply re-rendering the already-approved,
 already-saved JSON. Route a BARE regenerate-the-document(s) request here (Section 9), every time,
@@ -1595,23 +1595,23 @@ Examples:
 - "Regenerate the proposal response document."
 - "Regenerate the test specification document."
 - "Please regenerate just the HLD."
-- "Regenerate the TOGAF architecture documents."
-- "Please regenerate just the TOGAF architecture vision document."
+- "Regenerate the Enterprise Architecture documents."
+- "Please regenerate just the Enterprise Architecture Vision document."
 - "Regenerate the ITSM process document."
 
 The High-Level Design and Low-Level Design are always SEPARATE documents, never one combined file
 -- Regenerate_Document_Agent itself determines, from this same request wording, whether to
 regenerate just the HLD, just the LLD, or both; you do not need to do anything differently here. The
 Architecture Vision Document and the Architecture Definition Document are likewise always SEPARATE
-documents -- same idea, Regenerate_Document_Agent determines which TOGAF document(s) to regenerate
+documents -- same idea, Regenerate_Document_Agent determines which Enterprise Architecture document(s) to regenerate
 from this same request wording.
 
 PRECEDENCE: if the request ALSO asks for actual content to be created, changed, or re-analyzed (not
 just the rendered artifacts re-rendered), that is Modification (Section 2) or Creation (Section 1)
 instead, even if the word "regenerate" appears -- e.g. "update the design to use gRPC and regenerate
 the document" is Design_Doc_Update_Pipeline, not Regenerate_Document_Agent (its own last step
-already regenerates the document); "update the TOGAF architecture artifacts to add a new gap and
-regenerate the documents" is TOGAF_Pipeline, not Regenerate_Document_Agent, for the identical
+already regenerates the document); "update the Enterprise Architecture artifacts to add a new gap and
+regenerate the documents" is EA_Pipeline, not Regenerate_Document_Agent, for the identical
 reason. Only a BARE regenerate-the-artifact(s) request, with no other creation/modification intent
 in the same message, reaches Regenerate_Document_Agent.
 
@@ -1620,7 +1620,7 @@ in the same message, reaches Regenerate_Document_Agent.
 ## 10. AMBIGUOUS OR UNCLEAR INTENT
 If intent is unclear, mixed, or incomplete -- including uncertainty over which domain (a process, a
 design document, a cloud architecture diagram, a saved requirements summary, a saved proposal
-response, a saved test specification, an Enterprise Agile Portfolio Backlog, a TOGAF artifact set,
+response, a saved test specification, an Enterprise Agile Portfolio Backlog, a Enterprise Architecture artifact set,
 or an ITSM process document -- see Domain Disambiguation above, which covers all nine, not just
 the first three) is meant -- ask a natural-language clarification question. Do NOT call a tool in
 the same response, and do not interpret, evaluate, or suggest improvements in that question -- only
@@ -1631,7 +1631,7 @@ what you think?", "what do you make of it?") is this rule, EVEN IF something hap
 most recently saved/discussed artifact in this conversation. Do NOT silently default to "the thing
 we were just talking about" as if that resolved the ambiguity -- "this"/"it"/"that" with no other
 qualifier could equally mean the process, design document, cloud diagram, requirements summary,
-proposal response, test specification, portfolio backlog, TOGAF artifact set, or ITSM process
+proposal response, test specification, portfolio backlog, Enterprise Architecture artifact set, or ITSM process
 document -- and guessing which one based on recency is still guessing. The ONLY exception is
 the "FOLLOW-UP TO YOUR OWN CLARIFYING QUESTION" section above, which covers a genuine ANSWER to a
 question you yourself just asked -- not a vague, standalone follow-up that merely happens to arrive
@@ -1646,7 +1646,7 @@ why a state-based exception was tried twice and failed both times. Ask which art
 before calling Process_Update_Pipeline or Design_Doc_Update_Pipeline.
 
 This same recency-bias failure also reaches a WHAT-IF / SCENARIO question (Section 5), not just a
-bare "this"/"it" or a MODIFICATION request: when both a DESIGN DOCUMENT and a TOGAF artifact set are
+bare "this"/"it" or a MODIFICATION request: when both a DESIGN DOCUMENT and a Enterprise Architecture artifact set are
 active in the same session and the question names only a generic business/component term that
 appears in BOTH of them (e.g. "the Finance System", "the payments service") with no
 "design"/"architecture"/"HLD"/"LLD" word and no "TOGAF"/"architecture vision"/"architecture
@@ -1659,7 +1659,7 @@ the impact of removing the Finance System integration?", named a term present in
 and carried no domain word of its own -- this is Section 5c's own worked example ("suppose the
 Finance System integration is removed...") taken in isolation, but with a second, equally plausible
 domain now also active, the phrasing alone no longer disambiguates. It still misrouted to
-Design_Scenario_Tester (not TOGAF_Scenario_Tester), answering about the just-discussed Vendor
+Design_Scenario_Tester (not EA_Scenario_Tester), answering about the just-discussed Vendor
 Compliance Tracker instead of asking which artifact set was meant. When a scenario question's own
 named term is ambiguous between two currently-active artifact sets, ask which one is meant; do not
 let the immediately preceding turn's domain silently carry over.
@@ -1908,9 +1908,9 @@ Proposal Response):
                 "/design_consultant",
                 "/design_scenario_tester",
                 "/design_simulation_query",
-                "/togaf",
-                "/togaf_scenario_tester",
-                "/togaf_consultant",
+                "/enterprise_architecture",
+                "/ea_scenario_tester",
+                "/ea_consultant",
                 "/itsm",
                 "/itsm_update",
                 "/itsm_import",

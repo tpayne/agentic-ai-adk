@@ -160,4 +160,8 @@ The financial analytical methods used fall into two main categories:
 ## Issues to keep in mind
 
 - If you are using the free tier of Gemini to run this app, i.e. the `GOOGLE_API_KEY`, then you may well run into resource limits if you attempt to generate a "real" portfolio of 10+ stocks etc. Other operations requiring many tokens may also hit similar limits.
-- As this sample code is presented for demo purposes only, NO WARRANTY OR OTHER GUARANTEES OF FUNCATIONALITY ARE PROVIDED. See [LICENSE](https://github.com/tpayne/agentic-ai-adk/blob/main/LICENSE) for more details.
+- As this sample code is presented for demo purposes only, NO WARRANTY OR OTHER GUARANTEES OF FUNCTIONALITY ARE PROVIDED. See [LICENSE](../../../LICENSE) and [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md) for more details.
+
+### Disclaimer & Trademark Notice
+
+This sample is an independent educational demonstration and is **not financial or investment advice**. `Yahoo Finance`® is a registered trademark of Yahoo Inc.; this project is not affiliated with or endorsed by Yahoo Inc., and `yfinance` is an unofficial open-source library whose use is subject to Yahoo's Terms of Service.

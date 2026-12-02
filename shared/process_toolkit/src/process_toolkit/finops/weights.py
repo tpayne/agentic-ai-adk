@@ -205,6 +205,71 @@ def _normalize_weights_dict(raw: Dict[str, float]) -> Tuple[Dict[str, float], fl
     return norm, round(total, 2)
 
 
+def _apply_pinned_overrides(base: Dict[str, float], overrides: Dict[str, float]) -> Dict[str, float]:
+    """Applies `overrides` as FIXED percentages against `base` (whose values
+    are expected to already sum to ~100.0%), redistributing the remainder
+    proportionally across the un-overridden entries so the result still
+    sums to 100.0% with every override landing exactly on its requested
+    value.
+
+    CONFIRMED AS A REAL BUG: callers used to merge an override directly
+    into the same pool that got globally renormalized afterward (e.g.
+    `cap_raw[canon] = fval` followed by `_normalize_weights_dict(cap_raw)`),
+    which divides the override itself by the new, larger raw total --
+    requesting 25% on a capability that previously had 9% (raising the
+    pool's raw sum from 100 to 116) actually landed at 25/116*100 = 21.57%,
+    not 25%. Pinning the override and redistributing only the remainder
+    among the OTHER entries keeps the requested value exact.
+    """
+    overridden = {k: max(0.0, float(v)) for k, v in overrides.items() if k in base}
+    if not overridden:
+        norm, _ = _normalize_weights_dict(base)
+        return norm
+    overridden_total = sum(overridden.values())
+    remaining_keys = [k for k in base if k not in overridden]
+
+    if overridden_total >= 100.0 or not remaining_keys:
+        # Degenerate: the override(s) alone already consume the full 100%
+        # (or there is nothing left to redistribute into) -- scale the
+        # overrides down proportionally to fit and zero out the rest.
+        scale = 100.0 / overridden_total if overridden_total > 0 else 0.0
+        result = {k: round(v * scale, 2) for k, v in overridden.items()}
+        for k in remaining_keys:
+            result[k] = 0.0
+        return result
+
+    remainder_target = 100.0 - overridden_total
+    remainder_raw_sum = sum(base[k] for k in remaining_keys)
+    result = {k: round(v, 2) for k, v in overridden.items()}
+    if remainder_raw_sum > 0:
+        for k in remaining_keys:
+            result[k] = round((base[k] / remainder_raw_sum) * remainder_target, 2)
+    else:
+        share = remainder_target / len(remaining_keys)
+        for k in remaining_keys:
+            result[k] = round(share, 2)
+
+    # Correct rounding drift on the largest un-overridden entry (never an
+    # overridden one -- those must stay exactly at the requested value).
+    drift = round(100.0 - sum(result.values()), 2)
+    if abs(drift) > 0 and remaining_keys:
+        max_k = max(remaining_keys, key=lambda k: result[k])
+        result[max_k] = round(result[max_k] + drift, 2)
+    return result
+
+
+# CONFIRMED AS A REAL BUG: the "equal" preset's capability_weights literal
+# above is built from `round(25.0 / len(caps), 2)` per capability, which
+# sums to 99.96%, not the 100.0% every preset's own file-level comment
+# ("each sums to 100.0%") promises. It self-heals today only because every
+# real consumer passes it through resolve_weights()'s own normalization
+# before display/use -- fixing it at the source here removes that latent
+# trap for any future direct reader of WEIGHTING_PRESETS.
+WEIGHTING_PRESETS["equal"]["capability_weights"], _ = _normalize_weights_dict(
+    WEIGHTING_PRESETS["equal"]["capability_weights"]
+)
+
+
 def default_capability_weights_block() -> Dict[str, Any]:
     """Returns a fresh copy of the default capability_weights JSON block."""
     dom_weights = {
@@ -241,13 +306,21 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     preset_name = str(raw_block.get("preset") or "enterprise_default")
     preset_def = WEIGHTING_PRESETS.get(preset_name, WEIGHTING_PRESETS["enterprise_default"])
 
-    # 1. Start from preset capability weights and apply any explicit per-capability overrides
+    # 1. Start from preset capability weights and apply any explicit per-capability overrides.
+    # CONFIRMED AS A REAL BUG: this used to write overrides directly into
+    # cap_raw and let the single global _normalize_weights_dict call below
+    # renormalize everything together, diluting the requested override --
+    # see _apply_pinned_overrides's own docstring. Overrides are now pinned
+    # and the remainder is redistributed among the un-overridden capabilities
+    # BEFORE normalization, so the global normalize below is a no-op on an
+    # already-100%-summing dict (kept for rounding-drift safety only).
     cap_raw = dict(preset_def["capability_weights"])
     explicit_caps = raw_block.get("capability_weights")
     cap_overrides_present = isinstance(explicit_caps, dict) and len(explicit_caps) > 0
     if cap_overrides_present:
         # Case-insensitive matching against canonical capability names
         canon_lookup = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
+        cap_overrides: Dict[str, float] = {}
         for k, v in explicit_caps.items():
             if v is None:
                 continue
@@ -257,18 +330,30 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 continue
             canon = canon_lookup.get(str(k).strip().lower())
             if canon:
-                cap_raw[canon] = fval
+                cap_overrides[canon] = fval
+        if cap_overrides:
+            cap_raw = _apply_pinned_overrides(cap_raw, cap_overrides)
 
     # 2. If domain_weights were explicitly set AND no individual capability overrides contradict them,
-    #    scale capabilities inside each domain proportionally to hit the configured domain_weights.
+    #    pin the requested domain(s) and redistribute the remainder across the OTHER domains
+    #    proportionally (same pinning discipline as step 1), then scale each domain's own
+    #    capabilities proportionally to hit that domain's resolved target.
     explicit_doms = raw_block.get("domain_weights")
     if isinstance(explicit_doms, dict) and explicit_doms and not cap_overrides_present:
-        for dom_key, caps in DOMAIN_TO_CAPABILITIES.items():
+        dom_overrides: Dict[str, float] = {}
+        for dom_key in DOMAIN_TO_CAPABILITIES:
             if dom_key in explicit_doms and explicit_doms[dom_key] is not None:
                 try:
-                    target_dom_w = max(0.0, float(explicit_doms[dom_key]))
+                    dom_overrides[dom_key] = max(0.0, float(explicit_doms[dom_key]))
                 except (TypeError, ValueError):
                     continue
+        if dom_overrides:
+            preset_dom_sums = {
+                dom: sum(cap_raw[c] for c in caps) for dom, caps in DOMAIN_TO_CAPABILITIES.items()
+            }
+            dom_targets = _apply_pinned_overrides(preset_dom_sums, dom_overrides)
+            for dom_key, caps in DOMAIN_TO_CAPABILITIES.items():
+                target_dom_w = dom_targets[dom_key]
                 cur_sum = sum(cap_raw[c] for c in caps)
                 if cur_sum > 0:
                     for c in caps:
@@ -312,8 +397,15 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         }
     sc_norm, sc_raw_total = _normalize_weights_dict(sc_raw)
 
+    # CONFIRMED AS A REAL BUG: this compared against the hardcoded
+    # enterprise_default weights regardless of which preset is actually
+    # active, so every named preset other than enterprise_default (whose
+    # weights differ from the default by construction) was always
+    # reported as "custom" even with zero manual edits on top of it.
+    # Compare against the ACTIVE preset's own normalized weights instead.
+    preset_cap_norm, _ = _normalize_weights_dict(dict(preset_def["capability_weights"]))
     is_custom = bool(raw_block.get("is_custom")) or any(
-        abs(cap_norm[c] - DEFAULT_CAPABILITY_WEIGHTS[c]) > 0.15 for c in DEFAULT_CAPABILITY_WEIGHTS
+        abs(cap_norm[c] - preset_cap_norm.get(c, 0.0)) > 0.15 for c in cap_norm
     )
     rationale = str(raw_block.get("rationale") or "").strip()
     if not rationale:
@@ -364,7 +456,12 @@ def apply_weight_updates(
         data["capability_weights"] = {
             "weighting_method": "percentage_normalized",
             "preset": preset,
-            "is_custom": (preset != "enterprise_default"),
+            # CONFIRMED AS A REAL BUG: selecting a named preset verbatim
+            # (with zero manual edits) is not "custom" -- this used to mark
+            # every non-"enterprise_default" preset as custom regardless,
+            # mislabeling e.g. a cleanly-applied "equal" preset in report
+            # banners as manually tailored.
+            "is_custom": False,
             "rationale": rationale or p["rationale"],
             "capability_weights": dict(p["capability_weights"]),
             "scorecard_area_weights": dict(p["scorecard_area_weights"]),
@@ -388,25 +485,36 @@ def apply_weight_updates(
 
     canon_cap = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
 
+    # CONFIRMED AS A REAL BUG: both branches below used to overwrite the
+    # requested key directly into the already-100%-summing current weights
+    # and then renormalize the WHOLE dict (including the just-set value),
+    # diluting the requested percentage -- see _apply_pinned_overrides's
+    # own docstring for the exact failure mode. Both now pin the request
+    # and redistribute only the remainder across the other entries.
     if domain_updates:
-        for d_key, val in domain_updates.items():
-            if d_key in DOMAIN_TO_CAPABILITIES and val is not None:
-                dom_w[d_key] = max(0.0, float(val))
-        # Rescale capabilities inside each domain proportionally to match new domain weights
-        dom_norm, _ = _normalize_weights_dict(dom_w)
-        for d_key, caps in DOMAIN_TO_CAPABILITIES.items():
-            cur_d_sum = sum(cap_w[c] for c in caps)
-            target_d = dom_norm[d_key]
-            for c in caps:
-                cap_w[c] = (cap_w[c] / cur_d_sum) * target_d if cur_d_sum > 0 else target_d / len(caps)
+        dom_overrides = {
+            d_key: max(0.0, float(val))
+            for d_key, val in domain_updates.items()
+            if d_key in DOMAIN_TO_CAPABILITIES and val is not None
+        }
+        if dom_overrides:
+            dom_norm = _apply_pinned_overrides(dom_w, dom_overrides)
+            for d_key, caps in DOMAIN_TO_CAPABILITIES.items():
+                cur_d_sum = sum(cap_w[c] for c in caps)
+                target_d = dom_norm[d_key]
+                for c in caps:
+                    cap_w[c] = (cap_w[c] / cur_d_sum) * target_d if cur_d_sum > 0 else target_d / len(caps)
 
     if capability_updates:
+        cap_overrides = {}
         for k, val in capability_updates.items():
             if val is None:
                 continue
             canon = canon_cap.get(str(k).strip().lower())
             if canon:
-                cap_w[canon] = max(0.0, float(val))
+                cap_overrides[canon] = max(0.0, float(val))
+        if cap_overrides:
+            cap_w = _apply_pinned_overrides(cap_w, cap_overrides)
 
     if scorecard_updates:
         for k, val in scorecard_updates.items():

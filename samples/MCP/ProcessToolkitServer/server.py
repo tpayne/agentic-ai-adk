@@ -185,7 +185,8 @@ if _rate_limiting_enabled():
 
 
 def _domain_or_error(schema_type: str) -> dispatch.DomainOps:
-    ops = dispatch.DOMAINS.get(schema_type)
+    canonical = dispatch.resolve_schema_type(schema_type)
+    ops = dispatch.DOMAINS.get(canonical)
     if ops is None:
         raise ToolError(
             f"Unknown schema_type '{schema_type}'. Expected one of: {sorted(dispatch.DOMAINS)}."
@@ -308,7 +309,7 @@ def generate_document(
 ) -> dict:
     """Generates the Word document(s) for `schema_type` from its currently
     persisted JSON (call persist_json first). `variant` only matters for
-    "design" ("hld"|"lld"|"both") and "togaf" ("vision"|"definition"|
+    "design" ("hld"|"lld"|"both") and "enterprise_architecture" ("vision"|"definition"|
     "both") -- ignored for every other schema_type. Returns the produced
     file(s) as base64, since an external MCP client has no shared
     filesystem with this server."""
@@ -329,7 +330,7 @@ def generate_executive_deck(
     process_name: str = "Process",
 ) -> dict:
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
-    from the session's persisted data (FinOps, Design, Process, TOGAF, etc.).
+    from the session's persisted data (FinOps, Design, Process, Enterprise Architecture, etc.).
     Returns {"message": message, "deck": deck} where deck is {"filename": ..., "base64": ...}
     or None if generation failed."""
     if schema_type:
@@ -346,7 +347,7 @@ def generate_executive_deck(
 @mcp.tool
 def generate_diagram(schema_type: str, session_id: Optional[str] = None) -> dict:
     """Generates the whole-document flow/architecture diagram for
-    `schema_type` (meaningful for "design" and "process" only -- "togaf"'s
+    `schema_type` (meaningful for "design" and "process" only -- "enterprise_architecture"'s
     and "itsm"'s diagrams are per-section and rendered inline by
     generate_document instead; requirements/proposal_response/
     test_specification have no diagram at all). Returns {"message": ...,

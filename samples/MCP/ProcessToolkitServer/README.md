@@ -20,13 +20,13 @@ one tool per domain per operation:
 
 | Tool | Purpose |
 | --- | --- |
-| `list_schema_types()` | The `schema_type` values every other tool accepts: `design`, `togaf`, `itsm`, `finops`, `process`, `requirements`, `proposal_response`, `test_specification`. |
+| `list_schema_types()` | The `schema_type` values every other tool accepts: `design`, `enterprise_architecture`, `itsm`, `finops`, `process`, `requirements`, `proposal_response`, `test_specification`. |
 | `load_template(schema_type)` | The blank/example JSON shape for that domain. |
 | `load_context(schema_type, session_id?)` | The currently saved JSON for that domain within a session (or the template, if nothing saved yet). |
 | `validate_json(schema_type, data)` | Structural validation only -- `{"valid": bool, "issues": [...]}`. Never checks factual correctness. |
-| `persist_json(schema_type, data, session_id?)` | Writes `data` as the domain's baseline. Validates first for `design`/`togaf`/`process` (each has a native `persist_final_*` in process_toolkit that does); `requirements`/`proposal_response`/`test_specification` are plain, zero-validation writes, matching process_toolkit's own `save_*` functions exactly (their own docstrings document this as intentional -- an in-progress draft can be saved before it passes `validate_json`'s structural checks). Call `validate_json` separately first if you want to know before persisting. |
-| `generate_document(schema_type, session_id?, variant?, process_name?)` | Renders the Word document(s) from the persisted baseline. `variant` matters only for `design` (`"hld"\|"lld"\|"both"`) and `togaf` (`"vision"\|"definition"\|"both"`). Returns the produced file(s) as base64. |
-| `generate_executive_deck(schema_type?, session_id?, process_name?)` | Generates a professional 16:9 widescreen PowerPoint presentation deck (`.pptx`) with native charts, KPI cards, structured tables, and phased roadmap timeline from the persisted session data (FinOps, Design, Process, TOGAF, etc.). Returns the produced deck as base64. |
+| `persist_json(schema_type, data, session_id?)` | Writes `data` as the domain's baseline. Validates first for `design`/`enterprise_architecture`/`process` (each has a native `persist_final_*` in process_toolkit that does); `requirements`/`proposal_response`/`test_specification` are plain, zero-validation writes, matching process_toolkit's own `save_*` functions exactly (their own docstrings document this as intentional -- an in-progress draft can be saved before it passes `validate_json`'s structural checks). Call `validate_json` separately first if you want to know before persisting. |
+| `generate_document(schema_type, session_id?, variant?, process_name?)` | Renders the Word document(s) from the persisted baseline. `variant` matters only for `design` (`"hld"\|"lld"\|"both"`) and `enterprise_architecture` (`"vision"\|"definition"\|"both"`). Returns the produced file(s) as base64. |
+| `generate_executive_deck(schema_type?, session_id?, process_name?)` | Generates a professional 16:9 widescreen PowerPoint presentation deck (`.pptx`) with native charts, KPI cards, structured tables, and phased roadmap timeline from the persisted session data (FinOps, Design, Process, Enterprise Architecture, etc.). Returns the produced deck as base64. |
 | `generate_diagram(schema_type, session_id?)` | Renders the whole-document flow/architecture diagram -- only meaningful for `design` and `process`. Every other `schema_type` returns `{"diagram": null}` with a `NOT_APPLICABLE` message rather than fabricating one. |
 | `export_process_design_vsdx(schema_type, session_id?)` | On-demand Visio (`.vsdx`) export of the whole-document flow/architecture diagram -- same `design`/`process` gate as `generate_diagram`. Never runs as part of any generate/review flow; a standalone action the caller invokes explicitly. Returns the produced file as base64, `null` if `schema_type` has no diagram. |
 | `export_cloudarch_vsdx(session_id?)` | On-demand Visio (`.vsdx`) export of the currently saved cloud-architecture diagram (`load_drawio`'s own XML). Returns `{"vsdx": null}` with an `ERROR:`-prefixed message if nothing has been saved yet. |
@@ -40,9 +40,9 @@ one tool per domain per operation:
 | `list_artifacts(session_id?)` | Every generated file currently on disk for a session. |
 | `get_artifact(filename, session_id?)` | One artifact, as base64 -- since an external MCP client has no shared filesystem with this server. |
 
-`togaf`'s and `itsm`'s diagrams are rendered per-section, inline inside
+`enterprise_architecture`'s and `itsm`'s diagrams are rendered per-section, inline inside
 `generate_document` itself -- there's no single whole-document diagram to ask
-for separately, so `generate_diagram("togaf"|"itsm", ...)` reports
+for separately, so `generate_diagram("enterprise_architecture"|"itsm", ...)` reports
 `NOT_APPLICABLE` rather than an error. Same for
 `requirements`/`proposal_response`/`test_specification`, which have no
 diagram at all.
@@ -155,7 +155,7 @@ directly:
 http://<host>:8765/mcp
 ```
 
-Typical flow: `load_template("togaf")` -> fill in the data -> `validate_json`
+Typical flow: `load_template("enterprise_architecture")` -> fill in the data -> `validate_json`
 -> `persist_json` -> `generate_document` -> `get_artifact` for each returned
 filename (decode its `base64` field to get the real `.docx`/`.png`/`.xlsx`
 bytes).
@@ -169,7 +169,7 @@ verification runs against.
 
 ```bash
 uv run python server.py &                      # start the server
-uv run python client.py demo                    # runs the togaf vision-document flow above
+uv run python client.py demo                    # runs the Enterprise Architecture vision-document flow above
                                                  # against http://127.0.0.1:8765/mcp
 uv run python client.py demo --stdio            # same demo, launching the server over stdio instead
 ```

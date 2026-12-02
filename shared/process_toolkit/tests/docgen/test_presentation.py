@@ -8,7 +8,7 @@ from process_toolkit.docgen.presentation import (
     generate_finops_deck,
     generate_design_deck,
     generate_process_deck,
-    generate_togaf_deck,
+    generate_ea_deck,
     generate_itsm_deck,
     create_executive_deck,
 )
@@ -68,6 +68,15 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     assert "Weighted Composite Scoring" in all_deck_text
     assert "WEIGHTING NOTE:" in all_deck_text
     assert len(prs.slides) == 17
+    # Verify CC BY 4.0 FinOps Foundation attribution and non-endorsement footnotes
+    cover_text = _slide_text(prs.slides[0])
+    assert "CC BY 4.0" in cover_text
+    assert "https://www.finops.org/" in cover_text
+    assert "not affiliated with, endorsed by, or certified by the FinOps Foundation" in cover_text
+    assert "official FinOps Foundation" not in all_deck_text
+    closing_text = _slide_text(prs.slides[-1])
+    assert "CC BY 4.0" in closing_text
+    assert "not FinOps Foundation-endorsed" in closing_text
 
 
 def test_generate_design_deck_creates_valid_presentation(clean_output_dir):
@@ -97,13 +106,13 @@ def test_generate_process_deck_creates_valid_presentation(clean_output_dir):
     _assert_has_agenda_and_summary_slides(prs)
 
 
-def test_generate_togaf_deck_creates_valid_presentation(clean_output_dir):
+def test_generate_ea_deck_creates_valid_presentation(clean_output_dir):
     data = {
-        "document_metadata": {"title": "TOGAF Enterprise Architecture", "system_name": "CloudBackup"},
+        "document_metadata": {"title": "Enterprise Architecture", "system_name": "CloudBackup"},
         "business_architecture": {"capabilities": [{"name": "Central Backup", "id": "CAP-01"}]},
         "architecture_principles": [{"name": "Zero Trust"}],
     }
-    deck_path = generate_togaf_deck(data, process_name="CloudBackup")
+    deck_path = generate_ea_deck(data, process_name="CloudBackup")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
     assert len(prs.slides) == 9
@@ -120,6 +129,9 @@ def test_generate_itsm_deck_creates_valid_presentation(clean_output_dir):
     prs = pptx.Presentation(deck_path)
     assert len(prs.slides) == 9
     _assert_has_agenda_and_summary_slides(prs)
+    all_text = "\n".join(_slide_text(s) for s in prs.slides)
+    assert "ITIL v4" not in all_text
+    assert "PeopleCert / AXELOS" in _slide_text(prs.slides[0])
 
 
 def test_create_executive_deck_dispatch(clean_output_dir):

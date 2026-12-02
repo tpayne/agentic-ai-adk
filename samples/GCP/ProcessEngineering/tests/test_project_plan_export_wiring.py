@@ -141,7 +141,7 @@ def test_ambiguous_intent_rule_lists_all_nine_domains_it_claims_to_cover():
     assert "all nine" in section_text
     for domain in (
         "PROCESS", "DESIGN DOCUMENT", "CLOUD ARCHITECTURE DIAGRAM", "REQUIREMENTS SUMMARY",
-        "PROPOSAL RESPONSE", "TEST SPECIFICATION", "PORTFOLIO BACKLOG", "TOGAF", "ITSM",
+        "PROPOSAL RESPONSE", "TEST SPECIFICATION", "PORTFOLIO BACKLOG", "ENTERPRISE ARCHITECTURE", "ITSM",
     ):
         assert domain in section_text, f"domain {domain!r} missing from Rule 11's own list"
 

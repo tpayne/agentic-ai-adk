@@ -96,7 +96,7 @@ def test_generate_clean_diagram_skips_test_specification_without_touching_disk()
     assert not os.path.exists(paths.output_path("X_flow.png"))
 
 
-def test_generate_clean_diagram_skips_togaf_without_touching_disk():
+def test_generate_clean_diagram_skips_ea_without_touching_disk():
     # Same reasoning as the requirements/proposal_response no-ops above --
     # TOGAF documents render several independent diagrams inline
     # per-section (see docgen/togaf_sections.py), not one whole-document
@@ -110,9 +110,9 @@ def test_generate_clean_diagram_skips_togaf_without_touching_disk():
     with open(paths.output_path(PROCESS_JSON_FILENAME), "w", encoding="utf-8") as f:
         json.dump({"process_name": "X", "process_steps": []}, f)
 
-    result = edge_inference.generate_clean_diagram(schema_type="togaf")
+    result = edge_inference.generate_clean_diagram(schema_type="enterprise_architecture")
 
-    assert result.startswith("SKIPPED: TOGAF architecture documents")
+    assert result.startswith("SKIPPED: Enterprise Architecture documents")
     assert not os.path.exists(paths.output_path("X_flow.png"))
 
 

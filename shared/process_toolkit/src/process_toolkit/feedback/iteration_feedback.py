@@ -31,19 +31,9 @@ APPROVAL_MARKERS = {
     "CLOUDARCH APPROVED": ("cloudarch_status", "APPROVED"),
     "JSON APPROVED": ("status", "JSON APPROVED"),
     "IAC APPROVED": ("iac_status", "APPROVED"),
-    # TOGAF_Compliance_Agent's own approval marker -- registered here so
-    # TOGAF_Pipeline's/GCP's TOGAF stop-controller's loop_control gate
-    # (required={"togaf_compliance_status": "APPROVED"}) can ever actually
-    # see it: without an entry here, this exact string would be scanned
-    # for and never found, and the review loop would run to
-    # max_iterations on every call regardless of whether the design was
-    # genuinely compliant. Underscored (matching Simulation_Agent's own
-    # convention, not Compliance_Agent's spaced one) because this is the
-    # literal value TOGAF_Compliance_Agent writes to the saved payload's
-    # own "status" field -- the marker must match that field's value
-    # exactly, since save_iteration_feedback scans the json.dumps'd
-    # payload, not the agent's separate final chat response text.
-    "TOGAF_COMPLIANCE_APPROVED": ("togaf_compliance_status", "APPROVED"),
+    # EA_Governance_Agent's approval marker (plus legacy TOGAF alias)
+    "EA_GOVERNANCE_APPROVED": ("ea_governance_status", "APPROVED"),
+    "TOGAF_COMPLIANCE_APPROVED": ("ea_governance_status", "APPROVED"),
     # Same reasoning as TOGAF_COMPLIANCE_APPROVED above, for ITSM_Pipeline's
     # own stop-controller gate (required={"itsm_compliance_status": "APPROVED"}).
     "ITSM_COMPLIANCE_APPROVED": ("itsm_compliance_status", "APPROVED"),
@@ -71,6 +61,7 @@ APPROVED_STATUSES = {
     "GROUNDING APPROVED",
     "CLOUDARCH APPROVED",
     "IAC APPROVED",
+    "EA_GOVERNANCE_APPROVED",
     "TOGAF_COMPLIANCE_APPROVED",
     "ITSM_COMPLIANCE_APPROVED",
     "ITSM_SIMULATION_ALL_APPROVED",
@@ -96,6 +87,7 @@ KNOWN_CHANNELS = (
     "compliance",
     "simulation",
     "iac",
+    "ea_governance",
     "togaf_compliance",
     "requirements_reviewer",
     "portfolio_backlog_reviewer",
@@ -252,7 +244,8 @@ _CHANNEL_LABELS = {
     "compliance": "Compliance",
     "simulation": "Simulation",
     "iac": "IaC",
-    "togaf_compliance": "TOGAF Compliance",
+    "ea_governance": "Enterprise Architecture Governance",
+    "togaf_compliance": "Enterprise Architecture Governance",
     "analysis": "Analysis",
     "update": "Update",
     "requirements_reviewer": "Requirements Review",
