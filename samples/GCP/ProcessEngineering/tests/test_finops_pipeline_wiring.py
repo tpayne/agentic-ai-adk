@@ -6,7 +6,11 @@ os.environ.setdefault("GOOGLE_API_KEY", "test-key-unused")
 
 
 def test_finops_analysis_agent_registers_expected_tools():
-    from process_agents.finops.analysis_agent import finops_analysis_agent
+    from process_agents.finops.analysis_agent import (
+        finops_analysis_agent,
+        log_finops_analysis_metadata,
+        record_finops_analysis_request,
+    )
     from process_agents.common.utils import (
         load_directory_context,
         load_requirements_summary,
@@ -15,6 +19,8 @@ def test_finops_analysis_agent_registers_expected_tools():
     )
 
     assert set(finops_analysis_agent.tools) == {
+        log_finops_analysis_metadata,
+        record_finops_analysis_request,
         load_directory_context,
         load_requirements_summary,
         load_master_finops_json,
@@ -136,3 +142,125 @@ def test_root_agent_registers_finops_subagents():
     assert finops_reviewer_agent in registered
     assert update_finops_pipeline in registered
     assert finops_simulation_query_agent in registered
+
+
+def test_finops_update_analyst_and_pipeline_callbacks_match_other_pipelines():
+    from process_agents.finops.analysis_agent import (
+        log_finops_analysis_metadata,
+        reset_finops_pipeline_state,
+    )
+    from process_agents.finops.create_finops_agent import full_finops_pipeline
+    from process_agents.finops.update_finops_agent import (
+        finops_update_analyst,
+        update_finops_pipeline,
+    )
+    from process_agents.common.utils import (
+        load_master_finops_json,
+        load_iteration_feedback,
+        save_iteration_feedback,
+    )
+    from process_agents.common.utils_agent import release_pipeline_lock_after_run
+
+    assert set(finops_update_analyst.tools) == {
+        load_master_finops_json,
+        load_iteration_feedback,
+        log_finops_analysis_metadata,
+        save_iteration_feedback,
+    }
+    assert full_finops_pipeline.before_agent_callback is reset_finops_pipeline_state
+    assert full_finops_pipeline.after_agent_callback is release_pipeline_lock_after_run
+    assert update_finops_pipeline.before_agent_callback is reset_finops_pipeline_state
+    assert update_finops_pipeline.after_agent_callback is release_pipeline_lock_after_run
+
+
+def test_finops_instruction_files_align_review_channels_and_markers():
+    def _read(rel: str) -> str:
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            return f.read()
+
+    analysis_txt = _read("instructions/finops/analysis_agent.txt")
+    update_txt = _read("instructions/finops/update_analysis_agent.txt")
+    author_txt = _read("instructions/finops/finops_agent.txt")
+    reviewer_txt = _read("instructions/finops/reviewer_agent.txt")
+
+    assert 'channel="finops_analysis"' in analysis_txt
+    assert "log_finops_analysis_metadata" in analysis_txt
+    assert "record_finops_analysis_request" in analysis_txt
+    assert "REQUIREMENTS EXTRACTION FAILED" in analysis_txt
+
+    assert 'channel="finops_analysis"' in update_txt
+    assert "log_finops_analysis_metadata" in update_txt
+    assert "NO BASELINE TO UPDATE" in update_txt
+
+    assert 'channel="finops_analysis"' in author_txt
+    assert 'channel="finops_review"' in author_txt
+
+    assert 'channel="finops_review"' in reviewer_txt
+    assert "finops_review_status" not in reviewer_txt
+    assert "FINOPS_REVIEW_APPROVED" in reviewer_txt
+    assert "REVISION REQUIRED" in reviewer_txt
+
+
+def test_finops_review_iteration_loop_reset_continue_and_approve(tmp_path, monkeypatch):
+    import json
+    import uuid
+    from types import SimpleNamespace
+    from process_toolkit import paths as tk_paths
+    from process_toolkit.feedback.iteration_feedback import (
+        load_iteration_feedback,
+        save_iteration_feedback,
+    )
+    from process_agents.finops.analysis_agent import (
+        reset_finops_pipeline_state,
+        log_finops_analysis_metadata,
+    )
+    from process_agents.common.utils_agent import (
+        finops_stop_if_ready,
+        release_pipeline_lock_after_run,
+    )
+
+    monkeypatch.setattr(tk_paths, "OUTPUT_DIR", str(tmp_path))
+
+    # Seed stale approval + stale feedback from a prior unrelated run
+    with open(tk_paths.output_path("approval.json"), "w", encoding="utf-8") as f:
+        json.dump({"finops_review_status": "APPROVED"}, f)
+    save_iteration_feedback({"status": "REVISION REQUIRED", "issues": [{"instruction": "stale"}]}, channel="finops_review")
+
+    turn_ctx = SimpleNamespace(state={}, invocation_id=uuid.uuid4().hex)
+    try:
+        # Pipeline before_agent_callback claims lock and wipes stale approval & mailboxes
+        assert reset_finops_pipeline_state(turn_ctx) is None
+        assert not os.path.exists(tk_paths.output_path("approval.json"))
+        assert load_iteration_feedback(reset_data=False, channel="finops_review") == {}
+
+        # Stage 1 writes finops_analysis feedback; a reentrant metadata call in the SAME turn must not wipe it
+        save_iteration_feedback(
+            {"status": "REVISION REQUIRED", "issues": [{"instruction": "intake", "metadata": {"extracted_requirements": {"organization_name": "Acme"}}}]},
+            channel="finops_analysis",
+        )
+        res_meta = log_finops_analysis_metadata("Finance", 2, tool_context=turn_ctx)
+        assert not res_meta.startswith("ERROR:")
+        assert load_iteration_feedback(reset_data=False, channel="finops_analysis").get("data")
+
+        # Iteration 1: reviewer requests revision -> stop controller continues
+        save_iteration_feedback(
+            {"status": "REVISION REQUIRED", "issues": [{"location": "domains.rate_optimization", "instruction": "Add 3-yr Savings Plan target"}]},
+            channel="finops_review",
+        )
+        tool_ctx_1 = SimpleNamespace(actions=SimpleNamespace(escalate=False))
+        msg1 = finops_stop_if_ready(tool_ctx_1)
+        assert "Continue" in msg1
+        assert tool_ctx_1.actions.escalate is False
+
+        # Iteration 2: FinOps_Agent reads finops_review feedback, fixes, reviewer approves -> stop controller escalates
+        fb = load_iteration_feedback(reset_data=True, channel="finops_review")
+        assert fb["data"][0]["instruction"] == "Add 3-yr Savings Plan target"
+        save_iteration_feedback({"status": "FINOPS_REVIEW_APPROVED", "notes": "All checks passed."}, channel="finops_review")
+
+        tool_ctx_2 = SimpleNamespace(actions=SimpleNamespace(escalate=False))
+        msg2 = finops_stop_if_ready(tool_ctx_2)
+        assert "All approvals present" in msg2
+        assert tool_ctx_2.actions.escalate is True
+    finally:
+        release_pipeline_lock_after_run(turn_ctx)
+

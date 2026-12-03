@@ -1,6 +1,7 @@
 from process_toolkit.feedback.iteration_feedback import (
     format_review_status_summary,
     load_iteration_feedback,
+    reset_feedback_channels,
     save_iteration_feedback,
 )
 
@@ -158,3 +159,28 @@ def test_format_review_status_summary_never_renders_a_dangling_colon_for_the_def
     summary = format_review_status_summary(channels=("",))
     assert "Review: no review has run yet this turn." in summary
     assert summary.startswith(": ") is False
+
+
+def test_finops_feedback_channels_reset_approve_and_summarize():
+    save_iteration_feedback(
+        {"status": "REVISION REQUIRED", "issues": [{"location": "domains.rate_optimization", "instruction": "Benchmark commitment coverage against 70-80%."}]},
+        channel="finops_review",
+    )
+    save_iteration_feedback(
+        {"status": "REVISION REQUIRED", "issues": [{"location": "root", "instruction": "Intake ready", "metadata": {"extracted_requirements": {"organization_name": "Acme"}}}]},
+        channel="finops_analysis",
+    )
+
+    summary_open = format_review_status_summary(channels=("finops_review",))
+    assert "FinOps Review: REVISION REQUIRED --" in summary_open
+    assert "Benchmark commitment coverage against 70-80%." in summary_open
+
+    save_iteration_feedback({"status": "FINOPS_REVIEW_APPROVED", "notes": "Approved."}, channel="finops_review")
+    summary_approved = format_review_status_summary(channels=("finops_review",))
+    assert summary_approved == "FinOps Review: APPROVED."
+
+    # reset_feedback_channels must wipe both finops_analysis and finops_review mailboxes
+    reset_feedback_channels()
+    assert load_iteration_feedback(reset_data=False, channel="finops_analysis") == {}
+    assert load_iteration_feedback(reset_data=False, channel="finops_review") == {}
+

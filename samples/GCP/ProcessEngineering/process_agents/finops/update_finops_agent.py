@@ -1,4 +1,11 @@
 # process_agents/finops/update_finops_agent.py
+#
+# Update-pipeline mirror of create_finops_agent.py's Full_FinOps_Pipeline --
+# same flat FinOps_Agent -> FinOps_Reviewer_Agent -> stop-controller review
+# loop, entered via FinOps_Update_Analyst (which diffs the change request
+# against the existing baseline and writes structured deltas to
+# channel="finops_analysis"), with deterministic lock acquire + stale state
+# reset before Stage 1 and unconditional lock release on pipeline exit.
 
 import logging
 from google.adk.agents import LoopAgent, SequentialAgent
@@ -9,6 +16,10 @@ from ..common.utils import (
     save_iteration_feedback,
     export_finops_assessment_spreadsheet,
     getProperty,
+)
+from .analysis_agent import (
+    log_finops_analysis_metadata,
+    reset_finops_pipeline_state,
 )
 from .finops_agent import finops_agent
 from .reviewer_agent import finops_reviewer_agent
@@ -37,7 +48,12 @@ finops_update_analyst = ProcessLlmAgent(
         "and produces a targeted delta instruction for FinOps_Agent."
     ),
     instruction_file="finops/update_analysis_agent.txt",
-    tools=[load_master_finops_json],
+    tools=[
+        load_master_finops_json,
+        load_iteration_feedback,
+        log_finops_analysis_metadata,
+        save_iteration_feedback,
+    ],
 )
 
 # ---------------------------------------------------------
@@ -59,20 +75,28 @@ unmute_agent_update_instance = ProcessAgent(
     tools=unmute_agent.tools,
 )
 
-finops_agent_update_instance = ProcessAgent(
+finops_agent_update_instance = ProcessLlmAgent(
     name=finops_agent.name + "_Update",
     model=finops_agent.model,
     description=finops_agent.description,
     instruction=finops_agent.instruction,
     tools=finops_agent.tools,
+    generate_content_config=finops_agent.generate_content_config,
+    output_key=finops_agent.output_key,
+    before_model_callback=finops_agent.before_model_callback,
+    after_model_callback=finops_agent.after_model_callback,
 )
 
-finops_reviewer_update_instance = ProcessAgent(
+finops_reviewer_update_instance = ProcessLlmAgent(
     name=finops_reviewer_agent.name + "_Update",
     model=finops_reviewer_agent.model,
     description=finops_reviewer_agent.description,
     instruction=finops_reviewer_agent.instruction,
     tools=finops_reviewer_agent.tools,
+    generate_content_config=finops_reviewer_agent.generate_content_config,
+    output_key=finops_reviewer_agent.output_key,
+    before_model_callback=finops_reviewer_agent.before_model_callback,
+    after_model_callback=finops_reviewer_agent.after_model_callback,
 )
 
 stop_controller_update_instance = ProcessAgent(
@@ -131,5 +155,6 @@ update_finops_pipeline = SequentialAgent(
         finops_spreadsheet_export_agent,
         unmute_agent_update_instance,
     ],
+    before_agent_callback=reset_finops_pipeline_state,
     after_agent_callback=release_pipeline_lock_after_run,
 )

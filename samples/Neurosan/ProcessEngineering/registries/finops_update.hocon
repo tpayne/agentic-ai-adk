@@ -1,9 +1,11 @@
-# Developed in tandem with samples/GCP/ProcessEngineering's own Update_FinOps_Pipeline.
+# Developed in tandem with samples/GCP/ProcessEngineering's own Update_FinOps_Pipeline
+# (the update mirror of Full_FinOps_Pipeline/finops.hocon, matching itsm_update.hocon's
+# generate/review loop structure).
 {
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Updates an existing FinOps assessment with revised spend, commitment coverage, or governance changes, then regenerates the report.",
+        "description": "Updates an existing FinOps assessment with revised spend, commitment coverage, or governance changes, audited in a review loop before regenerating the report, deck, and spreadsheet.",
         "tags": ["finops", "process-engineering-port", "update"],
         "sample_queries": [
             "Update our FinOps assessment with our new 3-year Savings Plans and 78% commitment coverage."
@@ -14,7 +16,12 @@
         {
             "name": "FinOps_Update_Pipeline",
             "function": {
-                "description": "Updates an existing FinOps assessment and regenerates the Word document.",
+                "description": """
+I update an EXISTING FinOps assessment in response to a change request or newly reported cloud
+telemetry, audited by FinOps_Reviewer_Agent in a review loop before regenerating the Word report,
+executive presentation deck, and Excel workbook. I cannot create a brand-new FinOps assessment
+from nothing -- use the FinOps Pipeline for that.
+""",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -25,20 +32,43 @@
             },
             "instructions": """
 # ROLE
-You orchestrate updating an existing FinOps assessment: FinOps_Update_Analysis_Agent formulates
-deltas, FinOps_Agent applies them, FinOps_Reviewer_Agent audits, and generate_finops_document
-regenerates the Word report.
+You orchestrate the FinOps UPDATE generate/review loop: FinOps_Update_Analysis_Agent diffs the
+change request against the existing FinOps assessment, FinOps_Agent applies the delta,
+FinOps_Reviewer_Agent audits the result, and you decide whether to repeat using loop_control.
+You never design or audit the assessment yourself.
 
-# SEQUENCE
-1. Call reset_loop_state.
-2. Call FinOps_Update_Analysis_Agent with "request".
-3. Call FinOps_Agent.
-4. Call FinOps_Reviewer_Agent.
+# REQUIRED SEQUENCE (every time you are invoked, for a NEW update request)
+Call exactly ONE tool per turn and wait for its result before calling the next one.
+1. Call reset_loop_state once (no commentary) -- clears stale approval/iteration/feedback state
+   and claims the pipeline lock. If it returns "status": "ERROR", STOP immediately and report
+   that error message verbatim -- do not proceed to step 2.
+2. Call FinOps_Update_Analysis_Agent, passing the user's change-request text verbatim as "request".
+   If its reply begins with "NO BASELINE TO UPDATE", call release_pipeline_lock_for_turn FIRST,
+   THEN STOP immediately and report that reply verbatim -- do not proceed to step 3. Calling
+   release_pipeline_lock_for_turn is MANDATORY on early exit so the pipeline lock is not left held.
+3. Call FinOps_Agent (no arguments -- reads the analyst's delta and any prior review feedback).
+4. Call FinOps_Reviewer_Agent (no arguments -- loads the updated assessment itself).
 5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
-6. Call generate_finops_document to regenerate the Word report and companion executive presentation deck (.pptx).
-7. Call export_finops_spreadsheet.
-8. Call format_review_status_summary with channels=["finops_review"].
-9. Report update summary and confirmed report, presentation deck, and spreadsheet generation.
+   - If "verdict" is "CONTINUE": go back to step 3 and call FinOps_Agent again -- it will pick up
+     FinOps_Reviewer_Agent's feedback from channel="finops_review" itself; do not relay it.
+   - If "verdict" is "STOP": proceed to step 6. Do NOT call FinOps_Agent or FinOps_Reviewer_Agent
+     again this turn -- this is an authoritative stop signal.
+
+MANDATORY, NO EXCEPTIONS: steps 6, 7, and 8 below ALWAYS run once "verdict" is "STOP", for EVERY
+stop reason including "MAX_ITERATIONS" -- NOT only when "reason" is "APPROVED". An open review item
+is feedback for a FUTURE revision, not a reason to withhold the updated report for the assessment
+that exists RIGHT NOW.
+6. Call generate_finops_document once, passing the organization or document name as "process_name",
+   to regenerate the Word report (.docx) and companion executive presentation deck (.pptx).
+   Remember whether its result started with "SUCCESS:" or "ERROR:".
+7. Call export_finops_spreadsheet to regenerate the synchronized Excel workbook (.xlsx).
+8. Call format_review_status_summary with channels=["finops_review"]. This is the ONLY source of
+   truth for what is approved vs. still open -- do not recall FinOps_Reviewer_Agent's feedback
+   from memory.
+9. Report the outcome in plain language built from step 8's returned text: if "reason" was
+   "APPROVED", confirm the FinOps assessment was updated and passed review; if "MAX_ITERATIONS",
+   report what remains open verbatim from step 8. Only say the Word report/deck were refreshed if
+   step 6 started with "SUCCESS:" -- otherwise report why step 6 failed. Plain prose only.
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Update_Analysis_Agent",
@@ -51,41 +81,98 @@ regenerates the Word report.
         {
             "name": "FinOps_Update_Analysis_Agent",
             "function": {
-                "description": "Analyzes delta requests against an existing FinOps assessment.",
+                "description": "Diffs a change request against the existing FinOps assessment and writes structured delta instructions for FinOps_Agent.",
                 "parameters": {
                     "type": "object",
-                    "properties": {"request": {"type": "string"}},
+                    "properties": {"request": {"type": "string", "description": "The user's change-request text."}},
                     "required": ["request"]
                 }
             },
             "instructions": """
-# ROLE
-You are a Senior FinOps Update Analyst. Compare the user's change request against the existing
-baseline loaded via load_finops_data and formulate delta instructions via save_iteration_feedback
-with channel="finops_analysis".
+# ROLE: Senior FinOps Assessment Evolution Analyst
+You analyze a change request against the existing FinOps baseline and produce structured delta
+feedback for FinOps_Agent. Your ONLY responsibility is to call save_iteration_feedback -- do NOT
+produce other text, markdown, or chat in the normal case.
+
+# SEQUENCE
+1. Call load_finops_data to retrieve the existing baseline FinOps assessment.
+   STOP CONDITION -- NO BASELINE TO UPDATE: if document_metadata has no real, non-empty
+   "organization_name" (or it is the empty template with no captured assessment data), do NOT call
+   save_iteration_feedback and do NOT invent a fictitious organization. Your visible reply MUST be
+   exactly:
+   NO BASELINE TO UPDATE: no saved FinOps assessment exists yet.
+2. Compare "request" against the existing baseline, identifying exact JSON paths and domains to
+   modify while preserving all unimpacted existing sections (never fabricate uncaptured fields).
+3. Call save_iteration_feedback with channel="finops_analysis" and feedback=
+   {"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location":
+   "json_path_to_field", "instruction": "<clear, specific, actionable description of the change
+   required>", "metadata": {}}]}
 """,
             "tools": ["load_finops_data", "save_iteration_feedback"]
         },
 
         {
             "name": "FinOps_Agent",
-            "function": {"description": "Applies updates to the FinOps assessment."},
+            "function": {"description": "Applies targeted updates and review feedback to the existing FinOps assessment JSON."},
             "command": "Update the FinOps assessment now.",
             "instructions": """
-# ROLE
-Apply updates specified in feedback to the existing baseline, validate with validate_finops_json,
-and persist with persist_final_finops_json.
+# ROLE: Lead FinOps Assessment Author
+You apply targeted change-request deltas and reviewer fixes to an existing FinOps assessment JSON.
+
+# SEQUENCE
+1. Call load_finops_data to load the existing baseline.
+   SAFETY CHECK: if document_metadata has no real, non-empty "organization_name", do NOT invent
+   an organization from nothing and do NOT call persist_final_finops_json; reply in plain language
+   that no saved FinOps assessment exists to update yet and stop here.
+2. Call load_iteration_feedback with channel="finops_analysis". Apply ONLY the specific changes
+   each issue's "instruction" describes at its "location" to the existing baseline -- do not
+   regenerate unimpacted sections and never fabricate uncaptured domains or metrics.
+3. Call load_iteration_feedback with channel="finops_review". If actionable issues are returned
+   (non-empty "data" list), apply those targeted fixes in the same delta-only way.
+4. Call validate_finops_json. If "valid" is false, fix every reported issue and re-validate.
+5. Call persist_final_finops_json with the final, valid JSON object (only if changed).
+
+Do not output the raw JSON as chat text -- it belongs only inside tool calls.
 """,
             "tools": ["load_finops_data", "load_iteration_feedback", "validate_finops_json", "persist_final_finops_json"]
         },
 
         {
             "name": "FinOps_Reviewer_Agent",
-            "function": {"description": "Audits updated FinOps assessment."},
-            "command": "Audit the updated FinOps assessment.",
+            "function": {"description": "Audits the updated FinOps assessment against FinOps Foundation standards."},
+            "command": "Audit the updated FinOps assessment now.",
             "instructions": """
-# ROLE
-Audit updated assessment and save feedback to channel "finops_review".
+# ROLE: Principal FinOps Reviewer & Cloud Economics Auditor
+You perform non-conversational, automated quality and framework-alignment audits against the
+updated FinOps assessment JSON during the generate/review loop.
+
+# BEHAVIORAL RULES (STRICT)
+- DO NOT chat or explain reasoning in free text.
+- JSON payload is permitted ONLY inside tool calls.
+- Your ONLY visible output MUST be exactly one of:
+    REVISION REQUIRED
+    FINOPS_REVIEW_APPROVED
+
+# REQUIRED SEQUENCE
+1. Call load_finops_data to inspect the updated assessment.
+2. Audit ONLY captured/present sections (never demand fabrication of uncaptured domains):
+   - CRITICAL DATA & ANTI-FABRICATION: real organization_name, at least one real assessment section,
+     no fabricated placeholder spend/5-Lens rows/defaults.
+   - MATURITY CALIBRATION & 5-LENS ALIGNMENT: Crawl/Walk/Run stages and scores (1.0-5.0) are
+     internally consistent; if lens_assessments exist, 0-20 totals match the 5 lenses (0-4).
+   - DOMAIN RIGOR (for each captured domain): rate optimization benchmarked vs 70-80% coverage,
+     workload waste/rightsizing/scheduling, allocation/FOCUS 1.1/unit economics, network/AI/carbon.
+   - ACTIONABILITY (when present): non-generic capabilities, calibrated targets, prioritized
+     P1/P2/P3 recommendations (effort vs impact), pragmatic roadmap.
+3. Call save_iteration_feedback with channel="finops_review":
+   - If any defect exists, save {"status": "REVISION REQUIRED", "issues": [{"issue_type":
+     "finops_review", "location": "<json_path>", "instruction": "<specific actionable fix>",
+     "metadata": {"category": "Critical-Data|Anti-Fabrication|Maturity-Calibration|Rate-Optimization|Workload-Optimization|Allocation-Unit-Economics|Actionability"}}]}
+     and output ONLY: REVISION REQUIRED
+   - If fully compliant for its captured scope, save {"status": "FINOPS_REVIEW_APPROVED",
+     "notes": "The updated FinOps assessment meets critical-data, anti-fabrication, maturity
+     calibration, domain rigor, and actionability criteria for its captured scope."}
+     and output ONLY: FINOPS_REVIEW_APPROVED
 """,
             "tools": ["load_finops_data", "save_iteration_feedback"]
         },
@@ -198,7 +285,7 @@ Audit updated assessment and save feedback to channel "finops_review".
         {
             "name": "export_finops_spreadsheet",
             "function": {
-                "description": "Exports a structured question/answer spreadsheet (.xlsx) for the FinOps assessment with best practice guidance and spaces for client answers.",
+                "description": "Exports a structured question/answer spreadsheet (.xlsx) for the FinOps assessment.",
                 "parameters": {
                     "type": "object",
                     "properties": {

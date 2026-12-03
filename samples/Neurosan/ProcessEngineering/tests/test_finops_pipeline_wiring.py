@@ -99,3 +99,33 @@ def test_finops_consultant_deck_generation_tool_resolves_at_its_declared_class_p
 def test_cli_artifacts_route_recognizes_finops():
     cli_text = (PROJECT_ROOT / "cli.py").read_text(encoding="utf-8")
     assert '"finops": "finops_data.json"' in cli_text
+
+
+def test_finops_update_spreadsheet_tool_resolves_at_its_declared_class_path():
+    from coded_tools.finops_update.spreadsheet_tool import (
+        ExportFinopsSpreadsheetCodedTool,
+        ImportFinopsSpreadsheetCodedTool,
+    )
+
+    assert ExportFinopsSpreadsheetCodedTool is not None
+    assert ImportFinopsSpreadsheetCodedTool is not None
+
+
+def test_finops_and_finops_update_hocon_follow_standard_review_iteration_protocol():
+    create_text = (REGISTRIES / "finops.hocon").read_text(encoding="utf-8")
+    update_text = (REGISTRIES / "finops_update.hocon").read_text(encoding="utf-8")
+
+    for label, text in (("finops.hocon", create_text), ("finops_update.hocon", update_text)):
+        assert 'required={"finops_review_status": "APPROVED"}' in text, label
+        assert 'If "verdict" is "CONTINUE": go back to step 3' in text, label
+        assert 'If "verdict" is "STOP": proceed to step 6' in text, label
+        assert "MANDATORY, NO EXCEPTIONS" in text, label
+        assert 'channel="finops_analysis"' in text, label
+        assert 'channel="finops_review"' in text, label
+        assert "FINOPS_REVIEW_APPROVED" in text, label
+        assert "REVISION REQUIRED" in text, label
+        assert 'channels=["finops_review"]' in text, label
+
+    assert "REQUIREMENTS EXTRACTION FAILED" in create_text
+    assert "NO BASELINE TO UPDATE" in update_text
+
