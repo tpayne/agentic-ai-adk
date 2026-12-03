@@ -46,21 +46,24 @@ def _assert_has_agenda_and_summary_slides(prs: pptx.Presentation) -> None:
                     assert p.alignment == PP_ALIGN.LEFT, f"{p.text!r} is not left-aligned: {p.alignment}"
 
 
+def _load_canonical_finops_data():
+    import json
+    from pathlib import Path
+
+    sample_path = (
+        Path(__file__).resolve().parents[4]
+        / "samples/GCP/ProcessEngineering/examples/FinOps/finops_data.json"
+    )
+    with sample_path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output_dir):
-    data = {
-        "document_metadata": {"organization_name": "TestCorp", "assessment_date": "2026-11-30"},
-        "maturity_summary": {"overall_score": 3.4, "overall_maturity": "Walk"},
-        "domains": [
-            {
-                "domain_name": "Understanding Cloud Usage & Cost",
-                "capabilities": [{"name": "Cost Allocation", "maturity": "Walk", "score": 14}],
-            }
-        ],
-    }
+    data = _load_canonical_finops_data()
     deck_path = generate_finops_deck(data, process_name="TestCorp FinOps")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
-    assert len(prs.slides) >= 7
+    assert len(prs.slides) == 17
     # Verify widescreen 16:9
     assert prs.slide_width > prs.slide_height
     _assert_has_agenda_and_summary_slides(prs)
@@ -69,7 +72,6 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     assert "Scoring Methodology & Capability Weighting Model" in all_deck_text
     assert "Weighted Composite Scoring" in all_deck_text
     assert "WEIGHTING NOTE:" in all_deck_text
-    assert len(prs.slides) == 17
     # Verify CC BY 4.0 FinOps Foundation attribution and non-endorsement footnotes
     cover_text = _slide_text(prs.slides[0])
     assert "CC BY 4.0" in cover_text
@@ -150,17 +152,7 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
         _extract_paragraph_spec,
     )
 
-    deck_path = generate_finops_deck(
-        {
-            "document_metadata": {"organization_name": "Acme Corp", "assessment_date": "2026-12-01"},
-            "executive_summary": {
-                "annual_cloud_spend_estimate": "$24,500,000",
-                "estimated_savings_percentage": "18% - 24% ($4.4M - $5.9M/yr)",
-            },
-            "domains": {"rate_optimization": {"maturity": "Run"}},
-        },
-        process_name="Acme Corp",
-    )
+    deck_path = generate_finops_deck(_load_canonical_finops_data(), process_name="Acme Corp")
     prs = pptx.Presentation(deck_path)
     body_card_sizes = []
     for s_idx, slide in enumerate(prs.slides, start=1):
@@ -181,14 +173,15 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
     roadmap_slide = prs.slides[13]
     roadmap_cards = [
         sh for sh in roadmap_slide.shapes
-        if sh.shape_type == 1 and sh.has_text_frame and "Preventative Deny Policies" in sh.text_frame.text
+        if sh.shape_type == 1 and sh.has_text_frame and "▶" in sh.text_frame.text
     ]
-    assert len(roadmap_cards) == 1
-    for p in roadmap_cards[0].text_frame.paragraphs:
-        if p.text.strip():
-            assert p.alignment == PP_ALIGN.LEFT
-            pPr = p._p.pPr
-            assert pPr is not None and int(pPr.get("marL", "0")) > 0
+    assert len(roadmap_cards) == 3
+    for card in roadmap_cards:
+        for p in card.text_frame.paragraphs:
+            if p.text.strip():
+                assert p.alignment == PP_ALIGN.LEFT
+                pPr = p._p.pPr
+                assert pPr is not None and int(pPr.get("marL", "0")) > 0
 
     # Verify 1.5s dissolve-in animations (<p:timing>) exist on strategic FinOps slides
     # using cumulative Level-2 step delays (1500ms, 3850ms, 6200ms) with zero fragile evt="onEnd"
@@ -255,24 +248,46 @@ def test_finops_waterfall_math_reconciles_exactly_and_roadmap_uses_client_data(c
 
     deck_path = generate_finops_deck(data, process_name="BridgeCorp")
     prs = pptx.Presentation(deck_path)
-    # Slide 7 callout uses the exact reconciled waterfall numbers
-    s7_txt = _slide_text(prs.slides[6])
-    assert f"-${bridge['total_savings_m']:.1f}M/yr" in s7_txt
-    assert f"${bridge['optimized_m']:.1f}M" in s7_txt
-    # Slide 14 uses client roadmap data instead of hardcoded fallback
-    s14_txt = _slide_text(prs.slides[13])
-    assert "Custom Phase 1 Tag Linting Gate" in s14_txt
-    assert "Custom Phase 2 Automated PR Rightsizing" in s14_txt
-    assert "Custom Phase 3 ERP GL Chargeback" in s14_txt
-    assert "Orphaned Storage Sweep" not in s14_txt
+    content_texts = [_slide_text(s) for s in list(prs.slides)[2:]]
+    # Waterfall slide callout uses the exact reconciled waterfall numbers
+    wf_slides = [t for t in content_texts if "Addressable Savings Waterfall" in t]
+    assert len(wf_slides) == 1
+    assert f"-${bridge['total_savings_m']:.1f}M/yr" in wf_slides[0]
+    assert f"${bridge['optimized_m']:.1f}M" in wf_slides[0]
+    # Roadmap slide uses client roadmap data instead of hardcoded fallback
+    rm_slides = [t for t in content_texts if "Phased Implementation Timeline" in t]
+    assert len(rm_slides) == 1
+    assert "Custom Phase 1 Tag Linting Gate" in rm_slides[0]
+    assert "Custom Phase 2 Automated PR Rightsizing" in rm_slides[0]
+    assert "Custom Phase 3 ERP GL Chargeback" in rm_slides[0]
+    assert "Orphaned Storage Sweep" not in rm_slides[0]
+    # Uncaptured slides (Domain Evaluations, 5-Lens, Vulnerabilities, Adoption Playbook) are skipped
+    all_txt = "\n".join(_slide_text(s) for s in prs.slides)
+    assert "5-Lens Capability Assessment" not in all_txt
+    assert "Critical Risks, Vulnerabilities" not in all_txt
+    assert "3-Stage Adoption Playbook" not in all_txt
 
 
 def test_finops_slide8_baseline_column_is_uniformly_left_aligned(clean_output_dir):
     from pptx.enum.text import PP_ALIGN
 
-    deck_path = generate_finops_deck({"document_metadata": {"organization_name": "AlignCorp"}}, process_name="AlignCorp")
+    deck_path = generate_finops_deck(
+        {
+            "document_metadata": {"organization_name": "AlignCorp"},
+            "domains": {
+                "cost_allocation_and_metadata": {"maturity": "Walk", "allocation_percentage": "72%", "recommendations": "Enforce tags"},
+                "budgeting_and_forecasting": {"maturity": "Crawl", "forecasting_cadence": "Quarterly", "recommendations": "Monthly rolling"},
+                "rate_optimization": {"maturity": "Walk", "commitment_coverage_percentage": "64%", "recommendations": "Increase to 78%"},
+                "workload_optimization": {"maturity": "Crawl", "compute_rightsizing_cadence": "Ad-hoc", "recommendations": "Automate schedules"},
+                "unit_economics_and_kpis": {"maturity": "Crawl", "primary_unit_metrics": "Cost per order", "recommendations": "Build daily telemetry"},
+                "organizational_governance_and_culture": {"maturity": "Walk", "finops_operating_model": "Part-time lead", "recommendations": "Charter CoE"},
+            },
+        },
+        process_name="AlignCorp",
+    )
     prs = pptx.Presentation(deck_path)
-    s8_tables = [sh.table for sh in prs.slides[7].shapes if sh.has_table]
+    domain_slide = next(s for s in list(prs.slides)[2:] if "FinOps Framework Domain Evaluations" in _slide_text(s))
+    s8_tables = [sh.table for sh in domain_slide.shapes if sh.has_table]
     assert len(s8_tables) == 1
     tbl = s8_tables[0]
     headers = [tbl.cell(0, c).text.strip() for c in range(len(tbl.columns))]

@@ -740,14 +740,17 @@ def export_finops_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[dict] = None,
     session_id: Optional[str] = None,
+    blank_template: bool = False,
 ) -> str:
     """Exports a structured question/answer spreadsheet (.xlsx) for the FinOps assessment.
-    If `data` is omitted, populates from current assessment baseline or template with blank answer cells.
+    When `blank_template=True` (or when `data` is omitted and no persisted baseline exists),
+    emits the full blank questionnaire template. Otherwise validates critical data and
+    exports only captured assessment sections.
     Returns the absolute path to the generated spreadsheet."""
     with _session(session_id):
-        if not data:
-            data = dispatch.DOMAINS["finops"].load_context()
-        return _export_finops_assessment_spreadsheet(output_path, data)
+        return _export_finops_assessment_spreadsheet(
+            output_path, data, blank_template=blank_template
+        )
 
 
 @mcp.tool

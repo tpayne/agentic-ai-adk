@@ -17,13 +17,19 @@ __all__ = [
 def export_finops_assessment_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[Dict[str, Any]] = None,
+    blank_template: bool = False,
 ) -> str:
     if config.is_mcp_mode():
         return _transport.call(
             "export_finops_spreadsheet",
-            {"output_path": output_path, "data": data, "session_id": paths.current_session_id()},
+            {
+                "output_path": output_path,
+                "data": data,
+                "blank_template": blank_template,
+                "session_id": paths.current_session_id(),
+            },
         )
-    return _toolkit_export(output_path, data)
+    return _toolkit_export(output_path, data, blank_template=blank_template)
 
 
 def import_finops_assessment_spreadsheet(

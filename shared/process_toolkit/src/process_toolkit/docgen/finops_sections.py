@@ -42,6 +42,12 @@ from process_toolkit.docgen.finops_charts import (
     resolve_finops_framework_profile,
     score_to_maturity,
 )
+from process_toolkit.finops.validation import (
+    get_captured_roadmap_phases,
+    has_captured_adoption_playbook,
+    has_captured_value,
+    normalize_captured_domains,
+)
 
 # Accent colors for structured sub-headings inside capability blocks
 _HEX_ACCENT_BLUE = RGBColor(30, 91, 136)   # #1E5B88
@@ -130,7 +136,7 @@ def _add_finops_executive_summary_section(
     chart_bundle: Optional[Dict[str, Any]] = None,
     data: Optional[Dict[str, Any]] = None,
 ) -> bool:
-    if not isinstance(exec_sum, dict) or not exec_sum:
+    if not isinstance(exec_sum, dict) or not has_captured_value(exec_sum):
         return False
 
     doc.add_heading(heading, level=1)
@@ -142,55 +148,65 @@ def _add_finops_executive_summary_section(
     # Opening framework methodology paragraph (FinOps Foundation compliant)
     doc.add_paragraph(
         "This FinOps Maturity Assessment follows the framework and maturity model established by the "
-        "FinOps Foundation. The objective is to quantify current cloud financial management maturity on "
-        "a 1.0 to 5.0 scale across the Crawl, Walk, and Run continuum, compare it against a tailored "
-        "target state and industry peer benchmark across the four FinOps Foundation Domains and 22 "
-        "Capabilities, and provide immediately actionable recommendations to close priority gaps."
+        "FinOps Foundation. The objective is to quantify captured cloud financial management maturity on "
+        "a 1.0 to 5.0 scale across the Crawl, Walk, and Run continuum, compare assessed areas against a "
+        "target state and industry peer benchmark, and provide actionable recommendations for the scope captured."
     )
 
     takeaway = exec_sum.get("executive_takeaway")
-    if takeaway:
+    if has_captured_value(takeaway):
         p_t = doc.add_paragraph()
         rt = p_t.add_run("Executive Takeaway: ")
         rt.bold = True
         rt.font.color.rgb = _HEX_ACCENT_BLUE
         p_t.add_run(str(takeaway))
 
-    # Metric summary table (enhanced with Weighted Current, Target & Benchmark from profile)
-    cur_score = profile.get("overall_current") if profile else exec_sum.get("maturity_score")
-    if cur_score is None:
+    # Metric summary table — ONLY include columns for metrics actually captured
+    cur_score = profile.get("overall_current") if profile else None
+    if cur_score is None and isinstance(exec_sum.get("maturity_score"), (int, float)):
         cur_score = exec_sum.get("maturity_score")
-    tgt_score = profile.get("overall_target") if profile else exec_sum.get("target_maturity_score")
-    if tgt_score is None:
+    tgt_score = profile.get("overall_target") if profile else None
+    if tgt_score is None and isinstance(exec_sum.get("target_maturity_score"), (int, float)):
         tgt_score = exec_sum.get("target_maturity_score")
-    bench_score = profile.get("overall_benchmark") if profile else exec_sum.get("industry_benchmark_score")
-    if bench_score is None:
+    bench_score = profile.get("overall_benchmark") if profile else None
+    if bench_score is None and isinstance(exec_sum.get("industry_benchmark_score"), (int, float)):
         bench_score = exec_sum.get("industry_benchmark_score")
+    overall_mat = (profile.get("overall_current_maturity") if profile else None) or (
+        exec_sum.get("overall_maturity") if has_captured_value(exec_sum.get("overall_maturity")) else None
+    )
+    raw_spend = exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
+    raw_savings = exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential")
 
-    headers = [
-        "Overall Maturity",
-        "Weighted Score (1-5)",
-        "Target Score (1-5)",
-        "Industry Benchmark",
-        "Annual Cloud Spend",
-        "Target Savings",
-    ]
-    table = doc.add_table(rows=1, cols=len(headers))
-    _set_header_row(table, headers)
-    row = table.add_row().cells
-    row[0].text = str((profile.get("overall_current_maturity") if profile else None) or exec_sum.get("overall_maturity") or "Crawl")
-    row[1].text = str(cur_score if cur_score is not None else "N/A")
-    row[2].text = str(tgt_score if tgt_score is not None else "N/A")
-    row[3].text = str(bench_score if bench_score is not None else "N/A")
-    row[4].text = str(exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend") or "N/A")
-    row[5].text = str(exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential") or "N/A")
-    apply_iso_table_formatting(table, doc)
-    doc.add_paragraph()
+    kpi_pairs: List[tuple] = []
+    if has_captured_value(overall_mat):
+        kpi_pairs.append(("Overall Maturity", str(overall_mat)))
+    if cur_score is not None:
+        kpi_pairs.append(("Weighted Score (1-5)", str(cur_score)))
+    if tgt_score is not None:
+        kpi_pairs.append(("Target Score (1-5)", str(tgt_score)))
+    if bench_score is not None:
+        kpi_pairs.append(("Industry Benchmark", str(bench_score)))
+    if has_captured_value(raw_spend):
+        kpi_pairs.append(("Annual Cloud Spend", str(raw_spend)))
+    if has_captured_value(raw_savings):
+        kpi_pairs.append(("Target Savings", str(raw_savings)))
 
-    # Scoring & Capability Weighting Disclosure Note
+    if kpi_pairs:
+        headers = [k for k, _ in kpi_pairs]
+        table = doc.add_table(rows=1, cols=len(headers))
+        _set_header_row(table, headers)
+        row = table.add_row().cells
+        for idx_k, (_, val_k) in enumerate(kpi_pairs):
+            row[idx_k].text = val_k
+        apply_iso_table_formatting(table, doc)
+        doc.add_paragraph()
+
+    # Scoring & Capability Weighting Disclosure Note (only when capabilities/domains or custom weights captured)
+    has_assessed_caps = bool(profile and profile.get("assessed_capability_count", 0) > 0)
+    has_custom_weights = bool(isinstance(data, dict) and isinstance(data.get("capability_weights"), dict) and has_captured_value(data.get("capability_weights")))
     weights_info = (profile or {}).get("weights") or {}
     weights_note = (profile or {}).get("weights_note") or ""
-    if weights_note or weights_info:
+    if (has_assessed_caps or has_custom_weights) and (weights_note or weights_info):
         p_w = doc.add_paragraph()
         rw_hdr = p_w.add_run("Scoring & Capability Weighting Note: ")
         rw_hdr.bold = True
@@ -201,8 +217,8 @@ def _add_finops_executive_summary_section(
             f"{weights_note} (Profile: {preset_label}). "
             f"{rationale + ' ' if rationale else ''}"
             "All domain and overall maturity scores are computed as percentage-weighted averages normalized to 100% "
-            "and may be customized per client priority via the FinOps Consulting Agent or the Excel Assessment Workbook "
-            "('Capability Weights & Config' and 'Maturity Scorecard & Grading' tabs)."
+            "across the assessed capabilities and may be customized per client priority via the FinOps Consulting Agent "
+            "or the Excel Assessment Workbook ('Capability Weights & Config' and 'Maturity Scorecard & Grading' tabs)."
         )
         p_w.add_run(note_body)
 
@@ -215,18 +231,17 @@ def _add_finops_executive_summary_section(
             caption="Figure 1: FinOps Foundation Framework — 4 Domains and 22 Core Capabilities (CC BY 4.0).",
         )
 
-    # Visual 2: Executive Maturity Gauges & 4-Domain Overview
+    # Visual 2: Executive Maturity Gauges & Domain Overview
     if chart_bundle and chart_bundle.get("executive_overview"):
         doc.add_paragraph(
             "The visual overview below quantifies where the organization currently sits on the Crawl, Walk, "
-            "and Run maturity scale versus its target state and industry peer benchmark, followed by "
-            "domain-level ratings across all four pillars."
+            "and Run maturity scale versus its target state and industry peer benchmark across assessed domains."
         )
         _add_centered_picture(
             doc,
             chart_bundle["executive_overview"],
             width_inches=6.3,
-            caption="Figure 2: Overall Current vs. Target Maturity Ratings (with Industry Benchmark) and 4-Domain Overview.",
+            caption="Figure 2: Overall Current vs. Target Maturity Ratings (with Industry Benchmark) and Assessed Domain Overview.",
         )
 
     # Visual 3: CFO Cloud Spend & Addressable Savings Waterfall Bridge
@@ -239,26 +254,30 @@ def _add_finops_executive_summary_section(
         )
 
     # Strengths and Gaps
-    strengths = exec_sum.get("key_strengths") or []
+    strengths = [s for s in (exec_sum.get("key_strengths") or []) if has_captured_value(s)]
     if strengths:
         doc.add_heading("1.1 Key Strengths Observed", level=2)
         for s in strengths:
             doc.add_paragraph(f"• {s}")
 
-    gaps = exec_sum.get("critical_gaps") or []
+    gaps = [g for g in (exec_sum.get("critical_gaps") or []) if has_captured_value(g)]
     if gaps:
         doc.add_heading("1.2 Critical Gaps & Vulnerabilities", level=2)
         for g in gaps:
             doc.add_paragraph(f"• {g}")
 
-    # Curated Top 10 Highest-ROI Priority Actions (as highlighted in full FinOps reports)
+    # Curated Highest-ROI Priority Actions (strictly from captured data — never backfilled from defaults)
     top_10 = _build_top_10_priority_actions(exec_sum, data, profile)
     if top_10:
-        doc.add_heading("1.3 Curated Top 10 Highest-ROI Priority Actions", level=2)
+        actions_heading = (
+            "1.3 Curated Top 10 Highest-ROI Priority Actions"
+            if len(top_10) >= 10
+            else "1.3 Curated Priority Actions"
+        )
+        doc.add_heading(actions_heading, level=2)
         doc.add_paragraph(
-            "Out of the full set of capability recommendations in this report, the ten actions below "
-            "deliver the highest return on investment by targeting the largest maturity gaps and immediate "
-            "cost-recapture opportunities with pragmatic implementation effort."
+            "The priority actions below target the highest-impact gaps and cost-recapture opportunities "
+            "captured in this assessment."
         )
         t10_headers = ["Rank", "Capability / Domain", "Priority Action", "Effort", "ROI / Impact", "Timeframe"]
         t10_table = doc.add_table(rows=1, cols=len(t10_headers))
@@ -269,70 +288,81 @@ def _add_finops_executive_summary_section(
             cap_dom = act.get("capability") or act.get("domain") or "FinOps"
             r[1].text = str(cap_dom)
             r[2].text = str(act.get("action") or act.get("title") or "")
-            r[3].text = str(act.get("effort") or "Medium")
-            r[4].text = str(act.get("roi_impact") or act.get("financial_impact") or "High")
-            r[5].text = str(act.get("timeframe") or ("0-30 Days" if idx <= 3 else ("30-90 Days" if idx <= 7 else "90-180 Days")))
+            r[3].text = str(act.get("effort") or "—")
+            r[4].text = str(act.get("roi_impact") or act.get("financial_impact") or "—")
+            r[5].text = str(act.get("timeframe") or "—")
         apply_iso_table_formatting(t10_table, doc)
         doc.add_paragraph()
 
-    # Dedicated Subsection 1.4: Scoring Methodology & Capability Weighting Model
-    if profile and profile.get("domains"):
+    # Dedicated Subsection 1.4: Scoring Methodology & Capability Weighting Model (only for assessed capabilities)
+    assessed_domains = [d for d in (profile.get("domains") or []) if d.get("assessed")] if profile else []
+    if profile and (assessed_domains or has_custom_weights):
         doc.add_heading("1.4 Scoring Methodology & Capability Weighting Model", level=2)
         w_info = profile.get("weights") or {}
         preset_disp = str(w_info.get("preset") or "enterprise_default").replace("_", " ").title()
         rationale_txt = str(w_info.get("rationale") or "").strip()
-        w_cur_disp = profile.get("overall_current", 0.0)
-        u_cur_disp = profile.get("unweighted_current", w_cur_disp)
+        w_cur_disp = profile.get("overall_current")
+        u_cur_disp = profile.get("unweighted_current") if profile.get("unweighted_current") is not None else w_cur_disp
+        score_text = (
+            f"Weighted Composite Score: {w_cur_disp:.1f} / 5.0 (Unweighted Baseline: {u_cur_disp:.1f} / 5.0). "
+            if w_cur_disp is not None and u_cur_disp is not None
+            else ""
+        )
         doc.add_paragraph(
             f"Overall and domain maturity scores are calculated using percentage-normalized capability weighting "
             f"(summing to 100.0%). Active Profile: {preset_disp} ({'Custom' if w_info.get('is_custom') else 'Default'}). "
-            f"Weighted Composite Score: {w_cur_disp:.1f} / 5.0 (Unweighted Baseline: {u_cur_disp:.1f} / 5.0). "
-            f"{rationale_txt}"
-        )
-        doc.add_paragraph(
-            "Built-in Presets & Customization: Weights may be tailored to any organization's priorities via the "
-            "FinOps Consulting Agent (using natural language or presets: Enterprise Default, Regulated Banking, "
-            "Cost-Reduction Sprint, or Equal) or edited directly in the Excel Assessment Workbook "
-            "('Capability Weights & Config' tab for all 22 capabilities and 'Maturity Scorecard & Grading' Col I). "
-            "Any capability set to 0% is excluded and remaining weights automatically normalize to 100%."
+            f"{score_text}{rationale_txt}"
         )
         if chart_bundle and chart_bundle.get("weighting_model"):
             _add_centered_picture(
                 doc,
                 chart_bundle["weighting_model"],
                 width_inches=6.35,
-                caption="Figure 4: FinOps Scoring Methodology — 4-Domain Percentage Weight Distribution & Top 10 Weighted Capabilities.",
+                caption="Figure 4: FinOps Scoring Methodology — Domain Percentage Weight Distribution & Top Weighted Capabilities.",
             )
 
-        # Full 4-Domain & 22-Capability Weighting Breakdown Table
-        wt_headers = ["Domain", "Domain Weight (%)", "Capability", "Capability Weight (%)", "Current Rating", "Weighted Contribution"]
-        wt_table = doc.add_table(rows=1, cols=len(wt_headers))
-        _set_header_row(wt_table, wt_headers)
-        total_wt = 0.0
-        total_contrib = 0.0
-        for dom in profile["domains"]:
-            dom_w = float(dom.get("weight_pct", 25.0))
-            for idx_c, cap in enumerate(dom.get("capabilities", [])):
-                cw = float(cap.get("weight_pct", 0.0))
-                contrib = round(float(cap["current_score"]) * (cw / 100.0), 3)
-                total_wt += cw
-                total_contrib += contrib
-                wr = wt_table.add_row().cells
-                wr[0].text = f"{dom['number']} {dom['title']}" if idx_c == 0 else ""
-                wr[1].text = f"{dom_w:.1f}%" if idx_c == 0 else ""
-                wr[2].text = f"{cap['id']} {cap['name']}"
-                wr[3].text = f"{cw:.1f}%"
-                wr[4].text = f"{cap['current_score']:.1f} / 5.0"
-                wr[5].text = f"{contrib:.2f}"
-        tot_r = wt_table.add_row().cells
-        tot_r[0].text = "TOTAL (NORMALIZED)"
-        tot_r[1].text = "100.0%"
-        tot_r[2].text = "22 Official Capabilities"
-        tot_r[3].text = f"{round(total_wt, 1):.1f}%"
-        tot_r[4].text = f"{w_cur_disp:.1f} / 5.0"
-        tot_r[5].text = f"{total_contrib:.2f}"
-        apply_iso_table_formatting(wt_table, doc)
-        doc.add_paragraph()
+        # Weighting Breakdown Table for assessed capabilities only
+        assessed_rows = []
+        raw_wt_sum = 0.0
+        for dom in assessed_domains:
+            dom_assessed_caps = [c for c in dom.get("capabilities", []) if c.get("assessed") and c.get("current_score") is not None]
+            if not dom_assessed_caps:
+                continue
+            for c in dom_assessed_caps:
+                raw_wt_sum += float(c.get("weight_pct", 0.0))
+            assessed_rows.append((dom, dom_assessed_caps))
+
+        if assessed_rows and raw_wt_sum > 0:
+            wt_headers = ["Domain", "Domain Weight (%)", "Capability", "Capability Weight (%)", "Current Rating", "Weighted Contribution"]
+            wt_table = doc.add_table(rows=1, cols=len(wt_headers))
+            _set_header_row(wt_table, wt_headers)
+            total_wt = 0.0
+            total_contrib = 0.0
+            cap_count = 0
+            for dom, dom_caps in assessed_rows:
+                dom_eff_w = sum(float(c.get("weight_pct", 0.0)) for c in dom_caps) / raw_wt_sum * 100.0
+                for idx_c, cap in enumerate(dom_caps):
+                    cw = float(cap.get("weight_pct", 0.0)) / raw_wt_sum * 100.0
+                    contrib = round(float(cap["current_score"]) * (cw / 100.0), 3)
+                    total_wt += cw
+                    total_contrib += contrib
+                    cap_count += 1
+                    wr = wt_table.add_row().cells
+                    wr[0].text = f"{dom['number']} {dom['title']}" if idx_c == 0 else ""
+                    wr[1].text = f"{dom_eff_w:.1f}%" if idx_c == 0 else ""
+                    wr[2].text = f"{cap['id']} {cap['name']}"
+                    wr[3].text = f"{cw:.1f}%"
+                    wr[4].text = f"{cap['current_score']:.1f} / 5.0"
+                    wr[5].text = f"{contrib:.2f}"
+            tot_r = wt_table.add_row().cells
+            tot_r[0].text = "TOTAL (NORMALIZED)"
+            tot_r[1].text = "100.0%"
+            tot_r[2].text = f"{cap_count} Assessed Capabilities"
+            tot_r[3].text = f"{round(total_wt, 1):.1f}%"
+            tot_r[4].text = f"{w_cur_disp:.1f} / 5.0" if w_cur_disp is not None else "—"
+            tot_r[5].text = f"{total_contrib:.2f}"
+            apply_iso_table_formatting(wt_table, doc)
+            doc.add_paragraph()
 
     return True
 
@@ -342,66 +372,38 @@ def _build_top_10_priority_actions(
     data: Optional[Dict[str, Any]],
     profile: Optional[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Returns up to 10 curated highest-ROI priority actions from explicit JSON,
-    actionable_recommendations, and largest capability maturity gaps."""
+    """Returns up to 10 curated priority actions strictly from captured JSON data
+    (``top_10_priority_actions`` or ``actionable_recommendations``) — never backfills
+    uncaptured items from static framework defaults."""
     explicit = exec_sum.get("top_10_priority_actions")
     if isinstance(explicit, list) and explicit:
         out = []
         for idx, item in enumerate(explicit[:10], start=1):
-            if isinstance(item, dict):
+            if isinstance(item, dict) and has_captured_value(item):
                 out.append(item)
-            else:
-                out.append({"rank": idx, "capability": "FinOps", "action": str(item), "effort": "Medium", "roi_impact": "High"})
-        return out
+            elif has_captured_value(item):
+                out.append({"rank": idx, "capability": "FinOps", "action": str(item)})
+        if out:
+            return out
 
     actions: List[Dict[str, Any]] = []
     seen_titles = set()
 
     if isinstance(data, dict):
         for rec in (data.get("actionable_recommendations") or []):
-            if not isinstance(rec, dict):
+            if not isinstance(rec, dict) or not has_captured_value(rec):
                 continue
             title = str(rec.get("title") or "").strip()
             if title and title.lower() not in seen_titles:
                 seen_titles.add(title.lower())
-                pri = str(rec.get("priority", "P1")).upper()
+                pri = str(rec.get("priority") or "").upper()
                 actions.append({
-                    "capability": rec.get("domain", "FinOps"),
+                    "capability": rec.get("domain") or "FinOps",
                     "action": title,
-                    "effort": rec.get("effort", "Medium"),
-                    "roi_impact": rec.get("estimated_annual_savings") or rec.get("financial_impact") or "High",
-                    "timeframe": "0-30 Days" if pri == "P1" else ("30-90 Days" if pri == "P2" else "90-180 Days"),
+                    "effort": rec.get("effort") or "—",
+                    "roi_impact": rec.get("estimated_annual_savings") or rec.get("financial_impact") or "—",
+                    "timeframe": rec.get("horizon") or ("0-30 Days" if pri == "P1" else ("30-90 Days" if pri == "P2" else ("90-180 Days" if pri else "—"))),
                 })
-
-    if profile and len(actions) < 10:
-        all_caps = [
-            cap
-            for dom in profile.get("domains", [])
-            for cap in dom.get("capabilities", [])
-            if cap.get("assessed", True)
-        ]
-        # Sort by largest maturity gap descending
-        all_caps.sort(key=lambda c: (-float(c.get("gap", 0.0)), float(c.get("current_score", 5.0))))
-        for cap in all_caps:
-            if len(actions) >= 10:
-                break
-            cap_actions = cap.get("action_items") or []
-            if not cap_actions:
-                continue
-            a_title, a_detail = cap_actions[0]
-            label = f"{a_title}: {a_detail}" if a_title and a_detail else (a_title or a_detail)
-            key = f"{cap['name']}:{a_title}".lower()
-            if key in seen_titles or label.lower() in seen_titles:
-                continue
-            seen_titles.add(key)
-            gap = float(cap.get("gap", 1.0))
-            actions.append({
-                "capability": f"{cap['id']} {cap['name']}",
-                "action": label,
-                "effort": "Low" if gap <= 1.2 else ("Medium" if gap <= 2.0 else "High"),
-                "roi_impact": f"Closes {gap:.1f}-pt gap ({cap['current_score']:.1f} -> {cap['target_score']:.1f})",
-                "timeframe": "0-30 Days" if len(actions) < 3 else ("30-90 Days" if len(actions) < 7 else "90-180 Days"),
-            })
 
     for idx, item in enumerate(actions[:10], start=1):
         item["rank"] = idx
@@ -430,9 +432,9 @@ def _add_finops_maturity_dashboard_section(
         caption="Figure 3: Complete FinOps Foundation Maturity Dashboard — Overall, 4 Domains, and 22 Capabilities.",
     )
 
-    # Compact 4-Domain numerical summary table beneath the dashboard (including Domain Weight %)
+    # Compact numerical summary table beneath the dashboard (assessed domains only)
     profile = chart_bundle.get("profile") or {}
-    domains = profile.get("domains") or []
+    domains = [d for d in (profile.get("domains") or []) if d.get("assessed") and d.get("current_score") is not None]
     if domains:
         headers = [
             "FinOps Foundation Domain",
@@ -451,11 +453,15 @@ def _add_finops_maturity_dashboard_section(
             r[0].text = f"{dom['number']} {dom['title']}"
             r[1].text = f"{float(dom.get('weight_pct', 25.0)):.1f}%"
             r[2].text = f"{dom['current_score']:.1f} / 5.0"
-            r[3].text = str(dom["current_maturity"])
-            r[4].text = f"{dom['target_score']:.1f} / 5.0"
-            r[5].text = str(dom["target_maturity"])
-            r[6].text = f"+{round(dom['target_score'] - dom['current_score'], 1):.1f}"
-            r[7].text = f"{dom['industry_benchmark']:.1f}"
+            r[3].text = str(dom.get("current_maturity") or "—")
+            r[4].text = f"{dom['target_score']:.1f} / 5.0" if dom.get("target_score") is not None else "—"
+            r[5].text = str(dom.get("target_maturity") or "—")
+            r[6].text = (
+                f"+{round(dom['target_score'] - dom['current_score'], 1):.1f}"
+                if dom.get("target_score") is not None
+                else "—"
+            )
+            r[7].text = f"{dom['industry_benchmark']:.1f}" if dom.get("industry_benchmark") is not None else "—"
         apply_iso_table_formatting(table, doc)
         w_note = profile.get("weights_note")
         scale_note = "Maturity Scale Thresholds: Crawl = 1.0–2.1 | Walk = 2.2–3.5 | Run = 3.6–5.0."
@@ -485,20 +491,26 @@ def _add_finops_capability_details_section(
     - Domain outcome description + embedded Per-Domain Bar Chart Card
     - For each Capability: Definition, Score Strip, Current Situation, Recommendation,
       Numbered Action Items, and Bulleted Benefits."""
-    domains = profile.get("domains") or []
+    domains = [
+        d for d in (profile.get("domains") or [])
+        if d.get("assessed") and any(c.get("assessed") and c.get("current_score") is not None for c in d.get("capabilities", []))
+    ]
     if not domains:
         return False
 
     doc.add_heading(heading, level=1)
     doc.add_paragraph(
         "This section provides detailed current-state findings, customized target-state recommendations, "
-        "prioritized action items, and expected business benefits for each of the four FinOps Foundation "
-        "Domains and their 22 underlying Capabilities."
+        "prioritized action items, and expected business benefits for the FinOps Foundation Domains "
+        "and Capabilities captured in this assessment."
     )
 
     charts = domain_charts or {}
 
     for dom_idx, dom in enumerate(domains, start=1):
+        assessed_caps = [c for c in dom.get("capabilities", []) if c.get("assessed") and c.get("current_score") is not None]
+        if not assessed_caps:
+            continue
         doc.add_heading(f"3.{dom_idx} Domain {dom_idx}: {dom['title']}", level=2)
         doc.add_paragraph(dom["description"])
 
@@ -512,19 +524,9 @@ def _add_finops_capability_details_section(
                 caption=f"{dom['title']} — Current ({dom['current_score']:.1f}) vs. Target ({dom['target_score']:.1f}) Maturity Scores.",
             )
 
-        for cap_idx, cap in enumerate(dom.get("capabilities", []), start=1):
+        for cap_idx, cap in enumerate(assessed_caps, start=1):
             doc.add_heading(f"3.{dom_idx}.{cap_idx} {cap['name']} (Capability {cap['id']})", level=3)
             doc.add_paragraph(cap["definition"])
-
-            if not cap.get("assessed", True):
-                p_na = doc.add_paragraph()
-                r_na = p_na.add_run("Scope Note: ")
-                r_na.bold = True
-                p_na.add_run(
-                    "This capability was excluded from the current assessment scope and can be evaluated "
-                    "in a subsequent FinOps maturity review cycle."
-                )
-                continue
 
             # Compact capability score strip (with Capability Weight %)
             s_headers = ["Current Rating", "Target Rating", "Maturity Gap", "Industry Benchmark", "Capability Weight"]
@@ -607,16 +609,11 @@ def _add_finops_capability_details_section(
 
 
 def _add_finops_domains_section(
-    doc: docx.Document, domains: Optional[Dict[str, Any]], heading: str = "4.0 Technical Cloud Domain Evidence & Telemetry"
+    doc: docx.Document, domains: Optional[Any], heading: str = "4.0 Technical Cloud Domain Evidence & Telemetry"
 ) -> bool:
-    if not isinstance(domains, dict) or not domains:
+    norm_domains = normalize_captured_domains({"domains": domains})
+    if not norm_domains:
         return False
-
-    doc.add_heading(heading, level=1)
-    doc.add_paragraph(
-        "Granular cloud financial management metrics and provider-specific practices observed across "
-        "AWS, Azure, GCP, Network, AI/GenAI, and Sustainability workloads."
-    )
 
     domain_configs = [
         ("cost_allocation_and_metadata", "Cost Allocation & Metadata", [
@@ -679,40 +676,64 @@ def _add_finops_domains_section(
         ]),
     ]
 
+    # Collect only domains that have at least one captured metric, finding, or recommendation
+    populated_domains = []
     for key, title, fields in domain_configs:
-        dom_data = domains.get(key)
-        if isinstance(dom_data, dict):
-            doc.add_heading(title, level=2)
+        dom_data = norm_domains.get(key)
+        if not isinstance(dom_data, dict):
+            continue
+        captured_rows = []
+        for label, primary_key, fallback_key in fields:
+            val = dom_data.get(primary_key)
+            if not has_captured_value(val) and fallback_key:
+                if isinstance(fallback_key, (tuple, list)):
+                    for fk in fallback_key:
+                        cand = dom_data.get(fk)
+                        if has_captured_value(cand):
+                            val = cand
+                            break
+                else:
+                    val = dom_data.get(fallback_key)
+            if has_captured_value(val):
+                captured_rows.append((label, str(val)))
+        findings_val = dom_data.get("findings") if has_captured_value(dom_data.get("findings")) else None
+        recs_val = dom_data.get("recommendations") if has_captured_value(dom_data.get("recommendations")) else None
+        if captured_rows or findings_val or recs_val:
+            populated_domains.append((title, captured_rows, findings_val, recs_val))
+
+    if not populated_domains:
+        return False
+
+    doc.add_heading(heading, level=1)
+    doc.add_paragraph(
+        "Granular cloud financial management metrics and provider-specific practices captured across "
+        "the assessed cloud domains."
+    )
+
+    for title, captured_rows, findings_val, recs_val in populated_domains:
+        doc.add_heading(title, level=2)
+        if captured_rows:
             headers = ["Dimension", "Assessment Finding / Metric"]
             table = doc.add_table(rows=1, cols=len(headers))
             _set_header_row(table, headers)
-            for label, primary_key, fallback_key in fields:
-                val = dom_data.get(primary_key)
-                if val is None and fallback_key:
-                    if isinstance(fallback_key, (tuple, list)):
-                        for fk in fallback_key:
-                            val = dom_data.get(fk)
-                            if val is not None:
-                                break
-                    else:
-                        val = dom_data.get(fallback_key)
+            for label, val_str in captured_rows:
                 row = table.add_row().cells
                 row[0].text = label
-                row[1].text = str(val if val is not None else "Not Evaluated")
+                row[1].text = val_str
             apply_iso_table_formatting(table, doc)
             doc.add_paragraph()
 
-            if dom_data.get("findings"):
-                p = doc.add_paragraph()
-                r = p.add_run("Detailed Findings: ")
-                r.bold = True
-                p.add_run(str(dom_data["findings"]))
+        if findings_val:
+            p = doc.add_paragraph()
+            r = p.add_run("Detailed Findings: ")
+            r.bold = True
+            p.add_run(str(findings_val))
 
-            if dom_data.get("recommendations"):
-                p = doc.add_paragraph()
-                r = p.add_run("Strategic Recommendation: ")
-                r.bold = True
-                p.add_run(str(dom_data["recommendations"]))
+        if recs_val:
+            p = doc.add_paragraph()
+            r = p.add_run("Strategic Recommendation: ")
+            r.bold = True
+            p.add_run(str(recs_val))
 
     return True
 
@@ -915,7 +936,8 @@ def _add_finops_recommendations_section(
 def _add_finops_roadmap_section(
     doc: docx.Document, roadmap: Optional[Dict[str, Any]], heading: str = "8.0 Implementation Roadmap"
 ) -> bool:
-    if not isinstance(roadmap, dict) or not roadmap:
+    captured_phases = get_captured_roadmap_phases({"roadmap": roadmap})
+    if not captured_phases:
         return False
 
     doc.add_heading(heading, level=1)
@@ -924,19 +946,14 @@ def _add_finops_roadmap_section(
         "sustainable cultural and architectural governance."
     )
 
-    phases = [
-        ("Phase 1: Quick Wins (0-30 Days)", ["phase_1_quick_wins", "phase_1_quick_wins_30d"]),
-        ("Phase 2: Operational Foundations (30-90 Days)", ["phase_2_foundations", "phase_2_foundational_capabilities_90d"]),
-        ("Phase 3: Scale, Automation & Culture (90-180 Days)", ["phase_3_scale_and_culture", "phase_3_scale_and_culture_180d"]),
+    phase_titles = [
+        ("phase_1", "Phase 1: Quick Wins (0-30 Days)"),
+        ("phase_2", "Phase 2: Operational Foundations (30-90 Days)"),
+        ("phase_3", "Phase 3: Scale, Automation & Culture (90-180 Days)"),
     ]
 
-    for title, keys in phases:
-        actions = []
-        for k in keys:
-            val = roadmap.get(k)
-            if val and isinstance(val, list):
-                actions = val
-                break
+    for key, title in phase_titles:
+        actions = captured_phases.get(key)
         if actions:
             doc.add_heading(title, level=2)
             for a in actions:
@@ -964,13 +981,10 @@ def _add_finops_adoption_playbook_section(
     heading: str = "8.5 FinOps Adoption Playbook, OCM & Cloud-Native Tooling",
 ) -> bool:
     """Renders the FinOps Foundation 3-Stage Adoption Playbook & Regulated Enterprise OCM
-    section (CC BY 4.0):
-    - Embedded 3-Stage Adoption & OCM Commitment Curve visual graphic
-    - Organization Playbook Posture (if provided)
-    - Enterprise & Regulated Stakeholder Personas Matrix (11 Personas)
-    - Stage 3 FinOps Launch Readiness Checklist
-    - Cloud-Native FinOps Tooling & Security/Accreditation Reference Matrix (AWS/Azure/GCP)
-    """
+    section (CC BY 4.0) ONLY when ``adoption_playbook`` data was captured."""
+    if not isinstance(data, dict) or not has_captured_adoption_playbook(data):
+        return False
+
     doc.add_heading(heading, level=1)
     doc.add_paragraph(
         "Implementing FinOps in an enterprise or regulated organization requires more than technical "

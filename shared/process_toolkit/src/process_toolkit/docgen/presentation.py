@@ -1218,19 +1218,34 @@ def _add_summary_qa_slide(
 # ==============================================================================
 
 def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> str:
-    """Builds a comprehensive, high-impact Executive PowerPoint presentation
-    for a Cloud FinOps Maturity & Optimization Assessment (adapted from the
-    FinOps Foundation Framework & Playbook under CC BY 4.0).
-    Includes embedded Maturity Gauges, Full 22-Capability Maturity Dashboard,
-    native editable 5-Lens PowerPoint charts, and 180-day roadmap.
+    """Builds an Executive PowerPoint presentation for a Cloud FinOps Maturity &
+    Optimization Assessment (adapted from the FinOps Foundation Framework & Playbook
+    under CC BY 4.0).
+
+    Strictly renders ONLY slides, KPIs, tables, charts, and bullets backed by data
+    actually captured in ``data``. Validates critical required fields upfront and
+    raises ``FinOpsMissingCriticalDataError`` if critical data is missing.
     """
+    from process_toolkit.finops.validation import (
+        get_captured_organization_name,
+        get_captured_roadmap_phases,
+        has_captured_adoption_playbook,
+        has_captured_executive_summary,
+        has_captured_value,
+        normalize_captured_domains,
+        validate_finops_critical_data,
+    )
+    from process_toolkit.finops.weights import format_domain_weights_note, resolve_weights
+
+    validate_finops_critical_data(data, artifact_label="FinOps executive deck")
+
     prs = _init_widescreen_presentation()
 
-    meta = data.get("document_metadata") or {}
-    assess_meta = data.get("assessment_metadata") or {}
-    org_name = meta.get("organization_name") or process_name
+    meta = data.get("document_metadata") if isinstance(data.get("document_metadata"), dict) else {}
+    assess_meta = data.get("assessment_metadata") if isinstance(data.get("assessment_metadata"), dict) else {}
+    org_name = get_captured_organization_name(data) or process_name
     title = f"{org_name} — Cloud FinOps Assessment"
-    subtitle = "FinOps Maturity Evaluation, 22-Capability Dashboard & 180-Day Roadmap"
+    subtitle = "FinOps Maturity Evaluation & Prioritized Action Plan"
 
     chart_bundle = None
     try:
@@ -1240,52 +1255,283 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
     try:
         profile = (chart_bundle or {}).get("profile") or {}
-        from process_toolkit.finops.weights import format_domain_weights_note, resolve_weights
         resolved_weights = profile.get("weights") or resolve_weights(data)
         weights_note = profile.get("weights_note") or format_domain_weights_note(resolved_weights)
         sc_area_w = resolved_weights.get("scorecard_area_weights") or {}
-        exec_summary = data.get("executive_summary") or {}
-        # Always prefer profile's percentage-weighted computed scores when available so
-        # custom capability_weights immediately flow into the Cover, KPI cards, and Summary.
-        overall_mat = profile.get("overall_current_maturity") or exec_summary.get("overall_maturity") or "Walk"
-        mat_score = str(profile.get("overall_current") if profile.get("overall_current") is not None else (exec_summary.get("maturity_score") or "3.2"))
-        target_score = str(profile.get("overall_target") if profile.get("overall_target") is not None else (exec_summary.get("target_maturity_score") or "4.5"))
-        bench_score = str(profile.get("overall_benchmark") if profile.get("overall_benchmark") is not None else (exec_summary.get("industry_benchmark_score") or "2.6"))
-        unweighted_score = str(profile.get("unweighted_current") if profile.get("unweighted_current") is not None else mat_score)
-        spend = str(exec_summary.get("annual_cloud_spend_estimate") or exec_summary.get("annual_cloud_spend") or "$12.0M")
-        savings = str(exec_summary.get("estimated_savings_percentage") or exec_summary.get("identified_savings_potential") or "22% - 28%")
+        exec_summary = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
 
-        # Split long savings text like "18% - 24% ($4.4M - $5.9M/yr)" cleanly into KPI value + subtext
+        # Extract ONLY captured metrics (None when not captured — never fabricate defaults)
+        overall_mat: Optional[str] = profile.get("overall_current_maturity") or (
+            str(exec_summary["overall_maturity"]).strip() if has_captured_value(exec_summary.get("overall_maturity")) else None
+        )
+        mat_score_num = profile.get("overall_current")
+        if mat_score_num is None and isinstance(exec_summary.get("maturity_score"), (int, float)):
+            mat_score_num = round(float(exec_summary["maturity_score"]), 1)
+        mat_score: Optional[str] = f"{mat_score_num}" if mat_score_num is not None else None
+
+        target_score_num = profile.get("overall_target")
+        if target_score_num is None and isinstance(exec_summary.get("target_maturity_score"), (int, float)):
+            target_score_num = round(float(exec_summary["target_maturity_score"]), 1)
+        target_score: Optional[str] = f"{target_score_num}" if target_score_num is not None else None
+
+        bench_score_num = profile.get("overall_benchmark")
+        if bench_score_num is None and isinstance(exec_summary.get("industry_benchmark_score"), (int, float)):
+            bench_score_num = round(float(exec_summary["industry_benchmark_score"]), 1)
+        bench_score: Optional[str] = f"{bench_score_num}" if bench_score_num is not None else None
+
+        unweighted_num = profile.get("unweighted_current")
+        unweighted_score: Optional[str] = f"{unweighted_num}" if unweighted_num is not None else mat_score
+
+        raw_spend = exec_summary.get("annual_cloud_spend_estimate") or exec_summary.get("annual_cloud_spend")
+        spend: Optional[str] = str(raw_spend).strip() if has_captured_value(raw_spend) else None
+
+        raw_savings = exec_summary.get("estimated_savings_percentage") or exec_summary.get("identified_savings_potential")
+        savings: Optional[str] = str(raw_savings).strip() if has_captured_value(raw_savings) else None
+
         savings_kpi_val = savings
         savings_kpi_sub = "Identified Waste & Rate Arbitrage"
-        if "(" in savings and ")" in savings:
+        if savings and "(" in savings and ")" in savings:
             m_sav = re.match(r"^\s*([^(]+?)\s*\(([^)]+)\)\s*$", savings)
             if m_sav:
                 savings_kpi_val = m_sav.group(1).strip()
                 savings_kpi_sub = f"{m_sav.group(2).strip()} Addressable Savings"
 
-        raw_domains = data.get("domains")
-        if isinstance(raw_domains, dict):
-            domains = raw_domains
-        elif isinstance(raw_domains, list):
-            domains = {d.get("domain_name") or d.get("name", f"domain_{i}"): d for i, d in enumerate(raw_domains) if isinstance(d, dict)}
-        else:
-            domains = {}
-
+        domains = normalize_captured_domains(data)
         rate_dom = domains.get("rate_optimization") if isinstance(domains.get("rate_optimization"), dict) else {}
-        cov = rate_dom.get("commitment_coverage_percentage") or "82%"
-        util = rate_dom.get("commitment_utilization_percentage") or "96%"
+        cov = str(rate_dom["commitment_coverage_percentage"]).strip() if has_captured_value(rate_dom.get("commitment_coverage_percentage")) else None
+        util = str(rate_dom["commitment_utilization_percentage"]).strip() if has_captured_value(rate_dom.get("commitment_utilization_percentage")) else None
+
+        # Pre-compute captured slide datasets so Agenda & slide numbers match 1:1
+        bridge = (chart_bundle or {}).get("savings_bridge") or None
+        recs_all = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
+        obs = [o for o in (data.get("observations_and_findings") or []) if isinstance(o, dict) and has_captured_value(o)]
+        lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict) and has_captured_value(la)][:6]
+        captured_roadmap = get_captured_roadmap_phases(data)
+
+        # Build captured Domain Evaluations rows ONLY for domains present in data["domains"]
+        def _domain_action_hint(dom_dict: Dict[str, Any], keywords: Tuple[str, ...]) -> str:
+            if has_captured_value(dom_dict.get("recommendations")):
+                return str(dom_dict["recommendations"]).strip()[:110]
+            for r in recs_all:
+                r_dom = str(r.get("domain") or "").lower()
+                if any(kw in r_dom for kw in keywords):
+                    t = str(r.get("title") or "").strip()
+                    if t:
+                        return t[:110]
+            return "—"
+
+        w_uuc = round(float(sc_area_w.get("CAP-001", 15.0)) + float(sc_area_w.get("CAP-002", 10.0)), 1)
+        w_qbv = round(float(sc_area_w.get("CAP-003", 15.0)) + float(sc_area_w.get("CAP-004", 10.0)), 1)
+        w_rate = round(float(sc_area_w.get("CAP-005", 12.0)), 1)
+        w_work = round(float(sc_area_w.get("CAP-006", 11.0)), 1)
+        cap007_total = float(sc_area_w.get("CAP-007", 7.0))
+        w_net = round(cap007_total * (4.0 / 7.0), 1)
+        w_ai = round(cap007_total * (3.0 / 7.0), 1)
+        w_gov = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.8, 1)
+        w_sust = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.2, 1)
+
+        domain_rows: List[List[str]] = []
+        if "cost_allocation_and_metadata" in domains:
+            d = domains["cost_allocation_and_metadata"]
+            alloc_pct = d.get("allocation_percentage") or d.get("allocated_spend_percentage")
+            baseline = f"{alloc_pct} Allocated" if has_captured_value(alloc_pct) else (
+                str(d.get("tagging_policy_status"))[:24] if has_captured_value(d.get("tagging_policy_status")) else "—"
+            )
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Understand Usage & Cost", "Cost Allocation & FOCUS 1.1", f"{w_uuc:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("allocation", "tagging", "understand"))])
+        if "budgeting_and_forecasting" in domains:
+            d = domains["budgeting_and_forecasting"]
+            var_val = d.get("historical_variance_percentage") or d.get("variance_percentage") or d.get("variance_threshold_percentage")
+            baseline = f"{var_val} Variance" if has_captured_value(var_val) else (
+                str(d.get("forecasting_cadence"))[:24] if has_captured_value(d.get("forecasting_cadence")) else "—"
+            )
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Quantify Business Value", "Forecasting & Budgeting", f"{w_qbv:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("forecast", "budget", "quantify"))])
+        if "unit_economics_and_kpis" in domains and "budgeting_and_forecasting" not in domains:
+            d = domains["unit_economics_and_kpis"]
+            ue_val = d.get("primary_unit_metrics") or d.get("unit_economic_tracking_maturity")
+            baseline = str(ue_val)[:24] if has_captured_value(ue_val) else "—"
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Quantify Business Value", "Unit Economics & KPIs", f"{w_qbv:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("unit", "value", "kpi"))])
+        if "rate_optimization" in domains:
+            d = domains["rate_optimization"]
+            baseline = f"{cov} Coverage" if cov else (f"{util} Util" if util else "—")
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Optimize Usage & Cost", "Rate & Commitment Coverage", f"{w_rate:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("rate", "commit", "savings plan"))])
+        if "workload_optimization" in domains:
+            d = domains["workload_optimization"]
+            cpu = d.get("average_cpu_utilization")
+            baseline = f"{cpu} Avg CPU" if has_captured_value(cpu) else (
+                str(d.get("compute_rightsizing_cadence"))[:24] if has_captured_value(d.get("compute_rightsizing_cadence")) else "—"
+            )
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("workload", "rightsizing", "waste"))])
+        if "network_and_data_transfer" in domains:
+            d = domains["network_and_data_transfer"]
+            egr = d.get("egress_spend_percentage")
+            baseline = f"{egr} Egress" if has_captured_value(egr) else (
+                str(d.get("private_connectivity_status"))[:24] if has_captured_value(d.get("private_connectivity_status")) else "—"
+            )
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Optimize Usage & Cost", "Network & Egress", f"{w_net:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("network", "egress"))])
+        if "ai_and_data_platforms" in domains:
+            d = domains["ai_and_data_platforms"]
+            ai_g = d.get("ai_spend_tracking_granularity") or d.get("ai_unit_cost_metric")
+            baseline = str(ai_g)[:24] if has_captured_value(ai_g) else "—"
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Optimize Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "data platform"))])
+        if "organizational_governance_and_culture" in domains:
+            d = domains["organizational_governance_and_culture"]
+            focp_raw = d.get("focp_certified_engineers_count") or d.get("finops_certified_practitioners_count") or d.get("finops_operating_model")
+            if has_captured_value(focp_raw):
+                focp_str = str(focp_raw)
+                m_focp = re.search(r"(\d+)\s+(?:Certified\s+)?Practitioners?", focp_str, re.IGNORECASE)
+                focp_display = f"{m_focp.group(1)} FOCP Certified" if m_focp else focp_str[:24]
+            else:
+                focp_display = "—"
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Manage FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", str(mat) if has_captured_value(mat) else "—", focp_display, _domain_action_hint(d, ("governance", "culture", "practice"))])
+        if "sustainability" in domains:
+            d = domains["sustainability"]
+            em = d.get("emissions_tracking_status") or d.get("green_region_policy")
+            baseline = str(em)[:24] if has_captured_value(em) else "—"
+            mat = d.get("maturity") or d.get("maturity_level")
+            domain_rows.append(["Manage FinOps Practice", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green"))])
+
+        # Build captured KPI cards for Executive Summary slide
+        exec_kpis: List[Tuple[str, str, str, Any]] = []
+        if spend:
+            exec_kpis.append((spend, "Annual Cloud Spend", "Captured Cloud Footprint", COLOR_ROYAL_BLUE))
+        if mat_score or overall_mat:
+            mat_val = f"{overall_mat} ({mat_score})" if (overall_mat and mat_score) else (overall_mat or f"{mat_score}/5.0")
+            sub_parts = []
+            if target_score:
+                sub_parts.append(f"Target {target_score}")
+            if bench_score:
+                sub_parts.append(f"Bench {bench_score}")
+            exec_kpis.append((mat_val, "Weighted Maturity Score", " | ".join(sub_parts) or "FinOps Assessment", COLOR_PRIMARY_BLUE))
+        if savings_kpi_val:
+            exec_kpis.append((savings_kpi_val, "Target Savings Potential", savings_kpi_sub, COLOR_TEAL))
+        if cov or util:
+            cov_util_val = f"{cov} / {util}" if (cov and util) else (cov or util or "")
+            cov_util_lbl = "Commitment Coverage / Util" if (cov and util) else ("Commitment Coverage" if cov else "Commitment Utilization")
+            exec_kpis.append((cov_util_val, cov_util_lbl, "RI / Savings Plans / CUDs", COLOR_INDIGO))
+
+        takeaway_captured = str(exec_summary["executive_takeaway"]).strip() if has_captured_value(exec_summary.get("executive_takeaway")) else None
+        strengths_captured = [str(s).strip() for s in (exec_summary.get("key_strengths") or []) if has_captured_value(s)]
+        gaps_captured = [str(g).strip() for g in (exec_summary.get("critical_gaps") or []) if has_captured_value(g)]
+
+        # Captured governance points (strictly from captured governance domain / adoption_playbook)
+        gov_dom = domains.get("organizational_governance_and_culture") if isinstance(domains.get("organizational_governance_and_culture"), dict) else {}
+        pb_dict = data.get("adoption_playbook") if isinstance(data.get("adoption_playbook"), dict) else {}
+        gov_points: List[Tuple[str, str]] = []
+        for g_label, g_val in (
+            ("FinOps Operating Model", pb_dict.get("organizational_home") or gov_dom.get("finops_operating_model")),
+            ("Cross-Functional Alignment", gov_dom.get("cross_functional_alignment")),
+            ("Cloud Policy Guardrails", gov_dom.get("cloud_policy_guardrails") or gov_dom.get("engineering_cost_visibility")),
+            ("OCM & Federated Pacing", pb_dict.get("ocm_stage") or pb_dict.get("federated_pacing_notes") or gov_dom.get("ocm_and_federated_pacing")),
+            ("Enablement & Certification", gov_dom.get("enablement_and_training") or gov_dom.get("finops_certified_practitioners_count")),
+        ):
+            if has_captured_value(g_val):
+                gov_points.append((g_label, str(g_val).strip()))
+
+        imm_actions: List[Tuple[str, str]] = []
+        for r_i, rec_item in enumerate(recs_all[:4], start=1):
+            r_title = str(rec_item.get("title") or "").strip()
+            if not r_title:
+                continue
+            r_plan = str(rec_item.get("action_plan") or "").strip().splitlines()
+            first_step = re.sub(r"^\s*\d+\.\s*", "", r_plan[0]).strip() if r_plan else ""
+            r_imp = str(rec_item.get("financial_impact") or "").strip()
+            r_hor = str(rec_item.get("horizon") or "").strip()
+            r_desc = first_step or (f"Target impact: {r_imp}" + (f" ({r_hor})" if r_hor else "") if r_imp else "")
+            if r_imp and r_desc and r_imp.lower() not in r_desc.lower():
+                r_desc = f"{r_desc} ({r_imp})"
+            imm_actions.append((f"{r_i}. {r_title}", r_desc))
+
+        # Parse 5-lens data if captured
+        parsed_lenses = [extract_lens_scores_0_to_20(la) for la in lens_assessments] if lens_assessments else []
+
+        # Determine exact slides to include (no empty or fabricated slides!)
+        include_exec_summary = has_captured_executive_summary(data) and bool(
+            exec_kpis or takeaway_captured or strengths_captured or gaps_captured
+        )
+        include_maturity_overview = bool(chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]))
+        include_weighting_model = bool(chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]))
+        cap_grid_path = (chart_bundle or {}).get("capability_grid") or (chart_bundle or {}).get("full_dashboard")
+        include_capability_grid = bool(cap_grid_path and os.path.isfile(cap_grid_path))
+        include_waterfall = bool(bridge and chart_bundle and chart_bundle.get("savings_waterfall") and os.path.isfile(chart_bundle["savings_waterfall"]))
+        include_domain_eval = bool(domain_rows)
+        include_5lens_bar = bool(lens_assessments)
+        include_5lens_radar = bool(parsed_lenses and chart_bundle and chart_bundle.get("lens_radar") and os.path.isfile(chart_bundle["lens_radar"]))
+        include_gaps = bool(obs)
+        include_roi_matrix = bool(recs_all and chart_bundle and chart_bundle.get("roi_matrix") and os.path.isfile(chart_bundle["roi_matrix"]))
+        include_recs_table = bool(recs_all)
+        include_roadmap = bool(captured_roadmap)
+        include_adoption_playbook = bool(has_captured_adoption_playbook(data) and chart_bundle and chart_bundle.get("adoption_playbook") and os.path.isfile(chart_bundle["adoption_playbook"]))
+        include_governance_next = bool(gov_points or imm_actions)
+
+        # Build dynamic Agenda list matching ONLY the slides actually generated
+        agenda_items: List[str] = []
+        if include_exec_summary:
+            agenda_items.append("Executive Summary & Cloud Financial Baseline")
+        if include_maturity_overview:
+            agenda_items.append("FinOps Foundation Maturity Overview vs. Peer Benchmark")
+        if include_weighting_model:
+            agenda_items.append("Scoring Methodology & Capability Weighting Model")
+        if include_capability_grid:
+            agenda_items.append("FinOps Capability Maturity Breakdown (Assessed Scope)")
+        if include_waterfall:
+            agenda_items.append("CFO Cloud Spend & Addressable Savings Waterfall Bridge")
+        if include_domain_eval:
+            agenda_items.append("FinOps Framework Domain Evaluations")
+        if include_5lens_bar:
+            agenda_items.append("5-Lens Capability Maturity: Current vs. Target Scores")
+        if include_5lens_radar:
+            agenda_items.append("5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard")
+        if include_gaps:
+            agenda_items.append("Critical Vulnerabilities & Governance Gaps")
+        if include_roi_matrix:
+            agenda_items.append("ROI vs. Implementation Effort Prioritization Matrix")
+        if include_recs_table:
+            agenda_items.append("Prioritized Recommendations Backlog")
+        if include_roadmap:
+            agenda_items.append("Phased Implementation Timeline & Value Realization")
+        if include_adoption_playbook:
+            agenda_items.append("FinOps Adoption Playbook & Change Management (OCM)")
+        if include_governance_next:
+            agenda_items.append("Governance Framework & Immediate Next Steps")
+        agenda_items.append("Summary, Conclusion & Q&A")
 
         # -------------------------------------------------------------------------
         # SLIDE 1: COVER
         # -------------------------------------------------------------------------
-        metadata_cards = [
-            ("Client / Organization", org_name),
-            ("Lead Assessor", meta.get("assessor") or meta.get("assessment_lead") or assess_meta.get("assessor") or "Cloud FinOps Advisory Lead"),
-            ("Date", meta.get("assessment_date") or assess_meta.get("assessment_date") or datetime.now().strftime("%Y-%m-%d")),
-            ("Cloud Scope", meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope") or "Multi-Cloud (AWS / Azure / GCP)"),
-        ]
-        badge = f"{overall_mat.upper()} MATURITY  |  Weighted {mat_score} -> Target {target_score} / 5.0  (Benchmark {bench_score})"
+        metadata_cards: List[Tuple[str, str]] = [("Client / Organization", org_name)]
+        assessor_val = meta.get("assessor") or meta.get("assessment_lead") or assess_meta.get("assessor")
+        if has_captured_value(assessor_val):
+            metadata_cards.append(("Lead Assessor", str(assessor_val)))
+        date_val = meta.get("assessment_date") or assess_meta.get("assessment_date")
+        if has_captured_value(date_val):
+            metadata_cards.append(("Date", str(date_val)))
+        scope_val = meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope")
+        if has_captured_value(scope_val):
+            metadata_cards.append(("Cloud Scope", str(scope_val)))
+
+        badge: Optional[str] = None
+        if overall_mat and mat_score:
+            badge_parts = [f"{overall_mat.upper()} MATURITY", f"Weighted {mat_score}"]
+            if target_score:
+                badge_parts[-1] += f" -> Target {target_score} / 5.0"
+            else:
+                badge_parts[-1] += " / 5.0"
+            if bench_score:
+                badge_parts[-1] += f"  (Benchmark {bench_score})"
+            badge = "  |  ".join(badge_parts)
+        elif overall_mat:
+            badge = f"{overall_mat.upper()} MATURITY ASSESSMENT"
+        elif spend:
+            badge = f"ASSESSED CLOUD SPEND: {spend}"
+
         finops_cover_footnote = (
             "Attribution (CC BY 4.0): Framework taxonomy, maturity model, and adoption playbook concepts adapted from the "
             "FinOps Foundation (https://www.finops.org/) under Creative Commons Attribution 4.0 International (CC BY 4.0). "
@@ -1305,280 +1551,265 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         )
 
         # -------------------------------------------------------------------------
-        # SLIDE 2: AGENDA (2-Column Balanced Layout for 15 Sections)
+        # SLIDE 2: DYNAMIC AGENDA
         # -------------------------------------------------------------------------
-        _add_agenda_slide(prs, [
-            "Executive Summary & Cloud Financial Baseline",
-            "FinOps Foundation Maturity Overview vs. Peer Benchmark",
-            "Scoring Methodology & Capability Weighting Model",
-            "FinOps Capability Maturity Breakdown (4 Domains × 22 Capabilities)",
-            "CFO Cloud Spend & Addressable Savings Waterfall Bridge",
-            "FinOps Framework Domain Evaluations",
-            "5-Lens Capability Maturity: Current vs. Target Scores",
-            "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard",
-            "Critical Vulnerabilities & Governance Gaps",
-            "ROI vs. Implementation Effort Prioritization Matrix",
-            "Prioritized Recommendations Backlog",
-            "Phased Implementation Timeline & Value Realization",
-            "FinOps Adoption Playbook & Change Management (OCM)",
-            "Governance Framework & Immediate Next Steps",
-            "Summary, Conclusion & Q&A",
-        ], "CLOUD FINANCIAL MANAGEMENT (FINOPS)", 2)
+        _add_agenda_slide(prs, agenda_items, "CLOUD FINANCIAL MANAGEMENT (FINOPS)", 2)
 
-        # -------------------------------------------------------------------------
-        # SLIDE 3: EXECUTIVE SUMMARY & FINANCIAL KPI SCORECARD
-        # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Executive Summary & Cloud Financial Baseline", "FINOPS OVERVIEW", 3)
+        slide_num = 2
 
-        # 4 Top KPI Cards (with auto-scaled font sizes & split savings subtext)
-        kpi_w = (w - Inches(0.6)) / 4
-        kpi_h = Inches(1.22)
-        _add_kpi_card(slide, x, y, kpi_w, kpi_h, spend, "Annual Cloud Spend", "Total Enterprise Footprint", COLOR_ROYAL_BLUE)
-        _add_kpi_card(slide, x + kpi_w + Inches(0.2), y, kpi_w, kpi_h, f"{overall_mat} ({mat_score})", "Weighted Maturity Score", f"Target {target_score} | Bench {bench_score}", COLOR_PRIMARY_BLUE)
-        _add_kpi_card(slide, x + (kpi_w + Inches(0.2)) * 2, y, kpi_w, kpi_h, savings_kpi_val, "Target Savings Potential", savings_kpi_sub, COLOR_TEAL)
-        _add_kpi_card(slide, x + (kpi_w + Inches(0.2)) * 3, y, kpi_w, kpi_h, f"{cov} / {util}", "Commitment Coverage / Util", "RI / Savings Plans / GCP CUDs", COLOR_INDIGO)
+        def _next_slide_num() -> int:
+            nonlocal slide_num
+            slide_num += 1
+            return slide_num
 
-        # Executive Takeaway Narrative Box
-        y_narrative = y + kpi_h + Inches(0.16)
-        h_narrative = Inches(1.74)
-        box_narrative = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y_narrative, w, h_narrative)
-        box_narrative.fill.solid()
-        box_narrative.fill.fore_color.rgb = COLOR_CARD_BG
-        box_narrative.line.color.rgb = COLOR_CARD_BORDER
-
-        tf_n = box_narrative.text_frame
-        tf_n.word_wrap = True
-        tf_n.vertical_anchor = MSO_ANCHOR.TOP
-        tf_n.margin_left = Inches(0.18)
-        tf_n.margin_right = Inches(0.18)
-        tf_n.margin_top = Inches(0.10)
-        tf_n.margin_bottom = Inches(0.08)
-        p_n_title = tf_n.paragraphs[0]
-        p_n_title.text = "EXECUTIVE TAKEAWAY & STRATEGIC FINDINGS"
-        p_n_title.font.name = "Arial"
-        p_n_title.font.size = Pt(9.5)
-        p_n_title.font.bold = True
-        p_n_title.font.color.rgb = COLOR_ROYAL_BLUE
-
-        p_n_body = tf_n.add_paragraph()
-        takeaway_text = exec_summary.get("executive_takeaway") or (
-            f"The organization is currently operating at a {overall_mat} maturity posture ({mat_score}/5.0 weighted vs. {bench_score} industry benchmark). "
-            f"By formalizing preventative tagging enforcement, scaling commitment coverage, and automating non-prod waste remediation, "
-            f"the enterprise can advance toward {target_score}/5.0 and capture an estimated {savings} in annualized run-rate savings."
-        )
-        p_n_body.text = takeaway_text
-        p_n_body.font.name = "Arial"
-        p_n_body.font.size = Pt(9.2 if len(takeaway_text) > 360 else 10.0)
-        p_n_body.font.color.rgb = COLOR_DARK_NAVY
-        p_n_body.space_before = Pt(4)
-
-        # Strengths vs Gaps Callout Columns below
-        y_cols = y_narrative + h_narrative + Inches(0.16)
-        col_w = (w - Inches(0.3)) / 2
-        col_h = y + h - y_cols  # ~2.22 inches
-
-        # Strengths box
-        box_s = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y_cols, col_w, col_h)
-        box_s.fill.solid()
-        box_s.fill.fore_color.rgb = COLOR_GREEN_FILL
-        box_s.line.color.rgb = COLOR_GREEN_TEXT
-        tf_s = box_s.text_frame
-        tf_s.word_wrap = True
-        tf_s.vertical_anchor = MSO_ANCHOR.TOP
-        tf_s.margin_left = Inches(0.16)
-        tf_s.margin_right = Inches(0.16)
-        tf_s.margin_top = Inches(0.10)
-        tf_s.margin_bottom = Inches(0.08)
-        p_s_h = tf_s.paragraphs[0]
-        p_s_h.text = "✓ KEY OBSERVED STRENGTHS"
-        p_s_h.font.bold = True
-        p_s_h.font.size = Pt(9.5)
-        p_s_h.font.color.rgb = COLOR_GREEN_TEXT
-        for s_item in (exec_summary.get("key_strengths") or [
-            "Consolidated master billing hierarchy active across accounts",
-            "Executive leadership buy-in for cloud cost accountability",
-        ])[:2]:
-            p = tf_s.add_paragraph()
-            p.text = f"• {s_item}"
-            p.font.size = Pt(8.8)
-            p.font.color.rgb = COLOR_DARK_NAVY
-            p.space_before = Pt(4)
-
-        # Gaps box
-        box_g = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + col_w + Inches(0.3), y_cols, col_w, col_h)
-        box_g.fill.solid()
-        box_g.fill.fore_color.rgb = COLOR_RED_FILL
-        box_g.line.color.rgb = COLOR_RED_TEXT
-        tf_g = box_g.text_frame
-        tf_g.word_wrap = True
-        tf_g.vertical_anchor = MSO_ANCHOR.TOP
-        tf_g.margin_left = Inches(0.16)
-        tf_g.margin_right = Inches(0.16)
-        tf_g.margin_top = Inches(0.10)
-        tf_g.margin_bottom = Inches(0.08)
-        p_g_h = tf_g.paragraphs[0]
-        p_g_h.text = "⚠ CRITICAL VULNERABILITIES & BOTTLENECKS"
-        p_g_h.font.bold = True
-        p_g_h.font.size = Pt(9.5)
-        p_g_h.font.color.rgb = COLOR_RED_TEXT
-        for g_item in (exec_summary.get("critical_gaps") or [
-            "Incomplete preventative tagging enforcement allowing untagged spend",
-            "Absence of automated idle resource decommissioning in non-prod",
-        ])[:2]:
-            p = tf_g.add_paragraph()
-            p.text = f"• {g_item}"
-            p.font.size = Pt(8.8)
-            p.font.color.rgb = COLOR_DARK_NAVY
-            p.space_before = Pt(4)
-
-        _autofit_card_group([box_narrative], min_body_pt=10.0, max_body_pt=13.0, max_header_pt=13.5, max_fill=0.86)
-        _autofit_card_group([box_s, box_g], min_body_pt=10.0, max_body_pt=12.5, max_header_pt=13.5, max_fill=0.86)
-
-        # -------------------------------------------------------------------------
-        # SLIDE 4: FINOPS MATURITY OVERVIEW vs. PEER BENCHMARK (VISUAL GAUGES)
-        # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps Foundation Maturity Overview vs. Peer Benchmark", "BENCHMARKING", 4
-        )
-        pic_s4 = None
-        if chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]):
-            pic_s4 = slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.45), y, width=w - Inches(0.90))
-        prof_doms = profile.get("domains") or []
-        lowest_dom = min(prof_doms, key=lambda d: float(d.get("current_score", 5.0))) if prof_doms else None
-        highest_dom = max(prof_doms, key=lambda d: float(d.get("current_score", 0.0))) if prof_doms else None
+        assessed_prof_doms = [d for d in (profile.get("domains") or []) if d.get("assessed") and d.get("current_score") is not None]
+        lowest_dom = min(assessed_prof_doms, key=lambda d: float(d["current_score"])) if assessed_prof_doms else None
+        highest_dom = max(assessed_prof_doms, key=lambda d: float(d["current_score"])) if assessed_prof_doms else None
         dw_map = resolved_weights.get("domain_weights") or {}
-        # CONFIRMED AS A REAL BUG: this always said "you are ahead of" the
-        # peer benchmark regardless of whether the org's own score is
-        # actually above or below it -- a below-benchmark score (the whole
-        # reason to show the comparison) rendered a factually backwards
-        # claim to an executive audience.
-        try:
-            _mat_f, _bench_f = float(mat_score), float(bench_score)
-        except (TypeError, ValueError):
-            _mat_f = _bench_f = 0.0
-        if _mat_f > _bench_f:
-            bench_clause = f"you are ahead of the {bench_score} peer benchmark"
-        elif _mat_f < _bench_f:
-            bench_clause = f"you are behind the {bench_score} peer benchmark"
-        else:
-            bench_clause = f"you are at parity with the {bench_score} peer benchmark"
-        s4_headline = (
-            f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), {bench_clause} — "
-            f"improving {lowest_dom['title']} ({lowest_dom['current_score']:.1f}) offers the biggest jump toward your {target_score} goal."
-            if lowest_dom
-            else f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), {bench_clause}, targeting {target_score}/5.0 on priority capabilities."
-        )
-        callout_s4 = _add_executive_callout_banner(
-            slide, x, y + Inches(4.36), w, Inches(1.06),
-            s4_headline,
-            f"Scores are weighted across all four domains ({weights_note}) — see Slide 5 for full weighting details.",
-        )
-        _add_dissolve_animations(
-            slide,
-            [([pic_s4], 1500)] if pic_s4 is not None else [],
-            click_steps=[[callout_s4]],
-        )
 
         # -------------------------------------------------------------------------
-        # SLIDE 5: DEDICATED SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL
+        # EXECUTIVE SUMMARY & FINANCIAL KPI SCORECARD (only captured items)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "Scoring Methodology & Capability Weighting Model", "WEIGHTING MODEL", 5
-        )
-        pic_s5 = None
-        if chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]):
-            # Full-width boardroom-legible chart (~11.2" wide x 3.89" tall, cleanly above bottom cards)
+        if include_exec_summary:
+            slide, x, y, w, h = _add_content_slide(prs, "Executive Summary & Cloud Financial Baseline", "FINOPS OVERVIEW", _next_slide_num())
+
+            cursor_y = y
+            if exec_kpis:
+                n_kpis = len(exec_kpis)
+                gap_k = Inches(0.2)
+                kpi_w = (w - gap_k * (n_kpis - 1)) / n_kpis
+                kpi_h = Inches(1.22)
+                for idx_k, (k_val, k_lbl, k_sub, k_col) in enumerate(exec_kpis):
+                    _add_kpi_card(slide, x + (kpi_w + gap_k) * idx_k, cursor_y, kpi_w, kpi_h, k_val, k_lbl, k_sub, k_col)
+                cursor_y += kpi_h + Inches(0.18)
+
+            has_bottom_cards = bool(strengths_captured or gaps_captured)
+            if takeaway_captured:
+                h_narrative = Inches(1.74) if has_bottom_cards else (y + h - cursor_y)
+                box_narrative = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, cursor_y, w, h_narrative)
+                box_narrative.fill.solid()
+                box_narrative.fill.fore_color.rgb = COLOR_CARD_BG
+                box_narrative.line.color.rgb = COLOR_CARD_BORDER
+                tf_n = box_narrative.text_frame
+                tf_n.word_wrap = True
+                tf_n.vertical_anchor = MSO_ANCHOR.TOP
+                tf_n.margin_left = Inches(0.18)
+                tf_n.margin_right = Inches(0.18)
+                tf_n.margin_top = Inches(0.10)
+                tf_n.margin_bottom = Inches(0.08)
+                p_n_title = tf_n.paragraphs[0]
+                p_n_title.text = "EXECUTIVE TAKEAWAY & STRATEGIC FINDINGS"
+                p_n_title.font.name = "Arial"
+                p_n_title.font.size = Pt(9.5)
+                p_n_title.font.bold = True
+                p_n_title.font.color.rgb = COLOR_ROYAL_BLUE
+                p_n_body = tf_n.add_paragraph()
+                p_n_body.text = takeaway_captured
+                p_n_body.font.name = "Arial"
+                p_n_body.font.size = Pt(9.2 if len(takeaway_captured) > 360 else 10.0)
+                p_n_body.font.color.rgb = COLOR_DARK_NAVY
+                p_n_body.space_before = Pt(4)
+                _autofit_card_group([box_narrative], min_body_pt=10.0, max_body_pt=13.0, max_header_pt=13.5, max_fill=0.86)
+                cursor_y += h_narrative + Inches(0.16)
+
+            if has_bottom_cards:
+                col_h = max(Inches(1.6), y + h - cursor_y)
+                bottom_cards = []
+                if strengths_captured and gaps_captured:
+                    col_w = (w - Inches(0.3)) / 2
+                    s_x, s_w = x, col_w
+                    g_x, g_w = x + col_w + Inches(0.3), col_w
+                elif strengths_captured:
+                    s_x, s_w = x, w
+                    g_x, g_w = x, 0
+                else:
+                    s_x, s_w = x, 0
+                    g_x, g_w = x, w
+
+                if strengths_captured:
+                    box_s = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, s_x, cursor_y, s_w, col_h)
+                    box_s.fill.solid()
+                    box_s.fill.fore_color.rgb = COLOR_GREEN_FILL
+                    box_s.line.color.rgb = COLOR_GREEN_TEXT
+                    tf_s = box_s.text_frame
+                    tf_s.word_wrap = True
+                    tf_s.vertical_anchor = MSO_ANCHOR.TOP
+                    tf_s.margin_left = Inches(0.16)
+                    tf_s.margin_right = Inches(0.16)
+                    tf_s.margin_top = Inches(0.10)
+                    tf_s.margin_bottom = Inches(0.08)
+                    p_s_h = tf_s.paragraphs[0]
+                    p_s_h.text = "✓ KEY OBSERVED STRENGTHS"
+                    p_s_h.font.bold = True
+                    p_s_h.font.size = Pt(9.5)
+                    p_s_h.font.color.rgb = COLOR_GREEN_TEXT
+                    for s_item in strengths_captured[:3]:
+                        p = tf_s.add_paragraph()
+                        p.text = f"• {s_item}"
+                        p.font.size = Pt(8.8)
+                        p.font.color.rgb = COLOR_DARK_NAVY
+                        p.space_before = Pt(4)
+                    bottom_cards.append(box_s)
+
+                if gaps_captured:
+                    box_g = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, g_x, cursor_y, g_w, col_h)
+                    box_g.fill.solid()
+                    box_g.fill.fore_color.rgb = COLOR_RED_FILL
+                    box_g.line.color.rgb = COLOR_RED_TEXT
+                    tf_g = box_g.text_frame
+                    tf_g.word_wrap = True
+                    tf_g.vertical_anchor = MSO_ANCHOR.TOP
+                    tf_g.margin_left = Inches(0.16)
+                    tf_g.margin_right = Inches(0.16)
+                    tf_g.margin_top = Inches(0.10)
+                    tf_g.margin_bottom = Inches(0.08)
+                    p_g_h = tf_g.paragraphs[0]
+                    p_g_h.text = "⚠ CRITICAL VULNERABILITIES & BOTTLENECKS"
+                    p_g_h.font.bold = True
+                    p_g_h.font.size = Pt(9.5)
+                    p_g_h.font.color.rgb = COLOR_RED_TEXT
+                    for g_item in gaps_captured[:3]:
+                        p = tf_g.add_paragraph()
+                        p.text = f"• {g_item}"
+                        p.font.size = Pt(8.8)
+                        p.font.color.rgb = COLOR_DARK_NAVY
+                        p.space_before = Pt(4)
+                    bottom_cards.append(box_g)
+
+                if bottom_cards:
+                    _autofit_card_group(bottom_cards, min_body_pt=10.0, max_body_pt=12.5, max_header_pt=13.5, max_fill=0.86)
+
+        # -------------------------------------------------------------------------
+        # FINOPS MATURITY OVERVIEW vs. PEER BENCHMARK (VISUAL GAUGES)
+        # -------------------------------------------------------------------------
+        if include_maturity_overview:
+            slide, x, y, w, h = _add_content_slide(
+                prs, "FinOps Foundation Maturity Overview vs. Peer Benchmark", "BENCHMARKING", _next_slide_num()
+            )
+            pic_s4 = slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.45), y, width=w - Inches(0.90))
+            if mat_score_num is not None and bench_score_num is not None:
+                if mat_score_num > bench_score_num:
+                    bench_clause = f"you are ahead of the {bench_score} peer benchmark"
+                elif mat_score_num < bench_score_num:
+                    bench_clause = f"you are behind the {bench_score} peer benchmark"
+                else:
+                    bench_clause = f"you are at parity with the {bench_score} peer benchmark"
+            else:
+                bench_clause = "assessed maturity is summarized above"
+
+            tgt_clause = f" toward your {target_score} goal" if target_score else ""
+            s4_headline = (
+                f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), {bench_clause} — "
+                f"improving {lowest_dom['title']} ({lowest_dom['current_score']:.1f}) offers the biggest jump{tgt_clause}."
+                if (lowest_dom and mat_score and overall_mat)
+                else f"STRATEGIC IMPLICATION: At {mat_score or overall_mat}, {bench_clause}{tgt_clause}."
+            )
+            s4_sub = (
+                f"Scores reflect assessed domains ({len(assessed_prof_doms)} of 4 domains assessed; {weights_note})."
+                if assessed_prof_doms
+                else "Maturity ratings reflect captured executive summary scores."
+            )
+            callout_s4 = _add_executive_callout_banner(slide, x, y + Inches(4.36), w, Inches(1.06), s4_headline, s4_sub)
+            _add_dissolve_animations(slide, [([pic_s4], 1500)], click_steps=[[callout_s4]])
+
+        # -------------------------------------------------------------------------
+        # SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL
+        # -------------------------------------------------------------------------
+        if include_weighting_model:
+            slide, x, y, w, h = _add_content_slide(
+                prs, "Scoring Methodology & Capability Weighting Model", "WEIGHTING MODEL", _next_slide_num()
+            )
             pic_s5 = slide.shapes.add_picture(chart_bundle["weighting_model"], x + Inches(0.25), y - Inches(0.05), width=w - Inches(0.50))
 
-        w_card_y = y + Inches(3.92)
-        w_card_h = y + h - w_card_y  # ~1.58 inches compact cards
-        w_col_w = (w - Inches(0.25)) / 2
+            w_card_y = y + Inches(3.92)
+            w_card_h = y + h - w_card_y
+            w_col_w = (w - Inches(0.25)) / 2
 
-        opt_w = float(dw_map.get("optimize_usage_and_cost", 30.0))
-        uuc_w = float(dw_map.get("understand_usage_and_cost", 25.0))
-        val_w = float(dw_map.get("quantify_business_value", 25.0))
-        prac_w = float(dw_map.get("manage_finops_practice", 20.0))
-        direct_spend_w = round(opt_w + uuc_w + val_w)
+            opt_w = float(dw_map.get("optimize_usage_and_cost", 30.0))
+            uuc_w = float(dw_map.get("understand_usage_and_cost", 25.0))
+            val_w = float(dw_map.get("quantify_business_value", 25.0))
+            prac_w = float(dw_map.get("manage_finops_practice", 20.0))
+            direct_spend_w = round(opt_w + uuc_w + val_w)
 
-        # Left card: Key Takeaway on Weighted vs Unweighted Score
-        w_left = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, w_card_y, w_col_w, w_card_h)
-        w_left.fill.solid()
-        w_left.fill.fore_color.rgb = COLOR_CARD_BG
-        w_left.line.color.rgb = COLOR_PRIMARY_BLUE
-        tf_wl = w_left.text_frame
-        tf_wl.word_wrap = True
-        tf_wl.vertical_anchor = MSO_ANCHOR.TOP
-        tf_wl.margin_left = Inches(0.14)
-        tf_wl.margin_right = Inches(0.14)
-        tf_wl.margin_top = Inches(0.08)
-        tf_wl.margin_bottom = Inches(0.06)
+            w_left = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, w_card_y, w_col_w, w_card_h)
+            w_left.fill.solid()
+            w_left.fill.fore_color.rgb = COLOR_CARD_BG
+            w_left.line.color.rgb = COLOR_PRIMARY_BLUE
+            tf_wl = w_left.text_frame
+            tf_wl.word_wrap = True
+            tf_wl.vertical_anchor = MSO_ANCHOR.TOP
+            tf_wl.margin_left = Inches(0.14)
+            tf_wl.margin_right = Inches(0.14)
+            tf_wl.margin_top = Inches(0.08)
+            tf_wl.margin_bottom = Inches(0.06)
 
-        pwl_h = tf_wl.paragraphs[0]
-        pwl_h.text = f"KEY TAKEAWAY — WEIGHTED SCORE {mat_score} vs. UNWEIGHTED {unweighted_score}"
-        pwl_h.font.bold = True
-        pwl_h.font.size = Pt(9.2)
-        pwl_h.font.color.rgb = COLOR_ROYAL_BLUE
-        pwl_h.alignment = PP_ALIGN.LEFT
+            pwl_h = tf_wl.paragraphs[0]
+            pwl_h.text = (
+                f"KEY TAKEAWAY — WEIGHTED SCORE {mat_score} vs. UNWEIGHTED {unweighted_score}"
+                if (mat_score and unweighted_score)
+                else "KEY TAKEAWAY — CAPABILITY WEIGHTING MODEL"
+            )
+            pwl_h.font.bold = True
+            pwl_h.font.size = Pt(9.2)
+            pwl_h.font.color.rgb = COLOR_ROYAL_BLUE
+            pwl_h.alignment = PP_ALIGN.LEFT
 
-        pwl_rat = tf_wl.add_paragraph()
-        pwl_rat.text = (
-            f"The three domains that directly control cloud spending carry {direct_spend_w:.0f}% of the score, "
-            f"while internal governance carries {prac_w:.0f}%. As a result, gaps in cost tagging and workload sizing "
-            f"carry more weight than strong governance scores."
-        )
-        pwl_rat.font.size = Pt(8.5)
-        pwl_rat.font.color.rgb = COLOR_DARK_NAVY
-        pwl_rat.space_before = Pt(4)
-        pwl_rat.alignment = PP_ALIGN.LEFT
+            pwl_rat = tf_wl.add_paragraph()
+            pwl_rat.text = (
+                f"The three domains that directly control cloud spending carry {direct_spend_w:.0f}% of the weight, "
+                f"while internal practice governance carries {prac_w:.0f}%. Unassessed capabilities are excluded and "
+                f"remaining weights normalize automatically to 100%."
+            )
+            pwl_rat.font.size = Pt(8.5)
+            pwl_rat.font.color.rgb = COLOR_DARK_NAVY
+            pwl_rat.space_before = Pt(4)
+            pwl_rat.alignment = PP_ALIGN.LEFT
 
-        # Right card: Built-In Presets & How to Customize
-        w_right = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + w_col_w + Inches(0.25), w_card_y, w_col_w, w_card_h)
-        w_right.fill.solid()
-        w_right.fill.fore_color.rgb = COLOR_CARD_BG
-        w_right.line.color.rgb = COLOR_TEAL
-        tf_wr = w_right.text_frame
-        tf_wr.word_wrap = True
-        tf_wr.vertical_anchor = MSO_ANCHOR.TOP
-        tf_wr.margin_left = Inches(0.14)
-        tf_wr.margin_right = Inches(0.14)
-        tf_wr.margin_top = Inches(0.08)
-        tf_wr.margin_bottom = Inches(0.06)
+            w_right = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + w_col_w + Inches(0.25), w_card_y, w_col_w, w_card_h)
+            w_right.fill.solid()
+            w_right.fill.fore_color.rgb = COLOR_CARD_BG
+            w_right.line.color.rgb = COLOR_TEAL
+            tf_wr = w_right.text_frame
+            tf_wr.word_wrap = True
+            tf_wr.vertical_anchor = MSO_ANCHOR.TOP
+            tf_wr.margin_left = Inches(0.14)
+            tf_wr.margin_right = Inches(0.14)
+            tf_wr.margin_top = Inches(0.08)
+            tf_wr.margin_bottom = Inches(0.06)
 
-        pwr_h = tf_wr.paragraphs[0]
-        pwr_h.text = "BUILT-IN PROFILES & HOW TO ADJUST WEIGHTS"
-        pwr_h.font.bold = True
-        pwr_h.font.size = Pt(9.2)
-        pwr_h.font.color.rgb = COLOR_TEAL
-        pwr_h.alignment = PP_ALIGN.LEFT
+            pwr_h = tf_wr.paragraphs[0]
+            pwr_h.text = "BUILT-IN PROFILES & HOW TO ADJUST WEIGHTS"
+            pwr_h.font.bold = True
+            pwr_h.font.size = Pt(9.2)
+            pwr_h.font.color.rgb = COLOR_TEAL
+            pwr_h.alignment = PP_ALIGN.LEFT
 
-        preset_bullets = [
-            "Built-in profiles: Enterprise Default, Regulated Banking (higher governance weight), Cost Sprint (45% optimization), or Equal.",
-            "Easy to tailor: Change any weight in Excel ('Capability Weights & Config') or ask the FinOps Consultant — totals automatically stay at 100%.",
-        ]
-        for pb_txt in preset_bullets:
-            p_b = tf_wr.add_paragraph()
-            p_b.text = f"• {pb_txt}"
-            p_b.font.size = Pt(8.5)
-            p_b.font.color.rgb = COLOR_DARK_NAVY
-            p_b.space_before = Pt(3)
-            p_b.alignment = PP_ALIGN.LEFT
+            for pb_txt in (
+                "Built-in profiles: Enterprise Default, Regulated Banking (higher governance weight), Cost Sprint (45% optimization), or Equal.",
+                "Easy to tailor: Change any weight in Excel ('Capability Weights & Config') or ask the FinOps Consultant — totals stay at 100%.",
+            ):
+                p_b = tf_wr.add_paragraph()
+                p_b.text = f"• {pb_txt}"
+                p_b.font.size = Pt(8.5)
+                p_b.font.color.rgb = COLOR_DARK_NAVY
+                p_b.space_before = Pt(3)
+                p_b.alignment = PP_ALIGN.LEFT
 
-        _autofit_card_group([w_left, w_right], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.5, max_fill=0.88)
-        _add_dissolve_animations(
-            slide,
-            [([pic_s5], 1500)] if pic_s5 is not None else [],
-            click_steps=[[w_left, w_right]],
-        )
+            _autofit_card_group([w_left, w_right], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.5, max_fill=0.88)
+            _add_dissolve_animations(slide, [([pic_s5], 1500)], click_steps=[[w_left, w_right]])
 
         # -------------------------------------------------------------------------
-        # SLIDE 6: 22-CAPABILITY FINOPS MATURITY GRID (SPACIOUS 2x2 — NO GAUGE DUPLICATION)
+        # CAPABILITY MATURITY BREAKDOWN (ASSESSED CAPABILITIES)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps Capability Maturity Breakdown (4 Domains × 22 Capabilities)", "CAPABILITY BREAKDOWN", 6
-        )
-        pic_s6 = None
-        cap_grid_path = (chart_bundle or {}).get("capability_grid") or (chart_bundle or {}).get("full_dashboard")
-        if cap_grid_path and os.path.isfile(cap_grid_path):
+        if include_capability_grid:
+            assessed_cap_n = profile.get("assessed_capability_count", 0)
+            assessed_dom_n = len(assessed_prof_doms)
+            grid_title = (
+                "FinOps Capability Maturity Breakdown (4 Domains × 22 Capabilities)"
+                if assessed_dom_n == 4 and assessed_cap_n == 22
+                else f"FinOps Capability Maturity Breakdown ({assessed_dom_n} Domain{'s' if assessed_dom_n != 1 else ''}, {assessed_cap_n} Assessed Capabilit{'ies' if assessed_cap_n != 1 else 'y'})"
+            )
+            slide, x, y, w, h = _add_content_slide(prs, grid_title, "CAPABILITY BREAKDOWN", _next_slide_num())
             pic_s6 = slide.shapes.add_picture(cap_grid_path, x, y - Inches(0.06), width=w)
             max_h_s6 = Inches(4.60)
             if pic_s6.height > max_h_s6:
@@ -1586,34 +1817,30 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 pic_s6.height = int(max_h_s6)
                 pic_s6.width = int(pic_s6.width * ratio)
             pic_s6.left = int(x + (w - pic_s6.width) / 2)
-        s6_headline = (
-            f"KEY TAKEAWAY: {highest_dom['title']} is your strongest area ({highest_dom['current_score']:.1f}/5.0), "
-            f"while {lowest_dom['title']} ({lowest_dom['current_score']:.1f}/5.0) has the most room to improve."
-            if (highest_dom and lowest_dom)
-            else "KEY TAKEAWAY: Blue bars show current maturity and Green bars show your target goals across all 22 FinOps capabilities."
-        )
-        callout_s6 = _add_executive_callout_banner(
-            slide, x, y + Inches(4.60), w, Inches(0.86),
-            s6_headline,
-            "How to read the bars: Blue shows where you are today, Green shows your target state, and the dark tick marks the peer benchmark.",
-        )
-        _add_dissolve_animations(
-            slide,
-            [([pic_s6], 1500)] if pic_s6 is not None else [],
-            click_steps=[[callout_s6]],
-        )
+            if highest_dom and lowest_dom and highest_dom["key"] != lowest_dom["key"]:
+                s6_headline = (
+                    f"KEY TAKEAWAY: {highest_dom['title']} is your strongest assessed area ({highest_dom['current_score']:.1f}/5.0), "
+                    f"while {lowest_dom['title']} ({lowest_dom['current_score']:.1f}/5.0) has the most room to improve."
+                )
+            elif highest_dom:
+                s6_headline = f"KEY TAKEAWAY: {highest_dom['title']} scored {highest_dom['current_score']:.1f}/5.0 across assessed capabilities."
+            else:
+                s6_headline = "KEY TAKEAWAY: Blue bars show current maturity and Green bars show target goals across assessed capabilities."
+            callout_s6 = _add_executive_callout_banner(
+                slide, x, y + Inches(4.60), w, Inches(0.86),
+                s6_headline,
+                "How to read the bars: Blue shows current rating, Green shows target state, and the dark tick marks peer benchmark.",
+            )
+            _add_dissolve_animations(slide, [([pic_s6], 1500)], click_steps=[[callout_s6]])
 
         # -------------------------------------------------------------------------
-        # SLIDE 7: CFO CLOUD SPEND & ADDRESSABLE SAVINGS WATERFALL BRIDGE
+        # CFO CLOUD SPEND & ADDRESSABLE SAVINGS WATERFALL BRIDGE
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "CFO Cloud Spend & Addressable Savings Waterfall Bridge", "FINANCIAL IMPACT", 7
-        )
-        pic_s7 = None
-        if chart_bundle and chart_bundle.get("savings_waterfall") and os.path.isfile(chart_bundle["savings_waterfall"]):
+        if include_waterfall:
+            slide, x, y, w, h = _add_content_slide(
+                prs, "CFO Cloud Spend & Addressable Savings Waterfall Bridge", "FINANCIAL IMPACT", _next_slide_num()
+            )
             pic_s7 = slide.shapes.add_picture(chart_bundle["savings_waterfall"], x + Inches(0.45), y - Inches(0.02), width=w - Inches(0.90))
-        bridge = (chart_bundle or {}).get("savings_bridge") or {}
-        if bridge:
             b_base = bridge["baseline_m"]
             b_sav = bridge["total_savings_m"]
             b_opt = bridge["optimized_m"]
@@ -1627,114 +1854,53 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             if b_rec > 0:
                 s7_body = (
                     f"Commitment discounts and rightsizing drive {b_top2}% of modeled savings. "
-                    f"Near-term quick-win actions on Slide 13 capture the first ${b_rec:.2f}M/yr directly, with full realization scaling across 12 months."
+                    f"Near-term quantified recommendations capture the first ${b_rec:.2f}M/yr directly, with full realization scaling across 12 months."
                 )
             else:
                 s7_body = (
                     f"Commitment discounts and rightsizing drive {b_top2}% of the modeled savings — making them the top two financial priorities."
                 )
-        else:
-            s7_headline = f"BOTTOM-LINE IMPACT: These four optimization levers can reduce your {spend} annual cloud bill by {savings}."
-            s7_body = "Commitment discounts and rightsizing drive the largest share of modeled savings — making them the top financial priorities."
-        callout_s7 = _add_executive_callout_banner(
-            slide, x, y + Inches(4.50), w, Inches(0.92),
-            s7_headline,
-            s7_body,
-        )
-        _add_dissolve_animations(
-            slide,
-            [([pic_s7], 1500)] if pic_s7 is not None else [],
-            click_steps=[[callout_s7]],
-        )
+            callout_s7 = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s7_headline, s7_body)
+            _add_dissolve_animations(slide, [([pic_s7], 1500)], click_steps=[[callout_s7]])
 
         # -------------------------------------------------------------------------
-        # SLIDE 8: FINOPS FOUNDATION DOMAIN MATURITY MATRIX
+        # FINOPS FRAMEWORK DOMAIN EVALUATIONS (CAPTURED DOMAINS ONLY)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "FinOps Framework Domain Evaluations", "MATURITY MATRIX", 8)
+        if include_domain_eval:
+            slide, x, y, w, h = _add_content_slide(prs, "FinOps Framework Domain Evaluations", "MATURITY MATRIX", _next_slide_num())
 
-        alloc_dom = domains.get("cost_allocation_and_metadata") or {}
-        budg_dom = domains.get("budgeting_and_forecasting") or {}
-        work_dom = domains.get("workload_optimization") or {}
-        net_dom = domains.get("network_and_data_transfer") or {}
-        ai_dom = domains.get("ai_and_data_platforms") or {}
-        gov_dom = domains.get("organizational_governance_and_culture") or {}
-        sust_dom = domains.get("sustainability") or {}
+            t_headers = ["FinOps Domain", "Capability Scope", "Weight", "Maturity", "Observed Baseline", "Strategic Priority Action"]
+            t_widths = [Inches(2.35), Inches(2.2), Inches(0.8), Inches(1.15), Inches(1.75), Inches(3.45)]
+            t_alignments = [PP_ALIGN.LEFT, PP_ALIGN.LEFT, PP_ALIGN.CENTER, PP_ALIGN.CENTER, PP_ALIGN.LEFT, PP_ALIGN.LEFT]
+            table_h = min(Inches(4.55), Inches(0.55 + len(domain_rows) * 0.50))
+            _add_styled_table(slide, x, y, w, table_h, t_headers, domain_rows, t_widths, col_alignments=t_alignments)
 
-        w_uuc = round(float(sc_area_w.get("CAP-001", 15.0)) + float(sc_area_w.get("CAP-002", 10.0)), 1)
-        w_qbv = round(float(sc_area_w.get("CAP-003", 15.0)) + float(sc_area_w.get("CAP-004", 10.0)), 1)
-        w_rate = round(float(sc_area_w.get("CAP-005", 12.0)), 1)
-        w_work = round(float(sc_area_w.get("CAP-006", 11.0)), 1)
-        # CONFIRMED AS A REAL BUG: this attributed the FULL CAP-007 weight
-        # to network_and_data_transfer alone and never surfaced
-        # ai_and_data_platforms anywhere in this table, even though
-        # finops/weights.py's LEGACY_DOMAIN_WEIGHT_KEYS -- the same source
-        # the composite score itself uses -- splits CAP-007 4/7 to network
-        # and 3/7 to AI & data platforms (two independently-scored domains).
-        cap007_total = float(sc_area_w.get("CAP-007", 7.0))
-        w_net = round(cap007_total * (4.0 / 7.0), 1)
-        w_ai = round(cap007_total * (3.0 / 7.0), 1)
-        w_gov = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.8, 1)
-        w_sust = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.2, 1)
-
-        focp_val = str(
-            gov_dom.get("focp_certified_engineers_count")
-            or gov_dom.get("finops_certified_practitioners_count")
-            or "FinOps CoE"
-        )
-        m_focp = re.search(r"(\d+)\s+(?:Certified\s+)?Practitioners?", focp_val, re.IGNORECASE)
-        if m_focp:
-            focp_display = f"{m_focp.group(1)} FOCP Certified"
-        else:
-            focp_display = focp_val[:24]
-
-        domain_rows = [
-            ["Understand Usage & Cost", "Cost Allocation & FOCUS 1.1", f"{w_uuc:.0f}%", alloc_dom.get("maturity", "Walk"), f"{alloc_dom.get('allocation_percentage', '84%')} Allocated", "Preventative SCP / Azure Policy deny rules & FOCUS 1.1"],
-            # CONFIRMED AS A REAL BUG: support both canonical
-            # `historical_variance_percentage` and example `variance_percentage` /
-            # `variance_threshold_percentage`.
-            ["Quantify Business Value", "Forecasting & Unit Economics", f"{w_qbv:.0f}%", budg_dom.get("maturity", "Walk"), f"{budg_dom.get('historical_variance_percentage') or budg_dom.get('variance_percentage') or budg_dom.get('variance_threshold_percentage', '6.8%')} Variance", "Dynamic ML rolling forecast & real-time unit economics"],
-            ["Optimize Usage & Cost", "Rate & Commitment Coverage", f"{w_rate:.0f}%", rate_dom.get("maturity", "Run"), f"{cov} Coverage", "Quarterly laddered expiration & Hybrid Benefit"],
-            ["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", work_dom.get("maturity", "Walk"), f"{work_dom.get('average_cpu_utilization', '24%')} Avg CPU", "Automated non-prod schedules & continuous rightsizing"],
-            ["Optimize Usage & Cost", "Network & Egress", f"{w_net:.0f}%", net_dom.get("maturity", "Walk"), f"{net_dom.get('egress_spend_percentage', '6.2%')} Egress", "PrivateLink bypass & cross-AZ traffic reduction"],
-            ["Optimize Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", ai_dom.get("maturity", "Walk"), str(ai_dom.get("ai_spend_tracking_granularity", "Untracked"))[:24], "LLM token/prompt caching & GPU cluster attribution"],
-            ["Manage FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", gov_dom.get("maturity", "Run"), focp_display, "CI/CD PR cost estimation (Infracost) & FOCP training"],
-            ["Manage FinOps Practice", "Sustainability & Carbon", f"{w_sust:.0f}%", sust_dom.get("maturity", "Walk"), str(sust_dom.get("emissions_tracking_status", "Scopes 1-3"))[:24], "Default new workloads to low-carbon cloud regions"],
-        ]
-
-        t_headers = ["FinOps Domain", "Capability Scope", "Weight", "Maturity", "Observed Baseline", "Strategic Priority Action"]
-        t_widths = [Inches(2.35), Inches(2.2), Inches(0.8), Inches(1.15), Inches(1.75), Inches(3.45)]
-        t_alignments = [PP_ALIGN.LEFT, PP_ALIGN.LEFT, PP_ALIGN.CENTER, PP_ALIGN.CENTER, PP_ALIGN.LEFT, PP_ALIGN.LEFT]
-        _add_styled_table(slide, x, y, w, Inches(4.55), t_headers, domain_rows, t_widths, col_alignments=t_alignments)
-
-        # Weighting methodology note cleanly below table (no overlap)
-        w7_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y + Inches(4.74), w, Inches(0.70))
-        w7_box.fill.solid()
-        w7_box.fill.fore_color.rgb = COLOR_CARD_BG
-        w7_box.line.color.rgb = COLOR_CARD_BORDER
-        tf_w7 = w7_box.text_frame
-        tf_w7.word_wrap = True
-        tf_w7.vertical_anchor = MSO_ANCHOR.MIDDLE
-        tf_w7.margin_left = Inches(0.16)
-        tf_w7.margin_right = Inches(0.16)
-        tf_w7.margin_top = Inches(0.06)
-        tf_w7.margin_bottom = Inches(0.06)
-        pw7 = tf_w7.paragraphs[0]
-        pw7.text = f"WEIGHTING NOTE: {weights_note} — Adjust weights anytime via the FinOps Consultant Agent or Excel 'Capability Weights & Config' tab."
-        pw7.font.size = Pt(8.2)
-        pw7.font.bold = True
-        pw7.font.color.rgb = COLOR_ROYAL_BLUE
-        pw7.alignment = PP_ALIGN.LEFT
-
-        _autofit_card_group([w7_box], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.0, max_fill=0.84, allow_spacing_boost=False)
+            w7_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y + Inches(4.74), w, Inches(0.70))
+            w7_box.fill.solid()
+            w7_box.fill.fore_color.rgb = COLOR_CARD_BG
+            w7_box.line.color.rgb = COLOR_CARD_BORDER
+            tf_w7 = w7_box.text_frame
+            tf_w7.word_wrap = True
+            tf_w7.vertical_anchor = MSO_ANCHOR.MIDDLE
+            tf_w7.margin_left = Inches(0.16)
+            tf_w7.margin_right = Inches(0.16)
+            tf_w7.margin_top = Inches(0.06)
+            tf_w7.margin_bottom = Inches(0.06)
+            pw7 = tf_w7.paragraphs[0]
+            pw7.text = f"WEIGHTING NOTE: {weights_note} — Adjust weights anytime via the FinOps Consultant Agent or Excel 'Capability Weights & Config' tab."
+            pw7.font.size = Pt(8.2)
+            pw7.font.bold = True
+            pw7.font.color.rgb = COLOR_ROYAL_BLUE
+            pw7.alignment = PP_ALIGN.LEFT
+            _autofit_card_group([w7_box], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.0, max_fill=0.84, allow_spacing_boost=False)
 
         # -------------------------------------------------------------------------
-        # SLIDE 9: 5-LENS CAPABILITY MATURITY ANALYSIS (CHART 1)
+        # 5-LENS CAPABILITY MATURITY ANALYSIS (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "5-Lens Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-LENS ASSESSMENT", 9)
-
-        lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict)][:6]
-        cohort_divergence_note: Optional[Tuple[str, str]] = None
-        if lens_assessments:
+        if include_5lens_bar:
+            slide, x, y, w, h = _add_content_slide(
+                prs, "5-Lens Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-LENS ASSESSMENT", _next_slide_num()
+            )
             raw_cap_names = [str(la.get("capability") or f"Capability {i + 1}").strip() for i, la in enumerate(lens_assessments)]
             cap_counts: Dict[str, int] = {}
             for cn in raw_cap_names:
@@ -1764,11 +1930,10 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 else:
                     caps.append(cn)
 
-            parsed_lenses = [extract_lens_scores_0_to_20(la) for la in lens_assessments]
             current_scores = tuple(p[0] for p in parsed_lenses)
             target_scores = tuple(p[1] for p in parsed_lenses)
 
-            # Detect cross-cohort divergence on any shared capability
+            cohort_divergence_note: Optional[Tuple[str, str]] = None
             by_cap: Dict[str, List[Tuple[str, int]]] = {}
             for idx_la, la in enumerate(lens_assessments):
                 cn = raw_cap_names[idx_la]
@@ -1785,515 +1950,479 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                             f"{hi_g} rates {hi_s}/20 vs. {lo_g} at {lo_s}/20 — align tooling & CI/CD feedback across both teams.",
                         )
                         break
-        else:
-            caps = ["Allocation", "Forecasting", "Commitments", "Workload Opt", "Unit Economics", "Practice Ops"]
-            parsed_lenses = []
-            current_scores = (13, 14, 16, 11, 10, 14)
-            target_scores = (18, 18, 20, 16, 16, 19)
 
-        # Left chart: Clustered Column Chart
-        chart_data = CategoryChartData()
-        chart_data.categories = caps
-        chart_data.add_series("Current Capability Score (0-20)", current_scores)
-        chart_data.add_series("Target Capability Score (0-20)", target_scores)
+            chart_data = CategoryChartData()
+            chart_data.categories = caps
+            chart_data.add_series("Current Capability Score (0-20)", current_scores)
+            chart_data.add_series("Target Capability Score (0-20)", target_scores)
 
-        chart_w = Inches(7.5)
-        chart_h = Inches(5.0)
-        chart_shape = slide.shapes.add_chart(
-            XL_CHART_TYPE.COLUMN_CLUSTERED, x, y, chart_w, chart_h, chart_data
-        )
-        chart = chart_shape.chart
-        chart.has_legend = True
-        chart.legend.position = XL_LEGEND_POSITION.TOP
-        chart.legend.include_in_layout = False
+            chart_w = Inches(7.5)
+            chart_h = Inches(5.0)
+            chart_shape = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, x, y, chart_w, chart_h, chart_data)
+            chart = chart_shape.chart
+            chart.has_legend = True
+            chart.legend.position = XL_LEGEND_POSITION.TOP
+            chart.legend.include_in_layout = False
 
-        # Right side: Explanatory diagnostic callout box
-        side_x = x + chart_w + Inches(0.4)
-        side_w = w - chart_w - Inches(0.4)
-        side_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, side_x, y, side_w, chart_h)
-        side_box.fill.solid()
-        side_box.fill.fore_color.rgb = COLOR_CARD_BG
-        side_box.line.color.rgb = COLOR_CARD_BORDER
+            side_x = x + chart_w + Inches(0.4)
+            side_w = w - chart_w - Inches(0.4)
+            side_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, side_x, y, side_w, chart_h)
+            side_box.fill.solid()
+            side_box.fill.fore_color.rgb = COLOR_CARD_BG
+            side_box.line.color.rgb = COLOR_CARD_BORDER
 
-        tf_sb = side_box.text_frame
-        tf_sb.word_wrap = True
-        tf_sb.vertical_anchor = MSO_ANCHOR.TOP
-        tf_sb.margin_left = Inches(0.16)
-        tf_sb.margin_right = Inches(0.16)
-        tf_sb.margin_top = Inches(0.16)
-        tf_sb.margin_bottom = Inches(0.12)
-        p_sb_t = tf_sb.paragraphs[0]
-        p_sb_t.text = "DIAGNOSTIC OBSERVATIONS"
-        p_sb_t.font.bold = True
-        p_sb_t.font.size = Pt(11)
-        p_sb_t.font.color.rgb = COLOR_ROYAL_BLUE
+            tf_sb = side_box.text_frame
+            tf_sb.word_wrap = True
+            tf_sb.vertical_anchor = MSO_ANCHOR.TOP
+            tf_sb.margin_left = Inches(0.16)
+            tf_sb.margin_right = Inches(0.16)
+            tf_sb.margin_top = Inches(0.16)
+            tf_sb.margin_bottom = Inches(0.12)
+            p_sb_t = tf_sb.paragraphs[0]
+            p_sb_t.text = "DIAGNOSTIC OBSERVATIONS"
+            p_sb_t.font.bold = True
+            p_sb_t.font.size = Pt(11)
+            p_sb_t.font.color.rgb = COLOR_ROYAL_BLUE
 
-        if lens_assessments:
             leader_idx = max(range(len(current_scores)), key=lambda i: current_scores[i])
             laggard_idx = min(range(len(current_scores)), key=lambda i: current_scores[i])
-            gaps = [t - c for t, c in zip(target_scores, current_scores)]
-            avg_gap = round(sum(gaps) / len(gaps), 1) if gaps else 0
+            gaps_5l = [t - c for t, c in zip(target_scores, current_scores)]
+            avg_gap = round(sum(gaps_5l) / len(gaps_5l), 1) if gaps_5l else 0
             points = [
                 (f"{caps[leader_idx]} leads ({current_scores[leader_idx]}/20)", "The most mature capability assessed in this 5-Lens exercise."),
                 (f"{caps[laggard_idx]} lags ({current_scores[laggard_idx]}/20)", "Primary bottleneck — highest priority for structured remediation."),
                 ("Target Gap Pacing", f"Average gap of {avg_gap} points across assessed capabilities drives roadmap pacing."),
-                ("How the Scales Connect", "5 Lenses scored 0–4 each sum to 0–20 pts here, mapping to the 1.0–5.0 Crawl/Walk/Run score (1 + Score/5)."),
+                ("How the Scales Connect", "5 Lenses scored 0–4 each sum to 0–20 pts here, mapping to the 0.0–5.0 maturity score (Score / 4)."),
             ]
             if cohort_divergence_note:
                 points.insert(2, cohort_divergence_note)
-        else:
-            points = [
-                ("Commitment Discounts leads (16/20)", "High compute reservation coverage operating at a Run maturity posture."),
-                ("Workload Optimization lag (11/20)", "Primary bottleneck: rightsizing recommendations require manual engineering approval without automated CI/CD guardrails."),
-                ("Target Gap Pacing", "Average gap of 4.5 points across capabilities represents 6-9 months of systematic automation roadmap execution."),
-                ("How the Scales Connect", "5 Lenses scored 0–4 each sum to 0–20 pts here, mapping to the 1.0–5.0 Crawl/Walk/Run score (1 + Score/5)."),
-            ]
-        for p_title, p_desc in points:
-            p1 = tf_sb.add_paragraph()
-            p1.text = f"• {p_title}"
-            p1.font.bold = True
-            p1.font.size = Pt(9.5)
-            p1.font.color.rgb = COLOR_DARK_NAVY
-            p1.space_before = Pt(8)
+            for p_title, p_desc in points:
+                p1 = tf_sb.add_paragraph()
+                p1.text = f"• {p_title}"
+                p1.font.bold = True
+                p1.font.size = Pt(9.5)
+                p1.font.color.rgb = COLOR_DARK_NAVY
+                p1.space_before = Pt(8)
+                p2 = tf_sb.add_paragraph()
+                p2.text = f"  {p_desc}"
+                p2.font.size = Pt(8.5)
+                p2.font.color.rgb = COLOR_TEXT_MUTED
+                p2.space_before = Pt(2)
 
-            p2 = tf_sb.add_paragraph()
-            p2.text = f"  {p_desc}"
-            p2.font.size = Pt(8.5)
-            p2.font.color.rgb = COLOR_TEXT_MUTED
-            p2.space_before = Pt(2)
-
-        _autofit_card_group([side_box], min_body_pt=10.5, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.84)
+            _autofit_card_group([side_box], min_body_pt=10.5, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.84)
 
         # -------------------------------------------------------------------------
-        # SLIDE 10: 5-LENS MATURITY RADAR & BOTTLENECK DASHBOARD
+        # 5-LENS MATURITY RADAR & BOTTLENECK DASHBOARD (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard", "5-LENS RADAR", 10
-        )
-        lens_names = ("knowledge", "process", "metrics", "adoption", "automation")
-        if parsed_lenses:
+        if include_5lens_radar:
+            slide, x, y, w, h = _add_content_slide(
+                prs, "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard", "5-LENS RADAR", _next_slide_num()
+            )
+            lens_names = ("knowledge", "process", "metrics", "adoption", "automation")
             lens_avgs_s10 = {
                 ln: round(sum(p[2][ln] for p in parsed_lenses) / len(parsed_lenses), 1)
                 for ln in lens_names
             }
-        else:
-            lens_avgs_s10 = {"knowledge": 3.0, "process": 2.7, "metrics": 2.8, "adoption": 2.5, "automation": 1.8}
-        strongest_ln = max(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
-        weakest_ln = min(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
+            strongest_ln = max(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
+            weakest_ln = min(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
 
-        pic_s10 = None
-        if chart_bundle and chart_bundle.get("lens_radar") and os.path.isfile(chart_bundle["lens_radar"]):
             pic_s10 = slide.shapes.add_picture(chart_bundle["lens_radar"], x, y - Inches(0.02), height=Inches(4.32))
             pic_s10.left = int(x + (w - pic_s10.width) / 2)
-        callout_s10 = _add_executive_callout_banner(
-            slide, x, y + Inches(4.42), w, Inches(1.02),
-            f"STRATEGIC IMPLICATION: On the 0–4 Lens scale, your teams know FinOps well ({strongest_ln.capitalize()} {lens_avgs_s10[strongest_ln]}/4.0), "
-            f"but {weakest_ln.capitalize()} ({lens_avgs_s10[weakest_ln]}/4.0) is holding maturity back.",
-            "The next step is not more training — it is automating routine checks like blocking untagged cloud resources and rightsizing pull requests.",
-        )
-        _add_dissolve_animations(
-            slide,
-            [([pic_s10], 1500)] if pic_s10 is not None else [],
-            click_steps=[[callout_s10]],
-        )
+            callout_s10 = _add_executive_callout_banner(
+                slide, x, y + Inches(4.42), w, Inches(1.02),
+                f"STRATEGIC IMPLICATION: On the 0–4 Lens scale, {strongest_ln.capitalize()} leads ({lens_avgs_s10[strongest_ln]}/4.0), "
+                f"while {weakest_ln.capitalize()} ({lens_avgs_s10[weakest_ln]}/4.0) is the primary bottleneck.",
+                f"Focus remediation efforts on strengthening {weakest_ln.capitalize()} across the assessed capabilities to unlock the largest maturity gain.",
+            )
+            _add_dissolve_animations(slide, [([pic_s10], 1500)], click_steps=[[callout_s10]])
 
         # -------------------------------------------------------------------------
-        # SLIDE 11: CRITICAL GAPS & RISK ANALYSIS
+        # CRITICAL GAPS & RISK ANALYSIS (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", 11)
+        if include_gaps:
+            slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", _next_slide_num())
 
-        obs = data.get("observations_and_findings", [])
-        if not obs:
-            obs = [
-                {"id": "GAP-01", "severity": "High", "domain": "Cost Allocation", "title": "Untagged & Unattributed Spend", "description": "16% of multi-cloud compute and storage lacks cost-center attribution.", "business_impact": "$3.9M annual spend cannot be accurately charged back to business lines."},
-                {"id": "GAP-02", "severity": "High", "domain": "Workload Optimization", "title": "Manual Rightsizing Sprints", "description": "Overprovisioned VMs and unattached disks accumulate between quarterly reviews.", "business_impact": "$650k/yr wasted in non-production environments idle during nights/weekends."},
-                {"id": "GAP-03", "severity": "Medium", "domain": "Rate Optimization", "title": "On-Demand Spike Exposure", "description": "Predictable seasonal workloads revert to standard on-demand pricing.", "business_impact": "Missed savings of $420k/yr by not utilizing convertible 1-yr commitment mixes."},
-                {"id": "GAP-04", "severity": "Medium", "domain": "AI / GenAI Platforms", "title": "Unmonitored GPU & Token Attribution", "description": "GPU cluster slice allocation lacks granular per-model cost attribution.", "business_impact": "Rapidly expanding GenAI expenditure without defined per-query unit margins."},
-            ]
+            gap_card_w = (w - Inches(0.35)) / 2
+            gap_card_h = Inches(2.55)
+            gap_cards = []
 
-        gap_card_w = (w - Inches(0.35)) / 2
-        gap_card_h = Inches(2.55)
-        gap_cards = []
+            for idx, item in enumerate(obs[:4]):
+                col_idx = idx % 2
+                row_idx = idx // 2
+                gx = x + col_idx * (gap_card_w + Inches(0.35))
+                gy = y + row_idx * (gap_card_h + Inches(0.25))
 
-        for idx, item in enumerate(obs[:4]):
-            col_idx = idx % 2
-            row_idx = idx // 2
-            gx = x + col_idx * (gap_card_w + Inches(0.35))
-            gy = y + row_idx * (gap_card_h + Inches(0.25))
+                sev = str(item.get("severity") or "Medium")
+                is_high = (sev.lower() == "high" or sev.lower() == "critical")
+                card_bg = COLOR_RED_FILL if is_high else COLOR_AMBER_FILL
+                card_border = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
 
-            sev = item.get("severity") or "Medium"
-            is_high = (sev.lower() == "high")
-            card_bg = COLOR_RED_FILL if is_high else COLOR_AMBER_FILL
-            card_border = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
+                gcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, gx, gy, gap_card_w, gap_card_h)
+                gcard.fill.solid()
+                gcard.fill.fore_color.rgb = card_bg
+                gcard.line.color.rgb = card_border
 
-            gcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, gx, gy, gap_card_w, gap_card_h)
-            gcard.fill.solid()
-            gcard.fill.fore_color.rgb = card_bg
-            gcard.line.color.rgb = card_border
+                tf_g = gcard.text_frame
+                tf_g.word_wrap = True
+                tf_g.vertical_anchor = MSO_ANCHOR.TOP
+                tf_g.margin_left = Inches(0.16)
+                tf_g.margin_right = Inches(0.16)
+                tf_g.margin_top = Inches(0.12)
+                tf_g.margin_bottom = Inches(0.10)
 
-            tf_g = gcard.text_frame
-            tf_g.word_wrap = True
-            tf_g.vertical_anchor = MSO_ANCHOR.TOP
-            tf_g.margin_left = Inches(0.16)
-            tf_g.margin_right = Inches(0.16)
-            tf_g.margin_top = Inches(0.12)
-            tf_g.margin_bottom = Inches(0.10)
+                p_h = tf_g.paragraphs[0]
+                p_h.text = f"[{item.get('id', f'GAP-{idx + 1:02d}')}]  {item.get('title', 'Observation')}  ({sev.upper()} SEVERITY)"
+                p_h.font.bold = True
+                p_h.font.size = Pt(9.2)
+                p_h.font.color.rgb = card_border
 
-            p_h = tf_g.paragraphs[0]
-            p_h.text = f"[{item.get('id', 'GAP')}]  {item.get('title', 'Observation')}  ({sev.upper()} SEVERITY)"
-            p_h.font.bold = True
-            p_h.font.size = Pt(9.2)
-            p_h.font.color.rgb = card_border
+                dom_imp_parts = []
+                if has_captured_value(item.get("domain")):
+                    dom_imp_parts.append(f"Domain: {item['domain']}")
+                if has_captured_value(item.get("business_impact")):
+                    dom_imp_parts.append(f"Impact: {item['business_impact']}")
+                if dom_imp_parts:
+                    p_dom = tf_g.add_paragraph()
+                    p_dom.text = " | ".join(dom_imp_parts)
+                    p_dom.font.size = Pt(8.2)
+                    p_dom.font.bold = True
+                    p_dom.font.color.rgb = COLOR_DARK_NAVY
+                    p_dom.space_before = Pt(4)
 
-            p_dom = tf_g.add_paragraph()
-            p_dom.text = f"Domain: {item.get('domain', 'FinOps')} | Impact: {item.get('business_impact', 'Operational loss')}"
-            p_dom.font.size = Pt(8.2)
-            p_dom.font.bold = True
-            p_dom.font.color.rgb = COLOR_DARK_NAVY
-            p_dom.space_before = Pt(4)
+                if has_captured_value(item.get("description")):
+                    p_desc = tf_g.add_paragraph()
+                    p_desc.text = str(item["description"])
+                    p_desc.font.size = Pt(8.2)
+                    p_desc.font.color.rgb = COLOR_MID_SLATE
+                    p_desc.space_before = Pt(4)
+                gap_cards.append(gcard)
 
-            p_desc = tf_g.add_paragraph()
-            p_desc.text = str(item.get("description", ""))
-            p_desc.font.size = Pt(8.2)
-            p_desc.font.color.rgb = COLOR_MID_SLATE
-            p_desc.space_before = Pt(4)
-            gap_cards.append(gcard)
-
-        _autofit_card_group(gap_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
+            _autofit_card_group(gap_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
 
         # -------------------------------------------------------------------------
-        # SLIDE 12: ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX
+        # ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", 12
-        )
-        pic_s12 = None
-        if chart_bundle and chart_bundle.get("roi_matrix") and os.path.isfile(chart_bundle["roi_matrix"]):
+        if include_roi_matrix:
+            slide, x, y, w, h = _add_content_slide(
+                prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", _next_slide_num()
+            )
             pic_s12 = slide.shapes.add_picture(chart_bundle["roi_matrix"], x, y - Inches(0.02), height=Inches(4.32))
             pic_s12.left = int(x + (w - pic_s12.width) / 2)
-        recs_all = data.get("actionable_recommendations") or []
-        p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1"][:3]
-        p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
-        callout_s12 = _add_executive_callout_banner(
-            slide, x, y + Inches(4.42), w, Inches(1.02),
-            f"BOTTOM-LINE IMPACT: Start with the top-left Quick Wins ({p1_str}) — they deliver the highest savings for the least engineering work.",
-            "Lower-right initiatives take more effort for smaller near-term returns, so hold off on them until core tagging, commitments, and rightsizing are in place.",
-        )
-        _add_dissolve_animations(
-            slide,
-            [([pic_s12], 1500)] if pic_s12 is not None else [],
-            click_steps=[[callout_s12]],
-        )
-
-        # -------------------------------------------------------------------------
-        # SLIDE 13: PRIORITIZED ACTIONABLE RECOMMENDATIONS
-        # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", 13)
-
-        recs = data.get("actionable_recommendations", [])
-        rec_rows = []
-        if recs:
-            for r in recs[:6]:
-                rec_rows.append([
-                    r.get("id", "REC"),
-                    r.get("priority", "P1"),
-                    r.get("domain", "FinOps"),
-                    r.get("title", ""),
-                    r.get("effort", "Medium"),
-                    r.get("financial_impact", "High"),
-                    r.get("horizon", "30-60-90d"),
-                ])
-        else:
-            rec_rows = [
-                ["REC-01", "P1", "Cost Allocation", "Enforce Tag-on-Create Policies (SCPs / Azure Policy)", "Low", "$780k Savings", "Quick Win"],
-                ["REC-02", "P1", "Rate Optimization", "Expand 3-Yr Compute Savings Plans to 85% Baseline", "Low", "$1.2M Savings", "Quick Win"],
-                ["REC-03", "P2", "Workload Optimization", "Deploy Automated Non-Prod Shutdown Schedules", "Medium", "$480k Savings", "30-60-90d"],
-                ["REC-04", "P2", "AI & Data Platforms", "Implement Token-Level Rate Limiting & Prompt Caching", "Medium", "$320k Savings", "30-60-90d"],
-                ["REC-05", "P3", "Unit Economics", "Automate Real-Time Cost Per Transaction Telemetry", "High", "Strategic Margin", "Strategic"],
-                ["REC-06", "P3", "FinOps Practice", "Institutionalize Infracost CI/CD Shift-Left Reviews", "Medium", "Risk Reduction", "Strategic"],
-            ]
-
-        r_headers = ["ID", "Priority", "Domain", "Action Title", "Effort", "Financial Impact", "Horizon"]
-        r_widths = [Inches(0.95), Inches(0.85), Inches(2.05), Inches(3.75), Inches(0.95), Inches(1.95), Inches(1.2)]
-        _add_styled_table(slide, x, y, w, Inches(4.7), r_headers, rec_rows, r_widths)
-
-        # -------------------------------------------------------------------------
-        # SLIDE 14: PHASED IMPLEMENTATION ROADMAP
-        # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", 14)
-
-        phase_w = (w - Inches(0.4)) / 3
-        phase_h = Inches(5.2)
-
-        def _parse_roadmap_items(raw_items: Any, fallback: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
-            if not isinstance(raw_items, list) or not raw_items:
-                return fallback
-            parsed: List[Tuple[str, str]] = []
-            for item in raw_items[:4]:
-                if isinstance(item, dict):
-                    t = str(item.get("title") or item.get("name") or "").strip()
-                    d = str(item.get("detail") or item.get("description") or "").strip()
-                    if t or d:
-                        parsed.append((t or d, d if t else ""))
-                elif isinstance(item, str) and item.strip():
-                    txt = item.strip()
-                    if ": " in txt and txt.index(": ") <= 42:
-                        head, rest = txt.split(": ", 1)
-                        parsed.append((head.strip(), rest.strip()))
-                    elif " — " in txt and txt.index(" — ") <= 42:
-                        head, rest = txt.split(" — ", 1)
-                        parsed.append((head.strip(), rest.strip()))
-                    else:
-                        # Derive crisp 4-5 word action heading + full action detail on next line
-                        words = txt.split()
-                        if len(words) > 6:
-                            parsed.append((" ".join(words[:5]).rstrip(",;"), txt))
-                        else:
-                            parsed.append((txt, ""))
-            return parsed or fallback
-
-        raw_roadmap = data.get("roadmap") if isinstance(data.get("roadmap"), dict) else {}
-        default_p1 = [
-            ("Preventative Deny Policies", "Deploy AWS SCPs & Azure Policy to block untagged resources at deploy time."),
-            ("Rate Optimization Uplift", "Execute initial 1-year and 3-year Compute Savings Plans for baseline compute."),
-            ("Orphaned Storage Sweep", "Automate cleanup of unattached EBS volumes and unreferenced Azure managed disks."),
-        ]
-        default_p2 = [
-            ("Automated Nightly Shutdowns", "Implement scheduled stop/start Lambdas and Azure Automation for non-prod."),
-            ("Dynamic ML Forecasting", "Replace quarterly spreadsheets with rolling 12-month ML forecasts in BigQuery."),
-            ("GenAI Token Governance", "Deploy LiteLLM proxy with semantic caching to eliminate redundant API calls."),
-        ]
-        default_p3 = [
-            ("CI/CD Shift-Left Costing", "Integrate Infracost PR comments into GitHub Actions for real-time visibility."),
-            ("Automated Unit Economics", "Stream transaction telemetry into billing exports for COGS unit margin visibility."),
-            ("ESG Carbon Footprint", "Incorporate operational carbon data into executive FinOps KPI reviews."),
-        ]
-
-        phases_data = [
-            ("PHASE 1: QUICK WINS", "Days 0 – 30", COLOR_PRIMARY_BLUE, _parse_roadmap_items(raw_roadmap.get("phase_1_quick_wins"), default_p1)),
-            ("PHASE 2: FOUNDATIONS", "Days 30 – 90", COLOR_TEAL, _parse_roadmap_items(raw_roadmap.get("phase_2_foundations"), default_p2)),
-            ("PHASE 3: SCALE & CULTURE", "Days 90 – 180+", COLOR_ROYAL_BLUE, _parse_roadmap_items(raw_roadmap.get("phase_3_scale_and_culture"), default_p3)),
-        ]
-
-        phase_cards = []
-        phase_groups: List[List[Any]] = []
-        for idx, (p_title, p_time, accent_col, p_actions) in enumerate(phases_data):
-            px = x + idx * (phase_w + Inches(0.2))
-
-            p_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, px, y, phase_w, phase_h)
-            p_card.fill.solid()
-            p_card.fill.fore_color.rgb = COLOR_CARD_BG
-            p_card.line.color.rgb = COLOR_CARD_BORDER
-
-            p_bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, px + Inches(0.1), y + Inches(0.1), phase_w - Inches(0.2), Inches(0.85))
-            p_bar.fill.solid()
-            p_bar.fill.fore_color.rgb = accent_col
-            p_bar.line.fill.background()
-
-            tf_pb = p_bar.text_frame
-            tf_pb.word_wrap = True
-            tf_pb.vertical_anchor = MSO_ANCHOR.MIDDLE
-            tf_pb.margin_top = Inches(0.06)
-            tf_pb.margin_bottom = Inches(0.06)
-            p_t1 = tf_pb.paragraphs[0]
-            p_t1.text = p_title
-            p_t1.font.bold = True
-            p_t1.font.size = Pt(12)
-            p_t1.font.color.rgb = COLOR_WHITE
-            p_t1.alignment = PP_ALIGN.CENTER
-
-            p_t2 = tf_pb.add_paragraph()
-            p_t2.text = p_time
-            p_t2.font.size = Pt(9.5)
-            p_t2.font.color.rgb = RGBColor(226, 232, 240)
-            p_t2.alignment = PP_ALIGN.CENTER
-            p_t2.space_before = Pt(2)
-
-            # Top margin clears the 0.85" header bar + 0.10" offset so text never overlaps p_bar
-            tf_card = p_card.text_frame
-            tf_card.word_wrap = True
-            tf_card.vertical_anchor = MSO_ANCHOR.TOP
-            tf_card.margin_top = Inches(1.12)
-            tf_card.margin_left = Inches(0.18)
-            tf_card.margin_right = Inches(0.18)
-            tf_card.margin_bottom = Inches(0.14)
-
-            for a_idx, (a_name, a_desc) in enumerate(p_actions):
-                p_a1 = tf_card.paragraphs[0] if a_idx == 0 else tf_card.add_paragraph()
-                # If a_desc repeats a_name as a prefix (from plain roadmap bullet strings), render cleanly as one bullet
-                if a_desc and a_desc.startswith(a_name):
-                    p_a1.text = f"▶  {a_desc}"
-                    p_a1.font.bold = False
-                    p_a1.font.size = Pt(8.8)
-                    p_a1.font.color.rgb = COLOR_DARK_NAVY
-                    p_a1.alignment = PP_ALIGN.LEFT
-                    p_a1.space_before = Pt(0) if a_idx == 0 else Pt(10)
-                    _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
-                else:
-                    p_a1.text = f"▶  {a_name}"
-                    p_a1.font.bold = True
-                    p_a1.font.size = Pt(9.5)
-                    p_a1.font.color.rgb = COLOR_DARK_NAVY
-                    p_a1.alignment = PP_ALIGN.LEFT
-                    p_a1.space_before = Pt(0) if a_idx == 0 else Pt(11)
-                    _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
-                    if a_desc:
-                        p_a2 = tf_card.add_paragraph()
-                        p_a2.text = a_desc
-                        p_a2.font.size = Pt(8.3)
-                        p_a2.font.color.rgb = COLOR_MID_SLATE
-                        p_a2.alignment = PP_ALIGN.LEFT
-                        p_a2.space_before = Pt(2)
-                        _set_paragraph_indent(p_a2, left_in=0.22, hanging_in=0.0)
-            phase_cards.append(p_card)
-            phase_groups.append([p_card, p_bar])
-
-        _autofit_card_group(phase_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
-        # Cascade Phase 1 -> Phase 2 -> Phase 3 cleanly, each with a 1.5s delay
-        if len(phase_groups) >= 3:
-            _add_dissolve_animations(
-                slide,
-                [(phase_groups[0], 1500), (phase_groups[1], 1500), (phase_groups[2], 1500)],
+            p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1" and r.get("id")][:3]
+            p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
+            callout_s12 = _add_executive_callout_banner(
+                slide, x, y + Inches(4.42), w, Inches(1.02),
+                f"BOTTOM-LINE IMPACT: Start with the top-left Quick Wins ({p1_str}) — they deliver the highest savings for the least engineering work.",
+                "Sequence higher-effort initiatives behind quick wins to build early momentum and fund subsequent engineering phases.",
             )
+            _add_dissolve_animations(slide, [([pic_s12], 1500)], click_steps=[[callout_s12]])
 
         # -------------------------------------------------------------------------
-        # SLIDE 15: FINOPS ADOPTION PLAYBOOK & CHANGE MANAGEMENT (OCM)
+        # PRIORITIZED ACTIONABLE RECOMMENDATIONS (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(
-            prs, "FinOps 3-Stage Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", 15
-        )
-        pic_s15 = None
-        if chart_bundle and chart_bundle.get("adoption_playbook") and os.path.isfile(chart_bundle["adoption_playbook"]):
+        if include_recs_table:
+            slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", _next_slide_num())
+
+            rec_rows = [
+                [
+                    str(r.get("id") or f"REC-{i:02d}"),
+                    str(r.get("priority") or "—"),
+                    str(r.get("domain") or "FinOps"),
+                    str(r.get("title") or ""),
+                    str(r.get("effort") or "—"),
+                    str(r.get("financial_impact") or r.get("estimated_annual_savings") or "—"),
+                    str(r.get("horizon") or "—"),
+                ]
+                for i, r in enumerate(recs_all[:6], start=1)
+            ]
+            r_headers = ["ID", "Priority", "Domain", "Action Title", "Effort", "Financial Impact", "Horizon"]
+            r_widths = [Inches(0.95), Inches(0.85), Inches(2.05), Inches(3.75), Inches(0.95), Inches(1.95), Inches(1.2)]
+            _add_styled_table(slide, x, y, w, Inches(4.7), r_headers, rec_rows, r_widths)
+
+        # -------------------------------------------------------------------------
+        # PHASED IMPLEMENTATION ROADMAP (ONLY CAPTURED PHASES — ZERO FALLBACKS)
+        # -------------------------------------------------------------------------
+        if include_roadmap:
+            slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Timeline & Value Realization", "ROADMAP", _next_slide_num())
+
+            def _parse_roadmap_items(raw_items: List[Any]) -> List[Tuple[str, str]]:
+                parsed: List[Tuple[str, str]] = []
+                for item in raw_items[:4]:
+                    if isinstance(item, dict):
+                        t = str(item.get("title") or item.get("action") or item.get("name") or "").strip()
+                        d = str(item.get("detail") or item.get("description") or "").strip()
+                        if t or d:
+                            parsed.append((t or d, d if t else ""))
+                    elif isinstance(item, str) and item.strip():
+                        txt = item.strip()
+                        if ": " in txt and txt.index(": ") <= 42:
+                            head, rest = txt.split(": ", 1)
+                            parsed.append((head.strip(), rest.strip()))
+                        elif " — " in txt and txt.index(" — ") <= 42:
+                            head, rest = txt.split(" — ", 1)
+                            parsed.append((head.strip(), rest.strip()))
+                        else:
+                            words = txt.split()
+                            if len(words) > 6:
+                                parsed.append((" ".join(words[:5]).rstrip(",;"), txt))
+                            else:
+                                parsed.append((txt, ""))
+                return parsed
+
+            phase_meta = (
+                ("phase_1", "PHASE 1: QUICK WINS", "Days 0 – 30", COLOR_PRIMARY_BLUE),
+                ("phase_2", "PHASE 2: FOUNDATIONS", "Days 30 – 90", COLOR_TEAL),
+                ("phase_3", "PHASE 3: SCALE & CULTURE", "Days 90 – 180+", COLOR_ROYAL_BLUE),
+            )
+            phases_data = []
+            for p_key, p_title, p_time, accent_col in phase_meta:
+                if p_key in captured_roadmap:
+                    items = _parse_roadmap_items(captured_roadmap[p_key])
+                    if items:
+                        phases_data.append((p_title, p_time, accent_col, items))
+
+            n_phases = len(phases_data)
+            phase_gap = Inches(0.2)
+            phase_w = (w - phase_gap * (n_phases - 1)) / n_phases
+            phase_h = Inches(5.2)
+
+            phase_cards = []
+            phase_groups: List[List[Any]] = []
+            for idx, (p_title, p_time, accent_col, p_actions) in enumerate(phases_data):
+                px = x + idx * (phase_w + phase_gap)
+
+                p_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, px, y, phase_w, phase_h)
+                p_card.fill.solid()
+                p_card.fill.fore_color.rgb = COLOR_CARD_BG
+                p_card.line.color.rgb = COLOR_CARD_BORDER
+
+                p_bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, px + Inches(0.1), y + Inches(0.1), phase_w - Inches(0.2), Inches(0.85))
+                p_bar.fill.solid()
+                p_bar.fill.fore_color.rgb = accent_col
+                p_bar.line.fill.background()
+
+                tf_pb = p_bar.text_frame
+                tf_pb.word_wrap = True
+                tf_pb.vertical_anchor = MSO_ANCHOR.MIDDLE
+                tf_pb.margin_top = Inches(0.06)
+                tf_pb.margin_bottom = Inches(0.06)
+                p_t1 = tf_pb.paragraphs[0]
+                p_t1.text = p_title
+                p_t1.font.bold = True
+                p_t1.font.size = Pt(12)
+                p_t1.font.color.rgb = COLOR_WHITE
+                p_t1.alignment = PP_ALIGN.CENTER
+
+                p_t2 = tf_pb.add_paragraph()
+                p_t2.text = p_time
+                p_t2.font.size = Pt(9.5)
+                p_t2.font.color.rgb = RGBColor(226, 232, 240)
+                p_t2.alignment = PP_ALIGN.CENTER
+                p_t2.space_before = Pt(2)
+
+                tf_card = p_card.text_frame
+                tf_card.word_wrap = True
+                tf_card.vertical_anchor = MSO_ANCHOR.TOP
+                tf_card.margin_top = Inches(1.12)
+                tf_card.margin_left = Inches(0.18)
+                tf_card.margin_right = Inches(0.18)
+                tf_card.margin_bottom = Inches(0.14)
+
+                for a_idx, (a_name, a_desc) in enumerate(p_actions):
+                    p_a1 = tf_card.paragraphs[0] if a_idx == 0 else tf_card.add_paragraph()
+                    if a_desc and a_desc.startswith(a_name):
+                        p_a1.text = f"▶  {a_desc}"
+                        p_a1.font.bold = False
+                        p_a1.font.size = Pt(8.8)
+                        p_a1.font.color.rgb = COLOR_DARK_NAVY
+                        p_a1.alignment = PP_ALIGN.LEFT
+                        p_a1.space_before = Pt(0) if a_idx == 0 else Pt(10)
+                        _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
+                    else:
+                        p_a1.text = f"▶  {a_name}"
+                        p_a1.font.bold = True
+                        p_a1.font.size = Pt(9.5)
+                        p_a1.font.color.rgb = COLOR_DARK_NAVY
+                        p_a1.alignment = PP_ALIGN.LEFT
+                        p_a1.space_before = Pt(0) if a_idx == 0 else Pt(11)
+                        _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
+                        if a_desc:
+                            p_a2 = tf_card.add_paragraph()
+                            p_a2.text = a_desc
+                            p_a2.font.size = Pt(8.3)
+                            p_a2.font.color.rgb = COLOR_MID_SLATE
+                            p_a2.alignment = PP_ALIGN.LEFT
+                            p_a2.space_before = Pt(2)
+                            _set_paragraph_indent(p_a2, left_in=0.22, hanging_in=0.0)
+                phase_cards.append(p_card)
+                phase_groups.append([p_card, p_bar])
+
+            _autofit_card_group(phase_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
+            if phase_groups:
+                _add_dissolve_animations(slide, [(grp, 1500) for grp in phase_groups])
+
+        # -------------------------------------------------------------------------
+        # FINOPS ADOPTION PLAYBOOK & CHANGE MANAGEMENT (ONLY WHEN CAPTURED)
+        # -------------------------------------------------------------------------
+        if include_adoption_playbook:
+            slide, x, y, w, h = _add_content_slide(
+                prs, "FinOps 3-Stage Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", _next_slide_num()
+            )
             pic_s15 = slide.shapes.add_picture(chart_bundle["adoption_playbook"], x, y - Inches(0.02), height=Inches(4.32))
             pic_s15.left = int(x + (w - pic_s15.width) / 2)
-        callout_s15 = _add_executive_callout_banner(
-            slide, x, y + Inches(4.42), w, Inches(1.02),
-            "STRATEGIC IMPLICATION: Roll out FinOps in three planned stages by business unit rather than forcing every team to adopt everything at once.",
-            "Start with early-adopter teams to prove real savings first, building broad support across the business (Awareness → Acceptance → Adoption → Advocacy).",
-        )
-        _add_dissolve_animations(
-            slide,
-            [([pic_s15], 1500)] if pic_s15 is not None else [],
-            click_steps=[[callout_s15]],
-        )
+            ocm_stage = pb_dict.get("ocm_stage")
+            org_home = pb_dict.get("organizational_home")
+            s15_headline = (
+                f"STRATEGIC IMPLICATION: Roll out FinOps in three planned stages from {org_home or 'your FinOps practice'} "
+                f"(current OCM stage: {ocm_stage})."
+                if has_captured_value(ocm_stage)
+                else "STRATEGIC IMPLICATION: Roll out FinOps in three planned stages by business unit rather than forcing every team to adopt everything at once."
+            )
+            pacing_note = pb_dict.get("federated_pacing_notes")
+            s15_body = (
+                str(pacing_note)
+                if has_captured_value(pacing_note)
+                else "Start with early-adopter teams to prove real savings first, building broad support across the business (Awareness → Acceptance → Adoption → Advocacy)."
+            )
+            callout_s15 = _add_executive_callout_banner(slide, x, y + Inches(4.42), w, Inches(1.02), s15_headline, s15_body)
+            _add_dissolve_animations(slide, [([pic_s15], 1500)], click_steps=[[callout_s15]])
 
         # -------------------------------------------------------------------------
-        # SLIDE 16: CONCLUSION & GOVERNANCE CADENCE
+        # GOVERNANCE FRAMEWORK & IMMEDIATE NEXT STEPS (ONLY CAPTURED DATA)
         # -------------------------------------------------------------------------
-        slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", 16)
+        if include_governance_next:
+            slide, x, y, w, h = _add_content_slide(prs, "Governance Framework & Immediate Next Steps", "CALL TO ACTION", _next_slide_num())
 
-        c_box_w = (w - Inches(0.4)) / 2
-        c_box_h = Inches(5.15)
+            c_box_h = Inches(5.15)
+            gov_cards = []
+            if gov_points and imm_actions:
+                c_box_w = (w - Inches(0.4)) / 2
+                l_x, l_w = x, c_box_w
+                r_x, r_w = x + c_box_w + Inches(0.4), c_box_w
+            elif gov_points:
+                l_x, l_w = x, w
+                r_x, r_w = x, 0
+            else:
+                l_x, l_w = x, 0
+                r_x, r_w = x, w
 
-        box_l = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, c_box_w, c_box_h)
-        box_l.fill.solid()
-        box_l.fill.fore_color.rgb = COLOR_CARD_BG
-        box_l.line.color.rgb = COLOR_CARD_BORDER
-        tf_l = box_l.text_frame
-        tf_l.word_wrap = True
-        tf_l.vertical_anchor = MSO_ANCHOR.TOP
-        tf_l.margin_left = Inches(0.18)
-        tf_l.margin_right = Inches(0.18)
-        tf_l.margin_top = Inches(0.16)
-        tf_l.margin_bottom = Inches(0.12)
-        p_lh = tf_l.paragraphs[0]
-        p_lh.text = "FINOPS GOVERNANCE OPERATING MODEL"
-        p_lh.font.bold = True
-        p_lh.font.size = Pt(11)
-        p_lh.font.color.rgb = COLOR_ROYAL_BLUE
+            if gov_points:
+                box_l = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, l_x, y, l_w, c_box_h)
+                box_l.fill.solid()
+                box_l.fill.fore_color.rgb = COLOR_CARD_BG
+                box_l.line.color.rgb = COLOR_CARD_BORDER
+                tf_l = box_l.text_frame
+                tf_l.word_wrap = True
+                tf_l.vertical_anchor = MSO_ANCHOR.TOP
+                tf_l.margin_left = Inches(0.18)
+                tf_l.margin_right = Inches(0.18)
+                tf_l.margin_top = Inches(0.16)
+                tf_l.margin_bottom = Inches(0.12)
+                p_lh = tf_l.paragraphs[0]
+                p_lh.text = "CAPTURED GOVERNANCE & OPERATING MODEL"
+                p_lh.font.bold = True
+                p_lh.font.size = Pt(11)
+                p_lh.font.color.rgb = COLOR_ROYAL_BLUE
+                for g_title, g_desc in gov_points[:4]:
+                    p1 = tf_l.add_paragraph()
+                    p1.text = f"• {g_title}"
+                    p1.font.bold = True
+                    p1.font.size = Pt(9.5)
+                    p1.font.color.rgb = COLOR_DARK_NAVY
+                    p1.space_before = Pt(10)
+                    p2 = tf_l.add_paragraph()
+                    p2.text = f"  {g_desc}"
+                    p2.font.size = Pt(8.5)
+                    p2.font.color.rgb = COLOR_TEXT_MUTED
+                    p2.space_before = Pt(2)
+                gov_cards.append(box_l)
 
-        gov_points = [
-            ("Monthly Steering Committee", "Executive sponsorship meeting (CIO, CFO, VP Cloud) to review variance and OKRs."),
-            ("Weekly Optimization Working Group", "Embedded squad champions & FinOps CoE reviewing rightsizing and commitment targets."),
-            ("Bi-Weekly Anomaly Triage (<8h SLA)", "Automated anomaly alerts routed directly to engineering channel leads."),
-            ("Quarterly Commitment Refresh", "Laddered expiration governance ensuring no more than 30% of commitments renew in a single quarter."),
+            if imm_actions:
+                box_r = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, r_x, y, r_w, c_box_h)
+                box_r.fill.solid()
+                box_r.fill.fore_color.rgb = COLOR_CARD_BG
+                box_r.line.color.rgb = COLOR_CARD_BORDER
+                tf_r = box_r.text_frame
+                tf_r.word_wrap = True
+                tf_r.vertical_anchor = MSO_ANCHOR.TOP
+                tf_r.margin_left = Inches(0.18)
+                tf_r.margin_right = Inches(0.18)
+                tf_r.margin_top = Inches(0.16)
+                tf_r.margin_bottom = Inches(0.12)
+                p_rh = tf_r.paragraphs[0]
+                p_rh.text = "IMMEDIATE PRIORITY ACTION ITEMS"
+                p_rh.font.bold = True
+                p_rh.font.size = Pt(11)
+                p_rh.font.color.rgb = COLOR_PRIMARY_BLUE
+                for a_title, a_desc in imm_actions:
+                    p1 = tf_r.add_paragraph()
+                    p1.text = a_title
+                    p1.font.bold = True
+                    p1.font.size = Pt(9.5)
+                    p1.font.color.rgb = COLOR_DARK_NAVY
+                    p1.space_before = Pt(10)
+                    if a_desc:
+                        p2 = tf_r.add_paragraph()
+                        p2.text = a_desc
+                        p2.font.size = Pt(8.5)
+                        p2.font.color.rgb = COLOR_TEXT_MUTED
+                        p2.space_before = Pt(2)
+                gov_cards.append(box_r)
+
+            if gov_cards:
+                _autofit_card_group(gov_cards, min_body_pt=10.0, max_body_pt=12.5, max_header_pt=15.0, max_fill=0.86)
+
+        # -------------------------------------------------------------------------
+        # FINAL SLIDE: SUMMARY, CONCLUSION & Q&A (ONLY CAPTURED FINDINGS)
+        # -------------------------------------------------------------------------
+        headline_parts = [org_name]
+        if overall_mat and mat_score:
+            mat_seg = f"is at {overall_mat.upper()} maturity (Weighted {mat_score} / 5.0"
+            if bench_score:
+                mat_seg += f" vs. {bench_score} peer benchmark"
+            mat_seg += ")"
+            headline_parts.append(mat_seg)
+        elif overall_mat:
+            headline_parts.append(f"is at {overall_mat.upper()} FinOps maturity")
+        if target_score:
+            headline_parts.append(f"targeting {target_score} / 5.0")
+        if savings and spend:
+            headline_parts.append(f"with a {savings} savings opportunity on {spend} annual spend")
+        elif spend:
+            headline_parts.append(f"across {spend} annual cloud spend")
+        elif savings:
+            headline_parts.append(f"with a {savings} savings opportunity")
+        summary_headline = " ".join(headline_parts) + "."
+        if len(headline_parts) == 1:
+            summary_headline = f"Summary of captured Cloud FinOps assessment findings for {org_name}."
+
+        summary_bullets: List[str] = [
+            "Adapted from the FinOps Foundation Framework & Playbook (CC BY 4.0) (independent output; not FinOps Foundation-endorsed)."
         ]
-        for g_title, g_desc in gov_points:
-            p1 = tf_l.add_paragraph()
-            p1.text = f"• {g_title}"
-            p1.font.bold = True
-            p1.font.size = Pt(9.5)
-            p1.font.color.rgb = COLOR_DARK_NAVY
-            p1.space_before = Pt(10)
-            p2 = tf_l.add_paragraph()
-            p2.text = f"  {g_desc}"
-            p2.font.size = Pt(8.5)
-            p2.font.color.rgb = COLOR_TEXT_MUTED
-            p2.space_before = Pt(2)
+        if include_weighting_model:
+            summary_bullets.append(f"{weights_note} — configurable via FinOps Consultant Agent & Excel.")
+        if bridge and savings:
+            summary_bullets.append(
+                f"CFO Savings Bridge models -${bridge['total_savings_m']:.1f}M/yr ({bridge['realized_pct']:.1f}% reduction, "
+                f"${bridge['baseline_m']:.1f}M → ${bridge['optimized_m']:.1f}M) — midpoint of the {savings} opportunity."
+            )
+        if include_domain_eval:
+            summary_bullets.append(f"{len(domain_rows)} cloud FinOps domain area{'s' if len(domain_rows) != 1 else ''} evaluated with captured baseline telemetry.")
+        if include_5lens_bar:
+            summary_bullets.append(f"5-Lens Capability diagnostics evaluated {len(lens_assessments)} target capability cohort{'s' if len(lens_assessments) != 1 else ''}.")
+        if include_recs_table:
+            summary_bullets.append(f"{len(recs_all)} prioritized recommendation{'s' if len(recs_all) != 1 else ''} captured for execution.")
+        if include_roadmap:
+            summary_bullets.append(f"Implementation roadmap captured across {len(captured_roadmap)} delivery phase{'s' if len(captured_roadmap) != 1 else ''}.")
+        if include_adoption_playbook:
+            summary_bullets.append("3-Stage Adoption Playbook & OCM posture captured for federated rollout.")
 
-        box_r = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + c_box_w + Inches(0.4), y, c_box_w, c_box_h)
-        box_r.fill.solid()
-        box_r.fill.fore_color.rgb = COLOR_CARD_BG
-        box_r.line.color.rgb = COLOR_CARD_BORDER
-        tf_r = box_r.text_frame
-        tf_r.word_wrap = True
-        tf_r.vertical_anchor = MSO_ANCHOR.TOP
-        tf_r.margin_left = Inches(0.18)
-        tf_r.margin_right = Inches(0.18)
-        tf_r.margin_top = Inches(0.16)
-        tf_r.margin_bottom = Inches(0.12)
-        p_rh = tf_r.paragraphs[0]
-        p_rh.text = "IMMEDIATE 14-DAY ACTION ITEMS"
-        p_rh.font.bold = True
-        p_rh.font.size = Pt(11)
-        p_rh.font.color.rgb = COLOR_PRIMARY_BLUE
-
-        if recs_all:
-            imm_actions = []
-            for r_i, rec_item in enumerate(recs_all[:4], start=1):
-                r_title = str(rec_item.get("title") or "FinOps Priority Action").strip()
-                r_plan = str(rec_item.get("action_plan") or "").strip().splitlines()
-                first_step = re.sub(r"^\s*\d+\.\s*", "", r_plan[0]).strip() if r_plan else ""
-                r_imp = str(rec_item.get("financial_impact") or "").strip()
-                r_hor = str(rec_item.get("horizon") or "").strip()
-                r_desc = first_step or f"Target impact: {r_imp} ({r_hor})."
-                if r_imp and r_imp.lower() not in r_desc.lower():
-                    r_desc = f"{r_desc} ({r_imp})"
-                imm_actions.append((f"{r_i}. {r_title}", r_desc))
-        else:
-            imm_actions = [
-                ("1. Steering Committee Sign-Off", "Formalize FinOps charter and sponsor adoption of mandatory cost-allocation tags."),
-                ("2. Lock 1-Yr / 3-Yr Commitment Mix", "Execute immediate commitment purchase for steady-state baseline compute workloads."),
-                ("3. Enable Non-Prod Auto-Shutdown", "Implement nightly stop schedules on dev/test clusters to reduce idle burn."),
-                ("4. Operationalize FinOps Agent Toolkit", "Automate weekly questionnaire ingestion, FOCUS normalization, and executive reporting."),
-            ]
-        for a_title, a_desc in imm_actions:
-            p1 = tf_r.add_paragraph()
-            p1.text = a_title
-            p1.font.bold = True
-            p1.font.size = Pt(9.5)
-            p1.font.color.rgb = COLOR_DARK_NAVY
-            p1.space_before = Pt(10)
-            p2 = tf_r.add_paragraph()
-            p2.text = a_desc
-            p2.font.size = Pt(8.5)
-            p2.font.color.rgb = COLOR_TEXT_MUTED
-            p2.space_before = Pt(2)
-
-        _autofit_card_group([box_l, box_r], min_body_pt=10.0, max_body_pt=12.5, max_header_pt=15.0, max_fill=0.86)
-
-        # -------------------------------------------------------------------------
-        # SLIDE 17: SUMMARY, CONCLUSION & Q&A
-        # -------------------------------------------------------------------------
-        s17_bridge_line = (
-            f"CFO Savings Bridge models -${bridge['total_savings_m']:.1f}M/yr ({bridge['realized_pct']:.1f}% reduction, "
-            f"${bridge['baseline_m']:.1f}M → ${bridge['optimized_m']:.1f}M) — midpoint of the {savings} opportunity."
-            if bridge
-            else "CFO Savings Waterfall & ROI/Effort Matrix prioritize immediate high-return initiatives."
-        )
         _add_summary_qa_slide(
             prs,
-            f"{org_name} is at {overall_mat.upper()} maturity (Weighted {mat_score} / 5.0 vs. {bench_score} peer benchmark), "
-            f"targeting {target_score} / 5.0 with a {savings} savings opportunity on {spend} annual spend.",
-            [
-                "Adapted from the FinOps Foundation Framework & Playbook (CC BY 4.0) across 4 Domains and 22 Capabilities (independent output; not FinOps Foundation-endorsed).",
-                f"{weights_note} — configurable via FinOps Consultant Agent & Excel.",
-                s17_bridge_line,
-                "5-Lens Capability & Radar diagnostics isolate systemic automation and cohort-alignment bottlenecks.",
-                "3-Stage Adoption Playbook, OCM curve, and 180-day roadmap govern federated rollout.",
-            ],
+            summary_headline,
+            summary_bullets[:5],
             "CLOUD FINANCIAL MANAGEMENT (FINOPS)",
-            17,
+            _next_slide_num(),
         )
 
         # Apply CC BY 4.0 attribution & non-endorsement footer across all content slides

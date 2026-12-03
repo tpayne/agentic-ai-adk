@@ -30,6 +30,13 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from matplotlib.patches import FancyBboxPatch, Wedge
 
+from process_toolkit.finops.validation import (
+    has_captured_adoption_playbook,
+    has_captured_lens_assessments,
+    has_captured_recommendations,
+    has_captured_value,
+    normalize_captured_domains,
+)
 from process_toolkit.finops.weights import (
     compute_weighted_average,
     format_domain_weights_note,
@@ -994,31 +1001,45 @@ def _collect_capability_signals(
     return out
 
 
-def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Resolves a complete, normalized 4-Domain / 22-Capability FinOps Foundation
-    maturity profile from `finops_data.json`.
+_EXTRA_LEGACY_DOMAIN_FALLBACKS: Dict[str, Tuple[str, ...]] = {
+    "2.1": ("network_and_data_transfer",),
+    "2.2": ("ai_and_data_platforms",),
+}
 
-    Gracefully synthesizes scores, current situations, recommendations, action items,
-    and benefits from:
-    1. Explicit `capabilities` entries (highest priority)
-    2. `lens_assessments` (converted from 0-20 scale to 0-5 scale)
-    3. `maturity_matrix` entries
-    4. `domains` legacy keys (`cost_allocation_and_metadata`, `rate_optimization`, etc.)
-    5. `executive_summary` overall score fallback
+
+def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolves a normalized 4-Domain / 22-Capability FinOps Foundation maturity
+    profile strictly from data captured in ``finops_data.json``.
+
+    Priority per capability:
+    1. Explicit ``capabilities`` entries
+    2. ``lens_assessments`` (converted from 0-20 scale to 0-5 scale)
+    3. ``maturity_matrix`` entries
+    4. ``domains`` legacy keys (``cost_allocation_and_metadata``, ``rate_optimization``, etc.)
+
+    Capabilities with no captured assessment evidence are marked ``assessed=False``
+    with ``None`` scores and empty narratives so partial assessments are never
+    padded or diluted with fabricated numbers.
     """
-    exec_sum = data.get("executive_summary") or {}
-    overall_fallback = _maturity_label_to_score(
-        exec_sum.get("maturity_score") or exec_sum.get("overall_maturity"),
-        default=2.2,
+    exec_sum = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+
+    explicit_exec_cur: Optional[float] = None
+    if isinstance(exec_sum.get("maturity_score"), (int, float)):
+        explicit_exec_cur = round(min(5.0, max(0.0, float(exec_sum["maturity_score"]))), 1)
+    elif has_captured_value(exec_sum.get("overall_maturity")):
+        explicit_exec_cur = _maturity_label_to_score(exec_sum.get("overall_maturity"), default=0.0)
+        if explicit_exec_cur <= 0.0:
+            explicit_exec_cur = None
+
+    explicit_exec_tgt: Optional[float] = None
+    if isinstance(exec_sum.get("target_maturity_score"), (int, float)):
+        explicit_exec_tgt = round(min(5.0, max(0.0, float(exec_sum["target_maturity_score"]))), 1)
+
+    target_hint = explicit_exec_tgt if explicit_exec_tgt is not None else (
+        min(4.6, round(explicit_exec_cur + 1.5, 1)) if explicit_exec_cur is not None else 3.7
     )
-    target_fallback = _maturity_label_to_score(
-        exec_sum.get("target_maturity_score"),
-        default=min(4.6, round(overall_fallback + 1.5, 1)),
-    )
-    raw_domains = data.get("domains")
-    legacy_domains: Dict[str, Dict[str, Any]] = {}
-    if isinstance(raw_domains, dict):
-        legacy_domains = {k: v for k, v in raw_domains.items() if isinstance(v, dict)}
+
+    legacy_domains = normalize_captured_domains(data)
 
     # Index explicit capability entries by lowercase name / id
     explicit_caps: Dict[str, Dict[str, Any]] = {}
@@ -1041,7 +1062,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             lens_by_cap.setdefault(cap_name, []).append((c5, t5 if t5 is not None else min(4.8, round(c5 + 1.2, 1)), note))
 
     # Index maturity_matrix entries
-    matrix_items = [m for m in (data.get("maturity_matrix") or []) if isinstance(m, dict)]
+    matrix_items = [m for m in (data.get("maturity_matrix") or []) if isinstance(m, dict) and has_captured_value(m)]
 
     # Resolve percentage-normalized capability & domain weights
     resolved_weights = resolve_weights(data)
@@ -1081,44 +1102,91 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     matrix_match = m
                     break
 
-            # 4. Legacy domain dict
+            # 4. Legacy domain dict (primary legacy key or extra fallback key for Network/AI)
             legacy_dom = legacy_domains.get(cap_def["legacy_domain"], {})
+            if not legacy_dom:
+                for extra_key in _EXTRA_LEGACY_DOMAIN_FALLBACKS.get(cap_def["id"], ()):
+                    if extra_key in legacy_domains:
+                        legacy_dom = legacy_domains[extra_key]
+                        break
 
-            # Determine scores
-            assessed = True
+            # Determine whether this capability was actually assessed
+            legacy_maturity = legacy_dom.get("maturity") or legacy_dom.get("maturity_level")
+            explicit_has_score = bool(
+                explicit
+                and (
+                    explicit.get("current_score") is not None
+                    or has_captured_value(explicit.get("current_maturity"))
+                )
+            )
+            matrix_has_score = bool(
+                matrix_match
+                and (
+                    matrix_match.get("score") is not None
+                    or has_captured_value(matrix_match.get("current_level"))
+                )
+            )
+            legacy_has_maturity = bool(legacy_dom and has_captured_value(legacy_maturity))
+
+            assessed = bool(explicit_has_score or lens_matches or matrix_has_score or legacy_has_maturity)
             if explicit and explicit.get("assessed") is False:
                 assessed = False
 
-            current_score: Optional[float] = None
-            target_score: Optional[float] = None
+            cap_w = float(cap_weight_map.get(cap_def["name"], 4.5))
+            benchmark = round(float(explicit.get("industry_benchmark", cap_def["benchmark"])), 1) if explicit else cap_def["benchmark"]
+
+            if not assessed:
+                dom_caps.append({
+                    "id": cap_def["id"],
+                    "name": cap_def["name"],
+                    "short_name": cap_def["short_name"],
+                    "domain_number": dom_def["number"],
+                    "domain_title": dom_def["title"],
+                    "definition": cap_def["definition"],
+                    "assessed": False,
+                    "weight_pct": round(cap_w, 2),
+                    "current_score": None,
+                    "target_score": None,
+                    "gap": None,
+                    "industry_benchmark": benchmark,
+                    "current_maturity": None,
+                    "target_maturity": None,
+                    "current_situation": "",
+                    "recommendation": "",
+                    "action_items": [],
+                    "benefits": [],
+                })
+                continue
+
+            current_score: float
             if explicit and explicit.get("current_score") is not None:
                 current_score = round(min(5.0, max(0.0, float(explicit["current_score"]))), 1)
+            elif explicit and has_captured_value(explicit.get("current_maturity")):
+                current_score = _maturity_label_to_score(explicit.get("current_maturity"), default=2.5)
             elif lens_matches:
                 current_score = round(sum(x[0] for x in lens_matches) / len(lens_matches), 1)
             elif matrix_match and matrix_match.get("score") is not None:
                 current_score = round(min(5.0, max(0.0, float(matrix_match["score"]))), 1)
-            elif legacy_dom and (legacy_dom.get("maturity") or legacy_dom.get("maturity_level")):
-                base = _maturity_label_to_score(legacy_dom.get("maturity") or legacy_dom.get("maturity_level"), overall_fallback)
-                # Subtle deterministic offset so capabilities sharing a legacy domain remain distinct & realistic
+            elif matrix_match and has_captured_value(matrix_match.get("current_level")):
+                current_score = _maturity_label_to_score(matrix_match.get("current_level"), default=2.5)
+            else:
+                base = _maturity_label_to_score(legacy_maturity, default=2.5)
                 offset = ((idx % 3) - 1) * 0.2
                 current_score = round(min(4.8, max(0.8, base + offset)), 1)
-            else:
-                offset = ((idx % 3) - 1) * 0.2
-                current_score = round(min(4.6, max(0.8, overall_fallback + offset)), 1)
 
             if explicit and explicit.get("target_score") is not None:
                 target_score = round(min(5.0, max(0.0, float(explicit["target_score"]))), 1)
+            elif explicit and has_captured_value(explicit.get("target_maturity")):
+                target_score = _maturity_label_to_score(explicit.get("target_maturity"), default=min(4.8, current_score + 0.9))
             elif lens_matches:
                 target_score = round(sum(x[1] for x in lens_matches) / len(lens_matches), 1)
-            elif matrix_match and matrix_match.get("target_level"):
-                t_val = _maturity_label_to_score(matrix_match.get("target_level"), target_fallback)
+            elif matrix_match and has_captured_value(matrix_match.get("target_level")):
+                t_val = _maturity_label_to_score(matrix_match.get("target_level"), target_hint)
                 target_score = round(max(current_score + 0.5, t_val), 1)
             else:
-                target_score = round(min(4.8, max(current_score + 0.9, target_fallback)), 1)
+                target_score = round(min(4.8, max(current_score + 0.9, target_hint)), 1)
 
-            benchmark = round(float(explicit.get("industry_benchmark", cap_def["benchmark"])), 1) if explicit else cap_def["benchmark"]
-
-            # Current situation narrative (strictly capability-specific — zero cross-capability indicator recycling)
+            # Current situation narrative (strictly capability-specific)
             current_situation = ""
             if explicit and explicit.get("current_situation"):
                 current_situation = str(explicit["current_situation"])
@@ -1149,29 +1217,26 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     elif legacy_dom.get("findings"):
                         parts.append(f"{intro} {str(legacy_dom['findings']).strip()}")
                     else:
-                        parts.append(
-                            f"{intro} Key focus areas are establishing repeatable workflows, clearer metric ownership, "
-                            f"and targeted automation for {cap_def['name']}."
-                        )
+                        parts.append(intro)
                 current_situation = " ".join(parts)
 
-            # Recommendation narrative (tailored per capability, never generic repeated boilerplate)
+            # Recommendation narrative (tailored per assessed capability)
             recommendation = ""
             if explicit and explicit.get("recommendation"):
                 recommendation = str(explicit["recommendation"])
             else:
                 synth = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_def["id"]) or {}
                 rec_core = synth.get("rec_body")
-                if rec_core:
-                    recommendation = (
-                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
-                        f"to the target state of {target_score:.1f}/5.0 ({score_to_maturity(target_score)}): {rec_core}"
-                    )
-                elif legacy_dom.get("recommendations"):
+                if legacy_dom.get("recommendations") and not rec_core:
                     recommendation = (
                         f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
                         f"to {target_score:.1f}/5.0 ({score_to_maturity(target_score)}), "
                         f"{str(legacy_dom['recommendations']).rstrip('.')}."
+                    )
+                elif rec_core:
+                    recommendation = (
+                        f"To advance {cap_def['name']} from {current_score:.1f}/5.0 ({score_to_maturity(current_score)}) "
+                        f"to the target state of {target_score:.1f}/5.0 ({score_to_maturity(target_score)}): {rec_core}"
                     )
                 else:
                     action_heads = ", ".join(t.lower() for t, _ in cap_def.get("default_action_items", [])[:3] if t)
@@ -1212,7 +1277,6 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     else:
                         benefits.append(("", s.strip()))
 
-            cap_w = float(cap_weight_map.get(cap_def["name"], 4.5))
             cap_entry = {
                 "id": cap_def["id"],
                 "name": cap_def["name"],
@@ -1220,7 +1284,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "domain_number": dom_def["number"],
                 "domain_title": dom_def["title"],
                 "definition": cap_def["definition"],
-                "assessed": assessed,
+                "assessed": True,
                 "weight_pct": round(cap_w, 2),
                 "current_score": current_score,
                 "target_score": target_score,
@@ -1234,18 +1298,18 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "benefits": benefits,
             }
             dom_caps.append(cap_entry)
-            if assessed:
-                all_current_pairs.append((current_score, cap_w))
-                all_target_pairs.append((target_score, cap_w))
-                all_benchmark_pairs.append((benchmark, cap_w))
+            all_current_pairs.append((current_score, cap_w))
+            all_target_pairs.append((target_score, cap_w))
+            all_benchmark_pairs.append((benchmark, cap_w))
 
-        assessed_dom_caps = [c for c in dom_caps if c["assessed"]]
+        assessed_dom_caps = [c for c in dom_caps if c["assessed"] and c["current_score"] is not None]
         dom_cur_val = compute_weighted_average([(c["current_score"], c["weight_pct"]) for c in assessed_dom_caps])
         dom_tgt_val = compute_weighted_average([(c["target_score"], c["weight_pct"]) for c in assessed_dom_caps])
         dom_bench_val = compute_weighted_average([(c["industry_benchmark"], c["weight_pct"]) for c in assessed_dom_caps])
-        dom_cur = round(dom_cur_val, 1) if dom_cur_val is not None else overall_fallback
-        dom_tgt = round(dom_tgt_val, 1) if dom_tgt_val is not None else target_fallback
-        dom_bench = round(dom_bench_val, 1) if dom_bench_val is not None else 2.6
+        dom_assessed = bool(assessed_dom_caps)
+        dom_cur = round(dom_cur_val, 1) if dom_cur_val is not None else None
+        dom_tgt = round(dom_tgt_val, 1) if dom_tgt_val is not None else None
+        dom_bench = round(dom_bench_val, 1) if dom_bench_val is not None else None
 
         resolved_domains.append({
             "number": dom_def["number"],
@@ -1254,52 +1318,55 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             "short_label": dom_def["short_label"],
             "overview_label": dom_def["overview_label"],
             "description": dom_def["description"],
+            "assessed": dom_assessed,
+            "assessed_capability_count": len(assessed_dom_caps),
             "weight_pct": round(float(dom_weight_map.get(dom_def["key"], 25.0)), 1),
             "current_score": dom_cur,
             "target_score": dom_tgt,
             "industry_benchmark": dom_bench,
-            "current_maturity": score_to_maturity(dom_cur),
-            "target_maturity": score_to_maturity(dom_tgt),
+            "current_maturity": score_to_maturity(dom_cur) if dom_cur is not None else None,
+            "target_maturity": score_to_maturity(dom_tgt) if dom_tgt is not None else None,
             "capabilities": dom_caps,
         })
 
     w_cur_calc = compute_weighted_average(all_current_pairs)
     w_tgt_calc = compute_weighted_average(all_target_pairs)
     w_bench_calc = compute_weighted_average(all_benchmark_pairs)
-    unweighted_cur = (
+    unweighted_cur: Optional[float] = (
         round(sum(v for v, _ in all_current_pairs) / len(all_current_pairs), 1)
         if all_current_pairs
-        else overall_fallback
+        else explicit_exec_cur
     )
 
-    # Always prefer the percentage-weighted calculation whenever real capability/domain/lens
-    # assessment signals or custom weights are present so changing capability_weights immediately
-    # updates overall_current, overall_target, and overall_current_maturity everywhere.
-    has_capability_signals = bool(
-        explicit_caps
-        or lens_by_cap
-        or legacy_domains
-        or resolved_weights.get("is_custom")
-    )
+    has_capability_signals = bool(all_current_pairs)
     if has_capability_signals and w_cur_calc is not None:
-        overall_current = round(w_cur_calc, 1)
-    elif isinstance(exec_sum.get("maturity_score"), (int, float)):
-        overall_current = round(float(exec_sum["maturity_score"]), 1)
+        overall_current: Optional[float] = round(w_cur_calc, 1)
     else:
-        overall_current = round(w_cur_calc, 1) if w_cur_calc is not None else overall_fallback
+        overall_current = explicit_exec_cur
 
     if has_capability_signals and w_tgt_calc is not None:
-        overall_target = round(w_tgt_calc, 1)
-    elif isinstance(exec_sum.get("target_maturity_score"), (int, float)):
-        overall_target = round(float(exec_sum["target_maturity_score"]), 1)
+        overall_target: Optional[float] = round(w_tgt_calc, 1)
     else:
-        overall_target = round(w_tgt_calc, 1) if w_tgt_calc is not None else target_fallback
+        overall_target = explicit_exec_tgt
 
-    overall_benchmark = (
-        round(float(exec_sum["industry_benchmark_score"]), 1)
-        if isinstance(exec_sum.get("industry_benchmark_score"), (int, float))
-        else (round(w_bench_calc, 1) if w_bench_calc is not None else 2.6)
-    )
+    if isinstance(exec_sum.get("industry_benchmark_score"), (int, float)):
+        overall_benchmark: Optional[float] = round(float(exec_sum["industry_benchmark_score"]), 1)
+    elif w_bench_calc is not None:
+        overall_benchmark = round(w_bench_calc, 1)
+    elif overall_current is not None:
+        overall_benchmark = 2.6
+    else:
+        overall_benchmark = None
+
+    overall_cur_mat: Optional[str] = None
+    if has_capability_signals and overall_current is not None:
+        overall_cur_mat = score_to_maturity(overall_current)
+    elif has_captured_value(exec_sum.get("overall_maturity")):
+        overall_cur_mat = str(exec_sum["overall_maturity"]).strip()
+    elif overall_current is not None:
+        overall_cur_mat = score_to_maturity(overall_current)
+
+    overall_tgt_mat = score_to_maturity(overall_target) if overall_target is not None else None
 
     return {
         "overall_current": overall_current,
@@ -1307,8 +1374,12 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         "overall_benchmark": overall_benchmark,
         "weighted_calculated_current": round(w_cur_calc, 1) if w_cur_calc is not None else overall_current,
         "unweighted_current": unweighted_cur,
-        "overall_current_maturity": score_to_maturity(overall_current) if has_capability_signals else (exec_sum.get("overall_maturity") or score_to_maturity(overall_current)),
-        "overall_target_maturity": score_to_maturity(overall_target),
+        "overall_current_maturity": overall_cur_mat,
+        "overall_target_maturity": overall_tgt_mat,
+        "assessed_capability_count": len(all_current_pairs),
+        "total_capability_count": sum(len(d["capabilities"]) for d in resolved_domains),
+        "assessed_domain_count": sum(1 for d in resolved_domains if d["assessed"]),
+        "has_maturity_scores": overall_current is not None,
         "weights": resolved_weights,
         "weights_note": format_domain_weights_note(resolved_weights),
         "domains": resolved_domains,
@@ -1560,21 +1631,32 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax_l.annotate("", xy=(36.2, 55.8), xytext=(32.8, 55.8), arrowprops=dict(arrowstyle="->", color=HEX_MUTED, lw=1.4))
     ax_l.annotate("", xy=(67.2, 55.8), xytext=(63.8, 55.8), arrowprops=dict(arrowstyle="->", color=HEX_MUTED, lw=1.4))
 
-    bench = profile["overall_benchmark"]
-    _draw_semi_gauge(
-        ax_l, 27, 20, 18.5,
-        profile["overall_current"], HEX_CURRENT_BLUE,
-        "CURRENT RATING", f"vs. Benchmark ({bench:.1f})",
-        benchmark=bench, font_scale=1.05,
-    )
-    _draw_semi_gauge(
-        ax_l, 73, 20, 18.5,
-        profile["overall_target"], HEX_TARGET_GREEN,
-        "TARGET RATING", f"vs. Benchmark ({bench:.1f})",
-        benchmark=bench, font_scale=1.05,
-    )
+    bench = profile.get("overall_benchmark")
+    bench_sub = f"vs. Benchmark ({bench:.1f})" if bench is not None else ""
+    cur_val = profile.get("overall_current")
+    tgt_val = profile.get("overall_target")
+    if cur_val is not None and tgt_val is not None:
+        _draw_semi_gauge(
+            ax_l, 27, 20, 18.5,
+            cur_val, HEX_CURRENT_BLUE,
+            "CURRENT RATING", bench_sub,
+            benchmark=bench, font_scale=1.05,
+        )
+        _draw_semi_gauge(
+            ax_l, 73, 20, 18.5,
+            tgt_val, HEX_TARGET_GREEN,
+            "TARGET RATING", bench_sub,
+            benchmark=bench, font_scale=1.05,
+        )
+    elif cur_val is not None:
+        _draw_semi_gauge(
+            ax_l, 50, 20, 19.5,
+            cur_val, HEX_CURRENT_BLUE,
+            "CURRENT RATING", bench_sub,
+            benchmark=bench, font_scale=1.1,
+        )
 
-    # Right panel: 4-Domain Overview Bar Chart
+    # Right panel: Assessed Domains Overview Bar Chart
     ax_r_bg = fig.add_axes([0.50, 0.04, 0.49, 0.92])
     ax_r_bg.set_xlim(0, 100)
     ax_r_bg.set_ylim(0, 82)
@@ -1587,19 +1669,27 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax_r_bg.add_patch(card_r)
     ax_r_bg.text(50, 75.5, "DOMAIN MATURITY OVERVIEW", ha="center", va="center", fontsize=10.8, fontweight="bold", color=HEX_NAVY)
 
+    domains = [d for d in profile["domains"] if d.get("assessed") and d.get("current_score") is not None]
+    if not domains:
+        ax_r_bg.text(50, 40, "No domain-level maturity scores captured", ha="center", va="center", fontsize=9.0, style="italic", color=HEX_MUTED)
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+        plt.close(fig)
+        return out_path
+
     ax_r = fig.add_axes([0.65, 0.13, 0.31, 0.61])
     ax_r.set_facecolor("#FFFFFF")
-    domains = profile["domains"]
     y_pos = list(range(len(domains) - 1, -1, -1))
     bar_h = 0.34
 
     for idx, dom in enumerate(domains):
         yp = y_pos[idx]
         # Target bar (top, green)
-        ax_r.barh(yp + bar_h / 2, dom["target_score"], height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3, label="Target" if idx == 0 else "")
-        ax_r.text(dom["target_score"] - 0.12 if dom["target_score"] >= 0.8 else dom["target_score"] + 0.1, yp + bar_h / 2, f"{dom['target_score']:.1f}",
-                  va="center", ha="right" if dom["target_score"] >= 0.8 else "left",
-                  fontsize=8.0, fontweight="bold", color="#FFFFFF" if dom["target_score"] >= 0.8 else HEX_NAVY, zorder=4)
+        if dom.get("target_score") is not None:
+            ax_r.barh(yp + bar_h / 2, dom["target_score"], height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3, label="Target" if idx == 0 else "")
+            ax_r.text(dom["target_score"] - 0.12 if dom["target_score"] >= 0.8 else dom["target_score"] + 0.1, yp + bar_h / 2, f"{dom['target_score']:.1f}",
+                      va="center", ha="right" if dom["target_score"] >= 0.8 else "left",
+                      fontsize=8.0, fontweight="bold", color="#FFFFFF" if dom["target_score"] >= 0.8 else HEX_NAVY, zorder=4)
         # Current bar (bottom, blue)
         ax_r.barh(yp - bar_h / 2, dom["current_score"], height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3, label="Current" if idx == 0 else "")
         ax_r.text(dom["current_score"] - 0.12 if dom["current_score"] >= 0.8 else dom["current_score"] + 0.1, yp - bar_h / 2, f"{dom['current_score']:.1f}",
@@ -1665,24 +1755,26 @@ def _draw_domain_card_on_axes(
         ax_card.text(3.0, hdr_y, dom["short_label"], ha="left", va="center", fontsize=title_fs, fontweight="bold", color=HEX_NAVY, zorder=3)
         ax_card.text(3.0, sub_y, f"{dom['number']} {dom['title']}", ha="left", va="center", fontsize=sub_fs, color=HEX_MUTED, zorder=3)
 
-        g_scale = 0.50 if height < 0.45 else 0.54
-        g_box_h = height * (0.21 if is_dense else 0.255)
-        g_box_w = width * 0.34
-        ax_gauges = fig.add_axes([left + width - g_box_w - width * 0.015, bottom + height - g_box_h - height * 0.018, g_box_w, g_box_h])
-        ax_gauges.set_aspect("equal", adjustable="box")
-        ax_gauges.set_xlim(0, 54)
-        ax_gauges.set_ylim(-6, 17)
-        ax_gauges.axis("off")
-        _draw_semi_gauge(
-            ax_gauges, 13.5, 1.5, 11.2,
-            dom["current_score"], HEX_CURRENT_BLUE,
-            "CURRENT", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
-        )
-        _draw_semi_gauge(
-            ax_gauges, 40.5, 1.5, 11.2,
-            dom["target_score"], HEX_TARGET_GREEN,
-            "TARGET", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
-        )
+        if dom.get("assessed") and dom.get("current_score") is not None:
+            g_scale = 0.50 if height < 0.45 else 0.54
+            g_box_h = height * (0.21 if is_dense else 0.255)
+            g_box_w = width * 0.34
+            ax_gauges = fig.add_axes([left + width - g_box_w - width * 0.015, bottom + height - g_box_h - height * 0.018, g_box_w, g_box_h])
+            ax_gauges.set_aspect("equal", adjustable="box")
+            ax_gauges.set_xlim(0, 54)
+            ax_gauges.set_ylim(-6, 17)
+            ax_gauges.axis("off")
+            _draw_semi_gauge(
+                ax_gauges, 13.5, 1.5, 11.2,
+                dom["current_score"], HEX_CURRENT_BLUE,
+                "CURRENT", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+            )
+            if dom.get("target_score") is not None:
+                _draw_semi_gauge(
+                    ax_gauges, 40.5, 1.5, 11.2,
+                    dom["target_score"], HEX_TARGET_GREEN,
+                    "TARGET", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+                )
 
         label_pad = 0.345
         bar_plot_h = height * (0.71 if is_dense else 0.645)
@@ -1739,25 +1831,27 @@ def _draw_domain_card_on_axes(
     ax_card.text(4.0, 90.0, dom["short_label"], ha="left", va="center", fontsize=title_fs, fontweight="bold", color=HEX_NAVY, zorder=3)
     ax_card.text(4.0, 82.0, f"{dom['number']} {dom['title']}", ha="left", va="center", fontsize=title_fs - 2.0, color=HEX_MUTED, zorder=3)
 
-    # Two true-circle mini semi-gauges in their own aspect-locked sub-axes
-    g_scale = 0.54 if compact else 0.68
-    g_box_h = height * (0.22 if compact else 0.27)
-    g_box_w = width * (0.42 if compact else 0.36)
-    ax_gauges = fig.add_axes([left + width - g_box_w - width * 0.02, bottom + height - g_box_h - height * 0.025, g_box_w, g_box_h])
-    ax_gauges.set_aspect("equal", adjustable="box")
-    ax_gauges.set_xlim(0, 54)
-    ax_gauges.set_ylim(-6, 17)
-    ax_gauges.axis("off")
-    _draw_semi_gauge(
-        ax_gauges, 13.5, 1.5, 11.2,
-        dom["current_score"], HEX_CURRENT_BLUE,
-        "CURRENT", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
-    )
-    _draw_semi_gauge(
-        ax_gauges, 40.5, 1.5, 11.2,
-        dom["target_score"], HEX_TARGET_GREEN,
-        "TARGET", "", benchmark=dom["industry_benchmark"], font_scale=g_scale,
-    )
+    # Two true-circle mini semi-gauges in their own aspect-locked sub-axes (only when domain is assessed)
+    if dom.get("assessed") and dom.get("current_score") is not None:
+        g_scale = 0.54 if compact else 0.68
+        g_box_h = height * (0.22 if compact else 0.27)
+        g_box_w = width * (0.42 if compact else 0.36)
+        ax_gauges = fig.add_axes([left + width - g_box_w - width * 0.02, bottom + height - g_box_h - height * 0.025, g_box_w, g_box_h])
+        ax_gauges.set_aspect("equal", adjustable="box")
+        ax_gauges.set_xlim(0, 54)
+        ax_gauges.set_ylim(-6, 17)
+        ax_gauges.axis("off")
+        _draw_semi_gauge(
+            ax_gauges, 13.5, 1.5, 11.2,
+            dom["current_score"], HEX_CURRENT_BLUE,
+            "CURRENT", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+        )
+        if dom.get("target_score") is not None:
+            _draw_semi_gauge(
+                ax_gauges, 40.5, 1.5, 11.2,
+                dom["target_score"], HEX_TARGET_GREEN,
+                "TARGET", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+            )
 
     # Horizontal bar chart area inside lower 68% of card
     label_pad = 0.39 if compact else 0.34
@@ -1848,11 +1942,14 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
         ax_tl.add_patch(b)
         ax_tl.text(sx, 56.5, st_name, ha="center", va="center", fontsize=7.6, fontweight="bold", color="#FFFFFF" if is_active else fg, zorder=3)
 
-    bench = profile["overall_benchmark"]
-    _draw_semi_gauge(ax_tl, 27, 20, 18.0, profile["overall_current"], HEX_CURRENT_BLUE, "CURRENT RATING", f"Benchmark {bench:.1f}", benchmark=bench, font_scale=0.88)
-    _draw_semi_gauge(ax_tl, 73, 20, 18.0, profile["overall_target"], HEX_TARGET_GREEN, "TARGET RATING", f"Benchmark {bench:.1f}", benchmark=bench, font_scale=0.88)
+    bench = profile.get("overall_benchmark")
+    bench_lbl = f"Benchmark {bench:.1f}" if bench is not None else ""
+    if profile.get("overall_current") is not None:
+        _draw_semi_gauge(ax_tl, 27, 20, 18.0, profile["overall_current"], HEX_CURRENT_BLUE, "CURRENT RATING", bench_lbl, benchmark=bench, font_scale=0.88)
+    if profile.get("overall_target") is not None:
+        _draw_semi_gauge(ax_tl, 73, 20, 18.0, profile["overall_target"], HEX_TARGET_GREEN, "TARGET RATING", bench_lbl, benchmark=bench, font_scale=0.88)
 
-    # Column 1 Bottom: Overview Horizontal Bar Chart
+    # Column 1 Bottom: Overview Horizontal Bar Chart (assessed domains only)
     ax_bl_bg = fig.add_axes([0.01, 0.055, 0.30, 0.45])
     ax_bl_bg.set_xlim(0, 100)
     ax_bl_bg.set_ylim(0, 82)
@@ -1864,14 +1961,16 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     ax_bl = fig.add_axes([0.115, 0.11, 0.18, 0.31])
     ax_bl.set_facecolor("#FFFFFF")
     domains = profile["domains"]
-    y_pos = list(range(len(domains) - 1, -1, -1))
+    assessed_domains = [d for d in domains if d.get("assessed") and d.get("current_score") is not None]
+    y_pos = list(range(len(assessed_domains) - 1, -1, -1))
     bar_h = 0.34
-    for idx, dom in enumerate(domains):
+    for idx, dom in enumerate(assessed_domains):
         yp = y_pos[idx]
-        ax_bl.barh(yp + bar_h / 2, dom["target_score"], height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3)
-        ax_bl.text(dom["target_score"] - 0.1 if dom["target_score"] >= 0.8 else dom["target_score"] + 0.1, yp + bar_h / 2,
-                   f"{dom['target_score']:.1f}", va="center", ha="right" if dom["target_score"] >= 0.8 else "left",
-                   fontsize=6.8, fontweight="bold", color="#FFFFFF" if dom["target_score"] >= 0.8 else HEX_NAVY, zorder=4)
+        if dom.get("target_score") is not None:
+            ax_bl.barh(yp + bar_h / 2, dom["target_score"], height=bar_h, color=HEX_TARGET_GREEN, edgecolor="none", zorder=3)
+            ax_bl.text(dom["target_score"] - 0.1 if dom["target_score"] >= 0.8 else dom["target_score"] + 0.1, yp + bar_h / 2,
+                       f"{dom['target_score']:.1f}", va="center", ha="right" if dom["target_score"] >= 0.8 else "left",
+                       fontsize=6.8, fontweight="bold", color="#FFFFFF" if dom["target_score"] >= 0.8 else HEX_NAVY, zorder=4)
         ax_bl.barh(yp - bar_h / 2, dom["current_score"], height=bar_h, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
         ax_bl.text(dom["current_score"] - 0.1 if dom["current_score"] >= 0.8 else dom["current_score"] + 0.1, yp - bar_h / 2,
                    f"{dom['current_score']:.1f}", va="center", ha="right" if dom["current_score"] >= 0.8 else "left",
@@ -1881,7 +1980,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     ax_bl.set_xticks([0.8, 2.5, 4.3])
     ax_bl.set_xticklabels(["CRAWL", "WALK", "RUN"], fontsize=6.8, fontweight="bold", color=HEX_SLATE)
     ax_bl.set_yticks(y_pos)
-    ax_bl.set_yticklabels([d["short_label"] for d in domains], fontsize=6.4, fontweight="bold", color=HEX_SLATE)
+    ax_bl.set_yticklabels([d["short_label"] for d in assessed_domains], fontsize=6.4, fontweight="bold", color=HEX_SLATE)
     ax_bl.spines["top"].set_visible(False)
     ax_bl.spines["right"].set_visible(False)
     ax_bl.spines["bottom"].set_color(HEX_BORDER)
@@ -1924,13 +2023,21 @@ def render_capability_grid_dashboard(profile: Dict[str, Any], out_path: str) -> 
     fig = plt.figure(figsize=(11.7, 4.72), dpi=240)
     fig.patch.set_facecolor("#FFFFFF")
 
-    domains = profile["domains"]
-    card_rects = [
-        [0.008, 0.576, 0.486, 0.412],  # Top-Left: 1.0 Understand Usage & Cost (4 caps)
-        [0.506, 0.576, 0.486, 0.412],  # Top-Right: 2.0 Optimize Usage & Cost (5 caps)
-        [0.008, 0.056, 0.486, 0.502],  # Bottom-Left: 3.0 Quantify Business Value (5 caps)
-        [0.506, 0.056, 0.486, 0.502],  # Bottom-Right: 4.0 Manage FinOps Practice (8 caps)
-    ]
+    domains = [d for d in profile["domains"] if d.get("assessed")]
+    if len(domains) == 1:
+        card_rects = [[0.04, 0.06, 0.92, 0.92]]
+    elif len(domains) == 2:
+        card_rects = [
+            [0.008, 0.06, 0.486, 0.92],
+            [0.506, 0.06, 0.486, 0.92],
+        ]
+    else:
+        card_rects = [
+            [0.008, 0.576, 0.486, 0.412],
+            [0.506, 0.576, 0.486, 0.412],
+            [0.008, 0.056, 0.486, 0.502],
+            [0.506, 0.056, 0.486, 0.502],
+        ]
     for dom, rect in zip(domains, card_rects):
         _draw_domain_card_on_axes(fig, rect, dom, compact=False, slide_mode=True)
 
@@ -2268,33 +2375,36 @@ def _parse_savings_pct(raw: Any, default_pct: float = 22.0) -> float:
     return default_pct
 
 
-def compute_spend_savings_bridge(data: Dict[str, Any]) -> Dict[str, Any]:
+def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Single source of truth for Cloud Spend & Addressable Savings Waterfall numbers.
 
-    Reconciles every displayed lever value at display precision (1 decimal place in $M)
-    so that:
+    Returns ``None`` when either annual cloud spend or estimated savings potential
+    was not captured in ``data`` — never fabricates a default financial bridge.
+
+    When both are present, reconciles every displayed lever value at 1-decimal $M
+    precision so that:
       1. sum(lever_values) == total_savings_m   (exact)
       2. baseline_m - total_savings_m == optimized_m   (exact)
       3. realized_pct == round((total_savings_m / baseline_m) * 100, 1)
-    Also tallies quantified near-term savings from `actionable_recommendations`
-    (explicitly excluding attribution/governance-only items) so executive callouts can
-    bridge near-term quick wins to the full 12-month modeled waterfall.
     """
-    exec_sum = data.get("executive_summary") or {}
-    raw_baseline = max(
-        1.0,
-        _parse_money_millions(
-            exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend"),
-            default_m=12.0,
-        ),
-    )
-    baseline_m = round(raw_baseline, 1)
-    raw_savings_str = str(
-        exec_sum.get("estimated_savings_percentage")
-        or exec_sum.get("identified_savings_potential")
-        or "21%"
-    )
-    target_pct = min(45.0, max(8.0, _parse_savings_pct(raw_savings_str, default_pct=21.0)))
+    exec_sum = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    raw_spend = exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
+    if not has_captured_value(raw_spend):
+        return None
+    parsed_spend = _parse_money_millions(raw_spend, default_m=0.0)
+    if parsed_spend <= 0.0:
+        return None
+
+    raw_savings = exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential")
+    if not has_captured_value(raw_savings):
+        return None
+    raw_savings_str = str(raw_savings)
+    parsed_pct = _parse_savings_pct(raw_savings_str, default_pct=-1.0)
+    if parsed_pct <= 0.0:
+        return None
+
+    baseline_m = round(max(0.1, parsed_spend), 1)
+    target_pct = min(45.0, max(1.0, parsed_pct))
 
     # Reconcile at displayed 1-decimal $M precision so bar labels ALWAYS add up exactly
     total_sav_m = round(baseline_m * (target_pct / 100.0), 1)
@@ -2347,10 +2457,13 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> str:
+def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optional[str]:
     """Renders a CFO-grade Cloud Spend & Addressable Savings Waterfall Bridge PNG
-    showing Current Annual Spend -> 4 FinOps Optimization Levers -> Optimized Run-Rate."""
+    showing Current Annual Spend -> 4 FinOps Optimization Levers -> Optimized Run-Rate.
+    Returns None if annual spend or savings estimate was not captured."""
     bridge = compute_spend_savings_bridge(data)
+    if not bridge:
+        return None
     baseline_m = bridge["baseline_m"]
     total_sav_m = bridge["total_savings_m"]
     optimized_m = bridge["optimized_m"]
@@ -2429,34 +2542,38 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> str:
     return out_path
 
 
-def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> str:
+def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional[str]:
     """Renders a 2-panel 5-Lens Diagnostic Dashboard PNG:
     - Left: Polar Radar (Spider) Chart comparing Current vs. Target across the 5 FinOps Lenses (0-4)
-    - Right: Lens-by-Lens Gap Bars + Primary Bottleneck Diagnostic Callout."""
+    - Right: Lens-by-Lens Gap Bars + Primary Bottleneck Diagnostic Callout.
+    Returns None if no per-lens scores were captured in ``lens_assessments``."""
     lens_keys = ("knowledge", "process", "metrics", "adoption", "automation")
     lens_labels = ["Knowledge", "Process", "Metrics", "Adoption", "Automation"]
     lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict)]
+    if not lens_assessments:
+        return None
 
     cur_avgs: List[float] = []
     tgt_avgs: List[float] = []
-    if lens_assessments:
-        for k in lens_keys:
-            c_vals: List[float] = []
-            t_vals: List[float] = []
-            for la in lens_assessments:
-                c_lenses = la.get("current_lenses") if isinstance(la.get("current_lenses"), dict) else {}
-                t_lenses = la.get("target_lenses") if isinstance(la.get("target_lenses"), dict) else {}
-                cv = c_lenses.get(k) if c_lenses.get(k) is not None else la.get(f"{k}_current")
-                tv = t_lenses.get(k) if t_lenses.get(k) is not None else la.get(f"{k}_target")
-                if cv is not None:
-                    c_vals.append(float(cv))
-                if tv is not None:
-                    t_vals.append(float(tv))
-            cur_avgs.append(round(sum(c_vals) / len(c_vals), 2) if c_vals else 2.2)
-            tgt_avgs.append(round(sum(t_vals) / len(t_vals), 2) if t_vals else 3.6)
-    else:
-        cur_avgs = [3.0, 2.7, 2.8, 2.5, 1.8]
-        tgt_avgs = [3.8, 3.8, 3.8, 3.7, 3.3]
+    any_cur_captured = False
+    for k in lens_keys:
+        c_vals: List[float] = []
+        t_vals: List[float] = []
+        for la in lens_assessments:
+            c_lenses = la.get("current_lenses") if isinstance(la.get("current_lenses"), dict) else {}
+            t_lenses = la.get("target_lenses") if isinstance(la.get("target_lenses"), dict) else {}
+            cv = c_lenses.get(k) if c_lenses.get(k) is not None else la.get(f"{k}_current")
+            tv = t_lenses.get(k) if t_lenses.get(k) is not None else la.get(f"{k}_target")
+            if cv is not None:
+                c_vals.append(float(cv))
+                any_cur_captured = True
+            if tv is not None:
+                t_vals.append(float(tv))
+        cur_avgs.append(round(sum(c_vals) / len(c_vals), 2) if c_vals else 0.0)
+        tgt_avgs.append(round(sum(t_vals) / len(t_vals), 2) if t_vals else (cur_avgs[-1]))
+
+    if not any_cur_captured:
+        return None
 
     fig = plt.figure(figsize=(10.6, 4.4), dpi=230)
     fig.patch.set_facecolor("#FFFFFF")
@@ -2758,12 +2875,16 @@ def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
         "FINOPS SCORING METHODOLOGY & CAPABILITY WEIGHTING MODEL (100% NORMALIZED)",
         ha="left", va="center", fontsize=12.2, fontweight="bold", color=HEX_NAVY,
     )
-    w_cur = profile.get("overall_current", 3.0)
-    u_cur = profile.get("unweighted_current", w_cur)
+    w_cur = profile.get("overall_current")
+    u_cur = profile.get("unweighted_current") if profile.get("unweighted_current") is not None else w_cur
+    score_segment = (
+        f"   |   Weighted Score: {w_cur:.1f}/5.0  (Unweighted: {u_cur:.1f}/5.0)"
+        if w_cur is not None and u_cur is not None
+        else ""
+    )
     ax_hdr.text(
         0.5, 2.0,
-        f"Active Profile: {preset_label} ({'Custom' if is_custom else 'Default'})   |   "
-        f"Weighted Score: {w_cur:.1f}/5.0  (Unweighted: {u_cur:.1f}/5.0)   |   "
+        f"Active Profile: {preset_label} ({'Custom' if is_custom else 'Default'}){score_segment}   |   "
         "Configurable via FinOps Consultant & Excel",
         ha="left", va="center", fontsize=9.0, fontweight="bold", color=HEX_SLATE,
     )
@@ -2788,9 +2909,10 @@ def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
         w_val = float(d.get("weight_pct", 25.0))
         c = dom_colors.get(d["key"], HEX_CURRENT_BLUE)
         ax_l.barh(y_dom[idx], w_val, height=0.56, color=c, edgecolor="none", zorder=3)
+        score_tag = f" (Score {d['current_score']:.1f})" if d.get("current_score") is not None else " (Not Assessed)"
         ax_l.text(
             w_val + max_dom_w * 0.03, y_dom[idx],
-            f"{w_val:.0f}% (Score {d['current_score']:.1f})",
+            f"{w_val:.0f}%{score_tag}",
             va="center", ha="left", fontsize=9.0, fontweight="bold", color=HEX_NAVY, zorder=4,
         )
     ax_l.set_xlim(0, max_dom_w * 1.68)
@@ -2893,19 +3015,62 @@ def generate_finops_chart_bundle(
     os.makedirs(target_dir, exist_ok=True)
     profile = resolve_finops_framework_profile(data)
 
-    framework_map = _safe_render("domains_map", render_domains_capabilities_map, os.path.join(target_dir, "finops_domains_map.png"))
-    exec_overview = _safe_render("executive_overview", render_executive_maturity_overview, profile, os.path.join(target_dir, "finops_executive_overview.png"))
-    full_dashboard = _safe_render("full_dashboard", render_full_maturity_dashboard, profile, os.path.join(target_dir, "finops_maturity_dashboard.png"))
-    capability_grid = _safe_render("capability_grid", render_capability_grid_dashboard, profile, os.path.join(target_dir, "finops_capability_grid.png"))
-    adoption_playbook = _safe_render("adoption_playbook", render_adoption_ocm_playbook, profile, os.path.join(target_dir, "finops_adoption_playbook.png"))
+    has_assessed_caps = profile.get("assessed_capability_count", 0) > 0
+    has_assessed_domains = profile.get("assessed_domain_count", 0) > 0
+    has_maturity_scores = bool(profile.get("has_maturity_scores"))
+    has_custom_weights = bool(isinstance(data.get("capability_weights"), dict) and has_captured_value(data.get("capability_weights")))
+
+    framework_map = (
+        _safe_render("domains_map", render_domains_capabilities_map, os.path.join(target_dir, "finops_domains_map.png"))
+        if has_assessed_caps
+        else None
+    )
+    exec_overview = (
+        _safe_render("executive_overview", render_executive_maturity_overview, profile, os.path.join(target_dir, "finops_executive_overview.png"))
+        if has_maturity_scores
+        else None
+    )
+    full_dashboard = (
+        _safe_render("full_dashboard", render_full_maturity_dashboard, profile, os.path.join(target_dir, "finops_maturity_dashboard.png"))
+        if has_assessed_caps
+        else None
+    )
+    capability_grid = (
+        _safe_render("capability_grid", render_capability_grid_dashboard, profile, os.path.join(target_dir, "finops_capability_grid.png"))
+        if has_assessed_caps
+        else None
+    )
+    adoption_playbook = (
+        _safe_render("adoption_playbook", render_adoption_ocm_playbook, profile, os.path.join(target_dir, "finops_adoption_playbook.png"))
+        if has_captured_adoption_playbook(data)
+        else None
+    )
     savings_bridge = compute_spend_savings_bridge(data)
-    savings_waterfall = _safe_render("savings_waterfall", render_spend_savings_waterfall, data, os.path.join(target_dir, "finops_savings_waterfall.png"))
-    lens_radar = _safe_render("lens_radar", render_5lens_radar_dashboard, data, os.path.join(target_dir, "finops_5lens_radar.png"))
-    roi_matrix = _safe_render("roi_matrix", render_roi_effort_matrix, data, profile, os.path.join(target_dir, "finops_roi_effort_matrix.png"))
-    weighting_model = _safe_render("weighting_model", render_weighting_model_chart, profile, os.path.join(target_dir, "finops_weighting_model.png"))
+    savings_waterfall = (
+        _safe_render("savings_waterfall", render_spend_savings_waterfall, data, os.path.join(target_dir, "finops_savings_waterfall.png"))
+        if savings_bridge is not None
+        else None
+    )
+    lens_radar = (
+        _safe_render("lens_radar", render_5lens_radar_dashboard, data, os.path.join(target_dir, "finops_5lens_radar.png"))
+        if has_captured_lens_assessments(data)
+        else None
+    )
+    roi_matrix = (
+        _safe_render("roi_matrix", render_roi_effort_matrix, data, profile, os.path.join(target_dir, "finops_roi_effort_matrix.png"))
+        if has_captured_recommendations(data)
+        else None
+    )
+    weighting_model = (
+        _safe_render("weighting_model", render_weighting_model_chart, profile, os.path.join(target_dir, "finops_weighting_model.png"))
+        if (has_assessed_domains or has_custom_weights)
+        else None
+    )
 
     domain_charts: Dict[str, str] = {}
     for dom in profile["domains"]:
+        if not dom.get("assessed"):
+            continue
         c_path = os.path.join(target_dir, f"finops_domain_{dom['key']}.png")
         rendered = _safe_render(f"domain_card[{dom['key']}]", render_domain_capability_card, dom, c_path)
         if rendered:

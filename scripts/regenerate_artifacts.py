@@ -212,12 +212,14 @@ def _stage_and_generate(
         paths.OUTPUT_DIR = str(tmp_path)
         try:
             if "docx" in formats:
-                create_standard_doc_from_file(
+                doc_res = create_standard_doc_from_file(
                     process_name=resolved_name,
                     schema_type=schema,
                     design_variant=design_variant,
                     ea_variant=ea_variant,
                 )
+                if isinstance(doc_res, str) and doc_res.startswith("ERROR:"):
+                    raise RuntimeError(doc_res)
                 for docx_file in sorted(tmp_path.glob("*.docx")):
                     dest = output_dir / docx_file.name
                     shutil.copy2(docx_file, dest)
@@ -276,7 +278,9 @@ def regenerate_finops_examples() -> List[Path]:
         paths.OUTPUT_DIR = str(tmp_path)
         try:
             # 1. Word assessment report
-            create_standard_doc_from_file(process_name="FinOps", schema_type="finops")
+            doc_res = create_standard_doc_from_file(process_name="FinOps", schema_type="finops")
+            if isinstance(doc_res, str) and doc_res.startswith("ERROR:"):
+                raise RuntimeError(doc_res)
             docx_matches = sorted(tmp_path.glob("*.docx"))
             if not docx_matches:
                 raise RuntimeError("FinOps Word report generation produced no .docx output.")
@@ -299,7 +303,7 @@ def regenerate_finops_examples() -> List[Path]:
             # 3. Blank Excel templates/questionnaires
             blank_tmp = export_finops_assessment_spreadsheet(
                 output_path=str(tmp_path / "blank.xlsx"),
-                data={},
+                blank_template=True,
             )
             for name in ("finops_assessment_template.xlsx", "finops_assessment_questionnaire.xlsx"):
                 dest = finops_dir / name

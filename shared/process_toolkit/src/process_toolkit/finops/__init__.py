@@ -4,10 +4,16 @@ from .spreadsheet import (
     import_finops_assessment_spreadsheet,
 )
 from .update import update_finops_assessment
+from .validation import (
+    FinOpsMissingCriticalDataError,
+    validate_finops_critical_data,
+)
 
 __all__ = [
     "simulate_finops_savings_and_risk",
     "export_finops_assessment_spreadsheet",
     "import_finops_assessment_spreadsheet",
     "update_finops_assessment",
+    "FinOpsMissingCriticalDataError",
+    "validate_finops_critical_data",
 ]

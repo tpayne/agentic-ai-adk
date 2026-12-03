@@ -39,6 +39,12 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from process_toolkit import paths
+from process_toolkit.finops.validation import (
+    has_captured_lens_assessments,
+    has_captured_value,
+    normalize_captured_domains,
+    validate_finops_critical_data,
+)
 from process_toolkit.finops.weights import (
     DEFAULT_CAPABILITY_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
@@ -1329,7 +1335,12 @@ def _create_5_lens_rubric_tab(wb: openpyxl.Workbook) -> None:
         c4.border = cell_border
 
 
-def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
+def _create_5_lens_assessment_tab(
+    wb: openpyxl.Workbook,
+    data: Optional[Dict[str, Any]] = None,
+    *,
+    blank_template: bool = False,
+) -> Dict[str, int]:
     """Builds the official FinOps Foundation 5-Lens Capability Assessment tab."""
     ws = wb.create_sheet(title="5-Lens Assessment")
     ws.views.sheetView[0].showGridLines = True
@@ -1488,14 +1499,14 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
 
     start_row = 5
     # Only ever populate this tab from real, caller-supplied lens_assessments
-    # data -- CONFIRMED AS A REAL BUG: this used to fall back to a block of
-    # fabricated canned rows (fake scores, departments, and narrative
-    # comments) whenever rate_optimization had any answer at all, which is
-    # true of almost every real in-progress assessment. Those fabricated
-    # rows were indistinguishable from real client data once exported.
-    sample_records = (data.get("lens_assessments") if data else None) or []
+    # data -- never fabricate rows, scores, departments, or narrative comments.
+    raw_records = (data.get("lens_assessments") if data else None) or []
+    sample_records = [r for r in raw_records if has_captured_value(r)]
 
-    total_rows = max(len(sample_records) + 8, 20)
+    if blank_template:
+        total_rows = max(len(sample_records) + 8, 20)
+    else:
+        total_rows = max(len(sample_records), 1)
     end_row = start_row + total_rows - 1
 
     # Attach DataValidation ranges
@@ -1549,22 +1560,22 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
                     except Exception:
                         return val_str
 
-                t_k_val = t_lenses.get("knowledge", raw_rec.get("knowledge_target", 3))
-                t_p_val = t_lenses.get("process", raw_rec.get("process_target", 3))
-                t_m_val = t_lenses.get("metrics", raw_rec.get("metrics_target", 3))
-                t_a_val = t_lenses.get("adoption", raw_rec.get("adoption_target", 3))
-                t_auto_val = t_lenses.get("automation", raw_rec.get("automation_target", 2))
+                t_k_val = t_lenses.get("knowledge", raw_rec.get("knowledge_target"))
+                t_p_val = t_lenses.get("process", raw_rec.get("process_target"))
+                t_m_val = t_lenses.get("metrics", raw_rec.get("metrics_target"))
+                t_a_val = t_lenses.get("adoption", raw_rec.get("adoption_target"))
+                t_auto_val = t_lenses.get("automation", raw_rec.get("automation_target"))
 
-                c_k_val = c_lenses.get("knowledge", raw_rec.get("knowledge_current", 2))
-                c_p_val = c_lenses.get("process", raw_rec.get("process_current", 2))
-                c_m_val = c_lenses.get("metrics", raw_rec.get("metrics_current", 2))
-                c_a_val = c_lenses.get("adoption", raw_rec.get("adoption_current", 2))
-                c_auto_val = c_lenses.get("automation", raw_rec.get("automation_current", 1))
+                c_k_val = c_lenses.get("knowledge", raw_rec.get("knowledge_current"))
+                c_p_val = c_lenses.get("process", raw_rec.get("process_current"))
+                c_m_val = c_lenses.get("metrics", raw_rec.get("metrics_current"))
+                c_a_val = c_lenses.get("adoption", raw_rec.get("adoption_current"))
+                c_auto_val = c_lenses.get("automation", raw_rec.get("automation_current"))
 
                 record = {
-                    "date": raw_rec.get("date", "2026-11-28"),
-                    "group": raw_rec.get("target_group", "Engineering"),
-                    "cap": raw_rec.get("capability", "Allocation"),
+                    "date": raw_rec.get("date", ""),
+                    "group": raw_rec.get("target_group", ""),
+                    "cap": raw_rec.get("capability", ""),
                     "t_k": _resolve_lens_text("knowledge", t_k_val),
                     "t_p": _resolve_lens_text("process", t_p_val),
                     "t_m": _resolve_lens_text("metrics", t_m_val),
@@ -1693,7 +1704,7 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
         cell.border = cell_border
 
     # Average Current Score
-    c_tot_curr = ws.cell(row=summary_row, column=14, value=f"=AVERAGE(N{start_row}:N{end_row})")
+    c_tot_curr = ws.cell(row=summary_row, column=14, value=f'=IFERROR(AVERAGE(N{start_row}:N{end_row}), "")')
     c_tot_curr.font = font_bold
     c_tot_curr.fill = amber_header_fill
     c_tot_curr.alignment = Alignment(horizontal="center", vertical="center")
@@ -1701,7 +1712,7 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
     c_tot_curr.border = cell_border
 
     # Average Target Score
-    c_tot_tgt = ws.cell(row=summary_row, column=15, value=f"=AVERAGE(O{start_row}:O{end_row})")
+    c_tot_tgt = ws.cell(row=summary_row, column=15, value=f'=IFERROR(AVERAGE(O{start_row}:O{end_row}), "")')
     c_tot_tgt.font = font_bold
     c_tot_tgt.fill = amber_header_fill
     c_tot_tgt.alignment = Alignment(horizontal="center", vertical="center")
@@ -1725,14 +1736,14 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
     c_tot_prog.border = cell_border
 
     # Composite Current Maturity
-    c_tot_c_mat = ws.cell(row=summary_row, column=18, value=f'=IF(N{summary_row}>=16, "Run", IF(N{summary_row}>=8, "Walk", "Crawl"))')
+    c_tot_c_mat = ws.cell(row=summary_row, column=18, value=f'=IF(N{summary_row}="", "", IF(N{summary_row}>=16, "Run", IF(N{summary_row}>=8, "Walk", "Crawl")))')
     c_tot_c_mat.font = font_bold
     c_tot_c_mat.fill = amber_header_fill
     c_tot_c_mat.alignment = Alignment(horizontal="center", vertical="center")
     c_tot_c_mat.border = cell_border
 
     # Composite Target Maturity
-    c_tot_t_mat = ws.cell(row=summary_row, column=19, value=f'=IF(O{summary_row}>=16, "Run", IF(O{summary_row}>=8, "Walk", "Crawl"))')
+    c_tot_t_mat = ws.cell(row=summary_row, column=19, value=f'=IF(O{summary_row}="", "", IF(O{summary_row}>=16, "Run", IF(O{summary_row}>=8, "Walk", "Crawl")))')
     c_tot_t_mat.font = font_bold
     c_tot_t_mat.fill = amber_header_fill
     c_tot_t_mat.alignment = Alignment(horizontal="center", vertical="center")
@@ -1760,10 +1771,151 @@ def _create_5_lens_assessment_tab(wb: openpyxl.Workbook, data: Optional[Dict[str
         CellIsRule(operator="lessThan", formula=['-3'], fill=red_fill, font=Font(name="Arial", size=9, bold=True, color="991B1B")),
     )
 
+    return {
+        "start_row": start_row,
+        "end_row": end_row,
+        "summary_row": summary_row,
+        "row_count": total_rows,
+        "captured_count": len(sample_records),
+    }
 
 
-def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
-    """Builds the comprehensive FinOps Maturity Assessment Scorecard & Grading tab with configurable percentage weights."""
+
+def _create_scorecard_tab(
+    wb: openpyxl.Workbook,
+    data: Optional[Dict[str, Any]] = None,
+    *,
+    blank_template: bool = False,
+    captured_cell_map: Optional[Dict[Tuple[str, str], str]] = None,
+    tab_first_scored_cell: Optional[Dict[str, str]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Builds the FinOps Maturity Assessment Scorecard & Grading tab with configurable percentage weights.
+
+    In blank-template mode, all 8 capability areas are included with dynamic cross-sheet
+    formulas and no fabricated default maturity levels. In captured-data mode, only
+    capability areas with captured metrics or domain maturity in `data` are included;
+    returns None (skipping the tab) when none were captured.
+    """
+    domain_specs = [
+        {
+            "id": "CAP-001",
+            "name": "Understand Usage & Cost: Cost Allocation & Tagging",
+            "phase": "Inform",
+            "tab": "Understand Usage & Cost",
+            "cell": "H5",
+            "item_ids": ["UUC-01", "UUC-02", "UUC-04", "UUC-06"],
+            "domain_keys": ["cost_allocation_and_metadata"],
+        },
+        {
+            "id": "CAP-002",
+            "name": "Understand Usage & Cost: FOCUS 1.1 & Billing Reconciliation",
+            "phase": "Inform",
+            "tab": "Understand Usage & Cost",
+            "cell": "H13",
+            "item_ids": ["UUC-09", "UUC-07", "UUC-08", "UUC-10", "UUC-11"],
+            "domain_keys": ["cost_allocation_and_metadata"],
+        },
+        {
+            "id": "CAP-003",
+            "name": "Quantify Business Value: Budgeting & Forecasting",
+            "phase": "Inform",
+            "tab": "Quantify Business Value",
+            "cell": "H8",
+            "item_ids": ["QBV-04", "QBV-05", "QBV-06", "QBV-07", "QBV-08"],
+            "domain_keys": ["budgeting_and_forecasting"],
+        },
+        {
+            "id": "CAP-004",
+            "name": "Quantify Business Value: Unit Economics & KPIs",
+            "phase": "Inform / Run",
+            "tab": "Quantify Business Value",
+            # QBV-02 (row 6) is the real choice-based question (QBV-01 is free-text N/A).
+            "cell": "H6",
+            "item_ids": ["QBV-02", "QBV-03"],
+            "domain_keys": ["unit_economics_and_kpis"],
+        },
+        {
+            "id": "CAP-005",
+            "name": "Optimize Usage & Cost: Rate Optimization & Commitments",
+            "phase": "Optimize",
+            "tab": "Optimize - Rates & Commit",
+            "cell": "H5",
+            "item_ids": ["OPT-RATE-01", "OPT-RATE-02", "OPT-RATE-03", "OPT-RATE-04", "OPT-RATE-05", "OPT-RATE-06", "OPT-RATE-07"],
+            "domain_keys": ["rate_optimization"],
+        },
+        {
+            "id": "CAP-006",
+            "name": "Optimize Usage & Cost: Workload Rightsizing & Waste",
+            "phase": "Optimize",
+            "tab": "Optimize - Workload & Waste",
+            "cell": "H5",
+            "item_ids": ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04", "OPT-WORK-05", "OPT-WORK-06", "OPT-WORK-07"],
+            "domain_keys": ["workload_optimization"],
+        },
+        {
+            "id": "CAP-007",
+            "name": "Optimize Usage & Cost: Network, Data & AI Platforms",
+            "phase": "Optimize",
+            "tab": "Optimize - Network, Data, AI",
+            "cell": "H5",
+            "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-03", "OPT-TECH-04", "OPT-TECH-05"],
+            "domain_keys": ["network_and_data_transfer", "ai_and_data_platforms"],
+        },
+        {
+            "id": "CAP-008",
+            "name": "Manage FinOps Practice: Governance, Culture & Sustainability",
+            "phase": "Operate",
+            "tab": "Manage FinOps Practice",
+            "cell": "H5",
+            "item_ids": ["MGT-01", "MGT-02", "MGT-03", "MGT-04", "MGT-05", "MGT-06", "MGT-07", "MGT-08", "MGT-09", "MGT-10"],
+            "domain_keys": ["organizational_governance_and_culture", "sustainability"],
+        },
+    ]
+
+    norm_domains = normalize_captured_domains(data or {})
+    cell_map = captured_cell_map or {}
+    tab_fallback_map = tab_first_scored_cell or {}
+
+    def _domain_text_summary(domain_keys: List[str], field: str) -> str:
+        parts: List[str] = []
+        for dk in domain_keys:
+            dval = norm_domains.get(dk)
+            if isinstance(dval, dict) and has_captured_value(dval.get(field)):
+                parts.append(str(dval[field]).strip())
+        return "; ".join(parts)
+
+    def _domain_direct_maturity(domain_keys: List[str]) -> Optional[str]:
+        for dk in domain_keys:
+            dval = norm_domains.get(dk)
+            if isinstance(dval, dict):
+                mat = str(dval.get("maturity") or "").strip()
+                if mat in ("Crawl", "Walk", "Run"):
+                    return mat
+        return None
+
+    active_specs: List[Dict[str, Any]] = []
+    if blank_template:
+        for spec in domain_specs:
+            active_specs.append({**spec, "resolved_ref": f"'{spec['tab']}'!{spec['cell']}", "direct_maturity": None})
+    else:
+        for spec in domain_specs:
+            resolved_cell = None
+            for iid in spec["item_ids"]:
+                if (spec["tab"], iid) in cell_map:
+                    resolved_cell = cell_map[(spec["tab"], iid)]
+                    break
+            if not resolved_cell and spec["id"] not in ("CAP-002", "CAP-004"):
+                # Allow tab-level scored fallback only for the primary area of a multi-area tab
+                resolved_cell = tab_fallback_map.get(spec["tab"])
+            direct_mat = _domain_direct_maturity(spec["domain_keys"])
+            if resolved_cell:
+                active_specs.append({**spec, "resolved_ref": f"'{spec['tab']}'!{resolved_cell}", "direct_maturity": direct_mat})
+            elif direct_mat and spec["id"] != "CAP-002":
+                active_specs.append({**spec, "resolved_ref": None, "direct_maturity": direct_mat})
+
+    if not active_specs:
+        return None
+
     ws = wb.create_sheet(title="Maturity Scorecard & Grading")
     ws.views.sheetView[0].showGridLines = True
     ws.sheet_properties.tabColor = "0F172A"
@@ -1781,7 +1933,6 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     green_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
     yellow_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
     red_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
-    gray_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
 
     font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
     font_subbanner = Font(name="Arial", size=9, italic=True, color="CBD5E1")
@@ -1798,6 +1949,10 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     cell_border = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
     thick_input_side = Side(style="medium", color="3B82F6")
     input_border = Border(left=thick_input_side, right=thick_input_side, top=thin_border_side, bottom=thin_border_side)
+
+    start_row = 10
+    end_row = start_row + len(active_specs) - 1
+    summary_row = end_row + 1
 
     # 1. Main Banner
     ws.merge_cells("A1:K1")
@@ -1827,8 +1982,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     ws["A4"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("A5:C5")
-    # Overall maturity evaluated from weighted composite score in cell E18
-    ws["A5"] = '=IF(E18>=3.8, "Run", IF(E18>=2.3, "Walk", "Crawl"))'
+    ws["A5"] = f'=IF(ISNUMBER(E{summary_row}), IF(E{summary_row}>=3.8, "Run", IF(E{summary_row}>=2.3, "Walk", "Crawl")), "Not Assessed")'
     ws["A5"].font = font_kpi_value
     ws["A5"].fill = light_slate_fill
     ws["A5"].alignment = Alignment(horizontal="center", vertical="center")
@@ -1840,7 +1994,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     ws["D4"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("D5:F5")
-    ws["D5"] = "=E18"
+    ws["D5"] = f"=E{summary_row}"
     ws["D5"].font = font_kpi_value
     ws["D5"].fill = light_slate_fill
     ws["D5"].alignment = Alignment(horizontal="center", vertical="center")
@@ -1853,7 +2007,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     ws["G4"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("G5:I5")
-    ws["G5"] = '=IF(A5="Run", "Run (Maintain & Innovate)", "Walk / Run Transition")'
+    ws["G5"] = '=IF(A5="Not Assessed", "Not Assessed", IF(A5="Run", "Run (Maintain & Innovate)", "Walk / Run Transition"))'
     ws["G5"].font = font_kpi_value
     ws["G5"].fill = light_slate_fill
     ws["G5"].alignment = Alignment(horizontal="center", vertical="center")
@@ -1865,7 +2019,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     ws["J4"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("J5:K5")
-    ws["J5"] = "=I18"
+    ws["J5"] = f"=I{summary_row}"
     ws["J5"].font = font_kpi_value
     ws["J5"].fill = light_slate_fill
     ws["J5"].alignment = Alignment(horizontal="center", vertical="center")
@@ -1890,8 +2044,8 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         ("Current Maturity", 18),
         ("Score (1-5)", 14),
         ("Current Assessment Grading", 28),
-        ("What Is Good / Observed Strengths", 44),
-        ("Needs Improvement / Priority Action", 48),
+        ("Observed Findings / Strengths", 44),
+        ("Priority Recommendations / Actions", 48),
         ("Weight (%) [Edit]", 16),
         ("Effective Weight (%)", 18),
         ("Weighted Score", 16),
@@ -1908,87 +2062,9 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         col_let = get_column_letter(c_idx)
         ws.column_dimensions[col_let].width = width
 
-    domain_specs = [
-        {
-            "id": "CAP-001",
-            "name": "Understand Usage & Cost: Cost Allocation & Tagging",
-            "phase": "Inform",
-            "tab": "Understand Usage & Cost",
-            "cell": "H5",
-            "good": "Standardized multi-cloud tagging; direct business unit cost attribution.",
-            "bad": "<50% allocation; absence of preventative tag-on-create deny control plane policies.",
-        },
-        {
-            "id": "CAP-002",
-            "name": "Understand Usage & Cost: FOCUS 1.1 & Billing Reconciliation",
-            "phase": "Inform",
-            "tab": "Understand Usage & Cost",
-            "cell": "H13",
-            "good": "Continuous automated FOCUS 1.1 EffectiveCost normalization in BigQuery/Athena.",
-            "bad": "Manual spreadsheet invoice reconciliation; unallocated shared K8s / network transit overhead.",
-        },
-        {
-            "id": "CAP-003",
-            "name": "Quantify Business Value: Budgeting & Forecasting",
-            "phase": "Inform",
-            "tab": "Quantify Business Value",
-            "cell": "H8",
-            "good": "Dynamic 12-month rolling forecasts; real-time ML anomaly alerts (<8h triage SLA).",
-            "bad": "Quarterly static forecast variance >15%; unmonitored spend anomalies exceeding budget.",
-        },
-        {
-            "id": "CAP-004",
-            "name": "Quantify Business Value: Unit Economics & KPIs",
-            "phase": "Inform / Run",
-            "tab": "Quantify Business Value",
-            # CONFIRMED AS A REAL BUG: this pointed at H5 (QBV-01, row 5),
-            # a free-text question whose maturity_formula is the literal
-            # constant '="N/A"'. QBV-02 (row 6) is the real choice-based
-            # question this capability is actually meant to track.
-            "cell": "H6",
-            "good": "Primary business output metrics identified (cost per order, user, or transaction).",
-            "bad": "Unit metrics tracked ad-hoc; cloud spend not yet attributed to COGS or company gross margins.",
-        },
-        {
-            "id": "CAP-005",
-            "name": "Optimize Usage & Cost: Rate Optimization & Commitments",
-            "phase": "Optimize",
-            "tab": "Optimize - Rates & Commit",
-            "cell": "H5",
-            "good": "Compute commitment coverage >75%; utilization >=95%; quarterly laddered renewal strategy.",
-            "bad": "Commitment coverage below 70%; unexploited Azure Hybrid Benefit (AHB) & Spot instance adoption.",
-        },
-        {
-            "id": "CAP-006",
-            "name": "Optimize Usage & Cost: Workload Rightsizing & Waste",
-            "phase": "Optimize",
-            "tab": "Optimize - Workload & Waste",
-            "cell": "H5",
-            "good": "Continuous automated rightsizing sprints; zero unattached disks; gp3 modernized storage.",
-            "bad": "Orphaned storage disks accumulating monthly waste; non-prod VMs running 24/7.",
-        },
-        {
-            "id": "CAP-007",
-            "name": "Optimize Usage & Cost: Network, Data & AI Platforms",
-            "phase": "Optimize",
-            "tab": "Optimize - Network, Data, AI",
-            "cell": "H5",
-            "good": "Private VPC endpoints bypass NAT gateways; GenAI token-level cost attribution and lakehouse auto-suspend.",
-            "bad": "Egress >15% of total spend; unconstrained lakehouse autoscaling and untracked GPU cluster usage.",
-        },
-        {
-            "id": "CAP-008",
-            "name": "Manage FinOps Practice: Governance, Culture & Sustainability",
-            "phase": "Operate",
-            "tab": "Manage FinOps Practice",
-            "cell": "H5",
-            "good": "Chartered FinOps CoE with FOCP certified leadership; Infracost CI/CD shift-left cost estimation.",
-            "bad": "Engineering teams lack cost visibility in PRs; carbon emissions unmeasured across cloud providers.",
-        },
-    ]
-
-    start_row = 10
-    for idx, spec in enumerate(domain_specs, start=start_row):
+    cap_rows: Dict[str, int] = {}
+    for idx, spec in enumerate(active_specs, start=start_row):
+        cap_rows[spec["id"]] = idx
         ws.row_dimensions[idx].height = 36
 
         c1 = ws.cell(row=idx, column=1, value=spec["id"])
@@ -2006,14 +2082,16 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         c3.alignment = Alignment(horizontal="center", vertical="center")
         c3.border = cell_border
 
-        ref_cell = f"'{spec['tab']}'!{spec['cell']}"
-        formula_mat = f'=IF({ref_cell}<>"", {ref_cell}, "Crawl")'
+        if spec["resolved_ref"]:
+            formula_mat = f'=IF({spec["resolved_ref"]}<>"", {spec["resolved_ref"]}, "")'
+        else:
+            formula_mat = spec["direct_maturity"] or ""
         c4 = ws.cell(row=idx, column=4, value=formula_mat)
         c4.font = font_bold
         c4.alignment = Alignment(horizontal="center", vertical="center")
         c4.border = cell_border
 
-        formula_score = f'=IF(D{idx}="Run", 4.5, IF(D{idx}="Walk", 3.0, IF(D{idx}="Crawl", 1.5, "N/A")))'
+        formula_score = f'=IF(D{idx}="Run", 4.5, IF(D{idx}="Walk", 3.0, IF(D{idx}="Crawl", 1.5, "")))'
         c5 = ws.cell(row=idx, column=5, value=formula_score)
         c5.font = font_bold
         c5.alignment = Alignment(horizontal="center", vertical="center")
@@ -2025,12 +2103,15 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         c6.alignment = Alignment(horizontal="center", vertical="center")
         c6.border = cell_border
 
-        c7 = ws.cell(row=idx, column=7, value=spec["good"])
+        obs_findings = "" if blank_template else _domain_text_summary(spec["domain_keys"], "findings")
+        obs_recs = "" if blank_template else _domain_text_summary(spec["domain_keys"], "recommendations")
+
+        c7 = ws.cell(row=idx, column=7, value=obs_findings)
         c7.font = font_regular
         c7.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         c7.border = cell_border
 
-        c8 = ws.cell(row=idx, column=8, value=spec["bad"])
+        c8 = ws.cell(row=idx, column=8, value=obs_recs)
         c8.font = font_regular
         c8.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         c8.border = cell_border
@@ -2045,7 +2126,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         c9.number_format = "0.0%"
 
         # Col J (10): Effective Auto-Normalized Weight (%)
-        c10 = ws.cell(row=idx, column=10, value=f"=IF(SUM($I$10:$I$17)>0, I{idx}/SUM($I$10:$I$17), 0)")
+        c10 = ws.cell(row=idx, column=10, value=f"=IF(SUM($I${start_row}:$I${end_row})>0, I{idx}/SUM($I${start_row}:$I${end_row}), 0)")
         c10.font = font_regular
         c10.alignment = Alignment(horizontal="center", vertical="center")
         c10.border = cell_border
@@ -2058,8 +2139,7 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         c11.border = cell_border
         c11.number_format = "0.00"
 
-    # Summary Row: Weighted Composite Averages (Rows 10 through 17 are the 8 capabilities)
-    summary_row = 18
+    # Summary Row: Weighted Composite Averages
     ws.row_dimensions[summary_row].height = 28
 
     c_tot_label = ws.cell(row=summary_row, column=1, value="COMPOSITE")
@@ -2077,50 +2157,63 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     c_tot_ph.fill = amber_header_fill
     c_tot_ph.alignment = Alignment(horizontal="center", vertical="center")
 
-    c_tot_mat = ws.cell(row=summary_row, column=4, value='=IF(E18>=3.8, "Run", IF(E18>=2.3, "Walk", "Crawl"))')
+    c_tot_mat = ws.cell(row=summary_row, column=4, value=f'=IF(ISNUMBER(E{summary_row}), IF(E{summary_row}>=3.8, "Run", IF(E{summary_row}>=2.3, "Walk", "Crawl")), "")')
     c_tot_mat.font = font_kpi_value
     c_tot_mat.fill = amber_header_fill
     c_tot_mat.alignment = Alignment(horizontal="center", vertical="center")
 
-    # Weighted average using auto-normalized Col J weights and safely ignoring "N/A" cells
+    # Weighted average using auto-normalized Col J weights and safely ignoring blank/unassessed cells
     c_tot_score = ws.cell(
         row=summary_row,
         column=5,
-        value='=IF(SUMIF(E10:E17, ">0", J10:J17)>0, SUM(K10:K17)/SUMIF(E10:E17, ">0", J10:J17), AVERAGE(E10:E17))',
+        value=f'=IF(SUMIF(E{start_row}:E{end_row}, ">0", J{start_row}:J{end_row})>0, SUM(K{start_row}:K{end_row})/SUMIF(E{start_row}:E{end_row}, ">0", J{start_row}:J{end_row}), "")',
     )
     c_tot_score.font = font_kpi_value
     c_tot_score.fill = amber_header_fill
     c_tot_score.alignment = Alignment(horizontal="center", vertical="center")
     c_tot_score.number_format = "0.00"
 
-    c_tot_grade = ws.cell(row=summary_row, column=6, value='=IF(D18="Run", "GOOD (Best Practice)", IF(D18="Walk", "NEEDS WORK (Progressing)", "CRITICAL GAP (Urgent Action)"))')
+    c_tot_grade = ws.cell(
+        row=summary_row,
+        column=6,
+        value=f'=IF(D{summary_row}="Run", "GOOD (Best Practice)", IF(D{summary_row}="Walk", "NEEDS WORK (Progressing)", IF(D{summary_row}="Crawl", "CRITICAL GAP (Urgent Action)", "NOT ASSESSED")))',
+    )
     c_tot_grade.font = font_bold
     c_tot_grade.fill = amber_header_fill
     c_tot_grade.alignment = Alignment(horizontal="center", vertical="center")
 
-    c_tot_good = ws.cell(row=summary_row, column=7, value="Consolidated multi-cloud billing and executive awareness in place.")
+    exec_sum = (data or {}).get("executive_summary") if isinstance((data or {}).get("executive_summary"), dict) else {}
+    top_strengths = ""
+    top_gaps = ""
+    if not blank_template:
+        s_list = [str(s).strip() for s in (exec_sum.get("key_strengths") or []) if has_captured_value(s)]
+        g_list = [str(g).strip() for g in (exec_sum.get("critical_gaps") or []) if has_captured_value(g)]
+        top_strengths = "; ".join(s_list[:2])
+        top_gaps = "; ".join(g_list[:2])
+
+    c_tot_good = ws.cell(row=summary_row, column=7, value=top_strengths)
     c_tot_good.font = font_bold
     c_tot_good.fill = amber_header_fill
     c_tot_good.alignment = Alignment(horizontal="left", vertical="center")
 
-    c_tot_bad = ws.cell(row=summary_row, column=8, value="Automate tag guardrails, increase commitment coverage to 80%, schedule non-prod.")
+    c_tot_bad = ws.cell(row=summary_row, column=8, value=top_gaps)
     c_tot_bad.font = font_bold
     c_tot_bad.fill = amber_header_fill
     c_tot_bad.alignment = Alignment(horizontal="left", vertical="center")
 
-    c_tot_w = ws.cell(row=summary_row, column=9, value="=SUM(I10:I17)")
+    c_tot_w = ws.cell(row=summary_row, column=9, value=f"=SUM(I{start_row}:I{end_row})")
     c_tot_w.font = font_bold
     c_tot_w.fill = amber_header_fill
     c_tot_w.alignment = Alignment(horizontal="center", vertical="center")
     c_tot_w.number_format = "0.0%"
 
-    c_tot_eff = ws.cell(row=summary_row, column=10, value="=SUM(J10:J17)")
+    c_tot_eff = ws.cell(row=summary_row, column=10, value=f"=SUM(J{start_row}:J{end_row})")
     c_tot_eff.font = font_bold
     c_tot_eff.fill = amber_header_fill
     c_tot_eff.alignment = Alignment(horizontal="center", vertical="center")
     c_tot_eff.number_format = "0.0%"
 
-    c_tot_wscore = ws.cell(row=summary_row, column=11, value="=SUM(K10:K17)")
+    c_tot_wscore = ws.cell(row=summary_row, column=11, value=f"=SUM(K{start_row}:K{end_row})")
     c_tot_wscore.font = font_bold
     c_tot_wscore.fill = amber_header_fill
     c_tot_wscore.alignment = Alignment(horizontal="center", vertical="center")
@@ -2129,28 +2222,29 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
     for col_c in range(1, 12):
         ws.cell(row=summary_row, column=col_c).border = cell_border
 
-    # Row 19: Weighting Configuration Note
-    ws.merge_cells("A19:K19")
+    # Weighting Configuration Note
+    note_row = summary_row + 1
+    ws.merge_cells(f"A{note_row}:K{note_row}")
     preset_label = resolved_w.get("preset", "enterprise_default")
-    ws["A19"] = (
+    ws[f"A{note_row}"] = (
         f"Weighting Note (Active Profile: {preset_label}): Edit yellow percentage weights in Col I to prioritize client capability areas "
         "(or edit all 22 FinOps Foundation capability weights on the 'Capability Weights & Config' tab). "
         "Effective weights in Col J auto-normalize to 100% and sync back to finops_data.json on import."
     )
-    ws["A19"].font = font_note
-    ws["A19"].fill = light_slate_fill
-    ws["A19"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-    ws.row_dimensions[19].height = 24
+    ws[f"A{note_row}"].font = font_note
+    ws[f"A{note_row}"].fill = light_slate_fill
+    ws[f"A{note_row}"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    ws.row_dimensions[note_row].height = 24
     for col_c in range(1, 12):
-        ws.cell(row=19, column=col_c).border = cell_border
+        ws.cell(row=note_row, column=col_c).border = cell_border
 
     # Highlight total configured weight green at 100%, amber if unnormalized
     ws.conditional_formatting.add(
-        "I18",
+        f"I{summary_row}",
         CellIsRule(operator="between", formula=["0.995", "1.005"], fill=green_fill, font=Font(name="Arial", size=9, bold=True, color="166534")),
     )
     ws.conditional_formatting.add(
-        "I18",
+        f"I{summary_row}",
         CellIsRule(operator="notBetween", formula=["0.995", "1.005"], fill=yellow_fill, font=Font(name="Arial", size=9, bold=True, color="92400E")),
     )
     ws.conditional_formatting.add(
@@ -2169,30 +2263,33 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         allow_blank=True,
     )
     ws.add_data_validation(dv_scorecard_mat)
-    dv_scorecard_mat.add("D10:D17")
+    dv_scorecard_mat.add(f"D{start_row}:D{end_row}")
 
     # Conditional formatting for Scorecard Column D and Column F
-    _apply_maturity_conditional_formatting(ws, "D10:D18")
+    _apply_maturity_conditional_formatting(ws, f"D{start_row}:D{summary_row}")
 
     ws.conditional_formatting.add(
-        "F10:F18",
+        f"F{start_row}:F{summary_row}",
         CellIsRule(operator="equal", formula=['"GOOD (Best Practice)"'], fill=green_fill, font=Font(name="Arial", size=9, bold=True, color="166534")),
     )
     ws.conditional_formatting.add(
-        "F10:F18",
+        f"F{start_row}:F{summary_row}",
         CellIsRule(operator="equal", formula=['"NEEDS WORK (Progressing)"'], fill=yellow_fill, font=Font(name="Arial", size=9, bold=True, color="92400E")),
     )
     ws.conditional_formatting.add(
-        "F10:F18",
+        f"F{start_row}:F{summary_row}",
         CellIsRule(operator="equal", formula=['"CRITICAL GAP (Urgent Action)"'], fill=red_fill, font=Font(name="Arial", size=9, bold=True, color="991B1B")),
     )
 
     # Section 2: Detailed Rubric & Evaluation Reference
-    ws.row_dimensions[20].height = 12
-    ws.merge_cells("A21:H21")
-    ws["A21"] = "2. DETAILED FINOPS RUBRIC: WHAT IS GOOD, NEEDS IMPROVEMENT, AND CRITICAL GAP"
-    ws["A21"].font = font_sec_title
-    ws.row_dimensions[21].height = 22
+    spacer_row = note_row + 1
+    sec2_title_row = spacer_row + 1
+    r_hdr_row = sec2_title_row + 1
+    ws.row_dimensions[spacer_row].height = 12
+    ws.merge_cells(f"A{sec2_title_row}:H{sec2_title_row}")
+    ws[f"A{sec2_title_row}"] = "2. DETAILED FINOPS RUBRIC: WHAT IS GOOD, NEEDS IMPROVEMENT, AND CRITICAL GAP"
+    ws[f"A{sec2_title_row}"].font = font_sec_title
+    ws.row_dimensions[sec2_title_row].height = 22
 
     rubric_headers = [
         ("ID", 10),
@@ -2204,7 +2301,6 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         ("Priority Action to Advance", 38),
     ]
 
-    r_hdr_row = 22
     ws.row_dimensions[r_hdr_row].height = 24
     for c_i, (h_text, _) in enumerate(rubric_headers, start=1):
         cell = ws.cell(row=r_hdr_row, column=c_i, value=h_text)
@@ -2288,7 +2384,10 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         ),
     ]
 
-    for r_idx, (r_id, r_dom, r_ph, r_crawl, r_walk, r_run, r_act) in enumerate(rubric_specs, start=23):
+    active_ids = set(cap_rows.keys())
+    filtered_rubric = rubric_specs if blank_template else [r for r in rubric_specs if r[0] in active_ids]
+
+    for r_idx, (r_id, r_dom, r_ph, r_crawl, r_walk, r_run, r_act) in enumerate(filtered_rubric, start=r_hdr_row + 1):
         ws.row_dimensions[r_idx].height = 42
 
         c_a = ws.cell(row=r_idx, column=1, value=r_id)
@@ -2329,10 +2428,23 @@ def _create_scorecard_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] 
         c_g.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         c_g.border = cell_border
 
+    return {
+        "cap_rows": cap_rows,
+        "start_row": start_row,
+        "end_row": end_row,
+        "summary_row": summary_row,
+        "count": len(active_specs),
+    }
 
-def _create_capability_weights_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
+
+def _create_capability_weights_tab(
+    wb: openpyxl.Workbook,
+    data: Optional[Dict[str, Any]] = None,
+    *,
+    scorecard_meta: Optional[Dict[str, Any]] = None,
+) -> None:
     """Builds the configurable 'Capability Weights & Config' tab for all 22 FinOps Foundation
-    Capabilities, 4 Domain Rollups, and 8 Scorecard Capability Areas (percentage-normalized to 100%)."""
+    Capabilities, 4 Domain Rollups, and Scorecard Capability Areas (percentage-normalized to 100%)."""
     ws = wb.create_sheet(title="Capability Weights & Config")
     ws.views.sheetView[0].showGridLines = True
     ws.sheet_properties.tabColor = "7C3AED"
@@ -2685,88 +2797,95 @@ def _create_capability_weights_tab(wb: openpyxl.Workbook, data: Optional[Dict[st
         if c_idx in (2, 3, 4, 5, 6):
             cell.alignment = Alignment(horizontal="center", vertical="center")
 
-    # 5. Section 3: 8 Scorecard Capability Area Weights (Live Link to Scorecard Col I)
-    ws.row_dimensions[42].height = 10
-    ws.merge_cells("A43:G43")
-    ws["A43"] = "3. SCORECARD CAPABILITY AREA WEIGHTS (LIVE SYNC WITH 'MATURITY SCORECARD & GRADING' COL I)"
-    ws["A43"].font = font_sec
-    ws.row_dimensions[43].height = 22
+    # 5. Section 3: Scorecard Capability Area Weights (Live Link to Scorecard Col I)
+    if scorecard_meta and scorecard_meta.get("cap_rows"):
+        sc_cap_rows: Dict[str, int] = scorecard_meta["cap_rows"]
+        sc_summary_row: int = scorecard_meta["summary_row"]
+        active_cap_ids = [f"CAP-00{i + 1}" for i in range(8) if f"CAP-00{i + 1}" in sc_cap_rows]
 
-    sc_headers = [
-        "Scorecard ID",
-        "Scorecard Capability Area",
-        "Default Weight (%)",
-        "Active Weight (Scorecard Col I)",
-        "Effective Normalized (%)",
-        "Scorecard Score (1-5)",
-        "Where to Edit",
-    ]
-    ws.row_dimensions[44].height = 24
-    for c_idx, h_text in enumerate(sc_headers, start=1):
-        c = ws.cell(row=44, column=c_idx, value=h_text)
-        c.font = font_hdr
-        c.fill = dark_slate_fill
-        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        c.border = cell_border
+        ws.row_dimensions[42].height = 10
+        ws.merge_cells("A43:G43")
+        ws["A43"] = "3. SCORECARD CAPABILITY AREA WEIGHTS (LIVE SYNC WITH 'MATURITY SCORECARD & GRADING' COL I)"
+        ws["A43"].font = font_sec
+        ws.row_dimensions[43].height = 22
 
-    for idx_i in range(8):
-        cap_id = f"CAP-00{idx_i + 1}"
-        r_target = 45 + idx_i
-        sc_row = 10 + idx_i
-        ws.row_dimensions[r_target].height = 22
+        sc_headers = [
+            "Scorecard ID",
+            "Scorecard Capability Area",
+            "Default Weight (%)",
+            "Active Weight (Scorecard Col I)",
+            "Effective Normalized (%)",
+            "Scorecard Score (1-5)",
+            "Where to Edit",
+        ]
+        ws.row_dimensions[44].height = 24
+        for c_idx, h_text in enumerate(sc_headers, start=1):
+            c = ws.cell(row=44, column=c_idx, value=h_text)
+            c.font = font_hdr
+            c.fill = dark_slate_fill
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = cell_border
 
-        c1 = ws.cell(row=r_target, column=1, value=cap_id)
-        c1.font = font_bold
-        c1.alignment = Alignment(horizontal="center", vertical="center")
-        c1.border = cell_border
+        sec3_start = 45
+        for idx_i, cap_id in enumerate(active_cap_ids):
+            r_target = sec3_start + idx_i
+            sc_row = sc_cap_rows[cap_id]
+            ws.row_dimensions[r_target].height = 22
 
-        c2 = ws.cell(row=r_target, column=2, value=SCORECARD_AREA_LABELS[cap_id])
-        c2.font = font_regular
-        c2.border = cell_border
+            c1 = ws.cell(row=r_target, column=1, value=cap_id)
+            c1.font = font_bold
+            c1.alignment = Alignment(horizontal="center", vertical="center")
+            c1.border = cell_border
 
-        c3 = ws.cell(row=r_target, column=3, value=round(DEFAULT_SCORECARD_AREA_WEIGHTS[cap_id] / 100.0, 4))
-        c3.font = font_regular
-        c3.alignment = Alignment(horizontal="center", vertical="center")
-        c3.border = cell_border
-        c3.number_format = "0.0%"
+            c2 = ws.cell(row=r_target, column=2, value=SCORECARD_AREA_LABELS[cap_id])
+            c2.font = font_regular
+            c2.border = cell_border
 
-        c4 = ws.cell(row=r_target, column=4, value=f"='Maturity Scorecard & Grading'!I{sc_row}")
-        c4.font = font_bold
-        c4.alignment = Alignment(horizontal="center", vertical="center")
-        c4.border = cell_border
-        c4.number_format = "0.0%"
+            c3 = ws.cell(row=r_target, column=3, value=round(DEFAULT_SCORECARD_AREA_WEIGHTS[cap_id] / 100.0, 4))
+            c3.font = font_regular
+            c3.alignment = Alignment(horizontal="center", vertical="center")
+            c3.border = cell_border
+            c3.number_format = "0.0%"
 
-        c5 = ws.cell(row=r_target, column=5, value=f"='Maturity Scorecard & Grading'!J{sc_row}")
-        c5.font = font_bold
-        c5.alignment = Alignment(horizontal="center", vertical="center")
-        c5.border = cell_border
-        c5.number_format = "0.0%"
+            c4 = ws.cell(row=r_target, column=4, value=f"='Maturity Scorecard & Grading'!I{sc_row}")
+            c4.font = font_bold
+            c4.alignment = Alignment(horizontal="center", vertical="center")
+            c4.border = cell_border
+            c4.number_format = "0.0%"
 
-        c6 = ws.cell(row=r_target, column=6, value=f"='Maturity Scorecard & Grading'!E{sc_row}")
-        c6.font = font_regular
-        c6.alignment = Alignment(horizontal="center", vertical="center")
-        c6.border = cell_border
-        c6.number_format = "0.00"
+            c5 = ws.cell(row=r_target, column=5, value=f"='Maturity Scorecard & Grading'!J{sc_row}")
+            c5.font = font_bold
+            c5.alignment = Alignment(horizontal="center", vertical="center")
+            c5.border = cell_border
+            c5.number_format = "0.0%"
 
-        c7 = ws.cell(row=r_target, column=7, value=f"Edit on 'Maturity Scorecard & Grading' cell I{sc_row} (or ask FinOps Consultant Agent).")
-        c7.font = font_regular
-        c7.border = cell_border
+            c6 = ws.cell(row=r_target, column=6, value=f"='Maturity Scorecard & Grading'!E{sc_row}")
+            c6.font = font_regular
+            c6.alignment = Alignment(horizontal="center", vertical="center")
+            c6.border = cell_border
+            c6.number_format = "0.00"
 
-    ws.row_dimensions[53].height = 24
-    ws.cell(row=53, column=1, value="TOTAL").font = font_bold
-    ws.cell(row=53, column=2, value="8 Scorecard Capability Areas").font = font_bold
-    ws.cell(row=53, column=3, value="=SUM(C45:C52)").number_format = "0.0%"
-    ws.cell(row=53, column=4, value="=SUM(D45:D52)").number_format = "0.0%"
-    ws.cell(row=53, column=5, value="=SUM(E45:E52)").number_format = "0.0%"
-    ws.cell(row=53, column=6, value="='Maturity Scorecard & Grading'!E18").number_format = "0.00"
-    ws.cell(row=53, column=7, value="Weighted Composite Maturity Score (1.0 - 5.0 scale).")
-    for c_idx in range(1, 8):
-        cell = ws.cell(row=53, column=c_idx)
-        cell.font = font_bold
-        cell.fill = amber_fill
-        cell.border = cell_border
-        if c_idx in (1, 3, 4, 5, 6):
-            cell.alignment = Alignment(horizontal="center", vertical="center")
+            c7 = ws.cell(row=r_target, column=7, value=f"Edit on 'Maturity Scorecard & Grading' cell I{sc_row} (or ask FinOps Consultant Agent).")
+            c7.font = font_regular
+            c7.border = cell_border
+
+        sec3_end = sec3_start + len(active_cap_ids) - 1
+        sec3_tot = sec3_end + 1
+        ws.row_dimensions[sec3_tot].height = 24
+        ws.cell(row=sec3_tot, column=1, value="TOTAL").font = font_bold
+        ws.cell(row=sec3_tot, column=2, value=f"{len(active_cap_ids)} Scorecard Capability Areas").font = font_bold
+        ws.cell(row=sec3_tot, column=3, value=f"=SUM(C{sec3_start}:C{sec3_end})").number_format = "0.0%"
+        ws.cell(row=sec3_tot, column=4, value=f"=SUM(D{sec3_start}:D{sec3_end})").number_format = "0.0%"
+        ws.cell(row=sec3_tot, column=5, value=f"=SUM(E{sec3_start}:E{sec3_end})").number_format = "0.0%"
+        ws.cell(row=sec3_tot, column=6, value=f"='Maturity Scorecard & Grading'!E{sc_summary_row}").number_format = "0.00"
+        ws.cell(row=sec3_tot, column=7, value="Weighted Composite Maturity Score (1.0 - 5.0 scale).")
+        for c_idx in range(1, 8):
+            cell = ws.cell(row=sec3_tot, column=c_idx)
+            cell.font = font_bold
+            cell.fill = amber_fill
+            cell.border = cell_border
+            if c_idx in (1, 3, 4, 5, 6):
+                cell.alignment = Alignment(horizontal="center", vertical="center")
 
 
 def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
@@ -2865,8 +2984,21 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
         r_idx += 1  # Empty row spacer between sections
 
 
-def _create_visual_analytics_tab(wb: openpyxl.Workbook, data: Optional[Dict[str, Any]] = None) -> None:
-    """Builds the Visual Analytics & Results tab featuring interactive charts and executive KPI cards as the last page."""
+def _create_visual_analytics_tab(
+    wb: openpyxl.Workbook,
+    data: Optional[Dict[str, Any]] = None,
+    *,
+    blank_template: bool = False,
+    lens_meta: Optional[Dict[str, int]] = None,
+    scorecard_meta: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Builds the Visual Analytics & Results tab featuring interactive charts and live formula KPI cards.
+
+    Only creates sections and charts backed by tabs that exist in the workbook.
+    """
+    if not blank_template and lens_meta is None and scorecard_meta is None:
+        return
+
     ws = wb.create_sheet(title="Visual Analytics & Results")
     ws.views.sheetView[0].showGridLines = True
     ws.sheet_properties.tabColor = "2563EB"
@@ -2903,13 +3035,41 @@ def _create_visual_analytics_tab(wb: openpyxl.Workbook, data: Optional[Dict[str,
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 20
 
-    # 2. Executive KPI Summary Cards
-    kpis = [
-        ("A4", "C4", "A5", "C5", "AVERAGE CAPABILITY SCORE", '="13.8 / 20 (Walk)"'),
-        ("D4", "F4", "D5", "F5", "OVERALL MATURITY RATING", '="Walk (Emerging Run)"'),
-        ("G4", "I4", "G5", "I5", "EVALUATED CAPABILITIES", '="6 Key Capabilities"'),
-        ("J4", "K4", "J5", "K5", "PRIMARY BOTTLENECK LENS", '="Automation (Avg 1.8/4)"'),
-    ]
+    # 2. Executive KPI Summary Cards (100% live Excel formulas — no hardcoded sample figures)
+    kpis: List[Tuple[str, str, str, str, str, str]] = []
+    if lens_meta is not None and scorecard_meta is not None:
+        ls = lens_meta["summary_row"]
+        lstart = lens_meta["start_row"]
+        lend = lens_meta["end_row"]
+        ss = scorecard_meta["summary_row"]
+        kpis = [
+            ("A4", "C4", "A5", "C5", "AVERAGE 5-LENS SCORE", f'=IF(\'5-Lens Assessment\'!N{ls}="", "Not Assessed", TEXT(\'5-Lens Assessment\'!N{ls}, "0.0") & " / 20 (" & \'5-Lens Assessment\'!R{ls} & ")")'),
+            ("D4", "F4", "D5", "F5", "OVERALL MATURITY RATING", f'=IF(\'Maturity Scorecard & Grading\'!D{ss}="", "Not Assessed", \'Maturity Scorecard & Grading\'!D{ss} & " (" & TEXT(\'Maturity Scorecard & Grading\'!E{ss}, "0.00") & "/5.0)")'),
+            ("G4", "I4", "G5", "I5", "EVALUATED CAPABILITIES", f'=COUNT(\'5-Lens Assessment\'!N{lstart}:N{lend}) & " Evaluated"'),
+            ("J4", "K4", "J5", "K5", "5-LENS TARGET PROGRESS", f'=IF(\'5-Lens Assessment\'!Q{ls}="", "Not Assessed", TEXT(\'5-Lens Assessment\'!Q{ls}, "0.0%") & " of Target")'),
+        ]
+    elif lens_meta is not None:
+        ls = lens_meta["summary_row"]
+        lstart = lens_meta["start_row"]
+        lend = lens_meta["end_row"]
+        kpis = [
+            ("A4", "C4", "A5", "C5", "AVERAGE 5-LENS SCORE", f'=IF(\'5-Lens Assessment\'!N{ls}="", "Not Assessed", TEXT(\'5-Lens Assessment\'!N{ls}, "0.0") & " / 20")'),
+            ("D4", "F4", "D5", "F5", "OVERALL 5-LENS MATURITY", f'=IF(\'5-Lens Assessment\'!R{ls}="", "Not Assessed", \'5-Lens Assessment\'!R{ls})'),
+            ("G4", "I4", "G5", "I5", "EVALUATED CAPABILITIES", f'=COUNT(\'5-Lens Assessment\'!N{lstart}:N{lend}) & " Evaluated"'),
+            ("J4", "K4", "J5", "K5", "5-LENS TARGET PROGRESS", f'=IF(\'5-Lens Assessment\'!Q{ls}="", "Not Assessed", TEXT(\'5-Lens Assessment\'!Q{ls}, "0.0%") & " of Target")'),
+        ]
+    elif scorecard_meta is not None:
+        ss = scorecard_meta["summary_row"]
+        sstart = scorecard_meta["start_row"]
+        send = scorecard_meta["end_row"]
+        scount = scorecard_meta["count"]
+        kpis = [
+            ("A4", "C4", "A5", "C5", "OVERALL MATURITY RATING", f'=IF(\'Maturity Scorecard & Grading\'!D{ss}="", "Not Assessed", \'Maturity Scorecard & Grading\'!D{ss})'),
+            ("D4", "F4", "D5", "F5", "WEIGHTED COMPOSITE SCORE", f'=IF(ISNUMBER(\'Maturity Scorecard & Grading\'!E{ss}), TEXT(\'Maturity Scorecard & Grading\'!E{ss}, "0.00") & " / 5.0", "Not Assessed")'),
+            ("G4", "I4", "G5", "I5", "ASSESSED SCORECARD AREAS", f'=COUNT(\'Maturity Scorecard & Grading\'!E{sstart}:E{send}) & " / {scount} Areas"'),
+            ("J4", "K4", "J5", "K5", "CONFIGURED WEIGHT TOTAL", f'=TEXT(\'Maturity Scorecard & Grading\'!I{ss}, "0.0%")'),
+        ]
+
     for top_l, top_r, bot_l, bot_r, label, val in kpis:
         ws.merge_cells(f"{top_l}:{top_r}")
         ws[top_l] = label
@@ -2928,182 +3088,200 @@ def _create_visual_analytics_tab(wb: openpyxl.Workbook, data: Optional[Dict[str,
         for c in range(1, 12):
             ws.cell(row=r, column=c).border = cell_border
 
-    # 3. Section 1: Capability Maturity & 5-Lens Breakdown Table
-    ws.cell(row=7, column=1, value="1. CAPABILITY MATURITY & 5-LENS BREAKDOWN").font = font_sec_title
-    headers1 = [
-        ("Capability & Cohort", 30),
-        ("Cohort", 18),
-        ("Current Score", 14),
-        ("Target Score", 14),
-        ("Relative Gap", 14),
-        ("Knowledge", 12),
-        ("Process", 12),
-        ("Metrics", 12),
-        ("Adoption", 12),
-        ("Automation", 12),
-    ]
-    ws.row_dimensions[8].height = 24
-    for c_idx, (h_name, width) in enumerate(headers1, 1):
-        cell = ws.cell(row=8, column=c_idx, value=h_name)
-        cell.font = font_table_hdr
-        cell.fill = blue_header_fill
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-        cell.border = cell_border
-        col_let = get_column_letter(c_idx)
-        ws.column_dimensions[col_let].width = width
+    sec2_start_row = 7
 
-    sample_records = data.get("lens_assessments", []) if data else []
-    lens_row_count = max(len(sample_records), 6) if sample_records else 6
-
-    for idx in range(lens_row_count):
-        r_target = 9 + idx
-        src_row = 5 + idx
-        ws.row_dimensions[r_target].height = 20
-
-        # Col 1: Capability & Cohort label
-        c1 = ws.cell(row=r_target, column=1, value=f"='5-Lens Assessment'!C{src_row} & \" (\" & '5-Lens Assessment'!B{src_row} & \")\"")
-        c1.font = font_bold
-        c1.alignment = Alignment(horizontal="left", vertical="center")
-        c1.border = cell_border
-
-        # Col 2: Cohort
-        c2 = ws.cell(row=r_target, column=2, value=f"='5-Lens Assessment'!B{src_row}")
-        c2.font = font_regular
-        c2.alignment = Alignment(horizontal="center", vertical="center")
-        c2.border = cell_border
-
-        # Col 3: Current Score
-        c3 = ws.cell(row=r_target, column=3, value=f"='5-Lens Assessment'!N{src_row}")
-        c3.font = font_bold
-        c3.alignment = Alignment(horizontal="center", vertical="center")
-        c3.border = cell_border
-
-        # Col 4: Target Score
-        c4 = ws.cell(row=r_target, column=4, value=f"='5-Lens Assessment'!O{src_row}")
-        c4.font = font_regular
-        c4.alignment = Alignment(horizontal="center", vertical="center")
-        c4.border = cell_border
-
-        # Col 5: Relative Gap
-        c5 = ws.cell(row=r_target, column=5, value=f"='5-Lens Assessment'!P{src_row}")
-        c5.font = font_bold
-        c5.alignment = Alignment(horizontal="center", vertical="center")
-        c5.border = cell_border
-
-        # Cols 6-10: 5 Lenses Current (Numeric parsed)
-        lens_cols = [("I", 6), ("J", 7), ("K", 8), ("L", 9), ("M", 10)]
-        for src_col, tgt_col in lens_cols:
-            c = ws.cell(row=r_target, column=tgt_col, value=f"=IF('5-Lens Assessment'!{src_col}{src_row}=\"\", \"\", VALUE(LEFT('5-Lens Assessment'!{src_col}{src_row}, 1)))")
-            c.font = font_regular
-            c.alignment = Alignment(horizontal="center", vertical="center")
-            c.border = cell_border
-
-    # Chart 1: Capability Scores: Current vs Target
-    ch1 = BarChart()
-    ch1.type = "col"
-    ch1.title = "Capability Scores: Current vs. Target (0-20 pts)"
-    ch1.style = 10
-    ch1.y_axis.title = "Score (0-20)"
-    ch1.x_axis.title = "Capability (Cohort)"
-    ch1.width = 16
-    ch1.height = 10
-    d1 = Reference(ws, min_col=3, min_row=8, max_col=4, max_row=8 + lens_row_count)
-    cat1 = Reference(ws, min_col=1, min_row=9, max_row=8 + lens_row_count)
-    ch1.add_data(d1, titles_from_data=True)
-    ch1.set_categories(cat1)
-    ws.add_chart(ch1, "L7")
-
-    # Chart 2: Capability Relative Gap Analysis
-    ch2 = BarChart()
-    ch2.type = "col"
-    ch2.title = "Capability Relative Gap Analysis (Bottlenecks)"
-    ch2.style = 11
-    ch2.y_axis.title = "Relative Gap (Current - Target)"
-    ch2.width = 16
-    ch2.height = 10
-    d2 = Reference(ws, min_col=5, min_row=8, max_col=5, max_row=8 + lens_row_count)
-    ch2.add_data(d2, titles_from_data=True)
-    ch2.set_categories(cat1)
-    ch2.legend = None
-    ws.add_chart(ch2, "L28")
-
-    # Chart 3: 5-Lens Orthogonal Profile Across Capabilities
-    ch3 = BarChart()
-    ch3.type = "col"
-    ch3.title = "5-Lens Orthogonal Profile Across Capabilities (0-4 pts)"
-    ch3.style = 12
-    ch3.y_axis.title = "Lens Rating (0-4)"
-    ch3.width = 18
-    ch3.height = 10
-    d3 = Reference(ws, min_col=6, min_row=8, max_col=10, max_row=8 + lens_row_count)
-    ch3.add_data(d3, titles_from_data=True)
-    ch3.set_categories(cat1)
-    ws.add_chart(ch3, "A28")
-
-    # 4. Section 2: Domain Composite Scores Summary Table
-    ws.cell(row=50, column=1, value="2. DOMAIN COMPOSITE MATURITY SCORES (FROM SCORECARD)").font = font_sec_title
-    headers2 = [
-        ("FinOps Capability Domain", 42),
-        ("Composite Score (1.0 - 5.0)", 26),
-        ("Maturity Level", 18),
-    ]
-    ws.row_dimensions[51].height = 24
-    for c_idx, (h_name, width) in enumerate(headers2, 1):
-        cell = ws.cell(row=51, column=c_idx, value=h_name)
-        cell.font = font_table_hdr
-        cell.fill = dark_slate_fill
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-        cell.border = cell_border
-        col_let = get_column_letter(c_idx)
-        if width > ws.column_dimensions[col_let].width:
+    # 3. Section 1: Capability Maturity & 5-Lens Breakdown Table (only when 5-Lens tab exists)
+    if lens_meta is not None:
+        ws.cell(row=7, column=1, value="1. CAPABILITY MATURITY & 5-LENS BREAKDOWN").font = font_sec_title
+        headers1 = [
+            ("Capability & Cohort", 30),
+            ("Cohort", 18),
+            ("Current Score", 14),
+            ("Target Score", 14),
+            ("Relative Gap", 14),
+            ("Knowledge", 12),
+            ("Process", 12),
+            ("Metrics", 12),
+            ("Adoption", 12),
+            ("Automation", 12),
+        ]
+        ws.row_dimensions[8].height = 24
+        for c_idx, (h_name, width) in enumerate(headers1, 1):
+            cell = ws.cell(row=8, column=c_idx, value=h_name)
+            cell.font = font_table_hdr
+            cell.fill = blue_header_fill
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = cell_border
+            col_let = get_column_letter(c_idx)
             ws.column_dimensions[col_let].width = width
 
-    domain_count = 10
-    for idx in range(domain_count):
-        r_target = 52 + idx
-        src_row = 10 + idx
-        ws.row_dimensions[r_target].height = 20
+        if blank_template:
+            lens_row_count = max(lens_meta.get("captured_count", 0), 6)
+        else:
+            lens_row_count = max(lens_meta.get("captured_count", 0), 1)
 
-        c_d = ws.cell(row=r_target, column=1, value=f"='Maturity Scorecard & Grading'!B{src_row}")
-        c_d.font = font_regular
-        c_d.alignment = Alignment(horizontal="left", vertical="center")
-        c_d.border = cell_border
+        for idx in range(lens_row_count):
+            r_target = 9 + idx
+            src_row = lens_meta["start_row"] + idx
+            ws.row_dimensions[r_target].height = 20
 
-        c_s = ws.cell(row=r_target, column=2, value=f"='Maturity Scorecard & Grading'!E{src_row}")
-        c_s.font = font_bold
-        c_s.alignment = Alignment(horizontal="center", vertical="center")
-        c_s.border = cell_border
+            c1 = ws.cell(
+                row=r_target,
+                column=1,
+                value=f'=IF(\'5-Lens Assessment\'!C{src_row}="", "", \'5-Lens Assessment\'!C{src_row} & IF(\'5-Lens Assessment\'!B{src_row}="", "", " (" & \'5-Lens Assessment\'!B{src_row} & ")"))',
+            )
+            c1.font = font_bold
+            c1.alignment = Alignment(horizontal="left", vertical="center")
+            c1.border = cell_border
 
-        c_m = ws.cell(row=r_target, column=3, value=f"='Maturity Scorecard & Grading'!D{src_row}")
-        c_m.font = font_bold
-        c_m.alignment = Alignment(horizontal="center", vertical="center")
-        c_m.border = cell_border
+            c2 = ws.cell(row=r_target, column=2, value=f"='5-Lens Assessment'!B{src_row}")
+            c2.font = font_regular
+            c2.alignment = Alignment(horizontal="center", vertical="center")
+            c2.border = cell_border
 
-    # Chart 4: Domain Composite Maturity Scores (Horizontal Bar Chart)
-    ch4 = BarChart()
-    ch4.type = "bar"
-    ch4.title = "Domain Composite Maturity Scores (1.0 - 5.0 Scale)"
-    ch4.style = 13
-    ch4.x_axis.title = "Score (1.0 - 5.0)"
-    ch4.y_axis.title = "FinOps Domain"
-    ch4.width = 16
-    ch4.height = 10
-    d4 = Reference(ws, min_col=2, min_row=51, max_col=2, max_row=51 + domain_count)
-    cat4 = Reference(ws, min_col=1, min_row=52, max_row=51 + domain_count)
-    ch4.add_data(d4, titles_from_data=True)
-    ch4.set_categories(cat4)
-    ch4.legend = None
-    ws.add_chart(ch4, "L50")
+            c3 = ws.cell(row=r_target, column=3, value=f"='5-Lens Assessment'!N{src_row}")
+            c3.font = font_bold
+            c3.alignment = Alignment(horizontal="center", vertical="center")
+            c3.border = cell_border
+
+            c4 = ws.cell(row=r_target, column=4, value=f"='5-Lens Assessment'!O{src_row}")
+            c4.font = font_regular
+            c4.alignment = Alignment(horizontal="center", vertical="center")
+            c4.border = cell_border
+
+            c5 = ws.cell(row=r_target, column=5, value=f"='5-Lens Assessment'!P{src_row}")
+            c5.font = font_bold
+            c5.alignment = Alignment(horizontal="center", vertical="center")
+            c5.border = cell_border
+
+            lens_cols = [("I", 6), ("J", 7), ("K", 8), ("L", 9), ("M", 10)]
+            for src_col, tgt_col in lens_cols:
+                c = ws.cell(
+                    row=r_target,
+                    column=tgt_col,
+                    value=f"=IF('5-Lens Assessment'!{src_col}{src_row}=\"\", \"\", VALUE(LEFT('5-Lens Assessment'!{src_col}{src_row}, 1)))",
+                )
+                c.font = font_regular
+                c.alignment = Alignment(horizontal="center", vertical="center")
+                c.border = cell_border
+
+        # Chart 1: Capability Scores: Current vs Target
+        ch1 = BarChart()
+        ch1.type = "col"
+        ch1.title = "Capability Scores: Current vs. Target (0-20 pts)"
+        ch1.style = 10
+        ch1.y_axis.title = "Score (0-20)"
+        ch1.x_axis.title = "Capability (Cohort)"
+        ch1.width = 16
+        ch1.height = 10
+        d1 = Reference(ws, min_col=3, min_row=8, max_col=4, max_row=8 + lens_row_count)
+        cat1 = Reference(ws, min_col=1, min_row=9, max_row=8 + lens_row_count)
+        ch1.add_data(d1, titles_from_data=True)
+        ch1.set_categories(cat1)
+        ws.add_chart(ch1, "L7")
+
+        # Chart 2: Capability Relative Gap Analysis
+        ch2 = BarChart()
+        ch2.type = "col"
+        ch2.title = "Capability Relative Gap Analysis (Bottlenecks)"
+        ch2.style = 11
+        ch2.y_axis.title = "Relative Gap (Current - Target)"
+        ch2.width = 16
+        ch2.height = 10
+        d2 = Reference(ws, min_col=5, min_row=8, max_col=5, max_row=8 + lens_row_count)
+        ch2.add_data(d2, titles_from_data=True)
+        ch2.set_categories(cat1)
+        ch2.legend = None
+        ws.add_chart(ch2, "L28")
+
+        # Chart 3: 5-Lens Orthogonal Profile Across Capabilities
+        ch3 = BarChart()
+        ch3.type = "col"
+        ch3.title = "5-Lens Orthogonal Profile Across Capabilities (0-4 pts)"
+        ch3.style = 12
+        ch3.y_axis.title = "Lens Rating (0-4)"
+        ch3.width = 18
+        ch3.height = 10
+        d3 = Reference(ws, min_col=6, min_row=8, max_col=10, max_row=8 + lens_row_count)
+        ch3.add_data(d3, titles_from_data=True)
+        ch3.set_categories(cat1)
+        ws.add_chart(ch3, "A28")
+
+        sec2_start_row = max(50, 9 + lens_row_count + 24)
+
+    # 4. Section 2: Domain Composite Scores Summary Table (only when Scorecard tab exists)
+    if scorecard_meta is not None and scorecard_meta.get("count", 0) > 0:
+        sec_num = "2" if lens_meta is not None else "1"
+        ws.cell(row=sec2_start_row, column=1, value=f"{sec_num}. DOMAIN COMPOSITE MATURITY SCORES (FROM SCORECARD)").font = font_sec_title
+        headers2 = [
+            ("FinOps Capability Domain", 42),
+            ("Composite Score (1.0 - 5.0)", 26),
+            ("Maturity Level", 18),
+        ]
+        hdr2_row = sec2_start_row + 1
+        ws.row_dimensions[hdr2_row].height = 24
+        for c_idx, (h_name, width) in enumerate(headers2, 1):
+            cell = ws.cell(row=hdr2_row, column=c_idx, value=h_name)
+            cell.font = font_table_hdr
+            cell.fill = dark_slate_fill
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = cell_border
+            col_let = get_column_letter(c_idx)
+            if width > (ws.column_dimensions[col_let].width or 0):
+                ws.column_dimensions[col_let].width = width
+
+        domain_count = scorecard_meta["count"]
+        sc_start = scorecard_meta["start_row"]
+        for idx in range(domain_count):
+            r_target = hdr2_row + 1 + idx
+            src_row = sc_start + idx
+            ws.row_dimensions[r_target].height = 20
+
+            c_d = ws.cell(row=r_target, column=1, value=f"='Maturity Scorecard & Grading'!B{src_row}")
+            c_d.font = font_regular
+            c_d.alignment = Alignment(horizontal="left", vertical="center")
+            c_d.border = cell_border
+
+            c_s = ws.cell(row=r_target, column=2, value=f"='Maturity Scorecard & Grading'!E{src_row}")
+            c_s.font = font_bold
+            c_s.alignment = Alignment(horizontal="center", vertical="center")
+            c_s.border = cell_border
+
+            c_m = ws.cell(row=r_target, column=3, value=f"='Maturity Scorecard & Grading'!D{src_row}")
+            c_m.font = font_bold
+            c_m.alignment = Alignment(horizontal="center", vertical="center")
+            c_m.border = cell_border
+
+        # Chart 4: Domain Composite Maturity Scores (Horizontal Bar Chart)
+        ch4 = BarChart()
+        ch4.type = "bar"
+        ch4.title = "Domain Composite Maturity Scores (1.0 - 5.0 Scale)"
+        ch4.style = 13
+        ch4.x_axis.title = "Score (1.0 - 5.0)"
+        ch4.y_axis.title = "FinOps Domain"
+        ch4.width = 16
+        ch4.height = 10
+        d4 = Reference(ws, min_col=2, min_row=hdr2_row, max_col=2, max_row=hdr2_row + domain_count)
+        cat4 = Reference(ws, min_col=1, min_row=hdr2_row + 1, max_row=hdr2_row + domain_count)
+        ch4.add_data(d4, titles_from_data=True)
+        ch4.set_categories(cat4)
+        ch4.legend = None
+        ws.add_chart(ch4, f"L{sec2_start_row}")
 
 
 def _get_nested_val(data: Dict[str, Any], path: Optional[str]) -> str:
-    """Helper to safely retrieve a nested dict string value by dot-notation path."""
+    """Helper to safely retrieve a nested dict string value by dot-notation path.
+
+    Also handles `domains` stored as a list of domain objects via `normalize_captured_domains`.
+    """
     if not path or not isinstance(data, dict):
         return ""
     parts = path.split(".")
     curr: Any = data
-    for part in parts:
-        if isinstance(curr, dict) and part in curr:
+    for i, part in enumerate(parts):
+        if i == 0 and part == "domains" and isinstance(curr.get("domains"), list):
+            curr = normalize_captured_domains(curr)
+        elif isinstance(curr, dict) and part in curr:
             curr = curr[part]
         else:
             return ""
@@ -3128,18 +3306,33 @@ def _set_nested_val(data: Dict[str, Any], path: Optional[str], val: Any) -> None
 def export_finops_assessment_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[Dict[str, Any]] = None,
+    blank_template: bool = False,
 ) -> str:
     """Exports a multi-tab structured question/answer spreadsheet (.xlsx) for the FinOps assessment.
 
-    Splits questions into dedicated tabs matching the 4 FinOps Foundation Framework domains,
-    with 12 columns per tab:
-      ID, Topic, Question, Unit, Guidance, Client Metric, Normalized Value, Maturity, Target Field Path,
-      Evidence Source, Data Confidence, and Scope.
+    Two operating modes:
+      - Blank questionnaire template (`blank_template=True`, or `data=None` when no
+        persisted `finops_data.json` exists): emits all 13 worksheets ready for a client
+        to complete and re-import, with no fabricated default scores or sample figures.
+      - Captured-data export (`blank_template=False` with `data` supplied or loaded from
+        disk): validates critical FinOps information (raising `FinOpsMissingCriticalDataError`
+        if critical fields are missing) and generates ONLY tabs, rows, scorecard areas,
+        and charts for information actually captured in `data`.
 
     Returns the absolute path to the generated .xlsx file.
     """
-    if data is None:
-        data = load_master_finops_json()
+    if blank_template:
+        data = {}
+    elif data is None:
+        finops_json_path = paths.output_path("finops_data.json")
+        if os.path.isfile(finops_json_path):
+            data = load_master_finops_json()
+        else:
+            blank_template = True
+            data = {}
+
+    if not blank_template:
+        validate_finops_critical_data(data, artifact_label="FinOps spreadsheet")
 
     if not output_path:
         output_path = paths.output_path("finops_assessment_questionnaire.xlsx")
@@ -3178,7 +3371,33 @@ def export_finops_assessment_spreadsheet(
         ("FinOps Scope / Tech Category", 24),
     ]
 
+    # Index any captured capability metadata (evidence / confidence) by id and target_field
+    cap_meta_by_id: Dict[str, Dict[str, Any]] = {}
+    cap_meta_by_path: Dict[str, Dict[str, Any]] = {}
+    for cap_entry in (data.get("capabilities") or []):
+        if isinstance(cap_entry, dict):
+            cid = str(cap_entry.get("id") or "").strip()
+            tpath = str(cap_entry.get("target_field") or "").strip()
+            if cid:
+                cap_meta_by_id[cid] = cap_entry
+            if tpath:
+                cap_meta_by_path[tpath] = cap_entry
+
+    captured_cell_map: Dict[Tuple[str, str], str] = {}
+    tab_first_scored_cell: Dict[str, str] = {}
+
     for tab_def in QUESTIONNAIRE_TABS:
+        if blank_template:
+            items_to_render = list(tab_def["items"])
+        else:
+            items_to_render = [
+                item
+                for item in tab_def["items"]
+                if has_captured_value(_get_nested_val(data, item["target_field"]))
+            ]
+            if not items_to_render:
+                continue
+
         ws = wb.create_sheet(title=tab_def["title"])
         ws.views.sheetView[0].showGridLines = True
         ws.sheet_properties.tabColor = tab_def["tab_color"]
@@ -3216,7 +3435,7 @@ def export_finops_assessment_spreadsheet(
             ws.column_dimensions[col_letter].width = width
 
         start_row = 5
-        end_row = len(tab_def["items"]) + start_row - 1
+        end_row = len(items_to_render) + start_row - 1
 
         # Dropdown validation for Column H (Maturity: Crawl, Walk, Run, N/A)
         dv_mat = DataValidation(
@@ -3239,9 +3458,9 @@ def export_finops_assessment_spreadsheet(
         # Add Red / Amber / Green / Gray conditional formatting to Column H
         _apply_maturity_conditional_formatting(ws, f"H{start_row}:H{end_row}")
 
-        for idx, item in enumerate(tab_def["items"], start=start_row):
+        for idx, item in enumerate(items_to_render, start=start_row):
             target_path = item["target_field"]
-            existing_val = _get_nested_val(data, target_path)
+            existing_val = "" if blank_template else _get_nested_val(data, target_path)
 
             ws.row_dimensions[idx].height = 36
 
@@ -3280,13 +3499,8 @@ def export_finops_assessment_spreadsheet(
             c_f.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_f.border = input_border
             c_f.fill = input_fill
-
-            if existing_val:
-                c_f.value = existing_val
-                c_f.font = font_input
-            else:
-                c_f.value = None
-                c_f.font = font_input
+            c_f.value = existing_val if existing_val else None
+            c_f.font = font_input
 
             # Data validation dropdown on Column F if choices exist
             choices = item.get("choices")
@@ -3311,6 +3525,9 @@ def export_finops_assessment_spreadsheet(
             maturity_formula_tmpl = item.get("maturity_formula", '="N/A"')
             if "{row}" in maturity_formula_tmpl:
                 mat_val = maturity_formula_tmpl.format(row=idx)
+                captured_cell_map[(tab_def["title"], item["id"])] = f"H{idx}"
+                if tab_def["title"] not in tab_first_scored_cell:
+                    tab_first_scored_cell[tab_def["title"]] = f"H{idx}"
             else:
                 mat_val = maturity_formula_tmpl
 
@@ -3320,14 +3537,20 @@ def export_finops_assessment_spreadsheet(
             c_h.border = cell_border
 
             # Col I: Evidence / Verification Source
-            ev_example = item.get("evidence_example", "")
-            c_i = ws.cell(row=idx, column=9, value=ev_example)
+            cap_meta = cap_meta_by_id.get(item["id"]) or cap_meta_by_path.get(target_path) or {}
+            if blank_template:
+                ev_val = item.get("evidence_example", "")
+                conf_val = item.get("confidence_default", "High")
+            else:
+                ev_val = str(cap_meta.get("evidence") or "").strip()
+                conf_val = str(cap_meta.get("confidence") or "").strip()
+
+            c_i = ws.cell(row=idx, column=9, value=ev_val)
             c_i.font = font_guidance
             c_i.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_i.border = cell_border
 
             # Col J: Data Confidence
-            conf_val = item.get("confidence_default", "High")
             c_j = ws.cell(row=idx, column=10, value=conf_val)
             c_j.font = font_data
             c_j.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -3353,13 +3576,34 @@ def export_finops_assessment_spreadsheet(
         ws[f"A{fn_row}"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         ws.row_dimensions[fn_row].height = 24
 
-    # Build 5-Lens Assessment, 5-Lens Rubric, Scorecard, Capability Weights, Instructions, and Visual Analytics tabs
-    _create_5_lens_rubric_tab(wb)
-    _create_5_lens_assessment_tab(wb, data)
-    _create_scorecard_tab(wb, data)
-    _create_capability_weights_tab(wb, data)
-    _create_instructions_tab(wb)
-    _create_visual_analytics_tab(wb, data)
+    # Build 5-Lens, Scorecard, Capability Weights, Instructions, and Visual Analytics tabs
+    # strictly based on blank_template mode or captured data
+    lens_meta: Optional[Dict[str, int]] = None
+    if blank_template or has_captured_lens_assessments(data):
+        _create_5_lens_rubric_tab(wb)
+        lens_meta = _create_5_lens_assessment_tab(wb, data, blank_template=blank_template)
+
+    scorecard_meta = _create_scorecard_tab(
+        wb,
+        data,
+        blank_template=blank_template,
+        captured_cell_map=captured_cell_map,
+        tab_first_scored_cell=tab_first_scored_cell,
+    )
+
+    if blank_template or scorecard_meta is not None or has_captured_value(data.get("capability_weights")):
+        _create_capability_weights_tab(wb, data, scorecard_meta=scorecard_meta)
+
+    if blank_template:
+        _create_instructions_tab(wb)
+
+    _create_visual_analytics_tab(
+        wb,
+        data,
+        blank_template=blank_template,
+        lens_meta=lens_meta,
+        scorecard_meta=scorecard_meta,
+    )
 
     if default_sheet in wb.worksheets and len(wb.worksheets) > 1:
         wb.remove(default_sheet)

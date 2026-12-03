@@ -163,6 +163,7 @@ from process_toolkit.docgen.finops_sections import (
     _add_finops_glossary_section,
 )
 from process_toolkit.docgen.finops_charts import generate_finops_chart_bundle
+from process_toolkit.finops.validation import FinOpsMissingCriticalDataError
 from process_toolkit.docgen.proposal_response_sections import (
     _add_executive_summary_section,
     _add_win_themes_section,
@@ -360,6 +361,9 @@ def create_standard_doc_from_file(
 
         return f"SUCCESS: Professional document saved at {out_path}"
 
+    except FinOpsMissingCriticalDataError as e:
+        logger.warning("FinOps document generation blocked: %s", e)
+        return f"ERROR: {e}"
     except Exception as e:
         traceback.print_exc()
         return f"ERROR: {str(e)}"
@@ -1187,21 +1191,32 @@ _FINOPS_CONSUMED_KEYS = {
 
 def _build_finops_document(doc: docx.Document, data: dict, process_name: str) -> str:
     """Builds the FinOps Foundation-compliant assessment report document (.docx)
-    with embedded Maturity Dashboard, Domains & Capabilities Map, Per-Domain Bar
-    Charts, and 22-Capability deep-dive recommendations. Returns the saved path."""
+    strictly for information captured in ``data``.
+
+    Validates critical FinOps fields first (``document_metadata.organization_name``
+    and at least one captured assessment section) and raises
+    ``FinOpsMissingCriticalDataError`` if any critical field is missing.
+    """
     from docx.shared import RGBColor
+    from process_toolkit.finops.validation import (
+        get_captured_organization_name,
+        has_captured_value,
+        validate_finops_critical_data,
+    )
+
+    validate_finops_critical_data(data, artifact_label="FinOps assessment report")
 
     metadata = data.get("document_metadata") or {}
     assess_meta = data.get("assessment_metadata") or {}
     raw_title = str(metadata.get("title") or "")
     title_stripped = _strip_finops_doc_type_label(raw_title)
-    org_name = str(metadata.get("organization_name") or title_stripped or process_name)
+    org_name = get_captured_organization_name(data) or title_stripped or process_name
     raw_name = title_stripped or org_name
     name = _strip_finops_doc_type_label(raw_name) or raw_name
-    version = str(metadata.get("version", "1.0"))
-    assessor = str(metadata.get("assessor") or metadata.get("assessment_lead") or assess_meta.get("assessor") or "FinOps Assessment Lead")
-    scope = str(metadata.get("scope") or metadata.get("assessment_scope") or assess_meta.get("scope") or "")
-    assessment_date = str(metadata.get("assessment_date") or assess_meta.get("assessment_date") or datetime.now().strftime("%Y-%m-%d"))
+    version = str(metadata.get("version") or "1.0")
+    assessor = metadata.get("assessor") or metadata.get("assessment_lead") or assess_meta.get("assessor")
+    scope = metadata.get("scope") or metadata.get("assessment_scope") or assess_meta.get("scope")
+    assessment_date = metadata.get("assessment_date") or assess_meta.get("assessment_date")
 
     consumed_keys = set(_FINOPS_CONSUMED_KEYS)
 
@@ -1224,7 +1239,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         ftr_r.font.size = Pt(8.0)
         ftr_r.font.color.rgb = RGBColor(100, 116, 139)
 
-    # Generate high-resolution FinOps Foundation visual charts bundle
+    # Generate FinOps visual charts strictly for captured sections
     chart_bundle = None
     try:
         chart_bundle = generate_finops_chart_bundle(data)
@@ -1269,18 +1284,24 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         ro.font.color.rgb = RGBColor(30, 91, 136)
 
         doc.add_paragraph()
-        if metadata.get("recipient_name"):
+        if has_captured_value(metadata.get("recipient_name")):
             recip = str(metadata["recipient_name"])
-            if metadata.get("recipient_title"):
+            if has_captured_value(metadata.get("recipient_title")):
                 recip = f"{recip}, {metadata['recipient_title']}"
             doc.add_paragraph(f"For: {recip}")
-        doc.add_paragraph(f"Assessment Date: {assessment_date}")
-        doc.add_paragraph(f"Assessor: {assessor}")
-        if scope:
+        if has_captured_value(assessment_date):
+            doc.add_paragraph(f"Assessment Date: {assessment_date}")
+        if has_captured_value(assessor):
+            doc.add_paragraph(f"Assessor: {assessor}")
+        if has_captured_value(scope):
             doc.add_paragraph(f"Assessment Scope: {scope}")
-        if metadata.get("industry_sector"):
+        if has_captured_value(metadata.get("industry_sector")):
             doc.add_paragraph(f"Industry Sector: {metadata['industry_sector']}")
-        doc.add_paragraph(f"Framework Alignment: {data.get('framework_version', 'FinOps Framework (4 Domains, 22 Capabilities)')} / {data.get('focus_version', 'FOCUS 1.1')}")
+        fw_ver = data.get("framework_version")
+        focus_ver = data.get("focus_version")
+        if has_captured_value(fw_ver) or has_captured_value(focus_ver):
+            fw_parts = [str(x) for x in (fw_ver, focus_ver) if has_captured_value(x)]
+            doc.add_paragraph(f"Framework Alignment: {' / '.join(fw_parts)}")
         doc.add_paragraph(f"Generated On: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
         add_iso_page_break(doc)
@@ -1289,8 +1310,8 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         _add_version_history_table(
             doc,
             version=version,
-            author=assessor,
-            description="FinOps Foundation-compliant maturity assessment report with visual dashboard and 22-capability roadmap.",
+            author=str(assessor) if has_captured_value(assessor) else org_name,
+            description="FinOps maturity assessment report generated from captured assessment data.",
         )
 
         add_iso_page_break(doc)
@@ -1301,71 +1322,77 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         _add_table_of_contents(doc)
         add_iso_page_break(doc)
 
-        # ---- BODY SECTIONS ----
-        rendered = _add_finops_executive_summary_section(
+        # ---- BODY SECTIONS (only insert page breaks between sections that actually render) ----
+        any_rendered = False
+
+        def _render_section(fn, *args, **kwargs) -> bool:
+            nonlocal any_rendered
+            # Peek whether a page break is needed only if the section actually adds content
+            before_paras = len(doc.paragraphs)
+            before_tables = len(doc.tables)
+            if any_rendered:
+                add_iso_page_break(doc)
+            did_render = fn(*args, **kwargs)
+            if did_render:
+                any_rendered = True
+                return True
+            # Remove the speculative page break if section skipped
+            if any_rendered and len(doc.paragraphs) == before_paras + 1 and len(doc.tables) == before_tables:
+                p_el = doc.paragraphs[-1]._element
+                p_el.getparent().remove(p_el)
+            return False
+
+        _render_section(
+            _add_finops_executive_summary_section,
             doc,
             data.get("executive_summary"),
             chart_bundle=chart_bundle,
             data=data,
         )
 
-        if chart_bundle:
-            if rendered:
-                add_iso_page_break(doc)
-            rendered = _add_finops_maturity_dashboard_section(doc, chart_bundle)
+        if chart_bundle and chart_bundle.get("full_dashboard"):
+            _render_section(_add_finops_maturity_dashboard_section, doc, chart_bundle)
 
-            if rendered:
-                add_iso_page_break(doc)
-            rendered = _add_finops_capability_details_section(
+        if chart_bundle and chart_bundle.get("profile"):
+            _render_section(
+                _add_finops_capability_details_section,
                 doc,
                 chart_bundle["profile"],
                 domain_charts=chart_bundle.get("domain_charts"),
             )
 
-        if rendered:
-            add_iso_page_break(doc)
-        rendered = _add_finops_domains_section(doc, data.get("domains"))
+        _render_section(_add_finops_domains_section, doc, data.get("domains"))
 
-        if rendered:
-            add_iso_page_break(doc)
-        matrix_rendered = _add_finops_maturity_matrix_section(doc, data.get("maturity_matrix"))
+        # Maturity matrix & 5-lens share a page/section transition cleanly
+        matrix_rendered = _render_section(_add_finops_maturity_matrix_section, doc, data.get("maturity_matrix"))
+        if matrix_rendered:
+            _add_finops_lens_assessments_section(
+                doc,
+                data.get("lens_assessments"),
+                heading="5.1 FinOps Foundation 5-Lens Capability Assessment",
+                chart_bundle=chart_bundle,
+                heading_level=2,
+            )
+        else:
+            _render_section(
+                _add_finops_lens_assessments_section,
+                doc,
+                data.get("lens_assessments"),
+                heading="5.0 FinOps Foundation 5-Lens Capability Assessment",
+                chart_bundle=chart_bundle,
+                heading_level=1,
+            )
 
-        lens_rendered = _add_finops_lens_assessments_section(
-            doc,
-            data.get("lens_assessments"),
-            heading=(
-                "5.1 FinOps Foundation 5-Lens Capability Assessment"
-                if matrix_rendered
-                else "5.0 FinOps Foundation 5-Lens Capability Assessment"
-            ),
-            chart_bundle=chart_bundle,
-            heading_level=2 if matrix_rendered else 1,
-        )
-        if matrix_rendered or lens_rendered:
-            add_iso_page_break(doc)
-        rendered = _add_finops_findings_section(doc, data.get("observations_and_findings"))
-
-        if rendered:
-            add_iso_page_break(doc)
-        rendered = _add_finops_recommendations_section(doc, data.get("actionable_recommendations"), chart_bundle=chart_bundle)
-
-        if rendered:
-            add_iso_page_break(doc)
-        rendered = _add_finops_roadmap_section(doc, data.get("roadmap"))
-
-        if rendered:
-            add_iso_page_break(doc)
-        rendered = _add_finops_adoption_playbook_section(doc, data=data, chart_bundle=chart_bundle)
+        _render_section(_add_finops_findings_section, doc, data.get("observations_and_findings"))
+        _render_section(_add_finops_recommendations_section, doc, data.get("actionable_recommendations"), chart_bundle=chart_bundle)
+        _render_section(_add_finops_roadmap_section, doc, data.get("roadmap"))
+        _render_section(_add_finops_adoption_playbook_section, doc, data=data, chart_bundle=chart_bundle)
 
         glossary = data.get("glossary_and_references")
         if glossary:
-            if rendered:
-                add_iso_page_break(doc)
-            rendered = _add_finops_glossary_section(doc, glossary)
+            _render_section(_add_finops_glossary_section, doc, glossary)
 
-        if rendered:
-            add_iso_page_break(doc)
-        rendered = _add_additional_data_section(doc, data, consumed_keys)
+        _render_section(_add_additional_data_section, doc, data, consumed_keys)
 
         finalize_standard_document(doc)
 

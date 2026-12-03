@@ -179,11 +179,13 @@ class TestCreateStandardDocFromFileFinOps:
         assert any("Optimize Cloud Usage & Cost" in h for h in headings)
         assert any("Quantify Business Value" in h for h in headings)
         assert any("Manage the FinOps Practice" in h for h in headings)
-        assert any("Adoption Playbook" in h for h in headings)
+        # FINOPS_TEMPLATE has no adoption_playbook captured, so Adoption Playbook is skipped
+        assert not any("Adoption Playbook" in h for h in headings)
         assert any("Domain" in h for h in headings)
         assert any("Roadmap" in h for h in headings)
-        # Verify all 11 FinOps Foundation visuals are embedded for template (12 when lens_assessments is populated)
-        assert len(doc.inline_shapes) == 11
+        # Verify all 10 FinOps Foundation visuals backed by template data are embedded
+        # (11 with adoption_playbook, 12 when lens_assessments is also populated)
+        assert len(doc.inline_shapes) == 10
         # Verify dedicated weighting methodology section, note, and Weight (%) columns are rendered in Word report
         assert any("Weighting Model" in h for h in headings)
         all_para_text = "\n".join(p.text for p in doc.paragraphs)
@@ -222,13 +224,37 @@ class TestFinOpsFoundationChartsAndTaxonomy:
         assert alloc_cap["target_score"] == 5.0   # 20 / 4.0
 
     def test_generates_chart_bundle_pngs(self, tmp_path):
+        import json
         import os
+        from pathlib import Path
         from process_toolkit.docgen.finops_charts import generate_finops_chart_bundle
 
-        bundle = generate_finops_chart_bundle(
+        # Minimal data with only executive_summary renders only executive_overview (no fabricated charts)
+        minimal_dir = tmp_path / "minimal"
+        minimal_bundle = generate_finops_chart_bundle(
             {"executive_summary": {"overall_maturity": "Crawl", "maturity_score": 1.8}},
-            out_dir=str(tmp_path),
+            out_dir=str(minimal_dir),
         )
+        assert os.path.isfile(minimal_bundle["executive_overview"])
+        assert minimal_bundle["framework_map"] is None
+        assert minimal_bundle["full_dashboard"] is None
+        assert minimal_bundle["adoption_playbook"] is None
+        assert minimal_bundle["savings_waterfall"] is None
+        assert minimal_bundle["lens_radar"] is None
+        assert minimal_bundle["roi_matrix"] is None
+        assert minimal_bundle["weighting_model"] is None
+        assert minimal_bundle["domain_charts"] == {}
+
+        # Full canonical FinOps assessment renders all 12 chart PNGs
+        repo_sample = (
+            Path(__file__).resolve().parents[4]
+            / "samples/GCP/ProcessEngineering/examples/FinOps/finops_data.json"
+        )
+        with repo_sample.open("r", encoding="utf-8") as f:
+            full_data = json.load(f)
+
+        full_dir = tmp_path / "full"
+        bundle = generate_finops_chart_bundle(full_data, out_dir=str(full_dir))
         assert os.path.isfile(bundle["framework_map"])
         assert os.path.isfile(bundle["executive_overview"])
         assert os.path.isfile(bundle["full_dashboard"])
@@ -310,7 +336,7 @@ class TestFinOpsFoundationChartsAndTaxonomy:
             for p in doc.paragraphs
             if p.style and p.style.name == "Heading 2" and p.text.strip()
         }
-        assert h2_breaks.get("1.3 Curated Top 10 Highest-ROI Priority Actions") is True
+        assert h2_breaks.get("1.3 Curated Priority Actions") is True
         assert h2_breaks.get("1.4 Scoring Methodology & Capability Weighting Model") is True
         assert h2_breaks.get("3.2 Domain 2: Optimize Cloud Usage & Cost") is True
         assert h2_breaks.get("1.2 Critical Gaps & Vulnerabilities") is False
