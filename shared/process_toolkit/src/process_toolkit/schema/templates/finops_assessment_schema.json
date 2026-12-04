@@ -5,9 +5,7 @@
   "description": "Schema for Cloud Financial Management & FinOps assessments aligned with FinOps Foundation Framework 2024/2025, FOCUS 1.0, and multi-cloud best practices (AWS, Azure, GCP).",
   "type": "object",
   "required": [
-    "document_metadata",
-    "executive_summary",
-    "domains"
+    "document_metadata"
   ],
   "properties": {
     "schema_version": {
@@ -141,8 +139,6 @@
     "document_metadata": {
       "type": "object",
       "required": [
-        "document_id",
-        "title",
         "organization_name"
       ],
       "properties": {
@@ -185,25 +181,27 @@
       "type": "object",
       "properties": {
         "overall_maturity": {
-          "type": "string",
+          "type": ["string", "null"],
           "enum": [
             "Crawl",
             "Walk",
-            "Run"
+            "Run",
+            "",
+            null
           ]
         },
         "maturity_score": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0.0,
           "maximum": 5.0
         },
         "target_maturity_score": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0.0,
           "maximum": 5.0
         },
         "industry_benchmark_score": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0.0,
           "maximum": 5.0
         },

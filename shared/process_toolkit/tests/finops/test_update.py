@@ -45,7 +45,18 @@ def test_update_finops_assessment_applies_changes_and_regenerates_artifacts(tmp_
 
 
 def test_update_finops_assessment_custom_weights_and_presets(tmp_path):
+    from process_toolkit.schema.finops_json import load_finops_template, persist_final_finops_json
+
     sheet_file = tmp_path / "weighted_questionnaire.xlsx"
+
+    # Seed an existing minimal assessment baseline before adjusting weights
+    seed = load_finops_template()
+    seed["document_metadata"]["organization_name"] = "Meridian Financial Group"
+    seed["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] = "72%"
+    seed["domains"]["cost_allocation_and_metadata"]["maturity"] = "Walk"
+    seed["domains"]["rate_optimization"]["commitment_coverage_percentage"] = "58%"
+    seed["domains"]["rate_optimization"]["maturity"] = "Walk"
+    assert persist_final_finops_json(seed).startswith("SUCCESS:")
 
     # 1. Apply named preset via natural language
     res_preset = update_finops_assessment(
@@ -83,3 +94,14 @@ def test_update_finops_assessment_custom_weights_and_presets(tmp_path):
     cap_map = {ws_w.cell(row=r, column=2).value: ws_w.cell(row=r, column=4).value for r in range(11, 33)}
     assert cap_map["Cloud Sustainability"] == 0.0
     assert cap_map["Rate Optimization"] > 0.15
+
+
+def test_update_finops_assessment_rejects_blank_uninitialized_state(tmp_path):
+    res = update_finops_assessment(
+        update_request="Apply regulated banking weights",
+        regenerate_report=False,
+        regenerate_spreadsheet=False,
+    )
+    assert res["status"] == "ERROR"
+    assert res["json_updated"] is False
+    assert "organization_name" in res["message"]

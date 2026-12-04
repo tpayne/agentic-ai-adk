@@ -390,6 +390,14 @@ def update_finops_assessment(
 
     # 6. Persist updated JSON
     persist_msg = persist_final_finops_json(data)
+    if persist_msg.startswith("ERROR:"):
+        logger.error("Failed to persist updated FinOps JSON: %s", persist_msg)
+        return {
+            "status": "ERROR",
+            "message": persist_msg,
+            "updated_fields": applied_keys,
+            "json_updated": False,
+        }
     logger.info("Persisted updated FinOps JSON: %s", persist_msg)
 
     report_path: Optional[str] = None

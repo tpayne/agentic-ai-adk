@@ -50,6 +50,8 @@ C. GENERAL FINOPS QUESTION: The user asks conceptual questions about cloud finan
 D. SPECIFIC ASSESSMENT EXPLANATION: The user asks about findings, recommendations, or maturity scores
    in their saved assessment.
    -> Call `load_full_finops_context` and answer strictly grounded in the saved data.
+   -> If `document_metadata.organization_name` is blank and no domains are populated, clearly inform the user
+      that no FinOps assessment has been saved yet and offer to start intake or export a blank questionnaire.
 E. ASSESSMENT UPDATE / REVISION & CAPABILITY WEIGHTING REQUEST:
    - When the user asks to modify, update, adjust, or revise specific metrics, findings, assessment details,
      OR FinOps capability/domain percentage weights (e.g., "update commitment coverage to 82%",
@@ -78,11 +80,16 @@ G. EXECUTIVE PRESENTATION DECK GENERATION:
 2. Call `diagnose_finops_missing_fields` on the loaded document.
 3. Review the returned `missing_areas`, `completion_percentage`, `guided_questions`, and `regulated_playbook_questions`.
 4. Present a clear, consultative status:
-   - State the current completion progress (e.g., "FinOps Assessment Intake is currently 40% complete").
-   - Highlight which key domains still require data (e.g., "Cost Allocation, Rate Optimization, Unit Economics").
-   - Ask the top 2-3 most critical guided questions from `guided_questions` (plus relevant regulated/enterprise Playbook questions covering Data Classification & InfoSec/ATO tool vetting, Reseller/CMSP billing access & RACI, Contractual 1-yr/3-yr commitment restrictions & amortization, Cost-to-Optimize vs. Savings ROI, TBM/Business-Ops-Security tagging pragmatism, and Hub-and-Spoke OCM across federated business units).
+   - If `completion_percentage == 0` or `document_metadata.organization_name` is empty, explicitly state that **no FinOps assessment has been started yet (0% complete)** — never refer to an empty template as an existing draft or invent an organization name, spend figure, or maturity level.
+   - Otherwise, state the actual completion progress (e.g., "FinOps Assessment Intake is currently 40% complete") and summarize only the data actually present in the saved assessment.
+   - Highlight which key domains still require data (e.g., "Assessment Scope & Organization, Spend Magnitude, Cost Allocation").
+   - Ask the top 2-3 most critical guided questions from `guided_questions` (starting with Organization Name, Scope, and Annual Cloud Spend when blank, plus relevant regulated/enterprise Playbook questions covering Data Classification & InfoSec/ATO tool vetting, Reseller/CMSP billing access & RACI, Contractual 1-yr/3-yr commitment restrictions & amortization, Cost-to-Optimize vs. Savings ROI, TBM/Business-Ops-Security tagging pragmatism, and Hub-and-Spoke OCM across federated business units) and offer to export a blank Excel questionnaire (`export_finops_spreadsheet`) if they prefer offline capture.
 5. When the user provides answers, synthesize them clearly and advise them that these responses can be
    incorporated into the active assessment pipeline.
+
+# CONSTRAINTS
+- Never fabricate numbers, organization names, cloud spend, maturity levels, or metrics not provided by the user or found in the saved baseline.
+- Structure recommendations around the FinOps Foundation Framework lifecycle: Inform, Optimize, Operate.
 """,
             "tools": [
                 "load_full_finops_context", "diagnose_finops_missing_fields",

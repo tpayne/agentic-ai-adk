@@ -162,9 +162,90 @@ class TestCreateStandardDocFromFileFinOps:
         monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
 
         template = load_finops_template()
-        template["document_metadata"]["title"] = "TestOrg"
-        template["document_metadata"]["organization_name"] = "TestOrg"
-        persist_final_finops_json(template)
+        template["document_metadata"].update({
+            "document_id": "FINOPS-TEST-001",
+            "title": "TestOrg",
+            "organization_name": "TestOrg",
+            "assessor": "Cloud FinOps Lead",
+            "scope": "AWS and GCP Production",
+            "assessment_date": "2026-12-01",
+            "version": "1.0",
+            "status": "Final",
+        })
+        template["executive_summary"].update({
+            "overall_maturity": "Crawl",
+            "maturity_score": 2.2,
+            "target_maturity_score": 3.8,
+            "industry_benchmark_score": 3.2,
+            "annual_cloud_spend_estimate": "$12,000,000",
+            "estimated_savings_percentage": "22% - 28%",
+            "key_strengths": ["Executive visibility on monthly cloud spend"],
+            "critical_gaps": ["36% unallocated cloud spend", "Low commitment coverage"],
+            "executive_takeaway": "Baseline FinOps maturity is Crawl (2.2/5.0) with high near-term optimization potential.",
+        })
+        template["domains"]["cost_allocation_and_metadata"].update({
+            "tagging_policy_status": "Informal tagging policy",
+            "allocation_percentage": "64%",
+            "maturity": "Crawl",
+            "findings": "36% of cloud spend lacks mandatory ownership tags.",
+            "recommendations": "Enforce mandatory CostCenter and Owner tags via IaC.",
+        })
+        template["domains"]["budgeting_and_forecasting"].update({
+            "forecasting_cadence": "Quarterly static spreadsheets",
+            "variance_threshold_percentage": "18%",
+            "maturity": "Crawl",
+            "findings": "Forecast variance frequently exceeds 15%.",
+            "recommendations": "Implement monthly rolling driver-based forecasts.",
+        })
+        template["domains"]["rate_optimization"].update({
+            "commitment_coverage_percentage": "38%",
+            "target_commitment_coverage": "75%",
+            "maturity": "Crawl",
+            "findings": "High on-demand compute spend across steady-state workloads.",
+            "recommendations": "Purchase 1-year Compute Savings Plans to reach 70%+ coverage.",
+        })
+        template["domains"]["workload_optimization"].update({
+            "compute_rightsizing_cadence": "Ad-hoc manual reviews",
+            "idle_and_orphaned_resource_cleanup": "Manual cleanup quarterly",
+            "maturity": "Walk",
+            "findings": "Non-production instances run 24/7 with low utilization.",
+            "recommendations": "Automate off-hours shutdown and orphaned disk cleanup.",
+        })
+        template["domains"]["unit_economics_and_kpis"].update({
+            "primary_unit_metrics": "Cost per active customer",
+            "maturity": "Crawl",
+            "findings": "Unit metrics are not linked to engineering sprints.",
+            "recommendations": "Publish monthly unit cost KPIs alongside cloud bills.",
+        })
+        template["domains"]["organizational_governance_and_culture"].update({
+            "finops_operating_model": "Decentralized",
+            "maturity": "Crawl",
+            "findings": "No formal FinOps Center of Excellence.",
+            "recommendations": "Establish a cross-functional FinOps CoE.",
+        })
+        template["maturity_matrix"] = [
+            {"capability_id": "CAP-001", "domain": "Cost Allocation & Metadata", "name": "Tagging & Allocation", "phase": "Inform", "current_level": "Crawl", "target_level": "Walk", "score": 1.8},
+            {"capability_id": "CAP-002", "domain": "Budgeting & Forecasting", "name": "Forecasting", "phase": "Inform", "current_level": "Crawl", "target_level": "Walk", "score": 2.0},
+            {"capability_id": "CAP-003", "domain": "Rate Optimization", "name": "Commitment Management", "phase": "Optimize", "current_level": "Crawl", "target_level": "Run", "score": 2.1},
+            {"capability_id": "CAP-004", "domain": "Workload Optimization", "name": "Rightsizing & Cleanup", "phase": "Optimize", "current_level": "Walk", "target_level": "Run", "score": 2.8},
+            {"capability_id": "CAP-005", "domain": "Unit Economics", "name": "Unit Cost KPIs", "phase": "Inform", "current_level": "Crawl", "target_level": "Walk", "score": 1.7},
+            {"capability_id": "CAP-006", "domain": "Organizational Governance", "name": "FinOps CoE", "phase": "Operate", "current_level": "Crawl", "target_level": "Walk", "score": 2.0},
+        ]
+        template["observations_and_findings"] = [
+            {"finding_id": "FND-001", "domain": "Cost Allocation", "severity": "Critical", "description": "36% untagged spend", "business_impact": "Inaccurate showback", "root_cause": "No CI/CD policy checks"},
+            {"finding_id": "FND-002", "domain": "Rate Optimization", "severity": "High", "description": "38% commitment coverage", "business_impact": "Excess on-demand spend", "root_cause": "Decentralized purchasing"},
+        ]
+        template["actionable_recommendations"] = [
+            {"recommendation_id": "REC-001", "title": "Expand Savings Plans to 75%", "domain": "Rate Optimization", "priority": "P1", "effort": "Low", "financial_impact": "$950K-$1.3M/yr", "owner": "FinOps Lead", "target_timeline": "Days 1-30"},
+            {"recommendation_id": "REC-002", "title": "Automate Non-Prod Scheduling", "domain": "Workload Optimization", "priority": "P1", "effort": "Low", "financial_impact": "$600K-$900K/yr", "owner": "Platform Eng", "target_timeline": "Days 1-45"},
+            {"recommendation_id": "REC-003", "title": "Enforce Tagging via IaC", "domain": "Cost Allocation", "priority": "P2", "effort": "Medium", "financial_impact": "Enables 90%+ allocation", "owner": "Cloud Ops", "target_timeline": "Days 30-90"},
+        ]
+        template["roadmap"] = {
+            "phase_1_quick_wins": ["Launch Savings Plan coverage wave 1 (60% coverage target)"],
+            "phase_2_foundations": ["Enforce mandatory IaC tags to reach 90% allocated spend"],
+            "phase_3_scale_and_culture": ["Publish real-time unit economics alongside sprint metrics"],
+        }
+        assert persist_final_finops_json(template).startswith("SUCCESS:")
 
         msg = create_standard_doc_from_file("TestOrg", schema_type="finops")
         assert msg.startswith("SUCCESS:")

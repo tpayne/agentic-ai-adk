@@ -23,9 +23,55 @@ def _valid_metadata():
     }
 
 
-def test_load_master_finops_json_falls_back_to_template_when_no_baseline_exists():
+def _sample_populated_finops_doc():
+    doc = load_finops_template()
+    doc["document_metadata"].update(_valid_metadata())
+    doc["executive_summary"].update({
+        "overall_maturity": "Crawl",
+        "maturity_score": 2.2,
+        "annual_cloud_spend_estimate": "$12,000,000",
+        "executive_takeaway": "Baseline FinOps assessment summary.",
+    })
+    doc["domains"]["cost_allocation_and_metadata"].update({
+        "allocation_percentage": "64%",
+        "tagging_policy_status": "Informal policy",
+        "maturity": "Crawl",
+    })
+    doc["domains"]["rate_optimization"].update({
+        "commitment_coverage_percentage": "38%",
+        "maturity": "Crawl",
+    })
+    return doc
+
+
+def test_load_master_finops_json_falls_back_to_blank_template_when_no_baseline_exists():
     result = load_master_finops_json()
     assert result == load_finops_template()
+    # Regression guard: blank template must contain zero hardcoded dummy client data
+    import json
+    serialized = json.dumps(result).lower()
+    assert "acme" not in serialized
+    assert "12,000,000" not in serialized
+    assert result["document_metadata"]["organization_name"] == ""
+    assert result["executive_summary"]["annual_cloud_spend_estimate"] == ""
+    assert result["executive_summary"]["overall_maturity"] == ""
+    assert result["executive_summary"]["maturity_score"] is None
+    assert result["maturity_matrix"] == []
+    assert result["observations_and_findings"] == []
+    assert result["actionable_recommendations"] == []
+
+    # A fresh session must diagnose at 0% completion with all 8 core areas missing
+    diag = diagnose_finops_missing_fields(result)
+    assert diag["completion_percentage"] == 0
+    assert diag["is_complete"] is False
+    assert len(diag["missing_areas"]) == 8
+
+
+def test_validate_rejects_blank_unpopulated_template():
+    template = load_finops_template()
+    result = validate_finops_json(template)
+    assert result["valid"] is False
+    assert any("organization_name" in issue for issue in result["issues"])
 
 
 def test_validate_rejects_missing_document_metadata():
@@ -40,33 +86,33 @@ def test_validate_rejects_missing_required_metadata_fields():
     assert any("organization_name" in issue or "title" in issue for issue in result["issues"])
 
 
-def test_validate_accepts_valid_master_template():
-    template = load_finops_template()
-    result = validate_finops_json(template)
+def test_validate_accepts_populated_and_partial_assessments():
+    doc = _sample_populated_finops_doc()
+    result = validate_finops_json(doc)
     assert result["valid"] is True
     assert result["issues"] == []
 
 
 def test_validate_rejects_invalid_maturity_level():
-    template = load_finops_template()
-    template["executive_summary"]["overall_maturity"] = "Fly"  # Invalid, must be Crawl/Walk/Run
-    result = validate_finops_json(template)
+    doc = _sample_populated_finops_doc()
+    doc["executive_summary"]["overall_maturity"] = "Fly"  # Invalid, must be Crawl/Walk/Run
+    result = validate_finops_json(doc)
     assert not result["valid"]
     assert any("overall_maturity" in issue for issue in result["issues"])
 
 
 def test_validate_rejects_out_of_range_maturity_score():
-    template = load_finops_template()
-    template["executive_summary"]["maturity_score"] = 5.5  # Invalid, must be between 1.0 and 5.0
-    result = validate_finops_json(template)
+    doc = _sample_populated_finops_doc()
+    doc["executive_summary"]["maturity_score"] = 5.5  # Invalid, must be between 1.0 and 5.0
+    result = validate_finops_json(doc)
     assert not result["valid"]
     assert any("maturity_score" in issue for issue in result["issues"])
 
 
 def test_validate_checks_domains_maturity_level():
-    template = load_finops_template()
-    template["domains"]["rate_optimization"]["maturity_level"] = "Sprint"  # Invalid
-    result = validate_finops_json(template)
+    doc = _sample_populated_finops_doc()
+    doc["domains"]["rate_optimization"]["maturity_level"] = "Sprint"  # Invalid
+    result = validate_finops_json(doc)
     assert not result["valid"]
     assert any("rate_optimization" in issue for issue in result["issues"])
 
@@ -124,8 +170,8 @@ def test_persist_final_finops_json(tmp_path, monkeypatch):
     import process_toolkit.paths as paths
     monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
 
-    template = load_finops_template()
-    msg = persist_final_finops_json(template)
+    doc = _sample_populated_finops_doc()
+    msg = persist_final_finops_json(doc)
     assert msg.startswith("SUCCESS:")
 
 
@@ -150,3 +196,32 @@ def test_simulate_finops_savings_and_risk():
     assert len(result["monthly_trajectory"]) == 12
     assert len(result["simulated_recommendations"]) >= 2
     assert result["total_first_year_cash_savings"] > 0.0
+
+
+def test_simulate_finops_savings_and_risk_errors_without_fabricating_defaults(tmp_path, monkeypatch):
+    import process_toolkit.paths as paths
+    from process_toolkit.finops.simulation import simulate_finops_savings_and_risk
+
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    result = simulate_finops_savings_and_risk(None)
+    assert result["status"] == "ERROR"
+    assert "information must be provided." in result["error"]
+    assert "Enterprise Client" not in str(result)
+    assert "10000000" not in str(result)
+
+
+def test_simulate_finops_savings_and_risk_does_not_fabricate_uncaptured_coverage():
+    from process_toolkit.finops.simulation import simulate_finops_savings_and_risk
+
+    doc = {
+        "document_metadata": {"organization_name": "Northwind Cloud"},
+        "executive_summary": {"annual_cloud_spend_estimate": "$5,000,000"},
+        "domains": {},
+    }
+    result = simulate_finops_savings_and_risk(doc)
+    assert result["organization_name"] == "Northwind Cloud"
+    assert result["baseline_annual_spend"] == 5000000.0
+    assert result["current_commitment_coverage"] == "Not provided"
+    assert result["projected_annual_savings"] == 0.0
+    assert result["simulated_recommendations"] == []

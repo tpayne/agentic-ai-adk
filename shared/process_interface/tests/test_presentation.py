@@ -13,7 +13,17 @@ class TestPresentationLocalMode:
         monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
         monkeypatch.setenv("PROCESS_TOOLKIT_MODE", "local")
 
-        persist_final_finops_json(FINOPS_TEMPLATE)
+        import copy
+
+        sample = copy.deepcopy(FINOPS_TEMPLATE)
+        sample["document_metadata"]["organization_name"] = "Test Corp"
+        sample["document_metadata"]["title"] = "Test Corp FinOps Assessment"
+        sample["executive_summary"]["overall_maturity"] = "Walk"
+        sample["executive_summary"]["maturity_score"] = 3.0
+        sample["executive_summary"]["annual_cloud_spend_estimate"] = "$5,000,000"
+        sample["domains"]["rate_optimization"]["commitment_coverage_percentage"] = "72%"
+        sample["domains"]["rate_optimization"]["maturity"] = "Walk"
+        assert persist_final_finops_json(sample).startswith("SUCCESS:")
 
         result = create_executive_deck("Test Corp", schema_type="finops")
         assert result.endswith(".pptx")

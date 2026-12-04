@@ -38,368 +38,137 @@ FINOPS_TEMPLATE: Dict[str, Any] = {
     "framework_version": "FinOps Framework 2026",
     "focus_version": "FOCUS 1.1",
     "assessment_metadata": {
-        "assessor": "FinOps Principal Lead",
-        "assessment_date": "2026-11-28",
-        "scope": "Multi-Cloud (AWS, Azure, and Google Cloud Platform Production & Pre-Production Workloads)",
+        "assessor": "",
+        "assessment_date": "",
+        "scope": "",
         "tool_version": "2.0.0",
     },
-    "scopes": [
-        "Cloud Infrastructure",
-        "AI & GenAI",
-        "Data Platforms & Lakehouse",
-        "Cross-Cloud Network",
-        "SaaS & Shared Services",
-        "FinOps Practice & Culture",
-    ],
+    "scopes": [],
+    "capability_weights": {},
+    "capabilities": [],
+    "lens_assessments": [],
     "document_metadata": {
-        "document_id": "FINOPS-ASSESS-001",
-        "organization_name": "Acme Global Enterprise",
-        "title": "Cloud FinOps Maturity & Optimization Assessment",
+        "document_id": "",
+        "organization_name": "",
+        "title": "",
         "version": "1.0",
         "status": "draft",
-        "assessor": "FinOps Principal Lead",
-        "assessment_date": "2026-11-28",
-        "scope": "Multi-Cloud (AWS, Azure, and Google Cloud Platform Production & Pre-Production Workloads)",
+        "assessor": "",
+        "assessment_date": "",
+        "recipient_name": "",
+        "recipient_title": "",
+        "industry_sector": "",
+        "scope": "",
     },
-
     "executive_summary": {
-        "overall_maturity": "Crawl",
-        "maturity_score": 2.2,
-        "annual_cloud_spend_estimate": "$12,000,000",
-        "estimated_savings_percentage": "22% - 28%",
-        "key_strengths": [
-            "Centralized billing consolidating master accounts across all production environments",
-            "Executive awareness of growing cloud expenditures",
-            "Initial deployment of AWS Budgets and Azure Cost Alerts",
-        ],
-        "critical_gaps": [
-            "Less than 45% of cloud spend is tagged or allocated to business cost centers",
-            "Compute commitment coverage sits at 35%, leaving substantial on-demand exposure across AWS, Azure, and GCP",
-            "No automated non-production scheduling or orphaned storage cleanup pipelines in place",
-            "Absence of unit economic metrics correlating infrastructure cost with business volume KPIs",
-        ],
-        "executive_takeaway": (
-            "The organization is currently operating at a Crawl maturity level with emerging Walk "
-            "capabilities. By formalizing tagging standards, implementing rate commitments, and establishing "
-            "automated waste remediation, the organization can recapture an estimated $2.8M to $3.4M annually."
-        ),
+        "overall_maturity": "",
+        "maturity_score": None,
+        "target_maturity_score": None,
+        "industry_benchmark_score": None,
+        "annual_cloud_spend_estimate": "",
+        "estimated_savings_percentage": "",
+        "key_strengths": [],
+        "critical_gaps": [],
+        "executive_takeaway": "",
+        "top_10_priority_actions": [],
     },
-
     "domains": {
         "cost_allocation_and_metadata": {
-            "tagging_policy_status": "Partial: Core tags defined in policy; missing automated CI/CD gating",
-            "allocation_percentage": "45%",
-            "unallocated_spend_treatment": "Treated as central IT overhead with no business attribution",
-            "account_subscription_structure": "AWS Organizations OUs + Azure Management Groups + GCP Projects under consolidated billing",
-            "provider_specific_practices": {
-                "aws": "AWS Cost Allocation Tags, Cost Categories, and AWS CUR 2.0 data exports to S3",
-                "azure": "Azure Policy tagging enforcement and Microsoft Cost Management scheduled exports to ADLS Gen2",
-                "gcp": "Google Cloud Resource Hierarchy (Org/Folder/Project) with BigQuery detailed billing export",
-            },
-            "focus_specification_alignment": "Crawl - Preparing billing exports for FOCUS 1.0 schema normalization",
-            "shared_cost_allocation_model": "Proportional attribution for shared EKS/GKE/AKS clusters and transit network gateways",
-            "maturity": "Crawl",
-            "findings": (
-                "Mandatory cost-allocation tags (Environment, Owner, CostCenter, Application, Service) are defined "
-                "in policy documentation but are not enforced by IaC pipelines, AWS SCPs, Azure Policies, or GCP Org Policies."
-            ),
-            "recommendations": (
-                "Enforce tag-on-create guardrails in Terraform/Bicep and deploy automated alerts for untagged resources."
-            ),
+            "tagging_policy_status": "",
+            "allocation_percentage": "",
+            "unallocated_spend_treatment": "",
+            "account_subscription_structure": "",
+            "focus_specification_alignment": "",
+            "shared_cost_allocation_model": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "budgeting_and_forecasting": {
-            "forecasting_cadence": "Quarterly spreadsheets with static historical extrapolations",
-            "budget_alerting_mechanisms": "Native cloud billing alerts configured at 80% and 100% of threshold",
-            "anomaly_detection_status": "AWS Cost Anomaly Detection enabled; Azure and GCP anomaly alerts pending configuration",
-            "variance_threshold_percentage": "10%",
-            "trend_and_seasonality_analysis": "Manual reviews conducted by finance after monthly invoices arrive",
-            "provider_specific_practices": {
-                "aws": "AWS Budgets and AWS Cost Anomaly Detection with SNS notifications",
-                "azure": "Microsoft Cost Management Budgets and Anomaly Alerts",
-                "gcp": "Cloud Billing Budgets with Pub/Sub programmatic notifications",
-            },
-            "maturity": "Crawl",
-            "findings": (
-                "Budgets are static and fail to account for dynamic engineering releases or seasonal traffic spikes, "
-                "leading to unexpected cost overruns."
-            ),
-            "recommendations": (
-                "Implement rolling 12-month forecasts updated monthly with engineering workload roadmaps and real-time anomaly alerting."
-            ),
+            "forecasting_cadence": "",
+            "budget_alerting_mechanisms": "",
+            "anomaly_detection_status": "",
+            "variance_threshold_percentage": "",
+            "trend_and_seasonality_analysis": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "rate_optimization": {
-            "commitment_coverage_percentage": "35%",
-            "target_commitment_coverage": "75% - 85%",
-            "commitment_utilization_percentage": "94%",
-            "commitment_portfolio_mix": "AWS Compute Savings Plans (1-yr), Azure Reservations (VMs & SQL), GCP Flexible CUDs",
-            "licensing_optimization": "Primarily on-demand licensing with unexploited Azure Hybrid Benefit (AHB) for Windows Server/SQL",
-            "spot_preemptible_adoption": "Limited to experimental dev clusters; no Spot adoption on stateless worker pools",
-            "provider_specific_practices": {
-                "aws": "AWS Compute Savings Plans, EC2 Instance Savings Plans, and Convertible Reserved Instances",
-                "azure": "Azure Savings Plans for Compute, Azure Reserved Virtual Machine Instances, and Azure Hybrid Benefit",
-                "gcp": "Google Cloud Flexible (Spend-based) and Resource-based Committed Use Discounts (CUDs), plus Sustained Use Discounts",
-            },
-            "maturity": "Crawl",
-            "findings": (
-                "Predictable, baseline production workloads remain on costly on-demand pricing. Substantial "
-                "3-year Savings Plans, Reserved Instances, and Committed Use Discounts opportunities remain untapped."
-            ),
-            "recommendations": (
-                "Increase compute commitment coverage to 75%-80% using flexible 1-year and 3-year term commitments, and activate Azure Hybrid Benefit."
-            ),
+            "commitment_coverage_percentage": "",
+            "target_commitment_coverage": "",
+            "commitment_utilization_percentage": "",
+            "commitment_portfolio_mix": "",
+            "licensing_optimization": "",
+            "spot_preemptible_adoption": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "workload_optimization": {
-            "compute_rightsizing_cadence": "Ad-hoc reviews when costs spike; no continuous rightsizing pipeline",
-            "idle_and_orphaned_resource_cleanup": "Manual discovery with no automated retention deletion",
-            "non_prod_environment_scheduling": "Manual start/stop; dev and test instances run 24/7 over weekends and holidays",
-            "storage_lifecycle_policies": "Default standard tier used across 80% of object storage",
-            "architecture_modernization": "Predominantly x86 VM-based with gradual containerization in progress; ARM/Graviton unadopted",
-            "provider_specific_practices": {
-                "aws": "AWS Compute Optimizer, AWS Storage Lens, S3 Intelligent-Tiering, and gp2 to gp3 EBS migration",
-                "azure": "Azure Advisor cost recommendations, Azure Resource Graph queries for unattached disks, and Blob Cool/Archive lifecycle",
-                "gcp": "Google Cloud Recommender API for VM rightsizing, idle IP detection, and GCS Object Lifecycle Management",
-            },
-            "maturity": "Crawl",
-            "findings": (
-                "Identified over 350 unattached storage volumes and thousands of unattached snapshots older than 180 days, "
-                "as well as severely underutilized compute instances running at under 8% average CPU."
-            ),
-            "recommendations": (
-                "Implement automated lifecycle rules transitioning older data to cold/archive storage, schedule "
-                "automated weekly rightsizing sweeps, and deploy instance schedulers for non-production environments."
-            ),
+            "compute_rightsizing_cadence": "",
+            "idle_and_orphaned_resource_cleanup": "",
+            "non_prod_environment_scheduling": "",
+            "storage_lifecycle_policies": "",
+            "architecture_modernization": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "unit_economics_and_kpis": {
-            "primary_unit_metrics": "Cost per customer order, Cost per active platform user, Cost per million API requests",
-            "unit_economic_tracking_maturity": "Informal / Not tracked in real time",
-            "business_value_metrics": "Cloud spend as a percentage of total revenue (currently 4.8%)",
-            "gross_margin_correlation": "Infrastructure COGS attribution modeled manually on quarterly basis",
-            "maturity": "Crawl",
-            "findings": (
-                "Finance and engineering do not currently track unit economics, preventing business teams from "
-                "understanding whether cost increases correlate with customer growth or operational inefficiency."
-            ),
-            "recommendations": (
-                "Establish telemetry combining application business metrics (orders/users) with daily cloud spend and attribute COGS."
-            ),
+            "primary_unit_metrics": "",
+            "unit_economic_tracking_maturity": "",
+            "business_value_metrics": "",
+            "gross_margin_correlation": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "organizational_governance_and_culture": {
-            "finops_operating_model": "Ad-hoc part-time responsibilities split between Cloud Ops and Finance",
-            "cross_functional_alignment": "Monthly review meeting between Finance and Cloud Platform Lead",
-            "cloud_policy_guardrails": "Basic IAM roles; no preventative automated guardrails in IaC or cloud consoles",
-            "shift_left_cost_visibility": "No pre-deployment cost estimations in developer pull requests or CI pipelines",
-            "enablement_and_training": "No formal FinOps Foundation practitioner training or certifications",
-            "provider_specific_practices": {
-                "aws": "AWS Service Control Policies (SCPs) and AWS Cost Allocation Tagging policies",
-                "azure": "Azure Policy definitions restricting VM sizes and enforcing mandatory tag assignment",
-                "gcp": "Google Cloud Organization Policies restricting resource locations and service usage",
-            },
-            "maturity": "Crawl",
-            "findings": (
-                "Engineers lack cost visibility in their development environments and CI/CD pipelines, treating "
-                "cloud spend strictly as a finance concern."
-            ),
-            "recommendations": (
-                "Charter a cross-functional FinOps Center of Excellence (FinOps CoE), deploy Infracost in pull requests, and sponsor FOCP training."
-            ),
+            "finops_operating_model": "",
+            "cross_functional_alignment": "",
+            "cloud_policy_guardrails": "",
+            "shift_left_cost_visibility": "",
+            "enablement_and_training": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "network_and_data_transfer": {
-            "egress_spend_percentage": "12%",
-            "private_connectivity_status": "Partial Private Endpoints on High-Traffic VPCs",
-            "nat_gateway_spend_estimate": "$42,000/mo",
-            "maturity": "Walk",
-            "findings": "Significant inter-region egress and unmonitored NAT gateway processing for public API traffic.",
-            "recommendations": "Deploy VPC interface endpoints (AWS PrivateLink / Azure Private Endpoints) to bypass NAT gateways for cloud object storage and internal APIs.",
+            "egress_spend_percentage": "",
+            "private_connectivity_status": "",
+            "nat_gateway_spend_estimate": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "ai_and_data_platforms": {
-            "ai_spend_tracking_granularity": "Per-Project / GPU Cluster Allocation",
-            "ai_unit_cost_metric": "Calculated Periodically in BI Dashboards",
-            "lakehouse_cost_governance": "Auto-Suspend (<=5m) & Resource Monitors",
-            "gpu_utilization_tracking": "Managed via Kubernetes DCGM exporter",
-            "maturity": "Walk",
-            "findings": "AI inference spend on GPU clusters is growing 35% quarter-over-quarter without token-level cost attribution.",
-            "recommendations": "Implement token-level cost telemetry and prompt-level caching to contain inference costs.",
+            "ai_spend_tracking_granularity": "",
+            "ai_unit_cost_metric": "",
+            "lakehouse_cost_governance": "",
+            "gpu_utilization_tracking": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
         "sustainability": {
-            "emissions_tracking_status": "Annual Cloud Vendor Carbon Export",
-            "scope_3_coverage": "Evaluating vendor supply chain emissions",
-            "maturity": "Crawl",
-            "findings": "Carbon emissions are only reviewed annually from static provider reports without alignment to workload optimization.",
-            "recommendations": "Integrate cloud carbon telemetry into monthly FinOps reviews to prioritize decommissioning in carbon-intensive regions.",
+            "emissions_tracking_status": "",
+            "scope_3_coverage": "",
+            "maturity": "",
+            "findings": "",
+            "recommendations": "",
         },
     },
-
-    "maturity_matrix": [
-        {
-            "capability_id": "CAP-001",
-            "domain": "Cost Allocation",
-            "name": "Metadata & Cost Categorization (AWS/Azure/GCP Tagging)",
-            "phase": "Inform",
-            "current_level": "Crawl",
-            "target_level": "Walk",
-            "score": 2,
-            "observations": "Tagging policies exist on paper but lack automated pipeline enforcement across AWS, Azure, and GCP.",
-        },
-        {
-            "capability_id": "CAP-002",
-            "domain": "Budgeting & Forecasting",
-            "name": "Cloud Cost Forecasting & ML Anomaly Detection",
-            "phase": "Inform",
-            "current_level": "Crawl",
-            "target_level": "Walk",
-            "score": 2,
-            "observations": "Forecasts rely on trailing averages; automated ML anomaly detection is unconfigured in Azure and GCP.",
-        },
-        {
-            "capability_id": "CAP-003",
-            "domain": "Rate Optimization",
-            "name": "Commitment Discount Portfolio (Savings Plans, RIs, CUDs)",
-            "phase": "Optimize",
-            "current_level": "Crawl",
-            "target_level": "Walk",
-            "score": 2,
-            "observations": "Commitment coverage is 35%; baseline compute runs unnecessarily on on-demand rates; Azure Hybrid Benefit unutilized.",
-        },
-        {
-            "capability_id": "CAP-004",
-            "domain": "Workload Optimization",
-            "name": "Rightsizing & Automated Waste Elimination",
-            "phase": "Optimize",
-            "current_level": "Crawl",
-            "target_level": "Walk",
-            "score": 2,
-            "observations": "Oversized VMs and unattached disks accumulate across accounts; dev environments run 24/7 unmonitored.",
-        },
-        {
-            "capability_id": "CAP-005",
-            "domain": "Unit Economics",
-            "name": "Business Metric Alignment & COGS Attribution",
-            "phase": "Inform",
-            "current_level": "Crawl",
-            "target_level": "Walk",
-            "score": 1,
-            "observations": "No unit cost tracking exists; finance only views aggregate monthly invoices without business metric correlation.",
-        },
-        {
-            "capability_id": "CAP-006",
-            "domain": "Governance & Culture",
-            "name": "FinOps CoE, Shift-Left Costing & Policy Guardrails",
-            "phase": "Operate",
-            "current_level": "Crawl",
-            "target_level": "Walk",
-            "score": 2,
-            "observations": "Ad-hoc collaboration without dedicated CoE ownership, Infracost CI/CD visibility, or FOCP certified leadership.",
-        },
-    ],
-
-    "observations_and_findings": [
-        {
-            "id": "FIND-001",
-            "domain": "Rate Optimization",
-            "severity": "High",
-            "title": "Severe Compute Under-Commitment on Steady-State Baseline across AWS and Azure",
-            "description": (
-                "Continuous telemetry indicates 65% of production compute runs on on-demand pricing despite having "
-                "a constant, non-fluctuating baseline profile over the past 12 months. Azure Hybrid Benefit is also unexploited."
-            ),
-            "business_impact": "Direct overspending of approximately $1.4M annually compared to 3-year commitment discount rates and AHB benefits.",
-        },
-        {
-            "id": "FIND-002",
-            "domain": "Cost Allocation",
-            "severity": "High",
-            "title": "Low Multi-Cloud Tagging Compliance Obscuring Business Attribution",
-            "description": (
-                "Over 55% of monthly billing lines across AWS CUR, Azure Cost Export, and GCP BigQuery export lack CostCenter and Application tags."
-            ),
-            "business_impact": "Product owners cannot be held accountable for application margins or infrastructure waste.",
-        },
-        {
-            "id": "FIND-003",
-            "domain": "Workload Optimization",
-            "severity": "Medium",
-            "title": "Accumulation of Orphaned Storage, Legacy gp2 Volumes, and Unscheduled Non-Prod Workloads",
-            "description": (
-                "Hundreds of unattached block storage volumes, aged snapshots, legacy gp2 volumes, and idle development environments remain active over weekends."
-            ),
-            "business_impact": "Generates roughly $45,000 per month in unutilized infrastructure expenditure.",
-        },
-    ],
-
-    "actionable_recommendations": [
-        {
-            "id": "REC-001",
-            "domain": "Rate Optimization",
-            "priority": "P1",
-            "title": "Execute 3-Year Flexible Compute Savings Plans & Activate Azure Hybrid Benefit",
-            "effort": "Low",
-            "financial_impact": "High",
-            "action_plan": (
-                "1. Analyze trailing 90-day minimum hourly compute spend across AWS, Azure, and GCP.\n"
-                "2. Procure flexible Compute Savings Plans targeting 75% coverage of the baseline.\n"
-                "3. Enable Azure Hybrid Benefit for qualifying Windows Server and SQL Server virtual machines.\n"
-                "4. Monitor hourly utilization dashboards weekly to ensure >98% utilization."
-            ),
-        },
-        {
-            "id": "REC-002",
-            "domain": "Cost Allocation",
-            "priority": "P1",
-            "title": "Enforce Tagging Guardrails (AWS SCPs, Azure Policy, GCP Org Policies) and Adopt FOCUS Specification",
-            "effort": "Medium",
-            "financial_impact": "Medium",
-            "action_plan": (
-                "1. Standardize core tag keys: Environment, Application, Owner, CostCenter, Service.\n"
-                "2. Implement pre-deployment tag linting in Terraform/IaC pipelines and cloud governance policies.\n"
-                "3. Format billing exports into the FOCUS 1.0 (FinOps Open Cost & Usage Specification) schema in BigQuery/Athena."
-            ),
-        },
-        {
-            "id": "REC-003",
-            "domain": "Workload Optimization",
-            "priority": "P2",
-            "title": "Deploy Non-Production Auto-Scheduling and Automated Storage Waste Remediation",
-            "effort": "Low",
-            "financial_impact": "Medium",
-            "action_plan": (
-                "1. Implement automated schedulers to shut down non-production dev/test instances nights and weekends (saving ~65% non-prod compute).\n"
-                "2. Execute automated migration of AWS EBS gp2 volumes to gp3 (yielding immediate 20% cost reduction and higher baseline IOPS).\n"
-                "3. Enable S3 Intelligent-Tiering and Azure Blob Lifecycle policies to transition aged data to Archive."
-            ),
-        },
-    ],
-
+    "maturity_matrix": [],
+    "observations_and_findings": [],
+    "actionable_recommendations": [],
     "roadmap": {
-        "phase_1_quick_wins": [
-            "Procure 1-year and 3-year Compute Savings Plans / CUDs to capture immediate 25%-38% compute discount",
-            "Run automated cleanup script to delete orphaned block storage volumes and aged unattached snapshots across AWS, Azure, and GCP",
-            "Configure weekend/overnight auto-stop policies for development and staging environments (saving up to 65% non-prod compute)",
-            "Migrate legacy AWS EBS gp2 volumes to gp3 for instant 20% cost reduction",
-        ],
-        "phase_2_foundations": [
-            "Standardize mandatory cost allocation taxonomy and enforce via IaC linting, AWS SCPs, and Azure Policies",
-            "Establish monthly FinOps review cadence between Engineering leads, Finance, and Procurement",
-            "Deploy automated ML anomaly detection alerts for daily spend spikes exceeding 10% across AWS, Azure, and GCP",
-            "Implement automated rightsizing recommendations using AWS Compute Optimizer, Azure Advisor, and Google Cloud Recommender",
-            "Configure S3 Intelligent-Tiering, Azure Blob Lifecycle, and GCS Object Lifecycle rules",
-        ],
-        "phase_3_scale_and_culture": [
-            "Formalize FinOps Center of Excellence (FinOps CoE) with FinOps Certified Practitioners (FOCP)",
-            "Deploy Infracost into GitHub/GitLab pull requests for shift-left developer cost transparency",
-            "Incorporate unit economics (Cost per Customer / Cost per Transaction) into executive dashboards and COGS reporting",
-            "Normalize multi-cloud billing data using the FOCUS 1.0 specification for unified cross-cloud showback/chargeback",
-        ],
+        "phase_1_quick_wins": [],
+        "phase_2_foundations": [],
+        "phase_3_scale_and_culture": [],
     },
-
-    "glossary_and_references": [
-        {"term": "FinOps", "definition": "An operational framework and cultural practice that maximizes cloud business value by enabling cross-functional collaboration on data-driven financial decisions."},
-        {"term": "FOCUS", "definition": "FinOps Open Cost and Usage Specification: the vendor-neutral open standard for cloud billing data developed by the FinOps Foundation."},
-        {"term": "Commitment-Based Discounts", "definition": "Discounts (AWS Savings Plans, Azure Reservations, GCP CUDs) offered in exchange for term commitments (1-year or 3-year)."},
-        {"term": "Unit Economics", "definition": "Measurement of cloud spend relative to a business output metric (e.g. cost per transaction or active user) to evaluate operational efficiency independent of scale."},
-        {"term": "Azure Hybrid Benefit (AHB)", "definition": "A pricing benefit allowing organizations with Software Assurance to use on-premises Windows Server and SQL Server licenses on Azure with no licensing markup."},
-        {"term": "Rightsizing", "definition": "The practice of adjusting provisioned cloud compute/memory capacity to match actual workload performance profiles (e.g. via AWS Compute Optimizer, Azure Advisor, GCP Recommender)."},
-        {"term": "Shared Costs", "definition": "Cloud infrastructure expenses (e.g. centralized Kubernetes clusters, transit networking, database instances) that must be apportioned across multiple consumer teams."},
-    ],
+    "adoption_playbook": {},
+    "glossary_and_references": [],
 }
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
@@ -432,14 +201,22 @@ def load_full_finops_context() -> Dict[str, Any]:
 
 
 def validate_finops_json(json_content: Any) -> Dict[str, Any]:
-    """Validates structural essentials of a FinOps assessment JSON document."""
+    """Validates structural essentials of a FinOps assessment JSON document.
+
+    Supports partial assessments cleanly: requires `document_metadata.organization_name`
+    plus at least one captured assessment section, and validates types/enums/ranges
+    for every field that IS populated (without forcing uncaptured domains or sections
+    to be fabricated).
+    """
+    from process_toolkit.finops.validation import (
+        get_captured_organization_name,
+        has_any_captured_assessment_data,
+    )
+
     issues = []
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": ["Root must be a JSON object"]}
 
-    # This module's own issues are plain strings (unlike the other
-    # validate_*_json functions' {"location", "issue"} dicts) -- convert
-    # to match rather than force a format change on established callers.
     issues.extend(
         f"{item['location']}: {item['issue']}"
         for item in validate_against_schema(json_content, "finops_assessment_schema.json")
@@ -448,57 +225,53 @@ def validate_finops_json(json_content: Any) -> Dict[str, Any]:
     metadata = json_content.get("document_metadata")
     if not isinstance(metadata, dict):
         issues.append("Missing required 'document_metadata' object")
-    else:
-        for req in ("document_id", "organization_name", "title"):
-            if not metadata.get(req):
-                issues.append(f"document_metadata.{req} is missing or empty")
+    elif not get_captured_organization_name(json_content):
+        issues.append("document_metadata.organization_name is missing or empty")
+
+    if not has_any_captured_assessment_data(json_content):
+        issues.append(
+            "At least one captured assessment section (executive_summary, domains, capabilities, "
+            "lens_assessments, maturity_matrix, observations_and_findings, actionable_recommendations, or roadmap) must be provided"
+        )
 
     exec_sum = json_content.get("executive_summary")
-    if not isinstance(exec_sum, dict):
-        issues.append("Missing required 'executive_summary' object")
-    else:
-        mat = exec_sum.get("overall_maturity")
-        if not mat:
-            issues.append("executive_summary.overall_maturity is missing or empty")
-        elif mat not in ("Crawl", "Walk", "Run"):
-            issues.append(f"executive_summary.overall_maturity must be 'Crawl', 'Walk', or 'Run', got '{mat}'")
-        score = exec_sum.get("maturity_score")
-        if score is not None:
-            if not isinstance(score, (int, float)) or not (1.0 <= score <= 5.0):
-                issues.append(f"executive_summary.maturity_score must be between 1.0 and 5.0, got {score}")
+    if exec_sum is not None:
+        if not isinstance(exec_sum, dict):
+            issues.append("'executive_summary' must be an object")
+        else:
+            mat = exec_sum.get("overall_maturity")
+            if mat not in (None, "") and mat not in ("Crawl", "Walk", "Run"):
+                issues.append(f"executive_summary.overall_maturity must be 'Crawl', 'Walk', or 'Run', got '{mat}'")
+            score = exec_sum.get("maturity_score")
+            if score is not None:
+                if not isinstance(score, (int, float)) or not (1.0 <= score <= 5.0):
+                    issues.append(f"executive_summary.maturity_score must be between 1.0 and 5.0, got {score}")
 
     domains = json_content.get("domains")
-    if not isinstance(domains, dict):
-        issues.append("Missing required 'domains' object")
-    else:
-        expected_domains = (
-            "cost_allocation_and_metadata",
-            "budgeting_and_forecasting",
-            "rate_optimization",
-            "workload_optimization",
-            "unit_economics_and_kpis",
-            "organizational_governance_and_culture",
-        )
-        for dom in expected_domains:
-            dom_obj = domains.get(dom)
-            if not isinstance(dom_obj, dict):
-                issues.append(f"domains.{dom} is missing or not an object")
-            else:
-                dom_mat = dom_obj.get("maturity_level")
-                if dom_mat and dom_mat not in ("Crawl", "Walk", "Run"):
-                    issues.append(f"domains.{dom}.maturity_level must be 'Crawl', 'Walk', or 'Run', got '{dom_mat}'")
+    if domains is not None:
+        if not isinstance(domains, dict):
+            issues.append("'domains' must be an object")
+        else:
+            for dom, dom_obj in domains.items():
+                if not isinstance(dom_obj, dict):
+                    issues.append(f"domains.{dom} must be an object")
+                    continue
+                for mkey in ("maturity", "maturity_level"):
+                    dom_mat = dom_obj.get(mkey)
+                    if dom_mat not in (None, "") and dom_mat not in ("Crawl", "Walk", "Run"):
+                        issues.append(f"domains.{dom}.{mkey} must be 'Crawl', 'Walk', or 'Run', got '{dom_mat}'")
 
     matrix = json_content.get("maturity_matrix")
-    if not isinstance(matrix, list) or len(matrix) == 0:
-        issues.append("'maturity_matrix' must be a non-empty list of capability evaluations")
+    if matrix is not None and not isinstance(matrix, list):
+        issues.append("'maturity_matrix' must be a list of capability evaluations")
 
     recs = json_content.get("actionable_recommendations")
-    if not isinstance(recs, list) or len(recs) == 0:
-        issues.append("'actionable_recommendations' must be a non-empty list of recommendations")
+    if recs is not None and not isinstance(recs, list):
+        issues.append("'actionable_recommendations' must be a list of recommendations")
 
     roadmap = json_content.get("roadmap")
-    if not isinstance(roadmap, dict):
-        issues.append("Missing required 'roadmap' object")
+    if roadmap is not None and not isinstance(roadmap, dict):
+        issues.append("'roadmap' must be an object")
 
     return {"valid": len(issues) == 0, "issues": issues}
 

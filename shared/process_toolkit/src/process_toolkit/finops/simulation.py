@@ -11,6 +11,7 @@ saved FinOps assessment document (`finops_data.json`):
 from typing import Any, Dict, List, Optional
 import re
 
+from .validation import get_captured_organization_name
 from process_toolkit.schema.finops_json import load_master_finops_json
 
 
@@ -26,55 +27,93 @@ def _parse_currency(val: Any) -> float:
         return 0.0
 
 
-def _parse_percentage(val: Any, default: float = 0.0) -> float:
+def _parse_percentage(val: Any) -> Optional[float]:
     if isinstance(val, (int, float)):
         return float(val)
     if not val or not isinstance(val, str):
-        return default
+        return None
     cleaned = re.sub(r"[^\d.]", "", val)
+    if not cleaned:
+        return None
     try:
         return float(cleaned)
     except ValueError:
-        return default
+        return None
 
 
 def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Simulates rate optimization, workload waste elimination, and 12-month
-    cost trajectory scenarios for the active FinOps assessment baseline."""
+    cost trajectory scenarios for the active FinOps assessment baseline.
+
+    Never fabricates a default organization name, annual cloud spend, commitment
+    coverage, or maturity level when those values have not been captured.
+    """
     if data is None:
         data = load_master_finops_json()
 
     exec_sum = data.get("executive_summary") or {}
     domains = data.get("domains") or {}
-    metadata = data.get("document_metadata") or {}
 
-    org_name = metadata.get("organization_name") or "Enterprise Client"
-    annual_spend = _parse_currency(exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend") or 10_000_000.0)
+    org_name = get_captured_organization_name(data)
+    annual_spend = _parse_currency(
+        exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
+    )
+
+    missing: List[str] = []
+    if not org_name:
+        missing.append("organization name (document_metadata.organization_name)")
     if annual_spend <= 0.0:
-        annual_spend = 10_000_000.0
+        missing.append("annual cloud spend estimate (executive_summary.annual_cloud_spend_estimate)")
+    if missing:
+        return {
+            "status": "ERROR",
+            "error": f"Cannot run FinOps financial simulation: {', '.join(missing)} information must be provided.",
+            "missing_fields": missing,
+        }
 
     monthly_spend = annual_spend / 12.0
+    simulated_recommendations: List[Dict[str, Any]] = []
 
-    # Rate Optimization Modeling
+    # Rate Optimization Modeling (only when commitment coverage has been captured)
     rate_domain = domains.get("rate_optimization") or {}
-    current_coverage = _parse_percentage(rate_domain.get("commitment_coverage_percentage"), default=40.0)
+    current_coverage = _parse_percentage(rate_domain.get("commitment_coverage_percentage"))
     target_coverage = 80.0
-    coverage_gap = max(0.0, target_coverage - current_coverage)
+    projected_rate_savings_annual = 0.0
+    if current_coverage is not None:
+        coverage_gap = max(0.0, target_coverage - current_coverage)
+        # Steady state compute is typically ~60% of total cloud spend
+        compute_pool = annual_spend * 0.60
+        uncommitted_on_demand_compute = compute_pool * (coverage_gap / 100.0)
+        # 3-year commitment discount achieves ~35% average savings on on-demand
+        projected_rate_savings_annual = uncommitted_on_demand_compute * 0.35
+        simulated_recommendations.append({
+            "category": "Rate Optimization",
+            "action": f"Expand commitment coverage from {current_coverage}% to 80% with blended 1-year and 3-year term commitments.",
+            "projected_annual_savings": round(projected_rate_savings_annual, 2),
+            "payback_period": "Immediate (Month 1 onwards)",
+            "difficulty": "Low / Medium",
+        })
 
-    # Steady state compute is typically ~60% of total cloud spend
-    compute_pool = annual_spend * 0.60
-    uncommitted_on_demand_compute = compute_pool * (coverage_gap / 100.0)
-    # 3-year commitment discount achieves ~35% average savings on on-demand
-    projected_rate_savings_annual = uncommitted_on_demand_compute * 0.35
-
-    # Workload Optimization Modeling (orphaned storage, idle dev/test scheduling, rightsizing)
-    # Workload waste typically represents 12-18% of total cloud spend in Crawl/early Walk
+    # Workload Optimization Modeling (only when workload or overall maturity has been captured)
     workload_domain = domains.get("workload_optimization") or {}
-    workload_maturity = workload_domain.get("maturity_level") or exec_sum.get("overall_maturity") or "Crawl"
+    workload_maturity = (
+        workload_domain.get("maturity_level")
+        or workload_domain.get("maturity")
+        or exec_sum.get("overall_maturity")
+    )
 
     waste_rates = {"Crawl": 0.16, "Walk": 0.09, "Run": 0.04}
-    current_waste_rate = waste_rates.get(workload_maturity, 0.12)
-    projected_workload_savings_annual = annual_spend * current_waste_rate * 0.70  # Recapture 70% of waste
+    projected_workload_savings_annual = 0.0
+    if workload_maturity in waste_rates:
+        current_waste_rate = waste_rates[workload_maturity]
+        projected_workload_savings_annual = annual_spend * current_waste_rate * 0.70  # Recapture 70% of waste
+        simulated_recommendations.append({
+            "category": "Workload Optimization",
+            "action": "Automate non-production instance scheduling and purge unattached block storage volumes older than 14 days.",
+            "projected_annual_savings": round(projected_workload_savings_annual, 2),
+            "payback_period": "30 Days",
+            "difficulty": "Low",
+        })
 
     # Total Potential Savings
     total_annual_savings = projected_rate_savings_annual + projected_workload_savings_annual
@@ -112,29 +151,11 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
             "cumulative_savings": round(accumulated_savings, 2),
         })
 
-    # Summary Recommendations Derived from Simulation
-    simulated_recommendations = [
-        {
-            "category": "Rate Optimization",
-            "action": f"Expand commitment coverage from {current_coverage}% to 80% with blended 1-year and 3-year term commitments.",
-            "projected_annual_savings": round(projected_rate_savings_annual, 2),
-            "payback_period": "Immediate (Month 1 onwards)",
-            "difficulty": "Low / Medium",
-        },
-        {
-            "category": "Workload Optimization",
-            "action": "Automate non-production instance scheduling and purge unattached block storage volumes older than 14 days.",
-            "projected_annual_savings": round(projected_workload_savings_annual, 2),
-            "payback_period": "30 Days",
-            "difficulty": "Low",
-        },
-    ]
-
-    return {
+    result: Dict[str, Any] = {
         "organization_name": org_name,
         "baseline_annual_spend": round(annual_spend, 2),
         "baseline_monthly_spend": round(monthly_spend, 2),
-        "current_commitment_coverage": f"{current_coverage}%",
+        "current_commitment_coverage": f"{current_coverage}%" if current_coverage is not None else "Not provided",
         "target_commitment_coverage": f"{target_coverage}%",
         "projected_annual_savings": round(total_annual_savings, 2),
         "projected_monthly_savings": round(total_monthly_savings, 2),
@@ -144,3 +165,9 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
         "projected_year_end_monthly_run_rate": round(run_rate, 2),
         "total_first_year_cash_savings": round(accumulated_savings, 2),
     }
+    if not simulated_recommendations:
+        result["note"] = (
+            "No commitment coverage percentage or workload maturity has been captured yet; "
+            "savings projections remain $0 until optimization inputs are provided."
+        )
+    return result

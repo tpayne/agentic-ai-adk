@@ -4067,19 +4067,19 @@ def import_finops_assessment_spreadsheet(
                 rationale=excel_weight_rationale or None,
             )
 
-    # Compute percentage-weighted composite maturity score across domains. A domain with no
-    # maturity set yet still counts, at the conservative "Crawl" floor --
-    # otherwise an assessment that only answered 2 of 9 domains would
-    # average just those 2 and could report a misleadingly high
-    # overall_maturity despite being mostly unanswered.
+    # Compute percentage-weighted composite maturity score strictly across domains
+    # that have an actual captured maturity level. Never stamp a synthetic "Crawl"
+    # floor onto unassessed skeleton domains.
     level_scores = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
     resolved_weights = resolve_weights(current_data)
     sc_area_weights = resolved_weights["scorecard_area_weights"]
     weighted_pairs: List[Tuple[float, float]] = []
     for d_key, d_val in domains.items():
         if isinstance(d_val, dict):
-            mat = d_val.get("maturity", "Crawl")
-            score_val = level_scores.get(mat, 1.5)
+            mat = d_val.get("maturity") or d_val.get("maturity_level")
+            if mat not in level_scores:
+                continue
+            score_val = level_scores[mat]
             sc_id, default_sub_w = LEGACY_DOMAIN_WEIGHT_KEYS.get(d_key, ("CAP-008", 10.0))
             if d_key == "network_and_data_transfer":
                 dom_w = sc_area_weights.get(sc_id, 7.0) * (4.0 / 7.0)
@@ -4104,11 +4104,8 @@ def import_finops_assessment_spreadsheet(
         else:
             exec_summary["overall_maturity"] = "Crawl"
 
-    # Keep maturity_matrix's current_level/score in sync with the domain
-    # maturities just computed above -- otherwise the Word report's
-    # maturity-matrix table (docgen/finops_sections.py) silently shows
-    # stale template defaults that disagree with the composite score and
-    # the per-domain maturity shown elsewhere in the same report.
+    # Keep maturity_matrix's current_level/score in sync with captured domain
+    # maturities without stamping "Crawl" onto unassessed domains.
     matrix_map = {
         "cost_allocation_and_metadata": "CAP-001",
         "budgeting_and_forecasting": "CAP-002",
@@ -4121,9 +4118,10 @@ def import_finops_assessment_spreadsheet(
         cid = m.get("capability_id")
         for d_key, mapped_cid in matrix_map.items():
             if cid == mapped_cid:
-                d_mat = domains.get(d_key, {}).get("maturity", "Crawl")
-                m["current_level"] = d_mat
-                m["score"] = level_scores.get(d_mat, 1.5)
+                d_mat = domains.get(d_key, {}).get("maturity") or domains.get(d_key, {}).get("maturity_level")
+                if d_mat in level_scores:
+                    m["current_level"] = d_mat
+                    m["score"] = level_scores[d_mat]
 
     # Enrich recommendations with metadata if present
     for rec in current_data.get("actionable_recommendations", []):
