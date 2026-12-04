@@ -264,3 +264,22 @@ def test_finops_review_iteration_loop_reset_continue_and_approve(tmp_path, monke
     finally:
         release_pipeline_lock_after_run(turn_ctx)
 
+
+def test_root_router_and_consultant_prioritize_advisory_planning_over_import():
+    from pathlib import Path
+
+    root_dir = Path(__file__).resolve().parents[1]
+    router_text = (root_dir / "instructions" / "common" / "agent.txt").read_text(encoding="utf-8")
+    consultant_text = (root_dir / "instructions" / "finops" / "consultant_agent.txt").read_text(encoding="utf-8")
+
+    # Domain-agnostic advisory/planning precedence over import & creation
+    assert 'ADVISORY / PLANNING / "HOW DO I..." QUESTIONS vs. EXECUTION' in router_text
+    assert "BACKGROUND CONTEXT IS NOT AN EXECUTION COMMAND" in router_text
+    assert "### 1j. FINOPS ASSESSMENT CREATION OR UPDATE" in router_text
+    assert "### 4p. FINOPS ASSESSMENT GUIDANCE, PLANNING, INTERVIEW & Q&A" in router_text
+    assert "### 4q. FINOPS ASSESSMENT QUALITY AUDIT & REVIEW" in router_text
+
+    # Consultant handles engagement planning & baseline confirmation directly
+    assert "ASSESSMENT PLANNING & ENGAGEMENT APPROACH" in consultant_text
+
+

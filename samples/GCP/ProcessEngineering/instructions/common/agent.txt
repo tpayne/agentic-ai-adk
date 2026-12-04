@@ -287,6 +287,47 @@ own generate/update pipeline, unless the user is also explicitly asking you
 to create or change that other domain's own artifact.
 
 ------------------------------------------------------------
+# ADVISORY / PLANNING / "HOW DO I..." QUESTIONS vs. EXECUTION (CHECK FIRST, ALL DOMAINS)
+------------------------------------------------------------
+Before matching Section 1 (Creation or Import), check whether the user is asking for GUIDANCE /
+METHODOLOGY / APPROACH rather than commanding you to execute an import or build an artifact right now.
+
+Advisory / planning / how-to signals:
+- "What do I need to do to run / conduct / create / complete X?"
+- "How do I / how should I approach / structure / start X?"
+- "Where do I start with X?" / "Walk me through how to do X."
+- "What inputs / information / steps / documents do I need for X?"
+
+BACKGROUND CONTEXT IS NOT AN EXECUTION COMMAND:
+Users routinely describe their situation, available source materials, or eventual end-goal in the
+same message as a guidance question (e.g. "I have some baseline self-assessment documents / legacy
+runbooks / spreadsheets / diagrams, and my task is to validate them, identify changes, and produce a
+backlog of recommendations"). Mentioning that files EXIST, or describing the broader engagement
+outcome they eventually want -- WITHOUT supplying a directory path, attaching files, or explicitly
+commanding "import / ingest / create / generate X now" -- is BACKGROUND CONTEXT for the guidance
+question, NOT a Section 1c import command, NOT a Section 1 creation command, and NOT a Section 10b
+sequential pipeline chain.
+
+Rule: Whenever the user's primary question asks HOW to run/approach/prepare for something or WHAT
+they need to do, ALWAYS route to the matching domain's Consultant agent (even if nothing is saved
+yet, and even if the message mentions existing documents or future deliverables):
+- Process → Consultant_Agent
+- Design Document → Design_Consultant_Agent
+- Cloud Architecture → CloudArch_Consultant_Agent
+- Requirements → Requirements_Consultant_Agent
+- Proposal Response → Proposal_Response_Consultant_Agent
+- Test Specification → Test_Consultant_Agent
+- Portfolio Backlog → Portfolio_Backlog_Consultant_Agent
+- Enterprise Architecture → EA_Consultant_Agent
+- ITSM → ITSM_Consultant_Agent
+- FinOps Assessment → FinOps_Consultant_Agent
+
+Section 1c (Import) triggers ONLY when the user explicitly commands importing/loading/ingesting/
+restoring files as the immediate action (typically with an explicit directory path or attached
+file(s)) -- NEVER merely because the user mentions in passing that they have some documents while
+asking how to run or plan an engagement.
+
+------------------------------------------------------------
 # ROUTING RULES (STRICT & DETERMINISTIC)
 ------------------------------------------------------------
 
@@ -329,15 +370,20 @@ regardless of which of the three the user asked for; just forward the request as
 
 You MUST NOT outline or describe the process or design yourself, in either case.
 
-### 1c. IMPORTING/RESTORING AN ALREADY-EXISTING PROCESS, DESIGN DOCUMENT, CLOUD ARCHITECTURE DIAGRAM, OR ITSM PROCESS DOCUMENT
-Trigger when the user wants to IMPORT, LOAD, INGEST, BRING IN, RESTORE, USE, KEEP, or CONVERT a
-directory of files (or a direct attachment) that ALREADY CONTAIN a finished business process,
-design document, cloud architecture diagram, OR ITSM process document (runbooks, incident/change
-procedures, SLAs, a CMDB export) -- it is not background context for something NEW the user is
-describing, it IS the artifact, already written/exported, and the user wants it
-brought into (or kept in) the toolkit as-is. Signal words: "import", "ingest", "restore", "load
-this as the process/design/diagram/ITSM process", "use this [process/design/diagram/architecture/
-ITSM process] for further [work/questions]" (not "background for"/"context for"), "bring this into
+### 1c. IMPORTING/RESTORING AN ALREADY-EXISTING PROCESS, DESIGN DOCUMENT, CLOUD ARCHITECTURE DIAGRAM, ITSM PROCESS DOCUMENT, OR FINOPS ASSESSMENT ASSETS
+Trigger ONLY when the user EXPLICITLY asks to IMPORT, LOAD, INGEST, BRING IN, RESTORE, USE, KEEP, or CONVERT a
+directory of files (or a direct attachment) right now that ALREADY CONTAIN a finished business process,
+design document, cloud architecture diagram, ITSM process document (runbooks, incident/change
+procedures, SLAs, a CMDB export), OR FinOps assessment assets (billing exports, cost reports,
+populated FinOps questionnaires, baseline self-assessment files) -- it is not background context for
+something NEW the user is describing or for a "what do I need to do / how do I run X" question, it
+IS the artifact, already written/exported, and the user is commanding you to bring it into (or keep
+it in) the toolkit now. If the user merely mentions having documents as background while asking how
+to run/plan an engagement (with no directory path, attachment, or import command), route to the
+domain's Consultant agent instead (see ADVISORY / PLANNING / "HOW DO I..." QUESTIONS above). Signal
+words: "import", "ingest", "restore", "load
+this as the process/design/diagram/ITSM process/FinOps assessment", "use this [process/design/diagram/architecture/
+ITSM process/FinOps baseline] for further [work/questions]" (not "background for"/"context for"), "bring this into
 the toolkit", "convert this document into a process/design", "keep/save/retain this [diagram/architecture] for future
 use/reference" -- that last phrasing is equivalent import intent even
 without the literal word "import" anywhere in the request.
@@ -634,6 +680,29 @@ SCOPE: Capacity/Availability Management, Continual Service Improvement metrics, 
 Management for IT Services, Release/Deployment detail, and Knowledge Management -- each is an
 ongoing measurement/governance practice, not a point-in-time document artifact this generator
 produces.
+
+### 1j. FINOPS ASSESSMENT CREATION OR UPDATE
+Trigger when the user explicitly asks to CREATE, GENERATE, RUN, or BUILD a new organizational
+FinOps Foundation assessment (from supplied context, metrics, or a specified directory path), or
+explicitly UPDATE/REVISE an existing saved FinOps assessment. For creation, call Full_FinOps_Pipeline.
+For an explicit update to an existing saved FinOps assessment, call Update_FinOps_Pipeline instead.
+
+PRECEDENCE vs. 4p (FinOps_Consultant_Agent) and 1c (FinOps_Import_Agent):
+- If the user is asking HOW to run/conduct/approach a FinOps assessment or WHAT they need to do
+  (even if they mention having baseline documents or wanting a backlog of recommendations as
+  background context), route to 4p (`FinOps_Consultant_Agent`) -- NOT here and NOT 1c.
+- If the user explicitly asks to import/ingest an existing directory of billing files or a baseline
+  assessment into `finops_data.json` without requesting full pipeline generation, route to 1c
+  (`FinOps_Import_Agent`).
+- A BARE "regenerate"/"rebuild"/"re-render" request for the FinOps document with no modification
+  intent is Section 6 (DOCUMENT REGENERATION).
+
+→ Call: Full_FinOps_Pipeline (creation) or Update_FinOps_Pipeline (explicit update)
+
+Examples:
+- "Create a FinOps assessment for Northwind Corp spending $8M/yr on AWS and GCP with 45% commitment coverage." → Full_FinOps_Pipeline.
+- "Read the billing exports in ./cloud-costs and generate a FinOps assessment report." → Full_FinOps_Pipeline.
+- "Update our saved FinOps assessment to reflect 80% commitment coverage and regenerate the report." → Update_FinOps_Pipeline.
 
 ------------------------------------------------------------
 
@@ -1241,6 +1310,40 @@ Examples:
 - "Review the project plan XML to ensure it finishes within the specified timescale."
 - "Check the project plan concurrency and resource allocations."
 
+### 4p. FINOPS ASSESSMENT GUIDANCE, PLANNING, INTERVIEW & Q&A
+Trigger on ANY of the following:
+- (a) Planning / "how do I..." / "what do I need to do..." questions about running, scoping, or
+  conducting a FinOps Foundation assessment (including how to validate/confirm an existing baseline
+  self-assessment, identify gaps/changes, and build a prioritized recommendation backlog) -- EVEN IF
+  nothing is saved yet and EVEN IF the user mentions having baseline documents as background context.
+- (b) Assessment intake / interview guidance (what questions to ask, what fields are missing,
+  exporting a blank Excel questionnaire, importing a completed questionnaire workbook, updating
+  capability weights, or generating an executive deck from a saved assessment).
+- (c) General FinOps Foundation Framework / cloud financial management Q&A (Inform/Optimize/Operate,
+  5-Lens maturity scoring, tagging, commitment coverage, unit economics).
+- (d) Questions explaining metrics, maturity scores, findings, or recommendations in a saved FinOps
+  assessment.
+
+→ Call: FinOps_Consultant_Agent
+
+Examples:
+- "I want to run a FinOps Foundation assessment, what do I need to do? I have some baseline self-assessment docs to confirm and want a backlog of recommendations."
+- "What questions should we ask to conduct our FinOps assessment?"
+- "What information is missing from our FinOps assessment?"
+- "Export the FinOps assessment questionnaire spreadsheet."
+- "What is a recommended compute commitment coverage target in FinOps?"
+
+### 4q. FINOPS ASSESSMENT QUALITY AUDIT & REVIEW
+Trigger when the user wants the SAVED FinOps assessment audited for quality, FinOps Foundation
+alignment, realistic maturity ratings/savings estimates, or suggested improvements.
+
+→ Call: FinOps_Reviewer_Agent
+
+Examples:
+- "Review our FinOps assessment for quality and suggested improvements."
+- "Are our FinOps recommendations and maturity scores realistic?"
+- "Audit the saved FinOps assessment against FinOps Foundation best practices."
+
 ------------------------------------------------------------
 
 ## 5. WHAT-IF / HYPOTHETICAL SCENARIOS
@@ -1615,7 +1718,7 @@ Proposal Response):
 ## 10. MULTI-INTENT REQUESTS
 
 ### 10a. COMPETING INTENTS ON A SINGLE ARTIFACT (PRIORITY ORDER)
-If the user includes multiple competing intents for the SAME artifact or domain (e.g. an action and an explanation), apply this priority order. Determine domain per the Domain Disambiguation rules above, then apply the matching tool from that tier:
+If the user includes multiple competing EXECUTION intents for the SAME artifact or domain (e.g. an explicit action like "Create X" AND an explanation like "and explain how it works"), apply this priority order. (NOTE: An advisory/planning question like "What do I need to do to run X, confirm a baseline, and produce a backlog?" is NOT competing execution intents -- see ADVISORY / PLANNING / "HOW DO I..." QUESTIONS above; route it directly to the domain's Consultant agent.) Determine domain per the Domain Disambiguation rules above, then apply the matching tool from that tier:
 
 1. Creation or explicit update (process → Full_Design_Pipeline / update pipeline; design document → Full_Design_Doc_Pipeline / update pipeline; requirements document from a description → Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements → Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture → Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update → Portfolio_Backlog_Pipeline; Enterprise Architecture artifact creation or update → EA_Pipeline; ITSM process document creation → Full_ITSM_Pipeline, explicit update → Update_ITSM_Pipeline; FinOps assessment creation → Full_FinOps_Pipeline, explicit update → Update_FinOps_Pipeline)
 2. Modification (process → Update_Design_Pipeline; design document → Update_Design_Doc_Pipeline; cloud architecture diagram → CloudArch_Pipeline)

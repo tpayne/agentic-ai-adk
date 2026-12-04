@@ -41,7 +41,7 @@ def test_router_routes_and_enables_every_finops_network():
 
     assert "### 1j. FINOPS ASSESSMENT GENERATION OR UPDATE" in text
     assert "### 3h. FINOPS COST OPTIMIZATION & COMMITMENT SIMULATION" in text
-    assert "### 4p. FINOPS ASSESSMENT INTERVIEW GUIDANCE / Q&A" in text
+    assert "### 4p. FINOPS ASSESSMENT GUIDANCE, PLANNING, INTERVIEW & Q&A" in text
     assert "### 4q. FINOPS ASSESSMENT QUALITY AUDIT & IMPROVEMENT SUGGESTIONS" in text
 
 
@@ -128,4 +128,17 @@ def test_finops_and_finops_update_hocon_follow_standard_review_iteration_protoco
 
     assert "REQUIREMENTS EXTRACTION FAILED" in create_text
     assert "NO BASELINE TO UPDATE" in update_text
+
+
+def test_router_and_consultant_hocon_prioritize_advisory_planning_over_import():
+    router_text = (REGISTRIES / "process_architect.hocon").read_text(encoding="utf-8")
+    consultant_text = (REGISTRIES / "finops_consultant.hocon").read_text(encoding="utf-8")
+
+    assert 'ADVISORY / PLANNING / "HOW DO I..." QUESTIONS vs. EXECUTION' in router_text
+    assert "BACKGROUND CONTEXT IS NOT AN EXECUTION COMMAND" in router_text
+    assert "### 1j. FINOPS ASSESSMENT GENERATION OR UPDATE" in router_text
+    assert router_text.count("### 4p.") == 1
+    assert router_text.count("### 4q.") == 1
+    assert "ASSESSMENT PLANNING & ENGAGEMENT APPROACH" in consultant_text
+
 
