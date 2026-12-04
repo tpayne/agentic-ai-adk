@@ -748,8 +748,11 @@ def export_finops_spreadsheet(
     exports only captured assessment sections.
     Returns the absolute path to the generated spreadsheet."""
     with _session(session_id):
+        # An explicit empty dict means "omitted" here too, same as None --
+        # otherwise it skips _export_finops_assessment_spreadsheet's own
+        # baseline-load fallback and gets validated as real (empty) data.
         return _export_finops_assessment_spreadsheet(
-            output_path, data, blank_template=blank_template
+            output_path, data or None, blank_template=blank_template
         )
 
 

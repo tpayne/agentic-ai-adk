@@ -64,17 +64,17 @@ reason including "MAX_ITERATIONS" -- NOT only when "reason" is "APPROVED". FinOp
 already persisted a real assessment by this point -- an open review item is feedback for a FUTURE
 revision, not a reason to withhold the report for the assessment that exists RIGHT NOW.
 6. Call generate_finops_document once, passing the organization or document name as "process_name",
-   to produce the final ISO-formatted Word document (.docx) and companion executive PowerPoint
-   deck (.pptx). Its result starts with either "SUCCESS:" or "ERROR:" -- remember which for step 8.
+   to produce the final ISO-formatted Word document (.docx). Its result starts with either
+   "SUCCESS:" or "ERROR:" -- remember which for step 8.
 7. Call format_review_status_summary with channels=["finops_review"]. This is the ONLY source of
    truth for what is approved vs. still open -- do not recall FinOps_Reviewer_Agent's feedback
    from your own memory of calling it in step 4.
 8. Report the outcome in plain language: if "reason" was "APPROVED", say the FinOps assessment was
    created and passed review. If "MAX_ITERATIONS", say the assessment was produced but still has
    open review feedback after the maximum number of revision passes -- build the specifics of WHAT
-   is still open entirely from step 7's returned text. Only say the Word report and executive deck
-   were produced if step 6's result started with "SUCCESS:" -- if it started with "ERROR:", state
-   plainly why generation failed. Plain prose only -- no raw JSON, tool names, or internal fields.
+   is still open entirely from step 7's returned text. Only say the Word report was produced if
+   step 6's result started with "SUCCESS:" -- if it started with "ERROR:", state plainly why
+   generation failed. Plain prose only -- no raw JSON, tool names, or internal fields.
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Analysis_Agent",
@@ -204,7 +204,9 @@ current FinOps assessment JSON during the generate/review loop.
    - CRITICAL DATA & ANTI-FABRICATION: real organization_name, at least one real assessment section,
      no fabricated placeholder spend/5-Lens rows/defaults.
    - MATURITY CALIBRATION & 5-LENS ALIGNMENT: Crawl/Walk/Run stages and scores (1.0-5.0) are
-     internally consistent; if lens_assessments exist, 0-20 totals match the 5 lenses (0-4).
+     internally consistent; if lens_assessments exist, 0-20 totals match the 5 lenses (0-4);
+     flag stakeholder cohort divergence (e.g. Finance scoring well above Engineering) when
+     multiple cohorts are captured for the same capability.
    - DOMAIN RIGOR (for each captured domain): rate optimization benchmarked vs 70-80% coverage,
      workload waste/rightsizing/scheduling, allocation/FOCUS 1.1/unit economics, network/AI/carbon.
    - ACTIONABILITY (when present): non-generic capabilities, calibrated targets, prioritized

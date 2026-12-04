@@ -524,9 +524,19 @@ def _add_finops_capability_details_section(
                 caption=f"{dom['title']} — Current ({dom['current_score']:.1f}) vs. Target ({dom['target_score']:.1f}) Maturity Scores.",
             )
 
-        for cap_idx, cap in enumerate(assessed_caps, start=1):
+        for cap_idx, cap in enumerate(dom.get("capabilities", []), start=1):
             doc.add_heading(f"3.{dom_idx}.{cap_idx} {cap['name']} (Capability {cap['id']})", level=3)
             doc.add_paragraph(cap["definition"])
+
+            if not (cap.get("assessed") and cap.get("current_score") is not None):
+                p_na = doc.add_paragraph()
+                r_na = p_na.add_run("Scope Note: ")
+                r_na.bold = True
+                p_na.add_run(
+                    "This capability was excluded from the current assessment scope and can be evaluated "
+                    "in a subsequent FinOps maturity review cycle."
+                )
+                continue
 
             # Compact capability score strip (with Capability Weight %)
             s_headers = ["Current Rating", "Target Rating", "Maturity Gap", "Industry Benchmark", "Capability Weight"]

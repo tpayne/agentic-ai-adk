@@ -7,6 +7,7 @@ from process_interface.finops.spreadsheet import (
     export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
 )
+from process_interface.finops.validation import FinOpsMissingCriticalDataError
 
 
 class ExportFinopsSpreadsheetCodedTool(CodedTool):
@@ -16,7 +17,10 @@ class ExportFinopsSpreadsheetCodedTool(CodedTool):
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> str:
         output_path: Optional[str] = args.get("output_path") if isinstance(args, dict) else None
-        return export_finops_assessment_spreadsheet(output_path=output_path)
+        try:
+            return export_finops_assessment_spreadsheet(output_path=output_path)
+        except FinOpsMissingCriticalDataError as e:
+            return f"ERROR: {e}"
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> str:
         return await asyncio.to_thread(self.invoke, args, sly_data)

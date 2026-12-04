@@ -35,6 +35,9 @@ current FinOps assessment JSON during the iterative generate/review loop.
      captured domains (e.g. low tagging cannot coexist with Run-level unit economics).
    - If `lens_assessments` are present, capability scores (0-20 pts) align with the 5 orthogonal
      lenses (Knowledge, Process, Metrics, Adoption, Automation scored 0-4).
+   - Identify stakeholder cohort divergence (e.g. Finance evaluating capabilities significantly
+     higher than Engineering) when multiple lens_assessments cohorts are captured for the same
+     capability.
 3. DOMAIN & OPTIMIZATION RIGOR (for each captured domain):
    - If `rate_optimization` is captured: commitment coverage is benchmarked against industry
      targets (70%-80% steady-state) across 1-yr/3-yr RIs, Savings Plans, or GCP CUDs.

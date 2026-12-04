@@ -44,9 +44,16 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
        FinOps assessment exists to update and stop here.
      * Otherwise, apply ONLY the specific changes each issue's `instruction` describes at the
        named `location`, preserving all unimpacted existing sections.
-   - If `finops_analysis` is empty/drained (because this is iteration 2+ of the review loop, after
+   - If `finops_analysis` is empty/drained AND step 1's loaded baseline has a real, non-empty
+     `document_metadata.organization_name` (because this is iteration 2+ of the review loop, after
      `FinOps_Agent` already drained `finops_analysis` on iteration 1), proceed directly to step 3
      using the existing persisted baseline from step 1.
+   - If `finops_analysis` is empty/drained AND step 1's loaded baseline has NO real
+     `document_metadata.organization_name` either (this is NOT iteration 2+ -- it means
+     `FinOps_Update_Analyst`/`FinOps_Analysis_Agent` bailed out this turn without writing feedback,
+     e.g. "NO BASELINE TO UPDATE"): do NOT invent content from nothing, do NOT call
+     `persist_final_finops_json`, and reply in plain language that there is no FinOps assessment to
+     generate or update this turn. Stop here.
 3. Call `load_iteration_feedback` with channel="finops_review".
    - If it returns actionable issues (a non-empty `data` list with revision instructions), apply
      ONLY the specific targeted fixes each issue's `instruction` describes at its `location` to

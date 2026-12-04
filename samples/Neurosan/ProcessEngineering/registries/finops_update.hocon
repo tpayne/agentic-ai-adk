@@ -5,7 +5,7 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Updates an existing FinOps assessment with revised spend, commitment coverage, or governance changes, audited in a review loop before regenerating the report, deck, and spreadsheet.",
+        "description": "Updates an existing FinOps assessment with revised spend, commitment coverage, or governance changes, audited in a review loop before regenerating the report and spreadsheet.",
         "tags": ["finops", "process-engineering-port", "update"],
         "sample_queries": [
             "Update our FinOps assessment with our new 3-year Savings Plans and 78% commitment coverage."
@@ -18,9 +18,9 @@
             "function": {
                 "description": """
 I update an EXISTING FinOps assessment in response to a change request or newly reported cloud
-telemetry, audited by FinOps_Reviewer_Agent in a review loop before regenerating the Word report,
-executive presentation deck, and Excel workbook. I cannot create a brand-new FinOps assessment
-from nothing -- use the FinOps Pipeline for that.
+telemetry, audited by FinOps_Reviewer_Agent in a review loop before regenerating the Word report
+and Excel workbook. I cannot create a brand-new FinOps assessment from nothing -- use the FinOps
+Pipeline for that.
 """,
                 "parameters": {
                     "type": "object",
@@ -59,15 +59,15 @@ stop reason including "MAX_ITERATIONS" -- NOT only when "reason" is "APPROVED". 
 is feedback for a FUTURE revision, not a reason to withhold the updated report for the assessment
 that exists RIGHT NOW.
 6. Call generate_finops_document once, passing the organization or document name as "process_name",
-   to regenerate the Word report (.docx) and companion executive presentation deck (.pptx).
-   Remember whether its result started with "SUCCESS:" or "ERROR:".
+   to regenerate the Word report (.docx). Remember whether its result started with "SUCCESS:" or
+   "ERROR:".
 7. Call export_finops_spreadsheet to regenerate the synchronized Excel workbook (.xlsx).
 8. Call format_review_status_summary with channels=["finops_review"]. This is the ONLY source of
    truth for what is approved vs. still open -- do not recall FinOps_Reviewer_Agent's feedback
    from memory.
 9. Report the outcome in plain language built from step 8's returned text: if "reason" was
    "APPROVED", confirm the FinOps assessment was updated and passed review; if "MAX_ITERATIONS",
-   report what remains open verbatim from step 8. Only say the Word report/deck were refreshed if
+   report what remains open verbatim from step 8. Only say the Word report was refreshed if
    step 6 started with "SUCCESS:" -- otherwise report why step 6 failed. Plain prose only.
 """,
             "tools": [
@@ -159,7 +159,9 @@ updated FinOps assessment JSON during the generate/review loop.
    - CRITICAL DATA & ANTI-FABRICATION: real organization_name, at least one real assessment section,
      no fabricated placeholder spend/5-Lens rows/defaults.
    - MATURITY CALIBRATION & 5-LENS ALIGNMENT: Crawl/Walk/Run stages and scores (1.0-5.0) are
-     internally consistent; if lens_assessments exist, 0-20 totals match the 5 lenses (0-4).
+     internally consistent; if lens_assessments exist, 0-20 totals match the 5 lenses (0-4);
+     flag stakeholder cohort divergence (e.g. Finance scoring well above Engineering) when
+     multiple cohorts are captured for the same capability.
    - DOMAIN RIGOR (for each captured domain): rate optimization benchmarked vs 70-80% coverage,
      workload waste/rightsizing/scheduling, allocation/FOCUS 1.1/unit economics, network/AI/carbon.
    - ACTIONABILITY (when present): non-generic capabilities, calibrated targets, prioritized

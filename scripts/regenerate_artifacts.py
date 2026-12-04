@@ -39,6 +39,7 @@ from process_toolkit.docgen.presentation import (
     create_executive_deck,
 )
 from process_toolkit.finops.spreadsheet import export_finops_assessment_spreadsheet
+from process_toolkit.finops.validation import FinOpsMissingCriticalDataError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -227,7 +228,10 @@ def _stage_and_generate(
 
             if "pptx" in formats:
                 if schema in SUPPORTED_DECK_SCHEMA_TYPES:
-                    deck_path = create_executive_deck(process_name=resolved_name, schema_type=schema)
+                    try:
+                        deck_path = create_executive_deck(process_name=resolved_name, schema_type=schema)
+                    except FinOpsMissingCriticalDataError as e:
+                        raise RuntimeError(f"ERROR: {e}") from e
                     if deck_path and os.path.isfile(deck_path):
                         dest = output_dir / Path(deck_path).name
                         shutil.copy2(deck_path, dest)
@@ -240,10 +244,13 @@ def _stage_and_generate(
 
             if "xlsx" in formats:
                 if schema == "finops":
-                    xlsx_path = export_finops_assessment_spreadsheet(
-                        output_path=str(tmp_path / "finops_assessment_populated.xlsx"),
-                        data=data,
-                    )
+                    try:
+                        xlsx_path = export_finops_assessment_spreadsheet(
+                            output_path=str(tmp_path / "finops_assessment_populated.xlsx"),
+                            data=data,
+                        )
+                    except FinOpsMissingCriticalDataError as e:
+                        raise RuntimeError(f"ERROR: {e}") from e
                     dest = output_dir / Path(xlsx_path).name
                     shutil.copy2(xlsx_path, dest)
                     produced.append(dest)

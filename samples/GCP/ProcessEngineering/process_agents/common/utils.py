@@ -3109,12 +3109,29 @@ from process_interface.finops.simulation import (  # noqa: E402,F401
     simulate_finops_savings_and_risk,
 )
 from process_interface.finops.spreadsheet import (  # noqa: E402,F401
-    export_finops_assessment_spreadsheet,
+    export_finops_assessment_spreadsheet as _shared_export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
 )
 from process_interface.finops.update import (  # noqa: E402,F401
     update_finops_assessment,
 )
+from process_interface.finops.validation import FinOpsMissingCriticalDataError  # noqa: E402
+
+
+def export_finops_assessment_spreadsheet(
+    output_path: Optional[str] = None,
+    data: Optional[dict] = None,
+    blank_template: bool = False,
+) -> str:
+    """Same contract as process_interface's own function of this name, plus:
+    catches FinOpsMissingCriticalDataError and returns a clean 'ERROR: ...'
+    string instead of raising. This is wired directly as an ADK tool in
+    multiple FinOps pipelines, where an uncaught exception crashes the
+    agent turn instead of surfacing a usable error message."""
+    try:
+        return _shared_export_finops_assessment_spreadsheet(output_path, data, blank_template=blank_template)
+    except FinOpsMissingCriticalDataError as e:
+        return f"ERROR: {e}"
 
 
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:

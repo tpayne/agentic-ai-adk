@@ -11,6 +11,7 @@ from google.adk.tools.tool_context import ToolContext
 
 from process_interface.docgen.generation import create_standard_doc_from_file as _shared_create_standard_doc_from_file
 from process_interface.docgen.presentation import create_executive_deck as _shared_create_executive_deck
+from process_interface.finops.validation import FinOpsMissingCriticalDataError
 
 from .agent_wrappers import ProcessAgent
 from .utils_agent import release_pipeline_lock_for_turn
@@ -51,7 +52,10 @@ def create_executive_deck(
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
     with native charts, KPI metric cards, and structured summary tables
     from the current session's analysis data. process_name is an optional fallback title."""
-    return _shared_create_executive_deck(process_name=process_name, schema_type=schema_type)
+    try:
+        return _shared_create_executive_deck(process_name=process_name, schema_type=schema_type)
+    except FinOpsMissingCriticalDataError as e:
+        return f"ERROR: {e}"
 
 
 doc_generation_agent = ProcessAgent(

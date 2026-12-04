@@ -1002,8 +1002,15 @@ def _collect_capability_signals(
 
 
 _EXTRA_LEGACY_DOMAIN_FALLBACKS: Dict[str, Tuple[str, ...]] = {
+    # 2.1 "Architecting for Cloud" legitimately overlaps network/egress
+    # signals (egress_spend_percentage, cross_az_traffic_spend -- see its
+    # own _CAPABILITY_SYNTHESIS_PROFILES entry). 2.2 "Workload Optimization"
+    # does NOT have a comparable overlap with ai_and_data_platforms (its
+    # synthesis profile only references rightsizing/idle-resource fields) --
+    # that fallback was removed: it misattributed AI-platform data/narrative
+    # to workload-rightsizing maturity whenever only domains.ai_and_data_platforms
+    # was captured.
     "2.1": ("network_and_data_transfer",),
-    "2.2": ("ai_and_data_platforms",),
 }
 
 
@@ -2391,8 +2398,12 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
     raw_spend = exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
     if not has_captured_value(raw_spend):
         return None
-    parsed_spend = _parse_money_millions(raw_spend, default_m=0.0)
-    if parsed_spend <= 0.0:
+    # A negative sentinel default (never a real parse result -- the regex
+    # only matches non-negative digits) distinguishes "failed to parse" from
+    # a genuinely captured, legitimate "$0"/"0%" value, which must still
+    # render rather than being treated as uncaptured.
+    parsed_spend = _parse_money_millions(raw_spend, default_m=-1.0)
+    if parsed_spend < 0.0:
         return None
 
     raw_savings = exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential")
@@ -2400,7 +2411,7 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
         return None
     raw_savings_str = str(raw_savings)
     parsed_pct = _parse_savings_pct(raw_savings_str, default_pct=-1.0)
-    if parsed_pct <= 0.0:
+    if parsed_pct < 0.0:
         return None
 
     baseline_m = round(max(0.1, parsed_spend), 1)
@@ -2556,6 +2567,7 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     cur_avgs: List[float] = []
     tgt_avgs: List[float] = []
     any_cur_captured = False
+    uncaptured_lenses: List[bool] = []
     for k in lens_keys:
         c_vals: List[float] = []
         t_vals: List[float] = []
@@ -2571,9 +2583,19 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
                 t_vals.append(float(tv))
         cur_avgs.append(round(sum(c_vals) / len(c_vals), 2) if c_vals else 0.0)
         tgt_avgs.append(round(sum(t_vals) / len(t_vals), 2) if t_vals else (cur_avgs[-1]))
+        # A lens with no captured current value defaults to 0.0 above purely
+        # so the radar chart has a number to plot -- that 0.0 must not be
+        # mistaken for a genuine "scored zero" result, so its axis label is
+        # marked instead of silently looking identical to a real low score.
+        uncaptured_lenses.append(not c_vals)
 
     if not any_cur_captured:
         return None
+
+    lens_labels = [
+        f"{label}\n(not assessed)" if uncaptured else label
+        for label, uncaptured in zip(lens_labels, uncaptured_lenses)
+    ]
 
     fig = plt.figure(figsize=(10.6, 4.4), dpi=230)
     fig.patch.set_facecolor("#FFFFFF")
