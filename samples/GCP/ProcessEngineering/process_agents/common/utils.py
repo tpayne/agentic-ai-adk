@@ -3119,7 +3119,10 @@ from process_interface.finops.spreadsheet import (  # noqa: E402,F401
 from process_interface.finops.update import (  # noqa: E402,F401
     update_finops_assessment,
 )
-from process_interface.finops.validation import FinOpsMissingCriticalDataError  # noqa: E402
+from process_interface.finops.validation import (  # noqa: E402
+    FinOpsMissingCriticalDataError,
+    summarize_finops_lens_bottlenecks,
+)
 
 
 def inspect_finops_directory_assets(directory: str) -> dict:

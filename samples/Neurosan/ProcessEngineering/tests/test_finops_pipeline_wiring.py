@@ -185,4 +185,12 @@ def test_router_routes_5_lens_bottlenecks_and_weights_to_consultant_and_update_p
     assert "CAP-001" in update_text
 
 
+def test_finops_consultant_registers_and_grounds_lens_bottleneck_tool():
+    text = (REGISTRIES / "finops_consultant.hocon").read_text(encoding="utf-8")
+    assert '"summarize_finops_lens_bottlenecks"' in text
+    assert "finops_json_tool.SummarizeFinopsLensBottlenecksCodedTool" in text
+    assert "never estimate, average, or invent lens scores" in text.lower()
+    assert "has_data" in text
+
+
 

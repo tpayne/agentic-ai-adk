@@ -50,6 +50,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
     from process_agents.common.utils import (
         load_full_finops_context,
         diagnose_finops_missing_fields,
+        summarize_finops_lens_bottlenecks,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
@@ -59,11 +60,22 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
     assert set(finops_consultant_agent.tools) == {
         load_full_finops_context,
         diagnose_finops_missing_fields,
+        summarize_finops_lens_bottlenecks,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
         create_executive_deck,
     }
+
+
+def test_finops_consultant_agent_instructions_ground_lens_bottleneck_answers_in_real_data():
+    instructions_path = os.path.join(ROOT, "instructions", "finops", "consultant_agent.txt")
+    with open(instructions_path, "r", encoding="utf-8") as f:
+        text = f.read()
+    assert "summarize_finops_lens_bottlenecks" in text
+    assert "has_data" in text
+    assert "never estimate, average," in text.lower()
+    assert "bottleneck_lens" in text
 
 
 def test_finops_import_agent_registers_directory_and_schema_tools():

@@ -338,4 +338,33 @@ class TestFinopsMultiAssetEtl:
         assert merged["data"]["assessment_metadata"]["source_files"] == ["baseline.md", "focus.csv"]
 
 
+class TestSummarizeFinopsLensBottlenecks:
+    async def test_reports_no_data_when_nothing_captured(self):
+        async with Client(server.mcp) as client:
+            result = (await client.call_tool(
+                "summarize_finops_lens_bottlenecks",
+                {"data": {}, "session_id": "finops-lens-1"},
+            )).data
+        assert result == {"has_data": False}
+
+    async def test_identifies_bottleneck_lens_from_real_data(self):
+        data = {
+            "lens_assessments": [
+                {
+                    "capability": "Budgeting & Forecasting",
+                    "current_lenses": {"knowledge": 3, "process": 3, "metrics": 2, "adoption": 2, "automation": 0},
+                    "target_lenses": {"knowledge": 4, "process": 4, "metrics": 3, "adoption": 3, "automation": 3},
+                },
+            ]
+        }
+        async with Client(server.mcp) as client:
+            result = (await client.call_tool(
+                "summarize_finops_lens_bottlenecks",
+                {"data": data, "session_id": "finops-lens-2"},
+            )).data
+        assert result["has_data"] is True
+        assert result["bottleneck_lens"] == "Automation"
+        assert result["bottleneck_current_score"] == 0.0
+
+
 

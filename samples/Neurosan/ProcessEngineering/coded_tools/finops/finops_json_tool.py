@@ -12,6 +12,7 @@ from process_interface.schema.finops_json import (
     validate_finops_json,
 )
 from process_interface.finops.update import update_finops_assessment
+from process_interface.finops.validation import summarize_finops_lens_bottlenecks
 
 
 class LoadMasterFinopsJsonCodedTool(CodedTool):
@@ -77,6 +78,20 @@ class DiagnoseFinopsMissingFieldsCodedTool(CodedTool):
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return diagnose_finops_missing_fields(args.get("json_content"))
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class SummarizeFinopsLensBottlenecksCodedTool(CodedTool):
+    """Computes real per-lens (Knowledge/Process/Metrics/Adoption/Automation)
+    current vs. target averages from a FinOps assessment's captured
+    lens_assessments, identifying the lowest-scoring bottleneck lens and the
+    strongest lens. Returns {"has_data": false} if no per-lens scores were
+    captured -- callers must report that plainly rather than inventing one."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return summarize_finops_lens_bottlenecks(args.get("json_content") or {})
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

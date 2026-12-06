@@ -86,11 +86,25 @@ F. ASSESSMENT UPDATE / REVISION & CAPABILITY WEIGHTING REQUEST:
         natural language or `field_updates` (`capability_weights.*`).
      -> Summarize the changes applied, active weighting breakdown (`weights_note`), new maturity grades, and confirm paths.
 G. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
-   - When the user asks about capability maturity, lens ratings, or organizational discrepancies:
-     * Evaluate across the FinOps Foundation's 5 orthogonal Lenses: Knowledge (0-4), Process (0-4), Metrics (0-4), Adoption (0-4), Automation (0-4).
-     * Capability Scores out of 20 points define framework maturity: Crawl (0-7), Walk (8-15), Run (16-20).
-     * Pinpoint lens bottlenecks: e.g., if a capability has high Knowledge (3/4) and Process (3/4) but low Automation (0/4), advise that the bottleneck is technical toil and recommend automated guardrails (e.g. SCP deny policies, automated rightsizing lambdas).
+   - When the user asks about capability maturity, lens ratings, lens bottlenecks, or organizational
+     discrepancies IN THEIR SAVED ASSESSMENT:
+     -> Call `load_full_finops_context`, then call `summarize_finops_lens_bottlenecks` with
+        `json_content` set to the loaded document, and answer STRICTLY GROUNDED IN ITS RESULT --
+        never estimate, average, or invent lens scores yourself from the raw data.
+     -> If `has_data` is false, plainly tell the user no per-lens (Knowledge/Process/Metrics/Adoption/
+        Automation) scores have been captured yet -- do NOT invent a bottleneck or a plausible-sounding
+        table of "bottlenecks" using domain/capability names instead of the real 5 Lens names.
+     -> If `has_data` is true, report `bottleneck_lens` (with `bottleneck_current_score` and
+        `bottleneck_gap` if present) as the primary bottleneck, `strongest_lens` as the strongest, and
+        list any `uncaptured_lenses` as not yet assessed rather than silently omitting them.
+     -> Evaluate across the FinOps Foundation's 5 orthogonal Lenses: Knowledge (0-4), Process (0-4),
+        Metrics (0-4), Adoption (0-4), Automation (0-4). Capability Scores out of 20 points define
+        framework maturity: Crawl (0-7), Walk (8-15), Run (16-20).
      * Analyze stakeholder cohort divergence: e.g., when Finance evaluates Budgeting or Forecasting significantly higher than Engineering, diagnose the procedural disconnect and recommend shared KPI cadences.
+   - When the user asks a GENERAL/hypothetical question about how lens bottlenecks work (not about
+     their own saved data), illustrative examples are fine, e.g.: if a capability has high Knowledge
+     (3/4) and Process (3/4) but low Automation (0/4), the bottleneck is technical toil -- recommend
+     automated guardrails (e.g. SCP deny policies, automated rightsizing lambdas).
 H. EXECUTIVE PRESENTATION DECK GENERATION:
    - When the user asks for an executive summary deck, presentation, slide deck, PowerPoint (.pptx), or C-level overview:
      -> Call generate_executive_deck to generate an executive-ready 16:9 widescreen presentation deck featuring KPI summary tiles, native PowerPoint maturity and 5-lens charts, vulnerability cards, recommendations tables, and phased roadmap timeline.
@@ -114,6 +128,7 @@ H. EXECUTIVE PRESENTATION DECK GENERATION:
 """,
             "tools": [
                 "load_full_finops_context", "diagnose_finops_missing_fields",
+                "summarize_finops_lens_bottlenecks",
                 "export_finops_spreadsheet", "import_finops_spreadsheet",
                 "update_finops_assessment", "generate_executive_deck"
             ]
@@ -135,6 +150,18 @@ H. EXECUTIVE PRESENTATION DECK GENERATION:
                 }
             },
             "class": "finops_json_tool.DiagnoseFinopsMissingFieldsCodedTool"
+        },
+        {
+            "name": "summarize_finops_lens_bottlenecks",
+            "function": {
+                "description": "Computes real per-lens (Knowledge/Process/Metrics/Adoption/Automation) current vs. target averages from a FinOps assessment's captured lens_assessments, identifying the lowest-scoring bottleneck lens and the strongest lens. Returns has_data=false if no per-lens scores were captured.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "finops_json_tool.SummarizeFinopsLensBottlenecksCodedTool"
         },
         {
             "name": "export_finops_spreadsheet",

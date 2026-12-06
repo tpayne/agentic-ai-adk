@@ -120,6 +120,77 @@ def has_captured_lens_assessments(data: Dict[str, Any]) -> bool:
     return isinstance(lenses, list) and any(isinstance(item, dict) and has_captured_value(item) for item in lenses)
 
 
+_LENS_KEYS_TO_LABELS = {
+    "knowledge": "Knowledge",
+    "process": "Process",
+    "metrics": "Metrics",
+    "adoption": "Adoption",
+    "automation": "Automation",
+}
+
+
+def summarize_finops_lens_bottlenecks(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Computes real per-lens (Knowledge/Process/Metrics/Adoption/Automation)
+    current vs. target averages across all captured `lens_assessments`
+    entries, and identifies the lowest-scoring ("bottleneck") and
+    highest-scoring ("strongest") lens -- the same averaging
+    docgen/finops_charts.py's render_5lens_radar_dashboard chart uses,
+    exposed here as plain data so a Q&A answer can be grounded in real
+    numbers instead of the model eyeballing/paraphrasing the raw
+    lens_assessments array itself (a real source of hallucinated
+    "5-Lens bottleneck" answers otherwise).
+
+    Returns {"has_data": False} if no per-lens scores were captured --
+    callers must report that plainly rather than inventing a bottleneck.
+    """
+    lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict)]
+    if not lens_assessments:
+        return {"has_data": False}
+
+    cur_avgs: Dict[str, float] = {}
+    tgt_avgs: Dict[str, float] = {}
+    uncaptured_lenses: List[str] = []
+    for key, label in _LENS_KEYS_TO_LABELS.items():
+        c_vals: List[float] = []
+        t_vals: List[float] = []
+        for la in lens_assessments:
+            c_lenses = la.get("current_lenses") if isinstance(la.get("current_lenses"), dict) else {}
+            t_lenses = la.get("target_lenses") if isinstance(la.get("target_lenses"), dict) else {}
+            cv = c_lenses.get(key) if c_lenses.get(key) is not None else la.get(f"{key}_current")
+            tv = t_lenses.get(key) if t_lenses.get(key) is not None else la.get(f"{key}_target")
+            if cv is not None:
+                c_vals.append(float(cv))
+            if tv is not None:
+                t_vals.append(float(tv))
+        if c_vals:
+            cur_avgs[label] = round(sum(c_vals) / len(c_vals), 2)
+        else:
+            uncaptured_lenses.append(label)
+        if t_vals:
+            tgt_avgs[label] = round(sum(t_vals) / len(t_vals), 2)
+
+    if not cur_avgs:
+        return {"has_data": False}
+
+    bottleneck_label = min(cur_avgs, key=lambda k: cur_avgs[k])
+    strongest_label = max(cur_avgs, key=lambda k: cur_avgs[k])
+    bottleneck_target = tgt_avgs.get(bottleneck_label)
+
+    return {
+        "has_data": True,
+        "capability_count": len(lens_assessments),
+        "lens_current_averages": cur_avgs,
+        "lens_target_averages": tgt_avgs,
+        "uncaptured_lenses": uncaptured_lenses,
+        "bottleneck_lens": bottleneck_label,
+        "bottleneck_current_score": cur_avgs[bottleneck_label],
+        "bottleneck_target_score": bottleneck_target,
+        "bottleneck_gap": round(bottleneck_target - cur_avgs[bottleneck_label], 2) if bottleneck_target is not None else None,
+        "strongest_lens": strongest_label,
+        "strongest_current_score": cur_avgs[strongest_label],
+    }
+
+
 def has_captured_maturity_matrix(data: Dict[str, Any]) -> bool:
     mm = data.get("maturity_matrix") if isinstance(data, dict) else None
     return isinstance(mm, list) and any(isinstance(item, dict) and has_captured_value(item) for item in mm)

@@ -77,6 +77,9 @@ from process_toolkit.finops.etl import (
     etl_merge_finops_extractions as _etl_merge_finops_extractions,
     inspect_finops_directory_assets as _inspect_finops_directory_assets,
 )
+from process_toolkit.finops.validation import (
+    summarize_finops_lens_bottlenecks as _summarize_finops_lens_bottlenecks,
+)
 from process_toolkit.finops.simulation import (
     simulate_finops_savings_and_risk as _simulate_finops_savings_and_risk,
 )
@@ -722,6 +725,23 @@ def diagnose_finops_missing_fields(
         if not data:
             data = dispatch.DOMAINS["finops"].load_context()
         return _diagnose_finops_missing_fields(data)
+
+
+@mcp.tool
+def summarize_finops_lens_bottlenecks(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Computes real per-lens (Knowledge/Process/Metrics/Adoption/Automation)
+    current vs. target averages from a FinOps assessment's captured
+    lens_assessments, identifying the lowest-scoring bottleneck lens and the
+    strongest lens. Returns {"has_data": false} if no per-lens scores were
+    captured -- callers must report that plainly rather than inventing a
+    bottleneck. If `data` is omitted or empty, evaluates the session's
+    currently saved finops_data.json."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _summarize_finops_lens_bottlenecks(data)
 
 
 @mcp.tool

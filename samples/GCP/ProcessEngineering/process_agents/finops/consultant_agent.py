@@ -3,6 +3,7 @@
 from ..common.utils import (
     load_full_finops_context,
     diagnose_finops_missing_fields,
+    summarize_finops_lens_bottlenecks,
     export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
     update_finops_assessment,
@@ -24,6 +25,7 @@ finops_consultant_agent = ProcessLlmAgent(
     tools=[
         load_full_finops_context,
         diagnose_finops_missing_fields,
+        summarize_finops_lens_bottlenecks,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
