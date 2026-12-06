@@ -48,6 +48,7 @@ def etl_merge_finops_extractions(
     source_files: Optional[List[str]] = None,
     base_data: Optional[Dict[str, Any]] = None,
     persist: bool = True,
+    expected_chunk_count: Optional[int] = None,
 ) -> Dict[str, Any]:
     if config.is_mcp_mode():
         return _transport.call(
@@ -58,6 +59,7 @@ def etl_merge_finops_extractions(
                 "source_files": source_files,
                 "base_data": base_data,
                 "persist": persist,
+                "expected_chunk_count": expected_chunk_count,
                 "session_id": paths.current_session_id(),
             },
         )
@@ -67,4 +69,5 @@ def etl_merge_finops_extractions(
         source_files=source_files,
         base_data=base_data,
         persist=persist,
+        expected_chunk_count=expected_chunk_count,
     )

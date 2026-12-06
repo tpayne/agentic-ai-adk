@@ -62,7 +62,7 @@ Assemble the complete list of partial FinOps JSON extractions to ETL-merge:
      or recommendations, map them accurately into `document_metadata`, `executive_summary`,
      `domains`, `capabilities`, `lens_assessments`, `maturity_matrix`, `observations_and_findings`,
      `actionable_recommendations`, `roadmap`, and `glossary_and_references`.
-4. Call `etl_merge_finops_extractions(extractions=[...], source_directory=<directory>, source_files=<files_processed>, persist=True)`:
+4. Call `etl_merge_finops_extractions(extractions=[...], source_directory=<directory>, source_files=<files_processed>, persist=True, expected_chunk_count=<chunk_count from Step 1>)`:
    - This deterministically merges all extractions, deduplicates findings/recommendations/
      capabilities/5-Lens records, renumbers `FND-*`/`REC-*` IDs, records multi-asset provenance in
      `assessment_metadata`, recalculates weighted maturity strictly over captured domains,
@@ -70,6 +70,9 @@ Assemble the complete list of partial FinOps JSON extractions to ETL-merge:
    - If `is_valid` is false or `status` is `"ERROR"`, inspect `validation_issues`, fix the schema
      issue (e.g., if `organization_name` was missing in the files, ask the user or infer only if
      explicitly named in the documents -- never invent a fake name), and re-run.
+   - If the result's `chunk_coverage_warning` is non-null, fewer chunk extractions were merged than
+     chunks actually existed -- do NOT silently ignore this; call `FinOps_Chunk_Extractor_Agent`
+     again for the missing chunk(s) and re-run this step before proceeding.
 
 # STEP 3: REPORT EXECUTIVE SUMMARY
 Present a clear, plain-language summary (no raw JSON dump):

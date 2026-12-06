@@ -58,6 +58,7 @@ from process_toolkit.finops.weights import (
     resolve_weights,
 )
 from process_toolkit.schema.finops_json import (
+    load_finops_template,
     load_master_finops_json,
     persist_final_finops_json,
     validate_finops_json,
@@ -3696,6 +3697,7 @@ def _parse_weight_column(raw_pairs: List[Tuple[str, Any]]) -> Dict[str, float]:
 def import_finops_assessment_spreadsheet(
     file_path: Optional[str] = None,
     persist: bool = True,
+    seed_from_baseline: bool = True,
 ) -> Dict[str, Any]:
     """Imports a completed question/answer spreadsheet (.xlsx) across all domain tabs
     and updates or populates the FinOps assessment JSON state.
@@ -3703,6 +3705,15 @@ def import_finops_assessment_spreadsheet(
     Supports both 12-column and legacy 8-column spreadsheets dynamically.
     Performs deterministic ingestion, numeric normalization, schema validation,
     and capability array population.
+
+    seed_from_baseline (default True) starts from the current session's
+    persisted finops_data.json (or a blank template if none exists) -- the
+    correct behavior for updating an existing assessment with a completed
+    questionnaire. Callers that only want to EXTRACT what this one
+    spreadsheet itself contains (e.g. inspecting a new, unrelated import
+    directory) must pass seed_from_baseline=False, or the returned data
+    silently inherits every field from whatever assessment happens to be
+    persisted from a prior, unrelated session.
     """
     if not file_path:
         file_path = paths.output_path("finops_assessment_questionnaire.xlsx")
@@ -3719,7 +3730,7 @@ def import_finops_assessment_spreadsheet(
         logger.error(err_msg)
         return {"status": "ERROR", "message": err_msg, "extracted_fields_count": 0}
 
-    current_data = load_master_finops_json()
+    current_data = load_master_finops_json() if seed_from_baseline else load_finops_template()
     extracted_count = 0
     tabs_scanned: List[str] = []
 

@@ -70,9 +70,12 @@ Build the complete list of partial FinOps JSON extractions:
 3. STRICT ANTI-FABRICATION RULE: Populate ONLY fields and domains genuinely evidenced in the source
    assets. Leave unmentioned domains blank/omitted -- partial assessments are fully valid.
 4. Call etl_merge_finops_extractions(extractions=[...], source_directory=<directory>,
-   source_files=<files_processed>, persist=True).
+   source_files=<files_processed>, persist=True, expected_chunk_count=<chunk_count from Step 1>).
    - If is_valid is false or status is "ERROR", fix any schema issue (never inventing fake client
      data) and re-run.
+   - If the result's "chunk_coverage_warning" is non-null, it means fewer chunk extractions were
+     merged than chunks actually existed -- do NOT silently ignore this; call
+     /finops_chunk_extractor again for the missing chunk(s) and re-run this step before proceeding.
 
 # STEP 3: REPORT EXECUTIVE SUMMARY
 Present a clear plain-language summary (no raw JSON dump) covering:
@@ -140,7 +143,11 @@ Present a clear plain-language summary (no raw JSON dump) covering:
                         "source_directory": {"type": "string"},
                         "source_files": {"type": "array", "items": {"type": "string"}},
                         "base_data": {"type": "object"},
-                        "persist": {"type": "boolean"}
+                        "persist": {"type": "boolean"},
+                        "expected_chunk_count": {
+                            "type": "integer",
+                            "description": "The chunk_count a prior inspect_finops_directory_assets call reported, if any -- lets the merge deterministically flag a chunk_coverage_warning if fewer extractions were provided than chunks actually existed."
+                        }
                     },
                     "required": ["extractions"]
                 }

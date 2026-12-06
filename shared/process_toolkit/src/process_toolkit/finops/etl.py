@@ -104,11 +104,22 @@ def _extract_billing_csv_hints(path: str, filename: str) -> Optional[Dict[str, A
             reader = csv.DictReader(f)
             if not reader.fieldnames:
                 return None
-            field_map = {
-                re.sub(r"[^a-z0-9]", "", name.lower()): name
-                for name in reader.fieldnames
-                if name
-            }
+            field_map: Dict[str, str] = {}
+            for name in reader.fieldnames:
+                if not name:
+                    continue
+                norm = re.sub(r"[^a-z0-9]", "", name.lower())
+                if norm in field_map and field_map[norm] != name:
+                    # Two distinct headers normalize to the same key (e.g.
+                    # "Billed Cost" and "BilledCost") -- keep the first one
+                    # seen and log the collision instead of silently
+                    # discarding one column's worth of billing data.
+                    logger.warning(
+                        "CSV %s: columns %r and %r both normalize to %r -- keeping %r for FinOps hint extraction.",
+                        filename, field_map[norm], name, norm, field_map[norm],
+                    )
+                    continue
+                field_map[norm] = name
             cost_col = next((field_map[k] for k in _FOCUS_COST_COLUMNS if k in field_map), None)
             if not cost_col:
                 # Fall back to any column containing "cost" or "spend"
@@ -240,7 +251,18 @@ def inspect_finops_directory_assets(
         if ext == ".xlsx" and _is_finops_questionnaire_xlsx(full_path):
             questionnaire_files.append(fname)
             asset_inventory.append({"file": fname, "category": "finops_questionnaire_xlsx"})
-            imp = import_finops_assessment_spreadsheet(file_path=full_path, persist=False)
+            try:
+                # seed_from_baseline=False: this is a fresh inspection of
+                # THIS file's own content, not an update to the current
+                # session -- without it, the returned "extraction" would
+                # silently inherit every field from whatever assessment
+                # happens to be persisted from a prior, unrelated session.
+                imp = import_finops_assessment_spreadsheet(
+                    file_path=full_path, persist=False, seed_from_baseline=False,
+                )
+            except Exception:
+                logger.exception("Failed to parse questionnaire spreadsheet %s during directory inspection.", fname)
+                imp = {"status": "ERROR"}
             if imp.get("status") == "SUCCESS" and isinstance(imp.get("data"), dict):
                 extracted = imp["data"]
                 extracted.setdefault("assessment_metadata", {})["source_files"] = [fname]
@@ -265,10 +287,15 @@ def inspect_finops_directory_assets(
         else:
             asset_inventory.append({"file": fname, "category": "structured_data"})
 
-    # A literal restore applies ONLY when a single FinOps JSON is the sole processed asset
+    # A literal restore applies ONLY when a single FinOps JSON is the sole asset
+    # in the directory, period -- a skipped sibling file (unsupported
+    # extension, corrupt file, empty OCR) still means a second asset
+    # genuinely existed and must not be silently dropped by taking this
+    # verbatim-restore shortcut.
     is_sole_literal_restore = (
         len(literal_finops_json_files) == 1
         and len(dir_ctx.get("files_processed", [])) == 1
+        and not dir_ctx.get("files_skipped")
         and literal_finops_data is not None
     )
 
@@ -333,7 +360,16 @@ def _merge_dict_scalars(
     conflict_tracked_fields: Set[str] = frozenset(),
 ) -> None:
     """Merges scalar and list fields from `incoming` into `target` without
-    clobbering existing captured values or fabricating missing ones."""
+    clobbering existing captured values or fabricating missing ones.
+
+    Any two genuinely differing values for the same field are ALWAYS
+    recorded in `conflicts`, regardless of `conflict_tracked_fields` --
+    that set only controls which value-resolution POLICY applies (pin the
+    first captured value outright vs. prefer the longer/more-specific
+    string for descriptive text), never whether a disagreement is reported.
+    An allowlist that only covered a handful of fields previously meant any
+    OTHER differing field was resolved silently with zero trace.
+    """
     for key, val in incoming.items():
         if val is None:
             continue
@@ -346,14 +382,18 @@ def _merge_dict_scalars(
                 if key in prose_fields:
                     target[key] = _merge_prose_field(existing, val_clean)
                 elif _norm_key(existing) != _norm_key(val_clean):
-                    if key in conflict_tracked_fields:
-                        conflicts.append({
-                            "field": f"{section_prefix}.{key}",
-                            "kept_value": existing.strip(),
-                            "alternate_value": val_clean,
-                        })
-                    # Prefer more specific/longer value for non-tracked descriptive text
-                    elif len(val_clean) > len(existing.strip()) and key not in ("maturity", "maturity_level", "status", "version"):
+                    conflicts.append({
+                        "field": f"{section_prefix}.{key}",
+                        "kept_value": existing.strip(),
+                        "alternate_value": val_clean,
+                    })
+                    # Prefer more specific/longer value for descriptive text
+                    # not in the "pin the first captured value" policy set.
+                    if (
+                        key not in conflict_tracked_fields
+                        and key not in ("maturity", "maturity_level", "status", "version")
+                        and len(val_clean) > len(existing.strip())
+                    ):
                         target[key] = val_clean
             else:
                 target[key] = val_clean
@@ -361,7 +401,7 @@ def _merge_dict_scalars(
             existing = target.get(key)
             if existing is None or existing == "":
                 target[key] = val
-            elif existing != val and key in conflict_tracked_fields:
+            elif existing != val:
                 conflicts.append({
                     "field": f"{section_prefix}.{key}",
                     "kept_value": existing,
@@ -393,6 +433,7 @@ def etl_merge_finops_extractions(
     source_files: Optional[List[str]] = None,
     base_data: Optional[Dict[str, Any]] = None,
     persist: bool = True,
+    expected_chunk_count: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Deterministically merges 1..N partial FinOps JSON extractions (from
     structured questionnaire workbooks, billing CSV hints, and/or single-pass
@@ -403,6 +444,14 @@ def etl_merge_finops_extractions(
     maturity matrix entries, and roadmap items; globally renumbers FND/REC IDs;
     records provenance in `assessment_metadata`; recalculates weighted maturity
     strictly over captured domains; validates; and optionally persists.
+
+    `expected_chunk_count` (the `chunk_count` a prior inspect_finops_directory_assets
+    call reported) is an OPTIONAL deterministic cross-check: the caller's own
+    instructions ask it to call the chunk extractor exactly that many times
+    and self-check its own count, but nothing previously verified that at the
+    merge step -- a model that silently skipped chunks still produced a
+    "SUCCESS" merge with no trace. When provided and the actual number of
+    extractions merged falls short, a `chunk_coverage_warning` is surfaced.
     """
     if not isinstance(extractions, list) or not extractions:
         return {
@@ -545,12 +594,18 @@ def etl_merge_finops_extractions(
             if not isinstance(cap, dict) or not has_captured_value(cap):
                 continue
             # Skip unpopulated questionnaire rows that carry no metric/score/situation
+            # (but not a capability has_captured_value already approved via
+            # some OTHER genuinely-captured field, e.g. evidence/target_score --
+            # this filter must never be narrower than has_captured_value's own
+            # definition of "captured", or it silently drops valid partial data).
             if (
                 not cap.get("metric_raw")
                 and cap.get("current_score") is None
                 and cap.get("score") is None
+                and cap.get("target_score") is None
                 and not cap.get("current_situation")
                 and not cap.get("recommendation")
+                and not cap.get("evidence")
             ):
                 continue
             ck = _norm_key(cap.get("capability") or cap.get("name") or cap.get("id") or cap.get("topic"))
@@ -583,6 +638,19 @@ def etl_merge_finops_extractions(
                 new_tot = (entry.get("current_lenses") or {}).get("total")
                 if existing_tot is None and new_tot is not None:
                     lens_by_key[lk] = entry
+                elif existing_tot is not None and new_tot is not None and existing_tot != new_tot:
+                    # Two extractions disagree on this capability/target_group's
+                    # 5-Lens score (e.g. different stakeholder cohorts) -- this
+                    # must surface as a conflict, not be silently dropped.
+                    conflicts.append({
+                        "field": f"lens_assessments.{la['capability']}.{tg}.current_lenses.total",
+                        "kept_value": existing_tot,
+                        "alternate_value": new_tot,
+                    })
+                    if entry.get("comments"):
+                        lens_by_key[lk]["comments"] = _merge_prose_field(
+                            lens_by_key[lk].get("comments", ""), entry["comments"]
+                        )
                 elif entry.get("comments"):
                     lens_by_key[lk]["comments"] = _merge_prose_field(
                         lens_by_key[lk].get("comments", ""), entry["comments"]
@@ -707,15 +775,25 @@ def etl_merge_finops_extractions(
         persist_message = persist_final_finops_json(merged)
         persisted = persist_message.startswith("SUCCESS:")
 
+    chunk_coverage_warning = None
+    if expected_chunk_count is not None and valid_extractions_count < expected_chunk_count:
+        chunk_coverage_warning = (
+            f"Only {valid_extractions_count} of {expected_chunk_count} expected chunk "
+            "extractions were merged -- some chunks may have been skipped."
+        )
+        logger.warning(chunk_coverage_warning)
+
     status = "SUCCESS" if (val_res.get("valid") and (not persist or persisted)) else "ERROR"
+    base_message = (
+        persist_message
+        if persist_message
+        else f"Merged {valid_extractions_count} FinOps extraction(s) across {len(deduped_sources)} source asset(s)."
+    )
     return {
         "status": status,
-        "message": (
-            persist_message
-            if persist_message
-            else f"Merged {valid_extractions_count} FinOps extraction(s) across {len(deduped_sources)} source asset(s)."
-        ),
+        "message": f"{chunk_coverage_warning} {base_message}" if chunk_coverage_warning else base_message,
         "merged_extractions_count": valid_extractions_count,
+        "chunk_coverage_warning": chunk_coverage_warning,
         "source_directory": source_directory,
         "source_files": deduped_sources,
         "is_valid": val_res.get("valid", False),

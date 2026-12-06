@@ -803,12 +803,16 @@ def etl_merge_finops_extractions(
     source_files: Optional[list[str]] = None,
     base_data: Optional[dict] = None,
     persist: bool = True,
+    expected_chunk_count: Optional[int] = None,
     session_id: Optional[str] = None,
 ) -> dict:
     """Deterministically ETL-merges 1..N partial FinOps JSON extractions (from
     questionnaire spreadsheets, billing hints, and single-pass or map-reduce chunk
     extractions) into one schema-validated finops_data.json with deduplication,
-    conflict reporting, provenance, and zero fabricated uncaptured domains."""
+    conflict reporting, provenance, and zero fabricated uncaptured domains.
+    Pass expected_chunk_count (the chunk_count a prior inspect_finops_directory_assets
+    call reported) to get a chunk_coverage_warning if fewer extractions were
+    merged than chunks actually existed."""
     with _session(session_id):
         return _etl_merge_finops_extractions(
             extractions=extractions,
@@ -816,6 +820,7 @@ def etl_merge_finops_extractions(
             source_files=source_files,
             base_data=base_data,
             persist=persist,
+            expected_chunk_count=expected_chunk_count,
         )
 
 

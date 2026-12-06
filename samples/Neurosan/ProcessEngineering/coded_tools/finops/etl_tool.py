@@ -35,12 +35,14 @@ class EtlMergeFinopsExtractionsCodedTool(CodedTool):
         source_files = args.get("source_files")
         base_data = args.get("base_data")
         persist = args.get("persist", True)
+        expected_chunk_count = args.get("expected_chunk_count")
         return etl_merge_finops_extractions(
             extractions=extractions,
             source_directory=source_directory,
             source_files=source_files,
             base_data=base_data,
             persist=persist,
+            expected_chunk_count=expected_chunk_count,
         )
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
