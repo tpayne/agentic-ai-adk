@@ -57,6 +57,16 @@ class TestUpdateFinopsAssessment:
 
     async def test_applies_field_update_and_returns_success(self):
         async with Client(server.mcp) as client:
+            template = (await client.call_tool("load_template", {"schema_type": "finops"})).data
+            template["document_metadata"]["organization_name"] = "Northwind Cloud"
+            template["document_metadata"]["title"] = "Northwind Cloud FinOps Assessment"
+            template["domains"]["rate_optimization"]["commitment_coverage_percentage"] = "55%"
+            template["domains"]["rate_optimization"]["maturity"] = "Walk"
+            persisted = (await client.call_tool(
+                "persist_json", {"schema_type": "finops", "data": template, "session_id": "finops-update-1"},
+            )).data
+            assert persisted["success"], persisted["message"]
+
             result = (await client.call_tool(
                 "update_finops_assessment",
                 {
@@ -256,6 +266,19 @@ class TestAgenticWebMcpTools:
 class TestGenerateExecutiveDeck:
     async def test_generate_executive_deck_finops(self):
         async with Client(server.mcp) as client:
+            template = (await client.call_tool("load_template", {"schema_type": "finops"})).data
+            template["document_metadata"]["organization_name"] = "Cloud FinOps"
+            template["document_metadata"]["title"] = "Cloud FinOps Assessment"
+            template["executive_summary"]["overall_maturity"] = "Walk"
+            template["executive_summary"]["maturity_score"] = 3.0
+            template["executive_summary"]["annual_cloud_spend_estimate"] = "$5,000,000"
+            template["domains"]["rate_optimization"]["commitment_coverage_percentage"] = "72%"
+            template["domains"]["rate_optimization"]["maturity"] = "Walk"
+            persisted = (await client.call_tool(
+                "persist_json", {"schema_type": "finops", "data": template, "session_id": "deck-finops-s1"},
+            )).data
+            assert persisted["success"], persisted["message"]
+
             result = (await client.call_tool(
                 "generate_executive_deck",
                 {"schema_type": "finops", "session_id": "deck-finops-s1", "process_name": "Cloud FinOps"},
