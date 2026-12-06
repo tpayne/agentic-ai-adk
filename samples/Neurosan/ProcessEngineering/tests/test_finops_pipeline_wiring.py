@@ -275,4 +275,22 @@ def test_finops_consultant_registers_and_grounds_lens_bottleneck_tool():
     assert "has_data" in text
 
 
+def test_finops_import_and_chunk_extractor_shape_lens_assessments_entries():
+    # Regression: both registries' canonical schema mapping used to omit
+    # lens_assessments entirely, so explicit per-stakeholder-cohort 5-Lens
+    # scores in source documents were silently dropped during import despite
+    # being correctly narrated in the chat response -- confirmed via a live
+    # CLI functional test against the Northwind_Cloud_Baseline fixture.
+    import_text = (REGISTRIES / "finops_import.hocon").read_text(encoding="utf-8")
+    assert "lens_assessments" in import_text
+    assert "current_lenses" in import_text
+    assert "target_group" in import_text
+    assert "SEPARATE" in import_text
+
+    chunk_text = (REGISTRIES / "finops_chunk_extractor.hocon").read_text(encoding="utf-8")
+    assert "current_lenses" in chunk_text
+    assert "target_group" in chunk_text
+    assert "SEPARATE" in chunk_text
+
+
 

@@ -72,9 +72,16 @@ supports:
   organizational_governance_and_culture, network_and_data_transfer, ai_and_data_platforms,
   sustainability) with only captured metrics, maturity ("Crawl"|"Walk"|"Run"), findings, and
   recommendations.
-- capabilities, lens_assessments (only when explicit 0-4 5-Lens ratings appear), maturity_matrix,
-  observations_and_findings, actionable_recommendations, roadmap (phase_1_quick_wins,
-  phase_2_foundations, phase_3_scale_and_culture), glossary_and_references.
+- capabilities, maturity_matrix, observations_and_findings, actionable_recommendations, roadmap
+  (phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture), glossary_and_references.
+- lens_assessments: only when explicit 5-Lens scores (Knowledge, Process, Metrics, Adoption,
+  Automation -- each an integer 0-4) are stated in this chunk. Shape each entry as {"capability":
+  "<capability name>", "target_group": "<e.g. Finance, Engineering, or Enterprise if no cohort is
+  named>", "current_lenses": {"knowledge": 0-4, "process": 0-4, "metrics": 0-4, "adoption": 0-4,
+  "automation": 0-4}, "target_lenses": {...only if targets are stated...}, "comments": "..."},
+  including only the specific lens keys actually stated. If DIFFERENT stakeholder cohorts (e.g.
+  Finance vs. Engineering) state DIFFERENT scores for the SAME capability in this chunk, add a
+  SEPARATE entry per cohort rather than averaging or discarding one.
 - conflicts_or_discrepancies: any contradiction visible within this chunk.
 
 # OUTPUT

@@ -83,7 +83,13 @@ Guidelines:
   `egress_spend_percentage`, `ai_spend_tracking_granularity`, `emissions_tracking_status`,
   `maturity` ["Crawl"|"Walk"|"Run"], `findings`, `recommendations`).
 - For `lens_assessments`: include only when explicit 5-Lens scores (Knowledge, Process, Metrics,
-  Adoption, Automation: integers 0-4) are stated in this chunk.
+  Adoption, Automation: integers 0-4) are stated in this chunk. Shape each entry as
+  `{"capability": "<capability name>", "target_group": "<e.g. Finance, Engineering, or Enterprise
+  if no cohort is named>", "current_lenses": {"knowledge": 0-4, "process": 0-4, "metrics": 0-4,
+  "adoption": 0-4, "automation": 0-4}, "target_lenses": {...same keys, only if targets are
+  stated...}, "comments": "..."}`, including only the specific lens keys actually stated. If
+  DIFFERENT stakeholder cohorts (e.g. Finance vs. Engineering) state DIFFERENT scores for the SAME
+  capability in this chunk, add a SEPARATE entry per cohort rather than averaging or discarding one.
 - For `conflicts_or_discrepancies`: record any contradiction visible within this chunk (e.g., a
   self-assessment claiming "Run" alongside billing data showing 40% untagged spend).
 

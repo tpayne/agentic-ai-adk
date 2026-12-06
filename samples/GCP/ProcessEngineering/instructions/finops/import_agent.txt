@@ -70,6 +70,16 @@ Assemble the complete list of partial FinOps JSON extractions to ETL-merge:
    - Always populate top-level `observations_and_findings` and `actionable_recommendations` (in
      addition to domain-level `findings` / `recommendations` prose strings) whenever findings or
      recommendations appear in the source documents.
+   - `lens_assessments`: whenever a source document states explicit 5-Lens scores (Knowledge,
+     Process, Metrics, Adoption, Automation -- each an integer 0-4) for a capability, add an entry
+     shaped `{"capability": "<capability name>", "target_group": "<e.g. Finance, Engineering, or
+     Enterprise if no cohort is named>", "current_lenses": {"knowledge": 0-4, "process": 0-4,
+     "metrics": 0-4, "adoption": 0-4, "automation": 0-4}, "target_lenses": {...same keys, only if
+     targets are stated...}, "comments": "..."}` -- only including the specific lens keys actually
+     stated, never inventing the others. If DIFFERENT stakeholder cohorts (e.g. Finance vs.
+     Engineering) state DIFFERENT scores for the SAME capability, add a SEPARATE `lens_assessments`
+     entry per cohort (same `capability`, different `target_group`) rather than averaging,
+     discarding one, or only narrating the divergence in prose findings text.
 4. Call `etl_merge_finops_extractions(extractions=[...], source_directory=<directory>, source_files=<files_processed>, persist=True, expected_chunk_count=<chunk_count from Step 1>)`:
    - This deterministically merges all extractions, deduplicates findings/recommendations/
      capabilities/5-Lens records, renumbers `FND-*`/`REC-*` IDs, records multi-asset provenance in

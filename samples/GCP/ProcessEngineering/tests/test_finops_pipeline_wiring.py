@@ -330,4 +330,23 @@ def test_gcp_router_routes_5_lens_bottlenecks_and_weights_to_consultant_and_upda
     assert "Never drop `lens_assessments`" in finops_agent_text
     assert 'NEVER write\n     "NOT evaluated"' in import_text or '"NOT evaluated"' in import_text
 
+    # Regression: import_agent.txt's canonical schema mapping list used to omit
+    # lens_assessments entirely, so explicit per-stakeholder-cohort 5-Lens scores
+    # in source documents (e.g. "Finance rated Process 2/4, Engineering rated it
+    # 1/4") were silently dropped during import despite being correctly narrated
+    # in the chat response -- confirmed via a live CLI functional test.
+    assert "lens_assessments" in import_text
+    assert "current_lenses" in import_text
+    assert "target_group" in import_text
+    assert "SEPARATE" in import_text
+
+
+def test_finops_chunk_extractor_instructions_shape_lens_assessments_entries():
+    instructions_path = os.path.join(ROOT, "instructions", "finops", "chunk_extractor_agent.txt")
+    with open(instructions_path, "r", encoding="utf-8") as f:
+        text = f.read()
+    assert "current_lenses" in text
+    assert "target_group" in text
+    assert "SEPARATE" in text
+
 
