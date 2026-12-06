@@ -13,7 +13,8 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
      * Extract `metadata.extracted_requirements` and populate ONLY the sections supported by that
        captured material:
        - `document_metadata`: `organization_name` (REQUIRED), plus any captured `title`,
-         `recipient_name`, `recipient_title`, `industry_sector`, `assessor`, `scope`, `date`, `version`.
+         `recipient_name`, `recipient_title`, `industry_sector`, `assessor`, `scope`, `date`,
+         `version` (leave `assessment_date` blank if not supplied -- never invent a stale date).
        - `executive_summary` (only if executive metrics/summary were captured or derivable):
          `overall_maturity`, `maturity_score`, `target_maturity_score`, `industry_benchmark_score`,
          `annual_cloud_spend_estimate`, `estimated_savings_percentage`, `key_strengths`,
@@ -28,8 +29,9 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
          `budgeting_and_forecasting`, `rate_optimization`, `workload_optimization`,
          `unit_economics_and_kpis`, `network_and_data_transfer`, `ai_and_data_platforms`,
          `organizational_governance_and_culture`, `sustainability`.
-       - `lens_assessments` (ONLY if 5-Lens ratings were captured: Knowledge, Process, Metrics,
-         Adoption, Automation scored 0-4).
+       - `lens_assessments` (ONLY if explicit numeric 0-4 per-lens ratings were captured, using
+         `capability`, `target_group`, and `current_lenses: {knowledge, process, metrics, adoption,
+         automation, total}` -- leave `[]` otherwise; NEVER invent `{lens, score}` stubs).
        - `maturity_matrix`, `observations_and_findings`, `actionable_recommendations` (prioritized
          P1/P2/P3 with effort and impact), `roadmap` (Phase 1/2/3), `adoption_playbook`, and
          `glossary_and_references` -- populate ONLY when grounded in captured assessment data.

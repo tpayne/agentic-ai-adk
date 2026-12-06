@@ -265,6 +265,32 @@ def validate_finops_json(json_content: Any) -> Dict[str, Any]:
     if matrix is not None and not isinstance(matrix, list):
         issues.append("'maturity_matrix' must be a list of capability evaluations")
 
+    lens_list = json_content.get("lens_assessments")
+    if lens_list is not None:
+        if not isinstance(lens_list, list):
+            issues.append("'lens_assessments' must be a list of 5-Lens capability assessments")
+        else:
+            flat_lens_keys = {
+                "knowledge_current", "process_current", "metrics_current",
+                "adoption_current", "automation_current",
+            }
+            for idx, item in enumerate(lens_list):
+                if not isinstance(item, dict):
+                    issues.append(f"lens_assessments[{idx}] must be an object")
+                    continue
+                if "lens" in item and "score" in item and not isinstance(item.get("current_lenses"), dict):
+                    issues.append(
+                        f"lens_assessments[{idx}] uses invalid single-lens '{{lens, score}}' shape; "
+                        "omit lens_assessments unless real 5-Lens current_lenses scores (0-4) were captured"
+                    )
+                elif not item.get("capability") or (
+                    not isinstance(item.get("current_lenses"), dict)
+                    and not any(k in item for k in flat_lens_keys)
+                ):
+                    issues.append(
+                        f"lens_assessments[{idx}] must include 'capability' and 'current_lenses' (or flat *_current lens scores)"
+                    )
+
     recs = json_content.get("actionable_recommendations")
     if recs is not None and not isinstance(recs, list):
         issues.append("'actionable_recommendations' must be a list of recommendations")

@@ -615,11 +615,47 @@ def etl_merge_finops_extractions(
         if isinstance(g, dict) and g.get("term"):
             glossary_by_term[_norm_key(g["term"])] = copy.deepcopy(g)
 
+    # Deterministically pre-load any FinOps questionnaire .xlsx files in `source_directory`
+    # so structured numeric metrics, 5-Lens scores (`lens_assessments`), capabilities, and
+    # capability weights are NEVER lost if an LLM caller truncates or omits them when
+    # passing `extractions` across tool calls.
+    auto_questionnaire_extractions: List[Dict[str, Any]] = []
+    if source_directory and os.path.exists(source_directory):
+        cand_files: List[Tuple[str, str]] = []
+        if os.path.isfile(source_directory):
+            cand_files.append((os.path.basename(source_directory), source_directory))
+        elif os.path.isdir(source_directory):
+            for fname in sorted(os.listdir(source_directory)):
+                if fname.startswith("~$") or fname.startswith(".~lock."):
+                    continue
+                fpath = os.path.join(source_directory, fname)
+                if os.path.isfile(fpath) and fname.lower().endswith(".xlsx"):
+                    cand_files.append((fname, fpath))
+        for fname, fpath in cand_files:
+            if _is_finops_questionnaire_xlsx(fpath):
+                try:
+                    imp = import_finops_assessment_spreadsheet(
+                        file_path=fpath, persist=False, seed_from_baseline=False,
+                    )
+                    if imp.get("status") == "SUCCESS" and isinstance(imp.get("data"), dict):
+                        ext_q = imp["data"]
+                        ext_q.setdefault("assessment_metadata", {})["source_files"] = [fname]
+                        auto_questionnaire_extractions.append(ext_q)
+                except Exception:
+                    logger.warning(
+                        "Could not auto-extract questionnaire %s during ETL merge.", fname, exc_info=True
+                    )
+
     valid_extractions_count = 0
-    for ext_obj in extractions:
+    merge_sequence: List[Tuple[bool, Any]] = [
+        (False, q_ext) for q_ext in auto_questionnaire_extractions
+    ] + [(True, ext_obj) for ext_obj in extractions]
+
+    for count_as_caller_extraction, ext_obj in merge_sequence:
         if not isinstance(ext_obj, dict):
             continue
-        valid_extractions_count += 1
+        if count_as_caller_extraction:
+            valid_extractions_count += 1
 
         # Provenance collection
         ext_assess_meta = ext_obj.get("assessment_metadata")

@@ -77,7 +77,19 @@ class DiagnoseFinopsMissingFieldsCodedTool(CodedTool):
     assessment JSON object and returns target interview questions to ask."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
-        return diagnose_finops_missing_fields(args.get("json_content"))
+        payload = args.get("json_content")
+        # Prefer the authoritative persisted baseline whenever the caller omits
+        # json_content or passes a truncated summary missing captured domains.
+        persisted = load_master_finops_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        elif (
+            isinstance(persisted, dict)
+            and persisted.get("domains")
+            and not payload.get("domains")
+        ):
+            payload = persisted
+        return diagnose_finops_missing_fields(payload)
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)
@@ -91,7 +103,17 @@ class SummarizeFinopsLensBottlenecksCodedTool(CodedTool):
     captured -- callers must report that plainly rather than inventing one."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
-        return summarize_finops_lens_bottlenecks(args.get("json_content") or {})
+        payload = args.get("json_content")
+        persisted = load_master_finops_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        elif (
+            isinstance(persisted, dict)
+            and persisted.get("lens_assessments")
+            and not payload.get("lens_assessments")
+        ):
+            payload = persisted
+        return summarize_finops_lens_bottlenecks(payload or {})
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

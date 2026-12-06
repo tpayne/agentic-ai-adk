@@ -38,6 +38,37 @@ from .weights import (
 logger = logging.getLogger("process_toolkit.finops.update")
 
 
+def _extract_observed_metric_number(val: Any) -> Optional[float]:
+    """Extracts the numeric percentage/value used for deterministic maturity grading.
+
+    When a multi-asset ETL metric string records a discrepancy between a
+    self-assessed claim and empirical billing data — e.g.
+    `"85% (Claimed) vs 67.5% (Observed in FOCUS CSV)"` or
+    `"75% (Claimed) vs 44.0% (Observed in FOCUS CSV)"` — prefers the
+    observed/actual/FOCUS/billing figure over the self-assessed claim so
+    overstated claims do not inflate deterministic Crawl/Walk/Run grades.
+    """
+    if isinstance(val, str):
+        text = val.strip()
+        if re.search(r"\b(?:observed|actual|focus|billing|empirical)\b", text, re.IGNORECASE):
+            # Look for number immediately before "(Observed..." or after "observed/actual/vs"
+            m_before = re.search(
+                r"(\d+(?:\.\d+)?)\s*%?\s*\(\s*(?:observed|actual|focus|billing|empirical)",
+                text,
+                re.IGNORECASE,
+            )
+            if m_before:
+                return float(m_before.group(1))
+            m_after = re.search(
+                r"\b(?:observed|actual|focus|billing|empirical)[^0-9]{0,20}(\d+(?:\.\d+)?)",
+                text,
+                re.IGNORECASE,
+            )
+            if m_after:
+                return float(m_after.group(1))
+    return _extract_clean_number(val)
+
+
 def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
     """Recalculates domain-level maturities and executive composite maturity score."""
     domains = data.setdefault("domains", {})
@@ -45,7 +76,7 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
     # Evaluate cost allocation
     alloc = domains.get("cost_allocation_and_metadata", {})
     alloc_pct_str = alloc.get("allocation_percentage")
-    alloc_num = _extract_clean_number(alloc_pct_str)
+    alloc_num = _extract_observed_metric_number(alloc_pct_str)
     if alloc_num is not None:
         if alloc_num >= 80.0:
             alloc["maturity"] = "Run"
@@ -61,7 +92,7 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
     # questionnaire but "Walk" after an update_finops_assessment call.
     rate = domains.get("rate_optimization", {})
     cov_str = rate.get("commitment_coverage_percentage")
-    cov_num = _extract_clean_number(cov_str)
+    cov_num = _extract_observed_metric_number(cov_str)
     if cov_num is not None:
         if cov_num >= 75.0:
             rate["maturity"] = "Run"
@@ -221,8 +252,14 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     if not text:
         return inferred
 
-    # Guard: avoid mis-parsing "Rate Optimization weight to 20%" or "Allocation weight to 15%" as metric values
-    metric_text = re.sub(r"[^.,;\n]*\bweight(?:s|ed|ing)?\b[^.,;\n]*", "", text, flags=re.IGNORECASE)
+    # Guard: avoid mis-parsing "Rate Optimization weight to 20%" or "Allocation weight to 15%"
+    # as metric values, WITHOUT stripping sibling metric clauses joined by "and"/"with"/"then"
+    # (e.g. "Apply regulated banking weights to our FinOps assessment and update commitment coverage to 72%.").
+    clauses = re.split(r"[.,;\n]+|\b(?:and|then)\b", text, flags=re.IGNORECASE)
+    metric_text = "; ".join(
+        c.strip() for c in clauses
+        if c.strip() and not re.search(r"\bweight(?:s|ed|ing)?\b", c, re.IGNORECASE)
+    )
 
     # Commitment coverage: e.g. "commitment coverage to 85%"
     m = re.search(r"(?:commitment coverage|coverage percentage|coverage)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)

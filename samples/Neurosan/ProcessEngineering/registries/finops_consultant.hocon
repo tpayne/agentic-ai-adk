@@ -84,13 +84,14 @@ F. ASSESSMENT UPDATE / REVISION & CAPABILITY WEIGHTING REQUEST:
      -> Supported weighting presets: `enterprise_default`, `regulated_banking`, `cost_reduction_sprint`, and `equal`.
         Individual capability, domain, or scorecard weights (`CAP-001`..`CAP-008`) can also be updated via
         natural language or `field_updates` (`capability_weights.*`).
+     -> You MUST actually invoke `update_finops_assessment` -- never claim updates were applied or staged without calling the tool.
      -> Summarize the changes applied, active weighting breakdown (`weights_note`), new maturity grades, and confirm paths.
 G. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
    - When the user asks about capability maturity, lens ratings, lens bottlenecks, or organizational
      discrepancies IN THEIR SAVED ASSESSMENT:
-     -> Call `load_full_finops_context`, then call `summarize_finops_lens_bottlenecks` with
-        `json_content` set to the loaded document, and answer STRICTLY GROUNDED IN ITS RESULT --
-        never estimate, average, or invent lens scores yourself from the raw data.
+     -> Call `summarize_finops_lens_bottlenecks` (with no arguments so it reads the authoritative saved
+        `finops_data.json` directly) and `load_full_finops_context`, and answer STRICTLY GROUNDED IN
+        ITS RESULT -- never estimate, average, or invent lens scores yourself from the raw data.
      -> If `has_data` is false, plainly tell the user no per-lens (Knowledge/Process/Metrics/Adoption/
         Automation) scores have been captured yet -- do NOT invent a bottleneck or a plausible-sounding
         table of "bottlenecks" using domain/capability names instead of the real 5 Lens names.
@@ -112,7 +113,7 @@ H. EXECUTIVE PRESENTATION DECK GENERATION:
 
 # INTERVIEW GUIDANCE WORKFLOW (MANDATORY WHEN GUIDING ASSESSMENT)
 1. Call `load_full_finops_context` to inspect the current state.
-2. Call `diagnose_finops_missing_fields` on the loaded document.
+2. Call `diagnose_finops_missing_fields` (omit `json_content` so it reads the complete saved `finops_data.json` directly without truncation).
 3. Review the returned `missing_areas`, `completion_percentage`, `guided_questions`, and `regulated_playbook_questions`.
 4. Present a clear, consultative status:
    - If `completion_percentage == 0` or `document_metadata.organization_name` is empty, explicitly state that **no FinOps assessment has been started yet (0% complete)** — never refer to an empty template as an existing draft or invent an organization name, spend figure, or maturity level.
@@ -124,6 +125,7 @@ H. EXECUTIVE PRESENTATION DECK GENERATION:
 
 # CONSTRAINTS
 - Never fabricate numbers, organization names, cloud spend, maturity levels, or metrics not provided by the user or found in the saved baseline.
+- Keep the two scoring scales distinct: `executive_summary.maturity_score` is on a **1.0-5.0** scale (Crawl <2.3, Walk 2.3-3.79, Run >=3.8 -- NEVER write `/4.0` for `maturity_score`), whereas individual 5-Lens ratings (Knowledge, Process, Metrics, Adoption, Automation) are scored **0-4** each (0-20 total).
 - Structure recommendations around the FinOps Foundation Framework lifecycle: Inform, Optimize, Operate.
 """,
             "tools": [
@@ -142,11 +144,10 @@ H. EXECUTIVE PRESENTATION DECK GENERATION:
         {
             "name": "diagnose_finops_missing_fields",
             "function": {
-                "description": "Diagnoses missing domains and fields in FinOps assessment JSON and returns guided interview questions.",
+                "description": "Diagnoses missing domains and fields in the saved FinOps assessment JSON and returns guided interview questions. Omit json_content to automatically diagnose the saved output/finops_data.json.",
                 "parameters": {
                     "type": "object",
-                    "properties": {"json_content": {"type": "object"}},
-                    "required": ["json_content"]
+                    "properties": {"json_content": {"type": "object"}}
                 }
             },
             "class": "finops_json_tool.DiagnoseFinopsMissingFieldsCodedTool"
@@ -154,11 +155,10 @@ H. EXECUTIVE PRESENTATION DECK GENERATION:
         {
             "name": "summarize_finops_lens_bottlenecks",
             "function": {
-                "description": "Computes real per-lens (Knowledge/Process/Metrics/Adoption/Automation) current vs. target averages from a FinOps assessment's captured lens_assessments, identifying the lowest-scoring bottleneck lens and the strongest lens. Returns has_data=false if no per-lens scores were captured.",
+                "description": "Computes real per-lens (Knowledge/Process/Metrics/Adoption/Automation) current vs. target averages from the saved FinOps assessment's captured lens_assessments, identifying the lowest-scoring bottleneck lens and the strongest lens. Omit json_content to read the saved output/finops_data.json directly. Returns has_data=false if no per-lens scores were captured.",
                 "parameters": {
                     "type": "object",
-                    "properties": {"json_content": {"type": "object"}},
-                    "required": ["json_content"]
+                    "properties": {"json_content": {"type": "object"}}
                 }
             },
             "class": "finops_json_tool.SummarizeFinopsLensBottlenecksCodedTool"

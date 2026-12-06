@@ -185,6 +185,88 @@ def test_router_routes_5_lens_bottlenecks_and_weights_to_consultant_and_update_p
     assert "CAP-001" in update_text
 
 
+def test_every_finops_hocon_coded_tool_class_resolves():
+    """Regression guard: dynamically verifies EVERY `"class": "..."` reference in
+    all `registries/finops*.hocon` networks resolves to a real class under
+    `coded_tools.<network>.<module>` (catches missing re-exports like
+    `UpdateFinopsAssessmentCodedTool` or `SummarizeFinopsLensBottlenecksCodedTool`)."""
+    import importlib
+    import re
+
+    hocon_files = sorted(REGISTRIES.glob("finops*.hocon"))
+    assert len(hocon_files) >= 6
+
+    checked = 0
+    for hocon in hocon_files:
+        net = hocon.stem
+        text = hocon.read_text(encoding="utf-8")
+        for cls_ref in re.findall(r'"class"\s*:\s*"([^"]+)"', text):
+            mod_name, cls_name = cls_ref.rsplit(".", 1)
+            mod = importlib.import_module(f"coded_tools.{net}.{mod_name}")
+            assert hasattr(mod, cls_name), f"{hocon.name} references missing class {mod.__name__}.{cls_name}"
+            checked += 1
+    assert checked > 20
+
+
+def test_consultant_diagnostic_and_lens_tools_auto_load_saved_baseline(tmp_path, monkeypatch):
+    from process_toolkit import paths
+    from process_toolkit.schema.finops_json import load_finops_template, persist_final_finops_json
+    from coded_tools.finops_consultant.finops_json_tool import (
+        DiagnoseFinopsMissingFieldsCodedTool,
+        SummarizeFinopsLensBottlenecksCodedTool,
+        UpdateFinopsAssessmentCodedTool,
+    )
+
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    doc = load_finops_template()
+    doc["document_metadata"].update({"organization_name": "Northwind Cloud Logistics", "scope": "AWS & GCP"})
+    doc["executive_summary"]["annual_cloud_spend_estimate"] = "$9,400,000"
+    for dk in (
+        "cost_allocation_and_metadata",
+        "budgeting_and_forecasting",
+        "rate_optimization",
+        "workload_optimization",
+        "unit_economics_and_kpis",
+        "organizational_governance_and_culture",
+    ):
+        doc["domains"][dk]["maturity"] = "Crawl"
+        doc["domains"][dk]["findings"] = f"Captured baseline evidence for {dk}."
+    doc["lens_assessments"] = [
+        {
+            "capability": "Allocation",
+            "target_group": "Engineering",
+            "current_lenses": {"knowledge": 2, "process": 2, "metrics": 1, "adoption": 1, "automation": 0, "total": 6},
+            "target_lenses": {"knowledge": 3, "process": 3, "metrics": 3, "adoption": 3, "automation": 3, "total": 15},
+        }
+    ]
+    assert persist_final_finops_json(doc).startswith("SUCCESS:")
+
+    # Even if called with no json_content or a truncated dict missing domains, reads saved baseline
+    diag_tool = DiagnoseFinopsMissingFieldsCodedTool()
+    assert diag_tool.invoke({}, {})["completion_percentage"] == 100
+    assert diag_tool.invoke({"json_content": {"document_metadata": {"organization_name": "Northwind"}}}, {})["completion_percentage"] == 100
+
+    lens_tool = SummarizeFinopsLensBottlenecksCodedTool()
+    lens_res = lens_tool.invoke({}, {})
+    assert lens_res["has_data"] is True
+    assert lens_res["bottleneck_lens"] == "Automation"
+
+    # UpdateFinopsAssessmentCodedTool is live and updates both weights and commitment coverage
+    upd_tool = UpdateFinopsAssessmentCodedTool()
+    upd_res = upd_tool.invoke(
+        {
+            "update_request": "Apply regulated banking weights to our FinOps assessment and update commitment coverage to 72%.",
+            "regenerate_report": False,
+            "regenerate_spreadsheet": False,
+        },
+        {},
+    )
+    assert upd_res["status"] == "SUCCESS"
+    assert "capability_weights" in upd_res["updated_fields"]
+    assert "domains.rate_optimization.commitment_coverage_percentage" in upd_res["updated_fields"]
+
+
 def test_finops_consultant_registers_and_grounds_lens_bottleneck_tool():
     text = (REGISTRIES / "finops_consultant.hocon").read_text(encoding="utf-8")
     assert '"summarize_finops_lens_bottlenecks"' in text

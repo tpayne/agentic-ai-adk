@@ -262,3 +262,13 @@ def test_persist_and_resolve_weights_sanitize_quoted_scorecard_keys(tmp_path, mo
     resolved = resolve_weights(doc)
     assert resolved["scorecard_area_weights"]["CAP-001"] == 16.0
     assert resolved["scorecard_area_weights"]["CAP-008"] == 30.0
+
+
+def test_validate_rejects_malformed_single_lens_stubs():
+    doc = _sample_populated_finops_doc()
+    doc["lens_assessments"] = [
+        {"capability": "FinOps Program", "target_group": "Organization-wide", "lens": "metrics", "score": 1},
+    ]
+    res = validate_finops_json(doc)
+    assert res["valid"] is False
+    assert any("lens_assessments[0]" in issue for issue in res["issues"])

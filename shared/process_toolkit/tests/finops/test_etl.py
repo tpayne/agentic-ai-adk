@@ -380,3 +380,43 @@ def test_etl_merge_strips_unassessed_sentinels_normalizes_lists_and_promotes_fin
     diag = diagnose_finops_missing_fields(merged)
     assert diag["completion_percentage"] == 100
     assert diag["missing_areas"] == []
+
+
+def test_etl_merge_auto_preserves_questionnaire_lens_assessments_from_source_directory(tmp_path, monkeypatch):
+    from pathlib import Path
+    from process_toolkit.finops.validation import summarize_finops_lens_bottlenecks
+
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    fixture_dir = (
+        Path(__file__).resolve().parents[4]
+        / "samples/GCP/ProcessEngineering/examples/TestSamples/FinOps/Northwind_Cloud_Baseline"
+    )
+    assert fixture_dir.is_dir()
+
+    # Simulate an LLM caller that omitted `lens_assessments` when passing extractions
+    llm_extraction = {
+        "document_metadata": {
+            "organization_name": "Northwind Cloud Logistics",
+            "scope": "AWS and GCP",
+        },
+        "executive_summary": {"annual_cloud_spend_estimate": "$9,400,000"},
+        "domains": {
+            "cost_allocation_and_metadata": {
+                "allocation_percentage": "85% (Claimed) vs 67.5% (Observed in FOCUS CSV)",
+            },
+        },
+    }
+    result = etl_merge_finops_extractions(
+        extractions=[llm_extraction],
+        source_directory=str(fixture_dir),
+        persist=True,
+    )
+    assert result["status"] == "SUCCESS"
+    merged = result["data"]
+    assert len(merged["lens_assessments"]) >= 1
+    assert merged["lens_assessments"][0]["capability"] == "Allocation"
+    summary = summarize_finops_lens_bottlenecks(merged)
+    assert summary["has_data"] is True
+    assert summary["bottleneck_lens"] == "Automation"
+    assert summary["bottleneck_current_score"] == 0.0

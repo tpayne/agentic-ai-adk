@@ -154,7 +154,8 @@ spend numbers, 5-Lens scores, or placeholder defaults.
    - If "metadata.extracted_requirements" IS present (fresh generation on iteration 1), populate
      ONLY the sections backed by captured material:
      * document_metadata (organization_name REQUIRED; plus captured title, recipient_name,
-       recipient_title, industry_sector, assessor, scope, date, version)
+       recipient_title, industry_sector, assessor, scope, date, version -- leave assessment_date
+       blank if not supplied; never invent a stale historical date like 2023)
      * executive_summary (when captured/derivable: overall_maturity, maturity_score,
        target_maturity_score, industry_benchmark_score, annual_cloud_spend_estimate,
        estimated_savings_percentage, key_strengths, critical_gaps, executive_takeaway,
@@ -163,7 +164,9 @@ spend numbers, 5-Lens scores, or placeholder defaults.
      * capabilities (assessed capabilities with current_score, target_score, industry_benchmark,
        current_situation, recommendation, action_items, benefits)
      * domains (ONLY domains actually covered in the captured inputs -- omit unassessed domains)
-     * lens_assessments (ONLY if 5-Lens ratings 0-4 were captured)
+     * lens_assessments (ONLY if explicit numeric 0-4 per-lens ratings were supplied by the user,
+       formatted with `capability`, `target_group`, and `current_lenses: {knowledge, process,
+       metrics, adoption, automation, total}` -- leave `[]` otherwise; NEVER invent `{lens, score}` stubs)
      * maturity_matrix, observations_and_findings, actionable_recommendations, roadmap,
        adoption_playbook, glossary_and_references (ONLY when grounded in captured data)
    - If finops_analysis is empty/drained (iteration 2+ revision pass), keep the existing baseline

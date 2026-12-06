@@ -105,3 +105,45 @@ def test_update_finops_assessment_rejects_blank_uninitialized_state(tmp_path):
     assert res["status"] == "ERROR"
     assert res["json_updated"] is False
     assert "organization_name" in res["message"]
+
+
+def test_update_finops_assessment_parses_weights_and_metric_in_same_sentence():
+    from process_toolkit.schema.finops_json import load_finops_template, persist_final_finops_json
+
+    seed = load_finops_template()
+    seed["document_metadata"]["organization_name"] = "Northwind Cloud Logistics"
+    seed["domains"]["rate_optimization"]["commitment_coverage_percentage"] = "44%"
+    seed["domains"]["rate_optimization"]["maturity"] = "Crawl"
+    assert persist_final_finops_json(seed).startswith("SUCCESS:")
+
+    res = update_finops_assessment(
+        update_request="Apply regulated banking weights to our FinOps assessment and update commitment coverage to 72%.",
+        regenerate_report=False,
+        regenerate_spreadsheet=False,
+    )
+    assert res["status"] == "SUCCESS"
+    assert "capability_weights" in res["updated_fields"]
+    assert "domains.rate_optimization.commitment_coverage_percentage" in res["updated_fields"]
+
+    saved = load_master_finops_json()
+    assert saved["capability_weights"]["preset"] == "regulated_banking"
+    assert saved["domains"]["rate_optimization"]["commitment_coverage_percentage"] == "72%"
+    assert saved["domains"]["rate_optimization"]["maturity"] == "Walk"
+
+
+def test_recalculate_maturities_prefers_observed_over_claimed_metric():
+    from process_toolkit.finops.update import _recalculate_maturities_and_score
+    from process_toolkit.schema.finops_json import load_finops_template
+
+    data = load_finops_template()
+    data["document_metadata"]["organization_name"] = "Northwind Cloud Logistics"
+    data["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] = (
+        "85% (Claimed) vs 67.5% (Observed in FOCUS CSV)"
+    )
+    data["domains"]["rate_optimization"]["commitment_coverage_percentage"] = (
+        "75% (Claimed) vs 44.0% (Observed in FOCUS CSV)"
+    )
+
+    _recalculate_maturities_and_score(data)
+    assert data["domains"]["cost_allocation_and_metadata"]["maturity"] == "Walk"
+    assert data["domains"]["rate_optimization"]["maturity"] == "Crawl"
