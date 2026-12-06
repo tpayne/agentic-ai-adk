@@ -1,3 +1,7 @@
+from .etl import (
+    etl_merge_finops_extractions,
+    inspect_finops_directory_assets,
+)
 from .simulation import simulate_finops_savings_and_risk
 from .spreadsheet import (
     export_finops_assessment_spreadsheet,
@@ -10,6 +14,8 @@ from .validation import (
 )
 
 __all__ = [
+    "etl_merge_finops_extractions",
+    "inspect_finops_directory_assets",
     "simulate_finops_savings_and_risk",
     "export_finops_assessment_spreadsheet",
     "import_finops_assessment_spreadsheet",

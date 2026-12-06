@@ -67,22 +67,34 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
 
 
 def test_finops_import_agent_registers_directory_and_schema_tools():
+    from google.adk.tools import AgentTool
     from process_agents.finops.import_agent import finops_import_agent
+    from process_agents.finops.chunk_extractor_agent import finops_chunk_extractor_agent
     from process_agents.common.utils import (
+        inspect_finops_directory_assets,
         load_directory_context,
         load_master_finops_json,
         validate_finops_json,
         persist_final_finops_json,
+        diagnose_finops_missing_fields,
         import_finops_assessment_spreadsheet,
+        etl_merge_finops_extractions,
     )
 
-    assert set(finops_import_agent.tools) == {
+    fn_tools = {t for t in finops_import_agent.tools if not isinstance(t, AgentTool)}
+    agent_tools = [t for t in finops_import_agent.tools if isinstance(t, AgentTool)]
+
+    assert fn_tools == {
+        inspect_finops_directory_assets,
         load_directory_context,
         load_master_finops_json,
         validate_finops_json,
         persist_final_finops_json,
+        diagnose_finops_missing_fields,
         import_finops_assessment_spreadsheet,
+        etl_merge_finops_extractions,
     }
+    assert any(t.agent is finops_chunk_extractor_agent for t in agent_tools)
 
 
 def test_finops_reviewer_agent_registers_context_and_feedback_tools():

@@ -73,6 +73,10 @@ from process_toolkit.itsm.simulation import simulate_itsm_risk_and_coverage as _
 from process_toolkit.schema.finops_json import (
     diagnose_finops_missing_fields as _diagnose_finops_missing_fields,
 )
+from process_toolkit.finops.etl import (
+    etl_merge_finops_extractions as _etl_merge_finops_extractions,
+    inspect_finops_directory_assets as _inspect_finops_directory_assets,
+)
 from process_toolkit.finops.simulation import (
     simulate_finops_savings_and_risk as _simulate_finops_savings_and_risk,
 )
@@ -766,6 +770,53 @@ def import_finops_spreadsheet(
     or populates the session's FinOps assessment JSON state."""
     with _session(session_id):
         return _import_finops_assessment_spreadsheet(file_path, persist=persist)
+
+
+@mcp.tool
+def inspect_finops_directory_assets(
+    directory: str,
+    max_chars: int = 150000,
+    chunk_max_tokens: int = 30000,
+    chunk_overlap_tokens: int = 200,
+    max_chunks: int = 20,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Scans a directory of heterogeneous FinOps source assets (.txt, .md, .csv,
+    .docx, .pptx, .pdf, .eml, .msg, .xls, .xlsx, .xml, .json, .vsdx, .vsdm, and
+    images), pre-parses any populated FinOps questionnaire workbooks, extracts
+    deterministic FOCUS/billing CSV hints, and returns token-budgeted chunks for
+    multi-asset ETL import."""
+    with _session(session_id):
+        return _inspect_finops_directory_assets(
+            directory=directory,
+            max_chars=max_chars,
+            chunk_max_tokens=chunk_max_tokens,
+            chunk_overlap_tokens=chunk_overlap_tokens,
+            max_chunks=max_chunks,
+        )
+
+
+@mcp.tool
+def etl_merge_finops_extractions(
+    extractions: list[dict],
+    source_directory: str = "",
+    source_files: Optional[list[str]] = None,
+    base_data: Optional[dict] = None,
+    persist: bool = True,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Deterministically ETL-merges 1..N partial FinOps JSON extractions (from
+    questionnaire spreadsheets, billing hints, and single-pass or map-reduce chunk
+    extractions) into one schema-validated finops_data.json with deduplication,
+    conflict reporting, provenance, and zero fabricated uncaptured domains."""
+    with _session(session_id):
+        return _etl_merge_finops_extractions(
+            extractions=extractions,
+            source_directory=source_directory,
+            source_files=source_files,
+            base_data=base_data,
+            persist=persist,
+        )
 
 
 @mcp.tool

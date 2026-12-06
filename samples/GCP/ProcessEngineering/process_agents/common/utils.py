@@ -3105,6 +3105,10 @@ from process_interface.schema.finops_json import (  # noqa: E402,F401
     diagnose_finops_missing_fields,
     persist_final_finops_json,
 )
+from process_interface.finops.etl import (  # noqa: E402,F401
+    inspect_finops_directory_assets as _shared_inspect_finops_directory_assets,
+    etl_merge_finops_extractions,
+)
 from process_interface.finops.simulation import (  # noqa: E402,F401
     simulate_finops_savings_and_risk,
 )
@@ -3116,6 +3120,15 @@ from process_interface.finops.update import (  # noqa: E402,F401
     update_finops_assessment,
 )
 from process_interface.finops.validation import FinOpsMissingCriticalDataError  # noqa: E402
+
+
+def inspect_finops_directory_assets(directory: str) -> dict:
+    """Reads and classifies all supported FinOps source assets in `directory`
+    for multi-asset import ETL, respecting directoryContextMaxChars."""
+    _log_agent_activity(f"Inspecting FinOps directory assets from {directory}...")
+    _safe_sleep_from_property("modelSleep", default=0.25)
+    max_chars = int(getProperty("directoryContextMaxChars", default=150000))
+    return _shared_inspect_finops_directory_assets(directory, max_chars=max_chars)
 
 
 def export_finops_assessment_spreadsheet(

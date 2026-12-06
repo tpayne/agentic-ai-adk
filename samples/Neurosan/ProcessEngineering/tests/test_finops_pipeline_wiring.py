@@ -142,3 +142,22 @@ def test_router_and_consultant_hocon_prioritize_advisory_planning_over_import():
     assert "ASSESSMENT PLANNING & ENGAGEMENT APPROACH" in consultant_text
 
 
+def test_finops_import_multi_asset_etl_tools_and_chunk_extractor_wired():
+    from coded_tools.finops_import.etl_tool import (
+        EtlMergeFinopsExtractionsCodedTool,
+        InspectFinopsDirectoryAssetsCodedTool,
+    )
+
+    assert InspectFinopsDirectoryAssetsCodedTool is not None
+    assert EtlMergeFinopsExtractionsCodedTool is not None
+
+    manifest_text = (REGISTRIES / "manifest.hocon").read_text(encoding="utf-8")
+    assert '"finops_chunk_extractor.hocon": true' in manifest_text
+
+    import_text = (REGISTRIES / "finops_import.hocon").read_text(encoding="utf-8")
+    assert "inspect_finops_directory_assets" in import_text
+    assert "etl_merge_finops_extractions" in import_text
+    assert '"/finops_chunk_extractor"' in import_text
+
+
+

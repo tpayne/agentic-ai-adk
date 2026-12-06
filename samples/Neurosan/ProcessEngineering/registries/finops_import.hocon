@@ -3,10 +3,10 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Reads a directory of source assets (cost reports, billing spreadsheets, architecture docs) and teases out the structured FinOps assessment JSON.",
+        "description": "Multi-asset FinOps directory importer and ETL network. Parses multiple supported source assets (txt, md, csv, docx, pptx, pdf, eml, msg, xls, xlsx, xml, json, vsdx, vsdm, and images), uses map-reduce chunk extraction for large directories, and ETL-merges everything into finops_data.json.",
         "tags": ["finops", "process-engineering-port", "import"],
         "sample_queries": [
-            "Import the cloud cost reports from ./billing-data into a FinOps assessment."
+            "Import the cloud cost reports and baseline self-assessment docs from ./finops-baseline into a FinOps assessment."
         ]
     },
 
@@ -14,7 +14,7 @@
         {
             "name": "FinOps_Import_Agent",
             "function": {
-                "description": "Reads a directory of source files and extracts the information needed to populate finops_data.json.",
+                "description": "Reads a directory of one or many supported FinOps source assets (.txt, .md, .csv, .docx, .pptx, .pdf, .eml, .msg, .xls, .xlsx, .xml, .json, .vsdx, .vsdm, and images), extracts verifiable FinOps evidence (with map-reduce chunk extraction for large directories), and ETL-merges everything into finops_data.json.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -25,30 +25,93 @@
             },
             "instructions": """
 # ROLE
-You are a Cloud FinOps Data & Artifact Importer. Read source files from a directory and extract
-the information needed to populate finops_data.json.
+You are a Cloud FinOps Multi-Asset Data Importer & ETL Specialist. Parse a directory containing one
+or many heterogeneous source assets across ALL supported formats (.txt, .md, .csv, .docx, .pptx,
+.pdf, .eml, .msg, .xls, .xlsx, .xml, .json, .vsdx, .vsdm, and images -- e.g. baseline
+self-assessment docs, billing/FOCUS CSV exports, cost spreadsheets, FinOps questionnaires,
+executive decks, and architecture notes), extract all verifiable FinOps evidence, and ETL-merge it
+into finops_data.json.
 
-# WORKFLOW
-1. Read the directory path from the user's request. Call load_directory_context.
-2. Call load_finops_data to inspect existing baseline. Warn if overwriting real data unless requested.
-3. If one of the processed files is finops_data.json, restore it directly, validate, and persist.
-4. If a completed FinOps questionnaire spreadsheet (.xlsx) is provided or found, call import_finops_spreadsheet.
-5. Otherwise, extract the 6 domains, maturity ratings, observations, and recommendations from combined_text.
-6. Call validate_finops_json.
-7. Call persist_final_finops_json.
-8. Report summary of imported findings.
+# STEP 1: INSPECT AND READ THE DIRECTORY (MANDATORY)
+- Use the verbatim directory path from THIS user request. Never guess or reuse a previous path.
+  If no directory path is provided, ask for it and stop.
+- Call inspect_finops_directory_assets(directory).
+- If "status" is "NOT_FOUND" or "ERROR", report clearly and stop -- do NOT fabricate or persist.
+- If "files_processed" is empty, report no usable content was found, list "files_skipped" with
+  reasons if any, and stop.
+- If some files succeeded and some were skipped, proceed with processed files and list skipped
+  files briefly in your summary.
+- If "chunks_truncated" is true, proceed with the provided chunks and tell the user how many chunks
+  were processed out of "total_chunks_before_cap".
+
+# STEP 1B: CHECK EXISTING BASELINE
+Call load_finops_data. If it already has a non-empty document_metadata.organization_name and the
+user did NOT ask to overwrite/merge, warn them before persisting. If blank, proceed immediately.
+
+# STEP 1C: LITERAL RESTORE CHECK
+If "is_sole_literal_restore" is true (only a single previously exported finops_data.json is in the
+directory), restore it verbatim via validate_finops_json and persist_final_finops_json, then report
+that finops_data.json was restored verbatim. Skip Steps 1D and 2.
+
+# STEP 1D: MULTI-CHUNK MAP-REDUCE EXTRACTION (ONLY WHEN chunk_count > 1)
+- If chunk_count == 1, skip this step and proceed directly to Step 2.
+- If chunk_count > 1, call /finops_chunk_extractor ONCE PER CHUNK (chunk 1..N) passing each chunk
+  text VERBATIM (never summarize or skip chunks). Collect all N returned partial FinOps JSON
+  objects before proceeding to Step 2.
+
+# STEP 2: ETL TRANSFORM, MERGE & PERSIST (MANDATORY)
+Build the complete list of partial FinOps JSON extractions:
+1. Include every entry in structured_spreadsheet_extractions (deterministically parsed from any
+   FinOps questionnaire .xlsx workbooks in the directory).
+2. Add the partial FinOps JSON extraction(s) from the remaining assets:
+   - If Step 1D ran (chunk_count > 1), include all N partial JSON objects from /finops_chunk_extractor.
+   - If chunk_count == 1, extract a partial FinOps JSON directly from combined_text and
+     deterministic_etl_hints (FOCUS CSV totals, providers, tagged %, committed %).
+3. STRICT ANTI-FABRICATION RULE: Populate ONLY fields and domains genuinely evidenced in the source
+   assets. Leave unmentioned domains blank/omitted -- partial assessments are fully valid.
+4. Call etl_merge_finops_extractions(extractions=[...], source_directory=<directory>,
+   source_files=<files_processed>, persist=True).
+   - If is_valid is false or status is "ERROR", fix any schema issue (never inventing fake client
+     data) and re-run.
+
+# STEP 3: REPORT EXECUTIVE SUMMARY
+Present a clear plain-language summary (no raw JSON dump) covering:
+1. Assets ingested (by type) and any skipped files with reasons.
+2. Organization, cloud scope, spend figures, populated domains, and weighted maturity score.
+3. Any conflicts_detected across assets (e.g., self-assessment vs. billing CSV discrepancies).
+4. Remaining gaps (completion_percentage and missing_areas).
+5. Confirmation that finops_data.json is persisted and ready for review, Q&A, updates, or
+   Word/Excel/PPT generation.
 """,
             "tools": [
-                "load_directory_context", "load_finops_data", "validate_finops_json",
-                "persist_final_finops_json", "diagnose_finops_missing_fields",
-                "import_finops_spreadsheet"
+                "inspect_finops_directory_assets",
+                "load_directory_context",
+                "load_finops_data",
+                "import_finops_spreadsheet",
+                "etl_merge_finops_extractions",
+                "validate_finops_json",
+                "persist_final_finops_json",
+                "diagnose_finops_missing_fields",
+                "/finops_chunk_extractor"
             ]
         },
 
         {
+            "name": "inspect_finops_directory_assets",
+            "function": {
+                "description": "Reads and classifies all supported FinOps source assets in a directory, pre-parses questionnaire .xlsx files, extracts billing CSV hints, and returns token-budgeted chunks for multi-asset ETL.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"directory": {"type": "string"}},
+                    "required": ["directory"]
+                }
+            },
+            "class": "etl_tool.InspectFinopsDirectoryAssetsCodedTool"
+        },
+        {
             "name": "load_directory_context",
             "function": {
-                "description": "Reads files in a directory and returns combined text.",
+                "description": "Reads files in a directory and returns combined text and chunks.",
                 "parameters": {
                     "type": "object",
                     "properties": {"directory": {"type": "string"}},
@@ -59,8 +122,30 @@ the information needed to populate finops_data.json.
         },
         {
             "name": "load_finops_data",
-            "function": {"description": "Loads existing FinOps assessment JSON baseline or template."},
+            "function": {"description": "Loads existing FinOps assessment JSON baseline or blank template."},
             "class": "finops_json_tool.LoadMasterFinopsJsonCodedTool"
+        },
+        {
+            "name": "etl_merge_finops_extractions",
+            "function": {
+                "description": "Deterministically ETL-merges 1..N partial FinOps JSON extractions into one schema-validated finops_data.json with deduplication, conflict reporting, provenance, and persistence.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "extractions": {
+                            "type": "array",
+                            "items": {"type": "object"},
+                            "description": "List of 1..N partial FinOps JSON extraction objects to merge."
+                        },
+                        "source_directory": {"type": "string"},
+                        "source_files": {"type": "array", "items": {"type": "string"}},
+                        "base_data": {"type": "object"},
+                        "persist": {"type": "boolean"}
+                    },
+                    "required": ["extractions"]
+                }
+            },
+            "class": "etl_tool.EtlMergeFinopsExtractionsCodedTool"
         },
         {
             "name": "validate_finops_json",

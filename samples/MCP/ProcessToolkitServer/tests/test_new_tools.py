@@ -292,3 +292,50 @@ class TestGenerateExecutiveDeck:
         assert len(decoded) == deck["size_bytes"]
 
 
+class TestFinopsMultiAssetEtl:
+    async def test_inspect_and_etl_merge_multi_asset_directory(self, tmp_path):
+        (tmp_path / "baseline.md").write_text(
+            "Organization: Contoso Cloud\nAnnual Cloud Spend: $6,000,000\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "focus.csv").write_text(
+            "ProviderName,EffectiveCost,Tags,CommitmentDiscountStatus\n"
+            "AWS,400000,CostCenter=Core,Used\n",
+            encoding="utf-8",
+        )
+
+        async with Client(server.mcp) as client:
+            insp = (await client.call_tool(
+                "inspect_finops_directory_assets",
+                {"directory": str(tmp_path), "session_id": "finops-etl-1"},
+            )).data
+            assert insp["status"] == "OK"
+            assert set(insp["files_processed"]) == {"baseline.md", "focus.csv"}
+            assert len(insp["deterministic_etl_hints"]) == 1
+
+            merged = (await client.call_tool(
+                "etl_merge_finops_extractions",
+                {
+                    "extractions": [
+                        {
+                            "source_files": ["baseline.md", "focus.csv"],
+                            "document_metadata": {"organization_name": "Contoso Cloud", "scope": "AWS"},
+                            "executive_summary": {"annual_cloud_spend_estimate": "$6,000,000"},
+                            "domains": {
+                                "cost_allocation_and_metadata": {"allocation_percentage": "100%", "maturity": "Run"},
+                            },
+                        }
+                    ],
+                    "source_directory": str(tmp_path),
+                    "source_files": ["baseline.md", "focus.csv"],
+                    "persist": True,
+                    "session_id": "finops-etl-1",
+                },
+            )).data
+        assert merged["status"] == "SUCCESS"
+        assert merged["persisted"] is True
+        assert merged["data"]["document_metadata"]["organization_name"] == "Contoso Cloud"
+        assert merged["data"]["assessment_metadata"]["source_files"] == ["baseline.md", "focus.csv"]
+
+
+

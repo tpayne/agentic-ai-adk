@@ -282,6 +282,60 @@ def _extract_msg_file(path: str) -> str:
 
 
 _EXCEL_MAX_ROWS_PER_SHEET = 200
+_CSV_MAX_ROWS = 300
+
+
+def _extract_csv_file(path: str) -> str:
+    """Extracts tabular text from a CSV file (e.g., FOCUS 1.1 / cloud billing
+    exports, FinOps scorecards, or inventory registers). Caps emitted rows at
+    `_CSV_MAX_ROWS` while still computing column-level totals across ALL rows
+    for recognizable numeric spend/cost columns so large billing CSVs retain
+    accurate aggregates."""
+    import csv
+
+    with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
+        reader = csv.reader(f)
+        rows = [row for row in reader if any(cell.strip() for cell in row)]
+
+    if not rows:
+        return ""
+
+    header = [c.strip() for c in rows[0]]
+    data_rows = rows[1:]
+    total_rows = len(data_rows)
+
+    # Compute full-file numeric totals for cost/spend/amount columns even if rows are truncated
+    cost_keywords = ("cost", "spend", "amount", "charge", "price", "billed", "effective", "savings")
+    numeric_totals = {}
+    for col_idx, col_name in enumerate(header):
+        col_low = col_name.lower()
+        if any(k in col_low for k in cost_keywords):
+            col_sum = 0.0
+            parsed_any = False
+            for r in data_rows:
+                if col_idx >= len(r):
+                    continue
+                raw = r[col_idx].strip().replace(",", "").replace("$", "")
+                if not raw:
+                    continue
+                try:
+                    col_sum += float(raw)
+                    parsed_any = True
+                except ValueError:
+                    continue
+            if parsed_any:
+                numeric_totals[col_name] = round(col_sum, 2)
+
+    lines = [f"[CSV: {total_rows} data rows, {len(header)} columns]"]
+    if numeric_totals:
+        totals_str = ", ".join(f"{k}={v:,.2f}" for k, v in numeric_totals.items())
+        lines.append(f"[Full-file numeric totals: {totals_str}]")
+    lines.append(" | ".join(header))
+    for r in data_rows[:_CSV_MAX_ROWS]:
+        lines.append(" | ".join(c.strip() for c in r))
+    if total_rows > _CSV_MAX_ROWS:
+        lines.append(f"... ({total_rows - _CSV_MAX_ROWS} more rows truncated)")
+    return "\n".join(lines)
 
 
 def _extract_excel_file(path: str) -> str:
@@ -359,6 +413,7 @@ def _extract_image_file(path: str) -> str:
 DIRECTORY_CONTEXT_EXTRACTORS = {
     ".txt": _extract_txt_file,
     ".md": _extract_txt_file,
+    ".csv": _extract_csv_file,
     ".docx": _extract_docx_file,
     ".pptx": _extract_pptx_file,
     ".pdf": _extract_pdf_file,
