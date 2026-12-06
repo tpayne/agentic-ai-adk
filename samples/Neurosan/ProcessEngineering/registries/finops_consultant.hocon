@@ -198,8 +198,8 @@ H. EXECUTIVE PRESENTATION DECK GENERATION:
                     "properties": {
                         "update_request": {"type": "string", "description": "Natural language description of requested updates."},
                         "field_updates": {"type": "object", "description": "Optional dictionary of field paths and new values."},
-                        "regenerate_report": {"type": "boolean", "description": "Whether to regenerate the Word report."},
-                        "regenerate_spreadsheet": {"type": "boolean", "description": "Whether to regenerate the Excel spreadsheet."}
+                        "regenerate_report": {"type": "boolean", "description": "Whether to regenerate the Word report. Defaults to true so JSON, Word, and Excel stay synchronized in lockstep; only pass false if the user explicitly asks to skip report regeneration."},
+                        "regenerate_spreadsheet": {"type": "boolean", "description": "Whether to regenerate the Excel spreadsheet. Defaults to true so JSON, Word, and Excel stay synchronized in lockstep; only pass false if the user explicitly asks to skip spreadsheet regeneration."}
                     },
                     "required": ["update_request"]
                 }

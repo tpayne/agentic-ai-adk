@@ -272,3 +272,37 @@ def test_validate_rejects_malformed_single_lens_stubs():
     res = validate_finops_json(doc)
     assert res["valid"] is False
     assert any("lens_assessments[0]" in issue for issue in res["issues"])
+
+
+def test_validate_catches_lens_total_mismatch_and_persist_normalizes_total(tmp_path, monkeypatch):
+    import json
+    import process_toolkit.paths as paths
+
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    doc = _sample_populated_finops_doc()
+    doc["lens_assessments"] = [
+        {
+            "capability": "Allocation",
+            "target_group": "Engineering",
+            "current_lenses": {
+                "knowledge": 1,
+                "process": 1,
+                "metrics": 1,
+                "adoption": 1,
+                "automation": 0,
+                "total": 1,  # wrong: should be 4
+            },
+        }
+    ]
+    # validate_finops_json detects the arithmetic mismatch
+    val = validate_finops_json(doc)
+    assert val["valid"] is False
+    assert any("sum to 4" in issue for issue in val["issues"])
+
+    # persist_final_finops_json deterministically normalizes total -> 4 and succeeds
+    msg = persist_final_finops_json(doc)
+    assert msg.startswith("SUCCESS:")
+    with open(tmp_path / "finops_data.json", "r", encoding="utf-8") as f:
+        saved = json.load(f)
+    assert saved["lens_assessments"][0]["current_lenses"]["total"] == 4

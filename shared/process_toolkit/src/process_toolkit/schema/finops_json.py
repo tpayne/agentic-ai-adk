@@ -290,6 +290,26 @@ def validate_finops_json(json_content: Any) -> Dict[str, Any]:
                     issues.append(
                         f"lens_assessments[{idx}] must include 'capability' and 'current_lenses' (or flat *_current lens scores)"
                     )
+                else:
+                    lens_keys = ("knowledge", "process", "metrics", "adoption", "automation")
+                    for grp_key in ("current_lenses", "target_lenses"):
+                        grp = item.get(grp_key)
+                        if not isinstance(grp, dict):
+                            continue
+                        vals = []
+                        for lk in lens_keys:
+                            if lk in grp and grp[lk] is not None:
+                                lv = grp[lk]
+                                if not isinstance(lv, (int, float)) or isinstance(lv, bool) or not (0 <= lv <= 4):
+                                    issues.append(f"lens_assessments[{idx}].{grp_key}.{lk} must be between 0 and 4, got {lv}")
+                                else:
+                                    vals.append(lv)
+                        if vals and "total" in grp and grp["total"] is not None:
+                            expected_total = sum(vals)
+                            if not isinstance(grp["total"], (int, float)) or abs(grp["total"] - expected_total) > 0.01:
+                                issues.append(
+                                    f"lens_assessments[{idx}].{grp_key}.total is {grp['total']} but lens scores sum to {expected_total}"
+                                )
 
     recs = json_content.get("actionable_recommendations")
     if recs is not None and not isinstance(recs, list):
@@ -574,6 +594,29 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
     }
 
 
+def _normalize_lens_totals_inplace(data: Dict[str, Any]) -> None:
+    """Ensures `current_lenses.total` and `target_lenses.total` match the exact sum
+    of valid 0-4 lens scores whenever lens_assessments entries are present."""
+    lens_list = data.get("lens_assessments")
+    if not isinstance(lens_list, list):
+        return
+    lens_keys = ("knowledge", "process", "metrics", "adoption", "automation")
+    for item in lens_list:
+        if not isinstance(item, dict):
+            continue
+        for grp_key in ("current_lenses", "target_lenses"):
+            grp = item.get(grp_key)
+            if not isinstance(grp, dict):
+                continue
+            vals = [
+                grp[lk] for lk in lens_keys
+                if lk in grp and isinstance(grp[lk], (int, float)) and not isinstance(grp[lk], bool) and 0 <= grp[lk] <= 4
+            ]
+            if vals:
+                total = sum(vals)
+                grp["total"] = int(total) if float(total).is_integer() else round(float(total), 2)
+
+
 def persist_final_finops_json(json_content: Any) -> str:
     """Validates and persists the final finops_data.json to the output directory."""
     if not json_content or (isinstance(json_content, dict) and len(json_content) == 0):
@@ -587,10 +630,13 @@ def persist_final_finops_json(json_content: Any) -> str:
             logger.warning("persist_final_finops_json received a string that is not valid JSON: %s", e)
             return f"ERROR: Could not parse JSON content: {e}"
 
-    if isinstance(json_content, dict) and isinstance(json_content.get("capability_weights"), dict):
-        from process_toolkit.finops.weights import sanitize_capability_weights_block
-        json_content = dict(json_content)
-        json_content["capability_weights"] = sanitize_capability_weights_block(json_content["capability_weights"])
+    if isinstance(json_content, dict):
+        import copy
+        json_content = copy.deepcopy(json_content)
+        if isinstance(json_content.get("capability_weights"), dict):
+            from process_toolkit.finops.weights import sanitize_capability_weights_block
+            json_content["capability_weights"] = sanitize_capability_weights_block(json_content["capability_weights"])
+        _normalize_lens_totals_inplace(json_content)
 
     validation = validate_finops_json(json_content)
     if not validation["valid"]:

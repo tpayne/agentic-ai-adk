@@ -96,6 +96,20 @@ def _is_unassessed_sentinel(text: Any) -> bool:
     return bool(_UNASSESSED_SENTINEL_RE.match(s))
 
 
+def _truncate_title(text: str, max_len: int = 120) -> str:
+    """Truncates a recommendation title cleanly at the first sentence or last
+    word boundary rather than slicing mid-word."""
+    s = re.sub(r"\s+", " ", (text or "").strip())
+    if len(s) <= max_len:
+        return s
+    # Prefer the first complete sentence if it fits reasonably within max_len
+    m_sent = re.match(r"^(.+?[.!?])(?:\s+|$)", s)
+    if m_sent and 20 <= len(m_sent.group(1)) <= max_len:
+        return m_sent.group(1).strip()
+    cut = s[: max_len - 3].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{cut}..." if cut else s[: max_len - 3] + "..."
+
+
 def _sanitize_domain_payload(dom_val: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str], List[str]]:
     """Cleans a domain dict from an extraction before merging:
     - Strips unassessed/out-of-scope sentinel strings (e.g., 'NOT evaluated during this baseline self-assessment')
@@ -732,12 +746,21 @@ def etl_merge_finops_extractions(
         for cap in ext_obj.get("capabilities") or []:
             if not isinstance(cap, dict) or not has_captured_value(cap):
                 continue
-            # Skip unpopulated questionnaire rows that carry no metric/score/situation
-            # (but not a capability has_captured_value already approved via
-            # some OTHER genuinely-captured field, e.g. evidence/target_score --
-            # this filter must never be narrower than has_captured_value's own
-            # definition of "captured", or it silently drops valid partial data).
-            if (
+            # Questionnaire rows exported by `import_finops_assessment_spreadsheet`
+            # always carry template default `evidence` text even on unanswered rows.
+            # Skip unanswered questionnaire rows (blank metric_raw, score, maturity_level,
+            # and current_situation) so blank template rows do not bloat finops_data.json.
+            is_questionnaire_row = "target_field" in cap and "metric_raw" in cap
+            if is_questionnaire_row:
+                if (
+                    not str(cap.get("metric_raw") or "").strip()
+                    and cap.get("score") is None
+                    and cap.get("current_score") is None
+                    and not str(cap.get("maturity_level") or "").strip()
+                    and not str(cap.get("current_situation") or "").strip()
+                ):
+                    continue
+            elif (
                 not cap.get("metric_raw")
                 and cap.get("current_score") is None
                 and cap.get("score") is None
@@ -890,13 +913,14 @@ def etl_merge_finops_extractions(
             rk = _norm_key(r_txt)
             if rk and rk not in recs_seen:
                 recs_seen.add(rk)
+                clean_title = _truncate_title(r_txt, 120)
                 merged_recs.append({
                     "recommendation_id": "",
-                    "title": r_txt[:120],
+                    "title": clean_title,
                     "domain": dom_label,
                     "priority": "P2",
                     "effort": "Medium",
-                    "financial_impact": r_txt if len(r_txt) > 120 else "",
+                    "financial_impact": r_txt if clean_title != r_txt.strip() else "",
                 })
         if not merged_recs:
             for action in (merged.get("executive_summary") or {}).get("top_10_priority_actions") or []:
@@ -906,7 +930,7 @@ def etl_merge_finops_extractions(
                     recs_seen.add(rk)
                     merged_recs.append({
                         "recommendation_id": "",
-                        "title": act_txt[:120],
+                        "title": _truncate_title(act_txt, 120),
                         "domain": "Cross-Domain FinOps",
                         "priority": "P1",
                         "effort": "Medium",

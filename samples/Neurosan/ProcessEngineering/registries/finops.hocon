@@ -160,13 +160,17 @@ spend numbers, 5-Lens scores, or placeholder defaults.
        target_maturity_score, industry_benchmark_score, annual_cloud_spend_estimate,
        estimated_savings_percentage, key_strengths, critical_gaps, executive_takeaway,
        top_10_priority_actions)
-     * capability_weights (percentage-normalized weights summing to 100% with preset and rationale)
+     * capability_weights (leave `{}` unless custom weights were requested; if populated, use ONLY
+       the standard keys `preset`, `rationale`, `domain_weights`, `capability_weights`,
+       `scorecard_area_weights` summing to 100%)
      * capabilities (assessed capabilities with current_score, target_score, industry_benchmark,
        current_situation, recommendation, action_items, benefits)
-     * domains (ONLY domains actually covered in the captured inputs -- omit unassessed domains)
+     * domains (ONLY domains actually covered in the captured inputs -- omit unassessed domains
+       completely rather than writing "Not assessed", "None", or placeholder maturity values)
      * lens_assessments (ONLY if explicit numeric 0-4 per-lens ratings were supplied by the user,
        formatted with `capability`, `target_group`, and `current_lenses: {knowledge, process,
-       metrics, adoption, automation, total}` -- leave `[]` otherwise; NEVER invent `{lens, score}` stubs)
+       metrics, adoption, automation, total}` where `total` equals the exact sum 0-20 -- leave `[]`
+       otherwise; NEVER invent `{lens, score}` stubs or fabricated 5-Lens rows)
      * maturity_matrix, observations_and_findings, actionable_recommendations, roadmap,
        adoption_playbook, glossary_and_references (ONLY when grounded in captured data)
    - If finops_analysis is empty/drained (iteration 2+ revision pass), keep the existing baseline

@@ -19,19 +19,21 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
          `overall_maturity`, `maturity_score`, `target_maturity_score`, `industry_benchmark_score`,
          `annual_cloud_spend_estimate`, `estimated_savings_percentage`, `key_strengths`,
          `critical_gaps`, `executive_takeaway`, `top_10_priority_actions`.
-       - `capability_weights` (if custom weighting or multiple assessed domains apply): percentage-
-         normalized weights summing to 100% with `preset` and `rationale`.
+       - `capability_weights` (leave `{}` unless custom weights were requested; if populated, use
+         ONLY standard keys `preset`, `rationale`, `domain_weights`, `capability_weights`,
+         `scorecard_area_weights` summing to 100%).
        - `capabilities` (only for assessed FinOps Foundation capabilities): `id`, `domain`,
          `capability`, `current_score`, `target_score`, `industry_benchmark`, `current_situation`,
          tailored `recommendation`, `action_items` (`[{title, detail}]`), `benefits` (`[{title, detail}]`).
        - `domains` (ONLY domains actually covered in the captured inputs -- omit unassessed domains
-         rather than filling placeholders): `cost_allocation_and_metadata`,
-         `budgeting_and_forecasting`, `rate_optimization`, `workload_optimization`,
-         `unit_economics_and_kpis`, `network_and_data_transfer`, `ai_and_data_platforms`,
-         `organizational_governance_and_culture`, `sustainability`.
+         completely rather than writing "Not assessed", "None", or placeholder maturity values):
+         `cost_allocation_and_metadata`, `budgeting_and_forecasting`, `rate_optimization`,
+         `workload_optimization`, `unit_economics_and_kpis`, `network_and_data_transfer`,
+         `ai_and_data_platforms`, `organizational_governance_and_culture`, `sustainability`.
        - `lens_assessments` (ONLY if explicit numeric 0-4 per-lens ratings were captured, using
          `capability`, `target_group`, and `current_lenses: {knowledge, process, metrics, adoption,
-         automation, total}` -- leave `[]` otherwise; NEVER invent `{lens, score}` stubs).
+         automation, total}` where `total` equals the exact sum 0-20 -- leave `[]` otherwise;
+         NEVER invent `{lens, score}` stubs or fabricated 5-Lens rows).
        - `maturity_matrix`, `observations_and_findings`, `actionable_recommendations` (prioritized
          P1/P2/P3 with effort and impact), `roadmap` (Phase 1/2/3), `adoption_playbook`, and
          `glossary_and_references` -- populate ONLY when grounded in captured assessment data.

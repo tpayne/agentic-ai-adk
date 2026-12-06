@@ -420,3 +420,30 @@ def test_etl_merge_auto_preserves_questionnaire_lens_assessments_from_source_dir
     assert summary["has_data"] is True
     assert summary["bottleneck_lens"] == "Automation"
     assert summary["bottleneck_current_score"] == 0.0
+    # Unanswered questionnaire rows (with default template evidence only) must NOT bloat capabilities
+    assert all(
+        str(c.get("metric_raw") or "").strip() or c.get("score") is not None
+        for c in merged["capabilities"]
+    )
+    assert len(merged["capabilities"]) <= 6
+
+
+def test_etl_truncate_title_never_slices_mid_word():
+    from process_toolkit.finops.etl import _truncate_title
+
+    long_rec = (
+        "Enforce mandatory CostCenter, Owner, and Environment tags via AWS SCP / GCP Org Policy and "
+        "Terraform CI checks. Deploy tag-on-create Azure Policy / AWS SCP deny rules."
+    )
+    title = _truncate_title(long_rec, 120)
+    assert len(title) <= 120
+    assert title.endswith("Terraform CI checks.")
+
+    long_single_sentence = (
+        "Expand AWS Savings Plans and introduce 1-year GCP Committed Use Discounts (CUDs) to raise "
+        "actual commitment coverage from 44% to 75% across steady-state production compute workloads"
+    )
+    title2 = _truncate_title(long_single_sentence, 120)
+    assert len(title2) <= 120
+    assert title2.endswith("...")
+    assert not title2.endswith(" ...")
