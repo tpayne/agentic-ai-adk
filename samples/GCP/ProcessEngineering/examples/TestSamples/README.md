@@ -41,3 +41,30 @@ Example request:
 The bidder brief deliberately omits prices, certifications, customer
 references, and binding service-level commitments so the response can be
 checked for unsupported claims.
+
+## FinOps Multi-Asset Assessment Import
+
+`FinOps/Northwind_Cloud_Baseline/` is a fictional multi-asset FinOps assessment
+package containing 5 distinct file formats to exercise multi-asset directory
+import, cross-file conflict detection, deterministic FOCUS CSV pre-ETL,
+questionnaire pre-ETL, and partial-data reporting:
+
+- `01_Baseline_Self_Assessment.docx` — Draft self-assessment claiming `Walk`
+  maturity (85% tag allocation, 75% commitment coverage) while explicitly
+  marking **Cloud Sustainability** and **AI & Data Platforms** as unassessed.
+- `02_FOCUS_1_1_Billing_Export.csv` — Fictional FOCUS 1.1 multi-cloud billing
+  export (AWS + GCP, \$1.0M monthly sample) whose actual figures intentionally
+  conflict with the self-assessment (67.5% tagged spend vs. claimed 85%, and
+  44.0% committed spend vs. claimed 75%).
+- `03_Executive_Unit_Economics_Review.pptx` — Executive deck covering unit cost
+  per shipped parcel, idle non-prod waste, orphaned EBS volumes, and NAT Gateway
+  egress share.
+- `04_FinOps_Governance_Notes.md` — Stakeholder notes covering decentralized
+  operating model, Finance vs. Engineering cohort divergence, and priority
+  recommendations.
+- `05_FinOps_Questionnaire_Partial.xlsx` — Partially populated FinOps Foundation
+  questionnaire workbook including a 5-Lens Allocation entry with 0/4 Automation.
+
+Example import request from the ProcessEngineering project directory:
+
+> Import the FinOps baseline assessment assets in `./examples/TestSamples/FinOps/Northwind_Cloud_Baseline` into `finops_data.json`. Highlight any discrepancies between the self-assessment and the FOCUS billing export, and leave unassessed domains empty.

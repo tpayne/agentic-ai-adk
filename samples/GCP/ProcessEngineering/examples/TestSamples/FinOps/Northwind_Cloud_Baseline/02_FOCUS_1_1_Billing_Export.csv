@@ -1,0 +1,9 @@
+BillingPeriodStart,ProviderName,ServiceName,RegionName,BilledCost,EffectiveCost,CommitmentDiscountStatus,Tags
+2026-10-01,AWS,AmazonEC2,us-east-1,260000,220000,Used,CostCenter=Logistics;Owner=CorePlatform
+2026-10-01,AWS,AmazonRDS,us-east-1,140000,120000,Used,CostCenter=Logistics;Owner=DataOps
+2026-10-01,AWS,AmazonEBS,us-east-1,95000,95000,Unused,CostCenter=Logistics;Owner=CorePlatform
+2026-10-01,AWS,NATGateway,us-east-1,80000,80000,Unused,
+2026-10-01,GCP,ComputeEngine,us-central1,165000,140000,Unused,CostCenter=Tracking;Owner=Fulfillment
+2026-10-01,GCP,CloudStorage,us-central1,115000,115000,Unused,
+2026-10-01,GCP,BigQuery,us-central1,130000,130000,Unused,
+2026-10-01,AWS,AmazonS3,us-east-1,100000,100000,Used,CostCenter=Fulfillment;Owner=StorageOps

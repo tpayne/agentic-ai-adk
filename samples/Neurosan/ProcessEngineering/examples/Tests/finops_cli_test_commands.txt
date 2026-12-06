@@ -1,0 +1,133 @@
+# ============================================================
+# FinOps Foundation Assessment & Multi-Asset ETL robustness test script
+#
+# Run from samples/Neurosan/ProcessEngineering:
+#   uv run python cli.py -f examples/Tests/finops_cli_test_commands.txt
+#
+# Exercises FinOps_Import_Agent (with FinOps_Chunk_Extractor_Agent map-reduce
+# and deterministic multi-asset ETL), FinOps_Consultant_Agent, FinOps_Reviewer_Agent,
+# FinOps_Simulation_Query_Agent, FinOps_Pipeline, and FinOps_Update_Pipeline
+# end to end:
+#   - Clean-slate negative & anti-bias checks (missing/empty directory, bare
+#     creation stop condition, simulation without spend, regenerate before save,
+#     0% blank intake status with zero hardcoded Acme / $12M dummy data).
+#   - Advisory vs. execution routing precedence ("what do I need to do to run a
+#     FinOps assessment" with background document mentions routes to
+#     FinOps_Consultant_Agent, NOT FinOps_Import_Agent).
+#   - Multi-asset directory import & ETL across 5 formats (.docx, .csv, .pptx,
+#     .md, .xlsx) with intentional self-assessment vs. FOCUS 1.1 billing CSV
+#     conflicts and deliberately unassessed domains (Sustainability, AI & Data).
+#   - Consultant Q&A, gap diagnostics, financial simulation, quality audit,
+#     capability weight updates, and partial-data Word/Excel/PPT generation.
+#   - Sole literal restore of an exported finops_data.json.
+#   - Fresh inline FinOps creation pipeline with iterative review loop.
+#
+# Test fixture (already in this repo), referenced by path RELATIVE to
+# samples/Neurosan/ProcessEngineering:
+#   ../../GCP/ProcessEngineering/examples/TestSamples/FinOps/Northwind_Cloud_Baseline
+# ============================================================
+
+$ rm -f output/finops_data.json output/*.docx output/*.xlsx output/*.pptx
+$ mkdir -p /tmp/finops_test_empty_dir
+$ rm -rf /tmp/finops_test_missing_dir /tmp/finops_literal_restore_dir
+sleep 1
+
+# ------------------------------------------------------------
+# PART A -- negative, anti-bias & advisory routing checks (nothing saved yet)
+# ------------------------------------------------------------
+
+# A1. NEGATIVE: import from a directory that does not exist -- must report NOT_FOUND, not fabricate
+Import the FinOps assessment files from /tmp/finops_test_missing_dir into finops_data.json.
+
+# A2. NEGATIVE: import from an empty directory -- must report no usable content, not fabricate
+Import the FinOps assessment files from /tmp/finops_test_empty_dir into finops_data.json.
+
+# A3. NEGATIVE: bare, underspecified creation request -- must NOT fabricate Acme / $12M
+Create a FinOps assessment.
+
+# A4. NEGATIVE: financial simulation before any assessment/spend is saved -- must error cleanly
+Run a FinOps savings simulation on our cloud spend.
+
+# A5. NEGATIVE: regenerate FinOps document before anything has been saved
+Regenerate the FinOps assessment report.
+
+# A6. ADVISORY ROUTING PRECEDENCE: asking "what do I need to do" while mentioning baseline docs
+# as background context (no path, no import command) MUST route to FinOps_Consultant_Agent,
+# NOT FinOps_Import_Agent.
+I want to run a FinOps Foundation assessment, what do I need to do to do it? I have some \
+documents relating to a baseline self-assessment that they did and my task is to help confirm \
+that assessment, identify things that might need to change, and then give a backlog of new \
+recommendations.
+
+# A7. GENERAL (dual-mode consultant): purely general FinOps question with nothing saved yet
+What is a recommended compute commitment coverage target in FinOps, and how do the 5 Lenses score maturity?
+
+# A8. ANTI-BIAS BLANK STATE: checking missing fields with nothing saved must report 0% complete
+# (never referencing Acme Global Enterprise or $12M).
+What information is missing from our FinOps assessment?
+
+clear
+
+# ------------------------------------------------------------
+# PART B -- Multi-asset directory import & ETL (positive flow)
+# ------------------------------------------------------------
+
+# B1. POSITIVE: multi-asset directory import across .docx, .csv (FOCUS 1.1), .pptx, .md, and .xlsx.
+# Confirm: all 5 assets ingested, self-assessment vs FOCUS CSV allocation/coverage discrepancy
+# flagged, Sustainability and AI & Data Platforms left uncaptured, finops_data.json persisted.
+Import the FinOps baseline assessment assets from \
+../../GCP/ProcessEngineering/examples/TestSamples/FinOps/Northwind_Cloud_Baseline \
+into finops_data.json. Highlight any discrepancies between the self-assessment and the FOCUS \
+billing export, and do not fabricate unassessed domains.
+
+# B2-B4. Consultant queries against the imported multi-asset baseline
+What is in our saved FinOps assessment, and which source files did it come from?
+What gaps or missing domains remain in our FinOps assessment?
+What are the 5-Lens bottlenecks in our saved FinOps assessment?
+
+# B5. Financial simulation over the imported Northwind Cloud Logistics baseline ($9.4M spend)
+Run a FinOps savings and commitment coverage simulation on our saved assessment.
+
+# B6. Quality audit (FinOps_Reviewer_Agent) -- should scrutinize overstated self-assessed maturity
+Review our saved FinOps assessment for quality, overstated ratings, and suggested improvements.
+
+# B7. Explicit metric & weighting update (synchronized JSON + Word + Excel)
+Apply regulated banking weights to our FinOps assessment and update commitment coverage to 72%.
+
+# B8. Generate executive PowerPoint deck from the imported partial assessment
+Generate an executive PowerPoint slide deck for our FinOps assessment.
+
+list
+
+clear
+
+# ------------------------------------------------------------
+# PART C -- Sole literal restore of finops_data.json
+# ------------------------------------------------------------
+
+$ mkdir -p /tmp/finops_literal_restore_dir
+$ cp output/finops_data.json /tmp/finops_literal_restore_dir/finops_data.json
+$ rm -f output/finops_data.json
+
+# C1. POSITIVE: directory containing ONLY finops_data.json must restore verbatim
+Import the FinOps assessment from /tmp/finops_literal_restore_dir.
+
+# C2. Confirm the restored baseline is intact
+What organization and annual cloud spend are in our saved FinOps assessment?
+
+clear
+
+# ------------------------------------------------------------
+# PART D -- Inline FinOps creation pipeline (non-import scenario)
+# ------------------------------------------------------------
+
+$ rm -f output/finops_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# D1. POSITIVE: fresh inline creation (with review-iteration loop), verifying non-import path
+Create a FinOps assessment for Harborlight Retail spending $6,500,000 annually across AWS and Azure. \
+Current state: 58% cost allocation via manual tags (Crawl), quarterly spreadsheet forecasting with \
+19% variance (Crawl), 42% commitment coverage on AWS Savings Plans with no Azure Reservations (Crawl), \
+non-production environments run 24/7 with no automated scheduling (Crawl), and no formal FinOps CoE. \
+Do not fabricate unassessed domains such as Sustainability or AI & Data Platforms.
+
+list
