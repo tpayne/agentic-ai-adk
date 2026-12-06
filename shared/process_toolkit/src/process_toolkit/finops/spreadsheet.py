@@ -2948,7 +2948,7 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
             ("Step 5: Review 5-Lens Rubric (Tab 8)", "Before taking the 5-Lens assessment, review Tab 8: '5-Lens Rubric & Framework'. Understand the 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) and review the complete 22-capability taxonomy across the 4 FinOps domains."),
             ("Step 6: Execute 5-Lens Scoring (Tab 9)", "Go to Tab 9: '5-Lens Assessment'. Select your stakeholder Target Group (dropdown) and Target Capability (dropdown). Select Target Lens Ratings (Cols D-H) and Current Observed Lens Ratings (Cols I-M). Automated formulas compute Current Score (0-20), Target Score (0-20), Relative Gap, % Progress, and Current/Target Maturity."),
             ("Step 7: Review Scorecard & Grading (Tab 10)", "Go to Tab 10: 'Maturity Scorecard & Grading'. Review the composite 1.0 - 5.0 score per domain, overall maturity grade (Crawl, Walk, Run), qualitative status badges (GOOD, NEEDS WORK, CRITICAL GAP), and synthesized strengths and priority action recommendations."),
-            ("Step 8: Analyze Visual Charts (Last Tab)", "Navigate to the final worksheet: 'Visual Analytics & Results'. Review the 4 visual charts: (1) Capability Current vs Target Scores, (2) Relative Gap Bottlenecks, (3) 5-Lens Orthogonal Profiles (revealing whether gaps stem from knowledge, process, or automation), and (4) Domain Composite Scores."),
+            ("Step 8: Analyze Visual Charts & Dashboards (Last Tab)", "Navigate to the final worksheet: 'Visual Analytics & Results'. Review both the live interactive Excel charts (Capability Current vs Target, Relative Gap Bottlenecks, 5-Lens Orthogonal Profiles, Domain Composite Scores) and the embedded Executive Dashboard Graphics matching the presentation deck (Maturity Overview gauges, 4-Domain Dashboard, Weighting Model, Spend & Savings Bridge Waterfall, 5-Lens Radar, ROI vs Effort Matrix, and Adoption Playbook — shown for all captured sections)."),
             ("Step 9: Pipeline Ingestion & Reports", "Provide the completed workbook to FinOps_Consultant_Agent or run import_finops_assessment_spreadsheet. The agent ingests both interview responses and 5-Lens ratings into finops_data.json and synchronizes the executive Word report (*_FinOps_Assessment.docx) in lockstep."),
         ]),
         ("MATURITY RATING BENCHMARKS & LENS DEFINITIONS", [
@@ -2985,6 +2985,37 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
         r_idx += 1  # Empty row spacer between sections
 
 
+def _resolve_slide_deck_dashboard_graphics(data: Optional[Dict[str, Any]]) -> List[Tuple[str, str]]:
+    """Renders (or fetches from cache) the same executive dashboard PNGs used in
+    the FinOps PowerPoint slide deck, strictly filtered to visuals backed by
+    captured data. Returns list of ``(title, png_path)`` pairs."""
+    if not isinstance(data, dict) or not data:
+        return []
+    try:
+        from ..docgen.finops_charts import generate_finops_chart_bundle
+
+        bundle = generate_finops_chart_bundle(data)
+    except Exception:
+        logger.exception("Failed to generate FinOps dashboard chart bundle for Excel workbook.")
+        return []
+
+    specs = [
+        ("executive_overview", "Executive Maturity Overview vs. Peer Benchmark"),
+        ("full_dashboard", "FinOps Foundation 4-Domain Maturity Dashboard"),
+        ("weighting_model", "Scoring Methodology & Capability Weighting Model"),
+        ("savings_waterfall", "Annual Cloud Spend & Savings Bridge Waterfall"),
+        ("lens_radar", "FinOps Foundation 5-Lens Orthogonal Radar Dashboard"),
+        ("roi_matrix", "Prioritized Recommendations ROI vs. Effort Matrix"),
+        ("adoption_playbook", "FinOps Adoption & OCM Playbook Dashboard"),
+    ]
+    graphics: List[Tuple[str, str]] = []
+    for key, title in specs:
+        path = bundle.get(key)
+        if path and os.path.isfile(path):
+            graphics.append((title, path))
+    return graphics
+
+
 def _create_visual_analytics_tab(
     wb: openpyxl.Workbook,
     data: Optional[Dict[str, Any]] = None,
@@ -2993,11 +3024,16 @@ def _create_visual_analytics_tab(
     lens_meta: Optional[Dict[str, int]] = None,
     scorecard_meta: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """Builds the Visual Analytics & Results tab featuring interactive charts and live formula KPI cards.
+    """Builds the Visual Analytics & Results tab featuring interactive charts,
+    live formula KPI cards, and (for populated assessments) the executive
+    dashboard graphics matching the FinOps slide deck.
 
-    Only creates sections and charts backed by tabs that exist in the workbook.
+    Only creates sections, charts, and dashboard graphics backed by captured data.
     """
-    if not blank_template and lens_meta is None and scorecard_meta is None:
+    dashboard_graphics: List[Tuple[str, str]] = (
+        [] if blank_template else _resolve_slide_deck_dashboard_graphics(data)
+    )
+    if not blank_template and lens_meta is None and scorecard_meta is None and not dashboard_graphics:
         return
 
     ws = wb.create_sheet(title="Visual Analytics & Results")
@@ -3084,10 +3120,11 @@ def _create_visual_analytics_tab(
         ws[bot_l].fill = light_slate_fill
         ws[bot_l].alignment = Alignment(horizontal="center", vertical="center")
 
-    for r in range(4, 6):
-        ws.row_dimensions[r].height = 20
-        for c in range(1, 12):
-            ws.cell(row=r, column=c).border = cell_border
+    if kpis:
+        for r in range(4, 6):
+            ws.row_dimensions[r].height = 20
+            for c in range(1, 12):
+                ws.cell(row=r, column=c).border = cell_border
 
     sec2_start_row = 7
 
@@ -3268,6 +3305,94 @@ def _create_visual_analytics_tab(
         ch4.set_categories(cat4)
         ch4.legend = None
         ws.add_chart(ch4, f"L{sec2_start_row}")
+
+        dashboard_start_row = sec2_start_row + max(domain_count + 4, 22)
+    else:
+        dashboard_start_row = sec2_start_row
+
+    # 5. Executive Dashboard Graphics (same high-DPI visuals used in the FinOps slide deck)
+    if dashboard_graphics:
+        import io
+        import math
+        from openpyxl.drawing.image import Image as XLImage
+        from PIL import Image as PILImage
+
+        # Ensure left (A..J) and right (L..U) gallery columns have generous widths
+        for c_idx in range(1, 11):
+            col_let = get_column_letter(c_idx)
+            if (ws.column_dimensions[col_let].width or 0) < 12:
+                ws.column_dimensions[col_let].width = 12
+        ws.column_dimensions["K"].width = 4
+        for c_idx in range(12, 22):
+            col_let = get_column_letter(c_idx)
+            if (ws.column_dimensions[col_let].width or 0) < 12:
+                ws.column_dimensions[col_let].width = 12
+
+        sec_idx = (1 if lens_meta is not None else 0) + (1 if (scorecard_meta is not None and scorecard_meta.get("count", 0) > 0) else 0) + 1
+        ws.merge_cells(f"A{dashboard_start_row}:U{dashboard_start_row}")
+        hdr_cell = ws.cell(
+            row=dashboard_start_row,
+            column=1,
+            value=f"{sec_idx}. EXECUTIVE DASHBOARD GRAPHICS (SLIDE-DECK VISUAL ANALYTICS)",
+        )
+        hdr_cell.font = font_sec_title
+        hdr_cell.fill = light_slate_fill
+        hdr_cell.alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[dashboard_start_row].height = 24
+
+        cur_row = dashboard_start_row + 2
+        target_width_px = 680
+
+        for pair_idx in range(0, len(dashboard_graphics), 2):
+            pair = dashboard_graphics[pair_idx : pair_idx + 2]
+            ws.row_dimensions[cur_row].height = 22
+            max_scaled_h_px = 0
+
+            for slot_idx, (g_title, png_path) in enumerate(pair):
+                if slot_idx == 0:
+                    start_col, end_col, anchor_col = "A", "J", "A"
+                else:
+                    start_col, end_col, anchor_col = "L", "U", "L"
+
+                ws.merge_cells(f"{start_col}{cur_row}:{end_col}{cur_row}")
+                cap_cell = ws[f"{start_col}{cur_row}"]
+                cap_cell.value = g_title
+                cap_cell.font = font_table_hdr
+                cap_cell.fill = blue_header_fill if slot_idx == 0 else dark_slate_fill
+                cap_cell.alignment = Alignment(horizontal="left", vertical="center")
+
+                try:
+                    with open(png_path, "rb") as img_f:
+                        raw_png = img_f.read()
+                    with PILImage.open(io.BytesIO(raw_png)) as pil_img:
+                        orig_w, orig_h = pil_img.size
+                    scaled_w = target_width_px
+                    scaled_h = max(180, int(round(orig_h * (scaled_w / max(orig_w, 1)))))
+                    max_scaled_h_px = max(max_scaled_h_px, scaled_h)
+
+                    xl_img = XLImage(io.BytesIO(raw_png))
+                    xl_img.width = scaled_w
+                    xl_img.height = scaled_h
+                    ws.add_image(xl_img, f"{anchor_col}{cur_row + 1}")
+                except Exception:
+                    logger.exception("Failed to embed dashboard graphic '%s' into Excel.", g_title)
+
+            rows_for_img = math.ceil(max_scaled_h_px / 26.0) + 2 if max_scaled_h_px else 16
+            for r_fill in range(cur_row + 1, cur_row + 1 + rows_for_img):
+                ws.row_dimensions[r_fill].height = 20
+            cur_row += 1 + rows_for_img
+
+        # CC BY 4.0 attribution footer beneath executive dashboard gallery
+        ws.merge_cells(f"A{cur_row}:U{cur_row}")
+        attr_cell = ws[f"A{cur_row}"]
+        attr_cell.value = (
+            "Attribution (CC BY 4.0): FinOps Framework taxonomy, 5-Lens maturity model, and playbook visuals are adapted "
+            "from the FinOps Foundation (https://www.finops.org/) under CC BY 4.0. Independent tool — not endorsed by the FinOps Foundation."
+        )
+        attr_cell.font = Font(name="Arial", size=8, italic=True, color="475569")
+        attr_cell.fill = light_slate_fill
+        attr_cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.row_dimensions[cur_row].height = 24
 
 
 def _get_nested_val(data: Dict[str, Any], path: Optional[str]) -> str:

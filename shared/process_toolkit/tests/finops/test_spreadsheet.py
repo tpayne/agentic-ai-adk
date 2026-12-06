@@ -308,3 +308,74 @@ def test_spreadsheet_configurable_weights_roundtrip(tmp_path):
     assert abs(sum(cw["capability_weights"].values()) - 100.0) < 0.2
     assert cw["scorecard_area_weights"]["CAP-005"] > 20.0
     assert abs(sum(cw["scorecard_area_weights"].values()) - 100.0) < 0.2
+
+
+def test_visual_analytics_last_tab_embeds_slide_deck_dashboards_for_populated_only(tmp_path):
+    import json
+    from pathlib import Path
+
+    # 1. Blank template: 4 native charts, 0 static dashboard PNGs
+    blank_path = tmp_path / "blank.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(blank_path), blank_template=True)
+    wb_blank = openpyxl.load_workbook(str(blank_path))
+    assert wb_blank.sheetnames[-1] == "Visual Analytics & Results"
+    ws_blank = wb_blank["Visual Analytics & Results"]
+    assert len(ws_blank._charts) == 4
+    assert len(ws_blank._images) == 0
+
+    # 2. Partial populated assessment (only rate_optimization captured):
+    #    embeds ONLY visuals backed by captured data (no 5-Lens, ROI, Waterfall, or Playbook)
+    partial_data = {
+        "document_metadata": {"organization_name": "Partial FinOps Co"},
+        "domains": {
+            "rate_optimization": {
+                "commitment_coverage_percentage": "72%",
+                "maturity": "Walk",
+            }
+        },
+    }
+    partial_path = tmp_path / "partial.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(partial_path), data=partial_data)
+    wb_partial = openpyxl.load_workbook(str(partial_path))
+    assert wb_partial.sheetnames[-1] == "Visual Analytics & Results"
+    ws_partial = wb_partial["Visual Analytics & Results"]
+    assert len(ws_partial._images) >= 2
+    partial_text = "\n".join(
+        str(c.value) for row in ws_partial.iter_rows() for c in row if c.value is not None
+    )
+    assert "EXECUTIVE DASHBOARD GRAPHICS (SLIDE-DECK VISUAL ANALYTICS)" in partial_text
+    assert "FinOps Foundation 4-Domain Maturity Dashboard" in partial_text
+    assert "5-Lens Orthogonal Radar Dashboard" not in partial_text
+    assert "ROI vs. Effort Matrix" not in partial_text
+    assert "Spend & Savings Bridge Waterfall" not in partial_text
+    assert "Adoption & OCM Playbook Dashboard" not in partial_text
+
+    # 3. Full populated assessment (canonical FinOps example):
+    #    embeds the full set of slide-deck executive dashboard graphics on the last tab
+    example_json = (
+        Path(__file__).resolve().parents[4]
+        / "samples"
+        / "GCP"
+        / "ProcessEngineering"
+        / "examples"
+        / "FinOps"
+        / "finops_data.json"
+    )
+    full_data = json.loads(example_json.read_text(encoding="utf-8"))
+    full_path = tmp_path / "full.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(full_path), data=full_data)
+    wb_full = openpyxl.load_workbook(str(full_path))
+    assert wb_full.sheetnames[-1] == "Visual Analytics & Results"
+    ws_full = wb_full["Visual Analytics & Results"]
+    assert len(ws_full._images) >= 6
+    full_text = "\n".join(
+        str(c.value) for row in ws_full.iter_rows() for c in row if c.value is not None
+    )
+    assert "Executive Maturity Overview vs. Peer Benchmark" in full_text
+    assert "FinOps Foundation 4-Domain Maturity Dashboard" in full_text
+    assert "Scoring Methodology & Capability Weighting Model" in full_text
+    assert "Annual Cloud Spend & Savings Bridge Waterfall" in full_text
+    assert "FinOps Foundation 5-Lens Orthogonal Radar Dashboard" in full_text
+    assert "Prioritized Recommendations ROI vs. Effort Matrix" in full_text
+    assert "CC BY 4.0" in full_text
+
