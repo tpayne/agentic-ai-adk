@@ -295,3 +295,27 @@ def test_root_router_and_consultant_prioritize_advisory_planning_over_import():
     assert "ASSESSMENT PLANNING & ENGAGEMENT APPROACH" in consultant_text
 
 
+def test_gcp_router_routes_5_lens_bottlenecks_and_weights_to_consultant_and_update_preserves_lenses():
+    from pathlib import Path
+
+    root_dir = Path(__file__).resolve().parents[1]
+    router_text = (root_dir / "instructions" / "common" / "agent.txt").read_text(encoding="utf-8")
+    finops_agent_text = (root_dir / "instructions" / "finops" / "finops_agent.txt").read_text(encoding="utf-8")
+    import_text = (root_dir / "instructions" / "finops" / "import_agent.txt").read_text(encoding="utf-8")
+
+    s3h = router_text.index("### 3h. FINOPS COST OPTIMIZATION & COMMITMENT SIMULATION")
+    s4a = router_text.index("### 4a. PROCESS EXPLANATION / REVIEW", s3h)
+    sec_3h = router_text[s3h:s4a]
+    assert "5-Lens bottlenecks" in sec_3h
+    assert "FinOps_Consultant_Agent" in sec_3h
+
+    s1j = router_text.index("### 1j. FINOPS ASSESSMENT CREATION OR UPDATE")
+    s2 = router_text.index("## 2. MODIFICATION REQUESTS", s1j)
+    sec_1j = router_text[s1j:s2]
+    assert "capability weighting preset" in sec_1j
+    assert "update_finops_assessment" in sec_1j
+
+    assert "Never drop `lens_assessments`" in finops_agent_text
+    assert 'NEVER write\n     "NOT evaluated"' in import_text or '"NOT evaluated"' in import_text
+
+

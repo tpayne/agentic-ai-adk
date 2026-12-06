@@ -45,6 +45,20 @@ class TestListOutputDocuments:
         assert [d["filename"] for d in docs] == ["Newer.docx", "Older.docx"]
 
 
+class TestListOutputPresentationsAndSpreadsheets:
+    def test_lists_pptx_and_xlsx_and_skips_lockfiles(self):
+        _write_output_file("Northwind_FinOps_Executive_Deck.pptx", b"pptx-bytes")
+        _write_output_file("finops_assessment.xlsx", b"xlsx-bytes")
+        _write_output_file("~$finops_assessment.xlsx", b"lock")
+        _write_output_file(".~lock.finops_assessment.xlsx#", b"lock")
+
+        decks = artifact_downloads.list_output_presentations()
+        assert [d["filename"] for d in decks] == ["Northwind_FinOps_Executive_Deck.pptx"]
+
+        wbs = artifact_downloads.list_output_spreadsheets()
+        assert [w["filename"] for w in wbs] == ["finops_assessment.xlsx"]
+
+
 class TestSafeOutputFilePath:
     def test_resolves_a_real_file(self):
         _write_output_file("Vendor_Onboarding.docx")

@@ -422,3 +422,29 @@ class TestFinOpsFoundationChartsAndTaxonomy:
         assert h2_breaks.get("3.2 Domain 2: Optimize Cloud Usage & Cost") is True
         assert h2_breaks.get("1.2 Critical Gaps & Vulnerabilities") is False
         assert h2_breaks.get("8.2 Phase 2: Operational Foundations (30-90 Days)") is False
+
+    def test_finops_docx_filename_uses_clean_org_name_not_draft_title(self, tmp_path, monkeypatch):
+        import os
+        import process_toolkit.paths as paths
+        from process_toolkit.schema.finops_json import load_finops_template, persist_final_finops_json
+
+        monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+        doc_data = load_finops_template()
+        doc_data["document_metadata"].update({
+            "organization_name": "Northwind Cloud Logistics",
+            "title": "FinOps Baseline Self-Assessment (Draft)",
+            "scope": "AWS and GCP",
+        })
+        doc_data["executive_summary"].update({
+            "overall_maturity": "Crawl",
+            "maturity_score": 2.0,
+            "annual_cloud_spend_estimate": "$9,400,000",
+        })
+        assert persist_final_finops_json(doc_data).startswith("SUCCESS:")
+
+        res = create_standard_doc_from_file("Northwind Cloud Logistics", schema_type="finops")
+        assert res.startswith("SUCCESS:")
+        expected = os.path.join(str(tmp_path), "Northwind_Cloud_Logistics_FinOps_Assessment.docx")
+        assert os.path.isfile(expected)
+        assert not os.path.exists(os.path.join(str(tmp_path), "Baseline_Self-Assessment_(Draft)_FinOps_Assessment.docx"))

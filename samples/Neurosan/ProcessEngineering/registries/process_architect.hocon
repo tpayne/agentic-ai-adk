@@ -781,6 +781,12 @@ PRECEDENCE vs. 4p (/finops_consultant) and 1c (/finops_import):
 - If the user is asking HOW to run/conduct/approach a FinOps assessment or WHAT they need to do
   (even if they mention having baseline documents or wanting a backlog of recommendations as
   background context), route to 4p (/finops_consultant) -- NOT here and NOT 1c.
+- If the user asks to apply a capability weighting preset or adjust capability/domain weights
+  (e.g., "Apply regulated banking weights...", "Change Rate Optimization weight to 25%"), even
+  paired with a quick metric tweak like commitment coverage, route to 4p (/finops_consultant) so
+  its deterministic update_finops_assessment tool recalculates weights and preserves
+  lens_assessments verbatim in lockstep across JSON/Word/Excel. Use /finops_update here for
+  structural, narrative, domain-wide, or multi-section assessment revisions.
 - If the user explicitly asks to import/ingest an existing directory of billing files or baseline
   assessment documents into finops_data.json without requesting full pipeline generation, route to
   1c (/finops_import).
@@ -1021,6 +1027,12 @@ Trigger when the user wants to SIMULATE, ANALYZE, or PROJECT financial savings, 
 sensitivity (1-year vs 3-year term commitments), workload waste elimination (idle non-prod scheduling,
 orphaned storage purge, rightsizing), or 12-month savings trajectories over an EXISTING saved FinOps
 assessment.
+
+PRECEDENCE vs. 4p (/finops_consultant):
+- Questions about 5-Lens bottlenecks, Knowledge / Process / Metrics / Adoption / Automation ratings,
+  stakeholder cohort divergence (e.g., Finance vs. Engineering), or explaining maturity scores/gaps
+  in the saved assessment ALWAYS route to 4p (/finops_consultant) -- NOT here, even when the word
+  "bottlenecks" appears. Section 3h is strictly for financial cost and savings trajectory simulation.
 
 -> Call: /finops_simulation_query
 
@@ -1365,17 +1377,21 @@ Trigger on ANY of the following:
   self-assessment, identify gaps/changes, and build a prioritized recommendation backlog) -- EVEN IF
   nothing is saved yet and EVEN IF the user mentions having baseline documents as background context.
 - (b) Assessment intake / interview guidance (what questions to ask, what fields are missing,
-  exporting a blank Excel questionnaire, importing a completed questionnaire workbook, updating
-  capability weights, or generating an executive deck from a saved assessment).
+  exporting a blank Excel questionnaire, importing a completed questionnaire workbook, applying
+  capability weighting presets or updating capability/domain weights and quick metric updates via
+  update_finops_assessment, or generating an executive deck from a saved assessment).
 - (c) General FinOps Foundation Framework / cloud financial management Q&A (Inform/Optimize/Operate,
   5-Lens maturity scoring, tagging, commitment coverage, unit economics).
-- (d) Questions explaining metrics, maturity scores, findings, or recommendations in a saved FinOps
-  assessment.
+- (d) Questions explaining metrics, maturity scores, 5-Lens bottlenecks (Knowledge, Process, Metrics,
+  Adoption, Automation), stakeholder cohort divergence, findings, or recommendations in a saved
+  FinOps assessment (takes precedence over 3h even when "bottlenecks" is mentioned).
 
 -> Call: /finops_consultant
 
 Examples:
 - "I want to run a FinOps Foundation assessment, what do I need to do? I have some baseline self-assessment docs to confirm and want a backlog of recommendations."
+- "What are the 5-Lens bottlenecks in our saved FinOps assessment?"
+- "Apply regulated banking weights to our FinOps assessment and update commitment coverage to 72%."
 - "What questions should we ask to conduct our FinOps assessment?"
 - "What information is missing from our FinOps assessment data?"
 - "Export the FinOps assessment questionnaire spreadsheet."

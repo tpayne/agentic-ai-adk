@@ -225,3 +225,40 @@ def test_simulate_finops_savings_and_risk_does_not_fabricate_uncaptured_coverage
     assert result["current_commitment_coverage"] == "Not provided"
     assert result["projected_annual_savings"] == 0.0
     assert result["simulated_recommendations"] == []
+
+
+def test_persist_and_resolve_weights_sanitize_quoted_scorecard_keys(tmp_path, monkeypatch):
+    import json
+    import process_toolkit.paths as paths
+    from process_toolkit.finops.weights import resolve_weights
+
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    doc = _sample_populated_finops_doc()
+    doc["capability_weights"] = {
+        "preset": "regulated_banking",
+        "is_custom": False,
+        "scorecard_area_weights": {
+            "'CAP-001'": 16.0,
+            "'CAP-002'": 9.0,
+            '"CAP-003"': 14.0,
+            "CAP-004": 6.0,
+            "CAP-005": 10.0,
+            "CAP-006": 9.0,
+            "CAP-007": 6.0,
+            "'CAP-008'": 30.0,
+        },
+    }
+    msg = persist_final_finops_json(doc)
+    assert msg.startswith("SUCCESS:")
+
+    with open(tmp_path / "finops_data.json", "r", encoding="utf-8") as f:
+        saved = json.load(f)
+
+    sc_keys = set(saved["capability_weights"]["scorecard_area_weights"].keys())
+    assert sc_keys == {f"CAP-00{i}" for i in range(1, 9)}
+    assert not any("'" in k or '"' in k for k in sc_keys)
+
+    resolved = resolve_weights(doc)
+    assert resolved["scorecard_area_weights"]["CAP-001"] == 16.0
+    assert resolved["scorecard_area_weights"]["CAP-008"] == 30.0

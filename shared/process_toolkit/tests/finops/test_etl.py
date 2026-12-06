@@ -290,3 +290,93 @@ def test_etl_merge_finops_extractions_merges_dedupes_tracks_conflicts_and_persis
     assert saved["domains"]["unit_economics_and_kpis"]["primary_unit_metrics"] == "Cost per shipped parcel ($0.14)"
     assert saved["assessment_metadata"]["source_directory"] == str(tmp_path)
     assert "04_focus_export.csv" in saved["assessment_metadata"]["source_files"]
+
+
+def test_etl_merge_strips_unassessed_sentinels_normalizes_lists_and_promotes_findings(tmp_path, monkeypatch):
+    from process_toolkit.finops.validation import has_captured_value
+    from process_toolkit.schema.finops_json import diagnose_finops_missing_fields
+
+    monkeypatch.setattr(paths, "output_dir", lambda: str(tmp_path))
+
+    extraction = {
+        "document_metadata": {
+            "organization_name": "Northwind Cloud Logistics",
+            "title": "FinOps Baseline Self-Assessment (Draft)",
+            "scope": "AWS and GCP Production & Non-Production",
+        },
+        "executive_summary": {
+            "annual_cloud_spend_estimate": "$9,400,000",
+            "overall_maturity": "Crawl",
+        },
+        "domains": {
+            "cost_allocation_and_metadata": {
+                "allocation_percentage": "58.1%",
+                "maturity": "Crawl",
+                "findings": [
+                    "FOCUS billing CSV shows 41.9% untagged spend across staging and shared buckets.",
+                    "Self-assessment claimed 78% allocation, conflicting with billing evidence.",
+                ],
+                "recommendations": [
+                    "Enforce mandatory CostCenter and Owner tags in Terraform CI/CD pipelines.",
+                ],
+            },
+            "budgeting_and_forecasting": {
+                "maturity": "Crawl",
+                "findings": ["Static quarterly spreadsheet forecasting with 14% variance."],
+                "recommendations": ["Adopt monthly rolling driver-based forecasts."],
+            },
+            "rate_optimization": {
+                "maturity": "Crawl",
+                "findings": ["Commitment coverage is 38.8% in FOCUS CSV vs 52% claimed."],
+                "recommendations": ["Purchase 1-year Compute Savings Plans to reach 70% coverage."],
+            },
+            "workload_optimization": {
+                "maturity": "Crawl",
+                "findings": ["140 unattached EBS volumes and 24/7 non-prod clusters detected."],
+                "recommendations": ["Automate non-prod off-hours scheduling and orphaned disk cleanup."],
+            },
+            "unit_economics_and_kpis": {
+                "maturity": "Crawl",
+                "findings": ["No formal cost-per-parcel unit metric tracked in dashboards."],
+            },
+            "organizational_governance_and_culture": {
+                "maturity": "Crawl",
+                "findings": ["No formal FinOps CoE; Finance and Engineering cohorts diverge sharply."],
+            },
+            "ai_and_data_platforms": {
+                "findings": ["NOT evaluated during this baseline self-assessment"],
+            },
+            "sustainability": {
+                "findings": ["Out of scope for baseline self-assessment"],
+                "recommendations": ["Not applicable"],
+            },
+        },
+    }
+
+    result = etl_merge_finops_extractions(
+        extractions=[extraction],
+        source_directory=str(tmp_path),
+        source_files=["01_baseline_self_assessment.docx", "02_focus_billing_export.csv"],
+        persist=True,
+    )
+    assert result["status"] == "SUCCESS"
+    merged = result["data"]
+
+    # Unassessed sentinel domains MUST remain completely uncaptured
+    assert not has_captured_value(merged["domains"]["ai_and_data_platforms"])
+    assert not has_captured_value(merged["domains"]["sustainability"])
+
+    # List-valued domain findings/recommendations normalized into clean strings
+    assert isinstance(merged["domains"]["cost_allocation_and_metadata"]["findings"], str)
+    assert isinstance(merged["domains"]["cost_allocation_and_metadata"]["recommendations"], str)
+
+    # Top-level observations_and_findings and actionable_recommendations promoted cleanly
+    assert len(merged["observations_and_findings"]) >= 6
+    assert merged["observations_and_findings"][0]["finding_id"] == "FND-001"
+    assert len(merged["actionable_recommendations"]) >= 4
+    assert merged["actionable_recommendations"][0]["recommendation_id"] == "REC-001"
+
+    # Completion percentage reflects all 8 captured core areas (not stuck at 25%)
+    diag = diagnose_finops_missing_fields(merged)
+    assert diag["completion_percentage"] == 100
+    assert diag["missing_areas"] == []

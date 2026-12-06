@@ -3001,16 +3001,25 @@ def run_web_service(port: Optional[int], use_https: bool, host: Optional[str] = 
 # this project's own filesystem), shared by both start_local_chat (the
 # REPL) and process_file (-f batch mode) below.
 def _display_output_document_listing() -> None:
-    """"list"/"ls" control line -- shows every generated .docx plus the
-    cloud architecture diagram (if either exists), so "download <name>"
+    """"list"/"ls" control line -- shows every generated .docx, .pptx, .xlsx,
+    plus the cloud architecture diagram (if any exist), so "download <name>"
     has something concrete to copy from without the user having to go
     look inside output/ themselves."""
     from process_interface import paths as toolkit_paths
-    from .artifact_downloads import cloudarch_diagram_exists, list_output_documents
+    from .artifact_downloads import (
+        cloudarch_diagram_exists,
+        list_output_documents,
+        list_output_presentations,
+        list_output_spreadsheets,
+    )
 
     lines = []
     for doc in list_output_documents():
         lines.append(f"  {doc['filename']}  ({doc['size_bytes']:,} bytes, modified {doc['modified']})")
+    for deck in list_output_presentations():
+        lines.append(f"  {deck['filename']}  ({deck['size_bytes']:,} bytes, modified {deck['modified']})")
+    for wb in list_output_spreadsheets():
+        lines.append(f"  {wb['filename']}  ({wb['size_bytes']:,} bytes, modified {wb['modified']})")
     if cloudarch_diagram_exists():
         cloudarch_path = os.path.join(toolkit_paths.output_dir(), "cloudarch_drawio.xml")
         stat = os.stat(cloudarch_path)

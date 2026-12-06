@@ -331,11 +331,29 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
             },
         })
 
+    from process_toolkit.finops.validation import has_captured_value
+
+    def _domain_is_captured(dom_obj: Dict[str, Any], primary_keys: tuple[str, ...]) -> bool:
+        """Returns True if a core FinOps domain has captured evidence -- either via any
+        of its canonical primary metric fields, OR via a captured maturity rating paired
+        with substantive domain findings/recommendations/metrics. Returns False for
+        blank template dicts."""
+        if not isinstance(dom_obj, dict):
+            return False
+        if any(has_captured_value(dom_obj.get(k)) for k in primary_keys):
+            return True
+        has_maturity = has_captured_value(dom_obj.get("maturity")) or has_captured_value(dom_obj.get("maturity_level"))
+        if has_maturity:
+            for k, v in dom_obj.items():
+                if k not in ("maturity", "maturity_level") and has_captured_value(v):
+                    return True
+        return False
+
     domains = json_content.get("domains") or {}
 
     # 1. Cost Allocation
     alloc = domains.get("cost_allocation_and_metadata") or {}
-    if not alloc.get("allocation_percentage") or not alloc.get("tagging_policy_status"):
+    if not _domain_is_captured(alloc, ("allocation_percentage", "tagging_policy_status")):
         missing_areas.append("Cost Allocation & Tagging")
         guided_questions.append({
             "domain": "Cost Allocation & Metadata",
@@ -360,7 +378,7 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
 
     # 2. Budgeting & Forecasting
     budgets = domains.get("budgeting_and_forecasting") or {}
-    if not budgets.get("forecasting_cadence") or not budgets.get("budget_alerting_mechanisms"):
+    if not _domain_is_captured(budgets, ("forecasting_cadence", "budget_alerting_mechanisms")):
         missing_areas.append("Budgeting & Forecasting")
         guided_questions.append({
             "domain": "Budgeting & Forecasting",
@@ -383,7 +401,7 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
 
     # 3. Rate Optimization
     rate = domains.get("rate_optimization") or {}
-    if not rate.get("commitment_coverage_percentage"):
+    if not _domain_is_captured(rate, ("commitment_coverage_percentage",)):
         missing_areas.append("Rate Optimization & Commitments")
         guided_questions.append({
             "domain": "Rate Optimization",
@@ -404,7 +422,7 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
 
     # 4. Workload Optimization
     workload = domains.get("workload_optimization") or {}
-    if not workload.get("idle_and_orphaned_resource_cleanup") or not workload.get("compute_rightsizing_cadence"):
+    if not _domain_is_captured(workload, ("idle_and_orphaned_resource_cleanup", "compute_rightsizing_cadence")):
         missing_areas.append("Workload Optimization & Waste")
         guided_questions.append({
             "domain": "Workload Optimization",
@@ -428,7 +446,7 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
 
     # 5. Unit Economics & KPIs
     unit = domains.get("unit_economics_and_kpis") or {}
-    if not unit.get("primary_unit_metrics"):
+    if not _domain_is_captured(unit, ("primary_unit_metrics",)):
         missing_areas.append("Unit Economics & Business Value")
         guided_questions.append({
             "domain": "Unit Economics & KPIs",
@@ -448,7 +466,7 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
 
     # 6. Governance & Culture
     gov = domains.get("organizational_governance_and_culture") or {}
-    if not gov.get("finops_operating_model"):
+    if not _domain_is_captured(gov, ("finops_operating_model",)):
         missing_areas.append("Organizational Governance & Culture")
         guided_questions.append({
             "domain": "Governance & Culture",
@@ -542,6 +560,11 @@ def persist_final_finops_json(json_content: Any) -> str:
         except Exception as e:
             logger.warning("persist_final_finops_json received a string that is not valid JSON: %s", e)
             return f"ERROR: Could not parse JSON content: {e}"
+
+    if isinstance(json_content, dict) and isinstance(json_content.get("capability_weights"), dict):
+        from process_toolkit.finops.weights import sanitize_capability_weights_block
+        json_content = dict(json_content)
+        json_content["capability_weights"] = sanitize_capability_weights_block(json_content["capability_weights"])
 
     validation = validate_finops_json(json_content)
     if not validation["valid"]:

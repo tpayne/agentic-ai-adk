@@ -58,6 +58,99 @@ _FOCUS_PROVIDER_COLUMNS = ("providername", "provider", "cloudprovider", "cloud")
 _FOCUS_COMMITMENT_COLUMNS = ("commitmentdiscountstatus", "pricingcategory", "chargecategory")
 _FOCUS_TAG_COLUMNS = ("tags", "costcenter", "cost_center", "owner", "environment")
 
+# Sentinel phrases indicating a domain was explicitly NOT evaluated / out of scope
+# rather than containing real captured evidence.
+_UNASSESSED_SENTINEL_RE = re.compile(
+    r"^\s*(?:"
+    r"not\s+(?:evaluated|assessed|applicable|covered|included|measured|in\s+scope|reviewed|captured|provided|tracked|addressed)\b"
+    r"|out\s+of\s+scope\b"
+    r"|no\s+(?:data|evidence|information)\b"
+    r"|n\s*/\s*a\b"
+    r"|none\b"
+    r"|tbd\b"
+    r"|unknown\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_DOMAIN_DISPLAY_LABELS: Dict[str, str] = {
+    "cost_allocation_and_metadata": "Cost Allocation & Metadata",
+    "budgeting_and_forecasting": "Budgeting & Forecasting",
+    "rate_optimization": "Rate Optimization",
+    "workload_optimization": "Workload Optimization",
+    "unit_economics_and_kpis": "Unit Economics & KPIs",
+    "organizational_governance_and_culture": "Organizational Governance & Culture",
+    "network_and_data_transfer": "Network & Data Transfer",
+    "ai_and_data_platforms": "AI & Data Platforms",
+    "sustainability": "Cloud Sustainability",
+}
+
+
+def _is_unassessed_sentinel(text: Any) -> bool:
+    """Returns True if `text` is a placeholder stating a domain was not evaluated / out of scope."""
+    if not isinstance(text, str):
+        return False
+    s = text.strip()
+    if not s:
+        return True
+    return bool(_UNASSESSED_SENTINEL_RE.match(s))
+
+
+def _sanitize_domain_payload(dom_val: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str], List[str]]:
+    """Cleans a domain dict from an extraction before merging:
+    - Strips unassessed/out-of-scope sentinel strings (e.g., 'NOT evaluated during this baseline self-assessment')
+    - Normalizes list-valued `findings` / `recommendations` into clean prose strings
+      while returning the individual clean items for optional promotion into top-level
+      `observations_and_findings` / `actionable_recommendations`.
+    """
+    cleaned: Dict[str, Any] = {}
+    extracted_findings: List[str] = []
+    extracted_recs: List[str] = []
+
+    for key, val in dom_val.items():
+        if val is None:
+            continue
+        if key in ("findings", "recommendations"):
+            items: List[str] = []
+            if isinstance(val, str):
+                if not _is_unassessed_sentinel(val):
+                    items.append(val.strip())
+            elif isinstance(val, list):
+                for item in val:
+                    s = str(item).strip() if item is not None else ""
+                    if s and not _is_unassessed_sentinel(s):
+                        items.append(s)
+            items = _dedupe_str_list(items)
+            if not items:
+                continue
+            if key == "findings":
+                extracted_findings.extend(items)
+            else:
+                extracted_recs.extend(items)
+            cleaned[key] = "\n".join(items)
+        elif isinstance(val, str):
+            if _is_unassessed_sentinel(val):
+                continue
+            cleaned[key] = val.strip()
+        elif isinstance(val, list):
+            if all(isinstance(x, str) for x in val):
+                kept = [x.strip() for x in val if not _is_unassessed_sentinel(x)]
+                if kept:
+                    cleaned[key] = _dedupe_str_list(kept)
+            elif val:
+                cleaned[key] = val
+        elif isinstance(val, dict):
+            sub_clean = {
+                sk: sv for sk, sv in val.items()
+                if sv is not None and not (isinstance(sv, str) and _is_unassessed_sentinel(sv))
+            }
+            if sub_clean:
+                cleaned[key] = sub_clean
+        else:
+            cleaned[key] = val
+
+    return cleaned, extracted_findings, extracted_recs
+
 
 def _is_literal_finops_json(path: str) -> Optional[Dict[str, Any]]:
     """Returns parsed dict if `path` is a FinOps assessment JSON export."""
@@ -486,6 +579,8 @@ def etl_merge_finops_extractions(
     merged_findings: List[Dict[str, Any]] = []
     recs_seen: Set[str] = set()
     merged_recs: List[Dict[str, Any]] = []
+    domain_findings_candidates: List[Tuple[str, str]] = []
+    domain_recs_candidates: List[Tuple[str, str]] = []
     glossary_by_term: Dict[str, Dict[str, Any]] = {}
     scopes_acc: List[str] = list(merged.get("scopes") or [])
 
@@ -577,12 +672,20 @@ def etl_merge_finops_extractions(
         if isinstance(ext_obj.get("domains"), dict):
             target_domains = merged.setdefault("domains", {})
             for dom_key, dom_val in ext_obj["domains"].items():
-                if not isinstance(dom_val, dict) or not has_captured_value(dom_val):
+                if not isinstance(dom_val, dict):
                     continue
+                cleaned_dom, dom_fnds, dom_recs = _sanitize_domain_payload(dom_val)
+                if not cleaned_dom or not has_captured_value(cleaned_dom):
+                    continue
+                dom_label = _DOMAIN_DISPLAY_LABELS.get(dom_key, dom_key.replace("_", " ").title())
+                for f_txt in dom_fnds:
+                    domain_findings_candidates.append((dom_label, f_txt))
+                for r_txt in dom_recs:
+                    domain_recs_candidates.append((dom_label, r_txt))
                 target_dom = target_domains.setdefault(dom_key, {})
                 _merge_dict_scalars(
                     target_dom,
-                    dom_val,
+                    cleaned_dom,
                     f"domains.{dom_key}",
                     conflicts,
                     prose_fields=domain_prose_fields,
@@ -730,6 +833,49 @@ def etl_merge_finops_extractions(
                 conflicts.append(c)
             elif isinstance(c, str) and c.strip():
                 conflicts.append({"description": c.strip()})
+
+    # Promote domain-level findings/recommendations into top-level lists ONLY when
+    # no explicit top-level entries were extracted, so Word/PPT/Excel matrices and
+    # reviewer audits never see empty findings/recommendations despite captured domain evidence.
+    if not merged_findings and domain_findings_candidates:
+        for dom_label, f_txt in domain_findings_candidates:
+            fk = _norm_key(f_txt)
+            if fk and fk not in findings_seen:
+                findings_seen.add(fk)
+                merged_findings.append({
+                    "finding_id": "",
+                    "domain": dom_label,
+                    "severity": "Medium",
+                    "description": f_txt,
+                })
+
+    if not merged_recs:
+        for dom_label, r_txt in domain_recs_candidates:
+            rk = _norm_key(r_txt)
+            if rk and rk not in recs_seen:
+                recs_seen.add(rk)
+                merged_recs.append({
+                    "recommendation_id": "",
+                    "title": r_txt[:120],
+                    "domain": dom_label,
+                    "priority": "P2",
+                    "effort": "Medium",
+                    "financial_impact": r_txt if len(r_txt) > 120 else "",
+                })
+        if not merged_recs:
+            for action in (merged.get("executive_summary") or {}).get("top_10_priority_actions") or []:
+                act_txt = str(action).strip() if action is not None else ""
+                rk = _norm_key(act_txt)
+                if act_txt and rk and rk not in recs_seen:
+                    recs_seen.add(rk)
+                    merged_recs.append({
+                        "recommendation_id": "",
+                        "title": act_txt[:120],
+                        "domain": "Cross-Domain FinOps",
+                        "priority": "P1",
+                        "effort": "Medium",
+                        "financial_impact": "",
+                    })
 
     # Renumber findings & recommendations globally for deterministic IDs
     for idx, fnd in enumerate(merged_findings, start=1):

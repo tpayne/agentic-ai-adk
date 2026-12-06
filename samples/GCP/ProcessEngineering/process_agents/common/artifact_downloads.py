@@ -105,6 +105,30 @@ def list_output_presentations() -> List[Dict[str, Any]]:
     return entries
 
 
+def list_output_spreadsheets() -> List[Dict[str, Any]]:
+    """Every generated .xlsx workbook currently sitting in output/ (FinOps
+    questionnaires/assessments, portfolio_backlog.xlsx, etc.), skipping
+    temporary Excel/LibreOffice lock files."""
+    output_dir = toolkit_paths.output_dir()
+    entries: List[Dict[str, Any]] = []
+    if not os.path.isdir(output_dir):
+        return entries
+    for name in os.listdir(output_dir):
+        if name.startswith("~$") or name.startswith(".~lock."):
+            continue
+        full_path = os.path.join(output_dir, name)
+        if not name.lower().endswith(".xlsx") or not os.path.isfile(full_path):
+            continue
+        stat = os.stat(full_path)
+        entries.append({
+            "filename": name,
+            "size_bytes": stat.st_size,
+            "modified": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+        })
+    entries.sort(key=lambda e: e["modified"], reverse=True)
+    return entries
+
+
 
 def safe_output_file_path(filename: str) -> Optional[str]:
     """

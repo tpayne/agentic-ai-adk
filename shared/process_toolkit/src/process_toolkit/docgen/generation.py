@@ -1396,8 +1396,13 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
 
         finalize_standard_document(doc)
 
-        # Save
-        out_path = paths.output_path(f"{safe_filename_component(name)}_FinOps_Assessment.docx")
+        # Save -- derive filename stem from the captured organization name
+        # (matching presentation.py's `{org}_FinOps_Executive_Deck.pptx` convention)
+        # so draft/descriptive `document_metadata.title` strings like
+        # "FinOps Baseline Self-Assessment (Draft)" or "FinOps Maturity Assessment: Org"
+        # never produce noisy filenames like `Baseline_Self-Assessment_(Draft)_FinOps_Assessment.docx`.
+        file_stem = safe_filename_component(org_name or name)
+        out_path = paths.output_path(f"{file_stem}_FinOps_Assessment.docx")
         doc.save(out_path)
         return out_path
     finally:

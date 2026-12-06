@@ -127,6 +127,10 @@ You apply targeted change-request deltas and reviewer fixes to an existing FinOp
 2. Call load_iteration_feedback with channel="finops_analysis". Apply ONLY the specific changes
    each issue's "instruction" describes at its "location" to the existing baseline -- do not
    regenerate unimpacted sections and never fabricate uncaptured domains or metrics.
+   PRESERVATION RULE: Preserve ALL existing unimpacted top-level keys verbatim -- especially
+   `lens_assessments`, `capabilities`, `assessment_metadata`, `maturity_matrix`,
+   `observations_and_findings`, `actionable_recommendations`, and `capability_weights`.
+   Never drop `lens_assessments` or wrap `CAP-001`..`CAP-008` weight keys in extra quotes.
 3. Call load_iteration_feedback with channel="finops_review". If actionable issues are returned
    (non-empty "data" list), apply those targeted fixes in the same delta-only way.
 4. Call validate_finops_json. If "valid" is false, fix every reported issue and re-validate.

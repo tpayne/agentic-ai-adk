@@ -188,6 +188,29 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 
 
+def _clean_weight_key(key: Any) -> str:
+    """Strips whitespace and accidental surrounding single/double quotes from weight keys
+    (e.g., `"'CAP-001'"` -> `"CAP-001"`)."""
+    cleaned = str(key or "").strip()
+    while len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
+
+
+def sanitize_capability_weights_block(block: Any) -> Any:
+    """Returns a copy of a `capability_weights` dict with stray surrounding quotes
+    stripped from keys in `scorecard_area_weights`, `capability_weights`, and
+    `domain_weights` (e.g., `"'CAP-001'"` -> `"CAP-001"`)."""
+    if not isinstance(block, dict):
+        return block
+    cleaned = dict(block)
+    for sub_key in ("scorecard_area_weights", "capability_weights", "domain_weights"):
+        sub = cleaned.get(sub_key)
+        if isinstance(sub, dict):
+            cleaned[sub_key] = {_clean_weight_key(k): v for k, v in sub.items()}
+    return cleaned
+
+
 def _normalize_weights_dict(raw: Dict[str, float]) -> Tuple[Dict[str, float], float]:
     """Normalizes a numeric weights dict to percentage values summing to 100.0%.
     Returns (normalized_dict, raw_sum)."""
@@ -328,7 +351,7 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 fval = max(0.0, float(v))
             except (TypeError, ValueError):
                 continue
-            canon = canon_lookup.get(str(k).strip().lower())
+            canon = canon_lookup.get(_clean_weight_key(k).lower())
             if canon:
                 cap_overrides[canon] = fval
         if cap_overrides:
@@ -340,11 +363,12 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     #    capabilities proportionally to hit that domain's resolved target.
     explicit_doms = raw_block.get("domain_weights")
     if isinstance(explicit_doms, dict) and explicit_doms and not cap_overrides_present:
+        cleaned_doms = {_clean_weight_key(k): v for k, v in explicit_doms.items()}
         dom_overrides: Dict[str, float] = {}
         for dom_key in DOMAIN_TO_CAPABILITIES:
-            if dom_key in explicit_doms and explicit_doms[dom_key] is not None:
+            if dom_key in cleaned_doms and cleaned_doms[dom_key] is not None:
                 try:
-                    dom_overrides[dom_key] = max(0.0, float(explicit_doms[dom_key]))
+                    dom_overrides[dom_key] = max(0.0, float(cleaned_doms[dom_key]))
                 except (TypeError, ValueError):
                     continue
         if dom_overrides:
@@ -378,9 +402,10 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     explicit_sc = raw_block.get("scorecard_area_weights")
     if isinstance(explicit_sc, dict) and explicit_sc:
         for k, v in explicit_sc.items():
-            if k in sc_raw and v is not None:
+            clean_k = _clean_weight_key(k).upper()
+            if clean_k in sc_raw and v is not None:
                 try:
-                    sc_raw[k] = max(0.0, float(v))
+                    sc_raw[clean_k] = max(0.0, float(v))
                 except (TypeError, ValueError):
                     continue
     else:
@@ -518,8 +543,9 @@ def apply_weight_updates(
 
     if scorecard_updates:
         for k, val in scorecard_updates.items():
-            if k in sc_w and val is not None:
-                sc_w[k] = max(0.0, float(val))
+            clean_k = _clean_weight_key(k).upper()
+            if clean_k in sc_w and val is not None:
+                sc_w[clean_k] = max(0.0, float(val))
 
     # Persist into data and normalize cleanly
     block: Dict[str, Any] = {

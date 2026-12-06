@@ -53,15 +53,23 @@ Assemble the complete list of partial FinOps JSON extractions to ETL-merge:
    - If `chunk_count == 1`, extract a partial FinOps JSON object directly from `combined_text` and
      `deterministic_etl_hints` (such as FOCUS CSV total cost, providers, tagged spend %, and
      committed spend %).
-3. STRICT ANTI-FABRICATION RULE:
+3. STRICT ANTI-FABRICATION & CANONICAL SCHEMA MAPPING RULES:
    - Populate ONLY fields and domains genuinely evidenced in the source assets.
    - Leave unmentioned domains blank/omitted rather than guessing placeholder values or dummy
-     maturity levels. (Partial assessments are fully valid and supported by the report/deck/Excel
-     generators.)
-   - If a file names an organization, spend magnitude, self-assessed maturity ratings, findings,
-     or recommendations, map them accurately into `document_metadata`, `executive_summary`,
-     `domains`, `capabilities`, `lens_assessments`, `maturity_matrix`, `observations_and_findings`,
-     `actionable_recommendations`, `roadmap`, and `glossary_and_references`.
+     maturity levels. If source material states a domain was NOT evaluated or is out of scope
+     (e.g., AI & Data Platforms or Sustainability), OMIT that domain completely -- NEVER write
+     "NOT evaluated" or "Out of scope" into `findings` or `recommendations`.
+   - Map extracted evidence into the canonical schema keys rather than inventing ad-hoc nested
+     `metrics` dicts:
+     * `domains.cost_allocation_and_metadata`: `allocation_percentage`, `tagging_policy_status`, `focus_specification_alignment`, `shared_cost_allocation_model`, `maturity`, `findings`, `recommendations`
+     * `domains.budgeting_and_forecasting`: `forecasting_cadence`, `budget_alerting_mechanisms`, `anomaly_detection_status`, `variance_threshold_percentage`, `maturity`, `findings`, `recommendations`
+     * `domains.rate_optimization`: `commitment_coverage_percentage`, `target_commitment_coverage`, `commitment_utilization_percentage`, `commitment_portfolio_mix`, `maturity`, `findings`, `recommendations`
+     * `domains.workload_optimization`: `compute_rightsizing_cadence`, `idle_and_orphaned_resource_cleanup`, `non_prod_environment_scheduling`, `storage_lifecycle_policies`, `maturity`, `findings`, `recommendations`
+     * `domains.unit_economics_and_kpis`: `primary_unit_metrics`, `unit_economic_tracking_maturity`, `business_value_metrics`, `maturity`, `findings`, `recommendations`
+     * `domains.organizational_governance_and_culture`: `finops_operating_model`, `cross_functional_alignment`, `cloud_policy_guardrails`, `shift_left_cost_visibility`, `maturity`, `findings`, `recommendations`
+   - Always populate top-level `observations_and_findings` and `actionable_recommendations` (in
+     addition to domain-level `findings` / `recommendations` prose strings) whenever findings or
+     recommendations appear in the source documents.
 4. Call `etl_merge_finops_extractions(extractions=[...], source_directory=<directory>, source_files=<files_processed>, persist=True, expected_chunk_count=<chunk_count from Step 1>)`:
    - This deterministically merges all extractions, deduplicates findings/recommendations/
      capabilities/5-Lens records, renumbers `FND-*`/`REC-*` IDs, records multi-asset provenance in

@@ -43,7 +43,10 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
        fabricate a new organization or call `persist_final_finops_json`; explain that no saved
        FinOps assessment exists to update and stop here.
      * Otherwise, apply ONLY the specific changes each issue's `instruction` describes at the
-       named `location`, preserving all unimpacted existing sections.
+       named `location`, preserving all unimpacted existing sections verbatim -- especially
+       `lens_assessments`, `capabilities`, `assessment_metadata`, `maturity_matrix`,
+       `observations_and_findings`, `actionable_recommendations`, and `capability_weights`.
+       Never drop `lens_assessments` or wrap `CAP-001`..`CAP-008` weight keys in extra quotes.
    - If `finops_analysis` is empty/drained AND step 1's loaded baseline has a real, non-empty
      `document_metadata.organization_name` (because this is iteration 2+ of the review loop, after
      `FinOps_Agent` already drained `finops_analysis` on iteration 1), proceed directly to step 3

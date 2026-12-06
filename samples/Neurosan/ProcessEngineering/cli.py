@@ -186,6 +186,8 @@ from coded_tools.common.artifact_downloads import (  # noqa: E402
     cloudarch_exists,
     copy_artifact_to_destination,
     list_output_documents,
+    list_output_presentations,
+    list_output_spreadsheets,
     portfolio_backlog_workbook_exists,
     safe_output_file_path,
 )
@@ -1075,19 +1077,27 @@ async def handle_logical_line(
 
 
 def _display_output_document_listing() -> None:
-    """"list"/"ls" control line -- shows every generated .docx plus the
-    cloud architecture diagram (if either exists), so "download <name>"
-    has something concrete to copy from without the user having to go
-    look inside output/ themselves."""
+    """"list"/"ls" control line -- shows every generated .docx, .pptx, .xlsx,
+    cloud architecture diagram, and IaC zip sitting in output/, so
+    "download <name>" has something concrete to copy from without the user
+    having to go look inside output/ themselves."""
     lines: List[str] = []
+    seen_filenames = set()
     for doc in list_output_documents():
+        seen_filenames.add(doc["filename"])
         lines.append(f"  {doc['filename']}  ({doc['size_bytes']:,} bytes, modified {doc['modified']})")
+    for deck in list_output_presentations():
+        seen_filenames.add(deck["filename"])
+        lines.append(f"  {deck['filename']}  ({deck['size_bytes']:,} bytes, modified {deck['modified']})")
+    for wb in list_output_spreadsheets():
+        seen_filenames.add(wb["filename"])
+        lines.append(f"  {wb['filename']}  ({wb['size_bytes']:,} bytes, modified {wb['modified']})")
     if cloudarch_exists():
         cloudarch_path = os.path.join(paths.output_dir(), "cloudarch_drawio.xml")
         stat = os.stat(cloudarch_path)
         modified = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()
         lines.append(f"  cloudarch_drawio.xml  ({stat.st_size:,} bytes, modified {modified})")
-    if portfolio_backlog_workbook_exists():
+    if portfolio_backlog_workbook_exists() and "portfolio_backlog.xlsx" not in seen_filenames:
         backlog_path = os.path.join(paths.output_dir(), "portfolio_backlog.xlsx")
         stat = os.stat(backlog_path)
         modified = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()

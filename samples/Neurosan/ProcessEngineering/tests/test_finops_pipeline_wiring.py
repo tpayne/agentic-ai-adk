@@ -158,6 +158,31 @@ def test_finops_import_multi_asset_etl_tools_and_chunk_extractor_wired():
     assert "inspect_finops_directory_assets" in import_text
     assert "etl_merge_finops_extractions" in import_text
     assert '"/finops_chunk_extractor"' in import_text
+    assert "NEVER write \"NOT evaluated\"" in import_text
+
+
+def test_router_routes_5_lens_bottlenecks_and_weights_to_consultant_and_update_preserves_lenses():
+    router_text = (REGISTRIES / "process_architect.hocon").read_text(encoding="utf-8")
+    update_text = (REGISTRIES / "finops_update.hocon").read_text(encoding="utf-8")
+
+    # 3h explicitly defers 5-Lens bottlenecks to 4p (/finops_consultant)
+    s3h = router_text.index("### 3h. FINOPS COST OPTIMIZATION & COMMITMENT SIMULATION")
+    s4a = router_text.index("### 4a. PROCESS EXPLANATION / REVIEW", s3h)
+    sec_3h = router_text[s3h:s4a]
+    assert "5-Lens bottlenecks" in sec_3h
+    assert "/finops_consultant" in sec_3h
+
+    # 1j explicitly defers capability weighting preset updates to 4p (/finops_consultant)
+    s1j = router_text.index("### 1j. FINOPS ASSESSMENT GENERATION OR UPDATE")
+    s2 = router_text.index("## 2. MODIFICATION REQUESTS", s1j)
+    sec_1j = router_text[s1j:s2]
+    assert "capability weighting preset" in sec_1j
+    assert "update_finops_assessment" in sec_1j
+
+    # finops_update explicitly preserves lens_assessments and forbids quoted CAP keys
+    assert "PRESERVATION RULE" in update_text
+    assert "lens_assessments" in update_text
+    assert "CAP-001" in update_text
 
 
 

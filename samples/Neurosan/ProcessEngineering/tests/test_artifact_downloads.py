@@ -9,6 +9,8 @@ import pytest
 from coded_tools.common.artifact_downloads import (
     copy_artifact_to_destination,
     list_output_documents,
+    list_output_presentations,
+    list_output_spreadsheets,
     resolve_artifact_target,
     safe_output_file_path,
 )
@@ -47,6 +49,37 @@ class TestListOutputDocuments:
         os.utime(new_path, (2000, 2000))
         docs = list_output_documents()
         assert [d["filename"] for d in docs] == ["Newer.docx", "Older.docx"]
+
+
+class TestListOutputPresentationsAndSpreadsheets:
+    def test_lists_pptx_and_xlsx_and_skips_lockfiles(self):
+        _write_output_file("Northwind_FinOps_Executive_Deck.pptx", b"pptx-bytes")
+        _write_output_file("finops_assessment.xlsx", b"xlsx-bytes")
+        _write_output_file("~$finops_assessment.xlsx", b"lock")
+        _write_output_file(".~lock.finops_assessment.xlsx#", b"lock")
+        _write_output_file("Northwind_FinOps_Assessment.docx", b"docx-bytes")
+
+        decks = list_output_presentations()
+        assert [d["filename"] for d in decks] == ["Northwind_FinOps_Executive_Deck.pptx"]
+
+        wbs = list_output_spreadsheets()
+        assert [w["filename"] for w in wbs] == ["finops_assessment.xlsx"]
+
+    def test_cli_list_displays_docx_pptx_and_xlsx(self, monkeypatch):
+        import cli as cli_mod
+
+        _write_output_file("Harborlight_Retail_FinOps_Assessment.docx", b"docx")
+        _write_output_file("Harborlight_Retail_FinOps_Executive_Deck.pptx", b"pptx")
+        _write_output_file("finops_assessment.xlsx", b"xlsx")
+
+        captured = []
+        monkeypatch.setattr(cli_mod, "display_text", lambda msg, **kw: captured.append(msg))
+        cli_mod._display_output_document_listing()
+
+        combined = "\n".join(captured)
+        assert "Harborlight_Retail_FinOps_Assessment.docx" in combined
+        assert "Harborlight_Retail_FinOps_Executive_Deck.pptx" in combined
+        assert "finops_assessment.xlsx" in combined
 
 
 class TestSafeOutputFilePath:
