@@ -66,6 +66,8 @@ FINOPS_TEMPLATE: Dict[str, Any] = {
         "target_maturity_score": None,
         "industry_benchmark_score": None,
         "annual_cloud_spend_estimate": "",
+        "monthly_cloud_spend": "",
+        "provider_distribution": "",
         "estimated_savings_percentage": "",
         "key_strengths": [],
         "critical_gaps": [],

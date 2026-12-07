@@ -31,6 +31,8 @@
     "target_maturity_score": null,
     "industry_benchmark_score": null,
     "annual_cloud_spend_estimate": "",
+    "monthly_cloud_spend": "",
+    "provider_distribution": "",
     "estimated_savings_percentage": "",
     "key_strengths": [],
     "critical_gaps": [],

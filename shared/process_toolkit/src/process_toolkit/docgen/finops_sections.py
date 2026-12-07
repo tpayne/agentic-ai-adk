@@ -633,7 +633,7 @@ def _add_finops_domains_section(
             ("Non-Taggable Services", "non_taggable_cost_handling", None),
             ("Account Structure", "account_subscription_structure", None),
             ("FOCUS Alignment", "focus_specification_alignment", None),
-            ("Billing Data Access & Granularity", "billing_data_granularity", "direct_csp_billing_data_access"),
+            ("Billing Data Access & Granularity", "billing_data_granularity", "reseller_billing_access"),
             ("Reseller / CMSP Billing Control", "reseller_cmsp_control", None),
             ("Billing Data Latency", "billing_data_latency", None),
             ("Maturity Level", "maturity", "maturity_level"),
@@ -665,7 +665,7 @@ def _add_finops_domains_section(
         ("unit_economics_and_kpis", "Unit Economics & Business Value", [
             ("Primary Unit Metrics", "primary_unit_metrics", None),
             ("Additional Unit & Cost Metrics", "additional_unit_metrics", None),
-            ("Tracking Maturity", "unit_economics_tracking_maturity", ("unit_economic_tracking_maturity", "business_driver_correlation_frequency")),
+            ("Tracking Maturity", "unit_economic_tracking_maturity", "business_driver_correlation_frequency"),
             ("Metrics Governance & Decision Usage", "cost_metrics_governance_and_usage", None),
             ("Business Value Ratio", "business_value_metrics", "cogs_vs_opex_classification"),
             ("Maturity Level", "maturity", "maturity_level"),
