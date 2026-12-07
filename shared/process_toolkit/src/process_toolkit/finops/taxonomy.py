@@ -300,7 +300,7 @@ FINOPS_CAPABILITIES: Tuple[CapabilitySpec, ...] = (
         name="Executive Strategy Alignment",
         domain_key="manage_finops_practice",
         default_weight=1.5,
-        former_name="New in 2026 (Executive Sponsorship & Alignment)",
+        former_name="Executive Sponsorship",
         focus="Connecting technology spend and business value directly to C-suite goals, investment decisions, and executive KPI reviews.",
         weighting_guidance="C-suite KPI reviews, OKR alignment, and executive investment trade-off governance.",
     ),
@@ -492,9 +492,12 @@ SCORECARD_AREA_LABELS: Dict[str, str] = {a.id: a.label for a in FINOPS_SCORECARD
 # ==============================================================================
 # CAP-001 (allocation/AI: 88%/12%) and CAP-006 (workload/sustainability: 90%/10%)
 # are shared scorecard buckets under the 2026 reclassification; CAP-007 and CAP-008
-# are single-domain buckets. Every composite-score calculator (`weights.py`,
-# `update.py`, `spreadsheet.py`, `presentation.py`) calls
-# `legacy_domain_effective_weight()` so split ratios can never drift across files.
+# are single-domain buckets. Every composite-score calculator that evaluates the
+# legacy `domains.*` JSON structure (`update.py`, `spreadsheet.py`'s Excel import,
+# `presentation.py`'s PPTX deck) calls `legacy_domain_effective_weight()` so split
+# ratios can never drift across files. `weights.py` resolves weights at the
+# capability/scorecard-area level directly and has no legacy-domain lookup of
+# its own to route through this function.
 
 LEGACY_DOMAIN_ROUTING: Tuple[LegacyDomainRoutingSpec, ...] = (
     LegacyDomainRoutingSpec("cost_allocation_and_metadata", "CAP-001", 0.88),

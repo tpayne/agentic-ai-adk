@@ -24,6 +24,7 @@ from .spreadsheet import (
     _set_nested_val,
     _get_nested_val,
 )
+from .taxonomy import legacy_domain_effective_weight
 from .weights import (
     DEFAULT_CAPABILITY_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
@@ -32,7 +33,6 @@ from .weights import (
     apply_weight_updates,
     compute_weighted_average,
     format_domain_weights_note,
-    legacy_domain_effective_weight,
     resolve_weights,
 )
 

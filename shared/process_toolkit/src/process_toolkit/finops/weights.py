@@ -29,7 +29,6 @@ from process_toolkit.finops.taxonomy import (
     LEGACY_DOMAIN_WEIGHT_KEYS,
     SCORECARD_AREA_LABELS,
     canonical_capability_lookup,
-    legacy_domain_effective_weight,
 )
 
 # Named Weighting Presets (each sums to 100.0%)
