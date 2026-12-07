@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/schemas/finops_assessment_schema.json",
   "title": "FinOps Assessment Schema",
-  "description": "Schema for Cloud Financial Management & FinOps assessments aligned with FinOps Foundation Framework 2024/2025, FOCUS 1.0, and multi-cloud best practices (AWS, Azure, GCP).",
+  "description": "Schema for Cloud Financial Management & FinOps assessments aligned with FinOps Foundation Framework 2025/2026, FOCUS 1.1, and multi-cloud best practices (AWS, Azure, GCP).",
   "type": "object",
   "required": [
     "document_metadata"

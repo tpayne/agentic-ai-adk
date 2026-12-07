@@ -65,24 +65,26 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     assert "5-LENS ASSESSMENT MODEL" in str(ws_rubric["A1"].value)
     assert ws_rubric.cell(row=50, column=1).value == "Allocation"
 
-    # Verify Overview & Scope tab (11 columns)
+    # Verify Overview & Scope tab (12 columns including Col D Question Description & Intent)
     ws_ov = wb["Overview & Scope"]
     assert "ASSESSMENT OVERVIEW" in str(ws_ov["A1"].value)
     assert ws_ov.cell(row=4, column=1).value == "ID"
     assert ws_ov.cell(row=4, column=2).value == "Capability Topic"
     assert ws_ov.cell(row=4, column=3).value == "Granular Measurable Question"
-    assert ws_ov.cell(row=4, column=4).value == "Unit / Measurement Type"
-    assert "Benchmark Guidance" in str(ws_ov.cell(row=4, column=5).value)
-    assert "Client Metric" in str(ws_ov.cell(row=4, column=6).value)
-    assert ws_ov.cell(row=4, column=7).value == "Normalized Value"
-    assert ws_ov.cell(row=4, column=8).value == "Current Maturity"
-    assert "Evidence" in str(ws_ov.cell(row=4, column=9).value)
-    assert ws_ov.cell(row=4, column=10).value == "Data Confidence"
-    assert "Scope" in str(ws_ov.cell(row=4, column=11).value)
-    assert ws_ov.cell(row=4, column=12).value is None
+    assert ws_ov.cell(row=4, column=4).value == "Question Description & Intent"
+    assert ws_ov.cell(row=4, column=5).value == "Unit / Measurement Type"
+    assert "Benchmark Guidance" in str(ws_ov.cell(row=4, column=6).value)
+    assert "Client Metric" in str(ws_ov.cell(row=4, column=7).value)
+    assert ws_ov.cell(row=4, column=8).value == "Normalized Value"
+    assert ws_ov.cell(row=4, column=9).value == "Current Maturity"
+    assert "Evidence" in str(ws_ov.cell(row=4, column=10).value)
+    assert ws_ov.cell(row=4, column=11).value == "Data Confidence"
+    assert "Scope" in str(ws_ov.cell(row=4, column=12).value)
+    assert ws_ov.cell(row=4, column=13).value is None
 
     assert ws_ov.cell(row=5, column=1).value == "OV-01"
     assert "Organization Legal Name" in str(ws_ov.cell(row=5, column=2).value)
+    assert len(str(ws_ov.cell(row=5, column=4).value or "").strip()) > 15
 
     # Verify Understand Usage & Cost tab
     ws_uuc = wb["Understand Usage & Cost"]
@@ -116,7 +118,7 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
 
     # Verify Optimize - Network, Data, AI tab
     ws_tech = wb["Optimize - Network, Data, AI"]
-    assert "NETWORK, AI & DATA" in str(ws_tech["A1"].value)
+    assert "NETWORK, DATA SERVICES & AI" in str(ws_tech["A1"].value)
     assert ws_tech.cell(row=5, column=1).value == "OPT-TECH-01"
     assert "Egress" in str(ws_tech.cell(row=5, column=2).value)
 
@@ -147,17 +149,17 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     uuc_conf_dv = [dv for dv in ws_uuc.data_validations.dataValidation if "High" in dv.formula1][0]
     assert "Medium" in uuc_conf_dv.formula1
 
-    # Verify autopopulate formulas in Column G (Normalized) and Column H (Maturity)
-    assert str(ws_ov.cell(row=5, column=8).value) == '="N/A"'
+    # Verify autopopulate formulas in Column H (Normalized) and Column I (Maturity)
+    assert str(ws_ov.cell(row=5, column=9).value) == '="N/A"'
+    assert str(ws_uuc.cell(row=5, column=9).value).startswith("=IF")
     assert str(ws_uuc.cell(row=5, column=8).value).startswith("=IF")
-    assert str(ws_uuc.cell(row=5, column=7).value).startswith("=IF")
 
     # Verify conditional formatting rules on domain and scorecard sheets
     assert len(ws_uuc.conditional_formatting) > 0
     assert len(ws_score.conditional_formatting) >= 2
 
-    # Verify word wrap is enabled across all columns
-    for col in range(1, 12):
+    # Verify word wrap is enabled across all 12 columns
+    for col in range(1, 13):
         cell = ws_uuc.cell(row=5, column=col)
         assert cell.alignment is not None
         assert cell.alignment.wrap_text is True, f"Cell at row 5, col {col} does not have wrap_text=True"
@@ -170,44 +172,40 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     # Simulate client filling in questions across multiple tabs
     wb = openpyxl.load_workbook(str(output_file))
 
+    def _set_by_id(ws, qid: str, answer: str, maturity: str | None = None):
+        for r in range(5, ws.max_row + 1):
+            if str(ws.cell(row=r, column=1).value or "").strip() == qid:
+                ws.cell(row=r, column=7, value=answer)
+                if maturity is not None:
+                    ws.cell(row=r, column=9, value=maturity)
+                return
+        raise AssertionError(f"Question ID {qid} not found on sheet {ws.title}")
+
     # 1. Fill Overview & Scope
     ws_ov = wb["Overview & Scope"]
-    # Row 5 is OV-01: Organization Name (Col 6 is answer)
-    ws_ov.cell(row=5, column=6, value="Acme HyperScale Logistics")
-    # Row 8 is OV-04: Total Annual Cloud Spend
-    ws_ov.cell(row=8, column=6, value="$18,500,000")
+    _set_by_id(ws_ov, "OV-01", "Acme HyperScale Logistics")
+    _set_by_id(ws_ov, "OV-04", "$18,500,000")
 
     # 2. Fill Understand Usage & Cost
     ws_uuc = wb["Understand Usage & Cost"]
-    # Row 5 is UUC-01: Direct Allocation Rate
-    ws_uuc.cell(row=5, column=6, value="85%")
-    # Row 7 is UUC-03: Mandatory Tag Taxonomy Keys
-    ws_uuc.cell(row=7, column=6, value="CostCenter, Environment, Owner, ApplicationID")
-    # Row 8 is UUC-04: Automated Tagging Policy Enforcement
-    ws_uuc.cell(row=8, column=6, value="Cloud Policy Deny (SCPs/Azure Policy)")
-    ws_uuc.cell(row=5, column=8, value="Walk")
+    _set_by_id(ws_uuc, "UUC-01", "85%", maturity="Walk")
+    _set_by_id(ws_uuc, "UUC-03", "CostCenter, Environment, Owner, ApplicationID")
+    _set_by_id(ws_uuc, "UUC-04", "Cloud Policy Deny (SCPs/Azure Policy)")
 
     # 3. Fill Optimize - Rates & Commit
     ws_ro = wb["Optimize - Rates & Commit"]
-    # Row 5 is OPT-RATE-01: Commitment Coverage
-    ws_ro.cell(row=5, column=6, value="82%")
-    ws_ro.cell(row=5, column=8, value="Walk")
-    # Row 6 is OPT-RATE-02: Commitment Utilization
-    ws_ro.cell(row=6, column=6, value="96%")
+    _set_by_id(ws_ro, "OPT-RATE-01", "82%", maturity="Walk")
+    _set_by_id(ws_ro, "OPT-RATE-02", "96%")
 
     # 4. Fill Optimize - Workload & Waste
     ws_wo = wb["Optimize - Workload & Waste"]
-    # Row 6 is OPT-WORK-02: Average CPU Utilization
-    ws_wo.cell(row=6, column=6, value="18%")
-    # Row 8 is OPT-WORK-04: Unattached Disks
-    ws_wo.cell(row=8, column=6, value="142 unattached disks")
+    _set_by_id(ws_wo, "OPT-WORK-02", "18%")
+    _set_by_id(ws_wo, "OPT-WORK-04", "142 unattached disks")
 
     # 5. Fill Optimize - Network, Data, AI
     ws_tech = wb["Optimize - Network, Data, AI"]
-    # Row 5 is OPT-TECH-01: Egress Share
-    ws_tech.cell(row=5, column=6, value="7.5%")
-    # Row 7 is OPT-TECH-03: AI Spend Tracking
-    ws_tech.cell(row=7, column=6, value="Per-Model / Per-Feature Token Attribution")
+    _set_by_id(ws_tech, "OPT-TECH-01", "7.5%")
+    _set_by_id(ws_tech, "OPT-TECH-03", "Per-Model / Per-Feature Token Attribution")
 
     # 6. Fill one real row of the 5-Lens Assessment tab -- this tab is
     # never auto-populated with sample data (see spreadsheet.py's own
@@ -378,4 +376,120 @@ def test_visual_analytics_last_tab_embeds_slide_deck_dashboards_for_populated_on
     assert "FinOps Foundation 5-Lens Orthogonal Radar Dashboard" in full_text
     assert "Prioritized Recommendations ROI vs. Effort Matrix" in full_text
     assert "CC BY 4.0" in full_text
+
+
+def test_questionnaire_col_d_descriptions_and_new_questions_roundtrip(tmp_path):
+    """Verifies Column D plain-English descriptions on every question, all 22 requested
+    rewrites/splits/additions, dynamic Scorecard Col I references, and full round-trip import."""
+    out_file = tmp_path / "finops_enhanced.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(out_file), blank_template=True)
+    wb = openpyxl.load_workbook(str(out_file))
+
+    # 1. Every single question across all 7 tabs has a non-empty Col D description
+    seen_ids = {}
+    for tab in QUESTIONNAIRE_TABS:
+        ws = wb[tab["title"]]
+        assert ws.cell(row=4, column=4).value == "Question Description & Intent"
+        for idx, item in enumerate(tab["items"], start=5):
+            qid = str(ws.cell(row=idx, column=1).value)
+            q_text = str(ws.cell(row=idx, column=3).value or "")
+            desc = str(ws.cell(row=idx, column=4).value or "").strip()
+            assert qid == item["id"]
+            assert len(desc) >= 20, f"Question {qid} on {tab['title']} has empty/too-short description"
+            seen_ids[qid] = (tab["title"], idx, q_text, desc)
+
+    # 2. Verify all new & split question IDs exist and rewrites contain plain-English terms
+    expected_new_ids = [
+        "UUC-10A", "UUC-10B", "UUC-11A", "UUC-11B", "UUC-11C", "UUC-11D",
+        "QBV-01B", "QBV-02B", "QBV-04B", "QBV-09",
+        "OPT-WORK-08", "OPT-WORK-09",
+        "OPT-TECH-06", "OPT-TECH-07",
+        "MGT-01B", "MGT-05B", "MGT-06B",
+    ]
+    for nid in expected_new_ids:
+        assert nid in seen_ids, f"Missing newly added/split question {nid}"
+
+    # Spot-check rewritten plain-English wording
+    assert "FinOps Open Cost and Usage Specification" in seen_ids["UUC-07"][2] or "FinOps Open Cost" in seen_ids["UUC-07"][3]
+    assert "3 months" in seen_ids["QBV-03"][2].lower() or "12 months" in seen_ids["QBV-03"][2].lower()
+    assert "reserved instance" in seen_ids["OPT-RATE-02"][2].lower() or "savings plan" in seen_ids["OPT-RATE-02"][2].lower()
+    assert "staggered" in seen_ids["OPT-RATE-04"][2].lower()
+    assert "laddering" not in seen_ids["OPT-RATE-04"][2].lower()
+    assert "byol" in seen_ids["OPT-RATE-05"][2].lower() or "bring your own" in seen_ids["OPT-RATE-05"][2].lower()
+    assert "focp" not in seen_ids["MGT-03"][2].lower()
+
+    # 3. Verify all 8 Scorecard rows reference Column I on the exact corresponding tab rows
+    ws_sc = wb["Maturity Scorecard & Grading"]
+    for sc_row in range(10, 18):
+        formula = str(ws_sc.cell(row=sc_row, column=4).value or "")
+        assert "!I" in formula, f"Scorecard row {sc_row} does not reference Column I: {formula}"
+        assert "!H" not in formula, f"Scorecard row {sc_row} has stale Column H ref: {formula}"
+
+    # 4. Fill in answers for all new/split questions and verify round-trip import into JSON
+    new_answers = {
+        "OV-01": "Meridian Cloud Services",
+        "UUC-10A": "Standards Defined & Grouped (Business/Ops/Security)",
+        "UUC-10B": "Automated Proportional Allocation Rules",
+        "UUC-11A": "Direct CSP Billing Access (Full)",
+        "UUC-11B": "Resource-Level Granular Billing Data",
+        "UUC-11C": "Direct CSP Relationship (No Reseller)",
+        "UUC-11D": "Near Real-Time / Multiple Times Daily",
+        "QBV-01B": "Cost per customer, Cost per API call, Cost per workload",
+        "QBV-02B": "Monitored + Influence Decisions + Management Reporting",
+        "QBV-04B": "Historical Spend + Business Forecasts + Project Plans + Seasonal Factors",
+        "QBV-09": "Automated Enforcement / Prevention Controls",
+        "OPT-WORK-08": "Intelligent Tiering / Lifecycle Optimization",
+        "OPT-WORK-09": "Automated Predictive Autoscaling",
+        "OPT-TECH-06": "Managed-First Cloud Strategy",
+        "OPT-TECH-07": "Standardized TCO & Cost-Driven Review",
+        "MGT-01B": "Dedicated FinOps Team / CoE",
+        "MGT-05B": "Automated Approval Controls / FinOps Gate",
+        "MGT-06B": "Strict Allowlist & Denylist Guardrails (SCP/Azure Policy/Org Policy)",
+    }
+    for qid, val in new_answers.items():
+        tab_title, row_idx, _, _ = seen_ids[qid]
+        wb[tab_title].cell(row=row_idx, column=7, value=val)
+    wb.save(str(out_file))
+
+    res = import_finops_assessment_spreadsheet(file_path=str(out_file), persist=False, seed_from_baseline=False)
+    assert res["status"] == "SUCCESS"
+    domains = res["data"]["domains"]
+    assert domains["cost_allocation_and_metadata"]["non_taggable_cost_handling"] == "Automated Proportional Allocation Rules"
+    assert domains["cost_allocation_and_metadata"]["billing_data_granularity"] == "Resource-Level Granular Billing Data"
+    assert domains["cost_allocation_and_metadata"]["reseller_cmsp_control"] == "Direct CSP Relationship (No Reseller)"
+    assert domains["cost_allocation_and_metadata"]["billing_data_latency"] == "Near Real-Time / Multiple Times Daily"
+    assert "Cost per API call" in domains["unit_economics_and_kpis"]["additional_unit_metrics"]
+    assert domains["unit_economics_and_kpis"]["cost_metrics_governance_and_usage"] == "Monitored + Influence Decisions + Management Reporting"
+    assert "Seasonal Factors" in domains["budgeting_and_forecasting"]["forecast_driver_inputs"]
+    assert domains["budgeting_and_forecasting"]["budget_governance_controls"] == "Automated Enforcement / Prevention Controls"
+    assert domains["workload_optimization"]["storage_lifecycle_policies"] == "Intelligent Tiering / Lifecycle Optimization"
+    assert domains["workload_optimization"]["autoscaling_adoption"] == "Automated Predictive Autoscaling"
+    assert domains["ai_and_data_platforms"]["managed_vs_self_hosted_data_services"] == "Managed-First Cloud Strategy"
+    assert domains["ai_and_data_platforms"]["managed_vs_hosted_cost_governance"] == "Standardized TCO & Cost-Driven Review"
+    assert domains["organizational_governance_and_culture"]["dedicated_finops_function_status"] == "Dedicated FinOps Team / CoE"
+    assert domains["organizational_governance_and_culture"]["deployment_cost_approval_model"] == "Automated Approval Controls / FinOps Gate"
+    assert domains["organizational_governance_and_culture"]["service_allowlist_denylist_guardrails"] == "Strict Allowlist & Denylist Guardrails (SCP/Azure Policy/Org Policy)"
+
+
+def test_legacy_11_column_spreadsheet_import_backwards_compatibility():
+    """Ensures legacy 11-column FinOps spreadsheets (without Col D Description) still import cleanly."""
+    from pathlib import Path
+
+    legacy_xlsx = (
+        Path(__file__).resolve().parents[4]
+        / "samples"
+        / "GCP"
+        / "ProcessEngineering"
+        / "examples"
+        / "TestSamples"
+        / "FinOps"
+        / "Northwind_Cloud_Baseline"
+        / "05_FinOps_Questionnaire_Partial.xlsx"
+    )
+    assert legacy_xlsx.is_file()
+    res = import_finops_assessment_spreadsheet(file_path=str(legacy_xlsx), persist=False, seed_from_baseline=False)
+    assert res["status"] == "SUCCESS"
+    assert res["extracted_fields_count"] > 0
+    assert res["data"]["document_metadata"]["organization_name"]
+
 

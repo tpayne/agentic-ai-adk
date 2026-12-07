@@ -13,14 +13,15 @@ Each sheet features a 12-column structure:
   Col A: ID
   Col B: Capability Topic
   Col C: Granular Measurable Question
-  Col D: Unit / Measurement Type
-  Col E: Benchmark Guidance (AWS / Azure / GCP)
-  Col F: Client Metric / Value (Fill In)
-  Col G: Normalized Value (Clean numeric or canonical value)
-  Col H: Current Maturity (Crawl / Walk / Run / N/A autopopulated formula)
-  Col I: Evidence / Verification Source (e.g. CUR/FOCUS export, Recommender, SCP audit)
-  Col J: Data Confidence (High / Medium / Low / N/A dropdown)
-  Col K: FinOps Scope / Tech Category
+  Col D: Question Description & Intent (plain-English explanation of what the question means and aims to assess)
+  Col E: Unit / Measurement Type
+  Col F: Benchmark Guidance (AWS / Azure / GCP)
+  Col G: Client Metric / Value (Fill In)
+  Col H: Normalized Value (Clean numeric or canonical value)
+  Col I: Current Maturity (Crawl / Walk / Run / N/A autopopulated formula)
+  Col J: Evidence / Verification Source (e.g. CUR/FOCUS export, Recommender, SCP audit)
+  Col K: Data Confidence (High / Medium / Low / N/A dropdown)
+  Col L: FinOps Scope / Tech Category
 
 Imports completed questionnaires to populate or update the FinOps assessment JSON state
 with deterministic ingestion, validation, and metadata enrichment.
@@ -68,47 +69,47 @@ logger = logging.getLogger("ProcessArchitect.FinOpsSpreadsheet")
 
 
 def _normalized_formula(row: int) -> str:
-    """Returns an Excel formula for Column G that safely parses numbers/percentages from Column F."""
+    """Returns an Excel formula for Column H that safely parses numbers/percentages from Column G."""
     return (
-        f'=IF(F{row}="","", '
-        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(LEFT(TRIM(F{row}),SEARCH(" ",TRIM(F{row})&" ")-1),"%",""),"$",""),",","")), '
-        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM(F{row}),"%",""),"$",""),",","")), F{row})))'
+        f'=IF(G{row}="","", '
+        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(LEFT(TRIM(G{row}),SEARCH(" ",TRIM(G{row})&" ")-1),"%",""),"$",""),",","")), '
+        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM(G{row}),"%",""),"$",""),",","")), G{row})))'
     )
 
 
 def _pct_formula(walk_thresh: int, run_thresh: int) -> str:
-    """Returns an Excel formula string template with {row} for percentage-based maturity evaluation on Normalized Value (Col G)."""
+    """Returns an Excel formula string template with {row} for percentage-based maturity evaluation on Normalized Value (Col H)."""
     return (
-        f'=IF(G{{row}}="","", '
-        f'IF(G{{row}}>={run_thresh},"Run",'
-        f'IF(G{{row}}>={walk_thresh},"Walk","Crawl")))'
+        f'=IF(H{{row}}="","", '
+        f'IF(H{{row}}>={run_thresh},"Run",'
+        f'IF(H{{row}}>={walk_thresh},"Walk","Crawl")))'
     )
 
 
 def _pct_lower_formula(run_thresh: int, walk_thresh: int) -> str:
     """Returns an Excel formula string template with {row} where lower percentage is higher maturity."""
     return (
-        f'=IF(G{{row}}="","", '
-        f'IF(G{{row}}<={run_thresh},"Run",'
-        f'IF(G{{row}}<={walk_thresh},"Walk","Crawl")))'
+        f'=IF(H{{row}}="","", '
+        f'IF(H{{row}}<={run_thresh},"Run",'
+        f'IF(H{{row}}<={walk_thresh},"Walk","Crawl")))'
     )
 
 
 def _count_lower_formula(run_thresh: int, walk_thresh: int) -> str:
     """Returns an Excel formula string template with {row} where lower integer count is higher maturity."""
     return (
-        f'=IF(G{{row}}="","", '
-        f'IF(G{{row}}<={run_thresh},"Run",'
-        f'IF(G{{row}}<={walk_thresh},"Walk","Crawl")))'
+        f'=IF(H{{row}}="","", '
+        f'IF(H{{row}}<={run_thresh},"Run",'
+        f'IF(H{{row}}<={walk_thresh},"Walk","Crawl")))'
     )
 
 
 def _count_higher_formula(walk_thresh: int, run_thresh: int) -> str:
     """Returns an Excel formula string template with {row} where higher integer count is higher maturity."""
     return (
-        f'=IF(G{{row}}="","", '
-        f'IF(G{{row}}>={run_thresh},"Run",'
-        f'IF(G{{row}}>={walk_thresh},"Walk","Crawl")))'
+        f'=IF(H{{row}}="","", '
+        f'IF(H{{row}}>={run_thresh},"Run",'
+        f'IF(H{{row}}>={walk_thresh},"Walk","Crawl")))'
     )
 
 
@@ -162,7 +163,8 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["OV-01"],
                 "topic": "Organization Legal Name",
                 "question": "What is the organization legal or business name undergoing this assessment?",
-                "metric_type": "Text [e.g. Acme HyperScale Logistics]",
+                "description": "Identifies the exact organization or business unit being assessed so all reports, executive decks, and scorecards are labeled accurately.",
+                "metric_type": "Text [e.g. Northwind Cloud Logistics]",
                 "guidance": "Establishes legal entity and cloud tenant boundary naming.",
                 "target_field": "document_metadata.organization_name",
                 "maturity_field": None,
@@ -176,6 +178,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["OV-02"],
                 "topic": "Assessment Scope Boundaries",
                 "question": "Which cloud provider accounts, subscriptions, and environments (Prod / Non-Prod) are in scope?",
+                "description": "Defines clear boundaries for what is included or excluded (providers, business units, production vs. non-production accounts) so maturity findings are interpreted accurately.",
                 "metric_type": "List / Scope Description",
                 "guidance": "Explicit list of included/excluded business units, accounts, and environments.",
                 "target_field": "document_metadata.scope",
@@ -190,6 +193,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["OV-03"],
                 "topic": "Lead Assessor & Key Interviewees",
                 "question": "Who is the lead assessor and who are the key client stakeholders being interviewed?",
+                "description": "Records who conducted the assessment and which stakeholder roles (Engineering, Finance, CloudOps, Product) contributed answers to support auditability and follow-up.",
                 "metric_type": "Text [Roles & Names]",
                 "guidance": "FinOps Lead, Cloud Platform Architect, and Finance Director.",
                 "target_field": "document_metadata.assessor",
@@ -204,6 +208,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["OV-04"],
                 "topic": "Total Annual Cloud Spend ($ USD)",
                 "question": "What is the approximate total cloud spend across all cloud providers over the last 12 months?",
+                "description": "Establishes the financial materiality of your cloud footprint so savings estimates and optimization recommendations can be sized accurately in dollar terms.",
                 "metric_type": "Currency ($) [e.g. $12,500,000]",
                 "guidance": "Gross amortized trailing 12-month spend across all master billing accounts.",
                 "target_field": "executive_summary.annual_cloud_spend_estimate",
@@ -218,6 +223,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["OV-05"],
                 "topic": "Average Monthly Cloud Spend ($ USD)",
                 "question": "What is your current average monthly cloud spend run-rate?",
+                "description": "Captures your current monthly cloud run-rate to show recent spend momentum compared against your trailing 12-month total.",
                 "metric_type": "Currency ($/month) [e.g. $1,050,000]",
                 "guidance": "Current baseline monthly unblended/amortized expenditure.",
                 "target_field": "executive_summary.monthly_cloud_spend",
@@ -232,6 +238,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["OV-06"],
                 "topic": "Target Savings / Efficiency Goal (%)",
                 "question": "What percentage cost reduction or efficiency improvement is the business targeting?",
+                "description": "Captures executive expectations for cost reduction or efficiency gains so the recommendation roadmap can be prioritized against your target savings goal.",
                 "metric_type": "Percentage (%) [e.g. 20%]",
                 "guidance": "Typical enterprise targets range from 15% to 30% savings.",
                 "target_field": "executive_summary.estimated_savings_percentage",
@@ -247,6 +254,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["OV-07"],
                 "topic": "Cloud Provider Footprint Breakdown",
                 "question": "What is your approximate spend distribution across providers (% AWS / % Azure / % GCP / % Other)?",
+                "description": "Clarifies which cloud providers represent the largest share of spend so recommendations focus on the highest-impact provider tools and discount programs first.",
                 "metric_type": "Ratio (%) [e.g. 60% AWS, 30% Azure, 10% GCP]",
                 "guidance": "Establishes multi-cloud footprint weighting.",
                 "target_field": "executive_summary.provider_distribution",
@@ -271,6 +279,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["CA-01"],
                 "topic": "Direct Cost Center Allocation Rate",
                 "question": "What percentage of monthly cloud spend is directly allocated to specific business units, apps, or cost centers?",
+                "description": "Measures how much of your cloud bill can be accurately traced to the team, product, or cost center responsible for it rather than sitting in an unallocated central IT bucket.",
                 "metric_type": "Percentage (%) [e.g. 75%]",
                 "guidance": "Crawl: <50% | Walk: 50%-80% | Run: >80% allocated directly without central IT dumping.",
                 "target_field": "domains.cost_allocation_and_metadata.allocation_percentage",
@@ -285,6 +294,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["CA-02"],
                 "topic": "Resource Tagging Compliance Rate",
                 "question": "What percentage of deployed cloud resources currently carry all mandatory cost allocation tags/labels?",
+                "description": "Checks how consistently deployed cloud resources actually have the required metadata tags or labels applied in practice.",
                 "metric_type": "Percentage (%) [e.g. 85%]",
                 "guidance": "Crawl: <60% | Walk: 60%-85% | Run: >=90% of taggable assets complying.",
                 "target_field": "domains.cost_allocation_and_metadata.tagging_compliance_percentage",
@@ -299,6 +309,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["CA-03"],
                 "topic": "Mandatory Tag Taxonomy Keys",
                 "question": "Which mandatory tag keys are defined in your policy (e.g. Environment, Owner, CostCenter, Application, Service)?",
+                "description": "Captures the exact tag/label names required across your cloud accounts so cost reports can group spending by owner, environment, application, and cost center.",
                 "metric_type": "List of Keys [e.g. Env, CostCenter, AppID]",
                 "guidance": "FinOps Foundation Core 5: Environment, Owner/Contact, CostCenter, ApplicationID, ServiceName.",
                 "target_field": "domains.cost_allocation_and_metadata.tagging_policy_status",
@@ -313,12 +324,13 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["CA-04"],
                 "topic": "Automated Tag Enforcement Mechanism",
                 "question": "How are tagging standards enforced when resources are created?",
-                "metric_type": "Choice: [Manual / IaC Linters / Cloud Policy Deny (SCPs/Azure Policy)]",
+                "description": "Assesses whether missing tags are prevented automatically before deployment (via CI/CD checks or cloud deny policies) or only discovered manually afterward.",
+                "metric_type": "Choice: [Cloud Policy Deny (SCPs/Azure Policy) / IaC CI/CD Linters / Manual / Wiki Only / None]",
                 "guidance": "Crawl: Manual/Wiki | Walk: CI/CD linters | Run: Preventative deny in cloud control plane.",
                 "target_field": "domains.cost_allocation_and_metadata.enforcement_mechanism",
                 "maturity_field": None,
                 "choices": ["Cloud Policy Deny (SCPs/Azure Policy)", "IaC CI/CD Linters", "Manual / Wiki Only", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Cloud Policy Deny (SCPs/Azure Policy)","Run", IF(G{row}="IaC CI/CD Linters","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Cloud Policy Deny (SCPs/Azure Policy)","Run", IF(H{row}="IaC CI/CD Linters","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
                 "evidence_example": "AWS Organizations SCP JSON policy / Azure Policy 'deny' assignment",
@@ -328,8 +340,9 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["CA-05"],
                 "topic": "Unallocated Overhead Spend Treatment",
                 "question": "How much monthly spend remains unallocated, and how is it treated (absorbed as IT overhead vs. shared back)?",
+                "description": "Identifies the size of untagged or shared cloud spend and whether it is left untracked in central IT or transparently distributed back to consuming business units.",
                 "metric_type": "Amount ($/mo) or Policy [e.g. $75k/mo absorbed by IT]",
-                "guidance": "Crawl: Absorbed as untracked IT cost | Run: Showback/chargeback with penalty multiplier.",
+                "guidance": "Crawl: Absorbed as untracked IT cost | Run: Showback/chargeback with clear allocation rule.",
                 "target_field": "domains.cost_allocation_and_metadata.unallocated_spend_treatment",
                 "maturity_field": None,
                 "maturity_formula": '="N/A"',
@@ -342,12 +355,13 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["CA-06"],
                 "topic": "Account / Hierarchy Organization Structure",
                 "question": "How is your account/subscription structure organized (e.g. AWS Orgs OUs, Azure Management Groups, GCP Folders)?",
+                "description": "Evaluates whether cloud accounts, subscriptions, or projects are cleanly separated by environment and business unit to simplify billing attribution and access control.",
                 "metric_type": "Structure Type [e.g. AWS Orgs with Prod/Dev OUs]",
                 "guidance": "Best practice: Strict account segregation by environment and business capability.",
                 "target_field": "domains.cost_allocation_and_metadata.account_subscription_structure",
                 "maturity_field": None,
                 "choices": ["AWS Organizations OUs", "Azure Management Groups", "GCP Folders", "Multi-Cloud Hybrid", "Single Flat Account"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Single Flat Account","Crawl", IF(OR(G{row}="AWS Organizations OUs",G{row}="Azure Management Groups",G{row}="Multi-Cloud Hybrid",G{row}="GCP Folders"),"Run","Walk")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Single Flat Account","Crawl", IF(OR(H{row}="AWS Organizations OUs",H{row}="Azure Management Groups",H{row}="Multi-Cloud Hybrid",H{row}="GCP Folders"),"Run","Walk")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
                 "evidence_example": "Root management group diagram / AWS Organizations hierarchy export",
@@ -355,29 +369,31 @@ QUESTIONNAIRE_TABS = [
             {
                 "id": "UUC-07",
                 "aliases": ["CA-07"],
-                "topic": "FOCUS 1.1 Specification Alignment",
-                "question": "Are your cloud billing datasets normalized using the FinOps Open Cost & Usage Specification (FOCUS 1.1)?",
+                "topic": "FOCUS 1.1 Standard Billing Data Format",
+                "question": "Do you standardize your cloud billing data into the FOCUS format (FinOps Open Cost & Usage Specification — an open standard that puts AWS, Azure, and GCP bills into one consistent schema)?",
+                "description": "FOCUS (FinOps Open Cost & Usage Specification) is an open billing data format created to normalize billing and cost data across AWS, Azure, GCP, and SaaS providers into one consistent structure, making multi-cloud reporting much easier without provider-specific translation scripts.",
                 "metric_type": "Choice: [Implemented (Production FOCUS 1.1) / In Progress / Evaluating / Not Started]",
-                "guidance": "FOCUS 1.1 unifies multi-cloud billing (EffectiveCost, ChargeCategory, ProviderName, CommitmentDiscountId).",
+                "guidance": "Crawl: Not started or evaluating | Walk: Normalization to FOCUS in progress | Run: Production FOCUS 1.1 dataset unifying multi-cloud billing.",
                 "target_field": "domains.cost_allocation_and_metadata.focus_specification_alignment",
                 "maturity_field": None,
                 "choices": ["Implemented (Production FOCUS 1.1)", "In Progress", "Evaluating", "Not Started"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Implemented (Production FOCUS 1.1)","Run", IF(G{row}="In Progress","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Implemented (Production FOCUS 1.1)","Run", IF(H{row}="In Progress","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "Data warehouse schema definition matching FOCUS 1.1 column specification",
+                "evidence_example": "Data warehouse schema or native cloud billing export matching FOCUS 1.1 columns",
             },
             {
                 "id": "UUC-08",
                 "aliases": ["CA-08"],
                 "topic": "Shared Container / K8s Cluster Allocation",
                 "question": "How are shared Kubernetes clusters (EKS, AKS, GKE) and network transit costs apportioned?",
+                "description": "Assesses how multi-tenant platform costs (such as shared Kubernetes clusters or shared transit networks) are split fairly among the teams and applications using them.",
                 "metric_type": "Choice: [Proportional to CPU/RAM (Kubecost/OpenCost) / Even Split / Central IT Absorbs / Not Allocated]",
                 "guidance": "Crawl: Central IT absorbs | Walk: Even split | Run: Kubecost/OpenCost pod request attribution.",
                 "target_field": "domains.cost_allocation_and_metadata.shared_cost_allocation_model",
                 "maturity_field": None,
                 "choices": ["Proportional to CPU/RAM (Kubecost/OpenCost)", "Even Split", "Central IT Absorbs", "Not Allocated"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Proportional to CPU/RAM (Kubecost/OpenCost)","Run", IF(G{row}="Even Split","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Proportional to CPU/RAM (Kubecost/OpenCost)","Run", IF(H{row}="Even Split","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "Medium",
                 "evidence_example": "Kubecost deployment manifest / OpenCost Prometheus metric pipeline",
@@ -385,47 +401,114 @@ QUESTIONNAIRE_TABS = [
             {
                 "id": "UUC-09",
                 "aliases": ["UUC-09"],
-                "topic": "Billing Reconciliation & EffectiveCost Mechanics",
-                "question": "Are amortized costs, negotiated EDP/MAC discounts, and credit reconciliations automated via FOCUS 1.1 EffectiveCost?",
-                "metric_type": "Choice: [Continuous Automated FOCUS 1.1 / Semi-Automated Monthly Scripts / Manual Raw Invoice Review / None]",
-                "guidance": "Crawl: Manual raw invoice check | Walk: Semi-automated amortized reporting | Run: Continuous automated EffectiveCost reconciliation in data warehouse.",
+                "topic": "Invoice Reconciliation, Discounts & Amortized Cost Automation",
+                "question": "How automated is your process for reconciling monthly cloud invoices, applying enterprise discounts and credits, and spreading upfront commitment purchases across usage periods (amortized cost)?",
+                "description": "Evaluates whether monthly cloud invoices are automatically reconciled with usage reports—correctly reflecting negotiated enterprise discounts, credits, and amortized commitment costs (e.g. spreading a 1-year upfront Reserved Instance across 12 months)—rather than manual spreadsheet checks.",
+                "metric_type": "Choice: [Fully Automated Reconciliation & Amortized Reporting / Semi-Automated Monthly Scripts / Manual Spreadsheet / Invoice Review / None]",
+                "guidance": "Crawl: Manual invoice review in spreadsheets | Walk: Semi-automated monthly reconciliation scripts | Run: Fully automated pipeline reconciling invoices, discounts/credits, and amortized costs.",
                 "target_field": "domains.cost_allocation_and_metadata.billing_data_normalization",
                 "maturity_field": None,
-                "choices": ["Continuous Automated FOCUS 1.1", "Semi-Automated Monthly Scripts", "Manual Raw Invoice Review", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Continuous Automated FOCUS 1.1","Run", IF(G{row}="Semi-Automated Monthly Scripts","Walk","Crawl")))',
+                "choices": ["Fully Automated Reconciliation & Amortized Reporting", "Semi-Automated Monthly Scripts", "Manual Spreadsheet / Invoice Review", "None"],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Fully Automated Reconciliation & Amortized Reporting",H{row}="Continuous Automated FOCUS 1.1"),"Run", IF(H{row}="Semi-Automated Monthly Scripts","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "Automated dbt / BigQuery SQL reconciliation pipeline reconciling gross vs net invoice charges",
+                "evidence_example": "Automated dbt / BigQuery / FinOps tool invoice reconciliation report showing gross vs. net amortized charges",
             },
             {
-                "id": "UUC-10",
+                "id": "UUC-10A",
                 "aliases": ["UUC-10"],
-                "topic": "Pragmatic Tagging Pillars (Business / Ops / Security) & TBM Alignment",
-                "question": "Are tagging standards aligned to Business, Operations, and Security pillars (and existing TBM / Cost Center / CLIN taxonomy) with explicit handling for containers, serverless, and non-taggable services?",
-                "metric_type": "Choice: [Aligned with TBM + Non-Taggable Split Rules / Core Business & Ops Tags Only / Ad-Hoc Over-Tagging / None]",
-                "guidance": "Crawl: Ad-hoc or over-tagging | Walk: Business & Ops tags defined | Run: Pragmatic Business/Ops/Security pillars aligned to TBM + container/non-taggable rules.",
+                "topic": "Tagging Standards & Business / Ops / Security Categories",
+                "question": "Are cloud tagging standards formally defined and grouped into clear Business (e.g. CostCenter, Product), Operations (e.g. Environment, Owner), and Security (e.g. DataClassification) categories?",
+                "description": "Checks whether your organization has a clear, documented tagging policy organized by practical business, operational, and security purposes (aligned with corporate cost centers/TBM) rather than ad-hoc or inconsistent tags.",
+                "metric_type": "Choice: [Formally Defined Across Business, Ops & Security / Business & Ops Tags Defined Only / Informal / Ad-Hoc Tags / No Tagging Standards]",
+                "guidance": "Crawl: No standards or ad-hoc tags | Walk: Core Business & Ops tags defined | Run: Clear tagging standard grouped across Business, Operations, and Security aligned to financial cost centers.",
                 "target_field": "domains.cost_allocation_and_metadata.tbm_and_tagging_alignment",
                 "maturity_field": None,
-                "choices": ["Aligned with TBM + Non-Taggable Split Rules", "Core Business & Ops Tags Only", "Ad-Hoc Over-Tagging", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Aligned with TBM + Non-Taggable Split Rules","Run", IF(G{row}="Core Business & Ops Tags Only","Walk","Crawl")))',
+                "choices": ["Formally Defined Across Business, Ops & Security", "Business & Ops Tags Defined Only", "Informal / Ad-Hoc Tags", "No Tagging Standards"],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Formally Defined Across Business, Ops & Security",H{row}="Aligned with TBM + Non-Taggable Split Rules"),"Run", IF(OR(H{row}="Business & Ops Tags Defined Only",H{row}="Core Business & Ops Tags Only"),"Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "Medium",
-                "evidence_example": "TBM/FinOps Tagging Strategy & RACI showing Business, Operations, and Security tag owners",
+                "evidence_example": "Cloud Tagging Standard document showing Business, Operations, and Security tag categories and owners",
             },
             {
-                "id": "UUC-11",
+                "id": "UUC-10B",
+                "aliases": ["UUC-10B"],
+                "topic": "Handling Non-Taggable & Shared Cloud Services",
+                "question": "Do you have defined allocation rules for cloud costs that cannot be tagged directly (such as enterprise support fees, shared networking, data transfer, containers, or serverless overhead)?",
+                "description": "Because not every cloud line item supports resource tags, this question checks whether non-taggable and shared charges are allocated transparently using documented rules instead of remaining unallocated.",
+                "metric_type": "Choice: [Automated Proportional Allocation Rules / Documented Manual Split Rules / Absorbed in Central IT Overhead / Not Handled]",
+                "guidance": "Crawl: Not handled or dumped into central IT | Walk: Documented manual split rules | Run: Automated proportional or usage-based allocation rules for non-taggable services.",
+                "target_field": "domains.cost_allocation_and_metadata.non_taggable_cost_handling",
+                "maturity_field": None,
+                "choices": ["Automated Proportional Allocation Rules", "Documented Manual Split Rules", "Absorbed in Central IT Overhead", "Not Handled"],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Proportional Allocation Rules","Run", IF(H{row}="Documented Manual Split Rules","Walk","Crawl")))',
+                "scope": "Cloud Infrastructure",
+                "confidence_default": "Medium",
+                "evidence_example": "Shared cost allocation policy & FinOps tool allocation rules for support, network, and platform fees",
+            },
+            {
+                "id": "UUC-11A",
                 "aliases": ["UUC-11"],
-                "topic": "Direct CSP / Reseller Granular Billing Data Access",
-                "question": "Does the FinOps team have direct, timely access to raw resource-level billing exports (or are reseller/channel contracts restricting console or CUR/FOCUS granularity)?",
-                "metric_type": "Choice: [Direct Automated Resource-Level Access / Delayed Reseller Portal Exports / Rolled-Up Monthly Invoice Only / Restricted]",
-                "guidance": "Crawl: Rolled-up invoice only or reseller restricted | Walk: Delayed reseller portal export | Run: Direct automated resource-level CUR/Cost Export/BigQuery access.",
+                "topic": "Direct Cloud Billing Account Access",
+                "question": "Does your organization have direct access to cloud provider billing consoles and automated billing data exports?",
+                "description": "Determines whether internal FinOps and finance staff can directly access native cloud billing portals and raw export pipelines without relying on manual handoffs.",
+                "metric_type": "Choice: [Direct Automated Console & Export Access / Read-Only Console Access Only / Requested Manually via Intermediary / No Direct Access]",
+                "guidance": "Crawl: No direct access or manual requests | Walk: Read-only console access | Run: Direct console and automated billing export pipeline access.",
                 "target_field": "domains.cost_allocation_and_metadata.reseller_billing_access",
                 "maturity_field": None,
-                "choices": ["Direct Automated Resource-Level Access", "Delayed Reseller Portal Exports", "Rolled-Up Monthly Invoice Only", "Restricted"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Direct Automated Resource-Level Access","Run", IF(G{row}="Delayed Reseller Portal Exports","Walk","Crawl")))',
+                "choices": ["Direct Automated Console & Export Access", "Read-Only Console Access Only", "Requested Manually via Intermediary", "No Direct Access"],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Direct Automated Console & Export Access",H{row}="Direct Automated Resource-Level Access"),"Run", IF(OR(H{row}="Read-Only Console Access Only",H{row}="Delayed Reseller Portal Exports"),"Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "Cloud Reseller / EA / MCA contract addendum confirming raw billing data SLA",
+                "evidence_example": "Cloud billing IAM permissions / automated CUR, Azure Cost Export, or GCP BigQuery Billing export config",
+            },
+            {
+                "id": "UUC-11B",
+                "aliases": ["UUC-11B"],
+                "topic": "Billing Data Granularity (Resource-Level vs. Aggregated)",
+                "question": "Is your available cloud billing data detailed at the individual resource and hourly/daily usage-line level, or only provided as aggregated monthly summaries?",
+                "description": "Checks whether your billing data contains enough detail (resource IDs, tags, usage types) to pinpoint specific wasteful workloads and attribute costs accurately, versus high-level invoice totals.",
+                "metric_type": "Choice: [Resource-Level Hourly/Daily Line Items / Service & Account Level Only / Monthly Aggregated Invoice Summary Only / Unavailable]",
+                "guidance": "Crawl: Monthly summary only | Walk: Account/service level only | Run: Full resource-level hourly or daily billing line items with tags.",
+                "target_field": "domains.cost_allocation_and_metadata.billing_data_granularity",
+                "maturity_field": None,
+                "choices": ["Resource-Level Hourly/Daily Line Items", "Service & Account Level Only", "Monthly Aggregated Invoice Summary Only", "Unavailable"],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Resource-Level Hourly/Daily Line Items","Run", IF(H{row}="Service & Account Level Only","Walk","Crawl")))',
+                "scope": "Cloud Infrastructure",
+                "confidence_default": "High",
+                "evidence_example": "Sample billing export schema confirming ResourceId, Tags/Labels, and hourly/daily UsageQuantity columns",
+            },
+            {
+                "id": "UUC-11C",
+                "aliases": ["UUC-11C"],
+                "topic": "Reseller / Managed Service Provider (CMSP) Billing Control",
+                "question": "Does a cloud reseller or Managed Service Provider (CMSP) control access to your billing accounts or restrict visibility into raw cloud provider cost data?",
+                "description": "Identifies whether third-party procurement or managed service contracts hide raw discounts, restrict native billing tools, or require clear RACI agreements before FinOps optimization can happen.",
+                "metric_type": "Choice: [Direct CSP Relationship (No Restrictions) / Reseller/CMSP with Full Raw Data Access / Reseller/CMSP with Partial Portal Access / Reseller/CMSP Restricts Billing Visibility]",
+                "guidance": "Crawl: Reseller restricts raw cost visibility | Walk: Partial reseller portal access | Run: Direct CSP billing or reseller/CMSP contract guaranteeing full raw data access.",
+                "target_field": "domains.cost_allocation_and_metadata.reseller_cmsp_control",
+                "maturity_field": None,
+                "choices": ["Direct CSP Relationship (No Restrictions)", "Reseller/CMSP with Full Raw Data Access", "Reseller/CMSP with Partial Portal Access", "Reseller/CMSP Restricts Billing Visibility"],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Direct CSP Relationship (No Restrictions)",H{row}="Reseller/CMSP with Full Raw Data Access"),"Run", IF(H{row}="Reseller/CMSP with Partial Portal Access","Walk","Crawl")))',
+                "scope": "Cloud Infrastructure",
+                "confidence_default": "High",
+                "evidence_example": "Cloud Reseller / EA / MCA / CMSP contract addendum documenting billing data access rights",
+            },
+            {
+                "id": "UUC-11D",
+                "aliases": ["UUC-11D"],
+                "topic": "Billing Data Availability & Latency",
+                "question": "How quickly does updated cloud billing and usage data become available to FinOps and engineering teams?",
+                "description": "Measures the lag between when cloud resources are consumed and when teams can see those costs—faster visibility enables rapid anomaly detection and prevents end-of-month bill shock.",
+                "metric_type": "Choice: [Near Real-Time / Daily (<24h) / Every Few Days (2-5 Days) / Weekly / Monthly After Invoice Close]",
+                "guidance": "Crawl: Monthly after invoice close | Walk: Weekly or 2-5 day lag | Run: Daily (<24h) or near real-time billing data ingestion.",
+                "target_field": "domains.cost_allocation_and_metadata.billing_data_latency",
+                "maturity_field": None,
+                "choices": ["Near Real-Time / Daily (<24h)", "Every Few Days (2-5 Days)", "Weekly", "Monthly After Invoice Close"],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Near Real-Time / Daily (<24h)","Run", IF(OR(H{row}="Every Few Days (2-5 Days)",H{row}="Weekly"),"Walk","Crawl")))',
+                "scope": "Cloud Infrastructure",
+                "confidence_default": "High",
+                "evidence_example": "Data pipeline schedule or FinOps platform last-refresh timestamp log",
             },
         ],
     },
@@ -442,6 +525,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["UE-01"],
                 "topic": "Primary Cloud Unit Metric Definition",
                 "question": "What is your primary unit cost metric (e.g. Cost per Active User, Cost per 1k API Calls, Cost per Order)?",
+                "description": "Identifies the headline business metric used to connect cloud infrastructure cost to business value output, distinguishing healthy growth-driven spend from inefficiency.",
                 "metric_type": "Unit Metric Name [e.g. Cost per Active Shipment]",
                 "guidance": "Correlates infrastructure expenditure with business volume output.",
                 "target_field": "domains.unit_economics_and_kpis.primary_unit_metrics",
@@ -452,61 +536,129 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Product KPI catalog or BI Executive dashboard",
             },
             {
+                "id": "QBV-01B",
+                "aliases": ["QBV-01B"],
+                "topic": "Additional Unit & Cloud Cost Metrics Tracked",
+                "question": "What other cloud unit or efficiency cost metrics does the organization track (e.g. Cost per Customer, Cost per Transaction, Cost per Workload, Cost per API Call)? List all that apply.",
+                "description": "Captures secondary and workload-specific cost metrics used alongside your primary unit KPI so multiple product lines, APIs, and environments are evaluated accurately.",
+                "metric_type": "Multi-Value List [e.g. Cost per Customer, Cost per Transaction, Cost per Workload]",
+                "guidance": "Document all additional unit/cost metrics monitored across product, engineering, and finance.",
+                "target_field": "domains.unit_economics_and_kpis.additional_unit_metrics",
+                "maturity_field": None,
+                "maturity_formula": '="N/A"',
+                "scope": "FinOps Practice & Culture",
+                "confidence_default": "Medium",
+                "evidence_example": "FinOps KPI catalog, product margin dashboards, or engineering cost scorecards",
+            },
+            {
                 "id": "QBV-02",
                 "aliases": ["UE-02"],
                 "topic": "Unit Cost Tracking Maturity",
                 "question": "How automated is the calculation and tracking of your primary unit economic metrics?",
+                "description": "Assesses whether unit cost metrics are produced automatically in live dashboards by joining billing and business telemetry, or compiled manually in periodic spreadsheets.",
                 "metric_type": "Choice: [Automated Daily Unit Telemetry / Monthly Static Ratio Calculation / Ad-Hoc / Quarterly Estimate / Not Tracked]",
                 "guidance": "Crawl: Not tracked or ad-hoc | Walk: Monthly spreadsheet | Run: Automated daily telemetry dashboard.",
                 "target_field": "domains.unit_economics_and_kpis.unit_economic_tracking_maturity",
                 "maturity_field": None,
                 "choices": ["Automated Daily Unit Telemetry", "Monthly Static Ratio Calculation", "Ad-Hoc / Quarterly Estimate", "Not Tracked"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Automated Daily Unit Telemetry","Run", IF(G{row}="Monthly Static Ratio Calculation","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Daily Unit Telemetry","Run", IF(H{row}="Monthly Static Ratio Calculation","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "Medium",
                 "evidence_example": "Looker / PowerBI / Tableau scheduled pipeline joining cloud cost with transactional DB",
             },
             {
-                "id": "QBV-03",
-                "aliases": ["UE-03"],
-                "topic": "Unit Cost Trend Over Last 12 Months",
-                "question": "Has your unit cost metric been trending downward (improving efficiency) as business volume scales?",
-                "metric_type": "Choice: [Decreasing (Efficiency Improving) / Flat (Stable) / Increasing (Degrading Unit Margins) / Unknown]",
-                "guidance": "Run indicates economies of scale driving declining marginal unit infrastructure cost.",
-                "target_field": "domains.unit_economics_and_kpis.unit_cost_trend",
+                "id": "QBV-02B",
+                "aliases": ["QBV-02B"],
+                "topic": "Active Monitoring, Decision Influence & Management Reporting of Cost Metrics",
+                "question": "Across your tracked cloud cost metrics, which ones are actively monitored, used to influence engineering/product decisions, and reported to senior management?",
+                "description": "Evaluates whether your tracked cost metrics are genuinely actionable—actively watched, influencing architecture/pricing decisions, and shared with leadership—rather than passive reference numbers.",
+                "metric_type": "Choice: [Actively Monitored, Drives Decisions & Executive Reporting / Monitored & Reported to Management / Tracked Internally Only (Limited Decision Impact) / Not Actively Monitored]",
+                "guidance": "Crawl: Not actively monitored or no decision impact | Walk: Reported to management with limited decision use | Run: Actively monitored, drives engineering/business decisions, and reported to leadership.",
+                "target_field": "domains.unit_economics_and_kpis.cost_metrics_governance_and_usage",
                 "maturity_field": None,
-                "choices": ["Decreasing (Efficiency Improving)", "Flat (Stable)", "Increasing (Degrading Unit Margins)", "Unknown"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Decreasing (Efficiency Improving)","Run", IF(G{row}="Flat (Stable)","Walk","Crawl")))',
+                "choices": [
+                    "Actively Monitored, Drives Decisions & Executive Reporting",
+                    "Monitored & Reported to Management",
+                    "Tracked Internally Only (Limited Decision Impact)",
+                    "Not Actively Monitored",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Actively Monitored, Drives Decisions & Executive Reporting","Run", IF(H{row}="Monitored & Reported to Management","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "Medium",
-                "evidence_example": "12-month unit margin trend analysis report",
+                "evidence_example": "Monthly executive business review packs, product pricing models, and sprint prioritization logs",
+            },
+            {
+                "id": "QBV-03",
+                "aliases": ["UE-03"],
+                "topic": "Unit Cost Trend Over Defined Reporting Period",
+                "question": "Over a defined reporting period (specify Last 3 Months, Last 6 Months, or Last 12 Months), has your unit cost metric been trending downward (improving efficiency) as business volume scales?",
+                "description": "Measures whether marginal cloud cost per business unit is improving or worsening over an explicit, consistent reporting timeframe (Last 3, 6, or 12 months).",
+                "metric_type": "Choice with Explicit Timeframe [Last 3 / 6 / 12 Months]",
+                "guidance": "Crawl: Increasing or unknown over the last 6-12 months | Walk: Flat/stable over the last 6-12 months | Run: Decreasing (improving efficiency) over a defined 3, 6, or 12 month reporting window.",
+                "target_field": "domains.unit_economics_and_kpis.unit_cost_trend",
+                "maturity_field": None,
+                "choices": [
+                    "Decreasing / Improving (Last 12 Months)",
+                    "Decreasing / Improving (Last 6 Months)",
+                    "Decreasing / Improving (Last 3 Months)",
+                    "Flat / Stable (Last 6-12 Months)",
+                    "Increasing / Degrading (Last 6-12 Months)",
+                    "Unknown / No Timeframe Tracked",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Decreasing / Improving (Last 12 Months)",H{row}="Decreasing / Improving (Last 6 Months)",H{row}="Decreasing / Improving (Last 3 Months)",H{row}="Decreasing (Efficiency Improving)"),"Run", IF(OR(H{row}="Flat / Stable (Last 6-12 Months)",H{row}="Flat (Stable)"),"Walk","Crawl")))',
+                "scope": "FinOps Practice & Culture",
+                "confidence_default": "Medium",
+                "evidence_example": "3-, 6-, or 12-month unit cost and gross margin trend report",
             },
             {
                 "id": "QBV-04",
                 "aliases": ["BF-01"],
                 "topic": "Forecast Update Cadence",
                 "question": "How frequently are cloud cost forecasts updated?",
+                "description": "Measures how often cloud spend projections are refreshed so finance and engineering can respond promptly to workload growth or architectural changes.",
                 "metric_type": "Choice: [Daily Dynamic / Weekly / Monthly Rolling / Quarterly Refresh / Annual Static]",
                 "guidance": "Crawl: Annual spreadsheet | Walk: Quarterly refresh | Run: Monthly rolling dynamic forecast.",
                 "target_field": "domains.budgeting_and_forecasting.forecasting_cadence",
                 "maturity_field": "domains.budgeting_and_forecasting.maturity",
                 "choices": ["Daily Dynamic", "Weekly", "Monthly Rolling", "Quarterly Refresh", "Annual Static"],
-                "maturity_formula": '=IF(G{row}="","", IF(OR(G{row}="Daily Dynamic",G{row}="Weekly",G{row}="Monthly Rolling"),"Run", IF(G{row}="Quarterly Refresh","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Daily Dynamic",H{row}="Weekly",H{row}="Monthly Rolling"),"Run", IF(H{row}="Quarterly Refresh","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "Finance planning calendar / Anaplan or Adaptive Insights model cadence",
+            },
+            {
+                "id": "QBV-04B",
+                "aliases": ["QBV-04B"],
+                "topic": "Data Inputs Driving Forecast Updates",
+                "question": "What data inputs are used to update cloud cost forecasts (e.g. Historical Spend, Business Forecasts, Project Plans, Application Growth, Seasonal Factors, Capacity Planning)?",
+                "description": "Evaluates whether forecasts are merely simple extrapolations of past cloud bills or driver-based models incorporating business demand, new projects, seasonality, and engineering capacity plans.",
+                "metric_type": "Choice / Inputs [Historical, Business, Projects, Growth, Seasonality, Capacity]",
+                "guidance": "Crawl: Ad-hoc or historical spend trend only | Walk: Historical spend + project/application growth plans | Run: Multi-driver model combining historical spend, business forecasts, projects, seasonality, and capacity planning.",
+                "target_field": "domains.budgeting_and_forecasting.forecast_driver_inputs",
+                "maturity_field": None,
+                "choices": [
+                    "Multi-Driver (Historical + Business + Projects + Growth + Seasonality + Capacity)",
+                    "Historical Spend + Project / Application Growth Plans",
+                    "Historical Spend Trend Only",
+                    "Ad-Hoc / Rough Estimates",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Multi-Driver (Historical + Business + Projects + Growth + Seasonality + Capacity)","Run", IF(H{row}="Historical Spend + Project / Application Growth Plans","Walk","Crawl")))',
+                "scope": "FinOps Practice & Culture",
+                "confidence_default": "High",
+                "evidence_example": "Cloud forecast model inputs documentation / FP&A driver-based assumptions sheet",
             },
             {
                 "id": "QBV-05",
                 "aliases": ["BF-02"],
                 "topic": "Forecast Planning Horizon",
                 "question": "What is the forward planning horizon for cost forecasts?",
+                "description": "Captures how far ahead cloud spend is projected so multi-quarter budgets and 1-year/3-year commitment purchases are backed by reliable demand visibility.",
                 "metric_type": "Planning Horizon [e.g. 3 Months / 6 Months / 12 Months Rolling / 24 Months]",
                 "guidance": "Industry standard: 12-month rolling forecast integrated with engineering roadmaps.",
                 "target_field": "domains.budgeting_and_forecasting.forecast_horizon",
                 "maturity_field": None,
                 "choices": ["3 Months", "6 Months", "12 Months Rolling", "24 Months"],
-                "maturity_formula": '=IF(G{row}="","", IF(OR(G{row}="12 Months Rolling",G{row}="24 Months"),"Run", IF(G{row}="6 Months","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="12 Months Rolling",H{row}="24 Months"),"Run", IF(H{row}="6 Months","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "Rolling FP&A budget spreadsheet or financial forecasting system",
@@ -516,6 +668,7 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["BF-03"],
                 "topic": "Forecast-to-Actual Variance Rate (%)",
                 "question": "On average, what is your historical variance percentage between forecasted cloud spend and actual invoices?",
+                "description": "Measures forecasting accuracy by comparing predicted cloud spend against actual billed invoices—tighter variance improves CFO confidence and reduces surprise overruns.",
                 "metric_type": "Variance (%) [e.g. 8%]",
                 "guidance": "Crawl: >20% variance | Walk: 10%-15% variance | Run: <5% variance.",
                 "target_field": "domains.budgeting_and_forecasting.historical_variance_percentage",
@@ -530,12 +683,13 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["BF-05"],
                 "topic": "Budget Alerting & Anomaly Detection",
                 "question": "What automated mechanisms are configured to alert on anomalous spend spikes?",
+                "description": "Assesses how quickly unexpected cost spikes (such as runaway jobs or misconfigured autoscaling) are detected and routed to the responsible team.",
                 "metric_type": "Choice: [Real-time ML Anomaly Detection (<2h) / Daily Cloud Provider Alerts / Weekly/Monthly Digest / Manual Invoice Check]",
                 "guidance": "Crawl: Manual invoice check | Walk: Static threshold alerts | Run: Real-time ML anomaly detection (<2h SLA).",
                 "target_field": "domains.budgeting_and_forecasting.budget_alerting_mechanisms",
                 "maturity_field": None,
                 "choices": ["Real-time ML Anomaly Detection (<2h)", "Daily Cloud Provider Alerts", "Weekly/Monthly Digest", "Manual Invoice Check"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Real-time ML Anomaly Detection (<2h)","Run", IF(G{row}="Daily Cloud Provider Alerts","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Real-time ML Anomaly Detection (<2h)","Run", IF(H{row}="Daily Cloud Provider Alerts","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "AWS Cost Anomaly Detection SNS topic / Azure Cost Alerts webhook / GCP Pub/Sub subscriber",
@@ -545,15 +699,37 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["BF-07"],
                 "topic": "Anomaly Resolution SLA",
                 "question": "What is the targeted SLA to detect, triage, and resolve unexpected spend anomalies?",
-                "metric_type": "Hours [e.g. 4h, 24h, 72h]",
+                "description": "Measures how rapidly teams investigate and remediate cost anomalies once an alert fires, limiting the financial blast radius of accidental overspend.",
+                "metric_type": "Hours [e.g. Same Day (<8h), <24h, 48-72h]",
                 "guidance": "Crawl: >72h | Walk: 24h-48h | Run: <8h triage SLA.",
                 "target_field": "domains.budgeting_and_forecasting.anomaly_resolution_sla_hours",
                 "maturity_field": None,
                 "choices": ["Same Day (<8h)", "Next Business Day (<24h)", "2-3 Days (48-72h)", "Weekly or Greater (>72h)"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Same Day (<8h)","Run", IF(G{row}="Next Business Day (<24h)","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Same Day (<8h)","Run", IF(H{row}="Next Business Day (<24h)","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "Medium",
                 "evidence_example": "PagerDuty / OpsGenie FinOps escalation policy and runbook",
+            },
+            {
+                "id": "QBV-09",
+                "aliases": ["QBV-09"],
+                "topic": "Cloud Provider Budget Controls (Alerting vs. Enforcement)",
+                "question": "Are cloud provider budget mechanisms (e.g. AWS Budgets, Azure Budgets, GCP Billing Budgets) used to control spending, and are they enforced or alert-only?",
+                "description": "Determines whether native cloud budgets actively prevent overspend through approvals or automated enforcement actions (such as stopping sandbox resources or restricting provisioning) rather than only sending informational alerts.",
+                "metric_type": "Choice: [Automated Enforcement / Prevention Controls / Budget Approval Process / Alert-Only Budgets / No Budgets]",
+                "guidance": "Crawl: No budgets or alert-only budgets | Walk: Budgets tied to formal approval process | Run: Automated enforcement / preventative budget actions in cloud control plane.",
+                "target_field": "domains.budgeting_and_forecasting.budget_governance_controls",
+                "maturity_field": None,
+                "choices": [
+                    "Automated Enforcement / Prevention Controls",
+                    "Budget Approval Process",
+                    "Alert-Only Budgets",
+                    "No Budgets",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Enforcement / Prevention Controls","Run", IF(H{row}="Budget Approval Process","Walk","Crawl")))',
+                "scope": "FinOps Practice & Culture",
+                "confidence_default": "High",
+                "evidence_example": "AWS Budgets Actions / Azure Budget Action Groups / GCP Billing Budget Pub/Sub automation config",
             },
         ],
     },
@@ -569,7 +745,8 @@ QUESTIONNAIRE_TABS = [
                 "id": "OPT-RATE-01",
                 "aliases": ["RO-01"],
                 "topic": "Current Compute Commitment Coverage (%)",
-                "question": "What percentage of steady-state eligible compute/database spend is covered by commitment discounts (Savings Plans, RIs, CUDs)?",
+                "question": "What percentage of steady-state eligible compute/database spend is covered by commitment discounts (Savings Plans, Reserved Instances, or Committed Use Discounts)?",
+                "description": "Measures how much of your predictable, always-on compute and database usage benefits from lower commitment pricing instead of paying full on-demand rates.",
                 "metric_type": "Percentage (%) [e.g. 74%]",
                 "guidance": "Crawl: <50% | Walk: 50%-75% | Run: >75% coverage of steady-state baseline.",
                 "target_field": "domains.rate_optimization.commitment_coverage_percentage",
@@ -582,69 +759,74 @@ QUESTIONNAIRE_TABS = [
             {
                 "id": "OPT-RATE-02",
                 "aliases": ["RO-03"],
-                "topic": "Commitment Utilization Rate (%)",
-                "question": "What is the historical utilization rate of your purchased commitments (ensuring zero wasted commitments)?",
+                "topic": "Reserved Instance / Savings Plan Utilization Rate (%)",
+                "question": "What is the utilization rate of your purchased cloud commitments (AWS Reserved Instance / Savings Plan Utilization, Azure Reservation Utilization, or GCP CUD Consumption)?",
+                "description": "Measures how much of your already-purchased Reserved Instances, Savings Plans, or CUDs is actually consumed by running workloads—ensuring you are not paying for unused commitment capacity.",
                 "metric_type": "Percentage (%) [e.g. 96%]",
-                "guidance": "Crawl: <80% (underutilized/wasted) | Walk: 80%-92% | Run: >=95% utilization.",
+                "guidance": "Crawl: <85% (underutilized/wasted commitments) | Walk: 85%-94% | Run: >=95% Reserved Instance / Savings Plan utilization.",
                 "target_field": "domains.rate_optimization.commitment_utilization_percentage",
                 "maturity_field": None,
                 "maturity_formula": _pct_formula(85, 95),
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "AWS Savings Plans Utilization report / Azure Reservations Utilization / GCP CUD report",
+                "evidence_example": "AWS Savings Plans & RI Utilization report / Azure Reservation Utilization / GCP CUD consumption report",
             },
             {
                 "id": "OPT-RATE-03",
                 "aliases": ["RO-04"],
-                "topic": "Commitment Portfolio Mix",
-                "question": "How is your commitment portfolio blended across durations and flexibility levels?",
-                "metric_type": "Portfolio Strategy [e.g. 3-Yr No Upfront Compute + 1-Yr Instance SPs]",
-                "guidance": "Run: Layered 3-Yr flexible base + 1-Yr specific commitments.",
+                "topic": "Commitment Types, Duration & Flexibility Mix",
+                "question": "How do you combine different commitment types and durations (e.g. flexible 1-year and 3-year Savings Plans for baseline compute vs. workload-specific Reserved Instances or CUDs)?",
+                "description": "Assesses how your discount commitments are structured across types (flexible vs. instance-specific), contract lengths (1-year vs. 3-year), and workload coverage to balance maximum savings with architectural flexibility.",
+                "metric_type": "Choice: [Layered 3-Yr/1-Yr Mix / 1-Year Only (Conservative) / 3-Year Only (Aggressive) / Ad-Hoc / Single Commitment / None]",
+                "guidance": "Crawl: None or ad-hoc purchases | Walk: 1-year only or 3-year only | Run: Layered mix of flexible 3-year baseline commitments plus 1-year commitments for variable usage.",
                 "target_field": "domains.rate_optimization.commitment_portfolio_mix",
                 "maturity_field": None,
                 "choices": ["Layered 3-Yr/1-Yr Mix", "1-Year Only (Conservative)", "3-Year Only (Aggressive)", "Ad-Hoc / Single Commitment", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Layered 3-Yr/1-Yr Mix","Run", IF(OR(G{row}="1-Year Only (Conservative)",G{row}="3-Year Only (Aggressive)"),"Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Layered 3-Yr/1-Yr Mix","Run", IF(OR(H{row}="1-Year Only (Conservative)",H{row}="3-Year Only (Aggressive)"),"Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "Active Commitment Inventory spreadsheet / Cloudability portfolio view",
+                "evidence_example": "Active Reservations / Savings Plans / CUD inventory table showing term length and coverage mix",
             },
             {
                 "id": "OPT-RATE-04",
                 "aliases": ["RO-09"],
-                "topic": "Commitment Renewal Laddering & Expiration Strategy",
-                "question": "Are commitment expirations staggered in tranches (e.g., quarterly laddering) to avoid cliff re-commitments?",
-                "metric_type": "Choice: [Staggered Quarterly Laddering / Biannual Review Tranches / Annual Single Cliff Expiration / No Strategy]",
-                "guidance": "Crawl: Single cliff expiration | Walk: Annual reviews | Run: Staggered quarterly expiration tranches.",
+                "topic": "Staggered Commitment Renewal & Expiration Schedule",
+                "question": "Are your commitment purchases and renewal dates staggered across the year (e.g. quarterly batches) so large discounts do not all expire on the same date?",
+                "description": "Checks whether commitment renewals are spread out over time in smaller, staggered batches—reducing renewal risk and allowing you to adjust commitment levels smoothly as cloud usage changes.",
+                "metric_type": "Choice: [Staggered Quarterly Renewals / Biannual Staggered Renewals / Annual Single Expiration Date / No Renewal Strategy]",
+                "guidance": "Crawl: Single annual expiration date or no strategy | Walk: Biannual staggered renewals | Run: Quarterly staggered renewal schedule avoiding cliff expirations.",
                 "target_field": "domains.rate_optimization.commitment_laddering_policy",
                 "maturity_field": None,
-                "choices": ["Staggered Quarterly Laddering", "Biannual Review Tranches", "Annual Single Cliff Expiration", "No Strategy"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Staggered Quarterly Laddering","Run", IF(G{row}="Biannual Review Tranches","Walk","Crawl")))',
+                "choices": ["Staggered Quarterly Renewals", "Biannual Staggered Renewals", "Annual Single Expiration Date", "No Renewal Strategy"],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Staggered Quarterly Renewals",H{row}="Staggered Quarterly Laddering"),"Run", IF(OR(H{row}="Biannual Staggered Renewals",H{row}="Biannual Review Tranches"),"Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "Commitment Expiration Schedule & Procurement Roadmap",
+                "evidence_example": "Commitment expiration calendar and staggered renewal purchase schedule",
             },
             {
                 "id": "OPT-RATE-05",
                 "aliases": ["RO-06"],
-                "topic": "Licensing & Hybrid Benefit Portability",
-                "question": "Are on-premises licenses leveraged in the cloud (Azure Hybrid Benefit, AWS BYOL for SQL/Windows)?",
+                "topic": "Bring Your Own License (BYOL) & Hybrid Benefit Usage",
+                "question": "Do you use Bring Your Own License (BYOL) to reuse existing software licenses for cloud services (such as Azure Hybrid Benefit or AWS BYOL for Windows, SQL Server, Oracle, or Red Hat)?",
+                "description": "Checks whether eligible existing enterprise software licenses are applied to cloud virtual machines and databases instead of paying cloud providers again for license-included hourly pricing.",
                 "metric_type": "Choice: [Fully Utilized (>75%) / Partially Utilized (25-50%) / Unutilized (0%) / Not Applicable]",
-                "guidance": "Crawl: Paying cloud license markup | Run: Automated AHB/BYOL exploitation saving up to 40%.",
+                "guidance": "Crawl: Paying cloud license markup (0% BYOL) | Walk: Partially utilized (25%-50%) | Run: >75% eligible workloads leveraging BYOL / Azure Hybrid Benefit (saving up to 40%).",
                 "target_field": "domains.rate_optimization.licensing_optimization",
                 "maturity_field": None,
                 "choices": ["Fully Utilized (>75%)", "Partially Utilized (25-50%)", "Unutilized (0%)", "Not Applicable"],
-                "maturity_formula": '=IF(G{row}="","", IF(OR(G{row}="Fully Utilized (>75%)",G{row}="Not Applicable"),"Run", IF(G{row}="Partially Utilized (25-50%)","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Fully Utilized (>75%)",H{row}="Not Applicable"),"Run", IF(H{row}="Partially Utilized (25-50%)","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "Microsoft EA Software Assurance audit / Azure Hybrid Benefit VM tag inventory",
+                "evidence_example": "Microsoft EA Software Assurance audit / Azure Hybrid Benefit or AWS BYOL VM inventory",
             },
             {
                 "id": "OPT-RATE-06",
                 "aliases": ["RO-07"],
                 "topic": "Preemptible / Spot Instance Adoption (%)",
                 "question": "What percentage of non-production, stateless, or batch computing runs on Spot/Preemptible VMs?",
+                "description": "Measures adoption of steep-discount spare cloud capacity (Spot / Preemptible VMs, often 60%-90% cheaper) for fault-tolerant, stateless, CI/CD, or batch workloads.",
                 "metric_type": "Percentage (%) [e.g. 20%]",
-                "guidance": "Crawl: 0% Spot | Walk: 5%-15% Spot | Run: >20% in eligible workloads.",
+                "guidance": "Crawl: 0% Spot | Walk: 10%-19% Spot | Run: >=20% in eligible workloads.",
                 "target_field": "domains.rate_optimization.spot_preemptible_adoption",
                 "maturity_field": None,
                 "maturity_formula": _pct_formula(10, 20),
@@ -655,17 +837,23 @@ QUESTIONNAIRE_TABS = [
             {
                 "id": "OPT-RATE-07",
                 "aliases": ["OPT-RATE-07"],
-                "topic": "Contractual Commitment Guardrails & Amortization Accounting",
-                "question": "Have Finance & Procurement codified 1-yr/3-yr commitment permissions, contract purchase timing windows, preventative controls (e.g. Service Catalog/Policy), and amortization accounting rules?",
-                "metric_type": "Choice: [Codified with Preventative Controls & Amortization / Documented Policy Only / Informal / Unverified Contract Constraints]",
-                "guidance": "Crawl: Unverified contract restrictions | Walk: Documented procurement policy | Run: Preventative controls + Finance-aligned amortization reporting.",
+                "topic": "Commitment Purchasing Governance & Approval Controls",
+                "question": "Are clear purchasing policies, approval controls, and renewal governance processes in place for buying 1-year and 3-year cloud commitments?",
+                "description": "Evaluates whether commitment purchases follow defined approval limits, clear ownership between Finance and Cloud/FinOps teams, and scheduled renewal reviews rather than uncoordinated ad-hoc buying.",
+                "metric_type": "Choice: [Formal Approval Controls, Purchasing Policy & Renewal Governance / Documented Purchasing Policy Only / Informal Approvals / No Formal Controls]",
+                "guidance": "Crawl: No formal controls or informal approvals | Walk: Documented purchasing policy only | Run: Formal approval workflows, purchasing guardrails, and proactive renewal governance.",
                 "target_field": "domains.rate_optimization.contractual_commitment_guardrails",
                 "maturity_field": None,
-                "choices": ["Codified with Preventative Controls & Amortization", "Documented Policy Only", "Informal", "Unverified Contract Constraints"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Codified with Preventative Controls & Amortization","Run", IF(G{row}="Documented Policy Only","Walk","Crawl")))',
+                "choices": [
+                    "Formal Approval Controls, Purchasing Policy & Renewal Governance",
+                    "Documented Purchasing Policy Only",
+                    "Informal Approvals",
+                    "No Formal Controls",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Formal Approval Controls, Purchasing Policy & Renewal Governance",H{row}="Codified with Preventative Controls & Amortization"),"Run", IF(OR(H{row}="Documented Purchasing Policy Only",H{row}="Documented Policy Only"),"Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "EA/MCA commitment policy, AWS Service Catalog restriction, and Finance amortization memo",
+                "evidence_example": "Cloud commitment purchasing policy, approval workflow RACI, and Finance/Procurement sign-off records",
             },
         ],
     },
@@ -682,23 +870,25 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["WO-02"],
                 "topic": "Compute Rightsizing Evaluation Cadence",
                 "question": "How frequently are compute instance rightsizing recommendations reviewed and applied?",
+                "description": "Measures how regularly oversized virtual machines, containers, and databases are resized to match real CPU and memory demand.",
                 "metric_type": "Choice: [Continuous Automated Policy / Bi-Weekly Sprints / Monthly Engineering Review / Quarterly Audit / Annual / Ad-Hoc]",
-                "guidance": "Crawl: Annual or never | Walk: Monthly review | Run: Continuous automated recommendations in sprints.",
+                "guidance": "Crawl: Annual or quarterly ad-hoc | Walk: Monthly review | Run: Continuous automated recommendations or bi-weekly sprint execution.",
                 "target_field": "domains.workload_optimization.compute_rightsizing_cadence",
                 "maturity_field": "domains.workload_optimization.maturity",
                 "choices": ["Continuous Automated Policy", "Bi-Weekly Sprints", "Monthly Engineering Review", "Quarterly Audit", "Annual / Ad-Hoc"],
-                "maturity_formula": '=IF(G{row}="","", IF(OR(G{row}="Continuous Automated Policy",G{row}="Bi-Weekly Sprints"),"Run", IF(G{row}="Monthly Engineering Review","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Continuous Automated Policy",H{row}="Bi-Weekly Sprints"),"Run", IF(H{row}="Monthly Engineering Review","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "Jira FinOps sprint board / AWS Compute Optimizer dashboard",
+                "evidence_example": "Jira FinOps sprint board / AWS Compute Optimizer / Azure Advisor / GCP Recommender dashboard",
             },
             {
                 "id": "OPT-WORK-02",
                 "aliases": ["WO-01"],
                 "topic": "Production Average CPU Utilization (%)",
                 "question": "What is the average CPU utilization across your production virtual machine and container clusters?",
+                "description": "Provides an empirical indicator of compute efficiency—very low average CPU utilization typically signals over-provisioned instances and immediate rightsizing savings.",
                 "metric_type": "Percentage (%) [e.g. 22%]",
-                "guidance": "Crawl: <15% (severely oversized) | Walk: 15%-35% | Run: >40% average utilization with autoscaling.",
+                "guidance": "Crawl: <20% (severely oversized) | Walk: 20%-34% | Run: >=35% average utilization with autoscaling.",
                 "target_field": "domains.workload_optimization.average_cpu_utilization",
                 "maturity_field": None,
                 "maturity_formula": _pct_formula(20, 35),
@@ -711,72 +901,119 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["WO-06"],
                 "topic": "Idle & Orphaned Volume / Snapshot Cleanup Policy",
                 "question": "What automated policies exist to identify and delete unattached disks, idle load balancers, and aged snapshots?",
-                "metric_type": "Policy Description [e.g. Weekly automated cleanup script]",
-                "guidance": "Crawl: Manual console inspection | Walk: Monthly scripted reports | Run: Automated cleanup pipeline.",
+                "description": "Assesses whether 'zombie' cloud resources (unattached storage volumes, unused IPs, forgotten snapshots) are cleaned up automatically rather than silently accumulating monthly bills.",
+                "metric_type": "Choice: [Automated Lambda/Cloud Function Cleanup / Weekly Scripted Reports to Owners / Manual Console Inspection / No Policy]",
+                "guidance": "Crawl: Manual console inspection | Walk: Weekly scripted reports | Run: Automated cleanup pipeline.",
                 "target_field": "domains.workload_optimization.idle_and_orphaned_resource_cleanup",
                 "maturity_field": None,
                 "choices": ["Automated Lambda/Cloud Function Cleanup", "Weekly Scripted Reports to Owners", "Manual Console Inspection", "No Policy"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Automated Lambda/Cloud Function Cleanup","Run", IF(G{row}="Weekly Scripted Reports to Owners","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Lambda/Cloud Function Cleanup","Run", IF(H{row}="Weekly Scripted Reports to Owners","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "AWS Lambda / Azure Automation runbook scheduled for unattached volume cleanup",
+                "evidence_example": "AWS Lambda / Azure Automation / Cloud Function runbook scheduled for orphaned resource cleanup",
             },
             {
                 "id": "OPT-WORK-04",
                 "aliases": ["WO-05"],
                 "topic": "Unattached Block Storage Volumes Count",
                 "question": "How many unattached EBS volumes, Azure Managed Disks, or GCP Persistent Disks currently exist?",
+                "description": "Quantifies immediate zero-risk storage waste by counting provisioned block disks that are no longer attached to any running virtual machine.",
                 "metric_type": "Integer Count [e.g. 12 disks]",
-                "guidance": "Crawl: >20 disks | Walk: 1-10 disks | Run: 0 unattached disks (zero orphaned waste).",
+                "guidance": "Crawl: >10 disks | Walk: 1-10 disks | Run: 0 unattached disks (zero orphaned waste).",
                 "target_field": "domains.workload_optimization.unattached_disks_count",
                 "maturity_field": None,
                 "maturity_formula": _count_lower_formula(0, 10),
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "AWS CLI `describe-volumes --filters Name=status,Values=available` export",
+                "evidence_example": "AWS CLI `describe-volumes --filters Name=status,Values=available` / Azure Resource Graph export",
             },
             {
                 "id": "OPT-WORK-05",
                 "aliases": ["WO-08"],
                 "topic": "Non-Production Scheduled Shutdown Automation",
                 "question": "What percentage of non-production development and test environments are scheduled off nights and weekends?",
+                "description": "Measures adoption of automated off-hours shutdown schedules for dev, test, and staging environments—typically eliminating 60%-70% of non-production compute costs.",
                 "metric_type": "Percentage (%) [e.g. 65%]",
-                "guidance": "Crawl: <20% | Walk: 20%-70% | Run: >80% automated sleep (yielding ~65% savings on non-prod).",
+                "guidance": "Crawl: <30% | Walk: 30%-79% | Run: >=80% automated sleep (yielding ~65% savings on non-prod).",
                 "target_field": "domains.workload_optimization.non_prod_scheduling_percentage",
                 "maturity_field": None,
                 "maturity_formula": _pct_formula(30, 80),
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "Medium",
-                "evidence_example": "AWS Instance Scheduler / Azure Start/Stop VMs v2 deployment configuration",
+                "evidence_example": "AWS Instance Scheduler / Azure Start/Stop VMs v2 / GCP Instance Schedules configuration",
             },
             {
                 "id": "OPT-WORK-06",
                 "aliases": ["WO-07"],
                 "topic": "EBS gp2 to gp3 / Premium SSD v2 Modernization Rate (%)",
-                "question": "What percentage of eligible block storage volumes have been modernized from legacy gp2 to gp3 (saving 20%)?",
+                "question": "What percentage of eligible block storage volumes have been modernized from legacy gp2 to gp3 (saving ~20%)?",
+                "description": "Tracks migration from older, higher-cost storage volume generations to newer price-performance storage tiers (e.g. AWS gp3, Azure Premium SSD v2, GCP Hyperdisk).",
                 "metric_type": "Percentage (%) [e.g. 75%]",
-                "guidance": "Crawl: <40% gp3 | Walk: 40%-80% gp3 | Run: >90% gp3/SSD v2.",
+                "guidance": "Crawl: <50% gp3 | Walk: 50%-89% gp3 | Run: >=90% gp3/SSD v2.",
                 "target_field": "domains.workload_optimization.modern_storage_volume_percentage",
                 "maturity_field": None,
                 "maturity_formula": _pct_formula(50, 90),
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "AWS CUR volume type distribution query in Athena",
+                "evidence_example": "AWS CUR / Azure Disk SKU distribution query",
             },
             {
                 "id": "OPT-WORK-07",
                 "aliases": ["OPT-WORK-07"],
                 "topic": "Cost-to-Optimize vs. Realized Savings ROI Discipline",
                 "question": "Does the organization evaluate engineering effort ('cost to optimize') against projected savings before investing in custom rightsizing or automation?",
+                "description": "Checks whether optimization work is prioritized by net return on investment (projected savings minus engineering time) so teams focus on high-value savings rather than low-impact micro-tuning.",
                 "metric_type": "Choice: [Formal Business/Tech ROI Case Required / Informal Effort Triage / Ad-Hoc Tuning Without ROI / None]",
-                "guidance": "Crawl: Ad-hoc tuning without ROI | Walk: Informal effort triage | Run: Formal business/technical case balancing engineering cost against diminishing marginal savings.",
+                "guidance": "Crawl: Ad-hoc tuning without ROI | Walk: Informal effort triage | Run: Formal business/technical case balancing engineering cost against savings.",
                 "target_field": "domains.workload_optimization.cost_to_optimize_roi_governance",
                 "maturity_field": None,
                 "choices": ["Formal Business/Tech ROI Case Required", "Informal Effort Triage", "Ad-Hoc Tuning Without ROI", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Formal Business/Tech ROI Case Required","Run", IF(G{row}="Informal Effort Triage","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Formal Business/Tech ROI Case Required","Run", IF(H{row}="Informal Effort Triage","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "Medium",
                 "evidence_example": "FinOps optimization backlog ranked by Net ROI (Annual Savings minus Engineering Effort)",
+            },
+            {
+                "id": "OPT-WORK-08",
+                "aliases": ["OPT-WORK-08"],
+                "topic": "Intelligent Storage & Data Lifecycle Management",
+                "question": "Do you use intelligent or automated data lifecycle management rules to archive or delete data that is not regularly accessed?",
+                "description": "Evaluates whether object storage, logs, and backups automatically transition to cheaper cold/archive tiers or expire after retention periods (e.g. AWS S3 Intelligent-Tiering, Azure Blob Lifecycle, GCS Autoclass) instead of staying on expensive hot storage indefinitely.",
+                "metric_type": "Choice: [Intelligent Tiering / Lifecycle Optimization / Automated Lifecycle Policies / Manual Archiving / No Lifecycle Management]",
+                "guidance": "Crawl: No lifecycle management or manual archiving | Walk: Automated lifecycle policies (archive/delete rules) | Run: Intelligent tiering and automated lifecycle optimization across storage.",
+                "target_field": "domains.workload_optimization.storage_lifecycle_policies",
+                "maturity_field": None,
+                "choices": [
+                    "Intelligent Tiering / Lifecycle Optimization",
+                    "Automated Lifecycle Policies",
+                    "Manual Archiving",
+                    "No Lifecycle Management",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Intelligent Tiering / Lifecycle Optimization","Run", IF(H{row}="Automated Lifecycle Policies","Walk","Crawl")))',
+                "scope": "Cloud Infrastructure",
+                "confidence_default": "High",
+                "evidence_example": "S3 Lifecycle / Intelligent-Tiering rules, Azure Blob lifecycle policy JSON, or GCS Autoclass config",
+            },
+            {
+                "id": "OPT-WORK-09",
+                "aliases": ["OPT-WORK-09"],
+                "topic": "Compute Auto Scaling Policies",
+                "question": "Do you use auto scaling policies to automatically scale compute assets up and down in response to usage trends?",
+                "description": "Assesses whether compute capacity (VMs, Kubernetes nodes/pods, serverless) dynamically scales down during low demand and scales up during peaks rather than running statically sized for peak load 24/7.",
+                "metric_type": "Choice: [Automated Predictive Autoscaling / Rule-Based Autoscaling / Partial / Manual Autoscaling / No Autoscaling]",
+                "guidance": "Crawl: No autoscaling or partial/manual scaling | Walk: Rule-based autoscaling (CPU/memory/queue thresholds) | Run: Automated predictive and dynamic autoscaling across eligible workloads.",
+                "target_field": "domains.workload_optimization.autoscaling_adoption",
+                "maturity_field": None,
+                "choices": [
+                    "Automated Predictive Autoscaling",
+                    "Rule-Based Autoscaling",
+                    "Partial / Manual Autoscaling",
+                    "No Autoscaling",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Predictive Autoscaling","Run", IF(H{row}="Rule-Based Autoscaling","Walk","Crawl")))',
+                "scope": "Cloud Infrastructure",
+                "confidence_default": "High",
+                "evidence_example": "AWS Auto Scaling / Karpenter / Azure VMSS Autoscale / GKE Autopilot or HPA/VPA configuration",
             },
         ],
     },
@@ -784,7 +1021,7 @@ QUESTIONNAIRE_TABS = [
         "tab_id": "optimize_tech",
         "title": "Optimize - Network, Data, AI",
         "tab_color": "7C3AED",
-        "banner": "FINOPS DOMAIN 3C: ADVANCED TECH CATEGORIES (NETWORK, AI & DATA PLATFORMS)",
+        "banner": "FINOPS DOMAIN 3C: ADVANCED TECH CATEGORIES (NETWORK, DATA SERVICES & AI PLATFORMS)",
         "phase": "Optimize",
         "domain": "Optimize Usage & Cost",
         "items": [
@@ -793,8 +1030,9 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["NET-01"],
                 "topic": "Cross-AZ / Inter-Region Egress & NAT Gateway Spend Share (%)",
                 "question": "What percentage of overall cloud expenditure is driven by network data transfer, cross-AZ traffic, and NAT Gateways?",
+                "description": "Identifies hidden network transfer costs—high egress or NAT Gateway spend often indicates architectural inefficiencies that can be eliminated through private endpoints and traffic locality.",
                 "metric_type": "Percentage (%) [e.g. 8%]",
-                "guidance": "Crawl: >15% (unmonitored transit) | Walk: 8%-15% | Run: <5% (VPC Endpoints & Local Peering optimized).",
+                "guidance": "Crawl: >12% (unmonitored transit) | Walk: 6%-12% | Run: <=5% (VPC Endpoints & Local Peering optimized).",
                 "target_field": "domains.network_and_data_transfer.egress_spend_percentage",
                 "maturity_field": "domains.network_and_data_transfer.maturity",
                 "maturity_formula": _pct_lower_formula(5, 12),
@@ -807,27 +1045,71 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["NET-02"],
                 "topic": "Private Endpoint & VPC Transit Architecture",
                 "question": "Are private endpoints (PrivateLink, PSC, Private Endpoints) used to bypass NAT gateways for S3, GCS, and PaaS services?",
+                "description": "Checks whether cloud storage and managed service traffic routes over low-cost private VPC endpoints instead of paying per-GB NAT Gateway processing fees.",
                 "metric_type": "Choice: [Enforced Private Endpoints Across All VPCs / Partial Private Endpoints on High-Traffic VPCs / All Traffic Routes via NAT Gateways / No Assessment Done]",
                 "guidance": "Crawl: All via NAT | Walk: High-traffic VPC endpoints | Run: Enforced private endpoints across all cloud VPCs.",
                 "target_field": "domains.network_and_data_transfer.private_connectivity_status",
                 "maturity_field": None,
                 "choices": ["Enforced Private Endpoints Across All VPCs", "Partial Private Endpoints on High-Traffic VPCs", "All Traffic Routes via NAT Gateways", "No Assessment Done"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Enforced Private Endpoints Across All VPCs","Run", IF(G{row}="Partial Private Endpoints on High-Traffic VPCs","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Enforced Private Endpoints Across All VPCs","Run", IF(H{row}="Partial Private Endpoints on High-Traffic VPCs","Walk","Crawl")))',
                 "scope": "Cross-Cloud Network",
                 "confidence_default": "High",
                 "evidence_example": "Terraform VPC module inspecting aws_vpc_endpoint / azurerm_private_endpoint",
+            },
+            {
+                "id": "OPT-TECH-06",
+                "aliases": ["OPT-TECH-06"],
+                "topic": "Cloud Managed vs. Self-Hosted Data Services",
+                "question": "Are data services such as databases, caches, and queues implemented using cloud-managed services (PaaS) or self-hosted on virtual machines/compute?",
+                "description": "Compares usage of cloud-managed PaaS data services (e.g. RDS, Cloud SQL, Azure SQL, Managed Redis) versus self-hosted databases on VMs, assessing operational overhead, licensing efficiency, and scaling flexibility.",
+                "metric_type": "Choice: [Managed Cloud Services First (Workload-Optimized) / Balanced Mix of Managed & Self-Hosted / Primarily Self-Hosted on Compute / Ad-Hoc / No Standard]",
+                "guidance": "Crawl: Ad-hoc or unoptimized self-hosted VMs | Walk: Balanced mix of managed and self-hosted services | Run: Cloud-managed services default where TCO-optimal, with self-hosted justified by scale/architecture.",
+                "target_field": "domains.ai_and_data_platforms.managed_vs_self_hosted_data_services",
+                "maturity_field": None,
+                "choices": [
+                    "Managed Cloud Services First (Workload-Optimized)",
+                    "Balanced Mix of Managed & Self-Hosted",
+                    "Primarily Self-Hosted on Compute",
+                    "Ad-Hoc / No Standard",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Managed Cloud Services First (Workload-Optimized)","Run", IF(H{row}="Balanced Mix of Managed & Self-Hosted","Walk","Crawl")))',
+                "scope": "Data Platforms & Lakehouse",
+                "confidence_default": "High",
+                "evidence_example": "Cloud database & data service inventory comparing PaaS vs. IaaS VM-hosted instances",
+            },
+            {
+                "id": "OPT-TECH-07",
+                "aliases": ["OPT-TECH-07"],
+                "topic": "Cost-Driven Managed vs. Compute-Hosted Decision Governance",
+                "question": "Is cost a key decision point when determining whether to use a cloud-managed service or a self-hosted compute service?",
+                "description": "Evaluates whether architecture teams perform structured Total Cost of Ownership (TCO) comparisons—factoring in cloud spend, software licensing, and operational effort—before choosing managed vs. self-hosted services, and revisit those choices as workloads scale.",
+                "metric_type": "Choice: [Continuous TCO Evaluation / Formal Cost Comparison / Informal Review / No Cost Assessment]",
+                "guidance": "Crawl: No cost assessment or informal review | Walk: Formal pre-deployment cost comparison | Run: Continuous TCO evaluation incorporating cloud spend, licensing, and operational labor.",
+                "target_field": "domains.ai_and_data_platforms.managed_vs_hosted_cost_governance",
+                "maturity_field": None,
+                "choices": [
+                    "Continuous TCO Evaluation",
+                    "Formal Cost Comparison",
+                    "Informal Review",
+                    "No Cost Assessment",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Continuous TCO Evaluation","Run", IF(H{row}="Formal Cost Comparison","Walk","Crawl")))',
+                "scope": "Data Platforms & Lakehouse",
+                "confidence_default": "Medium",
+                "evidence_example": "Architecture Decision Records (ADRs) / TCO comparison models for managed vs. self-hosted services",
             },
             {
                 "id": "OPT-TECH-03",
                 "aliases": ["AI-01"],
                 "topic": "AI / GenAI & GPU Spend Tracking",
                 "question": "How granularly is AI, LLM token consumption, and GPU inference/training spend tracked and attributed?",
+                "description": "Measures visibility into rapidly growing AI, GenAI API token, and GPU compute spend so costs can be attributed to individual models, products, and business features.",
                 "metric_type": "Choice: [Per-Model / Per-Feature Token Attribution / Per-Project / GPU Cluster Allocation / Central Pooled AI Budget / Untracked in General Cloud Spend]",
                 "guidance": "Crawl: Untracked | Walk: Pooled cluster allocation | Run: Per-model and per-feature token attribution.",
                 "target_field": "domains.ai_and_data_platforms.ai_spend_tracking_granularity",
                 "maturity_field": "domains.ai_and_data_platforms.maturity",
                 "choices": ["Per-Model / Per-Feature Token Attribution", "Per-Project / GPU Cluster Allocation", "Central Pooled AI Budget", "Untracked in General Cloud Spend"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Per-Model / Per-Feature Token Attribution","Run", IF(G{row}="Per-Project / GPU Cluster Allocation","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Per-Model / Per-Feature Token Attribution","Run", IF(H{row}="Per-Project / GPU Cluster Allocation","Walk","Crawl")))',
                 "scope": "AI & GenAI",
                 "confidence_default": "Medium",
                 "evidence_example": "OpenAI / Bedrock / Vertex AI project telemetry logs with application tagging",
@@ -837,12 +1119,13 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["AI-02"],
                 "topic": "AI Unit Cost Metric (Cost per 1k Tokens or Query)",
                 "question": "Is there a defined and monitored unit economic metric for GenAI workloads (e.g. Cost per 1,000 prompt/completion tokens or cost per search query)?",
+                "description": "Checks whether AI/GenAI features have measurable unit economics and rate/anomaly controls to prevent runaway inference bills as adoption scales.",
                 "metric_type": "Choice: [Monitored Continuously with Anomaly Gating / Calculated Periodically in BI Dashboards / Target Defined But Not Monitored / None]",
                 "guidance": "Crawl: None | Walk: Calculated periodically | Run: Monitored continuously with rate-limit and anomaly gating.",
                 "target_field": "domains.ai_and_data_platforms.ai_unit_cost_metric",
                 "maturity_field": None,
                 "choices": ["Monitored Continuously with Anomaly Gating", "Calculated Periodically in BI Dashboards", "Target Defined But Not Monitored", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Monitored Continuously with Anomaly Gating","Run", IF(G{row}="Calculated Periodically in BI Dashboards","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Monitored Continuously with Anomaly Gating","Run", IF(H{row}="Calculated Periodically in BI Dashboards","Walk","Crawl")))',
                 "scope": "AI & GenAI",
                 "confidence_default": "Medium",
                 "evidence_example": "LangSmith / Arize / Helicone LLM observability unit cost report",
@@ -852,12 +1135,13 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["DATA-01"],
                 "topic": "Data Warehouse & Lakehouse Autoscaling Governance",
                 "question": "How are BigQuery, Snowflake, or Databricks query slots, warehouse auto-suspend, and cache offloading governed?",
+                "description": "Evaluates cost guardrails on modern analytics and data warehouse platforms (query limits, auto-suspend timers, slot reservations) to stop expensive unoptimized queries.",
                 "metric_type": "Choice: [Automated Guardrails & Slot Reservation Controls / Auto-Suspend (<=5m) & Resource Monitors / Manual Admin Oversight / Unconstrained Autoscaling]",
                 "guidance": "Crawl: Unconstrained autoscaling | Walk: Basic auto-suspend | Run: Automated query slot governance and partition caching.",
                 "target_field": "domains.ai_and_data_platforms.lakehouse_cost_governance",
                 "maturity_field": None,
                 "choices": ["Automated Guardrails & Slot Reservation Controls", "Auto-Suspend (<=5m) & Resource Monitors", "Manual Admin Oversight", "Unconstrained Autoscaling"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Automated Guardrails & Slot Reservation Controls","Run", IF(G{row}="Auto-Suspend (<=5m) & Resource Monitors","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Guardrails & Slot Reservation Controls","Run", IF(H{row}="Auto-Suspend (<=5m) & Resource Monitors","Walk","Crawl")))',
                 "scope": "Data Platforms & Lakehouse",
                 "confidence_default": "High",
                 "evidence_example": "BigQuery Reservations / Snowflake Resource Monitor configuration DDL",
@@ -877,21 +1161,44 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["GC-01"],
                 "topic": "FinOps Operating Model Structure",
                 "question": "What operating model describes your cloud cost management function?",
+                "description": "Identifies how cloud financial accountability is structured across Finance, Engineering, and Cloud Platform teams (central hub-and-spoke CoE vs. part-time or ad-hoc ownership).",
                 "metric_type": "Choice: [Dedicated Central FinOps Hub + Guild Champions / Part-Time Cloud Platform Lead / Distributed Engineering Ownership / No Formal FinOps Team]",
                 "guidance": "Crawl: No formal team | Walk: Part-time assignment | Run: Dedicated central FinOps CoE + distributed guild champions.",
                 "target_field": "domains.organizational_governance_and_culture.finops_operating_model",
                 "maturity_field": "domains.organizational_governance_and_culture.maturity",
                 "choices": ["Dedicated Central FinOps Hub + Guild Champions", "Part-Time Cloud Platform Lead", "Distributed Engineering Ownership", "No Formal FinOps Team"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Dedicated Central FinOps Hub + Guild Champions","Run", IF(G{row}="Part-Time Cloud Platform Lead","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Dedicated Central FinOps Hub + Guild Champions","Run", IF(H{row}="Part-Time Cloud Platform Lead","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "FinOps Team Charter / Corporate Org Chart",
+            },
+            {
+                "id": "MGT-01B",
+                "aliases": ["MGT-01B"],
+                "topic": "Dedicated FinOps Function Ownership",
+                "question": "Do you have a dedicated FinOps function to keep track of cloud spend, costing, and ongoing optimization?",
+                "description": "Directly assesses whether there is a formally chartered, dedicated FinOps function accountable for continuous cloud spend tracking, cost allocation, and optimization rather than relying on informal side-of-desk effort.",
+                "metric_type": "Choice: [Dedicated Chartered FinOps Function / Formal Part-Time / Virtual Function / Informal Shared Responsibility / No Dedicated Function]",
+                "guidance": "Crawl: No dedicated function or informal shared effort | Walk: Formal part-time or virtual FinOps function | Run: Dedicated chartered FinOps function with clear mandate and KPIs.",
+                "target_field": "domains.organizational_governance_and_culture.dedicated_finops_function_status",
+                "maturity_field": None,
+                "choices": [
+                    "Dedicated Chartered FinOps Function",
+                    "Formal Part-Time / Virtual Function",
+                    "Informal Shared Responsibility",
+                    "No Dedicated Function",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Dedicated Chartered FinOps Function","Run", IF(H{row}="Formal Part-Time / Virtual Function","Walk","Crawl")))',
+                "scope": "FinOps Practice & Culture",
+                "confidence_default": "High",
+                "evidence_example": "FinOps Function Mandate, Role Descriptions, and Governance Charter",
             },
             {
                 "id": "MGT-02",
                 "aliases": ["GC-02"],
                 "topic": "Dedicated FinOps Headcount (FTEs)",
                 "question": "How many full-time equivalents (FTEs) are dedicated to FinOps, cloud financial architecture, and rate optimization?",
+                "description": "Measures dedicated staffing capacity committed to running cloud financial operations, tooling, and rate/workload optimization programs.",
                 "metric_type": "Number [e.g. 2 FTEs]",
                 "guidance": "Crawl: 0 FTE | Walk: 0.5-1 FTE | Run: >=2 dedicated FTEs.",
                 "target_field": "domains.organizational_governance_and_culture.dedicated_finops_headcount",
@@ -904,28 +1211,30 @@ QUESTIONNAIRE_TABS = [
             {
                 "id": "MGT-03",
                 "aliases": ["GC-03"],
-                "topic": "Certified FinOps Practitioners (FOCP) Count",
-                "question": "How many engineers, architects, and finance team members hold FinOps Foundation Certified Practitioner (FOCP) credentials?",
+                "topic": "Cloud Cost Management & FinOps Trained / Certified Staff Count",
+                "question": "How many engineers, architects, and finance team members hold formal cloud cost management or FinOps certifications or training (e.g. cloud provider cost management, FinOps, or IT financial management)?",
+                "description": "Measures organizational capability by counting staff across engineering, architecture, and finance who have completed recognized cloud cost management, cloud economics, or FinOps training/certifications (not limited to any single vendor or body).",
                 "metric_type": "Integer Count [e.g. 4]",
-                "guidance": "Crawl: 0 | Walk: 1-3 certified | Run: >=4 certified practitioners across engineering and finance.",
+                "guidance": "Crawl: 0 | Walk: 1-3 trained/certified staff | Run: >=4 trained or certified cloud cost practitioners across engineering and finance.",
                 "target_field": "domains.organizational_governance_and_culture.focp_certified_engineers_count",
                 "maturity_field": None,
                 "maturity_formula": _count_higher_formula(1, 4),
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
-                "evidence_example": "FinOps Foundation Credly verification badges / Training roster",
+                "evidence_example": "Cloud cost management / FinOps certification records, LMS completion reports, or training roster",
             },
             {
                 "id": "MGT-04",
                 "aliases": ["GC-04"],
                 "topic": "Engineering FinOps Enablement & Training Cadence",
                 "question": "How regularly are engineering teams trained on cost-aware cloud architecture patterns and waste elimination?",
+                "description": "Evaluates how consistently engineers receive practical enablement on designing cost-efficient cloud systems and acting on optimization recommendations.",
                 "metric_type": "Choice: [Quarterly Mandatory FinOps Workshops / Annual Training Webinar / Self-Service Wiki Only / None]",
-                "guidance": "Crawl: None | Walk: Self-service wiki | Run: Quarterly interactive workshops with architectural reviews.",
+                "guidance": "Crawl: None | Walk: Annual webinar | Run: Quarterly interactive workshops with architectural reviews.",
                 "target_field": "domains.organizational_governance_and_culture.enablement_and_training",
                 "maturity_field": None,
                 "choices": ["Quarterly Mandatory FinOps Workshops", "Annual Training Webinar", "Self-Service Wiki Only", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Quarterly Mandatory FinOps Workshops","Run", IF(G{row}="Annual Training Webinar","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Quarterly Mandatory FinOps Workshops","Run", IF(H{row}="Annual Training Webinar","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "Medium",
                 "evidence_example": "L&D workshop attendance log and slide deck repository",
@@ -935,42 +1244,87 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["GC-05"],
                 "topic": "IaC Pre-Deployment Cost Estimation in CI/CD",
                 "question": "Are infrastructure pull requests gated by automated pre-deployment cost estimations (e.g. Infracost, Terraform Cloud)?",
+                "description": "Measures 'shift-left' cost visibility—showing developers the monthly dollar impact of infrastructure changes directly in pull requests before code is merged.",
                 "metric_type": "Choice: [Automated Infracost/Cost-Gating in PRs / Informational Cost Comments in PRs / Post-Deploy Cost Inspection Only / None]",
                 "guidance": "Crawl: None | Walk: Informational PR comments | Run: Automated policy blocking PRs exceeding budget delta.",
                 "target_field": "domains.organizational_governance_and_culture.iac_cost_estimation_in_cicd",
                 "maturity_field": None,
                 "choices": ["Automated Infracost/Cost-Gating in PRs", "Informational Cost Comments in PRs", "Post-Deploy Cost Inspection Only", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Automated Infracost/Cost-Gating in PRs","Run", IF(G{row}="Informational Cost Comments in PRs","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Infracost/Cost-Gating in PRs","Run", IF(H{row}="Informational Cost Comments in PRs","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "GitHub Actions / GitLab CI pipeline yaml showing Infracost step",
             },
             {
+                "id": "MGT-05B",
+                "aliases": ["MGT-05B"],
+                "topic": "Pre-Deployment Cloud Cost Approval Model",
+                "question": "Do deployments of cloud services require cost approval prior to deployment, or do they draw from a pre-allocated budget with spending controls?",
+                "description": "Evaluates how financial authorization works before cloud infrastructure is provisioned—comparing automated pre-allocated budget guardrails, manual pre-deployment approvals, and uncontrolled self-service.",
+                "metric_type": "Choice: [Automated Approval & Pre-Allocated Budget Controls / Pre-Approved Budget Model / Manual Approval Model / No Controls]",
+                "guidance": "Crawl: No controls | Walk: Manual cost approval or pre-approved budget without automation | Run: Automated approval controls tied to pre-allocated team/project budgets.",
+                "target_field": "domains.organizational_governance_and_culture.deployment_cost_approval_model",
+                "maturity_field": None,
+                "choices": [
+                    "Automated Approval & Pre-Allocated Budget Controls",
+                    "Pre-Approved Budget Model",
+                    "Manual Approval Model",
+                    "No Controls",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Approval & Pre-Allocated Budget Controls","Run", IF(OR(H{row}="Pre-Approved Budget Model",H{row}="Manual Approval Model"),"Walk","Crawl")))',
+                "scope": "FinOps Practice & Culture",
+                "confidence_default": "High",
+                "evidence_example": "Cloud service intake / FinOps approval workflow policy or CI/CD budget-gate configuration",
+            },
+            {
                 "id": "MGT-06",
                 "aliases": ["GC-07"],
-                "topic": "Cloud Policy Enforcement Guardrails",
+                "topic": "Cloud Policy Enforcement Guardrails (SKU & Sizing)",
                 "question": "What control plane guardrails prevent provisioning unauthorized expensive instances (e.g. p4de.24xlarge, M-series)?",
+                "description": "Checks whether automated policies block or alert on unusually expensive compute sizes and instance families before they generate major unexpected bills.",
                 "metric_type": "Choice: [Preventative Deny Policies (SCPs/Azure Policy) / Automated Detective Remediation (AWS Config/CSPM) / Email Warnings to Resource Creators / No Policy Enforcement]",
                 "guidance": "Crawl: No enforcement | Walk: Detective alerts | Run: Preventative deny policies blocking unauthorized SKUs.",
                 "target_field": "domains.organizational_governance_and_culture.cloud_policy_guardrails",
                 "maturity_field": None,
                 "choices": ["Preventative Deny Policies (SCPs/Azure Policy)", "Automated Detective Remediation (AWS Config/CSPM)", "Email Warnings to Resource Creators", "No Policy Enforcement"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Preventative Deny Policies (SCPs/Azure Policy)","Run", IF(G{row}="Automated Detective Remediation (AWS Config/CSPM)","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Preventative Deny Policies (SCPs/Azure Policy)","Run", IF(H{row}="Automated Detective Remediation (AWS Config/CSPM)","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "AWS Organizations SCP JSON or Azure Policy Definition denying disallowed instance types",
+            },
+            {
+                "id": "MGT-06B",
+                "aliases": ["MGT-06B"],
+                "topic": "Control Plane Service Allowlist / Denylist Guardrails",
+                "question": "Do control plane guardrails (allowlists/denylists via AWS SCPs, Azure Policy, or GCP Org Policies) automatically control what types of cloud services and resources can be deployed?",
+                "description": "Evaluates preventative platform governance—whether automated allowlists/denylists restrict deployment strictly to approved cloud services, regions, and resource types across accounts.",
+                "metric_type": "Choice: [Automated Preventative Allowlist/Denylist (All Accounts) / Partial Service Guardrails (Prod or High-Cost Only) / Detective / Alert-Only Policies / No Service Guardrails]",
+                "guidance": "Crawl: No service guardrails or alert-only | Walk: Partial allowlist/denylist guardrails | Run: Automated preventative allowlist/denylist policies enforced across all cloud accounts via SCP/Azure Policy/GCP Org Policy.",
+                "target_field": "domains.organizational_governance_and_culture.service_allowlist_denylist_guardrails",
+                "maturity_field": None,
+                "choices": [
+                    "Automated Preventative Allowlist/Denylist (All Accounts)",
+                    "Partial Service Guardrails (Prod or High-Cost Only)",
+                    "Detective / Alert-Only Policies",
+                    "No Service Guardrails",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Preventative Allowlist/Denylist (All Accounts)","Run", IF(H{row}="Partial Service Guardrails (Prod or High-Cost Only)","Walk","Crawl")))',
+                "scope": "FinOps Practice & Culture",
+                "confidence_default": "High",
+                "evidence_example": "AWS Organizations SCPs, Azure Policy Allowed Resource Types, or GCP Organization Policy constraints",
             },
             {
                 "id": "MGT-07",
                 "aliases": ["GC-08"],
                 "topic": "Executive FinOps Review & KPI Dashboard Cadence",
                 "question": "How frequently do CTO, CIO, and business unit leaders meet to review cloud unit metrics and optimization progress?",
+                "description": "Measures executive visibility and sponsorship—regular leadership reviews sustain accountability and unlock cross-functional investments in cloud efficiency.",
                 "metric_type": "Choice: [Monthly Executive Dashboard & Review / Quarterly CIO/CFO Review / Ad-Hoc Budget Updates / No Executive Reporting]",
                 "guidance": "Crawl: None | Walk: Quarterly review | Run: Monthly cross-functional executive steering committee with KPI dashboards.",
                 "target_field": "domains.organizational_governance_and_culture.executive_reporting_cadence",
                 "maturity_field": None,
                 "choices": ["Monthly Executive Dashboard & Review", "Quarterly CIO/CFO Review", "Ad-Hoc Budget Updates", "No Executive Reporting"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Monthly Executive Dashboard & Review","Run", IF(G{row}="Quarterly CIO/CFO Review","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Monthly Executive Dashboard & Review","Run", IF(H{row}="Quarterly CIO/CFO Review","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "Executive Monthly FinOps Steering Committee Agenda & Minutes",
@@ -980,12 +1334,13 @@ QUESTIONNAIRE_TABS = [
                 "aliases": ["SUST-01"],
                 "topic": "Sustainability & Carbon Emissions Tracking",
                 "question": "Does the organization track cloud operational carbon footprints (e.g. AWS Customer Carbon Footprint, Azure Emissions Impact, GCP Carbon Footprint)?",
+                "description": "Assesses whether cloud carbon emissions are measured alongside cost to support corporate ESG reporting and greener workload placement.",
                 "metric_type": "Choice: [Automated Carbon Reporting Integrated with ESG / Annual Cloud Vendor Carbon Export / Planned / Evaluating / Not Tracked]",
                 "guidance": "Crawl: Not tracked | Walk: Annual cloud export | Run: Automated carbon telemetry integrated with FinOps optimization.",
                 "target_field": "domains.sustainability.emissions_tracking_status",
                 "maturity_field": "domains.sustainability.maturity",
                 "choices": ["Automated Carbon Reporting Integrated with ESG", "Annual Cloud Vendor Carbon Export", "Planned / Evaluating", "Not Tracked"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Automated Carbon Reporting Integrated with ESG","Run", IF(G{row}="Annual Cloud Vendor Carbon Export","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Automated Carbon Reporting Integrated with ESG","Run", IF(H{row}="Annual Cloud Vendor Carbon Export","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "Medium",
                 "evidence_example": "AWS Customer Carbon Footprint Tool export or ESG Annual Sustainability Report",
@@ -993,29 +1348,36 @@ QUESTIONNAIRE_TABS = [
             {
                 "id": "MGT-09",
                 "aliases": ["MGT-09"],
-                "topic": "Data Classification & InfoSec / Accreditation Tool Vetting",
-                "question": "Has Cyber Security / Authorizing Official (InfoSec/ATO) vetted billing data classification, commercial vs. sovereign billing regions, and permissible native or 3rd-party FinOps tools?",
-                "metric_type": "Choice: [Formal InfoSec/AO Approval for Native & 3P Tools / Native Cloud Tools Approved Only / Pending InfoSec Review / Unvetted]",
-                "guidance": "Crawl: Unvetted | Walk: Native cloud tools vetted (Cost Explorer/Azure Cost Mgmt/GCP Billing) | Run: Full InfoSec/ATO/FedRAMP approval covering billing regions and tooling.",
+                "topic": "Security Review, Data Classification & FinOps Tool Approval",
+                "question": "Has your security team reviewed the data classification of your cloud billing data and formally approved which cloud-native or third-party FinOps tools can be used?",
+                "description": "Checks whether Information Security has classified cloud billing exports and completed security reviews to approve native billing tools and any third-party FinOps platforms before onboarding them.",
+                "metric_type": "Choice: [Security Approved for Native & Third-Party Tools / Native Cloud Tools Approved Only / Security Review In Progress / Not Reviewed / Unapproved]",
+                "guidance": "Crawl: Not reviewed or unapproved | Walk: Native cloud billing tools approved only | Run: Completed security review and data classification approving both native and third-party FinOps tools.",
                 "target_field": "domains.organizational_governance_and_culture.infosec_tool_vetting_status",
                 "maturity_field": None,
-                "choices": ["Formal InfoSec/AO Approval for Native & 3P Tools", "Native Cloud Tools Approved Only", "Pending InfoSec Review", "Unvetted"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Formal InfoSec/AO Approval for Native & 3P Tools","Run", IF(G{row}="Native Cloud Tools Approved Only","Walk","Crawl")))',
+                "choices": [
+                    "Security Approved for Native & Third-Party Tools",
+                    "Native Cloud Tools Approved Only",
+                    "Security Review In Progress",
+                    "Not Reviewed / Unapproved",
+                ],
+                "maturity_formula": '=IF(H{row}="","", IF(OR(H{row}="Security Approved for Native & Third-Party Tools",H{row}="Formal InfoSec/AO Approval for Native & 3P Tools"),"Run", IF(H{row}="Native Cloud Tools Approved Only","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
-                "evidence_example": "InfoSec / Authorizing Official tool approval letter or FedRAMP/ATO architecture sign-off",
+                "evidence_example": "Information Security tool approval record, data classification assessment, or vendor security review sign-off",
             },
             {
                 "id": "MGT-10",
                 "aliases": ["MGT-10"],
                 "topic": "Organizational Change Management (OCM) & Federated BU Pacing",
                 "question": "How is FinOps socialized and paced across federated business units, CMSPs, and stakeholder personas (Awareness -> Acceptance -> Adoption -> Advocacy)?",
+                "description": "Evaluates how FinOps culture and practices are rolled out across decentralized business units—supporting teams at differing maturity levels rather than issuing top-down mandates.",
                 "metric_type": "Choice: [Hub-and-Spoke OCM with Phased KPI Waves / Periodic Lunch & Learns Only / Top-Down Mandates Only / None]",
                 "guidance": "Crawl: None or mandates only | Walk: Lunch & learns | Run: Hub-and-spoke change network with phased KPI waves adapted to federated BU maturity.",
                 "target_field": "domains.organizational_governance_and_culture.ocm_and_federated_pacing",
                 "maturity_field": None,
                 "choices": ["Hub-and-Spoke OCM with Phased KPI Waves", "Periodic Lunch & Learns Only", "Top-Down Mandates Only", "None"],
-                "maturity_formula": '=IF(G{row}="","", IF(G{row}="Hub-and-Spoke OCM with Phased KPI Waves","Run", IF(G{row}="Periodic Lunch & Learns Only","Walk","Crawl")))',
+                "maturity_formula": '=IF(H{row}="","", IF(H{row}="Hub-and-Spoke OCM with Phased KPI Waves","Run", IF(H{row}="Periodic Lunch & Learns Only","Walk","Crawl")))',
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "Medium",
                 "evidence_example": "FinOps Change Network Map, CMSP RACI, and Early-Adopter Pilot Rollout Plan",
@@ -1797,13 +2159,22 @@ def _create_scorecard_tab(
     capability areas with captured metrics or domain maturity in `data` are included;
     returns None (skipping the tab) when none were captured.
     """
+    def _blank_template_cell(tab_title: str, preferred_ids: List[str], fallback: str = "I5") -> str:
+        for tab in QUESTIONNAIRE_TABS:
+            if tab["title"] == tab_title:
+                id_to_row = {item["id"]: 5 + idx for idx, item in enumerate(tab["items"])}
+                for iid in preferred_ids:
+                    if iid in id_to_row:
+                        return f"I{id_to_row[iid]}"
+        return fallback
+
     domain_specs = [
         {
             "id": "CAP-001",
             "name": "Understand Usage & Cost: Cost Allocation & Tagging",
             "phase": "Inform",
             "tab": "Understand Usage & Cost",
-            "cell": "H5",
+            "cell": _blank_template_cell("Understand Usage & Cost", ["UUC-01", "UUC-02", "UUC-04", "UUC-06"]),
             "item_ids": ["UUC-01", "UUC-02", "UUC-04", "UUC-06"],
             "domain_keys": ["cost_allocation_and_metadata"],
         },
@@ -1812,8 +2183,8 @@ def _create_scorecard_tab(
             "name": "Understand Usage & Cost: FOCUS 1.1 & Billing Reconciliation",
             "phase": "Inform",
             "tab": "Understand Usage & Cost",
-            "cell": "H13",
-            "item_ids": ["UUC-09", "UUC-07", "UUC-08", "UUC-10", "UUC-11"],
+            "cell": _blank_template_cell("Understand Usage & Cost", ["UUC-09", "UUC-07", "UUC-08", "UUC-10A", "UUC-11A"]),
+            "item_ids": ["UUC-09", "UUC-07", "UUC-08", "UUC-10A", "UUC-10B", "UUC-11A", "UUC-11B", "UUC-11C", "UUC-11D"],
             "domain_keys": ["cost_allocation_and_metadata"],
         },
         {
@@ -1821,8 +2192,8 @@ def _create_scorecard_tab(
             "name": "Quantify Business Value: Budgeting & Forecasting",
             "phase": "Inform",
             "tab": "Quantify Business Value",
-            "cell": "H8",
-            "item_ids": ["QBV-04", "QBV-05", "QBV-06", "QBV-07", "QBV-08"],
+            "cell": _blank_template_cell("Quantify Business Value", ["QBV-04", "QBV-05", "QBV-06", "QBV-09"]),
+            "item_ids": ["QBV-04", "QBV-04B", "QBV-05", "QBV-06", "QBV-07", "QBV-08", "QBV-09"],
             "domain_keys": ["budgeting_and_forecasting"],
         },
         {
@@ -1830,9 +2201,9 @@ def _create_scorecard_tab(
             "name": "Quantify Business Value: Unit Economics & KPIs",
             "phase": "Inform / Run",
             "tab": "Quantify Business Value",
-            # QBV-02 (row 6) is the real choice-based question (QBV-01 is free-text N/A).
-            "cell": "H6",
-            "item_ids": ["QBV-02", "QBV-03"],
+            # QBV-02 is the primary choice-based question (QBV-01 / QBV-01B are free-text N/A).
+            "cell": _blank_template_cell("Quantify Business Value", ["QBV-02", "QBV-02B", "QBV-03"]),
+            "item_ids": ["QBV-02", "QBV-02B", "QBV-03"],
             "domain_keys": ["unit_economics_and_kpis"],
         },
         {
@@ -1840,7 +2211,7 @@ def _create_scorecard_tab(
             "name": "Optimize Usage & Cost: Rate Optimization & Commitments",
             "phase": "Optimize",
             "tab": "Optimize - Rates & Commit",
-            "cell": "H5",
+            "cell": _blank_template_cell("Optimize - Rates & Commit", ["OPT-RATE-01", "OPT-RATE-02"]),
             "item_ids": ["OPT-RATE-01", "OPT-RATE-02", "OPT-RATE-03", "OPT-RATE-04", "OPT-RATE-05", "OPT-RATE-06", "OPT-RATE-07"],
             "domain_keys": ["rate_optimization"],
         },
@@ -1849,8 +2220,8 @@ def _create_scorecard_tab(
             "name": "Optimize Usage & Cost: Workload Rightsizing & Waste",
             "phase": "Optimize",
             "tab": "Optimize - Workload & Waste",
-            "cell": "H5",
-            "item_ids": ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04", "OPT-WORK-05", "OPT-WORK-06", "OPT-WORK-07"],
+            "cell": _blank_template_cell("Optimize - Workload & Waste", ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-08", "OPT-WORK-09"]),
+            "item_ids": ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04", "OPT-WORK-05", "OPT-WORK-06", "OPT-WORK-07", "OPT-WORK-08", "OPT-WORK-09"],
             "domain_keys": ["workload_optimization"],
         },
         {
@@ -1858,8 +2229,8 @@ def _create_scorecard_tab(
             "name": "Optimize Usage & Cost: Network, Data & AI Platforms",
             "phase": "Optimize",
             "tab": "Optimize - Network, Data, AI",
-            "cell": "H5",
-            "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-03", "OPT-TECH-04", "OPT-TECH-05"],
+            "cell": _blank_template_cell("Optimize - Network, Data, AI", ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07"]),
+            "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07", "OPT-TECH-03", "OPT-TECH-04", "OPT-TECH-05"],
             "domain_keys": ["network_and_data_transfer", "ai_and_data_platforms"],
         },
         {
@@ -1867,8 +2238,8 @@ def _create_scorecard_tab(
             "name": "Manage FinOps Practice: Governance, Culture & Sustainability",
             "phase": "Operate",
             "tab": "Manage FinOps Practice",
-            "cell": "H5",
-            "item_ids": ["MGT-01", "MGT-02", "MGT-03", "MGT-04", "MGT-05", "MGT-06", "MGT-07", "MGT-08", "MGT-09", "MGT-10"],
+            "cell": _blank_template_cell("Manage FinOps Practice", ["MGT-01", "MGT-01B", "MGT-03", "MGT-05B", "MGT-06B"]),
+            "item_ids": ["MGT-01", "MGT-01B", "MGT-02", "MGT-03", "MGT-04", "MGT-05", "MGT-05B", "MGT-06", "MGT-06B", "MGT-07", "MGT-08", "MGT-09", "MGT-10"],
             "domain_keys": ["organizational_governance_and_culture", "sustainability"],
         },
     ]
@@ -2353,8 +2724,8 @@ def _create_scorecard_tab(
             "Optimize",
             "<50% commitment coverage; steady-state compute on on-demand; no Azure Hybrid Benefit; single cliff expirations.",
             "50%-75% commitment coverage; 1-year plans only; AHB partially applied; centralized purchasing model.",
-            ">75% compute commitment coverage; >=95% utilization; layered 3-Yr/1-Yr mix; quarterly laddered renewals; Spot worker pools.",
-            "Execute baseline 3-Year commitment purchases and implement quarterly staggered renewal laddering.",
+            ">75% compute commitment coverage; >=95% utilization; layered 3-Yr/1-Yr mix; staggered quarterly renewals; Spot worker pools.",
+            "Execute baseline 3-Year commitment purchases and stagger renewals across quarters to avoid single-date expiry cliffs.",
         ),
         (
             "CAP-006",
@@ -2379,8 +2750,8 @@ def _create_scorecard_tab(
             "Governance, Culture & Sustainability",
             "Operate",
             "Finance-only silo; engineers have zero cost visibility in PRs; no guardrails; carbon emissions unmeasured.",
-            "Part-time FinOps ops responsibilities; quarterly cost syncs; basic IAM guardrails; 1-3 FOCP certified practitioners.",
-            "Chartered FinOps CoE; shift-left Infracost PR comments; preventative deny guardrails; >=4 FOCP certified; automated carbon tracking.",
+            "Part-time FinOps ops responsibilities; quarterly cost syncs; basic IAM guardrails; 1-3 trained/certified cloud cost practitioners.",
+            "Chartered FinOps CoE; shift-left Infracost PR comments; preventative deny/allowlist guardrails; >=4 trained/certified practitioners; automated carbon tracking.",
             "Embed Infracost in CI/CD pull requests and integrate cloud carbon telemetry into monthly FinOps reviews.",
         ),
     ]
@@ -2941,10 +3312,10 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
             ("Multi-Cloud Alignment", "Aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.1 EffectiveCost specification."),
         ]),
         ("STEP-BY-STEP GUIDE: HOW TO CONDUCT THE ASSESSMENT", [
-            ("Step 1: Scoping & Setup (Tab 1)", "Go to Tab 1: 'Overview & Scope'. Fill in your Organization Name, Assessment Lead (e.g. FOCP), Primary Cloud Providers (AWS/Azure/GCP), and Annual Cloud Spend Estimate. Establish boundaries for production vs non-production accounts."),
-            ("Step 2: Domain Discovery Interviews (Tabs 2-7)", "Conduct interviews with Engineering, Finance, CloudOps, and Product leads across the 6 domain tabs: Understand Usage & Cost, Quantify Business Value, Optimize - Rates & Commit, Optimize - Workload & Waste, Optimize - Network, Data, AI, and Manage FinOps Practice."),
-            ("Step 3: Answering Questions & Verification", "In Column F ('Client Metric / Value'), enter your metric (e.g. '84%', '$18.5k/mo', '48 unattached disks') or select a canonical choice from the dropdown. Column G ('Normalized Value') automatically extracts clean numeric data, and Column H ('Current Maturity') autopopulates Crawl/Walk/Run maturity using benchmark formulas."),
-            ("Step 4: Auditable Evidence & Confidence", "In Column I ('Evidence Source'), record the verification artifact (e.g., CUR/FOCUS export, Terraform SCP audit, Azure Policy report, or GCP Billing). In Column J, select Data Confidence (High/Medium/Low) from the dropdown to distinguish empirically verified metrics from estimates."),
+            ("Step 1: Scoping & Setup (Tab 1)", "Go to Tab 1: 'Overview & Scope'. Fill in your Organization Name, Assessment Lead (e.g. FinOps Lead), Primary Cloud Providers (AWS/Azure/GCP), and Annual Cloud Spend Estimate. Establish boundaries for production vs non-production accounts."),
+            ("Step 2: Domain Discovery Interviews (Tabs 2-7)", "Conduct interviews with Engineering, Finance, CloudOps, and Product leads across the 6 domain tabs: Understand Usage & Cost, Quantify Business Value, Optimize - Rates & Commit, Optimize - Workload & Waste, Optimize - Network, Data, AI, and Manage FinOps Practice. Read Column D ('Question Description & Intent') for plain-English context on what each question assesses."),
+            ("Step 3: Answering Questions & Verification", "In Column G ('Client Metric / Value'), enter your metric (e.g. '84%', '$18.5k/mo', '48 unattached disks') or select a canonical choice from the dropdown. Column H ('Normalized Value') automatically extracts clean numeric data, and Column I ('Current Maturity') autopopulates Crawl/Walk/Run maturity using benchmark formulas."),
+            ("Step 4: Auditable Evidence & Confidence", "In Column J ('Evidence / Verification Source'), record the verification artifact (e.g., CUR/FOCUS export, Terraform SCP audit, Azure Policy report, or GCP Billing). In Column K, select Data Confidence (High/Medium/Low) from the dropdown to distinguish empirically verified metrics from estimates."),
             ("Step 5: Review 5-Lens Rubric (Tab 8)", "Before taking the 5-Lens assessment, review Tab 8: '5-Lens Rubric & Framework'. Understand the 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) and review the complete 22-capability taxonomy across the 4 FinOps domains."),
             ("Step 6: Execute 5-Lens Scoring (Tab 9)", "Go to Tab 9: '5-Lens Assessment'. Select your stakeholder Target Group (dropdown) and Target Capability (dropdown). Select Target Lens Ratings (Cols D-H) and Current Observed Lens Ratings (Cols I-M). Automated formulas compute Current Score (0-20), Target Score (0-20), Relative Gap, % Progress, and Current/Target Maturity."),
             ("Step 7: Review Scorecard & Grading (Tab 10)", "Go to Tab 10: 'Maturity Scorecard & Grading'. Review the composite 1.0 - 5.0 score per domain, overall maturity grade (Crawl, Walk, Run), qualitative status badges (GOOD, NEEDS WORK, CRITICAL GAP), and synthesized strengths and priority action recommendations."),
@@ -2954,7 +3325,7 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
         ("MATURITY RATING BENCHMARKS & LENS DEFINITIONS", [
             ("Crawl Maturity (0 - 7 pts / 0% - 39%)", "Basic cost visibility; manual static spreadsheets; ad-hoc waste cleanup; low commitment coverage (<40%); siloed engineering awareness."),
             ("Walk Maturity (8 - 15 pts / 40% - 79%)", "Standardized multi-cloud tagging (>80%); rolling 12-month forecasts; commitment coverage 70%-80%; scheduled non-prod shutdowns; unit economics baselined."),
-            ("Run Maturity (16 - 20 pts / 80% - 100%)", "Automated policy-based tag enforcement; continuous FOCUS 1.1 normalization; commitment coverage >80% with laddered governance; automated rightsizing; GenAI token attribution; ESG carbon tracking."),
+            ("Run Maturity (16 - 20 pts / 80% - 100%)", "Automated policy-based tag enforcement; continuous FOCUS 1.1 normalization; commitment coverage >80% with staggered renewal governance; automated rightsizing and autoscaling; GenAI token attribution; ESG carbon tracking."),
             ("5 Lenses Scored (0 - 4 Continuum)", "Knowledge (0: None -> 4: Leader) | Process (0: None -> 4: Mature Agile) | Metrics (0: None -> 4: Global SMART KPIs) | Adoption (0: None -> 4: Full BAU) | Automation (0: None -> 4: Fully Automated)."),
         ]),
     ]
@@ -3484,9 +3855,10 @@ def export_finops_assessment_spreadsheet(
     input_border = Border(left=thick_input_side, right=thick_input_side, top=thin_border_side, bottom=thin_border_side)
 
     headers = [
-        ("ID", 10),
+        ("ID", 11),
         ("Capability Topic", 30),
-        ("Granular Measurable Question", 52),
+        ("Granular Measurable Question", 48),
+        ("Question Description & Intent", 50),
         ("Unit / Measurement Type", 28),
         ("Benchmark Guidance (AWS / Azure / GCP)", 42),
         ("Client Metric / Value (Fill In)", 44),
@@ -3531,17 +3903,17 @@ def export_finops_assessment_spreadsheet(
         banner_fill = PatternFill(start_color=tab_def["tab_color"], end_color=tab_def["tab_color"], fill_type="solid")
 
         # Banner Rows
-        ws.merge_cells("A1:K1")
+        ws.merge_cells("A1:L1")
         ws["A1"] = tab_def["banner"]
         ws["A1"].font = font_banner
         ws["A1"].fill = banner_fill
         ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[1].height = 26
 
-        ws.merge_cells("A2:K2")
+        ws.merge_cells("A2:L2")
         ws["A2"] = (
             f"FinOps Foundation Domain: {tab_def.get('domain', tab_def['title'])} | Phase: {tab_def['phase']} | "
-            "Complete Column F ('Client Metric / Value') and review Column H ('Current Maturity')."
+            "Read Column D ('Question Description & Intent'), fill Column G ('Client Metric / Value'), and review Column I ('Current Maturity')."
         )
         ws["A2"].font = font_subbanner
         ws["A2"].fill = banner_fill
@@ -3563,72 +3935,85 @@ def export_finops_assessment_spreadsheet(
         start_row = 5
         end_row = len(items_to_render) + start_row - 1
 
-        # Dropdown validation for Column H (Maturity: Crawl, Walk, Run, N/A)
+        # Dropdown validation for Column I (Maturity: Crawl, Walk, Run, N/A)
         dv_mat = DataValidation(
             type="list",
             formula1='"Crawl,Walk,Run,N/A"',
             allow_blank=True,
         )
         ws.add_data_validation(dv_mat)
-        dv_mat.add(f"H{start_row}:H{end_row}")
+        dv_mat.add(f"I{start_row}:I{end_row}")
 
-        # Dropdown validation for Column J (Data Confidence: High, Medium, Low, N/A)
+        # Dropdown validation for Column K (Data Confidence: High, Medium, Low, N/A)
         dv_conf = DataValidation(
             type="list",
             formula1='"High,Medium,Low,N/A"',
             allow_blank=True,
         )
         ws.add_data_validation(dv_conf)
-        dv_conf.add(f"J{start_row}:J{end_row}")
+        dv_conf.add(f"K{start_row}:K{end_row}")
 
-        # Add Red / Amber / Green / Gray conditional formatting to Column H
-        _apply_maturity_conditional_formatting(ws, f"H{start_row}:H{end_row}")
+        # Add Red / Amber / Green / Gray conditional formatting to Column I
+        _apply_maturity_conditional_formatting(ws, f"I{start_row}:I{end_row}")
 
         for idx, item in enumerate(items_to_render, start=start_row):
             target_path = item["target_field"]
             existing_val = "" if blank_template else _get_nested_val(data, target_path)
+            desc_text = item.get("description", "")
 
-            ws.row_dimensions[idx].height = 36
+            # Size row height cleanly to fit wrapped Question, Description, and Benchmark Guidance
+            est_lines = max(
+                len(str(item.get("question", ""))) / 42.0,
+                len(str(desc_text)) / 46.0,
+                len(str(item.get("guidance", ""))) / 38.0,
+            )
+            ws.row_dimensions[idx].height = max(42, min(96, int(est_lines * 14) + 12))
 
-            # Col A: ID
+            # Col A (1): ID
             c_a = ws.cell(row=idx, column=1, value=item["id"])
             c_a.font = font_header
             c_a.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_a.border = cell_border
 
-            # Col B: Capability Topic
+            # Col B (2): Capability Topic
             c_b = ws.cell(row=idx, column=2, value=item["topic"])
             c_b.font = Font(name="Arial", size=9, bold=True)
             c_b.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_b.border = cell_border
 
-            # Col C: Granular Measurable Question
+            # Col C (3): Granular Measurable Question
             c_c = ws.cell(row=idx, column=3, value=item["question"])
             c_c.font = font_data
             c_c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_c.border = cell_border
 
-            # Col D: Unit / Measurement Type
-            c_d = ws.cell(row=idx, column=4, value=item["metric_type"])
+            # Col D (4): Question Description & Intent (plain-English explanation)
+            c_d = ws.cell(row=idx, column=4, value=desc_text)
             c_d.font = font_guidance
             c_d.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_d.border = cell_border
 
-            # Col E: Benchmark Guidance
-            c_e = ws.cell(row=idx, column=5, value=item["guidance"])
+            # Col E (5): Unit / Measurement Type
+            c_e = ws.cell(row=idx, column=5, value=item["metric_type"])
             c_e.font = font_guidance
             c_e.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_e.border = cell_border
 
-            # Col F: Client Metric / Value (Fill In)
-            c_f = ws.cell(row=idx, column=6)
+            # Col F (6): Benchmark Guidance
+            c_f = ws.cell(row=idx, column=6, value=item["guidance"])
+            c_f.font = font_guidance
             c_f.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-            c_f.border = input_border
-            c_f.fill = input_fill
-            c_f.value = existing_val if existing_val else None
-            c_f.font = font_input
+            c_f.border = cell_border
 
-            # Data validation dropdown on Column F if choices exist
+            # Col G (7): Client Metric / Value (Fill In)
+            c_g = ws.cell(row=idx, column=7)
+            c_g.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            c_g.border = input_border
+            c_g.fill = input_fill
+            c_g.value = existing_val if existing_val else None
+            c_g.font = font_input
+
+            # Data validation dropdown on Column G if choices exist
             choices = item.get("choices")
             if choices and len(choices) > 0:
                 clean_choices = [c.replace('"', "").replace("'", "") for c in choices]
@@ -3638,31 +4023,31 @@ def export_finops_assessment_spreadsheet(
                     allow_blank=True,
                 )
                 ws.add_data_validation(dv_choice)
-                dv_choice.add(f"F{idx}")
+                dv_choice.add(f"G{idx}")
 
-            # Col G: Normalized Value (Formula extracting clean number / choice from Col F)
+            # Col H (8): Normalized Value (Formula extracting clean number / choice from Col G)
             norm_formula = _normalized_formula(idx)
-            c_g = ws.cell(row=idx, column=7, value=norm_formula)
-            c_g.font = font_data
-            c_g.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            c_g.border = cell_border
-
-            # Col H: Current Maturity (Formula or N/A)
-            maturity_formula_tmpl = item.get("maturity_formula", '="N/A"')
-            if "{row}" in maturity_formula_tmpl:
-                mat_val = maturity_formula_tmpl.format(row=idx)
-                captured_cell_map[(tab_def["title"], item["id"])] = f"H{idx}"
-                if tab_def["title"] not in tab_first_scored_cell:
-                    tab_first_scored_cell[tab_def["title"]] = f"H{idx}"
-            else:
-                mat_val = maturity_formula_tmpl
-
-            c_h = ws.cell(row=idx, column=8, value=mat_val)
-            c_h.font = font_input
+            c_h = ws.cell(row=idx, column=8, value=norm_formula)
+            c_h.font = font_data
             c_h.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_h.border = cell_border
 
-            # Col I: Evidence / Verification Source
+            # Col I (9): Current Maturity (Formula or N/A)
+            maturity_formula_tmpl = item.get("maturity_formula", '="N/A"')
+            if "{row}" in maturity_formula_tmpl:
+                mat_val = maturity_formula_tmpl.format(row=idx)
+                captured_cell_map[(tab_def["title"], item["id"])] = f"I{idx}"
+                if tab_def["title"] not in tab_first_scored_cell:
+                    tab_first_scored_cell[tab_def["title"]] = f"I{idx}"
+            else:
+                mat_val = maturity_formula_tmpl
+
+            c_i = ws.cell(row=idx, column=9, value=mat_val)
+            c_i.font = font_input
+            c_i.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c_i.border = cell_border
+
+            # Col J (10): Evidence / Verification Source
             cap_meta = cap_meta_by_id.get(item["id"]) or cap_meta_by_path.get(target_path) or {}
             if blank_template:
                 ev_val = item.get("evidence_example", "")
@@ -3671,27 +4056,27 @@ def export_finops_assessment_spreadsheet(
                 ev_val = str(cap_meta.get("evidence") or "").strip()
                 conf_val = str(cap_meta.get("confidence") or "").strip()
 
-            c_i = ws.cell(row=idx, column=9, value=ev_val)
-            c_i.font = font_guidance
-            c_i.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-            c_i.border = cell_border
-
-            # Col J: Data Confidence
-            c_j = ws.cell(row=idx, column=10, value=conf_val)
-            c_j.font = font_data
-            c_j.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c_j = ws.cell(row=idx, column=10, value=ev_val)
+            c_j.font = font_guidance
+            c_j.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_j.border = cell_border
 
-            # Col K: FinOps Scope / Tech Category
-            scope_val = item.get("scope", "Cloud Infrastructure")
-            c_k = ws.cell(row=idx, column=11, value=scope_val)
+            # Col K (11): Data Confidence
+            c_k = ws.cell(row=idx, column=11, value=conf_val)
             c_k.font = font_data
-            c_k.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            c_k.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_k.border = cell_border
+
+            # Col L (12): FinOps Scope / Tech Category
+            scope_val = item.get("scope", "Cloud Infrastructure")
+            c_l = ws.cell(row=idx, column=12, value=scope_val)
+            c_l.font = font_data
+            c_l.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            c_l.border = cell_border
 
         # Footnote row: CC BY 4.0 attribution & non-endorsement notice
         fn_row = end_row + 2
-        ws.merge_cells(f"A{fn_row}:K{fn_row}")
+        ws.merge_cells(f"A{fn_row}:L{fn_row}")
         ws[f"A{fn_row}"] = (
             "Attribution (CC BY 4.0): Framework taxonomy, 5-Lens maturity model, and playbook concepts are adapted from "
             "the FinOps Foundation (https://www.finops.org/) under Creative Commons Attribution 4.0 International "
@@ -3880,6 +4265,7 @@ def import_finops_assessment_spreadsheet(
         "domains.rate_optimization.commitment_coverage_percentage": "rate_optimization",
         "domains.workload_optimization.compute_rightsizing_cadence": "workload_optimization",
         "domains.unit_economics_and_kpis.primary_unit_metrics": "unit_economics_and_kpis",
+        "domains.unit_economics_and_kpis.unit_economics_tracking_maturity": "unit_economics_and_kpis",
         "domains.organizational_governance_and_culture.finops_operating_model": "organizational_governance_and_culture",
         "domains.network_and_data_transfer.egress_spend_percentage": "network_and_data_transfer",
         "domains.ai_and_data_platforms.ai_spend_tracking_granularity": "ai_and_data_platforms",
@@ -4004,7 +4390,7 @@ def import_finops_assessment_spreadsheet(
             current_data["lens_assessments"] = lens_records
             continue
 
-        # Inspect row 4 headers to detect column layout
+        # Inspect row 4 headers to detect column layout (supports 12-col, legacy 11-col, and legacy 8-col)
         col_map: Dict[str, int] = {}
         for c in range(1, ws.max_column + 1):
             val = ws.cell(row=4, column=c).value
@@ -4014,6 +4400,8 @@ def import_finops_assessment_spreadsheet(
                     col_map["id"] = c
                 elif "topic" in header_str:
                     col_map["topic"] = c
+                elif "description" in header_str or "intent" in header_str:
+                    col_map["description"] = c
                 elif "question" in header_str:
                     col_map["question"] = c
                 elif "unit" in header_str:
@@ -4033,16 +4421,18 @@ def import_finops_assessment_spreadsheet(
                 elif "scope" in header_str:
                     col_map["scope"] = c
 
-        # Default fallback indices if headers missing
+        # Default fallback indices if headers missing (aware of 12-col description column vs legacy layouts)
+        has_desc = "description" in col_map
+        default_ans_col = 7 if has_desc else 6
         id_col = col_map.get("id", 1)
         topic_col = col_map.get("topic", 2)
-        ans_col = col_map.get("answer", 6)
-        norm_col = col_map.get("normalized", 7 if "normalized" in col_map else None)
-        mat_col = col_map.get("maturity", 8 if norm_col else 7)
+        ans_col = col_map.get("answer", default_ans_col)
+        norm_col = col_map.get("normalized", (ans_col + 1) if "normalized" in col_map else None)
+        mat_col = col_map.get("maturity", (ans_col + 2) if norm_col else (ans_col + 1))
         target_col = col_map.get("target_path", None)
-        ev_col = col_map.get("evidence", 9 if target_col is None else 10)
-        conf_col = col_map.get("confidence", 10 if target_col is None else 11)
-        scope_col = col_map.get("scope", 11 if target_col is None else 12)
+        ev_col = col_map.get("evidence", (mat_col + 1) if target_col is None else (mat_col + 2))
+        conf_col = col_map.get("confidence", (ev_col + 1) if ev_col else None)
+        scope_col = col_map.get("scope", (conf_col + 1) if conf_col else None)
 
         for row in range(5, ws.max_row + 1):
             target_path_cell = ws.cell(row=row, column=target_col).value if target_col else None
@@ -4098,13 +4488,26 @@ def import_finops_assessment_spreadsheet(
                     else:
                         maturity = "Crawl"
                         score_num = 1.5
-                elif any(w in ans_lower for w in ("run", "deny", "implemented", "daily", "continuous", "proportional")):
+                elif any(w in ans_lower for w in (
+                    "run", "deny", "implemented", "daily", "continuous", "proportional",
+                    "intelligent", "predictive", "allowlist", "chartered", "staggered",
+                    "automated enforcement", "security approved", "fully automated",
+                    "direct csp", "real-time", "near real-time",
+                )):
                     maturity = "Run"
                     score_num = 4.5
-                elif any(w in ans_lower for w in ("walk", "linter", "in progress", "monthly", "quarterly", "semi-automated")):
+                elif any(w in ans_lower for w in (
+                    "walk", "linter", "in progress", "monthly", "quarterly", "semi-automated",
+                    "rule-based", "budget approval", "pre-allocated", "managed-first",
+                    "dedicated", "partial", "alert-only", "automated lifecycle",
+                )):
                     maturity = "Walk"
                     score_num = 3.0
-                elif any(w in ans_lower for w in ("crawl", "manual", "not started", "none", "single")):
+                elif any(w in ans_lower for w in (
+                    "crawl", "manual", "not started", "none", "single",
+                    "no budgets", "no lifecycle", "no autoscaling", "no controls",
+                    "no guardrails", "no review", "ad-hoc",
+                )):
                     maturity = "Crawl"
                     score_num = 1.5
                 else:

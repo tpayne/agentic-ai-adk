@@ -189,20 +189,22 @@ class TestPartialSingleDomainGeneration:
             "Visual Analytics & Results",
         ]
 
-        # Overview tab has ONLY OV-01 (Organization Name)
+        # Overview tab has ONLY OV-01 (Organization Name) with Col D description and Col G answer
         ws_ov = wb["Overview & Scope"]
         assert ws_ov.cell(row=5, column=1).value == "OV-01"
-        assert ws_ov.cell(row=5, column=6).value == "PartialCloud Ltd"
+        assert ws_ov.cell(row=5, column=4).value
+        assert ws_ov.cell(row=5, column=7).value == "PartialCloud Ltd"
         assert ws_ov.cell(row=6, column=1).value is None
 
         # Optimize - Rates & Commit tab has ONLY OPT-RATE-01
         ws_ro = wb["Optimize - Rates & Commit"]
         assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-01"
-        assert ws_ro.cell(row=5, column=6).value == "68%"
+        assert ws_ro.cell(row=5, column=4).value
+        assert ws_ro.cell(row=5, column=7).value == "68%"
         assert ws_ro.cell(row=6, column=1).value is None
-        # Evidence & Confidence are not fabricated when not captured
-        assert not ws_ro.cell(row=5, column=9).value
+        # Evidence & Confidence (Cols J & K) are not fabricated when not captured
         assert not ws_ro.cell(row=5, column=10).value
+        assert not ws_ro.cell(row=5, column=11).value
 
         # Scorecard has ONLY CAP-005 (row 10) and COMPOSITE on row 11
         ws_sc = wb["Maturity Scorecard & Grading"]
