@@ -181,7 +181,7 @@ class TestPartialSingleDomainGeneration:
         wb = openpyxl.load_workbook(str(out_xlsx))
 
         # Only captured tabs should be present. "Cover Page" appears because
-        # document_metadata.assessment_date (CVR-04) is captured above.
+        # document_metadata.organization_name is captured above.
         assert wb.sheetnames == [
             "Cover Page",
             "Overview & Scope",
@@ -190,6 +190,19 @@ class TestPartialSingleDomainGeneration:
             "Capability Weights & Config",
             "Visual Analytics & Results",
         ]
+
+        # Cover Page has only Title, Organisation, Author, Version — no questions
+        ws_cov = wb["Cover Page"]
+        assert [ws_cov.cell(row=r, column=2).value for r in range(5, 9)] == [
+            "Title",
+            "Organisation",
+            "Author",
+            "Version",
+        ]
+        assert ws_cov.cell(row=6, column=3).value == "PartialCloud Ltd"
+        assert ws_cov.cell(row=5, column=3).value is None
+        assert ws_cov.cell(row=7, column=3).value is None
+        assert ws_cov.cell(row=8, column=3).value is None
 
         # Overview tab has ONLY OV-01 (Organization Name) with Col D description and Col G answer
         ws_ov = wb["Overview & Scope"]
@@ -330,6 +343,7 @@ class TestPartialLensOnlyGeneration:
         wb = openpyxl.load_workbook(str(out_xlsx))
 
         assert wb.sheetnames == [
+            "Cover Page",
             "Overview & Scope",
             "5-Lens Rubric & Framework",
             "5-Lens Assessment",

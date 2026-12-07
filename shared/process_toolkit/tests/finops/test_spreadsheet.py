@@ -20,9 +20,10 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
 
     wb = openpyxl.load_workbook(result_path)
 
-    # Check that all 7 domain tabs + 5-lens tabs + scorecard + weights + instructions + visual analytics exist
+    # Check Cover Page + all 7 question tabs + 5-lens + scorecard + weights + instructions + visual analytics exist in order
     expected_tabs = (
-        [tab["title"] for tab in QUESTIONNAIRE_TABS]
+        ["Cover Page"]
+        + [tab["title"] for tab in QUESTIONNAIRE_TABS]
         + [
             "5-Lens Rubric & Framework",
             "5-Lens Assessment",
@@ -32,8 +33,7 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
             "Visual Analytics & Results",
         ]
     )
-    for tab_title in expected_tabs:
-        assert tab_title in wb.sheetnames, f"Tab '{tab_title}' not found in workbook"
+    assert wb.sheetnames == expected_tabs
 
     # Verify Visual Analytics & Results is the last tab in the workbook
     assert wb.sheetnames[-1] == "Visual Analytics & Results"
@@ -562,12 +562,22 @@ def test_capability_column_present_grouped_and_sorted_on_six_tabs(tmp_path):
         declared_caps = {item.get("capability") for item in tab["items"]}
         assert declared_caps == set(row_caps)
 
-    # Unaffected tabs (Cover Page, Overview & Scope) stay plain 12-column, no Capability column
-    for title in ("Cover Page", "Overview & Scope"):
-        tab = tabs_by_title[title]
-        assert not tab.get("has_capability_column")
-        ws = wb[title]
-        assert ws.cell(row=4, column=2).value == "Capability Topic"
+    # Unaffected question tab (Overview & Scope) stays plain 12-column, no Capability column
+    ov_tab = tabs_by_title["Overview & Scope"]
+    assert not ov_tab.get("has_capability_column")
+    ws_ov = wb["Overview & Scope"]
+    assert ws_ov.cell(row=4, column=2).value == "Capability Topic"
+
+    # Cover Page is a simple 4-field executive cover sheet (not in QUESTIONNAIRE_TABS)
+    assert "Cover Page" not in tabs_by_title
+    ws_cov = wb["Cover Page"]
+    assert [ws_cov.cell(row=r, column=2).value for r in range(5, 9)] == [
+        "Title",
+        "Organisation",
+        "Author",
+        "Version",
+    ]
+    assert ws_cov.cell(row=4, column=1).value is None
 
 
 def test_capability_column_maturity_and_normalized_formulas_use_shifted_columns(tmp_path):
@@ -603,5 +613,81 @@ def test_capability_column_maturity_and_normalized_formulas_use_shifted_columns(
         mat_formula = str(ws_ro.cell(row=r, column=10).value or "")
         assert f"I{r}" in mat_formula, f"{item['id']} maturity formula should read Col I: {mat_formula}"
         assert f"H{r}" not in mat_formula, f"{item['id']} maturity formula has a stale Col H ref: {mat_formula}"
+
+
+def test_cover_page_layout_roundtrip_subbanners_and_13col_fallback(tmp_path):
+    """Verifies:
+    1. Cover Page is Tab 1 with only Title, Organisation, Author, Version (no questions)
+       and round-trips cleanly into document_metadata without polluting capabilities.
+    2. Row 2 sub-banner column letters match actual Row 4 headers on every question tab.
+    3. Instructions tab references match the 14-worksheet tab numbers and ordering.
+    4. 13-column import fallback reads Col H even when 'Client Metric' header is renamed,
+       and captures the Capability name on imported capability entries.
+    """
+    out_file = tmp_path / "cover_and_subbanners.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(out_file), blank_template=True)
+    wb = openpyxl.load_workbook(str(out_file))
+
+    # 1. Exact tab ordering: Cover Page first, Manage FinOps Practice before the 3 Optimize tabs
+    assert wb.sheetnames[0] == "Cover Page"
+    assert wb.sheetnames[1] == "Overview & Scope"
+    assert wb.sheetnames.index("Manage FinOps Practice") < wb.sheetnames.index("Optimize - Rates & Commit")
+
+    # 2. Row 2 sub-banner column letters must match actual Row 4 headers on ALL question tabs
+    for tab in QUESTIONNAIRE_TABS:
+        ws = wb[tab["title"]]
+        sub = str(ws["A2"].value or "")
+        col_headers = {
+            openpyxl.utils.get_column_letter(c): str(ws.cell(row=4, column=c).value or "")
+            for c in range(1, ws.max_column + 1)
+        }
+        matches = list(re.finditer(r"Column ([A-Z]+) \('([^']+)'\)", sub))
+        assert len(matches) == 3, f"Expected 3 column refs in sub-banner on {tab['title']}: {sub}"
+        for m in matches:
+            col_letter, col_label = m.group(1), m.group(2)
+            assert col_label in col_headers.get(col_letter, ""), (
+                f"Sub-banner mismatch on {tab['title']}: Column {col_letter} says {col_label!r} "
+                f"but Row 4 has {col_headers.get(col_letter)!r}"
+            )
+
+    # 3. Instructions tab references updated 14-worksheet tab numbers
+    ws_inst = wb["Instructions & Framework"]
+    inst_text = "\n".join(str(c.value or "") for row in ws_inst.iter_rows() for c in row)
+    assert "Tabs 1-2" in inst_text
+    assert "Tabs 3-8" in inst_text
+    assert "Tab 9" in inst_text
+    assert "Tab 10" in inst_text
+    assert "Tabs 11-12" in inst_text
+
+    # 4. Fill Cover Page fields + a 13-col question whose 'Client Metric' header is renamed
+    ws_cov = wb["Cover Page"]
+    ws_cov.cell(row=5, column=3, value="Meridian Cloud FinOps Maturity Assessment")
+    ws_cov.cell(row=6, column=3, value="Meridian Cloud Corp")
+    ws_cov.cell(row=7, column=3, value="Alex Gray")
+    ws_cov.cell(row=8, column=3, value="1.2")
+
+    ws_uuc = wb["Understand Usage & Cost"]
+    ws_uuc.cell(row=4, column=8, value="Response Value")  # simulate renamed answer header -> triggers fallback
+    for r in range(5, ws_uuc.max_row + 1):
+        if str(ws_uuc.cell(row=r, column=1).value or "").strip() == "UUC-01":
+            ws_uuc.cell(row=r, column=8, value="88%")
+            break
+
+    wb.save(str(out_file))
+
+    res = import_finops_assessment_spreadsheet(file_path=str(out_file), persist=False, seed_from_baseline=False)
+    assert res["status"] == "SUCCESS"
+    meta = res["data"]["document_metadata"]
+    assert meta["title"] == "Meridian Cloud FinOps Maturity Assessment"
+    assert meta["organization_name"] == "Meridian Cloud Corp"
+    assert meta["assessor"] == "Alex Gray"
+    assert meta["version"] == "1.2"
+    # Cover Page must not pollute capabilities list
+    assert not any(c.get("domain") == "Cover Page" for c in res["data"]["capabilities"])
+    # 13-column fallback must read Col 8 ('88%') and record the Capability name
+    assert res["data"]["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] == "88%"
+    uuc01_caps = [c for c in res["data"]["capabilities"] if c.get("id") == "UUC-01"]
+    assert uuc01_caps and uuc01_caps[0].get("capability") == "Allocation"
+
 
 

@@ -9,7 +9,8 @@ Organizes questions across the 4 FinOps Foundation Domains:
   3. Optimize Usage & Cost (Rates, Workload, Network & AI Platforms)
   4. Manage the FinOps Practice (Culture, Automation, Governance & Sustainability)
 
-Each sheet features a 12-column structure:
+Tab 1 is a lightweight executive Cover Page capturing Title, Organisation, Author, and
+Version (no questionnaire columns). Tab 2 ('Overview & Scope') uses a 12-column structure:
   Col A: ID
   Col B: Capability Topic
   Col C: Granular Measurable Question
@@ -27,8 +28,10 @@ Tabs flagged "has_capability_column": True (Understand Usage & Cost, Quantify Bu
 Manage FinOps Practice, and the 3 Optimize tabs) use a 13-column variant instead, with a
 leading "Capability" column naming which of the FinOps Foundation's 22 named Capabilities
 the row assesses, and every column from "Capability Topic" onward shifted one letter right
-(Col B: Capability, Col C: Capability Topic, ... Col J: Current Maturity, ... Col M: FinOps
-Scope / Tech Category). Within those tabs, questions are grouped and sorted by Capability.
+(Col B: Capability, Col C: Capability Topic, Col D: Granular Measurable Question, Col E:
+Question Description & Intent, ... Col H: Client Metric / Value, Col I: Normalized Value,
+Col J: Current Maturity, ... Col M: FinOps Scope / Tech Category). Within those tabs,
+questions are grouped and sorted by Capability.
 
 Imports completed questionnaires to populate or update the FinOps assessment JSON state
 with deterministic ingestion, validation, and metadata enrichment.
@@ -163,76 +166,6 @@ def _apply_maturity_conditional_formatting(ws: Any, cell_range: str) -> None:
 # ==============================================================================
 
 QUESTIONNAIRE_TABS = [
-    {
-        "tab_id": "cover_page",
-        "title": "Cover Page",
-        "tab_color": "0F172A",
-        "banner": "FINOPS ASSESSMENT COVER PAGE",
-        "phase": "Inform",
-        "domain": "Document Metadata",
-        "items": [
-            {
-                "id": "CVR-01",
-                "aliases": ["CVR-01"],
-                "topic": "Assessment Title",
-                "question": "What is the title of this FinOps assessment?",
-                "description": "The document title shown on the cover page, Word report, and executive deck (e.g. 'Northwind Cloud Logistics - Cloud FinOps Maturity Assessment').",
-                "metric_type": "Text [e.g. Northwind Cloud Logistics FinOps Maturity Assessment]",
-                "guidance": "A clear, descriptive title identifying the organization and assessment.",
-                "target_field": "document_metadata.title",
-                "maturity_field": None,
-                "maturity_formula": '="N/A"',
-                "scope": "FinOps Practice & Culture",
-                "confidence_default": "High",
-                "evidence_example": "Project charter or engagement scope document",
-            },
-            {
-                "id": "CVR-02",
-                "aliases": ["CVR-02"],
-                "topic": "Lead Assessor",
-                "question": "Who is the lead assessor for this engagement?",
-                "description": "The name (and optionally role/title) of the person or team leading this assessment, shown on the cover page. Shares the same underlying field as the more detailed assessor/stakeholder question later in this workbook -- whichever is completed is used.",
-                "metric_type": "Text [e.g. Jane Smith, FinOps Lead]",
-                "guidance": "Name and role of the primary assessor or assessment team lead.",
-                "target_field": "document_metadata.assessor",
-                "maturity_field": None,
-                "maturity_formula": '="N/A"',
-                "scope": "FinOps Practice & Culture",
-                "confidence_default": "High",
-                "evidence_example": "Assessment engagement letter or project charter",
-            },
-            {
-                "id": "CVR-03",
-                "aliases": ["CVR-03"],
-                "topic": "Assessment Version",
-                "question": "What version or revision number is this assessment?",
-                "description": "Tracks revisions as the assessment is updated over time (e.g. 1.0 for the initial baseline, 1.1/2.0 for subsequent updates).",
-                "metric_type": "Text [e.g. 1.0]",
-                "guidance": "Increment on each material revision of the assessment.",
-                "target_field": "document_metadata.version",
-                "maturity_field": None,
-                "maturity_formula": '="N/A"',
-                "scope": "FinOps Practice & Culture",
-                "confidence_default": "High",
-                "evidence_example": "Document revision history / version control log",
-            },
-            {
-                "id": "CVR-04",
-                "aliases": ["CVR-04"],
-                "topic": "Assessment Date",
-                "question": "What date was this assessment conducted or last updated?",
-                "description": "The effective date of this assessment, shown on the cover page and used to track how current the findings are.",
-                "metric_type": "Date [e.g. 2026-12-07]",
-                "guidance": "Use the date the assessment data was captured or most recently refreshed.",
-                "target_field": "document_metadata.assessment_date",
-                "maturity_field": None,
-                "maturity_formula": '="N/A"',
-                "scope": "FinOps Practice & Culture",
-                "confidence_default": "High",
-                "evidence_example": "Assessment kickoff meeting date or last data refresh date",
-            },
-        ],
-    },
     {
         "tab_id": "overview",
         "title": "Overview & Scope",
@@ -1545,6 +1478,12 @@ for _tab in QUESTIONNAIRE_TABS:
         ID_TO_TARGET_FIELD[_item["id"]] = _item["target_field"]
         for _alias in _item.get("aliases", []):
             ID_TO_TARGET_FIELD[_alias] = _item["target_field"]
+
+# Legacy Cover Page table IDs retained for backwards-compatible import of older workbooks
+ID_TO_TARGET_FIELD.setdefault("CVR-01", "document_metadata.title")
+ID_TO_TARGET_FIELD.setdefault("CVR-02", "document_metadata.assessor")
+ID_TO_TARGET_FIELD.setdefault("CVR-03", "document_metadata.version")
+ID_TO_TARGET_FIELD.setdefault("CVR-04", "document_metadata.assessment_date")
 
 
 # ---------------------------------------------------------------------------
@@ -3471,15 +3410,15 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
             ("Multi-Cloud Alignment", "Aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.1 EffectiveCost specification."),
         ]),
         ("STEP-BY-STEP GUIDE: HOW TO CONDUCT THE ASSESSMENT", [
-            ("Step 1: Scoping & Setup (Tab 1)", "Go to Tab 1: 'Overview & Scope'. Fill in your Organization Name, Assessment Lead (e.g. FinOps Lead), Primary Cloud Providers (AWS/Azure/GCP), and Annual Cloud Spend Estimate. Establish boundaries for production vs non-production accounts."),
-            ("Step 2: Domain Discovery Interviews (Tabs 2-7)", "Conduct interviews with Engineering, Finance, CloudOps, and Product leads across the 6 domain tabs: Understand Usage & Cost, Quantify Business Value, Optimize - Rates & Commit, Optimize - Workload & Waste, Optimize - Network, Data, AI, and Manage FinOps Practice. Each of these tabs has a leading Column B ('Capability') naming which of the 22 FinOps Foundation Capabilities the row assesses, and questions are grouped by Capability. Read Column E ('Question Description & Intent') for plain-English context on what each question assesses."),
-            ("Step 3: Answering Questions & Verification", "In Column H ('Client Metric / Value'), enter your metric (e.g. '84%', '$18.5k/mo', '48 unattached disks') or select a canonical choice from the dropdown. Column I ('Normalized Value') automatically extracts clean numeric data, and Column J ('Current Maturity') autopopulates Crawl/Walk/Run maturity using benchmark formulas. (Column letters are one to the right of the 12-column layout on these 6 tabs, which carry the leading Capability column.)"),
-            ("Step 4: Auditable Evidence & Confidence", "In the 'Evidence / Verification Source' column (K on these 6 tabs), record the verification artifact (e.g., CUR/FOCUS export, Terraform SCP audit, Azure Policy report, or GCP Billing). In the 'Data Confidence' column (L on these 6 tabs), select High/Medium/Low from the dropdown to distinguish empirically verified metrics from estimates."),
-            ("Step 5: Review 5-Lens Rubric (Tab 8)", "Before taking the 5-Lens assessment, review Tab 8: '5-Lens Rubric & Framework'. Understand the 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) and review the complete 22-capability taxonomy across the 4 FinOps domains."),
-            ("Step 6: Execute 5-Lens Scoring (Tab 9)", "Go to Tab 9: '5-Lens Assessment'. Select your stakeholder Target Group (dropdown) and Target Capability (dropdown). Select Target Lens Ratings (Cols D-H) and Current Observed Lens Ratings (Cols I-M). Automated formulas compute Current Score (0-20), Target Score (0-20), Relative Gap, % Progress, and Current/Target Maturity."),
-            ("Step 7: Review Scorecard & Grading (Tab 10)", "Go to Tab 10: 'Maturity Scorecard & Grading'. Review the composite 1.0 - 5.0 score per domain, overall maturity grade (Crawl, Walk, Run), qualitative status badges (GOOD, NEEDS WORK, CRITICAL GAP), and synthesized strengths and priority action recommendations."),
-            ("Step 8: Analyze Visual Charts & Dashboards (Last Tab)", "Navigate to the final worksheet: 'Visual Analytics & Results'. Review both the live interactive Excel charts (Capability Current vs Target, Relative Gap Bottlenecks, 5-Lens Orthogonal Profiles, Domain Composite Scores) and the embedded Executive Dashboard Graphics matching the presentation deck (Maturity Overview gauges, 4-Domain Dashboard, Weighting Model, Spend & Savings Bridge Waterfall, 5-Lens Radar, ROI vs Effort Matrix, and Adoption Playbook — shown for all captured sections)."),
-            ("Step 9: Pipeline Ingestion & Reports", "Provide the completed workbook to FinOps_Consultant_Agent or run import_finops_assessment_spreadsheet. The agent ingests both interview responses and 5-Lens ratings into finops_data.json and synchronizes the executive Word report (*_FinOps_Assessment.docx) in lockstep."),
+            ("Step 1: Cover Page & Scoping (Tabs 1-2)", "Start on Tab 1 ('Cover Page') and enter the assessment Title, Organisation, Author, and Version. Then go to Tab 2 ('Overview & Scope') to capture Organization Name, Scope Boundaries, Stakeholders, Primary Cloud Providers (AWS/Azure/GCP), and Annual/Monthly Cloud Spend."),
+            ("Step 2: Domain Discovery Interviews (Tabs 3-8)", "Conduct interviews with Engineering, Finance, CloudOps, and Product leads across the 6 domain tabs: Understand Usage & Cost (Tab 3), Quantify Business Value (Tab 4), Manage FinOps Practice (Tab 5), Optimize - Rates & Commit (Tab 6), Optimize - Workload & Waste (Tab 7), and Optimize - Network, Data, AI (Tab 8). Each of these 6 tabs carries a leading Column B ('Capability') naming which of the 22 FinOps Foundation Capabilities the row assesses, with questions grouped by Capability. Read Column E ('Question Description & Intent') for plain-English context on what each question assesses."),
+            ("Step 3: Answering Questions & Verification", "In Column H ('Client Metric / Value') on the 6 domain tabs (Column G on Tab 2 'Overview & Scope'), enter your metric (e.g. '84%', '$18.5k/mo', '48 unattached disks') or select a canonical choice from the dropdown. Column I ('Normalized Value') automatically extracts clean numeric data, and Column J ('Current Maturity') autopopulates Crawl/Walk/Run maturity using benchmark formulas."),
+            ("Step 4: Auditable Evidence & Confidence", "In the 'Evidence / Verification Source' column (Column K on the 6 domain tabs; Column J on Tab 2), record the verification artifact (e.g., CUR/FOCUS export, Terraform SCP audit, Azure Policy report, or GCP Billing). In the 'Data Confidence' column (Column L on the 6 domain tabs; Column K on Tab 2), select High/Medium/Low from the dropdown to distinguish empirically verified metrics from estimates."),
+            ("Step 5: Review 5-Lens Rubric (Tab 9)", "Before taking the 5-Lens assessment, review Tab 9: '5-Lens Rubric & Framework'. Understand the 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) and review the complete 22-capability taxonomy across the 4 FinOps domains."),
+            ("Step 6: Execute 5-Lens Scoring (Tab 10)", "Go to Tab 10: '5-Lens Assessment'. Select your stakeholder Target Group (dropdown) and Target Capability (dropdown). Select Target Lens Ratings (Cols D-H) and Current Observed Lens Ratings (Cols I-M). Automated formulas compute Current Score (0-20), Target Score (0-20), Relative Gap, % Progress, and Current/Target Maturity."),
+            ("Step 7: Review Scorecard & Weights (Tabs 11-12)", "Go to Tab 11: 'Maturity Scorecard & Grading' to review the composite 1.0 - 5.0 score per domain, overall maturity grade (Crawl, Walk, Run), qualitative status badges (GOOD, NEEDS WORK, CRITICAL GAP), and priority recommendations. Optionally customize the 22 capability weights on Tab 12: 'Capability Weights & Config'."),
+            ("Step 8: Analyze Visual Charts & Dashboards (Tab 14 / Last Tab)", "Navigate to the final worksheet: 'Visual Analytics & Results'. Review both the live interactive Excel charts (Capability Current vs Target, Relative Gap Bottlenecks, 5-Lens Orthogonal Profiles, Domain Composite Scores) and the embedded Executive Dashboard Graphics matching the presentation deck (Maturity Overview gauges, 4-Domain Dashboard, Weighting Model, Spend & Savings Bridge Waterfall, 5-Lens Radar, ROI vs Effort Matrix, and Adoption Playbook — shown for all captured sections)."),
+            ("Step 9: Pipeline Ingestion & Reports", "Provide the completed workbook to FinOps_Consultant_Agent or run import_finops_assessment_spreadsheet. The agent ingests cover metadata, interview responses, capability weights, and 5-Lens ratings into finops_data.json and synchronizes the executive Word report (*_FinOps_Assessment.docx) in lockstep."),
         ]),
         ("MATURITY RATING BENCHMARKS & LENS DEFINITIONS", [
             ("Crawl Maturity (0 - 7 pts / 0% - 39%)", "Basic cost visibility; manual static spreadsheets; ad-hoc waste cleanup; low commitment coverage (<40%); siloed engineering awareness."),
@@ -3959,6 +3898,89 @@ def _set_nested_val(data: Dict[str, Any], path: Optional[str], val: Any) -> None
     curr[parts[-1]] = val
 
 
+_COVER_PAGE_FIELDS: List[Tuple[str, str]] = [
+    ("Title", "document_metadata.title"),
+    ("Organisation", "document_metadata.organization_name"),
+    ("Author", "document_metadata.assessor"),
+    ("Version", "document_metadata.version"),
+]
+
+
+def _create_cover_page_tab(
+    wb: openpyxl.Workbook,
+    data: Optional[Dict[str, Any]] = None,
+    *,
+    blank_template: bool = False,
+) -> None:
+    """Builds a clean executive Cover Page worksheet (Tab 1) containing only
+    Title, Organisation, Author, and Version — not a questionnaire table."""
+    ws = wb.create_sheet(title="Cover Page")
+    ws.views.sheetView[0].showGridLines = False
+    ws.sheet_properties.tabColor = "0F172A"
+
+    navy_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    slate_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    label_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+    input_fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
+    footer_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+
+    thin_side = Side(style="thin", color="CBD5E1")
+    accent_side = Side(style="medium", color="3B82F6")
+    label_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+    value_border = Border(left=accent_side, right=accent_side, top=thin_side, bottom=thin_side)
+
+    ws.column_dimensions["A"].width = 6
+    ws.column_dimensions["B"].width = 24
+    ws.column_dimensions["C"].width = 68
+    ws.column_dimensions["D"].width = 6
+
+    ws.row_dimensions[1].height = 18
+
+    ws.merge_cells("B2:C2")
+    ws["B2"] = "FINOPS FOUNDATION MATURITY ASSESSMENT"
+    ws["B2"].font = Font(name="Arial", size=16, bold=True, color="FFFFFF")
+    ws["B2"].fill = navy_fill
+    ws["B2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 38
+
+    ws.merge_cells("B3:C3")
+    ws["B3"] = "FinOps Framework (2025/2026)  |  FOCUS 1.1 Standard"
+    ws["B3"].font = Font(name="Arial", size=10, italic=True, color="CBD5E1")
+    ws["B3"].fill = slate_fill
+    ws["B3"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[3].height = 24
+
+    ws.row_dimensions[4].height = 16
+
+    payload = data or {}
+    for row_idx, (label, field_path) in enumerate(_COVER_PAGE_FIELDS, start=5):
+        ws.row_dimensions[row_idx].height = 30
+        c_lbl = ws.cell(row=row_idx, column=2, value=label)
+        c_lbl.font = Font(name="Arial", size=11, bold=True, color="0F172A")
+        c_lbl.fill = label_fill
+        c_lbl.alignment = Alignment(horizontal="left", vertical="center", indent=1, wrap_text=True)
+        c_lbl.border = label_border
+
+        raw_val = "" if blank_template else _get_nested_val(payload, field_path)
+        c_val = ws.cell(row=row_idx, column=3, value=raw_val if raw_val else None)
+        c_val.font = Font(name="Arial", size=11, bold=True, color="1E3A8A")
+        c_val.fill = input_fill
+        c_val.alignment = Alignment(horizontal="left", vertical="center", indent=1, wrap_text=True)
+        c_val.border = value_border
+
+    ws.row_dimensions[9].height = 16
+    ws.merge_cells("B10:C10")
+    ws["B10"] = (
+        "Attribution (CC BY 4.0): Framework taxonomy, 5-Lens maturity model, and playbook concepts are adapted from "
+        "the FinOps Foundation (https://www.finops.org/) under Creative Commons Attribution 4.0 International "
+        "(CC BY 4.0). Independent open-source tool — not affiliated with, endorsed by, or certified by the FinOps Foundation."
+    )
+    ws["B10"].font = Font(name="Arial", size=8, italic=True, color="475569")
+    ws["B10"].fill = footer_fill
+    ws["B10"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    ws.row_dimensions[10].height = 28
+
+
 def export_finops_assessment_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[Dict[str, Any]] = None,
@@ -4046,6 +4068,10 @@ def export_finops_assessment_spreadsheet(
     captured_cell_map: Dict[Tuple[str, str], str] = {}
     tab_first_scored_cell: Dict[str, str] = {}
 
+    # Tab 1: Executive Cover Page (Title, Organisation, Author, Version — no questions)
+    if blank_template or any(has_captured_value(_get_nested_val(data, fp)) for _, fp in _COVER_PAGE_FIELDS):
+        _create_cover_page_tab(wb, data, blank_template=blank_template)
+
     for tab_def in QUESTIONNAIRE_TABS:
         if blank_template:
             items_to_render = list(tab_def["items"])
@@ -4080,6 +4106,7 @@ def export_finops_assessment_spreadsheet(
         col_confidence = 11 + offset
         col_scope = 12 + offset
         last_col_letter = get_column_letter(col_scope)
+        desc_col_letter = get_column_letter(col_description)
         value_col_letter = get_column_letter(col_value)
         maturity_col_letter = get_column_letter(col_maturity)
         confidence_col_letter = get_column_letter(col_confidence)
@@ -4102,7 +4129,7 @@ def export_finops_assessment_spreadsheet(
         ws.merge_cells(f"A2:{last_col_letter}2")
         ws["A2"] = (
             f"FinOps Foundation Domain: {tab_def.get('domain', tab_def['title'])} | Phase: {tab_def['phase']} | "
-            f"Read Column D ('Question Description & Intent'), fill Column {value_col_letter} ('Client Metric / Value'), "
+            f"Read Column {desc_col_letter} ('Question Description & Intent'), fill Column {value_col_letter} ('Client Metric / Value'), "
             f"and review Column {maturity_col_letter} ('Current Maturity')."
         )
         ws["A2"].font = font_subbanner
@@ -4331,6 +4358,7 @@ def export_finops_assessment_spreadsheet(
                     cell.alignment = Alignment(
                         horizontal=cell.alignment.horizontal,
                         vertical=cell.alignment.vertical,
+                        indent=cell.alignment.indent,
                         wrap_text=True,
                     )
                 else:
@@ -4408,12 +4436,12 @@ def import_finops_assessment_spreadsheet(
     persist: bool = True,
     seed_from_baseline: bool = True,
 ) -> Dict[str, Any]:
-    """Imports a completed question/answer spreadsheet (.xlsx) across all domain tabs
-    and updates or populates the FinOps assessment JSON state.
+    """Imports a completed question/answer spreadsheet (.xlsx) across the Cover Page and
+    all domain tabs and updates or populates the FinOps assessment JSON state.
 
-    Supports both 12-column and legacy 8-column spreadsheets dynamically.
-    Performs deterministic ingestion, numeric normalization, schema validation,
-    and capability array population.
+    Supports 13-column (with leading Capability column), 12-column, and legacy 11-column /
+    8-column spreadsheets dynamically. Performs deterministic ingestion, numeric
+    normalization, schema validation, and capability array population.
 
     seed_from_baseline (default True) starts from the current session's
     persisted finops_data.json (or a blank template if none exists) -- the
@@ -4589,7 +4617,34 @@ def import_finops_assessment_spreadsheet(
             current_data["lens_assessments"] = lens_records
             continue
 
-        # Inspect row 4 headers to detect column layout (supports 12-col, legacy 11-col, and legacy 8-col)
+        if "cover" in title_lower and str(ws.cell(row=4, column=1).value or "").strip().lower() != "id":
+            # Parse lightweight executive Cover Page (Title / Organisation / Author / Version)
+            cover_label_map = {
+                "title": "document_metadata.title",
+                "organisation": "document_metadata.organization_name",
+                "organization": "document_metadata.organization_name",
+                "author": "document_metadata.assessor",
+                "lead assessor": "document_metadata.assessor",
+                "assessor": "document_metadata.assessor",
+                "version": "document_metadata.version",
+            }
+            for r_idx in range(1, ws.max_row + 1):
+                for c_idx in range(1, min(ws.max_column, 3)):
+                    raw_lbl = ws.cell(row=r_idx, column=c_idx).value
+                    if raw_lbl is None:
+                        continue
+                    norm_lbl = str(raw_lbl).strip().rstrip(":").lower()
+                    target_path = cover_label_map.get(norm_lbl)
+                    if target_path:
+                        raw_val = ws.cell(row=r_idx, column=c_idx + 1).value
+                        val_str = str(raw_val).strip() if raw_val is not None else ""
+                        if val_str:
+                            _set_nested_val(current_data, target_path, val_str)
+                            extracted_count += 1
+                        break
+            continue
+
+        # Inspect row 4 headers to detect column layout (supports 13-col, 12-col, legacy 11-col, and legacy 8-col)
         col_map: Dict[str, int] = {}
         for c in range(1, ws.max_column + 1):
             val = ws.cell(row=4, column=c).value
@@ -4597,6 +4652,8 @@ def import_finops_assessment_spreadsheet(
                 header_str = str(val).strip().lower()
                 if "id" == header_str:
                     col_map["id"] = c
+                elif header_str == "capability":
+                    col_map["capability"] = c
                 elif "topic" in header_str:
                     col_map["topic"] = c
                 elif "description" in header_str or "intent" in header_str:
@@ -4620,11 +4677,13 @@ def import_finops_assessment_spreadsheet(
                 elif "scope" in header_str:
                     col_map["scope"] = c
 
-        # Default fallback indices if headers missing (aware of 12-col description column vs legacy layouts)
+        # Default fallback indices if headers missing (aware of 13-col Capability & 12-col Description vs legacy layouts)
+        has_cap = "capability" in col_map
         has_desc = "description" in col_map
-        default_ans_col = 7 if has_desc else 6
+        default_ans_col = (8 if has_cap else 7) if has_desc else (7 if has_cap else 6)
         id_col = col_map.get("id", 1)
-        topic_col = col_map.get("topic", 2)
+        cap_col = col_map.get("capability")
+        topic_col = col_map.get("topic", 3 if has_cap else 2)
         ans_col = col_map.get("answer", default_ans_col)
         norm_col = col_map.get("normalized", (ans_col + 1) if "normalized" in col_map else None)
         mat_col = col_map.get("maturity", (ans_col + 2) if norm_col else (ans_col + 1))
@@ -4638,9 +4697,11 @@ def import_finops_assessment_spreadsheet(
             answer_cell = ws.cell(row=row, column=ans_col).value
             maturity_cell = ws.cell(row=row, column=mat_col).value
             row_id_cell = ws.cell(row=row, column=id_col).value
+            cap_cell = ws.cell(row=row, column=cap_col).value if cap_col else None
             topic_cell = ws.cell(row=row, column=topic_col).value
 
             row_id = str(row_id_cell).strip() if row_id_cell else f"ITEM-{row}"
+            cap_name = str(cap_cell).strip() if cap_cell else ""
             topic = str(topic_cell).strip() if topic_cell else ""
             answer = str(answer_cell).strip() if answer_cell is not None else ""
             maturity = str(maturity_cell).strip() if maturity_cell is not None else ""
@@ -4725,7 +4786,7 @@ def import_finops_assessment_spreadsheet(
                     extracted_count += 1
 
             # Append structured capability object
-            capabilities.append({
+            cap_record: Dict[str, Any] = {
                 "id": row_id,
                 "domain": ws.title,
                 "scope": scope_val,
@@ -4737,7 +4798,10 @@ def import_finops_assessment_spreadsheet(
                 "confidence": confidence,
                 "evidence": evidence,
                 "target_field": target_path,
-            })
+            }
+            if cap_name:
+                cap_record["capability"] = cap_name
+            capabilities.append(cap_record)
 
     current_data["capabilities"] = capabilities
 

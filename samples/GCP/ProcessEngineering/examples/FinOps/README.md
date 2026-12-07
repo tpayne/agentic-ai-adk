@@ -35,7 +35,7 @@ The pipeline automatically generates an executive-ready, 16:9 widescreen **17-sl
 ## Workbook Architecture
 
 Each questionnaire workbook contains **14 worksheets** and configurable percentage capability weighting (auto-normalized to 100%):
-1. **Cover Page**: Assessment Title, Lead Assessor, Assessment Version, and Assessment Date -- the first thing a reviewer sees when opening the workbook.
+1. **Cover Page**: Lightweight executive cover sheet containing only **Title**, **Organisation**, **Author**, and **Version** (no questionnaire table or questions).
 2. **Overview & Scope**: Organization metadata, cloud provider footprints, annual spend, and assessment boundaries. 12-column question table (Col A: ID, Col B: Capability Topic, Col C: Granular Measurable Question, Col D: Question Description & Intent, Col E: Unit / Measurement Type, Col F: Benchmark Guidance, Col G: Client Metric / Value, Col H: Normalized Value, Col I: Current Maturity, Col J: Evidence / Verification Source, Col K: Data Confidence, Col L: FinOps Scope / Tech Category).
 3. **Understand Usage & Cost**: Cost allocation keys, tag enforcement mechanisms (SCPs / Azure Policy deny), tagging standards & non-taggable services, granular direct/reseller billing data access & latency, shared cluster cost attribution, and plain-English FOCUS 1.1 EffectiveCost billing reconciliation.
 4. **Quantify Business Value**: Primary and additional unit/cost metrics, metric governance & decision usage, timeframe-specific unit cost trends (Last 3/6/12 Months), dynamic rolling forecasts & driver inputs, cloud provider budget governance controls, and ML anomaly alerting (<8h SLA).
@@ -56,7 +56,7 @@ Each questionnaire workbook contains **14 worksheets** and configurable percenta
 
 ### 12-column vs. 13-column question tabs
 
-The Overview & Scope tab (above) uses the standard 12-column layout. The 6 domain question
+The **Overview & Scope** tab (Tab 2) uses the standard 12-column layout (while Tab 1, **Cover Page**, is a minimal 4-field cover sheet containing only Title, Organisation, Author, and Version). The 6 domain question
 tabs -- **Understand Usage & Cost**, **Quantify Business Value**, **Manage FinOps Practice**,
 **Optimize - Rates & Commit**, **Optimize - Workload & Waste**, and **Optimize - Network, Data,
 AI** -- instead use a **13-column layout** with a leading **Column B: `Capability`** naming
