@@ -1320,19 +1320,24 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                         return t[:110]
             return "—"
 
-        # CAP-001 (allocation/AI) and CAP-006 (workload/sustainability) are shared
-        # scorecard buckets under the 2026 reclassification; CAP-007 and CAP-008 are
-        # no longer shared (AI and Sustainability moved out of them, respectively).
-        cap001_total = float(sc_area_w.get("CAP-001", 15.0))
-        w_uuc = round(cap001_total * 0.88 + float(sc_area_w.get("CAP-002", 10.0)), 1)
-        w_ai = round(cap001_total * 0.12, 1)
-        w_qbv = round(float(sc_area_w.get("CAP-003", 15.0)) + float(sc_area_w.get("CAP-004", 10.0)), 1)
-        w_rate = round(float(sc_area_w.get("CAP-005", 12.0)), 1)
-        cap006_total = float(sc_area_w.get("CAP-006", 11.0))
-        w_work = round(cap006_total * 0.90, 1)
-        w_sust = round(cap006_total * 0.10, 1)
-        w_net = round(float(sc_area_w.get("CAP-007", 7.0)), 1)
-        w_gov = round(float(sc_area_w.get("CAP-008", 20.0)), 1)
+        from process_toolkit.finops.taxonomy import legacy_domain_effective_weight
+
+        w_uuc = round(
+            legacy_domain_effective_weight("cost_allocation_and_metadata", sc_area_w)
+            + float(sc_area_w.get("CAP-002", 10.0)),
+            1,
+        )
+        w_ai = round(legacy_domain_effective_weight("ai_and_data_platforms", sc_area_w), 1)
+        w_qbv = round(
+            legacy_domain_effective_weight("budgeting_and_forecasting", sc_area_w)
+            + legacy_domain_effective_weight("unit_economics_and_kpis", sc_area_w),
+            1,
+        )
+        w_rate = round(legacy_domain_effective_weight("rate_optimization", sc_area_w), 1)
+        w_work = round(legacy_domain_effective_weight("workload_optimization", sc_area_w), 1)
+        w_sust = round(legacy_domain_effective_weight("sustainability", sc_area_w), 1)
+        w_net = round(legacy_domain_effective_weight("network_and_data_transfer", sc_area_w), 1)
+        w_gov = round(legacy_domain_effective_weight("organizational_governance_and_culture", sc_area_w), 1)
 
         domain_rows: List[List[str]] = []
         if "cost_allocation_and_metadata" in domains:

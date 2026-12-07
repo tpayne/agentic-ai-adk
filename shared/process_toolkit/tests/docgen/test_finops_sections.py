@@ -256,8 +256,8 @@ class TestCreateStandardDocFromFileFinOps:
         headings = _headings(doc)
         assert any("Executive Summary" in h for h in headings)
         assert any("Maturity Dashboard" in h for h in headings)
-        assert any("Understand Cloud Usage & Cost" in h for h in headings)
-        assert any("Optimize Cloud Usage & Cost" in h for h in headings)
+        assert any("Understand Usage & Cost" in h for h in headings)
+        assert any("Optimize Usage & Cost" in h for h in headings)
         assert any("Quantify Business Value" in h for h in headings)
         assert any("Manage the FinOps Practice" in h for h in headings)
         # FINOPS_TEMPLATE has no adoption_playbook captured, so Adoption Playbook is skipped
@@ -419,7 +419,7 @@ class TestFinOpsFoundationChartsAndTaxonomy:
         }
         assert h2_breaks.get("1.3 Curated Priority Actions") is True
         assert h2_breaks.get("1.4 Scoring Methodology & Capability Weighting Model") is True
-        assert h2_breaks.get("3.2 Domain 2: Optimize Cloud Usage & Cost") is True
+        assert h2_breaks.get("3.2 Domain 2: Optimize Usage & Cost") is True
         assert h2_breaks.get("1.2 Critical Gaps & Vulnerabilities") is False
         assert h2_breaks.get("8.2 Phase 2: Operational Foundations (30-90 Days)") is False
 

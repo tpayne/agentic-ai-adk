@@ -19,131 +19,18 @@ import copy
 from typing import Any, Dict, List, Optional, Tuple
 
 
-# Official 4 FinOps Foundation Domains -> 22 Capabilities mapping (2026 FinOps Framework)
-DOMAIN_TO_CAPABILITIES: Dict[str, List[str]] = {
-    "understand_usage_and_cost": [
-        "Data Ingestion",
-        "Allocation",
-        "Reporting & Analytics",
-        "Anomaly Management",
-    ],
-    "optimize_usage_and_cost": [
-        "Architecting & Workload Placement",
-        "Usage Optimization",
-        "Licensing & SaaS",
-        "Rate Optimization",
-        "Sustainability",
-    ],
-    "quantify_business_value": [
-        "Planning & Estimating",
-        "Forecasting",
-        "Budgeting",
-        "KPIs & Benchmarking",
-        "Unit Economics",
-    ],
-    "manage_finops_practice": [
-        "Executive Strategy Alignment",
-        "FinOps Practice Operations",
-        "FinOps Education & Enablement",
-        "Governance, Policy & Risk",
-        "Invoicing & Chargeback",
-        "FinOps Assessment",
-        "Automation, Tools & Services",
-        "Intersecting Disciplines",
-    ],
-}
-
-# Backwards-compatibility aliases mapping legacy 2024 FinOps Framework capability names
-# to their official 2026 FinOps Foundation Framework canonical names.
-LEGACY_CAPABILITY_ALIASES: Dict[str, str] = {
-    "architecting for cloud": "Architecting & Workload Placement",
-    "workload optimization": "Usage Optimization",
-    "cloud sustainability": "Sustainability",
-    "benchmarking": "KPIs & Benchmarking",
-    "cloud policy & governance": "Governance, Policy & Risk",
-    "finops tools & services": "Automation, Tools & Services",
-    # "Onboarding Workloads" folds into Planning & Estimating (pre-deployment cost
-    # modeling / workload onboarding readiness), not Executive Strategy Alignment
-    # (a distinct, new 2026 capability about C-suite investment alignment).
-    "onboarding workloads": "Planning & Estimating",
-}
-
-DOMAIN_DISPLAY_NAMES: Dict[str, str] = {
-    "understand_usage_and_cost": "Understand Usage & Cost",
-    "optimize_usage_and_cost": "Optimize Usage & Cost",
-    "quantify_business_value": "Quantify Business Value",
-    "manage_finops_practice": "Manage the FinOps Practice",
-}
-
-# Sensible Enterprise Default Capability Weights (exact sum = 100.0%)
-DEFAULT_CAPABILITY_WEIGHTS: Dict[str, float] = {
-    # 1.0 Understand Usage & Cost (25.0%)
-    "Data Ingestion": 5.0,
-    "Allocation": 9.0,
-    "Reporting & Analytics": 6.0,
-    "Anomaly Management": 5.0,
-    # 2.0 Optimize Usage & Cost (30.0%)
-    "Architecting & Workload Placement": 5.0,
-    "Usage Optimization": 9.0,
-    "Licensing & SaaS": 5.0,
-    "Rate Optimization": 9.0,
-    "Sustainability": 2.0,
-    # 3.0 Quantify Business Value (25.0%)
-    "Planning & Estimating": 5.0,
-    "Forecasting": 7.0,
-    "Budgeting": 5.0,
-    "KPIs & Benchmarking": 3.0,
-    "Unit Economics": 5.0,
-    # 4.0 Manage the FinOps Practice (20.0%)
-    "Executive Strategy Alignment": 1.5,
-    "FinOps Practice Operations": 5.0,
-    "FinOps Education & Enablement": 2.0,
-    "Governance, Policy & Risk": 4.0,
-    "Invoicing & Chargeback": 3.0,
-    "FinOps Assessment": 1.5,
-    "Automation, Tools & Services": 1.5,
-    "Intersecting Disciplines": 1.5,
-}
-
-# Default 8 Scorecard Area Weights (aligned to CAP-001..CAP-008 in Excel Scorecard, exact sum = 100.0%)
-DEFAULT_SCORECARD_AREA_WEIGHTS: Dict[str, float] = {
-    "CAP-001": 15.0,  # Understand Usage & Cost: Cost Allocation & Tagging
-    "CAP-002": 10.0,  # Understand Usage & Cost: FOCUS 1.1 & Billing Reconciliation
-    "CAP-003": 15.0,  # Quantify Business Value: Budgeting & Forecasting
-    "CAP-004": 10.0,  # Quantify Business Value: Unit Economics & KPIs
-    "CAP-005": 12.0,  # Optimize Usage & Cost: Rate Optimization & Commitments
-    "CAP-006": 11.0,  # Optimize Usage & Cost: Usage Optimization, Waste & Sustainability
-    "CAP-007": 7.0,   # Optimize Usage & Cost: Architecting & Workload Placement
-    "CAP-008": 20.0,  # Manage the FinOps Practice: Governance, Operations & Chargeback
-}
-
-SCORECARD_AREA_LABELS: Dict[str, str] = {
-    "CAP-001": "Understand Usage & Cost: Cost Allocation & Tagging",
-    "CAP-002": "Understand Usage & Cost: FOCUS 1.1 Ingestion & Anomaly Management",
-    "CAP-003": "Quantify Business Value: Planning, Budgeting & Forecasting",
-    "CAP-004": "Quantify Business Value: Unit Economics & KPIs",
-    "CAP-005": "Optimize Usage & Cost: Rate Optimization & Licensing",
-    "CAP-006": "Optimize Usage & Cost: Usage Optimization, Waste & Sustainability",
-    "CAP-007": "Optimize Usage & Cost: Architecting & Workload Placement",
-    "CAP-008": "Manage the FinOps Practice: Governance, Operations & Chargeback",
-}
-
-# Map legacy 9 domain keys -> scorecard / domain weight keys for weighted composite calculation.
-# CAP-001 and CAP-006 are now shared buckets under the 2026 reclassification: CAP-001
-# absorbed the AI spend-tracking question (OPT-TECH-03 -> domains.ai_and_data_platforms),
-# and CAP-006 absorbed Sustainability (MGT-08 -> domains.sustainability). CAP-007 and
-# CAP-008 are no longer shared (AI and Sustainability moved out of them, respectively).
-LEGACY_DOMAIN_WEIGHT_KEYS: Dict[str, Tuple[str, float]] = {
-    "cost_allocation_and_metadata": ("CAP-001", 13.2),
-    "ai_and_data_platforms": ("CAP-001", 1.8),
-    "budgeting_and_forecasting": ("CAP-003", 15.0),
-    "unit_economics_and_kpis": ("CAP-004", 10.0),
-    "rate_optimization": ("CAP-005", 12.0),
-    "workload_optimization": ("CAP-006", 9.9),
-    "sustainability": ("CAP-006", 1.1),
-    "network_and_data_transfer": ("CAP-007", 7.0),
-    "organizational_governance_and_culture": ("CAP-008", 20.0),
-}
+from process_toolkit.finops.taxonomy import (
+    DEFAULT_CAPABILITY_WEIGHTS,
+    DEFAULT_SCORECARD_AREA_WEIGHTS,
+    DOMAIN_DISPLAY_NAMES,
+    DOMAIN_TO_CAPABILITIES,
+    FINOPS_SCORECARD_AREAS,
+    LEGACY_CAPABILITY_ALIASES,
+    LEGACY_DOMAIN_WEIGHT_KEYS,
+    SCORECARD_AREA_LABELS,
+    canonical_capability_lookup,
+    legacy_domain_effective_weight,
+)
 
 # Named Weighting Presets (each sums to 100.0%)
 WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -205,15 +92,6 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
         "scorecard_area_weights": {f"CAP-00{i}": 12.5 for i in range(1, 9)},
     },
 }
-
-
-def canonical_capability_lookup() -> Dict[str, str]:
-    """Returns a case-insensitive lookup mapping any current canonical capability name
-    (lowercased) or legacy 2024 alias (already lowercased in LEGACY_CAPABILITY_ALIASES)
-    to its current canonical 2026 capability name."""
-    lookup = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
-    lookup.update(LEGACY_CAPABILITY_ALIASES)
-    return lookup
 
 
 def _clean_weight_key(key: Any) -> str:
@@ -437,16 +315,10 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 except (TypeError, ValueError):
                     continue
     else:
-        # Derive scorecard area weights consistently from capability weights
+        # Derive scorecard area weights directly from the canonical taxonomy rollup
         sc_raw = {
-            "CAP-001": cap_norm["Allocation"] + cap_norm["Reporting & Analytics"],
-            "CAP-002": cap_norm["Data Ingestion"] + cap_norm["Anomaly Management"],
-            "CAP-003": cap_norm["Planning & Estimating"] + cap_norm["Forecasting"] + cap_norm["Budgeting"],
-            "CAP-004": cap_norm["KPIs & Benchmarking"] + cap_norm["Unit Economics"],
-            "CAP-005": cap_norm["Rate Optimization"] + cap_norm["Licensing & SaaS"],
-            "CAP-006": cap_norm["Usage Optimization"] + cap_norm["Sustainability"],
-            "CAP-007": cap_norm["Architecting & Workload Placement"],
-            "CAP-008": sum(cap_norm[c] for c in DOMAIN_TO_CAPABILITIES["manage_finops_practice"]),
+            area.id: sum(cap_norm[c] for c in area.capability_names)
+            for area in FINOPS_SCORECARD_AREAS
         }
     sc_norm, sc_raw_total = _normalize_weights_dict(sc_raw)
 

@@ -37,6 +37,11 @@ from process_toolkit.finops.validation import (
     has_captured_value,
     normalize_captured_domains,
 )
+from process_toolkit.finops.taxonomy import (
+    CAPABILITY_BY_ID,
+    DOMAIN_BY_KEY,
+    FINOPS_CAPABILITIES,
+)
 from process_toolkit.finops.weights import (
     compute_weighted_average,
     format_domain_weights_note,
@@ -662,6 +667,21 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
         ],
     },
 ]
+
+# Synchronize domain display titles, canonical 2026 capability names, and legacy 2024
+# aliases directly from the single-source-of-truth registry (`finops/taxonomy.py`) so
+# narrative/chart definitions can never drift from weights or the Excel workbook.
+for _dom_entry in FINOPS_FRAMEWORK_DOMAINS:
+    _dom_spec = DOMAIN_BY_KEY[_dom_entry["key"]]
+    _dom_entry["title"] = _dom_spec.display_name
+    for _cap_entry in _dom_entry["capabilities"]:
+        _cap_spec = CAPABILITY_BY_ID[_cap_entry["id"]]
+        _cap_entry["name"] = _cap_spec.name
+        _existing_aliases = [a.lower() for a in _cap_entry.get("aliases", [])]
+        for _req_alias in (_cap_spec.name.lower(), *_cap_spec.legacy_aliases):
+            if _req_alias not in _existing_aliases:
+                _existing_aliases.append(_req_alias)
+        _cap_entry["aliases"] = _existing_aliases
 
 
 # ==============================================================================
@@ -1479,21 +1499,14 @@ def render_domains_capabilities_map(out_path: str) -> str:
     ax.text(1.5, 44.0, "FinOps Foundation Domains & Capabilities", fontsize=11.5, fontweight="bold", color=HEX_NAVY, va="center")
     ax.text(98.5, 44.0, "FinOps Framework (CC BY 4.0)", fontsize=8.5, fontweight="bold", color=HEX_DOMAIN_BLUE, ha="right", va="center")
 
-    # Top row: 3 domains side-by-side (2026 FinOps Foundation Framework)
+    # Top row: 3 domains side-by-side — derived from the canonical 2026 taxonomy registry
+    def _map_caps(domain_key: str) -> List[str]:
+        return [c.map_label for c in FINOPS_CAPABILITIES if c.domain_key == domain_key]
+
     top_domains = [
-        ("Understand\nUsage & Cost", 1.5, 30.0, [
-            "Data Ingestion", "Allocation", "Reporting & Analytics", "Anomaly Management"
-        ], 1),
-        ("Quantify Business Value", 33.5, 31.5, [
-            "Planning & Estimating", "KPIs & Benchmarking",
-            "Forecasting", "Unit Economics",
-            "Budgeting",
-        ], 2),
-        ("Optimize\nUsage & Cost", 67.0, 31.5, [
-            "Architecting & Placement", "Rate Optimization",
-            "Usage Optimization", "Sustainability",
-            "Licensing & SaaS",
-        ], 2),
+        (DOMAIN_BY_KEY["understand_usage_and_cost"].map_label, 1.5, 30.0, _map_caps("understand_usage_and_cost"), 1),
+        (DOMAIN_BY_KEY["quantify_business_value"].map_label, 33.5, 31.5, _map_caps("quantify_business_value"), 2),
+        (DOMAIN_BY_KEY["optimize_usage_and_cost"].map_label, 67.0, 31.5, _map_caps("optimize_usage_and_cost"), 2),
     ]
 
     for title, x0, width, caps, cols in top_domains:
@@ -1558,10 +1571,7 @@ def render_domains_capabilities_map(out_path: str) -> str:
         ha="center", va="center", fontsize=9.2, fontweight="bold", color="#FFFFFF", zorder=3,
     )
 
-    practice_caps = [
-        "Executive Strategy Alignment", "Governance, Policy & Risk", "FinOps Assessment", "Automation, Tools & Services",
-        "FinOps Practice Operations", "FinOps Education & Enablement", "Invoicing & Chargeback", "Intersecting Disciplines",
-    ]
+    practice_caps = _map_caps("manage_finops_practice")
     p_cols = 4
     p_cell_w = (bw - 2.4) / p_cols
     p_cell_h = 4.4

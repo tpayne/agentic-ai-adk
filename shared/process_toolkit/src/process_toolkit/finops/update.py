@@ -29,10 +29,10 @@ from .weights import (
     DEFAULT_SCORECARD_AREA_WEIGHTS,
     DOMAIN_DISPLAY_NAMES,
     LEGACY_CAPABILITY_ALIASES,
-    LEGACY_DOMAIN_WEIGHT_KEYS,
     apply_weight_updates,
     compute_weighted_average,
     format_domain_weights_note,
+    legacy_domain_effective_weight,
     resolve_weights,
 )
 
@@ -155,19 +155,7 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
         if isinstance(d_val, dict):
             mat = d_val.get("maturity")
             if mat in maturity_map:
-                sc_id, default_w = LEGACY_DOMAIN_WEIGHT_KEYS.get(d_key, ("", 10.0))
-                # Split shared scorecard buckets under the 2026 reclassification
-                # (CAP-001: allocation/AI; CAP-006: workload/sustainability)
-                if d_key == "cost_allocation_and_metadata":
-                    w = sc_weights.get("CAP-001", 15.0) * 0.88
-                elif d_key == "ai_and_data_platforms":
-                    w = sc_weights.get("CAP-001", 15.0) * 0.12
-                elif d_key == "workload_optimization":
-                    w = sc_weights.get("CAP-006", 11.0) * 0.90
-                elif d_key == "sustainability":
-                    w = sc_weights.get("CAP-006", 11.0) * 0.10
-                else:
-                    w = sc_weights.get(sc_id, default_w)
+                w = legacy_domain_effective_weight(d_key, sc_weights)
                 weighted_pairs.append((maturity_map[mat], float(w)))
 
     exec_summary = data.setdefault("executive_summary", {})

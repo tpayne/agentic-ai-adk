@@ -56,12 +56,18 @@ from process_toolkit.finops.validation import (
     normalize_captured_domains,
     validate_finops_critical_data,
 )
+from process_toolkit.finops.taxonomy import (
+    CAPABILITY_WEIGHTING_GUIDANCE,
+    FINOPS_SCORECARD_AREAS,
+    SCORECARD_AREA_BY_ID,
+    build_rubric_capabilities_table,
+    legacy_domain_effective_weight,
+)
 from process_toolkit.finops.weights import (
     DEFAULT_CAPABILITY_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
     DOMAIN_DISPLAY_NAMES,
     DOMAIN_TO_CAPABILITIES,
-    LEGACY_DOMAIN_WEIGHT_KEYS,
     SCORECARD_AREA_LABELS,
     WEIGHTING_PRESETS,
     apply_weight_updates,
@@ -1538,30 +1544,7 @@ FINOPS_TARGET_GROUPS = [
     "Cross-Functional Team",
 ]
 
-FINOPS_CAPABILITIES_2026 = [
-    {"capability": "Allocation", "domain": "Understand Usage & Cost", "former": "Cost Allocation (Metadata & Hierarchy)", "focus": "Assigning cloud, AI, and technology costs directly to business units, apps, and cost centers via tagging and account hierarchies."},
-    {"capability": "Anomaly Management", "domain": "Understand Usage & Cost", "former": "Managing Anomalies", "focus": "Detecting, alerting, and rapidly resolving unexpected cost spikes using ML and threshold rules."},
-    {"capability": "Architecting & Workload Placement", "domain": "Optimize Usage & Cost", "former": "Architecting for Cloud", "focus": "Designing cost-efficient architectures and choosing optimal workload placement across cloud, SaaS, managed services, and private environments."},
-    {"capability": "Automation, Tools & Services", "domain": "Manage the FinOps Practice", "former": "FinOps Tools & Services", "focus": "Evaluating, security-vetting, integrating, and automating native and third-party FinOps platforms and services."},
-    {"capability": "Budgeting", "domain": "Quantify Business Value", "former": "Budget Management", "focus": "Setting and enforcing cloud financial budgets by team, project, and service with proactive controls."},
-    {"capability": "Data Ingestion", "domain": "Understand Usage & Cost", "former": "Data Ingestion & Normalization", "focus": "Consolidating and normalizing raw multi-cloud, SaaS, and AI billing datasets into data warehouses via FOCUS 1.1."},
-    {"capability": "Executive Strategy Alignment", "domain": "Manage the FinOps Practice", "former": "Executive Sponsorship", "focus": "Connecting technology spend and business value directly to C-suite goals, investment decisions, and executive KPI reviews."},
-    {"capability": "FinOps Assessment", "domain": "Manage the FinOps Practice", "former": "FinOps Assessment", "focus": "Regularly benchmarking organizational FinOps maturity across the 5 Lenses and tracking gap closure roadmaps."},
-    {"capability": "FinOps Education & Enablement", "domain": "Manage the FinOps Practice", "former": "FinOps Education & Enablement", "focus": "Training engineers, finance, and product teams on cloud economics and FinOps certifications."},
-    {"capability": "FinOps Practice Operations", "domain": "Manage the FinOps Practice", "former": "Establishing a FinOps Decision & Accountability Structure / Culture", "focus": "Operating the central FinOps CoE, cross-functional working rhythms, and embedded champions network."},
-    {"capability": "Forecasting", "domain": "Quantify Business Value", "former": "Forecasting", "focus": "Predicting future technology spend with dynamic rolling models combining historical trends and business drivers."},
-    {"capability": "Governance, Policy & Risk", "domain": "Manage the FinOps Practice", "former": "Cloud Policy & Governance", "focus": "Establishing automated preventative and detective guardrails (SCPs, Azure Policy, GCP Org Policies, cost approvals) to manage risk."},
-    {"capability": "Intersecting Disciplines", "domain": "Manage the FinOps Practice", "former": "FinOps & Intersecting Frameworks", "focus": "Aligning FinOps with ITAM, ITSM, ITFM, SecOps, DevOps, and corporate financial accounting."},
-    {"capability": "Invoicing & Chargeback", "domain": "Manage the FinOps Practice", "former": "Chargeback & Finance Integration", "focus": "Reconciling provider invoices, discounts, and amortized commitments and executing showback or general-ledger chargeback."},
-    {"capability": "KPIs & Benchmarking", "domain": "Quantify Business Value", "former": "Benchmarking", "focus": "Defining actionable FinOps KPIs and comparing cloud efficiency internally across teams and externally against industry peers."},
-    {"capability": "Licensing & SaaS", "domain": "Optimize Usage & Cost", "former": "Licensing & SaaS", "focus": "Optimizing software licenses (BYOL, Azure Hybrid Benefit) and multi-cloud SaaS subscription utilization."},
-    {"capability": "Planning & Estimating", "domain": "Quantify Business Value", "former": "Planning & Estimating / Onboarding Workloads", "focus": "Shift-left cost estimation in CI/CD, workload onboarding readiness, and pre-deployment architecture cost modeling."},
-    {"capability": "Rate Optimization", "domain": "Optimize Usage & Cost", "former": "Managing Commitment Based Discounts", "focus": "Maximizing discounted commitment coverage (Savings Plans, RIs, CUDs), staggered renewals, and Spot/Preemptible adoption."},
-    {"capability": "Reporting & Analytics", "domain": "Understand Usage & Cost", "former": "Data Analysis and Showback", "focus": "Delivering self-service cost reporting dashboards and analytics tailored for engineering, finance, and leadership."},
-    {"capability": "Sustainability", "domain": "Optimize Usage & Cost", "former": "Cloud Sustainability", "focus": "Measuring and reducing operational carbon footprint and energy impact alongside cost and performance trade-offs."},
-    {"capability": "Unit Economics", "domain": "Quantify Business Value", "former": "Measuring Unit Costs", "focus": "Correlating cloud and AI expenditure to core business output KPIs (cost per order, customer, user, or 1k tokens)."},
-    {"capability": "Usage Optimization", "domain": "Optimize Usage & Cost", "former": "Workload Optimization", "focus": "Continuous compute rightsizing, autoscaling, storage lifecycle tiering, waste remediation, and non-prod scheduling."},
-]
+FINOPS_CAPABILITIES_2026: List[Dict[str, str]] = build_rubric_capabilities_table()
 
 FINOPS_LENS_DEFINITIONS = [
     # KNOWLEDGE
@@ -2270,8 +2253,8 @@ def _create_scorecard_tab(
     domain_specs = [
         {
             "id": "CAP-001",
-            "name": "Understand Usage & Cost: Cost Allocation & Tagging",
-            "phase": "Inform",
+            "name": SCORECARD_AREA_BY_ID["CAP-001"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-001"].phase,
             "tab": "Understand Usage & Cost",
             "cell": _blank_template_cell("Understand Usage & Cost", ["UUC-01", "UUC-02", "UUC-04", "UUC-06", "OPT-TECH-03"]),
             "item_ids": ["UUC-01", "UUC-02", "UUC-04", "UUC-06", "UUC-08", "UUC-10A", "UUC-10B", "OPT-TECH-03"],
@@ -2279,8 +2262,8 @@ def _create_scorecard_tab(
         },
         {
             "id": "CAP-002",
-            "name": "Understand Usage & Cost: FOCUS 1.1 Ingestion & Anomaly Management",
-            "phase": "Inform",
+            "name": SCORECARD_AREA_BY_ID["CAP-002"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-002"].phase,
             "tab": "Understand Usage & Cost",
             "cell": _blank_template_cell("Understand Usage & Cost", ["UUC-07", "UUC-11A", "QBV-07", "QBV-08"]),
             "item_ids": ["UUC-07", "UUC-11A", "UUC-11B", "UUC-11C", "UUC-11D", "QBV-07", "QBV-08"],
@@ -2288,8 +2271,8 @@ def _create_scorecard_tab(
         },
         {
             "id": "CAP-003",
-            "name": "Quantify Business Value: Planning, Budgeting & Forecasting",
-            "phase": "Inform",
+            "name": SCORECARD_AREA_BY_ID["CAP-003"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-003"].phase,
             "tab": "Quantify Business Value",
             "cell": _blank_template_cell("Quantify Business Value", ["QBV-04", "QBV-05", "QBV-06", "QBV-09", "MGT-05"]),
             "item_ids": ["QBV-04", "QBV-04B", "QBV-05", "QBV-06", "QBV-09", "MGT-05"],
@@ -2297,8 +2280,8 @@ def _create_scorecard_tab(
         },
         {
             "id": "CAP-004",
-            "name": "Quantify Business Value: Unit Economics & KPIs",
-            "phase": "Inform / Run",
+            "name": SCORECARD_AREA_BY_ID["CAP-004"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-004"].phase,
             "tab": "Quantify Business Value",
             # QBV-02 is the primary choice-based question (QBV-01 / QBV-01B are free-text N/A).
             "cell": _blank_template_cell("Quantify Business Value", ["QBV-02", "QBV-02B", "QBV-03", "OPT-TECH-04"]),
@@ -2307,8 +2290,8 @@ def _create_scorecard_tab(
         },
         {
             "id": "CAP-005",
-            "name": "Optimize Usage & Cost: Rate Optimization & Licensing",
-            "phase": "Optimize",
+            "name": SCORECARD_AREA_BY_ID["CAP-005"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-005"].phase,
             "tab": "Optimize - Rates & Commit",
             "cell": _blank_template_cell("Optimize - Rates & Commit", ["OPT-RATE-01", "OPT-RATE-02"]),
             "item_ids": ["OPT-RATE-01", "OPT-RATE-02", "OPT-RATE-03", "OPT-RATE-04", "OPT-RATE-05", "OPT-RATE-06", "OPT-RATE-07"],
@@ -2316,8 +2299,8 @@ def _create_scorecard_tab(
         },
         {
             "id": "CAP-006",
-            "name": "Optimize Usage & Cost: Usage Optimization, Waste & Sustainability",
-            "phase": "Optimize",
+            "name": SCORECARD_AREA_BY_ID["CAP-006"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-006"].phase,
             "tab": "Optimize - Workload & Waste",
             "cell": _blank_template_cell("Optimize - Workload & Waste", ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-08", "OPT-WORK-09", "OPT-TECH-05", "MGT-08"]),
             "item_ids": ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04", "OPT-WORK-05", "OPT-WORK-06", "OPT-WORK-07", "OPT-WORK-08", "OPT-WORK-09", "OPT-TECH-05", "MGT-08"],
@@ -2325,8 +2308,8 @@ def _create_scorecard_tab(
         },
         {
             "id": "CAP-007",
-            "name": "Optimize Usage & Cost: Architecting & Workload Placement",
-            "phase": "Optimize",
+            "name": SCORECARD_AREA_BY_ID["CAP-007"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-007"].phase,
             "tab": "Optimize - Network, Data, AI",
             "cell": _blank_template_cell("Optimize - Network, Data, AI", ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07"]),
             "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07"],
@@ -2334,8 +2317,8 @@ def _create_scorecard_tab(
         },
         {
             "id": "CAP-008",
-            "name": "Manage the FinOps Practice: Governance, Operations & Chargeback",
-            "phase": "Operate",
+            "name": SCORECARD_AREA_BY_ID["CAP-008"].label,
+            "phase": SCORECARD_AREA_BY_ID["CAP-008"].phase,
             "tab": "Manage FinOps Practice",
             "cell": _blank_template_cell("Manage FinOps Practice", ["MGT-01", "MGT-01B", "MGT-03", "MGT-05B", "MGT-06B", "UUC-09"]),
             "item_ids": ["MGT-01", "MGT-01B", "MGT-02", "MGT-03", "MGT-04", "MGT-05B", "MGT-06", "MGT-06B", "MGT-07", "MGT-09", "MGT-10", "UUC-09"],
@@ -2781,78 +2764,8 @@ def _create_scorecard_tab(
         cell.border = cell_border
 
     rubric_specs = [
-        (
-            "CAP-001",
-            "Cost Allocation",
-            "Inform",
-            "<50% directly allocated; untracked IT cost dumping; tags defined only in wiki; no hierarchy segregation.",
-            "50%-80% allocated; tagging policy with partial CI/CD linter; shared costs split evenly; manual account mapping.",
-            ">80% directly allocated; >=90% tagging compliance; preventative deny policies (SCPs/Azure Policy); FOCUS 1.1; pod attribution.",
-            "Deploy tag-on-create Azure Policy / AWS SCP deny rules & enable FOCUS 1.1 billing exports.",
-        ),
-        (
-            "CAP-002",
-            "FOCUS & Billing Reconciliation",
-            "Inform",
-            "Manual monthly raw invoice review; lack of amortized cost calculations or unallocated container attribution.",
-            "Semi-automated monthly scripts normalizing cloud spend; basic shared cost allocation models.",
-            "Continuous automated FOCUS 1.1 EffectiveCost pipeline reconciling gross/net invoices and pod-level shared cost.",
-            "Deploy automated FOCUS 1.1 BigQuery/Athena data pipeline for multi-cloud EffectiveCost reconciliation.",
-        ),
-        (
-            "CAP-003",
-            "Budgeting & Forecasting",
-            "Inform",
-            "Annual static spreadsheet; variance >20%; reactive discovery when invoices arrive; no anomaly detection.",
-            "Quarterly forecast refresh; variance 10%-15%; static cloud budget alerts at 80% & 100%; manual anomaly reviews.",
-            "Monthly rolling dynamic forecast; variance <5%; real-time ML anomaly detection (<8h SLA); automated Slack/PagerDuty webhooks.",
-            "Enable AWS Cost Anomaly Detection / Azure Cost Anomaly alerts with automated Slack webhooks.",
-        ),
-        (
-            "CAP-004",
-            "Unit Economics & KPIs",
-            "Inform / Run",
-            "Cloud spend not correlated with business volume; unit metrics not tracked; lumped in general IT overhead OpEx.",
-            "Primary unit metric calculated manually in monthly spreadsheet; informal COGS margin modeling.",
-            "Automated daily unit cost telemetry (e.g. Cost per Order); direct COGS attribution on financial statements; executive KPI dashboard.",
-            "Define primary business metric volume telemetry and build automated Looker/PowerBI unit cost report.",
-        ),
-        (
-            "CAP-005",
-            "Rate Optimization",
-            "Optimize",
-            "<50% commitment coverage; steady-state compute on on-demand; no Azure Hybrid Benefit; single cliff expirations.",
-            "50%-75% commitment coverage; 1-year plans only; AHB partially applied; centralized purchasing model.",
-            ">75% compute commitment coverage; >=95% utilization; layered 3-Yr/1-Yr mix; staggered quarterly renewals; Spot worker pools.",
-            "Execute baseline 3-Year commitment purchases and stagger renewals across quarters to avoid single-date expiry cliffs.",
-        ),
-        (
-            "CAP-006",
-            "Usage Optimization, Waste & Sustainability",
-            "Optimize",
-            "Average CPU <15%; dozens of unattached disks; orphaned snapshots older than 180 days; non-prod running 24/7; carbon emissions unmeasured.",
-            "Average CPU 15%-35%; monthly rightsizing sweeps; manual non-prod shutdown scripts; standard object storage; annual cloud vendor carbon export.",
-            "Dynamic autoscaling (35%-60% CPU); bi-weekly sprint rightsizing; 0 unattached disks; >80% non-prod automated off; gp3/Intelligent-Tiering; automated carbon telemetry integrated with FinOps optimization.",
-            "Implement automated non-prod off-hours scheduler, automated unattached disk deletion pipeline, and integrate cloud carbon telemetry into monthly FinOps reviews.",
-        ),
-        (
-            "CAP-007",
-            "Architecting & Workload Placement",
-            "Optimize",
-            "Egress >15% of spend; all traffic via NAT gateways; no private endpoint strategy.",
-            "Partial private endpoints; basic VPC transit architecture review cadence.",
-            "<5% network egress; enforced private endpoints across all VPCs; cost-aware architecture reviews for every major workload placement decision.",
-            "Deploy VPC interface endpoints for object storage and establish a recurring cost-aware architecture review for new workload placements.",
-        ),
-        (
-            "CAP-008",
-            "Governance, Operations & Chargeback",
-            "Operate",
-            "Finance-only silo; engineers have zero cost visibility in PRs; no guardrails; no chargeback/showback to business units.",
-            "Part-time FinOps ops responsibilities; quarterly cost syncs; basic IAM guardrails; 1-3 trained/certified cloud cost practitioners.",
-            "Chartered FinOps CoE; shift-left Infracost PR comments; preventative deny/allowlist guardrails; >=4 trained/certified practitioners; automated showback/chargeback to business units.",
-            "Embed Infracost in CI/CD pull requests and automate monthly showback/chargeback reporting to business units.",
-        ),
+        (a.id, a.short_domain, a.phase, a.rubric_crawl, a.rubric_walk, a.rubric_run, a.rubric_action)
+        for a in FINOPS_SCORECARD_AREAS
     ]
 
     active_ids = set(cap_rows.keys())
@@ -3078,30 +2991,7 @@ def _create_capability_weights_tab(
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = cell_border
 
-    cap_guidance = {
-        "Data Ingestion": "CUR/FOCUS 1.1 billing pipeline completeness & ingestion latency.",
-        "Allocation": "Core cost attribution, tagging/labeling, and shared K8s/network splits.",
-        "Reporting & Analytics": "Showback visibility, persona dashboards, and self-service reporting.",
-        "Anomaly Management": "Real-time spend spike detection, triage SLAs, and root-cause alerting.",
-        "Architecting & Workload Placement": "Cost-aware architecture, serverless/modernization, and egress design.",
-        "Usage Optimization": "Compute rightsizing, idle/orphaned cleanup, and non-prod scheduling.",
-        "Licensing & SaaS": "BYOL/AHB portability, database licensing, and SaaS spend governance.",
-        "Rate Optimization": "Savings Plans, RIs, CUDs, Spot adoption, and commitment laddering.",
-        "Sustainability": "Cloud carbon telemetry, green region placement, and ESG reporting.",
-        "Planning & Estimating": "Pre-deployment cost modeling, migration TCO, and workload onboarding readiness reviews.",
-        "Forecasting": "Rolling 12-month forecast cadence and forecast-to-actual variance.",
-        "Budgeting": "Dynamic cloud budgets, threshold alerts, and funding guardrails.",
-        "KPIs & Benchmarking": "Internal/external efficiency comparisons and industry peer scoring.",
-        "Unit Economics": "Cloud cost per business unit output (order, user, transaction, token).",
-        "FinOps Practice Operations": "FinOps CoE charter, operating cadence, and cross-functional RACI.",
-        "FinOps Education & Enablement": "FOCP training, engineering playbooks, and cost-aware culture.",
-        "Governance, Policy & Risk": "Preventative SCP/Azure Policy/Org Policy guardrails and compliance.",
-        "Invoicing & Chargeback": "ERP/GL integration, amortization accounting, and BU chargeback.",
-        "FinOps Assessment": "Periodic maturity tracking, 5-Lens reviews, and executive reporting.",
-        "Executive Strategy Alignment": "C-suite KPI reviews, OKR alignment, and executive investment trade-off governance.",
-        "Automation, Tools & Services": "Cloud-native + 3rd-party FinOps tooling stack and automation.",
-        "Intersecting Disciplines": "Alignment with ITAM, TBM, ITFM, Security, and Sustainability teams.",
-    }
+    cap_guidance = CAPABILITY_WEIGHTING_GUIDANCE
 
     row_cursor = 11
     for dom_key, caps in DOMAIN_TO_CAPABILITIES.items():
@@ -4892,20 +4782,7 @@ def import_finops_assessment_spreadsheet(
             if mat not in level_scores:
                 continue
             score_val = level_scores[mat]
-            sc_id, default_sub_w = LEGACY_DOMAIN_WEIGHT_KEYS.get(d_key, ("CAP-008", 10.0))
-            # CAP-001 (allocation/AI) and CAP-006 (workload/sustainability) are shared
-            # scorecard buckets under the 2026 reclassification; split proportionally
-            # to each sub-domain's share of the bucket's own item count.
-            if d_key == "cost_allocation_and_metadata":
-                dom_w = sc_area_weights.get("CAP-001", 15.0) * 0.88
-            elif d_key == "ai_and_data_platforms":
-                dom_w = sc_area_weights.get("CAP-001", 15.0) * 0.12
-            elif d_key == "workload_optimization":
-                dom_w = sc_area_weights.get("CAP-006", 11.0) * 0.90
-            elif d_key == "sustainability":
-                dom_w = sc_area_weights.get("CAP-006", 11.0) * 0.10
-            else:
-                dom_w = sc_area_weights.get(sc_id, default_sub_w)
+            dom_w = legacy_domain_effective_weight(d_key, sc_area_weights)
             weighted_pairs.append((score_val, dom_w))
 
     avg_score = compute_weighted_average(weighted_pairs)
