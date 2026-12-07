@@ -307,25 +307,23 @@ def regenerate_finops_examples() -> List[Path]:
                 shutil.copy2(deck_path, dest)
                 produced.append(dest)
 
-            # 3. Blank Excel templates/questionnaires
+            # 3. Blank Excel questionnaire
             blank_tmp = export_finops_assessment_spreadsheet(
                 output_path=str(tmp_path / "blank.xlsx"),
                 blank_template=True,
             )
-            for name in ("finops_assessment_template.xlsx", "finops_assessment_questionnaire.xlsx"):
-                dest = finops_dir / name
-                shutil.copy2(blank_tmp, dest)
-                produced.append(dest)
+            blank_dest = finops_dir / "finops_assessment_questionnaire.xlsx"
+            shutil.copy2(blank_tmp, blank_dest)
+            produced.append(blank_dest)
 
-            # 4. Populated Excel sample workbooks
+            # 4. Populated Excel example workbook
             pop_tmp = export_finops_assessment_spreadsheet(
                 output_path=str(tmp_path / "populated.xlsx"),
                 data=data,
             )
-            for name in ("finops_assessment_sample.xlsx", "finops_assessment_example_populated.xlsx"):
-                dest = finops_dir / name
-                shutil.copy2(pop_tmp, dest)
-                produced.append(dest)
+            pop_dest = finops_dir / "finops_assessment_example_populated.xlsx"
+            shutil.copy2(pop_tmp, pop_dest)
+            produced.append(pop_dest)
         finally:
             paths.OUTPUT_DIR = original_output_dir
 

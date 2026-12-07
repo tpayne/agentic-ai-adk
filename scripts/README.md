@@ -20,7 +20,7 @@ Intermediate chart PNGs are written to a temporary staging directory and cleaned
 
 #### Common Usage
 
-**Regenerate all canonical FinOps example files in-place** (`.docx`, `.pptx` in both `examples/FinOps/` and `examples/ExecutiveDecks/`, plus all 4 blank/populated `.xlsx` workbooks):
+**Regenerate all canonical FinOps example files in-place** (`.docx`, `.pptx` in both `examples/FinOps/` and `examples/ExecutiveDecks/`, plus the blank and populated `.xlsx` workbooks):
 
 ```bash
 uv run --directory shared/process_toolkit python ../../scripts/regenerate_artifacts.py --finops-examples
