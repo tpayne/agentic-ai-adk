@@ -1320,15 +1320,19 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                         return t[:110]
             return "—"
 
-        w_uuc = round(float(sc_area_w.get("CAP-001", 15.0)) + float(sc_area_w.get("CAP-002", 10.0)), 1)
+        # CAP-001 (allocation/AI) and CAP-006 (workload/sustainability) are shared
+        # scorecard buckets under the 2026 reclassification; CAP-007 and CAP-008 are
+        # no longer shared (AI and Sustainability moved out of them, respectively).
+        cap001_total = float(sc_area_w.get("CAP-001", 15.0))
+        w_uuc = round(cap001_total * 0.88 + float(sc_area_w.get("CAP-002", 10.0)), 1)
+        w_ai = round(cap001_total * 0.12, 1)
         w_qbv = round(float(sc_area_w.get("CAP-003", 15.0)) + float(sc_area_w.get("CAP-004", 10.0)), 1)
         w_rate = round(float(sc_area_w.get("CAP-005", 12.0)), 1)
-        w_work = round(float(sc_area_w.get("CAP-006", 11.0)), 1)
-        cap007_total = float(sc_area_w.get("CAP-007", 7.0))
-        w_net = round(cap007_total * (4.0 / 7.0), 1)
-        w_ai = round(cap007_total * (3.0 / 7.0), 1)
-        w_gov = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.8, 1)
-        w_sust = round(float(sc_area_w.get("CAP-008", 20.0)) * 0.2, 1)
+        cap006_total = float(sc_area_w.get("CAP-006", 11.0))
+        w_work = round(cap006_total * 0.90, 1)
+        w_sust = round(cap006_total * 0.10, 1)
+        w_net = round(float(sc_area_w.get("CAP-007", 7.0)), 1)
+        w_gov = round(float(sc_area_w.get("CAP-008", 20.0)), 1)
 
         domain_rows: List[List[str]] = []
         if "cost_allocation_and_metadata" in domains:
@@ -1379,7 +1383,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             ai_g = d.get("ai_spend_tracking_granularity") or d.get("ai_unit_cost_metric")
             baseline = str(ai_g)[:24] if has_captured_value(ai_g) else "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Optimize Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "data platform"))])
+            domain_rows.append(["Understand Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "data platform"))])
         if "organizational_governance_and_culture" in domains:
             d = domains["organizational_governance_and_culture"]
             focp_raw = d.get("focp_certified_engineers_count") or d.get("finops_certified_practitioners_count") or d.get("finops_operating_model")
@@ -1396,7 +1400,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             em = d.get("emissions_tracking_status") or d.get("green_region_policy")
             baseline = str(em)[:24] if has_captured_value(em) else "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Manage FinOps Practice", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green"))])
+            domain_rows.append(["Optimize Usage & Cost", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green"))])
 
         # Build captured KPI cards for Executive Summary slide
         exec_kpis: List[Tuple[str, str, str, Any]] = []

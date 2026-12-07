@@ -362,7 +362,7 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
                 "name": "Planning & Estimating",
                 "short_name": "PLANNING & ESTIMATING",
                 "legacy_domain": "budgeting_and_forecasting",
-                "aliases": ["planning & estimating", "planning", "estimating", "cost estimation", "infracost"],
+                "aliases": ["planning & estimating", "planning", "estimating", "cost estimation", "infracost", "onboarding workloads", "workload onboarding"],
                 "benchmark": 2.4,
                 "definition": (
                     "Planning & Estimating establishes structured practices to model the future cost and resource "
@@ -598,7 +598,7 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
                 "name": "Executive Strategy Alignment",
                 "short_name": "EXEC STRATEGY ALIGN",
                 "legacy_domain": "organizational_governance_and_culture",
-                "aliases": ["executive strategy alignment", "executive alignment", "onboarding workloads", "workload onboarding", "strategy"],
+                "aliases": ["executive strategy alignment", "executive alignment", "strategy"],
                 "benchmark": 2.4,
                 "definition": (
                     "Executive Strategy Alignment connects technology spend, investment priorities, and unit value "
@@ -954,11 +954,11 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
     },
     "4.6": {
         "signals": [
-            ("cost_allocation_and_metadata", ("account_subscription_structure",), "Account vending hierarchy"),
-            ("cost_allocation_and_metadata", ("mandatory_tag_keys",), "Day-1 tag standards"),
+            ("organizational_governance_and_culture", ("executive_reporting_cadence",), "Executive reporting cadence"),
+            ("organizational_governance_and_culture", ("dedicated_finops_headcount",), "Executive-sponsored headcount"),
         ],
-        "situation_intro": "FinOps readiness for new workloads and cloud migrations operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
-        "rec_body": "Embed mandatory Day-1 FinOps checks (cost center, tags, budget alerts, TCO estimate) into landing-zone account vending and enforce 60-day post-migration rightsizing audits.",
+        "situation_intro": "Executive strategy alignment -- connecting cloud and AI spend to C-suite investment priorities -- operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "rec_body": "Deliver concise monthly/quarterly executive dashboards tying cloud and AI spend to margin and growth targets, link major cloud and AI investments to executive business cases, and establish clear escalation/trade-off governance for innovation velocity vs. unit cost targets.",
     },
     "4.7": {
         "signals": [

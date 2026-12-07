@@ -62,7 +62,10 @@ LEGACY_CAPABILITY_ALIASES: Dict[str, str] = {
     "benchmarking": "KPIs & Benchmarking",
     "cloud policy & governance": "Governance, Policy & Risk",
     "finops tools & services": "Automation, Tools & Services",
-    "onboarding workloads": "Executive Strategy Alignment",
+    # "Onboarding Workloads" folds into Planning & Estimating (pre-deployment cost
+    # modeling / workload onboarding readiness), not Executive Strategy Alignment
+    # (a distinct, new 2026 capability about C-suite investment alignment).
+    "onboarding workloads": "Planning & Estimating",
 }
 
 DOMAIN_DISPLAY_NAMES: Dict[str, str] = {
@@ -109,9 +112,9 @@ DEFAULT_SCORECARD_AREA_WEIGHTS: Dict[str, float] = {
     "CAP-003": 15.0,  # Quantify Business Value: Budgeting & Forecasting
     "CAP-004": 10.0,  # Quantify Business Value: Unit Economics & KPIs
     "CAP-005": 12.0,  # Optimize Usage & Cost: Rate Optimization & Commitments
-    "CAP-006": 11.0,  # Optimize Usage & Cost: Workload Rightsizing & Waste
-    "CAP-007": 7.0,   # Optimize Usage & Cost: Network, Data & AI Platforms
-    "CAP-008": 20.0,  # Manage FinOps Practice: Governance, Culture & Sustainability
+    "CAP-006": 11.0,  # Optimize Usage & Cost: Usage Optimization, Waste & Sustainability
+    "CAP-007": 7.0,   # Optimize Usage & Cost: Architecting & Workload Placement
+    "CAP-008": 20.0,  # Manage the FinOps Practice: Governance, Operations & Chargeback
 }
 
 SCORECARD_AREA_LABELS: Dict[str, str] = {
@@ -125,17 +128,21 @@ SCORECARD_AREA_LABELS: Dict[str, str] = {
     "CAP-008": "Manage the FinOps Practice: Governance, Operations & Chargeback",
 }
 
-# Map legacy 9 domain keys -> scorecard / domain weight keys for weighted composite calculation
+# Map legacy 9 domain keys -> scorecard / domain weight keys for weighted composite calculation.
+# CAP-001 and CAP-006 are now shared buckets under the 2026 reclassification: CAP-001
+# absorbed the AI spend-tracking question (OPT-TECH-03 -> domains.ai_and_data_platforms),
+# and CAP-006 absorbed Sustainability (MGT-08 -> domains.sustainability). CAP-007 and
+# CAP-008 are no longer shared (AI and Sustainability moved out of them, respectively).
 LEGACY_DOMAIN_WEIGHT_KEYS: Dict[str, Tuple[str, float]] = {
-    "cost_allocation_and_metadata": ("CAP-001", 15.0),
+    "cost_allocation_and_metadata": ("CAP-001", 13.2),
+    "ai_and_data_platforms": ("CAP-001", 1.8),
     "budgeting_and_forecasting": ("CAP-003", 15.0),
     "unit_economics_and_kpis": ("CAP-004", 10.0),
     "rate_optimization": ("CAP-005", 12.0),
-    "workload_optimization": ("CAP-006", 11.0),
-    "network_and_data_transfer": ("CAP-007", 4.0),
-    "ai_and_data_platforms": ("CAP-007", 3.0),
-    "organizational_governance_and_culture": ("CAP-008", 16.0),
-    "sustainability": ("CAP-008", 4.0),
+    "workload_optimization": ("CAP-006", 9.9),
+    "sustainability": ("CAP-006", 1.1),
+    "network_and_data_transfer": ("CAP-007", 7.0),
+    "organizational_governance_and_culture": ("CAP-008", 20.0),
 }
 
 # Named Weighting Presets (each sums to 100.0%)
@@ -198,6 +205,15 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
         "scorecard_area_weights": {f"CAP-00{i}": 12.5 for i in range(1, 9)},
     },
 }
+
+
+def canonical_capability_lookup() -> Dict[str, str]:
+    """Returns a case-insensitive lookup mapping any current canonical capability name
+    (lowercased) or legacy 2024 alias (already lowercased in LEGACY_CAPABILITY_ALIASES)
+    to its current canonical 2026 capability name."""
+    lookup = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
+    lookup.update(LEGACY_CAPABILITY_ALIASES)
+    return lookup
 
 
 def _clean_weight_key(key: Any) -> str:
@@ -354,8 +370,7 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     cap_overrides_present = isinstance(explicit_caps, dict) and len(explicit_caps) > 0
     if cap_overrides_present:
         # Case-insensitive matching against canonical 2026 names + legacy 2024 aliases
-        canon_lookup = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
-        canon_lookup.update(LEGACY_CAPABILITY_ALIASES)
+        canon_lookup = canonical_capability_lookup()
         cap_overrides: Dict[str, float] = {}
         for k, v in explicit_caps.items():
             if v is None:
@@ -521,8 +536,7 @@ def apply_weight_updates(
     sc_w = dict(current["scorecard_area_weights"])
     dom_w = dict(current["domain_weights"])
 
-    canon_cap = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
-    canon_cap.update(LEGACY_CAPABILITY_ALIASES)
+    canon_cap = canonical_capability_lookup()
 
     # CONFIRMED AS A REAL BUG: both branches below used to overwrite the
     # requested key directly into the already-100%-summing current weights

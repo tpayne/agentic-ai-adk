@@ -156,15 +156,16 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
             mat = d_val.get("maturity")
             if mat in maturity_map:
                 sc_id, default_w = LEGACY_DOMAIN_WEIGHT_KEYS.get(d_key, ("", 10.0))
-                # Split shared scorecard buckets (CAP-007: network/ai; CAP-008: governance/sustainability)
-                if d_key == "network_and_data_transfer":
-                    w = sc_weights.get("CAP-007", 7.0) * 0.57
+                # Split shared scorecard buckets under the 2026 reclassification
+                # (CAP-001: allocation/AI; CAP-006: workload/sustainability)
+                if d_key == "cost_allocation_and_metadata":
+                    w = sc_weights.get("CAP-001", 15.0) * 0.88
                 elif d_key == "ai_and_data_platforms":
-                    w = sc_weights.get("CAP-007", 7.0) * 0.43
-                elif d_key == "organizational_governance_and_culture":
-                    w = sc_weights.get("CAP-008", 20.0) * 0.80
+                    w = sc_weights.get("CAP-001", 15.0) * 0.12
+                elif d_key == "workload_optimization":
+                    w = sc_weights.get("CAP-006", 11.0) * 0.90
                 elif d_key == "sustainability":
-                    w = sc_weights.get("CAP-008", 20.0) * 0.20
+                    w = sc_weights.get("CAP-006", 11.0) * 0.10
                 else:
                     w = sc_weights.get(sc_id, default_w)
                 weighted_pairs.append((maturity_map[mat], float(w)))
