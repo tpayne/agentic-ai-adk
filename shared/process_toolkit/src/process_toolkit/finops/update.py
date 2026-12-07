@@ -22,9 +22,12 @@ from .spreadsheet import (
     ID_TO_TARGET_FIELD,
     export_finops_assessment_spreadsheet,
     _eval_choice_maturity_formula,
+    _eval_numeric_maturity_formula,
     _extract_clean_number,
     _set_nested_val,
     _get_nested_val,
+    parse_savings_pct_range,
+    parse_spend_to_usd,
 )
 from .taxonomy import legacy_domain_effective_weight
 from .weights import (
@@ -72,29 +75,34 @@ def _extract_observed_metric_number(val: Any) -> Optional[float]:
     return _extract_clean_number(val)
 
 
-def _choice_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
-    """Scores every answered choice-based question whose target_field belongs to
-    `domains.<domain_key>` using the item's own Excel maturity_formula (via
-    `_eval_choice_maturity_formula`, the exact same evaluator the Excel importer
-    uses), so an NL update averages the full multi-question picture -- including
-    newly added sub-fields -- instead of a single legacy proxy field alone.
-    N/A answers and blanks are excluded, matching the Scorecard's own averaging."""
+def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
+    """Scores EVERY answered question (both choice-based and numeric) whose
+    `target_field` belongs to `domains.<domain_key>` using each item's exact
+    Excel `maturity_formula` (via `_eval_choice_maturity_formula` /
+    `_eval_numeric_maturity_formula`), preserving observed-vs-claimed extraction
+    for ETL discrepancy strings and excluding blanks and N/A answers."""
     maturity_map = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
     prefix = f"domains.{domain_key}."
     seen_ids: set = set()
     scores: List[float] = []
     for item in ID_TO_ITEM.values():
         iid = item.get("id")
-        if iid in seen_ids or not item.get("choices"):
+        if iid in seen_ids:
             continue
         seen_ids.add(iid)
         target = item.get("target_field", "")
         if not target.startswith(prefix):
             continue
         answer = _get_nested_val(data, target)
-        if not answer:
+        if answer is None or not str(answer).strip():
             continue
-        mat = _eval_choice_maturity_formula(item, str(answer))
+        ans_str = str(answer).strip()
+        mat: Optional[str] = None
+        if item.get("choices"):
+            mat = _eval_choice_maturity_formula(item, ans_str)
+        elif "{row}" in str(item.get("maturity_formula") or ""):
+            num = _extract_observed_metric_number(ans_str)
+            mat = _eval_numeric_maturity_formula(item, num)
         if mat in maturity_map:
             scores.append(maturity_map[mat])
     return scores
@@ -108,81 +116,16 @@ def _set_domain_maturity_from_scores(domain: Dict[str, Any], scores: List[float]
 
 
 def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
-    """Recalculates domain-level maturities and executive composite maturity score."""
+    """Recalculates domain-level maturities across ALL 9 domains using multi-question
+    averaging matching the Excel Scorecard, keeps typed financial metrics in sync,
+    and updates the executive composite maturity score."""
     domains = data.setdefault("domains", {})
 
-    # Evaluate cost allocation. Averages the legacy allocation_percentage proxy
-    # together with any answered choice-based sub-fields in this domain (e.g.
-    # UUC-12's TBM / Product P&L mapping) rather than the proxy field alone.
-    alloc = domains.get("cost_allocation_and_metadata", {})
-    alloc_pct_str = alloc.get("allocation_percentage")
-    alloc_num = _extract_observed_metric_number(alloc_pct_str)
-    alloc_scores = _choice_field_scores(data, "cost_allocation_and_metadata")
-    if alloc_num is not None:
-        alloc_scores.append(4.5 if alloc_num >= 80.0 else (3.0 if alloc_num >= 50.0 else 1.5))
-    _set_domain_maturity_from_scores(alloc, alloc_scores)
-
-    # Evaluate rate optimization. The commitment_coverage_percentage threshold
-    # must match spreadsheet.py's own OPT-RATE-01 maturity_formula
-    # (_pct_formula(50, 75)) -- CONFIRMED AS A REAL BUG: this used to hardcode
-    # 80/60 independently, so the same coverage value could show "Run" in the
-    # regenerated Excel questionnaire but "Walk" after an update_finops_assessment
-    # call. Also averages in every answered choice-based rate_optimization
-    # sub-field (BYOL, commitment mix, staggered renewals, SaaS spend/license/
-    # marketplace/commit governance, etc.) so this matches the Scorecard's own
-    # multi-question average instead of silently reverting to a single proxy.
-    rate = domains.get("rate_optimization", {})
-    cov_str = rate.get("commitment_coverage_percentage")
-    cov_num = _extract_observed_metric_number(cov_str)
-    rate_scores = _choice_field_scores(data, "rate_optimization")
-    if cov_num is not None:
-        rate_scores.append(4.5 if cov_num >= 75.0 else (3.0 if cov_num >= 50.0 else 1.5))
-    _set_domain_maturity_from_scores(rate, rate_scores)
-
-    # Evaluate budgeting & forecasting. CONFIRMED AS A REAL BUG: this read
-    # "variance_percentage", a key that matches neither spreadsheet.py's
-    # canonical target_field (historical_variance_percentage) nor the
-    # schema/template's own field (variance_threshold_percentage) -- an NL
-    # update to forecast variance was silently invisible to the exported
-    # spreadsheet and Word report.
-    bf = domains.get("budgeting_and_forecasting", {})
-    var_str = bf.get("historical_variance_percentage")
-    var_num = _extract_clean_number(var_str)
-    cadence = str(bf.get("forecasting_cadence", "")).lower()
-    if var_num is not None:
-        if var_num <= 5.0 or "continuous" in cadence or "monthly" in cadence:
-            bf["maturity"] = "Run"
-        elif var_num <= 15.0 or "quarterly" in cadence:
-            bf["maturity"] = "Walk"
-        else:
-            bf["maturity"] = "Crawl"
-
-    # Evaluate network & data transfer
-    net = domains.get("network_and_data_transfer", {})
-    egress_str = net.get("egress_spend_percentage")
-    egress_num = _extract_clean_number(egress_str)
-    if egress_num is not None:
-        if egress_num <= 5.0:
-            net["maturity"] = "Run"
-        elif egress_num <= 12.0:
-            net["maturity"] = "Walk"
-        else:
-            net["maturity"] = "Crawl"
-
-    # Evaluate AI & data platforms. Averages every answered choice-based
-    # ai_and_data_platforms sub-field (ai_spend_tracking_granularity,
-    # ai_unit_cost_metric, gpu_utilization_tracking,
-    # llm_model_routing_and_token_efficiency) via each item's own Excel
-    # maturity_formula, exactly matching spreadsheet.py's grading and the
-    # Scorecard's multi-question average -- CONFIRMED AS A REAL BUG: this
-    # used to read only ai_spend_tracking_granularity via a hand-rolled
-    # substring heuristic, so the 3 newer sub-fields this domain gained were
-    # invisible to NL updates and a correctly-averaged Scorecard score could
-    # be silently clobbered back down to a single-field result. "Not
-    # Applicable" answers resolve to "N/A" via the item's own formula and are
-    # excluded from the average, same as blanks.
-    ai_plat = domains.get("ai_and_data_platforms", {})
-    _set_domain_maturity_from_scores(ai_plat, _choice_field_scores(data, "ai_and_data_platforms"))
+    # Re-evaluate every domain present in `data["domains"]` from all scored choice + numeric fields
+    for d_key, d_val in domains.items():
+        if isinstance(d_val, dict):
+            scores = _domain_field_scores(data, d_key)
+            _set_domain_maturity_from_scores(d_val, scores)
 
     # Calculate weighted composite average score across domains using capability_weights
     resolved_w = resolve_weights(data)
@@ -434,6 +377,20 @@ def update_finops_assessment(
         resolved_path = ID_TO_TARGET_FIELD.get(field_path, field_path)
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
+
+    # Keep typed executive_summary financial metrics synchronized when display strings are updated
+    es = data.setdefault("executive_summary", {})
+    if "executive_summary.annual_cloud_spend_estimate" in applied_keys and "executive_summary.annual_cloud_spend_usd" not in applied_keys:
+        parsed_usd = parse_spend_to_usd(es.get("annual_cloud_spend_estimate"))
+        es["annual_cloud_spend_usd"] = parsed_usd
+        if parsed_usd is not None and not es.get("currency"):
+            es["currency"] = "USD"
+    if "executive_summary.estimated_savings_percentage" in applied_keys:
+        p_min, p_max = parse_savings_pct_range(es.get("estimated_savings_percentage"))
+        if "executive_summary.estimated_savings_pct_min" not in applied_keys:
+            es["estimated_savings_pct_min"] = p_min
+        if "executive_summary.estimated_savings_pct_max" not in applied_keys:
+            es["estimated_savings_pct_max"] = p_max
 
     if has_weight_changes:
         apply_weight_updates(

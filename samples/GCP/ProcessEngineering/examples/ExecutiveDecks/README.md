@@ -10,7 +10,7 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 
 | Sample File | Domain / Scope | Slides | Native Charts | Structured Tables | Source Example Data |
 |---|---|:---:|:---:|:---:|---|
-| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 17 | 2 (+6 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
+| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 17 | 1 (+7 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
 | **[`architecture_hld_executive_deck.pptx`](architecture_hld_executive_deck.pptx)** | System Architecture & High-Level Design (HLD) | 10 | 1 | 2 | [`examples/HAMSAMHLD/design_data.json`](../HAMSAMHLD/design_data.json) |
 | **[`process_engineering_executive_deck.pptx`](process_engineering_executive_deck.pptx)** | Business Process Engineering & Optimization | 9 | 1 | 2 | [`examples/HAMCM/process_data.json`](../HAMCM/process_data.json) |
 | **[`enterprise_architecture_executive_deck.pptx`](enterprise_architecture_executive_deck.pptx)** | Enterprise Architecture (ADM Phase A–F) | 9 | 1 | 1 | [`examples/EnterpriseArchitecture/BackUpAWS/ea_data.json`](../EnterpriseArchitecture/BackUpAWS/ea_data.json) |
@@ -25,12 +25,12 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 - **Slide 2**: Agenda
 - **Slide 3**: Financial KPI Scorecard (Spend, Maturity, Savings, Commitment Coverage) + Strengths & Gaps
 - **Slide 4**: FinOps Foundation Maturity Overview vs. Industry Benchmark (Semi-Circular Gauges + 4-Domain Bar Chart)
-- **Slide 5**: Full FinOps Foundation Maturity Dashboard (6-Panel Graphic across all 4 Domains & 22 Capabilities)
-- **Slide 6**: CFO Cloud Spend & Addressable Savings Waterfall Bridge (Annualized Run-Rate Reduction)
-- **Slide 7**: FinOps Foundation Domain Evaluation Matrix (with RUN/WALK/CRAWL badges)
-- **Slide 8**: 5-Lens Capability Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
-- **Slide 9**: 5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard (Spider Chart + Lens Gap Callouts)
-- **Slide 10**: 5-Lens Orthogonal Diagnostic Profile (Native Clustered Column Chart: Knowledge, Process, Metrics, Adoption, Automation)
+- **Slide 5**: Scoring Methodology & Capability Weighting Model (4 Domains × 22 Capabilities Percentage Weights)
+- **Slide 6**: Full FinOps Foundation Maturity Dashboard (6-Panel Graphic across all 4 Domains & 22 Capabilities)
+- **Slide 7**: CFO Cloud Spend & Addressable Savings Waterfall Bridge (Annualized Run-Rate Reduction)
+- **Slide 8**: FinOps Foundation Domain Evaluation Matrix (with RUN/WALK/CRAWL badges & Priority Actions)
+- **Slide 9**: 5-Lens Capability Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
+- **Slide 10**: 5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard (Spider Chart + Lens Gap Callouts)
 - **Slide 11**: Critical Vulnerabilities & Governance Gaps
 - **Slide 12**: ROI vs. Implementation Effort Prioritization Matrix (2×2 Quadrant: Quick Wins, Strategic Bets & Cost-to-Optimize Guardrails)
 - **Slide 13**: High-Impact Recommendations Backlog Table (Prioritization, Effort, Savings)

@@ -21,6 +21,7 @@ Renders:
 10. FinOps Glossary & Framework References
 """
 
+import math
 import re
 from typing import Any, Dict, List, Optional
 
@@ -175,7 +176,23 @@ def _add_finops_executive_summary_section(
         exec_sum.get("overall_maturity") if has_captured_value(exec_sum.get("overall_maturity")) else None
     )
     raw_spend = exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
+    if not has_captured_value(raw_spend):
+        typed_spend = exec_sum.get("annual_cloud_spend_usd")
+        if isinstance(typed_spend, (int, float)) and not isinstance(typed_spend, bool) and math.isfinite(typed_spend) and typed_spend >= 0:
+            raw_spend = f"${typed_spend:,.0f}"
     raw_savings = exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential")
+    if not has_captured_value(raw_savings):
+        p_min = exec_sum.get("estimated_savings_pct_min")
+        p_max = exec_sum.get("estimated_savings_pct_max")
+        valid_min = isinstance(p_min, (int, float)) and not isinstance(p_min, bool) and math.isfinite(p_min) and 0.0 <= p_min <= 100.0
+        valid_max = isinstance(p_max, (int, float)) and not isinstance(p_max, bool) and math.isfinite(p_max) and 0.0 <= p_max <= 100.0
+        if valid_min and valid_max:
+            lo, hi = min(float(p_min), float(p_max)), max(float(p_min), float(p_max))
+            raw_savings = f"{lo:g}%" if lo == hi else f"{lo:g}% - {hi:g}%"
+        elif valid_min:
+            raw_savings = f"{float(p_min):g}%"
+        elif valid_max:
+            raw_savings = f"{float(p_max):g}%"
 
     kpi_pairs: List[tuple] = []
     if has_captured_value(overall_mat):
@@ -398,7 +415,7 @@ def _build_top_10_priority_actions(
                 seen_titles.add(title.lower())
                 pri = str(rec.get("priority") or "").upper()
                 actions.append({
-                    "capability": rec.get("domain") or "FinOps",
+                    "capability": rec.get("capability") or rec.get("domain") or "FinOps",
                     "action": title,
                     "effort": rec.get("effort") or "—",
                     "roi_impact": rec.get("estimated_annual_savings") or rec.get("financial_impact") or "—",
@@ -897,9 +914,9 @@ def _add_finops_findings_section(
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
-    for item in sorted(items, key=lambda x: _natural_sort_key(x.get("id"))):
+    for item in sorted(items, key=lambda x: _natural_sort_key(x.get("id") or x.get("finding_id"))):
         row = table.add_row().cells
-        row[0].text = str(item.get("id", ""))
+        row[0].text = str(item.get("id") or item.get("finding_id") or "")
         row[1].text = str(item.get("domain", ""))
         row[2].text = str(item.get("severity", ""))
         row[3].text = str(item.get("title", ""))
@@ -940,15 +957,24 @@ def _add_finops_recommendations_section(
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
-    for item in sorted(items, key=lambda x: _natural_sort_key(x.get("id"))):
+    for item in sorted(items, key=lambda x: _natural_sort_key(x.get("id") or x.get("recommendation_id"))):
         row = table.add_row().cells
-        row[0].text = str(item.get("id", ""))
+        row[0].text = str(item.get("id") or item.get("recommendation_id") or "")
         row[1].text = str(item.get("priority", ""))
         row[2].text = str(item.get("domain", ""))
         row[3].text = str(item.get("title", ""))
         row[4].text = str(item.get("effort", ""))
         row[5].text = str(item.get("financial_impact", ""))
-        _set_cell_bullets(row[6], item.get("action_plan"))
+        raw_plan = item.get("action_plan")
+        if isinstance(raw_plan, str) and "\n" in raw_plan:
+            plan_steps = [
+                re.sub(r"^\s*\d+\.\s*", "", line).strip()
+                for line in raw_plan.splitlines()
+                if line.strip()
+            ]
+            _set_cell_bullets(row[6], plan_steps)
+        else:
+            _set_cell_bullets(row[6], raw_plan)
 
     apply_iso_table_formatting(table, doc)
     doc.add_paragraph()

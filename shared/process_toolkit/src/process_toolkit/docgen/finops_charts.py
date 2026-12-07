@@ -111,7 +111,7 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
     {
         "number": "1.0",
         "key": "understand_usage_and_cost",
-        "title": "Understand Cloud Usage & Cost",
+        "title": "Understand Usage & Cost",
         "short_label": "COST MANAGEMENT",
         "overview_label": "UNDERSTAND USAGE\n& COST",
         "description": (
@@ -222,7 +222,7 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
     {
         "number": "2.0",
         "key": "optimize_usage_and_cost",
-        "title": "Optimize Cloud Usage & Cost",
+        "title": "Optimize Usage & Cost",
         "short_label": "COST OPTIMIZATION",
         "overview_label": "OPTIMIZE USAGE\n& COST",
         "description": (
@@ -2405,24 +2405,56 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
       3. realized_pct == round((total_savings_m / baseline_m) * 100, 1)
     """
     exec_sum = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
-    raw_spend = exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
-    if not has_captured_value(raw_spend):
-        return None
-    # A negative sentinel default (never a real parse result -- the regex
-    # only matches non-negative digits) distinguishes "failed to parse" from
-    # a genuinely captured, legitimate "$0"/"0%" value, which must still
-    # render rather than being treated as uncaptured.
-    parsed_spend = _parse_money_millions(raw_spend, default_m=-1.0)
-    if parsed_spend < 0.0:
+    typed_spend = exec_sum.get("annual_cloud_spend_usd")
+    if (
+        isinstance(typed_spend, (int, float))
+        and not isinstance(typed_spend, bool)
+        and math.isfinite(typed_spend)
+        and typed_spend >= 0
+    ):
+        parsed_spend = float(typed_spend) / 1_000_000.0
+    else:
+        raw_spend = exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
+        if not has_captured_value(raw_spend):
+            return None
+        # A negative sentinel default (never a real parse result -- the regex
+        # only matches non-negative digits) distinguishes "failed to parse" from
+        # a genuinely captured, legitimate "$0"/"0%" value, which must still
+        # render rather than being treated as uncaptured.
+        parsed_spend = _parse_money_millions(raw_spend, default_m=-1.0)
+        if parsed_spend < 0.0:
+            return None
+
+    def _valid_pct(v: Any) -> Optional[float]:
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and 0.0 <= v <= 100.0:
+            return float(v)
         return None
 
     raw_savings = exec_sum.get("estimated_savings_percentage") or exec_sum.get("identified_savings_potential")
-    if not has_captured_value(raw_savings):
-        return None
-    raw_savings_str = str(raw_savings)
-    parsed_pct = _parse_savings_pct(raw_savings_str, default_pct=-1.0)
-    if parsed_pct < 0.0:
-        return None
+    pct_min = _valid_pct(exec_sum.get("estimated_savings_pct_min"))
+    pct_max = _valid_pct(exec_sum.get("estimated_savings_pct_max"))
+    if pct_min is not None and pct_max is not None:
+        lo, hi = min(pct_min, pct_max), max(pct_min, pct_max)
+        parsed_pct = (lo + hi) / 2.0
+        typed_label = f"{lo:g}%" if lo == hi else f"{lo:g}% - {hi:g}%"
+        # Reuse raw_savings display label only if its parsed midpoint agrees with typed bounds
+        if has_captured_value(raw_savings) and abs(_parse_savings_pct(str(raw_savings), default_pct=-1.0) - parsed_pct) <= 0.5:
+            raw_savings_str = str(raw_savings)
+        else:
+            raw_savings_str = typed_label
+    elif pct_min is not None:
+        parsed_pct = pct_min
+        raw_savings_str = f"{pct_min:g}%"
+    elif pct_max is not None:
+        parsed_pct = pct_max
+        raw_savings_str = f"{pct_max:g}%"
+    else:
+        if not has_captured_value(raw_savings):
+            return None
+        raw_savings_str = str(raw_savings)
+        parsed_pct = _parse_savings_pct(raw_savings_str, default_pct=-1.0)
+        if parsed_pct < 0.0:
+            return None
 
     baseline_m = round(max(0.1, parsed_spend), 1)
     target_pct = min(45.0, max(1.0, parsed_pct))

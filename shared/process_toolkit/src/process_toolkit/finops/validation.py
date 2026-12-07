@@ -96,7 +96,12 @@ def get_captured_organization_name(data: Dict[str, Any]) -> Optional[str]:
 
 def has_captured_executive_summary(data: Dict[str, Any]) -> bool:
     es = data.get("executive_summary") if isinstance(data, dict) else None
-    return isinstance(es, dict) and has_captured_value(es)
+    if not isinstance(es, dict):
+        return False
+    # Exclude formatting-only metadata like `currency` so a bare template/currency code
+    # is never mistaken for a captured Executive Summary.
+    substantive = {k: v for k, v in es.items() if k != "currency"}
+    return has_captured_value(substantive)
 
 
 def has_captured_domains(data: Dict[str, Any]) -> bool:

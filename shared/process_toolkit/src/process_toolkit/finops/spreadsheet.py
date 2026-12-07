@@ -38,6 +38,7 @@ with deterministic ingestion, validation, and metadata enrichment.
 """
 
 import logging
+import math
 import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -2605,11 +2606,6 @@ def _create_scorecard_tab(
                 for iid in spec["item_ids"]
                 if (spec["tab"], iid) in cell_map
             ]
-            if not matched_cells and spec["id"] not in ("CAP-002", "CAP-004"):
-                # Allow tab-level scored fallback only for the primary area of a multi-area tab
-                fb = tab_fallback_map.get(spec["tab"])
-                if fb:
-                    matched_cells = [fb]
             resolved_ranges = _coalesce_maturity_ranges(spec["tab"], matched_cells)
             direct_mat = _domain_direct_maturity(spec["domain_keys"])
             if resolved_ranges:
@@ -2965,14 +2961,33 @@ def _create_scorecard_tab(
         CellIsRule(operator="notBetween", formula=["0.995", "1.005"], fill=yellow_fill, font=Font(name="Arial", size=14, bold=True, color="92400E")),
     )
 
-    # Dropdown validation for scorecard maturity overrides
-    dv_scorecard_mat = DataValidation(
-        type="list",
-        formula1='"Crawl,Walk,Run,N/A"',
-        allow_blank=True,
+    # Validate editable Weight (%) column (0% to 100%)
+    dv_scorecard_weight = DataValidation(
+        type="decimal",
+        operator="between",
+        formula1="0",
+        formula2="1",
+        allow_blank=False,
     )
-    ws.add_data_validation(dv_scorecard_mat)
-    dv_scorecard_mat.add(f"D{start_row}:D{end_row}")
+    ws.add_data_validation(dv_scorecard_weight)
+    dv_scorecard_weight.add(f"I{start_row}:I{end_row}")
+
+    # Attach maturity dropdown ONLY to manual/direct-maturity rows (where Col E derives from Col D).
+    # Formula-averaged rows derive Col D from Col E so an override on Col D would contradict Col E/K.
+    manual_rows = [
+        start_row + i
+        for i, spec in enumerate(active_specs)
+        if not spec.get("resolved_ranges")
+    ]
+    if manual_rows:
+        dv_scorecard_mat = DataValidation(
+            type="list",
+            formula1='"Crawl,Walk,Run,N/A"',
+            allow_blank=True,
+        )
+        ws.add_data_validation(dv_scorecard_mat)
+        for mr in manual_rows:
+            dv_scorecard_mat.add(f"D{mr}")
 
     # Conditional formatting for Scorecard Column D and Column F
     _apply_maturity_conditional_formatting(ws, f"D{start_row}:D{summary_row}")
@@ -4399,8 +4414,13 @@ def export_finops_assessment_spreadsheet(
                 ws.add_data_validation(dv_choice)
                 dv_choice.add(f"{value_col_letter}{idx}")
 
-            # Normalized Value (Formula extracting clean number / choice from the Value column)
-            norm_formula = _normalized_formula(idx, value_col=value_col_letter)
+            # Normalized Value: for choice-based questions preserve the exact trimmed text
+            # (avoiding numeric-token stripping on choices like "12 Months Rolling" or "2-3 Days (48-72h)");
+            # for numeric/free-text questions extract the clean numeric value.
+            if choices and len(choices) > 0:
+                norm_formula = f'=IF(TRIM({value_col_letter}{idx})="","",TRIM({value_col_letter}{idx}))'
+            else:
+                norm_formula = _normalized_formula(idx, value_col=value_col_letter)
             c_h = ws.cell(row=idx, column=col_normalized, value=norm_formula)
             c_h.font = font_data
             c_h.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -4579,9 +4599,72 @@ def _parse_weight_column(raw_pairs: List[Tuple[str, Any]]) -> Dict[str, float]:
     return result
 
 
+def parse_spend_to_usd(val: Any) -> Optional[float]:
+    """Parses a human-readable annual cloud spend string (e.g. '$24,500,000', '$18.5M',
+    '$20M - $30M', 'FY2026: $24,500,000 multi-cloud', '$500 thousand') into a USD float.
+    Returns None if unparseable, non-finite, or negative."""
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val) if math.isfinite(val) and val >= 0 else None
+    text = str(val or "").strip()
+    if not text:
+        return None
+    # Prefer currency-anchored amounts so leading years ("FY2026: $24.5M") or periods
+    # ("Trailing 12 months: $24.5M") are never mistaken for spend.
+    currency_pat = re.compile(
+        r"(?:[$£€]|USD\s*)(\d[\d,]*(?:\.\d+)?)\s*(billion|million|thousand|[kmb]\b)?",
+        re.IGNORECASE,
+    )
+    matches = currency_pat.findall(text)
+    if not matches:
+        bare_pat = re.compile(
+            r"\b(\d[\d,]*(?:\.\d+)?)\s*(billion|million|thousand|[kmb]\b)?",
+            re.IGNORECASE,
+        )
+        matches = bare_pat.findall(text)
+    if not matches:
+        return None
+    mult_map = {
+        "k": 1_000.0,
+        "thousand": 1_000.0,
+        "m": 1_000_000.0,
+        "million": 1_000_000.0,
+        "b": 1_000_000_000.0,
+        "billion": 1_000_000_000.0,
+    }
+    vals: List[float] = []
+    for num_s, unit in matches:
+        try:
+            base = float(num_s.replace(",", ""))
+        except ValueError:
+            continue
+        mult = mult_map.get((unit or "").lower(), 1.0)
+        vals.append(base * mult)
+    if not vals:
+        return None
+    if len(vals) == 2 and re.search(r"[-–—]|\bto\b", text, re.IGNORECASE):
+        return round((vals[0] + vals[1]) / 2.0, 2)
+    return round(vals[0], 2)
+
+
+def parse_savings_pct_range(val: Any) -> Tuple[Optional[float], Optional[float]]:
+    """Parses savings percentage(s) from strings like '18% - 24% ($4.4M - $5.9M/yr)'
+    or '20%' into (pct_min, pct_max). Returns (None, None) if unparseable."""
+    text = str(val or "").strip()
+    if not text:
+        return (None, None)
+    pcts = [float(m) for m in re.findall(r"(\d+(?:\.\d+)?)\s*%", text)]
+    pcts = [p for p in pcts if 0.0 <= p <= 100.0]
+    if not pcts:
+        return (None, None)
+    if len(pcts) >= 2:
+        return (min(pcts[0], pcts[1]), max(pcts[0], pcts[1]))
+    return (pcts[0], pcts[0])
+
+
 def _eval_choice_maturity_formula(item: Dict[str, Any], answer: str) -> Optional[str]:
     """Deterministically evaluates a choice-based Excel IF/OR maturity_formula string
-    against `answer` so Python import matches Excel's exact grading logic with zero drift."""
+    against `answer` so Python import and update.py match Excel's exact grading logic
+    with zero drift — including choices containing parentheses."""
     ans = answer.strip()
     if not ans:
         return None
@@ -4593,7 +4676,11 @@ def _eval_choice_maturity_formula(item: Dict[str, Any], answer: str) -> Optional
         return None
     body = m_outer.group(1).strip()
     while body.startswith("IF("):
-        m_or = re.match(r'^IF\(OR\(([^)]+)\),"([^"]+)",\s*(.*)\)$', body)
+        # Quote-aware OR(...) matcher so parentheses inside quoted choice labels never truncate
+        m_or = re.match(
+            r'^IF\(OR\(((?:[A-Z]+\{row\}="[^"]+"(?:\s*,\s*)?)+)\),"([^"]+)",\s*(.*)\)$',
+            body,
+        )
         m_eq = re.match(r'^IF\([A-Z]+\{row\}="([^"]+)","([^"]+)",\s*(.*)\)$', body)
         if m_or:
             cond_vals = re.findall(r'[A-Z]+\{row\}="([^"]+)"', m_or.group(1))
@@ -4612,6 +4699,41 @@ def _eval_choice_maturity_formula(item: Dict[str, Any], answer: str) -> Optional
         # Apply the default else branch only when `answer` is an actual defined choice
         if ans in choices:
             return m_lit.group(1)
+    return None
+
+
+def _eval_numeric_maturity_formula(item: Dict[str, Any], norm_num: Optional[float]) -> Optional[str]:
+    """Deterministically evaluates numeric Excel maturity_formula strings generated by
+    _pct_formula, _pct_lower_formula, _count_lower_formula, or _count_higher_formula."""
+    if norm_num is None or not math.isfinite(norm_num):
+        return None
+    formula = str(item.get("maturity_formula") or "").strip()
+    m_hi = re.match(
+        r'^=IF\([A-Z]+\{row\}="","",\s*IF\([A-Z]+\{row\}>=([\d.]+),"([^"]+)",\s*IF\([A-Z]+\{row\}>=([\d.]+),"([^"]+)","([^"]+)"\)\)\)$',
+        formula,
+    )
+    if m_hi:
+        t1, lbl1, t2, lbl2, lbl3 = (
+            float(m_hi.group(1)),
+            m_hi.group(2),
+            float(m_hi.group(3)),
+            m_hi.group(4),
+            m_hi.group(5),
+        )
+        return lbl1 if norm_num >= t1 else (lbl2 if norm_num >= t2 else lbl3)
+    m_lo = re.match(
+        r'^=IF\([A-Z]+\{row\}="","",\s*IF\([A-Z]+\{row\}<=([\d.]+),"([^"]+)",\s*IF\([A-Z]+\{row\}<=([\d.]+),"([^"]+)","([^"]+)"\)\)\)$',
+        formula,
+    )
+    if m_lo:
+        t1, lbl1, t2, lbl2, lbl3 = (
+            float(m_lo.group(1)),
+            m_lo.group(2),
+            float(m_lo.group(3)),
+            m_lo.group(4),
+            m_lo.group(5),
+        )
+        return lbl1 if norm_num <= t1 else (lbl2 if norm_num <= t2 else lbl3)
     return None
 
 
@@ -4680,6 +4802,7 @@ def import_finops_assessment_spreadsheet(
     # Accumulate all scored question values per domain key for multi-question averaging
     # (matching the Excel Maturity Scorecard's COUNTIF average across all scored questions).
     domain_maturity_scores: Dict[str, List[float]] = {}
+    imported_target_paths: set = set()
 
     excel_cap_weight_pairs: List[Tuple[str, Any]] = []
     excel_sc_weight_pairs: List[Tuple[str, Any]] = []
@@ -4919,9 +5042,13 @@ def import_finops_assessment_spreadsheet(
             elif maturity == "N/A":
                 score_num = None
             elif (not maturity or maturity.startswith("=")) and answer:
-                # 1. Exact parity with the item's own Excel choice maturity_formula (when defined)
+                # 1. Exact parity with the item's own Excel choice or numeric maturity_formula
                 known_item = ID_TO_ITEM.get(row_id)
-                exact_mat = _eval_choice_maturity_formula(known_item, answer) if known_item else None
+                exact_mat = None
+                if known_item:
+                    exact_mat = _eval_choice_maturity_formula(known_item, answer)
+                    if exact_mat is None and norm_num is not None and not known_item.get("choices"):
+                        exact_mat = _eval_numeric_maturity_formula(known_item, norm_num)
                 if exact_mat in ("Crawl", "Walk", "Run"):
                     maturity = exact_mat
                     score_num = 1.5 if maturity == "Crawl" else (3.0 if maturity == "Walk" else 4.5)
@@ -4929,63 +5056,18 @@ def import_finops_assessment_spreadsheet(
                     maturity = "N/A"
                     score_num = None
                 else:
-                    # 2. Deterministic fallback evaluation based on clean numbers or answer text
+                    # 2. Deterministic fallback evaluation for custom/legacy items not in QUESTIONNAIRE_TABS
                     ans_lower = answer.lower()
                     if any(na in ans_lower for na in ("not applicable", "out of scope", "n/a")):
                         maturity = "N/A"
                         score_num = None
-                    elif norm_num is not None:
-                        # Handle lower-is-better numeric metrics explicitly before generic % heuristic
-                        if row_id == "OPT-WORK-04":  # Unattached disks / orphaned volumes
-                            if norm_num == 0:
-                                maturity, score_num = "Run", 4.5
-                            elif norm_num <= 10:
-                                maturity, score_num = "Walk", 3.0
-                            else:
-                                maturity, score_num = "Crawl", 1.5
-                        elif row_id == "OPT-TECH-01":  # Egress spend %
-                            if norm_num <= 5:
-                                maturity, score_num = "Run", 4.5
-                            elif norm_num <= 12:
-                                maturity, score_num = "Walk", 3.0
-                            else:
-                                maturity, score_num = "Crawl", 1.5
-                        elif row_id == "QBV-06":  # Forecast variance %
-                            if norm_num <= 5:
-                                maturity, score_num = "Run", 4.5
-                            elif norm_num <= 15:
-                                maturity, score_num = "Walk", 3.0
-                            else:
-                                maturity, score_num = "Crawl", 1.5
-                        elif row_id == "QBV-08":  # Anomaly resolution SLA hours
-                            if norm_num <= 8:
-                                maturity, score_num = "Run", 4.5
-                            elif norm_num <= 48:
-                                maturity, score_num = "Walk", 3.0
-                            else:
-                                maturity, score_num = "Crawl", 1.5
-                        elif row_id == "OPT-WORK-02":  # Production CPU utilization %
-                            if norm_num >= 35:
-                                maturity, score_num = "Run", 4.5
-                            elif norm_num >= 20:
-                                maturity, score_num = "Walk", 3.0
-                            else:
-                                maturity, score_num = "Crawl", 1.5
-                        elif row_id == "UUC-02":  # Taggable resource tagging compliance %
-                            if norm_num >= 90:
-                                maturity, score_num = "Run", 4.5
-                            elif norm_num >= 70:
-                                maturity, score_num = "Walk", 3.0
-                            else:
-                                maturity, score_num = "Crawl", 1.5
+                    elif norm_num is not None and not (known_item and known_item.get("choices")):
+                        if norm_num >= 80:
+                            maturity, score_num = "Run", 4.5
+                        elif norm_num >= 50:
+                            maturity, score_num = "Walk", 3.0
                         else:
-                            # Generic higher-is-better percentage / threshold evaluation
-                            if norm_num >= 80:
-                                maturity, score_num = "Run", 4.5
-                            elif norm_num >= 50:
-                                maturity, score_num = "Walk", 3.0
-                            else:
-                                maturity, score_num = "Crawl", 1.5
+                            maturity, score_num = "Crawl", 1.5
                     elif any(w in ans_lower for w in (
                         "run", "deny", "implemented", "daily", "continuous", "proportional",
                         "intelligent", "predictive", "allowlist", "chartered", "staggered",
@@ -5022,6 +5104,7 @@ def import_finops_assessment_spreadsheet(
 
             if target_path and answer:
                 _set_nested_val(current_data, target_path, answer)
+                imported_target_paths.add(target_path)
                 extracted_count += 1
 
             # Aggregate scored questions across each domain (ignoring blank and N/A)
@@ -5147,8 +5230,18 @@ def import_finops_assessment_spreadsheet(
             weighted_pairs.append((score_val, dom_w))
 
     avg_score = compute_weighted_average(weighted_pairs)
+    exec_summary = current_data.setdefault("executive_summary", {})
+    # Keep typed financial metrics strictly in sync with imported display strings
+    if "executive_summary.annual_cloud_spend_estimate" in imported_target_paths:
+        parsed_usd = parse_spend_to_usd(exec_summary.get("annual_cloud_spend_estimate"))
+        exec_summary["annual_cloud_spend_usd"] = parsed_usd
+        if parsed_usd is not None and not exec_summary.get("currency"):
+            exec_summary["currency"] = "USD"
+    if "executive_summary.estimated_savings_percentage" in imported_target_paths:
+        p_min, p_max = parse_savings_pct_range(exec_summary.get("estimated_savings_percentage"))
+        exec_summary["estimated_savings_pct_min"] = p_min
+        exec_summary["estimated_savings_pct_max"] = p_max
     if avg_score is not None:
-        exec_summary = current_data.setdefault("executive_summary", {})
         exec_summary["maturity_score"] = avg_score
         if avg_score >= 3.8:
             exec_summary["overall_maturity"] = "Run"

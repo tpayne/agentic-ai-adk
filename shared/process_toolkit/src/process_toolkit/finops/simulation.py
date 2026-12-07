@@ -9,6 +9,7 @@ saved FinOps assessment document (`finops_data.json`):
 """
 
 from typing import Any, Dict, List, Optional
+import math
 import re
 
 from .validation import get_captured_organization_name
@@ -55,9 +56,13 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     domains = data.get("domains") or {}
 
     org_name = get_captured_organization_name(data)
-    annual_spend = _parse_currency(
-        exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
-    )
+    typed_spend = exec_sum.get("annual_cloud_spend_usd")
+    if isinstance(typed_spend, (int, float)) and not isinstance(typed_spend, bool) and math.isfinite(typed_spend) and typed_spend > 0:
+        annual_spend = float(typed_spend)
+    else:
+        annual_spend = _parse_currency(
+            exec_sum.get("annual_cloud_spend_estimate") or exec_sum.get("annual_cloud_spend")
+        )
 
     missing: List[str] = []
     if not org_name:

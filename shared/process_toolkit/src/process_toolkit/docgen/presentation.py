@@ -1284,9 +1284,25 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
         raw_spend = exec_summary.get("annual_cloud_spend_estimate") or exec_summary.get("annual_cloud_spend")
         spend: Optional[str] = str(raw_spend).strip() if has_captured_value(raw_spend) else None
+        if not spend:
+            typed_spend = exec_summary.get("annual_cloud_spend_usd")
+            if isinstance(typed_spend, (int, float)) and not isinstance(typed_spend, bool) and math.isfinite(typed_spend) and typed_spend >= 0:
+                spend = f"${typed_spend:,.0f}"
 
         raw_savings = exec_summary.get("estimated_savings_percentage") or exec_summary.get("identified_savings_potential")
         savings: Optional[str] = str(raw_savings).strip() if has_captured_value(raw_savings) else None
+        if not savings:
+            p_min = exec_summary.get("estimated_savings_pct_min")
+            p_max = exec_summary.get("estimated_savings_pct_max")
+            valid_min = isinstance(p_min, (int, float)) and not isinstance(p_min, bool) and math.isfinite(p_min) and 0.0 <= p_min <= 100.0
+            valid_max = isinstance(p_max, (int, float)) and not isinstance(p_max, bool) and math.isfinite(p_max) and 0.0 <= p_max <= 100.0
+            if valid_min and valid_max:
+                lo, hi = min(float(p_min), float(p_max)), max(float(p_min), float(p_max))
+                savings = f"{lo:g}%" if lo == hi else f"{lo:g}% - {hi:g}%"
+            elif valid_min:
+                savings = f"{float(p_min):g}%"
+            elif valid_max:
+                savings = f"{float(p_max):g}%"
 
         savings_kpi_val = savings
         savings_kpi_sub = "Identified Waste & Rate Arbitrage"
@@ -1312,9 +1328,25 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         def _domain_action_hint(dom_dict: Dict[str, Any], keywords: Tuple[str, ...]) -> str:
             if has_captured_value(dom_dict.get("recommendations")):
                 return str(dom_dict["recommendations"]).strip()[:110]
+            def _matches_kw(text: str) -> bool:
+                for kw in keywords:
+                    # Use word boundary for short tokens like "ai" so they never match inside "Raise"
+                    if len(kw) <= 3:
+                        if re.search(rf"\b{re.escape(kw)}\b", text):
+                            return True
+                    elif kw in text:
+                        return True
+                return False
+            # Check specific capability / title first, then broader domain label
+            for r in recs_all:
+                r_cap_title = f"{r.get('capability') or ''} {r.get('title') or ''}".lower()
+                if _matches_kw(r_cap_title):
+                    t = str(r.get("title") or "").strip()
+                    if t:
+                        return t[:110]
             for r in recs_all:
                 r_dom = str(r.get("domain") or "").lower()
-                if any(kw in r_dom for kw in keywords):
+                if _matches_kw(r_dom):
                     t = str(r.get("title") or "").strip()
                     if t:
                         return t[:110]
@@ -1374,7 +1406,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 str(d.get("compute_rightsizing_cadence"))[:24] if has_captured_value(d.get("compute_rightsizing_cadence")) else "—"
             )
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("workload", "rightsizing", "waste"))])
+            domain_rows.append(["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("usage optimization", "workload", "rightsizing", "waste"))])
         if "network_and_data_transfer" in domains:
             d = domains["network_and_data_transfer"]
             egr = d.get("egress_spend_percentage")
@@ -1382,30 +1414,35 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 str(d.get("private_connectivity_status"))[:24] if has_captured_value(d.get("private_connectivity_status")) else "—"
             )
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Optimize Usage & Cost", "Network & Egress", f"{w_net:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("network", "egress"))])
+            domain_rows.append(["Optimize Usage & Cost", "Network & Egress", f"{w_net:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("architecting", "network", "egress", "cross-az"))])
         if "ai_and_data_platforms" in domains:
             d = domains["ai_and_data_platforms"]
             ai_g = d.get("ai_spend_tracking_granularity") or d.get("ai_unit_cost_metric")
             baseline = str(ai_g)[:24] if has_captured_value(ai_g) else "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Understand Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "data platform"))])
+            domain_rows.append(["Understand Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "token", "data platform"))])
         if "organizational_governance_and_culture" in domains:
             d = domains["organizational_governance_and_culture"]
             focp_raw = d.get("focp_certified_engineers_count") or d.get("finops_certified_practitioners_count") or d.get("finops_operating_model")
             if has_captured_value(focp_raw):
-                focp_str = str(focp_raw)
+                focp_str = str(focp_raw).strip()
                 m_focp = re.search(r"(\d+)\s+(?:Certified\s+)?Practitioners?", focp_str, re.IGNORECASE)
-                focp_display = f"{m_focp.group(1)} FOCP Certified" if m_focp else focp_str[:24]
+                if m_focp:
+                    focp_display = f"{m_focp.group(1)} FOCP Certified"
+                elif focp_str.isdigit() and (d.get("focp_certified_engineers_count") or d.get("finops_certified_practitioners_count")):
+                    focp_display = f"{focp_str} FOCP Certified"
+                else:
+                    focp_display = focp_str[:24]
             else:
                 focp_display = "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Manage FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", str(mat) if has_captured_value(mat) else "—", focp_display, _domain_action_hint(d, ("governance", "culture", "practice"))])
+            domain_rows.append(["Manage the FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", str(mat) if has_captured_value(mat) else "—", focp_display, _domain_action_hint(d, ("governance", "culture", "practice"))])
         if "sustainability" in domains:
             d = domains["sustainability"]
             em = d.get("emissions_tracking_status") or d.get("green_region_policy")
             baseline = str(em)[:24] if has_captured_value(em) else "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Optimize Usage & Cost", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green"))])
+            domain_rows.append(["Optimize Usage & Cost", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green", "esg"))])
 
         # Build captured KPI cards for Executive Summary slide
         exec_kpis: List[Tuple[str, str, str, Any]] = []
@@ -1449,7 +1486,20 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             r_title = str(rec_item.get("title") or "").strip()
             if not r_title:
                 continue
-            r_plan = str(rec_item.get("action_plan") or "").strip().splitlines()
+            raw_plan = rec_item.get("action_plan")
+            if isinstance(raw_plan, list):
+                r_plan = [
+                    str(
+                        step.get("detail") or step.get("step") or step.get("description") or step.get("title") or step.get("action") or ""
+                        if isinstance(step, dict)
+                        else step
+                    ).strip()
+                    for step in raw_plan
+                    if step is not None
+                ]
+                r_plan = [s for s in r_plan if s]
+            else:
+                r_plan = [s.strip() for s in str(raw_plan or "").strip().splitlines() if s.strip()]
             first_step = re.sub(r"^\s*\d+\.\s*", "", r_plan[0]).strip() if r_plan else ""
             r_imp = str(rec_item.get("financial_impact") or "").strip()
             r_hor = str(rec_item.get("horizon") or "").strip()
@@ -1856,9 +1906,10 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             b_pct = bridge["realized_pct"]
             b_top2 = bridge["top_two_pct"]
             b_rec = bridge.get("near_term_rec_savings_m", 0.0)
+            savings_label = savings or bridge.get("savings_range_label") or f"{b_pct:.1f}%"
             s7_headline = (
                 f"BOTTOM-LINE IMPACT: Across 12 months, these four levers model -${b_sav:.1f}M/yr ({b_pct:.1f}% reduction, "
-                f"${b_base:.1f}M → ${b_opt:.1f}M) — the midpoint of the {savings} addressable range."
+                f"${b_base:.1f}M → ${b_opt:.1f}M) — the midpoint of the {savings_label} addressable range."
             )
             if b_rec > 0:
                 s7_body = (

@@ -164,8 +164,26 @@ def _set_cell_bullets(cell, value, empty_text: str = "—") -> None:
     cell.text = ""  # clears the single empty default paragraph
     first_paragraph = cell.paragraphs[0]
 
-    items = value if isinstance(value, list) else ([value] if value not in (None, "") else [])
-    items = [str(item) for item in items if str(item).strip()]
+    if isinstance(value, list):
+        raw_items = [
+            (
+                item.get("detail")
+                or item.get("step")
+                or item.get("description")
+                or item.get("title")
+                or item.get("action")
+                or ""
+                if isinstance(item, dict)
+                else item
+            )
+            for item in value
+            if item is not None
+        ]
+    elif value not in (None, ""):
+        raw_items = [value]
+    else:
+        raw_items = []
+    items = [str(item).strip() for item in raw_items if str(item).strip()]
 
     if not items:
         first_paragraph.add_run(empty_text)

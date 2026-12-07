@@ -58,6 +58,7 @@ FINOPS_TEMPLATE: Dict[str, Any] = {
         "recipient_name": "",
         "recipient_title": "",
         "industry_sector": "",
+        "primary_cloud_providers": [],
         "scope": "",
     },
     "executive_summary": {
@@ -66,9 +67,15 @@ FINOPS_TEMPLATE: Dict[str, Any] = {
         "target_maturity_score": None,
         "industry_benchmark_score": None,
         "annual_cloud_spend_estimate": "",
+        "annual_cloud_spend_usd": None,
+        "currency": "",
         "monthly_cloud_spend": "",
         "provider_distribution": "",
         "estimated_savings_percentage": "",
+        "estimated_savings_pct_min": None,
+        "estimated_savings_pct_max": None,
+        "estimated_savings_usd_min": None,
+        "estimated_savings_usd_max": None,
         "key_strengths": [],
         "critical_gaps": [],
         "executive_takeaway": "",
@@ -404,7 +411,12 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
         })
 
     exec_sum = json_content.get("executive_summary") or {}
-    if not exec_sum.get("annual_cloud_spend_estimate"):
+    has_typed_spend = (
+        isinstance(exec_sum.get("annual_cloud_spend_usd"), (int, float))
+        and not isinstance(exec_sum.get("annual_cloud_spend_usd"), bool)
+        and exec_sum["annual_cloud_spend_usd"] > 0
+    )
+    if not exec_sum.get("annual_cloud_spend_estimate") and not has_typed_spend:
         missing_areas.append("Spend Magnitude")
         guided_questions.append({
             "domain": "Executive Overview",

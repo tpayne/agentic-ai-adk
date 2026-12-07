@@ -23,6 +23,7 @@
     "recipient_name": "",
     "recipient_title": "",
     "industry_sector": "",
+    "primary_cloud_providers": [],
     "scope": ""
   },
   "executive_summary": {
@@ -31,9 +32,15 @@
     "target_maturity_score": null,
     "industry_benchmark_score": null,
     "annual_cloud_spend_estimate": "",
+    "annual_cloud_spend_usd": null,
+    "currency": "",
     "monthly_cloud_spend": "",
     "provider_distribution": "",
     "estimated_savings_percentage": "",
+    "estimated_savings_pct_min": null,
+    "estimated_savings_pct_max": null,
+    "estimated_savings_usd_min": null,
+    "estimated_savings_usd_max": null,
     "key_strengths": [],
     "critical_gaps": [],
     "executive_takeaway": "",

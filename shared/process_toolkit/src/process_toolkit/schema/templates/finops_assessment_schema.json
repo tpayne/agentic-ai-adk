@@ -126,6 +126,17 @@
           "progress_percentage": { "type": "number" },
           "current_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
           "target_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
+          "knowledge_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "process_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "metrics_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "adoption_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "automation_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "knowledge_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "process_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "metrics_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "adoption_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "automation_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "notes": { "type": "string" },
           "comments": { "type": "string" }
         }
       }
@@ -174,6 +185,10 @@
         },
         "industry_sector": {
           "type": "string"
+        },
+        "primary_cloud_providers": {
+          "type": "array",
+          "items": { "type": "string" }
         }
       }
     },
@@ -208,8 +223,39 @@
         "annual_cloud_spend_estimate": {
           "type": "string"
         },
+        "annual_cloud_spend_usd": {
+          "type": ["number", "null"],
+          "minimum": 0.0
+        },
+        "currency": {
+          "type": ["string", "null"]
+        },
+        "monthly_cloud_spend": {
+          "type": "string"
+        },
+        "provider_distribution": {
+          "type": "string"
+        },
         "estimated_savings_percentage": {
           "type": "string"
+        },
+        "estimated_savings_pct_min": {
+          "type": ["number", "null"],
+          "minimum": 0.0,
+          "maximum": 100.0
+        },
+        "estimated_savings_pct_max": {
+          "type": ["number", "null"],
+          "minimum": 0.0,
+          "maximum": 100.0
+        },
+        "estimated_savings_usd_min": {
+          "type": ["number", "null"],
+          "minimum": 0.0
+        },
+        "estimated_savings_usd_max": {
+          "type": ["number", "null"],
+          "minimum": 0.0
         },
         "key_strengths": {
           "type": "array",
@@ -341,13 +387,51 @@
     "observations_and_findings": {
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "finding_id": { "type": "string" },
+          "domain": { "type": "string" },
+          "capability_id": { "type": ["string", "null"] },
+          "capability": { "type": ["string", "null"] },
+          "severity": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "business_impact": { "type": "string" }
+        }
       }
     },
     "actionable_recommendations": {
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "recommendation_id": { "type": "string" },
+          "priority": { "type": "string" },
+          "domain": { "type": "string" },
+          "capability_id": { "type": ["string", "null"] },
+          "capability": { "type": ["string", "null"] },
+          "finding_id": { "type": ["string", "null"] },
+          "title": { "type": "string" },
+          "effort": { "type": "string" },
+          "financial_impact": { "type": "string" },
+          "horizon": { "type": "string" },
+          "action_plan": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    { "type": "string" },
+                    { "type": "object" }
+                  ]
+                }
+              },
+              { "type": ["string", "null"] }
+            ]
+          }
+        }
       }
     },
     "roadmap": {
