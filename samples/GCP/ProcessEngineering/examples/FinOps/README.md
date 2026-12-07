@@ -6,7 +6,7 @@ This directory contains reference example workbooks and assessment JSON state fo
 
 | File | Description | Purpose |
 |---|---|---|
-| `finops_assessment_example_populated.xlsx` | Fully populated multi-cloud enterprise assessment workbook across all 7 domain tabs. | Reference populated sample demonstrating client metric answers, normalized values, autopopulated maturity levels (`Crawl`, `Walk`, `Run`, `N/A`), and conditional formatting. |
+| `finops_assessment_example_populated.xlsx` | Fully populated multi-cloud enterprise assessment workbook across all 6 domain question tabs. | Reference populated sample demonstrating client metric answers, normalized values, autopopulated maturity levels (`Crawl`, `Walk`, `Run`, `N/A`), and conditional formatting. |
 | `finops_assessment_sample.xlsx` | Representative sample assessment workbook populated with realistic enterprise cloud and AI workload metrics. | Sample for testing and reviewing scoring calculations and grading logic. |
 | `finops_assessment_questionnaire.xlsx` | Blank intake questionnaire with benchmark guidance for AWS, Azure, and GCP. | Distribution workbook provided to clients/interviewees to complete offline before assessment ingestion. |
 | `finops_assessment_template.xlsx` | Clean baseline template for generating new assessment workbooks. | Scaffolding template used by `export_finops_assessment_spreadsheet`. |
@@ -34,24 +34,52 @@ The pipeline automatically generates an executive-ready, 16:9 widescreen **17-sl
 
 ## Workbook Architecture
 
-Each questionnaire workbook contains **13 worksheets** (with a 12-column question table including a plain-English **Column D: `Question Description & Intent`** on all 7 question tabs) and configurable percentage capability weighting (auto-normalized to 100%):
-1. **Overview & Scope**: Organization metadata, cloud provider footprints, annual spend, and assessment boundaries.
-2. **Understand Usage & Cost**: Cost allocation keys, tag enforcement mechanisms (SCPs / Azure Policy deny), tagging standards & non-taggable services, granular direct/reseller billing data access & latency, shared cluster cost attribution, and plain-English FOCUS 1.1 EffectiveCost billing reconciliation.
-3. **Quantify Business Value**: Primary and additional unit/cost metrics, metric governance & decision usage, timeframe-specific unit cost trends (Last 3/6/12 Months), dynamic rolling forecasts & driver inputs, cloud provider budget governance controls, and ML anomaly alerting (<8h SLA).
-4. **Optimize - Rates & Commit**: Compute commitment coverage (RI / Savings Plans / GCP CUDs), RI/Savings Plan utilization, commitment mix, staggered renewal scheduling, Spot adoption, BYOL / Azure Hybrid Benefit, and commitment purchasing governance.
-5. **Optimize - Workload & Waste**: Automated rightsizing cadences, orphaned volume clean-up, non-prod auto-shutdown, modern Graviton/ARM compute adoption, intelligent/automated data lifecycle management, and compute auto scaling policies.
-6. **Optimize - Network, Data, AI**: Cross-AZ / cross-region data egress, NAT gateway private endpoint bypass, cloud-managed vs. self-hosted data services & TCO governance, Slurm / Kubernetes GPU cluster attribution, lakehouse auto-suspend, and GenAI token unit costs.
-7. **Manage FinOps Practice**: Operating model, dedicated FinOps function, trained/certified cloud cost & FinOps practitioners, PR cost estimation (Infracost), pre-deployment cost approval models, control-plane allowlist/denylist guardrails (SCP / Azure Policy / GCP Org Policy), security tool vetting, and sustainability carbon tracking.
-8. **5-Lens Rubric & Framework**: FinOps Foundation reference rubric (CC BY 4.0) documenting levels 0-4 for each lens and the complete 22-capability taxonomy across the 4 Framework domains.
-9. **5-Lens Assessment**: FinOps Foundation 5-Lens capability scoring (CC BY 4.0) across 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) across all 22 Framework Capabilities and stakeholder target groups (Central FinOps Team, Engineering, Finance, CloudOps / Platform, Product, Executive Leadership, Central IT). Features automated capability maturity scores out of 20 (Crawl 0-7, Walk 8-15, Run 16-20), target comparisons, and relative gap analysis.
-10. **Maturity Scorecard & Grading**: Evaluated maturity scoring with **editable percentage weights (Col I)**, auto-normalized effective weights (Col J), live weighted composite score (1.0 - 5.0), qualitative ratings (`GOOD`, `NEEDS WORK`, `CRITICAL GAP`), strengths, and priority actions.
-11. **Capability Weights & Config**: Dedicated percentage-weighting configuration sheet for all **22 FinOps Foundation Capabilities**, automatic 4-Domain weight rollups, preset selection (`enterprise_default`, `regulated_banking`, `cost_reduction_sprint`, `equal`, `custom`), and live links to the 8 Scorecard capability areas. Edits sync bidirectionally into `finops_data.json`, the Word report, and the PowerPoint executive deck on import.
-12. **Instructions & Framework**: Comprehensive, numbered **Step-by-Step User & Implementation Guide** detailing the entire end-to-end assessment process, dual-track methodology, configurable weighting, column-by-column references, and pipeline ingestion.
-13. **Visual Analytics & Results** (*The Last Page*): Executive analytics dashboard featuring 4 interactive charts and KPI summary cards:
+Each questionnaire workbook contains **14 worksheets** and configurable percentage capability weighting (auto-normalized to 100%):
+1. **Cover Page**: Assessment Title, Lead Assessor, Assessment Version, and Assessment Date -- the first thing a reviewer sees when opening the workbook.
+2. **Overview & Scope**: Organization metadata, cloud provider footprints, annual spend, and assessment boundaries. 12-column question table (Col A: ID, Col B: Capability Topic, Col C: Granular Measurable Question, Col D: Question Description & Intent, Col E: Unit / Measurement Type, Col F: Benchmark Guidance, Col G: Client Metric / Value, Col H: Normalized Value, Col I: Current Maturity, Col J: Evidence / Verification Source, Col K: Data Confidence, Col L: FinOps Scope / Tech Category).
+3. **Understand Usage & Cost**: Cost allocation keys, tag enforcement mechanisms (SCPs / Azure Policy deny), tagging standards & non-taggable services, granular direct/reseller billing data access & latency, shared cluster cost attribution, and plain-English FOCUS 1.1 EffectiveCost billing reconciliation.
+4. **Quantify Business Value**: Primary and additional unit/cost metrics, metric governance & decision usage, timeframe-specific unit cost trends (Last 3/6/12 Months), dynamic rolling forecasts & driver inputs, cloud provider budget governance controls, and ML anomaly alerting (<8h SLA).
+5. **Manage FinOps Practice**: Operating model, dedicated FinOps function, trained/certified cloud cost & FinOps practitioners, PR cost estimation (Infracost), pre-deployment cost approval models, control-plane allowlist/denylist guardrails (SCP / Azure Policy / GCP Org Policy), security tool vetting, and sustainability carbon tracking.
+6. **Optimize - Rates & Commit**: Compute commitment coverage (RI / Savings Plans / GCP CUDs), RI/Savings Plan utilization, commitment mix, staggered renewal scheduling, Spot adoption, BYOL / Azure Hybrid Benefit, and commitment purchasing governance.
+7. **Optimize - Workload & Waste**: Automated rightsizing cadences, orphaned volume clean-up, non-prod auto-shutdown, modern Graviton/ARM compute adoption, intelligent/automated data lifecycle management, and compute auto scaling policies.
+8. **Optimize - Network, Data, AI**: Cross-AZ / cross-region data egress, NAT gateway private endpoint bypass, cloud-managed vs. self-hosted data services & TCO governance, Slurm / Kubernetes GPU cluster attribution, lakehouse auto-suspend, and GenAI token unit costs.
+9. **5-Lens Rubric & Framework**: FinOps Foundation reference rubric (CC BY 4.0) documenting levels 0-4 for each lens and the complete 22-capability taxonomy across the 4 Framework domains.
+10. **5-Lens Assessment**: FinOps Foundation 5-Lens capability scoring (CC BY 4.0) across 5 orthogonal lenses (Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4) across all 22 Framework Capabilities and stakeholder target groups (Central FinOps Team, Engineering, Finance, CloudOps / Platform, Product, Executive Leadership, Central IT). Features automated capability maturity scores out of 20 (Crawl 0-7, Walk 8-15, Run 16-20), target comparisons, and relative gap analysis.
+11. **Maturity Scorecard & Grading**: Evaluated maturity scoring with **editable percentage weights (Col I)**, auto-normalized effective weights (Col J), live weighted composite score (1.0 - 5.0), qualitative ratings (`GOOD`, `NEEDS WORK`, `CRITICAL GAP`), strengths, and priority actions.
+12. **Capability Weights & Config**: Dedicated percentage-weighting configuration sheet for all **22 FinOps Foundation Capabilities**, automatic 4-Domain weight rollups, preset selection (`enterprise_default`, `regulated_banking`, `cost_reduction_sprint`, `equal`, `custom`), and live links to the 8 Scorecard capability areas. Edits sync bidirectionally into `finops_data.json`, the Word report, and the PowerPoint executive deck on import.
+13. **Instructions & Framework**: Comprehensive, numbered **Step-by-Step User & Implementation Guide** detailing the entire end-to-end assessment process, dual-track methodology, configurable weighting, column-by-column references, and pipeline ingestion.
+14. **Visual Analytics & Results** (*The Last Page*): Executive analytics dashboard featuring 4 interactive charts and KPI summary cards:
     - **Chart 1**: Capability Maturity: Current Score vs. Target Score (0-20 pts)
     - **Chart 2**: Capability Relative Gap Analysis (Bottlenecks)
     - **Chart 3**: 5-Lens Orthogonal Profile Across Capabilities (0-4 pts)
     - **Chart 4**: Domain Composite Maturity Scores (1.0 - 5.0 Scale)
+
+### 12-column vs. 13-column question tabs
+
+The Overview & Scope tab (above) uses the standard 12-column layout. The 6 domain question
+tabs -- **Understand Usage & Cost**, **Quantify Business Value**, **Manage FinOps Practice**,
+**Optimize - Rates & Commit**, **Optimize - Workload & Waste**, and **Optimize - Network, Data,
+AI** -- instead use a **13-column layout** with a leading **Column B: `Capability`** naming
+which of the 22 FinOps Foundation Capabilities the row assesses (e.g. `Allocation`, `Rate
+Optimization`, `Workload Optimization`), with rows grouped and sorted by that capability within
+each tab. Every column from `Capability Topic` onward shifts one letter right of the 12-column
+layout on these 6 tabs:
+
+| Column | 12-column tabs (Overview & Scope) | 13-column tabs (the 6 domain tabs) |
+|---|---|---|
+| A | ID | ID |
+| B | Capability Topic | **Capability** |
+| C | Granular Measurable Question | Capability Topic |
+| D | Question Description & Intent | Granular Measurable Question |
+| E | Unit / Measurement Type | Question Description & Intent |
+| F | Benchmark Guidance | Unit / Measurement Type |
+| G | Client Metric / Value | Benchmark Guidance |
+| H | Normalized Value | Client Metric / Value |
+| I | Current Maturity | Normalized Value |
+| J | Evidence / Verification Source | Current Maturity |
+| K | Data Confidence | Evidence / Verification Source |
+| L | FinOps Scope / Tech Category | Data Confidence |
+| M | *(none)* | FinOps Scope / Tech Category |
 
 ## Pipeline Integration
 
