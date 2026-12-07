@@ -180,8 +180,10 @@ class TestPartialSingleDomainGeneration:
         assert out_xlsx.is_file()
         wb = openpyxl.load_workbook(str(out_xlsx))
 
-        # Only captured tabs should be present
+        # Only captured tabs should be present. "Cover Page" appears because
+        # document_metadata.assessment_date (CVR-04) is captured above.
         assert wb.sheetnames == [
+            "Cover Page",
             "Overview & Scope",
             "Optimize - Rates & Commit",
             "Maturity Scorecard & Grading",
@@ -378,7 +380,7 @@ def test_blank_template_has_no_fabricated_kpi_or_crawl_defaults(tmp_path):
     export_finops_assessment_spreadsheet(output_path=str(out_xlsx), blank_template=True)
     wb = openpyxl.load_workbook(str(out_xlsx))
 
-    assert len(wb.sheetnames) == 13
+    assert len(wb.sheetnames) == 14
     all_text = _xlsx_all_values(wb)
     for fabricated in ("13.8 / 20", "Walk (Emerging Run)", "6 Key Capabilities", "Automation (Avg 1.8/4)"):
         assert fabricated not in all_text
