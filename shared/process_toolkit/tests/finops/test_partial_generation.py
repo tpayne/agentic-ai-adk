@@ -198,15 +198,18 @@ class TestPartialSingleDomainGeneration:
         assert ws_ov.cell(row=5, column=7).value == "PartialCloud Ltd"
         assert ws_ov.cell(row=6, column=1).value is None
 
-        # Optimize - Rates & Commit tab has ONLY OPT-RATE-01
+        # Optimize - Rates & Commit tab has ONLY OPT-RATE-01. This tab carries a leading
+        # Capability column, so Description/Value/Evidence/Confidence are one column
+        # right of their position on the 12-column tabs (e.g. Overview & Scope above).
         ws_ro = wb["Optimize - Rates & Commit"]
         assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-01"
-        assert ws_ro.cell(row=5, column=4).value
-        assert ws_ro.cell(row=5, column=7).value == "68%"
+        assert ws_ro.cell(row=5, column=2).value == "Rate Optimization"
+        assert ws_ro.cell(row=5, column=5).value
+        assert ws_ro.cell(row=5, column=8).value == "68%"
         assert ws_ro.cell(row=6, column=1).value is None
-        # Evidence & Confidence (Cols J & K) are not fabricated when not captured
-        assert not ws_ro.cell(row=5, column=10).value
+        # Evidence & Confidence (Cols K & L) are not fabricated when not captured
         assert not ws_ro.cell(row=5, column=11).value
+        assert not ws_ro.cell(row=5, column=12).value
 
         # Scorecard has ONLY CAP-005 (row 10) and COMPOSITE on row 11
         ws_sc = wb["Maturity Scorecard & Grading"]

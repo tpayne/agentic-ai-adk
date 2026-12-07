@@ -25,18 +25,20 @@ def _create_populated_questionnaire(dest_path: str) -> None:
             ws_ov.cell(row=row, column=7, value="Northwind Global Logistics")
         elif qid == "OV-04":
             ws_ov.cell(row=row, column=7, value="$9,400,000")
+    # Understand Usage & Cost and Optimize - Rates & Commit carry a leading Capability
+    # column, so Value/Maturity are one column right of the 12-column Overview layout.
     ws_uuc = wb["Understand Usage & Cost"]
     for row in range(5, ws_uuc.max_row + 1):
         qid = str(ws_uuc.cell(row=row, column=1).value or "").strip()
         if qid == "UUC-01":
-            ws_uuc.cell(row=row, column=7, value="84%")
-            ws_uuc.cell(row=row, column=9, value="Walk")
+            ws_uuc.cell(row=row, column=8, value="84%")
+            ws_uuc.cell(row=row, column=10, value="Walk")
     ws_opt = wb["Optimize - Rates & Commit"]
     for row in range(5, ws_opt.max_row + 1):
         qid = str(ws_opt.cell(row=row, column=1).value or "").strip()
         if qid == "OPT-RATE-01":
-            ws_opt.cell(row=row, column=7, value="76%")
-            ws_opt.cell(row=row, column=9, value="Run")
+            ws_opt.cell(row=row, column=8, value="76%")
+            ws_opt.cell(row=row, column=10, value="Run")
     wb.save(dest_path)
 
 

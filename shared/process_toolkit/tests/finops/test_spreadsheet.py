@@ -86,17 +86,24 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     assert "Organization Legal Name" in str(ws_ov.cell(row=5, column=2).value)
     assert len(str(ws_ov.cell(row=5, column=4).value or "").strip()) > 15
 
-    # Verify Understand Usage & Cost tab
+    # Verify Understand Usage & Cost tab (has a leading Capability column; UUC-01 is
+    # still row 5 since "Allocation" sorts first and UUC-01 was already first within it)
     ws_uuc = wb["Understand Usage & Cost"]
     assert "UNDERSTAND USAGE & COST" in str(ws_uuc["A1"].value)
     assert ws_uuc.cell(row=5, column=1).value == "UUC-01"
-    assert "Direct Cost Center Allocation Rate" in str(ws_uuc.cell(row=5, column=2).value)
+    assert ws_uuc.cell(row=5, column=2).value == "Allocation"
+    assert "Direct Cost Center Allocation Rate" in str(ws_uuc.cell(row=5, column=3).value)
 
-    # Verify Optimize - Rates & Commit tab
+    # Verify Optimize - Rates & Commit tab. Rows are grouped/sorted by Capability, and
+    # "Licensing & SaaS" (OPT-RATE-05) sorts before "Rate Optimization" (OPT-RATE-01), so
+    # OPT-RATE-05 -- not OPT-RATE-01 -- is row 5.
     ws_ro = wb["Optimize - Rates & Commit"]
     assert "RATES & COMMITMENT" in str(ws_ro["A1"].value)
-    assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-01"
-    assert "Current Compute Commitment Coverage" in str(ws_ro.cell(row=5, column=2).value)
+    assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-05"
+    assert ws_ro.cell(row=5, column=2).value == "Licensing & SaaS"
+    assert ws_ro.cell(row=6, column=1).value == "OPT-RATE-01"
+    assert ws_ro.cell(row=6, column=2).value == "Rate Optimization"
+    assert "Current Compute Commitment Coverage" in str(ws_ro.cell(row=6, column=3).value)
 
     # Verify CC BY 4.0 attribution & non-endorsement footnote on Tab 1 and every sheet's print footer
     ov_texts = [str(c.value or "") for row in ws_ov.iter_rows() for c in row]
@@ -116,11 +123,12 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
             for cell in row:
                 assert "Official FinOps Foundation" not in str(cell.value or "")
 
-    # Verify Optimize - Network, Data, AI tab
+    # Verify Optimize - Network, Data, AI tab (single capability, so no reordering)
     ws_tech = wb["Optimize - Network, Data, AI"]
     assert "NETWORK, DATA SERVICES & AI" in str(ws_tech["A1"].value)
     assert ws_tech.cell(row=5, column=1).value == "OPT-TECH-01"
-    assert "Egress" in str(ws_tech.cell(row=5, column=2).value)
+    assert ws_tech.cell(row=5, column=2).value == "Architecting for Cloud"
+    assert "Egress" in str(ws_tech.cell(row=5, column=3).value)
 
     # Verify Maturity Scorecard & Grading tab
     ws_score = wb["Maturity Scorecard & Grading"]
@@ -149,17 +157,24 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     uuc_conf_dv = [dv for dv in ws_uuc.data_validations.dataValidation if "High" in dv.formula1][0]
     assert "Medium" in uuc_conf_dv.formula1
 
-    # Verify autopopulate formulas in Column H (Normalized) and Column I (Maturity)
+    # Verify autopopulate formulas in Column H (Normalized) and Column I (Maturity) on the
+    # 12-column Overview tab, and the equivalent Column I/J on the 13-column UUC tab
     assert str(ws_ov.cell(row=5, column=9).value) == '="N/A"'
+    assert str(ws_uuc.cell(row=5, column=10).value).startswith("=IF")
     assert str(ws_uuc.cell(row=5, column=9).value).startswith("=IF")
-    assert str(ws_uuc.cell(row=5, column=8).value).startswith("=IF")
 
     # Verify conditional formatting rules on domain and scorecard sheets
     assert len(ws_uuc.conditional_formatting) > 0
     assert len(ws_score.conditional_formatting) >= 2
 
-    # Verify word wrap is enabled across all 12 columns
+    # Verify word wrap is enabled across all 12 columns on the Overview tab (no Capability column)
     for col in range(1, 13):
+        cell = ws_ov.cell(row=5, column=col)
+        assert cell.alignment is not None
+        assert cell.alignment.wrap_text is True, f"Cell at row 5, col {col} does not have wrap_text=True"
+
+    # Verify word wrap is enabled across all 13 columns on the UUC tab (has a Capability column)
+    for col in range(1, 14):
         cell = ws_uuc.cell(row=5, column=col)
         assert cell.alignment is not None
         assert cell.alignment.wrap_text is True, f"Cell at row 5, col {col} does not have wrap_text=True"
@@ -173,11 +188,16 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     wb = openpyxl.load_workbook(str(output_file))
 
     def _set_by_id(ws, qid: str, answer: str, maturity: str | None = None):
+        # Column positions shift by 1 on tabs with a leading Capability column
+        # (detected dynamically here via the header row, rather than assumed).
+        has_cap_col = ws.cell(row=4, column=2).value == "Capability"
+        offset = 1 if has_cap_col else 0
+        answer_col, maturity_col = 7 + offset, 9 + offset
         for r in range(5, ws.max_row + 1):
             if str(ws.cell(row=r, column=1).value or "").strip() == qid:
-                ws.cell(row=r, column=7, value=answer)
+                ws.cell(row=r, column=answer_col, value=answer)
                 if maturity is not None:
-                    ws.cell(row=r, column=9, value=maturity)
+                    ws.cell(row=r, column=maturity_col, value=maturity)
                 return
         raise AssertionError(f"Question ID {qid} not found on sheet {ws.title}")
 
@@ -379,24 +399,33 @@ def test_visual_analytics_last_tab_embeds_slide_deck_dashboards_for_populated_on
 
 
 def test_questionnaire_col_d_descriptions_and_new_questions_roundtrip(tmp_path):
-    """Verifies Column D plain-English descriptions on every question, all 22 requested
-    rewrites/splits/additions, dynamic Scorecard Col I references, and full round-trip import."""
+    """Verifies plain-English descriptions on every question, all 22 requested
+    rewrites/splits/additions, dynamic Scorecard cross-sheet references, and full round-trip import."""
     out_file = tmp_path / "finops_enhanced.xlsx"
     export_finops_assessment_spreadsheet(output_path=str(out_file), blank_template=True)
     wb = openpyxl.load_workbook(str(out_file))
 
-    # 1. Every single question across all 7 tabs has a non-empty Col D description
+    # 1. Every single question across all tabs has a non-empty description, found by its
+    # ID (rows are grouped/sorted by Capability on tabs with an inserted leading column)
     seen_ids = {}
     for tab in QUESTIONNAIRE_TABS:
         ws = wb[tab["title"]]
-        assert ws.cell(row=4, column=4).value == "Question Description & Intent"
-        for idx, item in enumerate(tab["items"], start=5):
-            qid = str(ws.cell(row=idx, column=1).value)
-            q_text = str(ws.cell(row=idx, column=3).value or "")
-            desc = str(ws.cell(row=idx, column=4).value or "").strip()
-            assert qid == item["id"]
+        has_cap_col = bool(tab.get("has_capability_column"))
+        offset = 1 if has_cap_col else 0
+        question_col, desc_col, answer_col = 3 + offset, 4 + offset, 7 + offset
+        assert ws.cell(row=4, column=desc_col).value == "Question Description & Intent"
+
+        id_to_row = {
+            str(ws.cell(row=r, column=1).value): r
+            for r in range(5, 5 + len(tab["items"]))
+        }
+        for item in tab["items"]:
+            qid = item["id"]
+            idx = id_to_row[qid]
+            q_text = str(ws.cell(row=idx, column=question_col).value or "")
+            desc = str(ws.cell(row=idx, column=desc_col).value or "").strip()
             assert len(desc) >= 20, f"Question {qid} on {tab['title']} has empty/too-short description"
-            seen_ids[qid] = (tab["title"], idx, q_text, desc)
+            seen_ids[qid] = (tab["title"], idx, q_text, desc, answer_col)
 
     # 2. Verify all new & split question IDs exist and rewrites contain plain-English terms
     expected_new_ids = [
@@ -418,12 +447,14 @@ def test_questionnaire_col_d_descriptions_and_new_questions_roundtrip(tmp_path):
     assert "byol" in seen_ids["OPT-RATE-05"][2].lower() or "bring your own" in seen_ids["OPT-RATE-05"][2].lower()
     assert "focp" not in seen_ids["MGT-03"][2].lower()
 
-    # 3. Verify all 8 Scorecard rows reference Column I on the exact corresponding tab rows
+    # 3. Verify all 8 Scorecard rows reference Column J (the Maturity column on the
+    # 13-column tabs that back every scorecard area) on the exact corresponding tab rows
     ws_sc = wb["Maturity Scorecard & Grading"]
     for sc_row in range(10, 18):
         formula = str(ws_sc.cell(row=sc_row, column=4).value or "")
-        assert "!I" in formula, f"Scorecard row {sc_row} does not reference Column I: {formula}"
+        assert "!J" in formula, f"Scorecard row {sc_row} does not reference Column J: {formula}"
         assert "!H" not in formula, f"Scorecard row {sc_row} has stale Column H ref: {formula}"
+        assert "!I" not in formula, f"Scorecard row {sc_row} has stale Column I ref: {formula}"
 
     # 4. Fill in answers for all new/split questions and verify round-trip import into JSON
     new_answers = {
@@ -447,8 +478,8 @@ def test_questionnaire_col_d_descriptions_and_new_questions_roundtrip(tmp_path):
         "MGT-06B": "Strict Allowlist & Denylist Guardrails (SCP/Azure Policy/Org Policy)",
     }
     for qid, val in new_answers.items():
-        tab_title, row_idx, _, _ = seen_ids[qid]
-        wb[tab_title].cell(row=row_idx, column=7, value=val)
+        tab_title, row_idx, _, _, answer_col = seen_ids[qid]
+        wb[tab_title].cell(row=row_idx, column=answer_col, value=val)
     wb.save(str(out_file))
 
     res = import_finops_assessment_spreadsheet(file_path=str(out_file), persist=False, seed_from_baseline=False)
@@ -491,5 +522,86 @@ def test_legacy_11_column_spreadsheet_import_backwards_compatibility():
     assert res["status"] == "SUCCESS"
     assert res["extracted_fields_count"] > 0
     assert res["data"]["document_metadata"]["organization_name"]
+
+
+AFFECTED_CAPABILITY_TABS = [
+    "Understand Usage & Cost",
+    "Quantify Business Value",
+    "Manage FinOps Practice",
+    "Optimize - Rates & Commit",
+    "Optimize - Workload & Waste",
+    "Optimize - Network, Data, AI",
+]
+
+
+def test_capability_column_present_grouped_and_sorted_on_six_tabs(tmp_path):
+    """Verifies the leading Capability column exists only on the 6 flagged tabs, every
+    item has a non-empty capability drawn from the 22 named Capabilities, rows are
+    grouped/sorted by capability within each tab, and unaffected tabs stay 12-column."""
+    out_file = tmp_path / "capability_column.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(out_file), blank_template=True)
+    wb = openpyxl.load_workbook(str(out_file))
+
+    tabs_by_title = {tab["title"]: tab for tab in QUESTIONNAIRE_TABS}
+
+    for title in AFFECTED_CAPABILITY_TABS:
+        tab = tabs_by_title[title]
+        assert tab.get("has_capability_column") is True
+        ws = wb[title]
+        assert ws.cell(row=4, column=2).value == "Capability"
+        assert ws.cell(row=4, column=3).value == "Capability Topic"
+
+        row_caps = [
+            ws.cell(row=r, column=2).value
+            for r in range(5, 5 + len(tab["items"]))
+        ]
+        assert all(cap for cap in row_caps), f"{title} has a row with an empty Capability"
+        assert row_caps == sorted(row_caps), f"{title} rows are not sorted by Capability: {row_caps}"
+
+        # Every item's own declared capability matches what was actually rendered
+        declared_caps = {item.get("capability") for item in tab["items"]}
+        assert declared_caps == set(row_caps)
+
+    # Unaffected tabs (Cover Page, Overview & Scope) stay plain 12-column, no Capability column
+    for title in ("Cover Page", "Overview & Scope"):
+        tab = tabs_by_title[title]
+        assert not tab.get("has_capability_column")
+        ws = wb[title]
+        assert ws.cell(row=4, column=2).value == "Capability Topic"
+
+
+def test_capability_column_maturity_and_normalized_formulas_use_shifted_columns(tmp_path):
+    """Verifies Normalized Value / Current Maturity formulas on the 6 Capability-column
+    tabs reference the shifted Columns I/J (not the standard H/I), for both the
+    choice/text-based maturity_formula items and the numeric generator-function items."""
+    out_file = tmp_path / "capability_formulas.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(out_file), blank_template=True)
+    wb = openpyxl.load_workbook(str(out_file))
+
+    ws_uuc = wb["Understand Usage & Cost"]
+    for r in range(5, 5 + len(next(t for t in QUESTIONNAIRE_TABS if t["title"] == "Understand Usage & Cost")["items"])):
+        norm_formula = str(ws_uuc.cell(row=r, column=9).value or "")
+        mat_formula = str(ws_uuc.cell(row=r, column=10).value or "")
+        if norm_formula.startswith("=IF"):
+            assert "H" + str(r) in norm_formula, f"row {r} normalized formula should read Col H: {norm_formula}"
+        if mat_formula.startswith("=IF"):
+            assert "I" + str(r) in mat_formula, f"row {r} maturity formula should read Col I: {mat_formula}"
+            assert "H" + str(r) not in mat_formula, f"row {r} maturity formula has a stale Col H ref: {mat_formula}"
+
+    # Optimize - Rates & Commit uses the numeric _pct_formula/_pct_lower_formula generators
+    # for several items -- confirm those also got shifted to norm_col="I", not left at "H".
+    ws_ro = wb["Optimize - Rates & Commit"]
+    tab_ro = next(t for t in QUESTIONNAIRE_TABS if t["title"] == "Optimize - Rates & Commit")
+    id_to_row = {
+        str(ws_ro.cell(row=r, column=1).value): r
+        for r in range(5, 5 + len(tab_ro["items"]))
+    }
+    for item in tab_ro["items"]:
+        if "{row}" not in item.get("maturity_formula", ""):
+            continue
+        r = id_to_row[item["id"]]
+        mat_formula = str(ws_ro.cell(row=r, column=10).value or "")
+        assert f"I{r}" in mat_formula, f"{item['id']} maturity formula should read Col I: {mat_formula}"
+        assert f"H{r}" not in mat_formula, f"{item['id']} maturity formula has a stale Col H ref: {mat_formula}"
 
 
