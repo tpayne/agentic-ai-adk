@@ -100,6 +100,7 @@
       "focus_specification_alignment": "Implemented (Production FOCUS 1.1)",
       "shared_cost_allocation_model": "Proportional to CPU/RAM (Kubecost/OpenCost)",
       "billing_data_normalization": "Continuous Automated FOCUS 1.1",
+      "tbm_product_pnl_mapping": "Mapped to App Portfolio / Business Capabilities (Monthly)",
       "maturity": "Walk"
     },
     "budgeting_and_forecasting": {
@@ -125,6 +126,11 @@
       "commitment_governance_cadence": "Quarterly Laddered Expiration & Portfolio Refresh",
       "spot_preemptible_adoption": "28%",
       "license_cost_optimization": "Active Hybrid Benefit (AHB) with Automated Compliance Scanning",
+      "saas_spend_allocation": "Tracked Centrally with Periodic BU Showback",
+      "saas_license_reclamation": "Quarterly Manual License Review & Reclamation",
+      "enterprise_commit_drawdown": "Automated Monthly Burn-Down Forecast & Renewal Modeling",
+      "marketplace_spend_governance": "Formal Marketplace Policy Integrated with Commit Strategy",
+      "commitment_ownership_and_contract_model": "Centralized Shared Scope with Full Contract Flexibility",
       "maturity": "Run"
     },
     "workload_optimization": {
@@ -151,6 +157,8 @@
       "data_warehouse_lakehouse_governance": "Dynamic Query Quotas & Snowflake Auto-Suspend (60s)",
       "genai_unit_economics": "$0.0018 per 1k Input/Output Tokens",
       "llm_prompt_caching_and_gateway": "LiteLLM Semantic Cache with Token Limit Rate Limiting",
+      "gpu_utilization_tracking": "Regular GPU Monitoring with Manual Right-Sizing / Shutdown",
+      "llm_model_routing_and_token_efficiency": "Automated Model Routing + Prompt Caching + Token Quotas",
       "maturity": "Run"
     },
     "organizational_governance_and_culture": {

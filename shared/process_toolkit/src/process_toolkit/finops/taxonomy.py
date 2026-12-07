@@ -384,7 +384,7 @@ FINOPS_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         capability_names=("Allocation", "Reporting & Analytics"),
         rubric_crawl="<50% directly allocated; untracked IT/AI cost dumping; tags defined only in wiki; no hierarchy segregation.",
         rubric_walk="50%-80% allocated; tagging policy with partial CI/CD linter; shared costs split evenly; pooled AI cluster tracking.",
-        rubric_run=">80% directly allocated; >=90% tagging compliance; preventative deny policies (SCPs/Azure Policy); pod & per-model AI token attribution.",
+        rubric_run=">80% directly allocated; >=90% taggable resource compliance; preventative deny policies (SCPs/Azure Policy); pod & per-model AI token attribution; automated TBM / Product P&L mapping.",
         rubric_action="Deploy tag-on-create Azure Policy / AWS SCP deny rules and implement shared cluster & AI token cost attribution.",
     ),
     ScorecardAreaSpec(
@@ -430,10 +430,10 @@ FINOPS_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         phase="Optimize",
         default_weight=12.0,
         capability_names=("Rate Optimization", "Licensing & SaaS"),
-        rubric_crawl="<50% commitment coverage; steady-state compute on on-demand; no BYOL/Azure Hybrid Benefit; single cliff expirations.",
-        rubric_walk="50%-75% commitment coverage; 1-year plans only; BYOL/AHB partially applied; documented purchasing policy.",
-        rubric_run=">75% compute commitment coverage; >=95% utilization; layered 3-Yr/1-Yr mix; staggered quarterly renewals; >=75% BYOL/AHB; Spot worker pools.",
-        rubric_action="Execute baseline commitment purchases with staggered quarterly renewals and activate BYOL / Azure Hybrid Benefit.",
+        rubric_crawl="<50% commitment coverage; steady-state compute on on-demand; no BYOL/AHB or SaaS tracking; single cliff expirations; ad-hoc marketplace/enterprise commit oversight.",
+        rubric_walk="50%-75% commitment coverage; 1-year plans only; partial BYOL/AHB & quarterly SaaS/commit reviews; documented purchasing policy.",
+        rubric_run=">75% compute commitment coverage; >=95% utilization; layered 3-Yr/1-Yr mix with centralized shared scope; active EDP/MACC & Marketplace retirement; >=75% BYOL/AHB; automated SaaS seat reclamation; Spot pools.",
+        rubric_action="Execute baseline commitments with centralized shared scope & staggered renewals, govern EDP/MACC & Marketplace retirement, activate BYOL/AHB, and automate SaaS seat reclamation.",
     ),
     ScorecardAreaSpec(
         id="CAP-006",
@@ -444,7 +444,7 @@ FINOPS_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         capability_names=("Usage Optimization", "Sustainability"),
         rubric_crawl="Average CPU <15%; dozens of unattached disks; non-prod running 24/7; unconstrained lakehouse scaling; carbon emissions unmeasured.",
         rubric_walk="Average CPU 15%-35%; monthly rightsizing sweeps; manual non-prod shutdowns; basic warehouse auto-suspend; annual cloud vendor carbon export.",
-        rubric_run="Dynamic autoscaling (35%-60% CPU); bi-weekly/automated rightsizing; 0 unattached disks; >80% non-prod automated off; Intelligent-Tiering; automated ESG carbon telemetry.",
+        rubric_run="Dynamic SLO-calibrated autoscaling (>=35% general-purpose CPU); bi-weekly/automated rightsizing; automated GPU scale-to-zero/MIG; 0 unattached disks; >80% non-prod off; Intelligent-Tiering; automated ESG carbon telemetry.",
         rubric_action="Implement automated non-prod scheduling, orphaned volume cleanup, lakehouse auto-suspend, and monthly carbon telemetry reviews.",
     ),
     ScorecardAreaSpec(
@@ -456,7 +456,7 @@ FINOPS_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         capability_names=("Architecting & Workload Placement",),
         rubric_crawl="Egress >15% of spend; all traffic via NAT gateways; ad-hoc self-hosted vs. managed data service choices without TCO review.",
         rubric_walk="Partial private endpoints on high-traffic VPCs; balanced managed/self-hosted data services with pre-deployment cost comparison.",
-        rubric_run="<5% network egress; enforced private endpoints across all VPCs; continuous TCO evaluation guiding managed vs. self-hosted workload placement.",
+        rubric_run="<5% network egress; enforced private endpoints across all VPCs; continuous TCO evaluation guiding managed vs. self-hosted placement; automated LLM model routing, prompt caching & token quotas.",
         rubric_action="Deploy VPC private endpoints for storage/PaaS traffic and embed continuous TCO architecture reviews for workload placement.",
     ),
     ScorecardAreaSpec(

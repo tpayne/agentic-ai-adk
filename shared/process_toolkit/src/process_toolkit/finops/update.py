@@ -18,8 +18,10 @@ from ..schema.finops_json import (
     persist_final_finops_json,
 )
 from .spreadsheet import (
+    ID_TO_ITEM,
     ID_TO_TARGET_FIELD,
     export_finops_assessment_spreadsheet,
+    _eval_choice_maturity_formula,
     _extract_clean_number,
     _set_nested_val,
     _get_nested_val,
@@ -70,37 +72,72 @@ def _extract_observed_metric_number(val: Any) -> Optional[float]:
     return _extract_clean_number(val)
 
 
+def _choice_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
+    """Scores every answered choice-based question whose target_field belongs to
+    `domains.<domain_key>` using the item's own Excel maturity_formula (via
+    `_eval_choice_maturity_formula`, the exact same evaluator the Excel importer
+    uses), so an NL update averages the full multi-question picture -- including
+    newly added sub-fields -- instead of a single legacy proxy field alone.
+    N/A answers and blanks are excluded, matching the Scorecard's own averaging."""
+    maturity_map = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
+    prefix = f"domains.{domain_key}."
+    seen_ids: set = set()
+    scores: List[float] = []
+    for item in ID_TO_ITEM.values():
+        iid = item.get("id")
+        if iid in seen_ids or not item.get("choices"):
+            continue
+        seen_ids.add(iid)
+        target = item.get("target_field", "")
+        if not target.startswith(prefix):
+            continue
+        answer = _get_nested_val(data, target)
+        if not answer:
+            continue
+        mat = _eval_choice_maturity_formula(item, str(answer))
+        if mat in maturity_map:
+            scores.append(maturity_map[mat])
+    return scores
+
+
+def _set_domain_maturity_from_scores(domain: Dict[str, Any], scores: List[float]) -> None:
+    if not scores:
+        return
+    avg = sum(scores) / len(scores)
+    domain["maturity"] = "Run" if avg >= 3.8 else ("Walk" if avg >= 2.3 else "Crawl")
+
+
 def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
     """Recalculates domain-level maturities and executive composite maturity score."""
     domains = data.setdefault("domains", {})
 
-    # Evaluate cost allocation
+    # Evaluate cost allocation. Averages the legacy allocation_percentage proxy
+    # together with any answered choice-based sub-fields in this domain (e.g.
+    # UUC-12's TBM / Product P&L mapping) rather than the proxy field alone.
     alloc = domains.get("cost_allocation_and_metadata", {})
     alloc_pct_str = alloc.get("allocation_percentage")
     alloc_num = _extract_observed_metric_number(alloc_pct_str)
+    alloc_scores = _choice_field_scores(data, "cost_allocation_and_metadata")
     if alloc_num is not None:
-        if alloc_num >= 80.0:
-            alloc["maturity"] = "Run"
-        elif alloc_num >= 50.0:
-            alloc["maturity"] = "Walk"
-        else:
-            alloc["maturity"] = "Crawl"
+        alloc_scores.append(4.5 if alloc_num >= 80.0 else (3.0 if alloc_num >= 50.0 else 1.5))
+    _set_domain_maturity_from_scores(alloc, alloc_scores)
 
-    # Evaluate rate optimization. Thresholds must match spreadsheet.py's
-    # own OPT-RATE-01 maturity_formula (_pct_formula(50, 75)) -- CONFIRMED
-    # AS A REAL BUG: this used to hardcode 80/60 independently, so the
-    # same coverage value could show "Run" in the regenerated Excel
-    # questionnaire but "Walk" after an update_finops_assessment call.
+    # Evaluate rate optimization. The commitment_coverage_percentage threshold
+    # must match spreadsheet.py's own OPT-RATE-01 maturity_formula
+    # (_pct_formula(50, 75)) -- CONFIRMED AS A REAL BUG: this used to hardcode
+    # 80/60 independently, so the same coverage value could show "Run" in the
+    # regenerated Excel questionnaire but "Walk" after an update_finops_assessment
+    # call. Also averages in every answered choice-based rate_optimization
+    # sub-field (BYOL, commitment mix, staggered renewals, SaaS spend/license/
+    # marketplace/commit governance, etc.) so this matches the Scorecard's own
+    # multi-question average instead of silently reverting to a single proxy.
     rate = domains.get("rate_optimization", {})
     cov_str = rate.get("commitment_coverage_percentage")
     cov_num = _extract_observed_metric_number(cov_str)
+    rate_scores = _choice_field_scores(data, "rate_optimization")
     if cov_num is not None:
-        if cov_num >= 75.0:
-            rate["maturity"] = "Run"
-        elif cov_num >= 50.0:
-            rate["maturity"] = "Walk"
-        else:
-            rate["maturity"] = "Crawl"
+        rate_scores.append(4.5 if cov_num >= 75.0 else (3.0 if cov_num >= 50.0 else 1.5))
+    _set_domain_maturity_from_scores(rate, rate_scores)
 
     # Evaluate budgeting & forecasting. CONFIRMED AS A REAL BUG: this read
     # "variance_percentage", a key that matches neither spreadsheet.py's
@@ -132,19 +169,20 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
         else:
             net["maturity"] = "Crawl"
 
-    # Evaluate AI & data platforms. Must match spreadsheet.py's own
-    # OPT-TECH-03 choice-based maturity_formula exactly -- CONFIRMED AS A
-    # REAL BUG: the old substring heuristic ("service"/"monthly"/"in
-    # progress") didn't match the real Walk-level choice text, "Per-
-    # Project / GPU Cluster Allocation", silently downgrading it to Crawl.
+    # Evaluate AI & data platforms. Averages every answered choice-based
+    # ai_and_data_platforms sub-field (ai_spend_tracking_granularity,
+    # ai_unit_cost_metric, gpu_utilization_tracking,
+    # llm_model_routing_and_token_efficiency) via each item's own Excel
+    # maturity_formula, exactly matching spreadsheet.py's grading and the
+    # Scorecard's multi-question average -- CONFIRMED AS A REAL BUG: this
+    # used to read only ai_spend_tracking_granularity via a hand-rolled
+    # substring heuristic, so the 3 newer sub-fields this domain gained were
+    # invisible to NL updates and a correctly-averaged Scorecard score could
+    # be silently clobbered back down to a single-field result. "Not
+    # Applicable" answers resolve to "N/A" via the item's own formula and are
+    # excluded from the average, same as blanks.
     ai_plat = domains.get("ai_and_data_platforms", {})
-    ai_track = str(ai_plat.get("ai_spend_tracking_granularity", "")).strip()
-    if ai_track == "Per-Model / Per-Feature Token Attribution":
-        ai_plat["maturity"] = "Run"
-    elif ai_track == "Per-Project / GPU Cluster Allocation":
-        ai_plat["maturity"] = "Walk"
-    elif ai_track:
-        ai_plat["maturity"] = "Crawl"
+    _set_domain_maturity_from_scores(ai_plat, _choice_field_scores(data, "ai_and_data_platforms"))
 
     # Calculate weighted composite average score across domains using capability_weights
     resolved_w = resolve_weights(data)

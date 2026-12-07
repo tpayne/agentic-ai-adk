@@ -231,8 +231,11 @@ class TestPartialSingleDomainGeneration:
         assert ws_sc["D5"].value == "=E11"
         assert "1-year Compute Savings Plans" in str(ws_sc.cell(row=10, column=7).value)
         assert "Layer 3-year commitments" in str(ws_sc.cell(row=10, column=8).value)
-        # Col D formula does not fall back to fake "Crawl"
-        assert '"Crawl"' not in str(ws_sc.cell(row=10, column=4).value)
+        # Col D derives from Col E and returns empty string (not fake "Crawl") when unassessed
+        col_d_formula = str(ws_sc.cell(row=10, column=4).value)
+        col_e_formula = str(ws_sc.cell(row=10, column=5).value)
+        assert "ISNUMBER(E10)" in col_d_formula and col_d_formula.endswith(', "")')
+        assert "COUNTIF('Optimize - Rates & Commit'!J5:J5" in col_e_formula and col_e_formula.endswith(', "")')
 
         # Visual Analytics has ONLY the 1 scorecard chart (no 5-Lens charts or dangling refs)
         ws_vis = wb["Visual Analytics & Results"]
@@ -402,10 +405,13 @@ def test_blank_template_has_no_fabricated_kpi_or_crawl_defaults(tmp_path):
     for fabricated in ("13.8 / 20", "Walk (Emerging Run)", "6 Key Capabilities", "Automation (Avg 1.8/4)"):
         assert fabricated not in all_text
 
-    # Scorecard Col D never defaults empty questionnaire cells to "Crawl"
+    # Scorecard Col D derives from Col E (COUNTIF average) and never defaults empty cells to "Crawl"
     ws_sc = wb["Maturity Scorecard & Grading"]
     for row in range(10, 18):
-        assert '"Crawl"' not in str(ws_sc.cell(row=row, column=4).value)
+        col_d = str(ws_sc.cell(row=row, column=4).value)
+        col_e = str(ws_sc.cell(row=row, column=5).value)
+        assert f"ISNUMBER(E{row})" in col_d and col_d.endswith(', "")')
+        assert "COUNTIF(" in col_e and col_e.endswith(', "")')
 
     # Visual Analytics Section 2 references exactly 8 scorecard rows (rows 52..59 -> Scorecard 10..17), never row 18/19
     ws_vis = wb["Visual Analytics & Results"]

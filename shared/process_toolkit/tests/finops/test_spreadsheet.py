@@ -95,15 +95,19 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     assert "Direct Cost Center Allocation Rate" in str(ws_uuc.cell(row=5, column=3).value)
 
     # Verify Optimize - Rates & Commit tab. Rows are grouped/sorted by Capability, and
-    # "Licensing & SaaS" (OPT-RATE-05) sorts before "Rate Optimization" (OPT-RATE-01), so
-    # OPT-RATE-05 -- not OPT-RATE-01 -- is row 5.
+    # "Licensing & SaaS" (OPT-RATE-05, OPT-RATE-08, OPT-RATE-09) sorts before
+    # "Rate Optimization" (OPT-RATE-01..), so OPT-RATE-05 is row 5 and OPT-RATE-01 is row 8.
     ws_ro = wb["Optimize - Rates & Commit"]
     assert "RATES & COMMITMENT" in str(ws_ro["A1"].value)
     assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-05"
     assert ws_ro.cell(row=5, column=2).value == "Licensing & SaaS"
-    assert ws_ro.cell(row=6, column=1).value == "OPT-RATE-01"
-    assert ws_ro.cell(row=6, column=2).value == "Rate Optimization"
-    assert "Current Compute Commitment Coverage" in str(ws_ro.cell(row=6, column=3).value)
+    assert ws_ro.cell(row=6, column=1).value == "OPT-RATE-08"
+    assert ws_ro.cell(row=6, column=2).value == "Licensing & SaaS"
+    assert ws_ro.cell(row=7, column=1).value == "OPT-RATE-09"
+    assert ws_ro.cell(row=7, column=2).value == "Licensing & SaaS"
+    assert ws_ro.cell(row=8, column=1).value == "OPT-RATE-01"
+    assert ws_ro.cell(row=8, column=2).value == "Rate Optimization"
+    assert "Current Compute Commitment Coverage" in str(ws_ro.cell(row=8, column=3).value)
 
     # Verify CC BY 4.0 attribution & non-endorsement footnote on Tab 1 and every sheet's print footer
     ov_texts = [str(c.value or "") for row in ws_ov.iter_rows() for c in row]
@@ -447,14 +451,17 @@ def test_questionnaire_col_d_descriptions_and_new_questions_roundtrip(tmp_path):
     assert "byol" in seen_ids["OPT-RATE-05"][2].lower() or "bring your own" in seen_ids["OPT-RATE-05"][2].lower()
     assert "focp" not in seen_ids["MGT-03"][2].lower()
 
-    # 3. Verify all 8 Scorecard rows reference Column J (the Maturity column on the
-    # 13-column tabs that back every scorecard area) on the exact corresponding tab rows
+    # 3. Verify all 8 Scorecard rows aggregate multi-question Column J ranges via COUNTIF
+    # in Col E (Score 1-5) and derive Col D (Current Maturity) from E{row}
     ws_sc = wb["Maturity Scorecard & Grading"]
     for sc_row in range(10, 18):
-        formula = str(ws_sc.cell(row=sc_row, column=4).value or "")
-        assert "!J" in formula, f"Scorecard row {sc_row} does not reference Column J: {formula}"
-        assert "!H" not in formula, f"Scorecard row {sc_row} has stale Column H ref: {formula}"
-        assert "!I" not in formula, f"Scorecard row {sc_row} has stale Column I ref: {formula}"
+        mat_formula = str(ws_sc.cell(row=sc_row, column=4).value or "")
+        score_formula = str(ws_sc.cell(row=sc_row, column=5).value or "")
+        assert f"ISNUMBER(E{sc_row})" in mat_formula, f"Scorecard row {sc_row} Col D should derive from E{sc_row}: {mat_formula}"
+        assert "COUNTIF(" in score_formula, f"Scorecard row {sc_row} Col E should average via COUNTIF: {score_formula}"
+        assert "!J" in score_formula, f"Scorecard row {sc_row} Col E does not reference Column J: {score_formula}"
+        assert "!H" not in score_formula, f"Scorecard row {sc_row} has stale Column H ref: {score_formula}"
+        assert "!I" not in score_formula, f"Scorecard row {sc_row} has stale Column I ref: {score_formula}"
 
     # 4. Fill in answers for all new/split questions and verify round-trip import into JSON
     new_answers = {
@@ -735,6 +742,112 @@ def test_2026_framework_capabilities_domain_alignment_and_instructions_note(tmp_
     assert "Architecting & Workload Placement" in inst_text
     assert "Governance, Policy & Risk" in inst_text
     assert "Executive Strategy Alignment" in inst_text
+
+
+def test_scorecard_multi_question_averaging_and_2026_additions(tmp_path):
+    """Verifies:
+    1. All 8 new SaaS, multi-cloud commercial, AI/GPU, and TBM questions exist on the right
+       tabs/capabilities (including Reporting & Analytics) with Excel-safe dropdowns (<255 chars, no commas).
+    2. Maturity Scorecard Col E averages multi-cell Column J ranges per CAP area (not single proxies).
+    3. Multi-question Python import averaging prevents a single 'Run' anchor from masking 'Crawl' answers.
+    4. 'Not Applicable' answers on AI/SaaS/BYOL questions evaluate to N/A and do not penalize domain maturity.
+    """
+    out_file = tmp_path / "finops_multi_avg.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(out_file), blank_template=True)
+    wb = openpyxl.load_workbook(str(out_file))
+
+    # 1. Verify Excel DataValidation safety across all choice-based questions (<255 chars, no internal commas)
+    for tab in QUESTIONNAIRE_TABS:
+        for item in tab["items"]:
+            choices = item.get("choices") or []
+            if choices:
+                for ch in choices:
+                    assert "," not in ch, f"{item['id']} choice contains comma that splits Excel dropdown: {ch!r}"
+                joined = ",".join(c.replace('"', "").replace("'", "") for c in choices)
+                assert len(joined) < 255, f"{item['id']} dropdown exceeds Excel 255-char limit ({len(joined)} chars)"
+
+    # 2. Verify all 8 new questions and their exact tab & capability assignments
+    expected_additions = {
+        "UUC-12": ("Understand Usage & Cost", "Reporting & Analytics"),
+        "OPT-RATE-08": ("Optimize - Rates & Commit", "Licensing & SaaS"),
+        "OPT-RATE-09": ("Optimize - Rates & Commit", "Licensing & SaaS"),
+        "OPT-RATE-10": ("Optimize - Rates & Commit", "Rate Optimization"),
+        "OPT-RATE-11": ("Optimize - Rates & Commit", "Rate Optimization"),
+        "OPT-RATE-12": ("Optimize - Rates & Commit", "Rate Optimization"),
+        "OPT-WORK-10": ("Optimize - Workload & Waste", "Usage Optimization"),
+        "OPT-TECH-08": ("Optimize - Network, Data, AI", "Architecting & Workload Placement"),
+    }
+    row_lookup = {}
+    for qid, (tab_title, exp_cap) in expected_additions.items():
+        ws = wb[tab_title]
+        found = None
+        for r in range(5, ws.max_row + 1):
+            if str(ws.cell(row=r, column=1).value or "").strip() == qid:
+                found = r
+                assert ws.cell(row=r, column=2).value == exp_cap
+                break
+        assert found is not None, f"Expected new question {qid} on {tab_title}"
+        row_lookup[qid] = (tab_title, found)
+
+    # 3. Verify every Scorecard area aggregates multiple rows (not a single proxy cell)
+    ws_sc = wb["Maturity Scorecard & Grading"]
+    for sc_row in range(10, 18):
+        score_f = str(ws_sc.cell(row=sc_row, column=5).value or "")
+        ranges = re.findall(r"!J(\d+):J(\d+)", score_f)
+        assert ranges, f"Row {sc_row} missing Column J ranges: {score_f}"
+        total_cells = sum(int(end) - int(start) + 1 for start, end in ranges)
+        # Every CAP area has at least 4 scored questions
+        assert total_cells >= 4, f"Row {sc_row} only aggregates {total_cells} cells: {score_f}"
+
+    # 4. Verify multi-question averaging on import: 1 Run anchor + 3 Crawl siblings -> Crawl (2.25)
+    def _set(ws, qid: str, val: str):
+        has_cap = ws.cell(row=4, column=2).value == "Capability"
+        ans_col = 8 if has_cap else 7
+        for r in range(5, ws.max_row + 1):
+            if str(ws.cell(row=r, column=1).value or "").strip() == qid:
+                ws.cell(row=r, column=ans_col, value=val)
+                return
+        raise AssertionError(f"{qid} not found on {ws.title}")
+
+    _set(wb["Overview & Scope"], "OV-01", "Averaged FinOps Corp")
+    ws_uuc = wb["Understand Usage & Cost"]
+    _set(ws_uuc, "UUC-01", "95%")  # Run (4.5)
+    _set(ws_uuc, "UUC-02", "40%")  # Crawl (1.5)
+    _set(ws_uuc, "UUC-04", "No Enforcement")  # Crawl (1.5)
+    _set(ws_uuc, "UUC-08", "Not Allocated")  # Crawl (1.5)
+    _set(ws_uuc, "UUC-12", "No Business / Application Portfolio Mapping")  # Crawl (1.5)
+    # Mark all AI questions Not Applicable -> must NOT produce Crawl for ai_and_data_platforms
+    _set(ws_uuc, "OPT-TECH-03", "Not Applicable (No Material AI / GPU Workloads)")
+    _set(wb["Quantify Business Value"], "OPT-TECH-04", "Not Applicable (No Material AI / LLM Workloads)")
+    _set(wb["Optimize - Workload & Waste"], "OPT-WORK-10", "Not Applicable (No Material GPU / AI Compute)")
+    _set(wb["Optimize - Network, Data, AI"], "OPT-TECH-08", "Not Applicable (No Material AI / LLM Workloads)")
+    # Fill new SaaS & commercial questions
+    ws_ro = wb["Optimize - Rates & Commit"]
+    _set(ws_ro, "OPT-RATE-08", "Automated SaaS Spend Ingestion & BU Chargeback")
+    _set(ws_ro, "OPT-RATE-09", "Automated Monthly Usage Tracking & Seat Reclamation")
+    _set(ws_ro, "OPT-RATE-10", "Automated Monthly Burn-Down Forecast & Renewal Modeling")
+    _set(ws_ro, "OPT-RATE-11", "Formal Marketplace Policy Integrated with Commit Strategy")
+    _set(ws_ro, "OPT-RATE-12", "Centralized Shared Scope with Full Contract Flexibility")
+    wb.save(str(out_file))
+
+    res = import_finops_assessment_spreadsheet(file_path=str(out_file), persist=False, seed_from_baseline=False)
+    assert res["status"] == "SUCCESS"
+    domains = res["data"]["domains"]
+    # 1 Run (4.5) + 4 Crawl (1.5*4) = 10.5 / 5 = 2.10 -> Crawl (NOT Run from UUC-01 alone!)
+    assert domains["cost_allocation_and_metadata"]["maturity"] == "Crawl"
+    assert domains["cost_allocation_and_metadata"]["tbm_product_pnl_mapping"] == "No Business / Application Portfolio Mapping"
+    # Rate optimization: all 5 new SaaS/commercial answers are Run -> Run
+    assert domains["rate_optimization"]["maturity"] == "Run"
+    assert domains["rate_optimization"]["saas_spend_allocation"] == "Automated SaaS Spend Ingestion & BU Chargeback"
+    assert domains["rate_optimization"]["enterprise_commit_drawdown"] == "Automated Monthly Burn-Down Forecast & Renewal Modeling"
+    assert domains["rate_optimization"]["marketplace_spend_governance"] == "Formal Marketplace Policy Integrated with Commit Strategy"
+    assert domains["rate_optimization"]["commitment_ownership_and_contract_model"] == "Centralized Shared Scope with Full Contract Flexibility"
+    # All AI items were N/A -> ai_and_data_platforms maturity must NOT be set to Crawl
+    assert domains["ai_and_data_platforms"].get("maturity", "") == ""
+    ai_caps = [c for c in res["data"]["capabilities"] if c["id"] in ("OPT-TECH-03", "OPT-TECH-04", "OPT-WORK-10", "OPT-TECH-08")]
+    assert len(ai_caps) == 4
+    assert all(c["maturity_level"] == "N/A" and c["score"] is None for c in ai_caps)
+
 
 
 

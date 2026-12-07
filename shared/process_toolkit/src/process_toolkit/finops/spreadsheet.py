@@ -319,13 +319,13 @@ QUESTIONNAIRE_TABS = [
                 "capability": "Allocation",
                 "aliases": ["CA-02"],
                 "topic": "Resource Tagging Compliance Rate",
-                "question": "What percentage of deployed cloud resources currently carry all mandatory cost allocation tags/labels?",
-                "description": "Checks how consistently deployed cloud resources actually have the required metadata tags or labels applied in practice.",
+                "question": "What percentage of taggable deployed cloud resources currently carry all mandatory cost allocation tags/labels?",
+                "description": "Checks how consistently taggable deployed cloud resources actually have the required metadata tags or labels applied in practice (complemented by spend-weighted allocation in UUC-01 for untaggable services).",
                 "metric_type": "Percentage (%) [e.g. 85%]",
-                "guidance": "Crawl: <60% | Walk: 60%-85% | Run: >=90% of taggable assets complying.",
+                "guidance": "Crawl: <70% | Walk: 70%-89% | Run: >=90% of taggable resources complying (95%+ for top-quartile mature practices).",
                 "target_field": "domains.cost_allocation_and_metadata.tagging_compliance_percentage",
                 "maturity_field": None,
-                "maturity_formula": _pct_formula(60, 85, norm_col="I"),
+                "maturity_formula": _pct_formula(70, 90, norm_col="I"),
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
                 "evidence_example": "AWS Tag Editor / Azure Policy Compliance Report / GCP Cloud Asset Inventory",
@@ -539,15 +539,43 @@ QUESTIONNAIRE_TABS = [
                 "topic": "AI / GenAI & GPU Spend Tracking",
                 "question": "How granularly is AI, LLM token consumption, and GPU inference/training spend tracked and attributed?",
                 "description": "Measures visibility into rapidly growing AI, GenAI API token, and GPU compute spend so costs can be attributed to individual models, products, and business features.",
-                "metric_type": "Choice: [Per-Model / Per-Feature Token Attribution / Per-Project / GPU Cluster Allocation / Central Pooled AI Budget / Untracked in General Cloud Spend]",
-                "guidance": "Crawl: Untracked | Walk: Pooled cluster allocation | Run: Per-model and per-feature token attribution.",
+                "metric_type": "Choice: [Per-Model / Per-Feature Token Attribution / Per-Project / GPU Cluster Allocation / Central Pooled AI Budget / Untracked in General Cloud Spend / Not Applicable (No Material AI / GPU Workloads)]",
+                "guidance": "Crawl: Untracked or central pooled budget | Walk: Per-project/cluster allocation | Run: Per-model and per-feature token attribution (choose Not Applicable if no material AI/GPU spend).",
                 "target_field": "domains.ai_and_data_platforms.ai_spend_tracking_granularity",
                 "maturity_field": "domains.ai_and_data_platforms.maturity",
-                "choices": ["Per-Model / Per-Feature Token Attribution", "Per-Project / GPU Cluster Allocation", "Central Pooled AI Budget", "Untracked in General Cloud Spend"],
-                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Per-Model / Per-Feature Token Attribution","Run", IF(I{row}="Per-Project / GPU Cluster Allocation","Walk","Crawl")))',
+                "choices": [
+                    "Per-Model / Per-Feature Token Attribution",
+                    "Per-Project / GPU Cluster Allocation",
+                    "Central Pooled AI Budget",
+                    "Untracked in General Cloud Spend",
+                    "Not Applicable (No Material AI / GPU Workloads)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (No Material AI / GPU Workloads)","N/A", IF(I{row}="Per-Model / Per-Feature Token Attribution","Run", IF(I{row}="Per-Project / GPU Cluster Allocation","Walk","Crawl"))))',
                 "scope": "AI & GenAI",
                 "confidence_default": "Medium",
                 "evidence_example": "OpenAI / Bedrock / Vertex AI project telemetry logs with application tagging",
+            },
+            {
+                "id": "UUC-12",
+                "capability": "Reporting & Analytics",
+                "aliases": ["UUC-12"],
+                "topic": "TBM, Application Portfolio & Product P&L Cost Mapping",
+                "question": "Are cloud costs mapped to an enterprise application portfolio, business capabilities, or product P&L (such as a TBM taxonomy)?",
+                "description": "Assesses whether cloud spend is translated beyond raw technical accounts and tags into business-level reporting (Technology Business Management / TBM taxonomy, application portfolio, or product P&L) so CIO/CFO and product owners see true total cost of ownership.",
+                "metric_type": "Choice: [Automated TBM / Product P&L Attribution (Near Real-Time) / Mapped to App Portfolio / Business Capabilities (Monthly) / Manual Mapping to IT Cost Centers Only / No Business / Application Portfolio Mapping]",
+                "guidance": "Crawl: No mapping or manual IT cost centers only | Walk: Monthly mapping to application portfolio/business capabilities | Run: Automated TBM / Product P&L attribution.",
+                "target_field": "domains.cost_allocation_and_metadata.tbm_product_pnl_mapping",
+                "maturity_field": None,
+                "choices": [
+                    "Automated TBM / Product P&L Attribution (Near Real-Time)",
+                    "Mapped to App Portfolio / Business Capabilities (Monthly)",
+                    "Manual Mapping to IT Cost Centers Only",
+                    "No Business / Application Portfolio Mapping",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Automated TBM / Product P&L Attribution (Near Real-Time)","Run", IF(I{row}="Mapped to App Portfolio / Business Capabilities (Monthly)","Walk","Crawl")))',
+                "scope": "Cloud Infrastructure / TBM",
+                "confidence_default": "High",
+                "evidence_example": "Apptio / TBM taxonomy mapping, CMDB application portfolio IDs, or Product P&L FinOps BI report",
             },
             {
                 "id": "QBV-07",
@@ -807,12 +835,18 @@ QUESTIONNAIRE_TABS = [
                 "topic": "AI Unit Cost Metric (Cost per 1k Tokens or Query)",
                 "question": "Is there a defined and monitored unit economic metric for GenAI workloads (e.g. Cost per 1,000 prompt/completion tokens or cost per search query)?",
                 "description": "Checks whether AI/GenAI features have measurable unit economics and rate/anomaly controls to prevent runaway inference bills as adoption scales.",
-                "metric_type": "Choice: [Monitored Continuously with Anomaly Gating / Calculated Periodically in BI Dashboards / Target Defined But Not Monitored / None]",
-                "guidance": "Crawl: None | Walk: Calculated periodically | Run: Monitored continuously with rate-limit and anomaly gating.",
+                "metric_type": "Choice: [Monitored Continuously with Anomaly Gating / Calculated Periodically in BI Dashboards / Target Defined But Not Monitored / None / Not Applicable (No Material AI / LLM Workloads)]",
+                "guidance": "Crawl: None | Walk: Calculated periodically | Run: Monitored continuously with rate-limit and anomaly gating (choose Not Applicable if no material AI/LLM workloads).",
                 "target_field": "domains.ai_and_data_platforms.ai_unit_cost_metric",
                 "maturity_field": None,
-                "choices": ["Monitored Continuously with Anomaly Gating", "Calculated Periodically in BI Dashboards", "Target Defined But Not Monitored", "None"],
-                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Monitored Continuously with Anomaly Gating","Run", IF(I{row}="Calculated Periodically in BI Dashboards","Walk","Crawl")))',
+                "choices": [
+                    "Monitored Continuously with Anomaly Gating",
+                    "Calculated Periodically in BI Dashboards",
+                    "Target Defined But Not Monitored",
+                    "None",
+                    "Not Applicable (No Material AI / LLM Workloads)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (No Material AI / LLM Workloads)","N/A", IF(I{row}="Monitored Continuously with Anomaly Gating","Run", IF(I{row}="Calculated Periodically in BI Dashboards","Walk","Crawl"))))',
                 "scope": "AI & GenAI",
                 "confidence_default": "Medium",
                 "evidence_example": "LangSmith / Arize / Helicone LLM observability unit cost report",
@@ -1135,11 +1169,11 @@ QUESTIONNAIRE_TABS = [
                 "question": "Do you use Bring Your Own License (BYOL) to reuse existing software licenses for cloud services (such as Azure Hybrid Benefit or AWS BYOL for Windows, SQL Server, Oracle, or Red Hat)?",
                 "description": "Checks whether eligible existing enterprise software licenses are applied to cloud virtual machines and databases instead of paying cloud providers again for license-included hourly pricing.",
                 "metric_type": "Choice: [Fully Utilized (>75%) / Partially Utilized (25-50%) / Unutilized (0%) / Not Applicable]",
-                "guidance": "Crawl: Paying cloud license markup (0% BYOL) | Walk: Partially utilized (25%-50%) | Run: >75% eligible workloads leveraging BYOL / Azure Hybrid Benefit (saving up to 40%).",
+                "guidance": "Crawl: Paying cloud license markup (0% BYOL) | Walk: Partially utilized (25%-50%) | Run: >75% eligible workloads leveraging BYOL / Azure Hybrid Benefit (choose Not Applicable if no eligible commercial licenses).",
                 "target_field": "domains.rate_optimization.licensing_optimization",
                 "maturity_field": None,
                 "choices": ["Fully Utilized (>75%)", "Partially Utilized (25-50%)", "Unutilized (0%)", "Not Applicable"],
-                "maturity_formula": '=IF(I{row}="","", IF(OR(I{row}="Fully Utilized (>75%)",I{row}="Not Applicable"),"Run", IF(I{row}="Partially Utilized (25-50%)","Walk","Crawl")))',
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable","N/A", IF(I{row}="Fully Utilized (>75%)","Run", IF(I{row}="Partially Utilized (25-50%)","Walk","Crawl"))))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
                 "evidence_example": "Microsoft EA Software Assurance audit / Azure Hybrid Benefit or AWS BYOL VM inventory",
@@ -1182,6 +1216,118 @@ QUESTIONNAIRE_TABS = [
                 "confidence_default": "High",
                 "evidence_example": "Cloud commitment purchasing policy, approval workflow RACI, and Finance/Procurement sign-off records",
             },
+            {
+                "id": "OPT-RATE-08",
+                "capability": "Licensing & SaaS",
+                "aliases": ["OPT-RATE-08"],
+                "topic": "SaaS Spend Visibility & Business Unit Allocation",
+                "question": "How are major enterprise SaaS platform costs (e.g. M365, Salesforce, ServiceNow, Atlassian, GitHub, Snowflake, Databricks) tracked and allocated to consuming business units?",
+                "description": "Evaluates whether SaaS subscriptions—a rapidly growing share of cloud-adjacent IT spend under FinOps Cloud+—are ingested into cost visibility and allocated to consuming departments rather than sitting in opaque central IT overhead.",
+                "metric_type": "Choice: [Automated SaaS Spend Ingestion & BU Chargeback / Tracked Centrally with Periodic BU Showback / Siloed Vendor Invoices / Central IT Overhead / Not Applicable (SaaS Out of Scope)]",
+                "guidance": "Crawl: Siloed vendor invoices in central IT overhead | Walk: Tracked centrally with periodic BU showback | Run: Automated SaaS spend ingestion & BU chargeback/showback.",
+                "target_field": "domains.rate_optimization.saas_spend_allocation",
+                "maturity_field": None,
+                "choices": [
+                    "Automated SaaS Spend Ingestion & BU Chargeback",
+                    "Tracked Centrally with Periodic BU Showback",
+                    "Siloed Vendor Invoices / Central IT Overhead",
+                    "Not Applicable (SaaS Out of Scope)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (SaaS Out of Scope)","N/A", IF(I{row}="Automated SaaS Spend Ingestion & BU Chargeback","Run", IF(I{row}="Tracked Centrally with Periodic BU Showback","Walk","Crawl"))))',
+                "scope": "SaaS & Shared Services",
+                "confidence_default": "Medium",
+                "evidence_example": "SaaS management platform (Zylo/Productiv/Torii) or FOCUS SaaS spend allocation dashboard",
+            },
+            {
+                "id": "OPT-RATE-09",
+                "capability": "Licensing & SaaS",
+                "aliases": ["OPT-RATE-09"],
+                "topic": "SaaS Active Seat Utilization & Inactive License Reclamation",
+                "question": "How frequently is SaaS active-user license utilization reviewed and are inactive or over-tiered seats reclaimed?",
+                "description": "Measures active license governance across enterprise SaaS tools—comparing monthly active users against paid seats and automatically reclaiming dormant licenses or downgrading unused premium tiers.",
+                "metric_type": "Choice: [Automated Monthly Usage Tracking & Seat Reclamation / Quarterly Manual License Review & Reclamation / Annual Renewal Review Only / Ad-Hoc / No License Utilization Tracking / Not Applicable (SaaS Out of Scope)]",
+                "guidance": "Crawl: No tracking or annual renewal review only | Walk: Quarterly manual license review and reclamation | Run: Automated monthly active-usage tracking & inactive seat reclamation.",
+                "target_field": "domains.rate_optimization.saas_license_reclamation",
+                "maturity_field": None,
+                "choices": [
+                    "Automated Monthly Usage Tracking & Seat Reclamation",
+                    "Quarterly Manual License Review & Reclamation",
+                    "Annual Renewal Review Only / Ad-Hoc",
+                    "No License Utilization Tracking",
+                    "Not Applicable (SaaS Out of Scope)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (SaaS Out of Scope)","N/A", IF(I{row}="Automated Monthly Usage Tracking & Seat Reclamation","Run", IF(I{row}="Quarterly Manual License Review & Reclamation","Walk","Crawl"))))',
+                "scope": "SaaS & Shared Services",
+                "confidence_default": "Medium",
+                "evidence_example": "SSO/IdP (Okta/Entra ID) active-user license utilization report and reclamation workflow logs",
+            },
+            {
+                "id": "OPT-RATE-10",
+                "capability": "Rate Optimization",
+                "aliases": ["OPT-RATE-10"],
+                "topic": "Enterprise Cloud Spend Commitment Drawdown (EDP / MACC / CUD)",
+                "question": "How actively are enterprise-level cloud spend commitments (e.g. AWS EDP/PPA, Azure MACC, GCP Enterprise Spend Commitments) tracked against burn-down targets and renewal milestones?",
+                "description": "Assesses commercial governance over multi-year enterprise cloud discount contracts so the organization avoids shortfall penalties, maximizes negotiated discount tiers, and prepares data-driven renewals well ahead of expiration.",
+                "metric_type": "Choice: [Automated Monthly Burn-Down Forecast & Renewal Modeling / Quarterly Manual Commit Tracking vs. Targets / Ad-Hoc or Near Contract Expiration Only / No Enterprise Commit Tracking / Not Applicable (No Enterprise Spend Commit)]",
+                "guidance": "Crawl: No tracking or near-expiration only | Walk: Quarterly manual commit tracking vs. contract targets | Run: Automated monthly burn-down forecasting & proactive renewal modeling.",
+                "target_field": "domains.rate_optimization.enterprise_commit_drawdown",
+                "maturity_field": None,
+                "choices": [
+                    "Automated Monthly Burn-Down Forecast & Renewal Modeling",
+                    "Quarterly Manual Commit Tracking vs. Targets",
+                    "Ad-Hoc or Near Contract Expiration Only",
+                    "No Enterprise Commit Tracking",
+                    "Not Applicable (No Enterprise Spend Commit)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (No Enterprise Spend Commit)","N/A", IF(I{row}="Automated Monthly Burn-Down Forecast & Renewal Modeling","Run", IF(I{row}="Quarterly Manual Commit Tracking vs. Targets","Walk","Crawl"))))',
+                "scope": "Cloud Infrastructure / Commercial",
+                "confidence_default": "High",
+                "evidence_example": "AWS EDP / Azure MACC / GCP Enterprise Commit burn-down tracker and Finance renewal model",
+            },
+            {
+                "id": "OPT-RATE-11",
+                "capability": "Rate Optimization",
+                "aliases": ["OPT-RATE-11"],
+                "topic": "Cloud Marketplace Spend Governance & Commit Retirement",
+                "question": "Are third-party software and SaaS purchases routed through Cloud Marketplaces (AWS, Azure, GCP) governed to maximize enterprise commitment drawdown (e.g. EDP/MACC retirement) and avoid duplicate spend?",
+                "description": "Checks whether Procurement, Finance, and FinOps coordinate cloud marketplace private offers so eligible ISV software purchases retire contractual cloud commitments under clear approval controls.",
+                "metric_type": "Choice: [Formal Marketplace Policy Integrated with Commit Strategy / Opportunistic Marketplace Purchases & Partial Tracking / Uncontrolled / Ad-Hoc Marketplace Spend / Not Applicable (No Marketplace Spend)]",
+                "guidance": "Crawl: Uncontrolled/ad-hoc marketplace spend | Walk: Opportunistic marketplace purchases with partial tracking | Run: Formal marketplace procurement policy integrated with EDP/MACC retirement strategy.",
+                "target_field": "domains.rate_optimization.marketplace_spend_governance",
+                "maturity_field": None,
+                "choices": [
+                    "Formal Marketplace Policy Integrated with Commit Strategy",
+                    "Opportunistic Marketplace Purchases & Partial Tracking",
+                    "Uncontrolled / Ad-Hoc Marketplace Spend",
+                    "Not Applicable (No Marketplace Spend)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (No Marketplace Spend)","N/A", IF(I{row}="Formal Marketplace Policy Integrated with Commit Strategy","Run", IF(I{row}="Opportunistic Marketplace Purchases & Partial Tracking","Walk","Crawl"))))',
+                "scope": "Cloud Infrastructure / Commercial",
+                "confidence_default": "Medium",
+                "evidence_example": "Cloud Marketplace procurement policy, private-offer register, and EDP/MACC decrement summary",
+            },
+            {
+                "id": "OPT-RATE-12",
+                "capability": "Rate Optimization",
+                "aliases": ["OPT-RATE-12"],
+                "topic": "Commitment Scope, Ownership & Commercial Contract Flexibility",
+                "question": "How are cloud commitment scope and ownership (central shared/root billing vs. isolated account/subscription ownership, and Direct EA/MCA/EDP vs. CSP/NCE/Reseller terms) governed to maximize discount sharing?",
+                "description": "Evaluates whether Reservations and Savings Plans are owned and scoped centrally to maximize cross-account utilization and whether commercial contract terms (direct enterprise agreement vs. CSP/NCE/reseller) preserve full commitment optimization flexibility.",
+                "metric_type": "Choice: [Centralized Shared Scope with Full Contract Flexibility / Hybrid Central & BU Ownership with Periodic Rebalancing / Siloed Account Ownership or Restrictive Reseller/CSP Terms / No Defined Ownership or Contract Governance]",
+                "guidance": "Crawl: Siloed account ownership or restrictive CSP/reseller terms | Walk: Hybrid central & BU ownership with periodic rebalancing | Run: Centralized shared-scope governance with full commercial contract flexibility.",
+                "target_field": "domains.rate_optimization.commitment_ownership_and_contract_model",
+                "maturity_field": None,
+                "choices": [
+                    "Centralized Shared Scope with Full Contract Flexibility",
+                    "Hybrid Central & BU Ownership with Periodic Rebalancing",
+                    "Siloed Account Ownership or Restrictive Reseller/CSP Terms",
+                    "No Defined Ownership or Contract Governance",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Centralized Shared Scope with Full Contract Flexibility","Run", IF(I{row}="Hybrid Central & BU Ownership with Periodic Rebalancing","Walk","Crawl")))',
+                "scope": "Cloud Infrastructure / Commercial",
+                "confidence_default": "High",
+                "evidence_example": "AWS Payer / Azure EA-MCA / CSP contract scope settings and RI/Savings Plan ownership RACI",
+            },
         ],
     },
     {
@@ -1214,17 +1360,17 @@ QUESTIONNAIRE_TABS = [
                 "id": "OPT-WORK-02",
                 "capability": "Usage Optimization",
                 "aliases": ["WO-01"],
-                "topic": "Production Average CPU Utilization (%)",
-                "question": "What is the average CPU utilization across your production virtual machine and container clusters?",
-                "description": "Provides an empirical indicator of compute efficiency—very low average CPU utilization typically signals over-provisioned instances and immediate rightsizing savings.",
+                "topic": "Production General-Purpose Average CPU Utilization (%)",
+                "question": "What is the average CPU utilization across your general-purpose production virtual machine and container clusters (excluding latency-critical, regulated burst, or GPU-bound workloads)?",
+                "description": "Provides an empirical indicator of compute efficiency on general-purpose fleets—very low average CPU utilization typically signals over-provisioned instances and immediate rightsizing savings, while excluding latency-sensitive or GPU-bound workloads that legitimately keep lower CPU headroom.",
                 "metric_type": "Percentage (%) [e.g. 22%]",
-                "guidance": "Crawl: <20% (severely oversized) | Walk: 20%-34% | Run: >=35% average utilization with autoscaling.",
+                "guidance": "Crawl: <20% on general-purpose fleets (severely oversized) | Walk: 20%-34% | Run: >=35% average utilization on general-purpose fleets with SLO-calibrated autoscaling (exclude latency-critical/burst/GPU-bound workloads).",
                 "target_field": "domains.workload_optimization.average_cpu_utilization",
                 "maturity_field": None,
                 "maturity_formula": _pct_formula(20, 35, norm_col="I"),
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
-                "evidence_example": "CloudWatch / Azure Monitor / Datadog 90-day CPU aggregate metric",
+                "evidence_example": "CloudWatch / Azure Monitor / Datadog 90-day CPU aggregate metric for general-purpose compute",
             },
             {
                 "id": "OPT-WORK-03",
@@ -1370,6 +1516,29 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "BigQuery Reservations / Snowflake Resource Monitor configuration DDL",
             },
             {
+                "id": "OPT-WORK-10",
+                "capability": "Usage Optimization",
+                "aliases": ["OPT-WORK-10"],
+                "topic": "GPU & AI Accelerator Utilization & Idle Governance",
+                "question": "How is GPU / AI accelerator utilization (for model training, fine-tuning, and inference) monitored and are idle or underutilized GPU instances automatically scaled down or reclaimed?",
+                "description": "Measures operational efficiency of high-cost GPU and AI accelerator fleets (e.g. NVIDIA H100/A100, AWS Trainium/Inferentia, GCP TPUs), where even small pockets of idle capacity can dominate monthly cloud bills.",
+                "metric_type": "Choice: [Automated GPU Telemetry with Scale-to-Zero / MIG Sharing / Regular GPU Monitoring with Manual Right-Sizing / Shutdown / Ad-Hoc Monitoring or Static Always-On GPUs / No GPU Utilization Tracking / Not Applicable (No Material GPU / AI Compute)]",
+                "guidance": "Crawl: No tracking or static always-on GPUs | Walk: Regular GPU monitoring with manual rightsizing/shutdown | Run: Automated GPU utilization telemetry with scale-to-zero or MIG/vGPU sharing.",
+                "target_field": "domains.ai_and_data_platforms.gpu_utilization_tracking",
+                "maturity_field": None,
+                "choices": [
+                    "Automated GPU Telemetry with Scale-to-Zero / MIG Sharing",
+                    "Regular GPU Monitoring with Manual Right-Sizing / Shutdown",
+                    "Ad-Hoc Monitoring or Static Always-On GPUs",
+                    "No GPU Utilization Tracking",
+                    "Not Applicable (No Material GPU / AI Compute)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (No Material GPU / AI Compute)","N/A", IF(I{row}="Automated GPU Telemetry with Scale-to-Zero / MIG Sharing","Run", IF(I{row}="Regular GPU Monitoring with Manual Right-Sizing / Shutdown","Walk","Crawl"))))',
+                "scope": "AI & GenAI",
+                "confidence_default": "Medium",
+                "evidence_example": "NVIDIA DCGM / Prometheus GPU utilization dashboard and Kubernetes GPU autoscaler / MIG policy",
+            },
+            {
                 "id": "MGT-08",
                 "capability": "Sustainability",
                 "aliases": ["SUST-01"],
@@ -1473,6 +1642,28 @@ QUESTIONNAIRE_TABS = [
                 "scope": "Data Platforms & Lakehouse",
                 "confidence_default": "Medium",
                 "evidence_example": "Architecture Decision Records (ADRs) / TCO comparison models for managed vs. self-hosted services",
+            },
+            {
+                "id": "OPT-TECH-08",
+                "capability": "Architecting & Workload Placement",
+                "aliases": ["OPT-TECH-08"],
+                "topic": "LLM Model Selection, Cost-Aware Routing & Token Efficiency",
+                "question": "Are AI/LLM workloads governed for cost-performance trade-offs—such as routing simpler tasks to smaller/cheaper models, enforcing prompt/context token efficiency, and using response/prompt caching?",
+                "description": "Evaluates architectural cost control for Generative AI applications—avoiding defaulting every request to frontier models when lightweight model routing, prompt optimization, semantic caching, and token rate limits can cut AI inference spend by 40%-80%.",
+                "metric_type": "Choice: [Automated Model Routing + Prompt Caching + Token Quotas / Documented Model Tiering with Periodic Prompt Reviews / Ad-Hoc Model Selection / Uncapped Frontier Models / Not Applicable (No Material AI / LLM Workloads)]",
+                "guidance": "Crawl: Ad-hoc model selection / uncapped frontier usage | Walk: Documented model tiering guidelines with periodic prompt reviews | Run: Automated model routing, prompt caching, and token quotas.",
+                "target_field": "domains.ai_and_data_platforms.llm_model_routing_and_token_efficiency",
+                "maturity_field": None,
+                "choices": [
+                    "Automated Model Routing + Prompt Caching + Token Quotas",
+                    "Documented Model Tiering with Periodic Prompt Reviews",
+                    "Ad-Hoc Model Selection / Uncapped Frontier Models",
+                    "Not Applicable (No Material AI / LLM Workloads)",
+                ],
+                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Not Applicable (No Material AI / LLM Workloads)","N/A", IF(I{row}="Automated Model Routing + Prompt Caching + Token Quotas","Run", IF(I{row}="Documented Model Tiering with Periodic Prompt Reviews","Walk","Crawl"))))',
+                "scope": "AI & GenAI",
+                "confidence_default": "Medium",
+                "evidence_example": "AI Gateway / LiteLLM routing config, prompt caching hit-rate report, and token rate-limit policies",
             },
         ],
     },
@@ -2219,6 +2410,46 @@ def _create_5_lens_assessment_tab(
 
 
 
+def _coalesce_maturity_ranges(tab_title: str, cells: List[str]) -> List[str]:
+    """Coalesces individual cell references (e.g. ['J5', 'J6', 'J7', 'J12']) on a
+    single worksheet into minimal contiguous Excel range references suitable for
+    standard non-array COUNTIF formulas (e.g. ["'Tab'!J5:J7", "'Tab'!J12:J12"])."""
+    by_col: Dict[str, List[int]] = {}
+    for cell_ref in cells:
+        m = re.match(r"^([A-Z]+)(\d+)$", str(cell_ref).strip())
+        if not m:
+            continue
+        by_col.setdefault(m.group(1), []).append(int(m.group(2)))
+
+    ranges: List[str] = []
+    for col_let in sorted(by_col):
+        rows = sorted(set(by_col[col_let]))
+        if not rows:
+            continue
+        run_start = rows[0]
+        run_end = rows[0]
+        for r in rows[1:]:
+            if r == run_end + 1:
+                run_end = r
+            else:
+                ranges.append(f"'{tab_title}'!{col_let}{run_start}:{col_let}{run_end}")
+                run_start = r
+                run_end = r
+        ranges.append(f"'{tab_title}'!{col_let}{run_start}:{col_let}{run_end}")
+    return ranges
+
+
+def _build_scorecard_average_formula(ranges: List[str]) -> str:
+    """Builds a standard, universal Excel formula averaging all scored maturity cells
+    (Run=4.5, Walk=3.0, Crawl=1.5) across one or more contiguous ranges while ignoring
+    blank and 'N/A' cells."""
+    run_expr = "+".join(f'COUNTIF({r},"Run")' for r in ranges)
+    walk_expr = "+".join(f'COUNTIF({r},"Walk")' for r in ranges)
+    crawl_expr = "+".join(f'COUNTIF({r},"Crawl")' for r in ranges)
+    cnt_expr = f"({run_expr}+{walk_expr}+{crawl_expr})"
+    return f'=IF({cnt_expr}>0, (({run_expr})*4.5+({walk_expr})*3+({crawl_expr})*1.5)/{cnt_expr}, "")'
+
+
 def _create_scorecard_tab(
     wb: openpyxl.Workbook,
     data: Optional[Dict[str, Any]] = None,
@@ -2229,12 +2460,16 @@ def _create_scorecard_tab(
 ) -> Optional[Dict[str, Any]]:
     """Builds the FinOps Maturity Assessment Scorecard & Grading tab with configurable percentage weights.
 
+    Each scorecard area aggregates (averages) ALL answered scored questions mapped to that
+    area across its domain tab (Run=4.5, Walk=3.0, Crawl=1.5; blanks and N/A excluded)
+    rather than relying on a single proxy anchor question.
+
     In blank-template mode, all 8 capability areas are included with dynamic cross-sheet
-    formulas and no fabricated default maturity levels. In captured-data mode, only
-    capability areas with captured metrics or domain maturity in `data` are included;
-    returns None (skipping the tab) when none were captured.
+    COUNTIF average formulas and no fabricated default maturity levels. In captured-data
+    mode, only capability areas with captured metrics or domain maturity in `data` are
+    included; returns None (skipping the tab) when none were captured.
     """
-    def _blank_template_cell(tab_title: str, preferred_ids: List[str], fallback: str = "I5") -> str:
+    def _blank_template_cells(tab_title: str, item_ids: List[str]) -> List[str]:
         for tab in QUESTIONNAIRE_TABS:
             if tab["title"] == tab_title:
                 has_cap_col = bool(tab.get("has_capability_column"))
@@ -2244,11 +2479,13 @@ def _create_scorecard_tab(
                     else tab["items"]
                 )
                 mat_col = "J" if has_cap_col else "I"
-                id_to_row = {item["id"]: 5 + idx for idx, item in enumerate(ordered_items)}
-                for iid in preferred_ids:
-                    if iid in id_to_row:
-                        return f"{mat_col}{id_to_row[iid]}"
-        return fallback
+                id_to_cell = {
+                    item["id"]: f"{mat_col}{5 + idx}"
+                    for idx, item in enumerate(ordered_items)
+                    if "{row}" in item.get("maturity_formula", "")
+                }
+                return [id_to_cell[iid] for iid in item_ids if iid in id_to_cell]
+        return []
 
     domain_specs = [
         {
@@ -2256,8 +2493,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-001"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-001"].phase,
             "tab": "Understand Usage & Cost",
-            "cell": _blank_template_cell("Understand Usage & Cost", ["UUC-01", "UUC-02", "UUC-04", "UUC-06", "OPT-TECH-03"]),
-            "item_ids": ["UUC-01", "UUC-02", "UUC-04", "UUC-06", "UUC-08", "UUC-10A", "UUC-10B", "OPT-TECH-03"],
+            "item_ids": ["UUC-01", "UUC-02", "UUC-04", "UUC-06", "UUC-08", "UUC-10A", "UUC-10B", "UUC-12", "OPT-TECH-03"],
             "domain_keys": ["cost_allocation_and_metadata", "ai_and_data_platforms"],
         },
         {
@@ -2265,7 +2501,6 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-002"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-002"].phase,
             "tab": "Understand Usage & Cost",
-            "cell": _blank_template_cell("Understand Usage & Cost", ["UUC-07", "UUC-11A", "QBV-07", "QBV-08"]),
             "item_ids": ["UUC-07", "UUC-11A", "UUC-11B", "UUC-11C", "UUC-11D", "QBV-07", "QBV-08"],
             "domain_keys": ["cost_allocation_and_metadata"],
         },
@@ -2274,7 +2509,6 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-003"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-003"].phase,
             "tab": "Quantify Business Value",
-            "cell": _blank_template_cell("Quantify Business Value", ["QBV-04", "QBV-05", "QBV-06", "QBV-09", "MGT-05"]),
             "item_ids": ["QBV-04", "QBV-04B", "QBV-05", "QBV-06", "QBV-09", "MGT-05"],
             "domain_keys": ["budgeting_and_forecasting"],
         },
@@ -2283,8 +2517,6 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-004"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-004"].phase,
             "tab": "Quantify Business Value",
-            # QBV-02 is the primary choice-based question (QBV-01 / QBV-01B are free-text N/A).
-            "cell": _blank_template_cell("Quantify Business Value", ["QBV-02", "QBV-02B", "QBV-03", "OPT-TECH-04"]),
             "item_ids": ["QBV-02", "QBV-02B", "QBV-03", "OPT-TECH-04"],
             "domain_keys": ["unit_economics_and_kpis"],
         },
@@ -2293,8 +2525,11 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-005"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-005"].phase,
             "tab": "Optimize - Rates & Commit",
-            "cell": _blank_template_cell("Optimize - Rates & Commit", ["OPT-RATE-01", "OPT-RATE-02"]),
-            "item_ids": ["OPT-RATE-01", "OPT-RATE-02", "OPT-RATE-03", "OPT-RATE-04", "OPT-RATE-05", "OPT-RATE-06", "OPT-RATE-07"],
+            "item_ids": [
+                "OPT-RATE-01", "OPT-RATE-02", "OPT-RATE-03", "OPT-RATE-04",
+                "OPT-RATE-05", "OPT-RATE-06", "OPT-RATE-07", "OPT-RATE-08",
+                "OPT-RATE-09", "OPT-RATE-10", "OPT-RATE-11", "OPT-RATE-12",
+            ],
             "domain_keys": ["rate_optimization"],
         },
         {
@@ -2302,8 +2537,11 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-006"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-006"].phase,
             "tab": "Optimize - Workload & Waste",
-            "cell": _blank_template_cell("Optimize - Workload & Waste", ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-08", "OPT-WORK-09", "OPT-TECH-05", "MGT-08"]),
-            "item_ids": ["OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04", "OPT-WORK-05", "OPT-WORK-06", "OPT-WORK-07", "OPT-WORK-08", "OPT-WORK-09", "OPT-TECH-05", "MGT-08"],
+            "item_ids": [
+                "OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04",
+                "OPT-WORK-05", "OPT-WORK-06", "OPT-WORK-07", "OPT-WORK-08",
+                "OPT-WORK-09", "OPT-WORK-10", "OPT-TECH-05", "MGT-08",
+            ],
             "domain_keys": ["workload_optimization", "sustainability"],
         },
         {
@@ -2311,8 +2549,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-007"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-007"].phase,
             "tab": "Optimize - Network, Data, AI",
-            "cell": _blank_template_cell("Optimize - Network, Data, AI", ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07"]),
-            "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07"],
+            "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07", "OPT-TECH-08"],
             "domain_keys": ["network_and_data_transfer"],
         },
         {
@@ -2320,8 +2557,10 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-008"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-008"].phase,
             "tab": "Manage FinOps Practice",
-            "cell": _blank_template_cell("Manage FinOps Practice", ["MGT-01", "MGT-01B", "MGT-03", "MGT-05B", "MGT-06B", "UUC-09"]),
-            "item_ids": ["MGT-01", "MGT-01B", "MGT-02", "MGT-03", "MGT-04", "MGT-05B", "MGT-06", "MGT-06B", "MGT-07", "MGT-09", "MGT-10", "UUC-09"],
+            "item_ids": [
+                "MGT-01", "MGT-01B", "MGT-02", "MGT-03", "MGT-04",
+                "MGT-05B", "MGT-06", "MGT-06B", "MGT-07", "MGT-09", "MGT-10", "UUC-09",
+            ],
             "domain_keys": ["organizational_governance_and_culture"],
         },
     ]
@@ -2350,22 +2589,33 @@ def _create_scorecard_tab(
     active_specs: List[Dict[str, Any]] = []
     if blank_template:
         for spec in domain_specs:
-            active_specs.append({**spec, "resolved_ref": f"'{spec['tab']}'!{spec['cell']}", "direct_maturity": None})
+            matched_cells = [
+                cell_map[(spec["tab"], iid)]
+                for iid in spec["item_ids"]
+                if (spec["tab"], iid) in cell_map
+            ]
+            if not matched_cells:
+                matched_cells = _blank_template_cells(spec["tab"], spec["item_ids"])
+            resolved_ranges = _coalesce_maturity_ranges(spec["tab"], matched_cells)
+            active_specs.append({**spec, "resolved_ranges": resolved_ranges, "direct_maturity": None})
     else:
         for spec in domain_specs:
-            resolved_cell = None
-            for iid in spec["item_ids"]:
-                if (spec["tab"], iid) in cell_map:
-                    resolved_cell = cell_map[(spec["tab"], iid)]
-                    break
-            if not resolved_cell and spec["id"] not in ("CAP-002", "CAP-004"):
+            matched_cells = [
+                cell_map[(spec["tab"], iid)]
+                for iid in spec["item_ids"]
+                if (spec["tab"], iid) in cell_map
+            ]
+            if not matched_cells and spec["id"] not in ("CAP-002", "CAP-004"):
                 # Allow tab-level scored fallback only for the primary area of a multi-area tab
-                resolved_cell = tab_fallback_map.get(spec["tab"])
+                fb = tab_fallback_map.get(spec["tab"])
+                if fb:
+                    matched_cells = [fb]
+            resolved_ranges = _coalesce_maturity_ranges(spec["tab"], matched_cells)
             direct_mat = _domain_direct_maturity(spec["domain_keys"])
-            if resolved_cell:
-                active_specs.append({**spec, "resolved_ref": f"'{spec['tab']}'!{resolved_cell}", "direct_maturity": direct_mat})
+            if resolved_ranges:
+                active_specs.append({**spec, "resolved_ranges": resolved_ranges, "direct_maturity": direct_mat})
             elif direct_mat and spec["id"] != "CAP-002":
-                active_specs.append({**spec, "resolved_ref": None, "direct_maturity": direct_mat})
+                active_specs.append({**spec, "resolved_ranges": [], "direct_maturity": direct_mat})
 
     if not active_specs:
         return None
@@ -2536,20 +2786,25 @@ def _create_scorecard_tab(
         c3.alignment = Alignment(horizontal="center", vertical="center")
         c3.border = cell_border
 
-        if spec["resolved_ref"]:
-            formula_mat = f'=IF({spec["resolved_ref"]}<>"", {spec["resolved_ref"]}, "")'
+        if spec["resolved_ranges"]:
+            # Multi-question average across all scored questions in this scorecard area
+            # (Run=4.5, Walk=3.0, Crawl=1.5; blanks and N/A excluded from denominator).
+            formula_score = _build_scorecard_average_formula(spec["resolved_ranges"])
+            formula_mat = f'=IF(ISNUMBER(E{idx}), IF(E{idx}>=3.8, "Run", IF(E{idx}>=2.3, "Walk", "Crawl")), "")'
         else:
             formula_mat = spec["direct_maturity"] or ""
+            formula_score = f'=IF(D{idx}="Run", 4.5, IF(D{idx}="Walk", 3.0, IF(D{idx}="Crawl", 1.5, "")))'
+
         c4 = ws.cell(row=idx, column=4, value=formula_mat)
         c4.font = font_bold
         c4.alignment = Alignment(horizontal="center", vertical="center")
         c4.border = cell_border
 
-        formula_score = f'=IF(D{idx}="Run", 4.5, IF(D{idx}="Walk", 3.0, IF(D{idx}="Crawl", 1.5, "")))'
         c5 = ws.cell(row=idx, column=5, value=formula_score)
         c5.font = font_bold
         c5.alignment = Alignment(horizontal="center", vertical="center")
         c5.border = cell_border
+        c5.number_format = "0.00"
 
         formula_grade = f'=IF(D{idx}="Run", "GOOD (Best Practice)", IF(D{idx}="Walk", "NEEDS WORK (Progressing)", IF(D{idx}="Crawl", "CRITICAL GAP (Urgent Action)", "NOT ASSESSED")))'
         c6 = ws.cell(row=idx, column=6, value=formula_grade)
@@ -4324,6 +4579,51 @@ def _parse_weight_column(raw_pairs: List[Tuple[str, Any]]) -> Dict[str, float]:
     return result
 
 
+def _eval_choice_maturity_formula(item: Dict[str, Any], answer: str) -> Optional[str]:
+    """Deterministically evaluates a choice-based Excel IF/OR maturity_formula string
+    against `answer` so Python import matches Excel's exact grading logic with zero drift."""
+    ans = answer.strip()
+    if not ans:
+        return None
+    formula = str(item.get("maturity_formula") or "").strip()
+    if formula == '="N/A"':
+        return "N/A"
+    m_outer = re.match(r'^=IF\([A-Z]+\{row\}="","",\s*(.*)\)$', formula)
+    if not m_outer:
+        return None
+    body = m_outer.group(1).strip()
+    while body.startswith("IF("):
+        m_or = re.match(r'^IF\(OR\(([^)]+)\),"([^"]+)",\s*(.*)\)$', body)
+        m_eq = re.match(r'^IF\([A-Z]+\{row\}="([^"]+)","([^"]+)",\s*(.*)\)$', body)
+        if m_or:
+            cond_vals = re.findall(r'[A-Z]+\{row\}="([^"]+)"', m_or.group(1))
+            if ans in cond_vals:
+                return m_or.group(2)
+            body = m_or.group(3).strip()
+        elif m_eq:
+            if ans == m_eq.group(1):
+                return m_eq.group(2)
+            body = m_eq.group(3).strip()
+        else:
+            return None
+    m_lit = re.match(r'^"([^"]+)"$', body)
+    if m_lit:
+        choices = item.get("choices") or []
+        # Apply the default else branch only when `answer` is an actual defined choice
+        if ans in choices:
+            return m_lit.group(1)
+    return None
+
+
+# Quick lookup map from Question ID (or legacy alias) to its canonical item dict
+ID_TO_ITEM: Dict[str, Dict[str, Any]] = {}
+for _tab in QUESTIONNAIRE_TABS:
+    for _item in _tab["items"]:
+        ID_TO_ITEM[_item["id"]] = _item
+        for _alias in _item.get("aliases", []):
+            ID_TO_ITEM.setdefault(_alias, _item)
+
+
 def import_finops_assessment_spreadsheet(
     file_path: Optional[str] = None,
     persist: bool = True,
@@ -4377,20 +4677,9 @@ def import_finops_assessment_spreadsheet(
         "FinOps Practice & Culture",
     ]
     capabilities: List[Dict[str, Any]] = []
-
-    # Map primary capability rows that set domain-level maturity
-    domain_maturity_targets = {
-        "domains.cost_allocation_and_metadata.allocation_percentage": "cost_allocation_and_metadata",
-        "domains.budgeting_and_forecasting.forecasting_cadence": "budgeting_and_forecasting",
-        "domains.rate_optimization.commitment_coverage_percentage": "rate_optimization",
-        "domains.workload_optimization.compute_rightsizing_cadence": "workload_optimization",
-        "domains.unit_economics_and_kpis.primary_unit_metrics": "unit_economics_and_kpis",
-        "domains.unit_economics_and_kpis.unit_economic_tracking_maturity": "unit_economics_and_kpis",
-        "domains.organizational_governance_and_culture.finops_operating_model": "organizational_governance_and_culture",
-        "domains.network_and_data_transfer.egress_spend_percentage": "network_and_data_transfer",
-        "domains.ai_and_data_platforms.ai_spend_tracking_granularity": "ai_and_data_platforms",
-        "domains.sustainability.emissions_tracking_status": "sustainability",
-    }
+    # Accumulate all scored question values per domain key for multi-question averaging
+    # (matching the Excel Maturity Scorecard's COUNTIF average across all scored questions).
+    domain_maturity_scores: Dict[str, List[float]] = {}
 
     excel_cap_weight_pairs: List[Tuple[str, Any]] = []
     excel_sc_weight_pairs: List[Tuple[str, Any]] = []
@@ -4627,56 +4916,119 @@ def import_finops_assessment_spreadsheet(
             score_num = None
             if maturity in ("Crawl", "Walk", "Run"):
                 score_num = 1.5 if maturity == "Crawl" else (3.0 if maturity == "Walk" else 4.5)
+            elif maturity == "N/A":
+                score_num = None
             elif (not maturity or maturity.startswith("=")) and answer:
-                # Deterministic fallback evaluation based on clean numbers or answer text
-                ans_lower = answer.lower()
-                if norm_num is not None:
-                    # Generic percentage / threshold evaluation
-                    if norm_num >= 80:
+                # 1. Exact parity with the item's own Excel choice maturity_formula (when defined)
+                known_item = ID_TO_ITEM.get(row_id)
+                exact_mat = _eval_choice_maturity_formula(known_item, answer) if known_item else None
+                if exact_mat in ("Crawl", "Walk", "Run"):
+                    maturity = exact_mat
+                    score_num = 1.5 if maturity == "Crawl" else (3.0 if maturity == "Walk" else 4.5)
+                elif exact_mat == "N/A":
+                    maturity = "N/A"
+                    score_num = None
+                else:
+                    # 2. Deterministic fallback evaluation based on clean numbers or answer text
+                    ans_lower = answer.lower()
+                    if any(na in ans_lower for na in ("not applicable", "out of scope", "n/a")):
+                        maturity = "N/A"
+                        score_num = None
+                    elif norm_num is not None:
+                        # Handle lower-is-better numeric metrics explicitly before generic % heuristic
+                        if row_id == "OPT-WORK-04":  # Unattached disks / orphaned volumes
+                            if norm_num == 0:
+                                maturity, score_num = "Run", 4.5
+                            elif norm_num <= 10:
+                                maturity, score_num = "Walk", 3.0
+                            else:
+                                maturity, score_num = "Crawl", 1.5
+                        elif row_id == "OPT-TECH-01":  # Egress spend %
+                            if norm_num <= 5:
+                                maturity, score_num = "Run", 4.5
+                            elif norm_num <= 12:
+                                maturity, score_num = "Walk", 3.0
+                            else:
+                                maturity, score_num = "Crawl", 1.5
+                        elif row_id == "QBV-06":  # Forecast variance %
+                            if norm_num <= 5:
+                                maturity, score_num = "Run", 4.5
+                            elif norm_num <= 15:
+                                maturity, score_num = "Walk", 3.0
+                            else:
+                                maturity, score_num = "Crawl", 1.5
+                        elif row_id == "QBV-08":  # Anomaly resolution SLA hours
+                            if norm_num <= 8:
+                                maturity, score_num = "Run", 4.5
+                            elif norm_num <= 48:
+                                maturity, score_num = "Walk", 3.0
+                            else:
+                                maturity, score_num = "Crawl", 1.5
+                        elif row_id == "OPT-WORK-02":  # Production CPU utilization %
+                            if norm_num >= 35:
+                                maturity, score_num = "Run", 4.5
+                            elif norm_num >= 20:
+                                maturity, score_num = "Walk", 3.0
+                            else:
+                                maturity, score_num = "Crawl", 1.5
+                        elif row_id == "UUC-02":  # Taggable resource tagging compliance %
+                            if norm_num >= 90:
+                                maturity, score_num = "Run", 4.5
+                            elif norm_num >= 70:
+                                maturity, score_num = "Walk", 3.0
+                            else:
+                                maturity, score_num = "Crawl", 1.5
+                        else:
+                            # Generic higher-is-better percentage / threshold evaluation
+                            if norm_num >= 80:
+                                maturity, score_num = "Run", 4.5
+                            elif norm_num >= 50:
+                                maturity, score_num = "Walk", 3.0
+                            else:
+                                maturity, score_num = "Crawl", 1.5
+                    elif any(w in ans_lower for w in (
+                        "run", "deny", "implemented", "daily", "continuous", "proportional",
+                        "intelligent", "predictive", "allowlist", "chartered", "staggered",
+                        "automated enforcement", "security approved", "fully automated",
+                        "direct csp", "real-time", "near real-time",
+                        "automated tbm", "automated saas", "seat reclamation",
+                        "burn-down forecast", "formal marketplace", "centralized shared scope",
+                        "scale-to-zero", "automated model routing", "per-model / per-feature",
+                    )):
                         maturity = "Run"
                         score_num = 4.5
-                    elif norm_num >= 50:
+                    elif any(w in ans_lower for w in (
+                        "walk", "linter", "in progress", "monthly", "quarterly", "semi-automated",
+                        "rule-based", "budget approval", "pre-allocated", "managed-first",
+                        "dedicated", "partial", "alert-only", "automated lifecycle",
+                        "mapped to app portfolio", "tracked centrally", "opportunistic marketplace",
+                        "hybrid central", "regular gpu", "documented model tiering",
+                        "per-project / gpu",
+                    )):
                         maturity = "Walk"
                         score_num = 3.0
-                    else:
+                    elif any(w in ans_lower for w in (
+                        "crawl", "manual", "not started", "none", "single",
+                        "no budgets", "no lifecycle", "no autoscaling", "no controls",
+                        "no guardrails", "no review", "ad-hoc", "no enforcement", "not allocated",
+                        "siloed", "uncontrolled", "no enterprise commit", "no defined ownership",
+                        "no gpu utilization", "no license utilization", "no business / application",
+                        "uncapped frontier", "untracked",
+                    )):
                         maturity = "Crawl"
                         score_num = 1.5
-                elif any(w in ans_lower for w in (
-                    "run", "deny", "implemented", "daily", "continuous", "proportional",
-                    "intelligent", "predictive", "allowlist", "chartered", "staggered",
-                    "automated enforcement", "security approved", "fully automated",
-                    "direct csp", "real-time", "near real-time",
-                )):
-                    maturity = "Run"
-                    score_num = 4.5
-                elif any(w in ans_lower for w in (
-                    "walk", "linter", "in progress", "monthly", "quarterly", "semi-automated",
-                    "rule-based", "budget approval", "pre-allocated", "managed-first",
-                    "dedicated", "partial", "alert-only", "automated lifecycle",
-                )):
-                    maturity = "Walk"
-                    score_num = 3.0
-                elif any(w in ans_lower for w in (
-                    "crawl", "manual", "not started", "none", "single",
-                    "no budgets", "no lifecycle", "no autoscaling", "no controls",
-                    "no guardrails", "no review", "ad-hoc",
-                )):
-                    maturity = "Crawl"
-                    score_num = 1.5
-                else:
-                    maturity = "N/A"
+                    else:
+                        maturity = "N/A"
 
             if target_path and answer:
                 _set_nested_val(current_data, target_path, answer)
                 extracted_count += 1
 
-            if target_path in domain_maturity_targets:
-                domain_key = domain_maturity_targets[target_path]
-                if domain_key not in current_data.setdefault("domains", {}):
-                    current_data["domains"][domain_key] = {}
-                if maturity in ("Crawl", "Walk", "Run"):
-                    current_data["domains"][domain_key]["maturity"] = maturity
-                    extracted_count += 1
+            # Aggregate scored questions across each domain (ignoring blank and N/A)
+            if target_path.startswith("domains.") and score_num is not None:
+                parts = target_path.split(".")
+                if len(parts) >= 2:
+                    domain_maturity_scores.setdefault(parts[1], []).append(score_num)
 
             # Append structured capability object
             cap_record: Dict[str, Any] = {
@@ -4695,6 +5047,15 @@ def import_finops_assessment_spreadsheet(
             if cap_name:
                 cap_record["capability"] = cap_name
             capabilities.append(cap_record)
+
+    # Set each domain's maturity from the average of all scored questions in that domain
+    for domain_key, scores in domain_maturity_scores.items():
+        if not scores:
+            continue
+        avg_dom = sum(scores) / len(scores)
+        agg_mat = "Run" if avg_dom >= 3.8 else ("Walk" if avg_dom >= 2.3 else "Crawl")
+        current_data.setdefault("domains", {}).setdefault(domain_key, {})["maturity"] = agg_mat
+        extracted_count += 1
 
     current_data["capabilities"] = capabilities
 
