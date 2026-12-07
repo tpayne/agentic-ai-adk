@@ -28,6 +28,7 @@ from .weights import (
     DEFAULT_CAPABILITY_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
     DOMAIN_DISPLAY_NAMES,
+    LEGACY_CAPABILITY_ALIASES,
     LEGACY_DOMAIN_WEIGHT_KEYS,
     apply_weight_updates,
     compute_weighted_average,
@@ -229,12 +230,19 @@ def _parse_weight_updates_from_text(text: str) -> Dict[str, Any]:
                 result["domain_updates"][dom_key] = float(m.group(1))
                 break
 
-    # Match 22 FinOps Foundation Capabilities (e.g., "Rate Optimization weight to 18%", "set Cloud Sustainability weight to 0%")
+    # Match 22 FinOps Foundation Capabilities (2026 canonical names + legacy 2024 aliases)
     for cap_name in DEFAULT_CAPABILITY_WEIGHTS:
         pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(cap_name)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
         m = re.search(pat, text, re.IGNORECASE)
         if m:
             result["capability_updates"][cap_name] = float(m.group(1))
+    for legacy_alias, canonical_name in LEGACY_CAPABILITY_ALIASES.items():
+        if canonical_name in result["capability_updates"]:
+            continue
+        pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(legacy_alias)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            result["capability_updates"][canonical_name] = float(m.group(1))
 
     # Match CAP-001..CAP-008 scorecard area IDs
     for cap_id in DEFAULT_SCORECARD_AREA_WEIGHTS:

@@ -73,7 +73,7 @@ def test_update_finops_assessment_custom_weights_and_presets(tmp_path):
     assert abs(sum(data["capability_weights"]["domain_weights"].values()) - 100.0) < 0.2
     assert data["capability_weights"]["domain_weights"]["manage_finops_practice"] == pytest.approx(30.0, abs=0.5)
 
-    # 2. Customize specific capability weights via NL (auto-normalized to 100%)
+    # 2. Customize specific capability weights via NL (including legacy 2024 alias -> 2026 canonical name)
     res_custom = update_finops_assessment(
         update_request="Set Rate Optimization weight to 25% and Cloud Sustainability weight to 0%",
         regenerate_report=False,
@@ -84,7 +84,7 @@ def test_update_finops_assessment_custom_weights_and_presets(tmp_path):
     data2 = load_master_finops_json()
     cw = data2["capability_weights"]
     assert cw["is_custom"] is True
-    assert cw["capability_weights"]["Cloud Sustainability"] == 0.0
+    assert cw["capability_weights"]["Sustainability"] == 0.0
     assert cw["capability_weights"]["Rate Optimization"] > 15.0
     assert abs(sum(cw["capability_weights"].values()) - 100.0) < 0.2
 
@@ -92,7 +92,7 @@ def test_update_finops_assessment_custom_weights_and_presets(tmp_path):
     wb = openpyxl.load_workbook(str(sheet_file))
     ws_w = wb["Capability Weights & Config"]
     cap_map = {ws_w.cell(row=r, column=2).value: ws_w.cell(row=r, column=4).value for r in range(11, 33)}
-    assert cap_map["Cloud Sustainability"] == 0.0
+    assert cap_map["Sustainability"] == 0.0
     assert cap_map["Rate Optimization"] > 0.15
 
 

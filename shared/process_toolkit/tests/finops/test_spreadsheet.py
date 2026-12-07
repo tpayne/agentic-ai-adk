@@ -123,11 +123,11 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
             for cell in row:
                 assert "Official FinOps Foundation" not in str(cell.value or "")
 
-    # Verify Optimize - Network, Data, AI tab (single capability, so no reordering)
+    # Verify Optimize - Network, Data, AI tab (Architecting & Workload Placement)
     ws_tech = wb["Optimize - Network, Data, AI"]
     assert "NETWORK, DATA SERVICES & AI" in str(ws_tech["A1"].value)
     assert ws_tech.cell(row=5, column=1).value == "OPT-TECH-01"
-    assert ws_tech.cell(row=5, column=2).value == "Architecting for Cloud"
+    assert ws_tech.cell(row=5, column=2).value == "Architecting & Workload Placement"
     assert "Egress" in str(ws_tech.cell(row=5, column=3).value)
 
     # Verify Maturity Scorecard & Grading tab
@@ -206,11 +206,12 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     _set_by_id(ws_ov, "OV-01", "Acme HyperScale Logistics")
     _set_by_id(ws_ov, "OV-04", "$18,500,000")
 
-    # 2. Fill Understand Usage & Cost
+    # 2. Fill Understand Usage & Cost (includes AI spend attribution under Allocation)
     ws_uuc = wb["Understand Usage & Cost"]
     _set_by_id(ws_uuc, "UUC-01", "85%", maturity="Walk")
     _set_by_id(ws_uuc, "UUC-03", "CostCenter, Environment, Owner, ApplicationID")
     _set_by_id(ws_uuc, "UUC-04", "Cloud Policy Deny (SCPs/Azure Policy)")
+    _set_by_id(ws_uuc, "OPT-TECH-03", "Per-Model / Per-Feature Token Attribution")
 
     # 3. Fill Optimize - Rates & Commit
     ws_ro = wb["Optimize - Rates & Commit"]
@@ -225,7 +226,6 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     # 5. Fill Optimize - Network, Data, AI
     ws_tech = wb["Optimize - Network, Data, AI"]
     _set_by_id(ws_tech, "OPT-TECH-01", "7.5%")
-    _set_by_id(ws_tech, "OPT-TECH-03", "Per-Model / Per-Feature Token Attribution")
 
     # 6. Fill one real row of the 5-Lens Assessment tab -- this tab is
     # never auto-populated with sample data (see spreadsheet.py's own
@@ -303,14 +303,14 @@ def test_spreadsheet_configurable_weights_roundtrip(tmp_path):
     cap_rows = [ws_w.cell(row=r, column=2).value for r in range(11, 33)]
     assert len(cap_rows) == 22
     assert "Rate Optimization" in cap_rows
-    assert "Cloud Sustainability" in cap_rows
+    assert "Sustainability" in cap_rows
 
     # Simulate assessor customizing weights in Excel:
-    # Set Rate Optimization (Row 18) to 25% (0.25) and Cloud Sustainability (Row 19) to 0% (0.0)
+    # Set Rate Optimization to 25% (0.25) and Sustainability to 0% (0.0)
     for r in range(11, 33):
         if ws_w.cell(row=r, column=2).value == "Rate Optimization":
             ws_w.cell(row=r, column=4, value=0.25)
-        elif ws_w.cell(row=r, column=2).value == "Cloud Sustainability":
+        elif ws_w.cell(row=r, column=2).value == "Sustainability":
             ws_w.cell(row=r, column=4, value=0.0)
 
     # Also customize Scorecard CAP-005 (Rate Optimization, Row 14) to 30%
@@ -321,7 +321,7 @@ def test_spreadsheet_configurable_weights_roundtrip(tmp_path):
     assert res["status"] == "SUCCESS"
     cw = res["data"]["capability_weights"]
     assert cw["is_custom"] is True
-    assert cw["capability_weights"]["Cloud Sustainability"] == 0.0
+    assert cw["capability_weights"]["Sustainability"] == 0.0
     assert cw["capability_weights"]["Rate Optimization"] > 20.0
     assert abs(sum(cw["capability_weights"].values()) - 100.0) < 0.2
     assert cw["scorecard_area_weights"]["CAP-005"] > 20.0
@@ -688,6 +688,54 @@ def test_cover_page_layout_roundtrip_subbanners_and_13col_fallback(tmp_path):
     assert res["data"]["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] == "88%"
     uuc01_caps = [c for c in res["data"]["capabilities"] if c.get("id") == "UUC-01"]
     assert uuc01_caps and uuc01_caps[0].get("capability") == "Allocation"
+
+
+def test_2026_framework_capabilities_domain_alignment_and_instructions_note(tmp_path):
+    """Validates strict 2026 FinOps Foundation Framework alignment:
+    - All 22 capabilities in FINOPS_CAPABILITIES_2026 match DOMAIN_TO_CAPABILITIES (names & domains).
+    - Every question on the 6 domain tabs uses a canonical 2026 capability belonging to that tab's domain.
+    - Instructions tab includes an explicit FinOps Framework 2026 Standard note.
+    """
+    from process_toolkit.finops.spreadsheet import FINOPS_CAPABILITIES_2026
+    from process_toolkit.finops.weights import DOMAIN_TO_CAPABILITIES, DEFAULT_CAPABILITY_WEIGHTS
+
+    domain_names = {
+        "understand_usage_and_cost": "Understand Usage & Cost",
+        "quantify_business_value": "Quantify Business Value",
+        "optimize_usage_and_cost": "Optimize Usage & Cost",
+        "manage_finops_practice": "Manage the FinOps Practice",
+    }
+    cap_to_domain = {
+        cap: domain_names[dom_key]
+        for dom_key, caps in DOMAIN_TO_CAPABILITIES.items()
+        for cap in caps
+    }
+
+    assert {c["capability"] for c in FINOPS_CAPABILITIES_2026} == set(DEFAULT_CAPABILITY_WEIGHTS)
+    for entry in FINOPS_CAPABILITIES_2026:
+        assert entry["domain"] == cap_to_domain[entry["capability"]]
+
+    for tab in QUESTIONNAIRE_TABS:
+        if not tab.get("has_capability_column"):
+            continue
+        for item in tab["items"]:
+            cap = item["capability"]
+            assert cap in cap_to_domain, f"Non-2026 capability {cap!r} on {item['id']}"
+            assert cap_to_domain[cap] == tab["domain"], (
+                f"{item['id']} on {tab['title']} has capability {cap!r} (belongs to {cap_to_domain[cap]!r})"
+            )
+
+    out_file = tmp_path / "framework_2026.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(out_file), blank_template=True)
+    wb = openpyxl.load_workbook(str(out_file))
+    ws_inst = wb["Instructions & Framework"]
+    inst_text = "\n".join(str(c.value or "") for row in ws_inst.iter_rows() for c in row)
+    assert "FinOps Framework 2026 Standard" in inst_text
+    assert "Usage Optimization" in inst_text
+    assert "Architecting & Workload Placement" in inst_text
+    assert "Governance, Policy & Risk" in inst_text
+    assert "Executive Strategy Alignment" in inst_text
+
 
 
 

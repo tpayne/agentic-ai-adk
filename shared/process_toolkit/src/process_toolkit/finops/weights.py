@@ -19,7 +19,7 @@ import copy
 from typing import Any, Dict, List, Optional, Tuple
 
 
-# Official 4 FinOps Foundation Domains -> 22 Capabilities mapping
+# Official 4 FinOps Foundation Domains -> 22 Capabilities mapping (2026 FinOps Framework)
 DOMAIN_TO_CAPABILITIES: Dict[str, List[str]] = {
     "understand_usage_and_cost": [
         "Data Ingestion",
@@ -28,65 +28,77 @@ DOMAIN_TO_CAPABILITIES: Dict[str, List[str]] = {
         "Anomaly Management",
     ],
     "optimize_usage_and_cost": [
-        "Architecting for Cloud",
-        "Workload Optimization",
+        "Architecting & Workload Placement",
+        "Usage Optimization",
         "Licensing & SaaS",
         "Rate Optimization",
-        "Cloud Sustainability",
+        "Sustainability",
     ],
     "quantify_business_value": [
         "Planning & Estimating",
         "Forecasting",
         "Budgeting",
-        "Benchmarking",
+        "KPIs & Benchmarking",
         "Unit Economics",
     ],
     "manage_finops_practice": [
+        "Executive Strategy Alignment",
         "FinOps Practice Operations",
         "FinOps Education & Enablement",
-        "Cloud Policy & Governance",
+        "Governance, Policy & Risk",
         "Invoicing & Chargeback",
         "FinOps Assessment",
-        "Onboarding Workloads",
-        "FinOps Tools & Services",
+        "Automation, Tools & Services",
         "Intersecting Disciplines",
     ],
 }
 
+# Backwards-compatibility aliases mapping legacy 2024 FinOps Framework capability names
+# to their official 2026 FinOps Foundation Framework canonical names.
+LEGACY_CAPABILITY_ALIASES: Dict[str, str] = {
+    "architecting for cloud": "Architecting & Workload Placement",
+    "workload optimization": "Usage Optimization",
+    "cloud sustainability": "Sustainability",
+    "benchmarking": "KPIs & Benchmarking",
+    "cloud policy & governance": "Governance, Policy & Risk",
+    "finops tools & services": "Automation, Tools & Services",
+    "onboarding workloads": "Executive Strategy Alignment",
+}
+
 DOMAIN_DISPLAY_NAMES: Dict[str, str] = {
-    "understand_usage_and_cost": "Understand Cloud Usage & Cost",
-    "optimize_usage_and_cost": "Optimize Cloud Usage & Cost",
+    "understand_usage_and_cost": "Understand Usage & Cost",
+    "optimize_usage_and_cost": "Optimize Usage & Cost",
     "quantify_business_value": "Quantify Business Value",
     "manage_finops_practice": "Manage the FinOps Practice",
 }
 
 # Sensible Enterprise Default Capability Weights (exact sum = 100.0%)
 DEFAULT_CAPABILITY_WEIGHTS: Dict[str, float] = {
-    # 1.0 Understand Cloud Usage & Cost (25.0%)
+    # 1.0 Understand Usage & Cost (25.0%)
     "Data Ingestion": 5.0,
     "Allocation": 9.0,
     "Reporting & Analytics": 6.0,
     "Anomaly Management": 5.0,
-    # 2.0 Optimize Cloud Usage & Cost (30.0%)
-    "Architecting for Cloud": 5.0,
-    "Workload Optimization": 9.0,
+    # 2.0 Optimize Usage & Cost (30.0%)
+    "Architecting & Workload Placement": 5.0,
+    "Usage Optimization": 9.0,
     "Licensing & SaaS": 5.0,
     "Rate Optimization": 9.0,
-    "Cloud Sustainability": 2.0,
+    "Sustainability": 2.0,
     # 3.0 Quantify Business Value (25.0%)
     "Planning & Estimating": 5.0,
     "Forecasting": 7.0,
     "Budgeting": 5.0,
-    "Benchmarking": 3.0,
+    "KPIs & Benchmarking": 3.0,
     "Unit Economics": 5.0,
     # 4.0 Manage the FinOps Practice (20.0%)
+    "Executive Strategy Alignment": 1.5,
     "FinOps Practice Operations": 5.0,
     "FinOps Education & Enablement": 2.0,
-    "Cloud Policy & Governance": 4.0,
+    "Governance, Policy & Risk": 4.0,
     "Invoicing & Chargeback": 3.0,
     "FinOps Assessment": 1.5,
-    "Onboarding Workloads": 1.5,
-    "FinOps Tools & Services": 1.5,
+    "Automation, Tools & Services": 1.5,
     "Intersecting Disciplines": 1.5,
 }
 
@@ -104,13 +116,13 @@ DEFAULT_SCORECARD_AREA_WEIGHTS: Dict[str, float] = {
 
 SCORECARD_AREA_LABELS: Dict[str, str] = {
     "CAP-001": "Understand Usage & Cost: Cost Allocation & Tagging",
-    "CAP-002": "Understand Usage & Cost: FOCUS 1.1 & Billing Reconciliation",
-    "CAP-003": "Quantify Business Value: Budgeting & Forecasting",
+    "CAP-002": "Understand Usage & Cost: FOCUS 1.1 Ingestion & Anomaly Management",
+    "CAP-003": "Quantify Business Value: Planning, Budgeting & Forecasting",
     "CAP-004": "Quantify Business Value: Unit Economics & KPIs",
-    "CAP-005": "Optimize Usage & Cost: Rate Optimization & Commitments",
-    "CAP-006": "Optimize Usage & Cost: Workload Rightsizing & Waste",
-    "CAP-007": "Optimize Usage & Cost: Network, Data & AI Platforms",
-    "CAP-008": "Manage FinOps Practice: Governance, Culture & Sustainability",
+    "CAP-005": "Optimize Usage & Cost: Rate Optimization & Licensing",
+    "CAP-006": "Optimize Usage & Cost: Usage Optimization, Waste & Sustainability",
+    "CAP-007": "Optimize Usage & Cost: Architecting & Workload Placement",
+    "CAP-008": "Manage the FinOps Practice: Governance, Operations & Chargeback",
 }
 
 # Map legacy 9 domain keys -> scorecard / domain weight keys for weighted composite calculation
@@ -132,7 +144,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
         "name": "Enterprise Default (Balanced)",
         "rationale": (
             "Default enterprise percentage weighting prioritizing direct financial levers "
-            "(Allocation 9%, Rate Optimization 9%, Workload Optimization 9%, Forecasting 7%) "
+            "(Allocation 9%, Rate Optimization 9%, Usage Optimization 9%, Forecasting 7%) "
             "across Optimize (30%), Understand (25%), Business Value (25%), and Practice Governance (20%)."
         ),
         "capability_weights": dict(DEFAULT_CAPABILITY_WEIGHTS),
@@ -141,16 +153,16 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
     "regulated_banking": {
         "name": "Regulated Banking & Public Sector",
         "rationale": (
-            "Regulated financial-services weighting elevating Cloud Policy & Governance (8%), "
+            "Regulated financial-services weighting elevating Governance, Policy & Risk (8%), "
             "Allocation (10%), Invoicing & Chargeback (6%), and FinOps Practice Operations (7%) "
             "to reflect auditability, compliance, and P&L attribution priorities."
         ),
         "capability_weights": {
             "Data Ingestion": 5.0, "Allocation": 10.0, "Reporting & Analytics": 5.0, "Anomaly Management": 5.0,
-            "Architecting for Cloud": 4.0, "Workload Optimization": 7.0, "Licensing & SaaS": 5.0, "Rate Optimization": 7.0, "Cloud Sustainability": 2.0,
-            "Planning & Estimating": 4.0, "Forecasting": 6.0, "Budgeting": 5.0, "Benchmarking": 2.0, "Unit Economics": 3.0,
-            "FinOps Practice Operations": 7.0, "FinOps Education & Enablement": 3.0, "Cloud Policy & Governance": 8.0,
-            "Invoicing & Chargeback": 6.0, "FinOps Assessment": 1.5, "Onboarding Workloads": 1.5, "FinOps Tools & Services": 1.5, "Intersecting Disciplines": 1.5,
+            "Architecting & Workload Placement": 4.0, "Usage Optimization": 7.0, "Licensing & SaaS": 5.0, "Rate Optimization": 7.0, "Sustainability": 2.0,
+            "Planning & Estimating": 4.0, "Forecasting": 6.0, "Budgeting": 5.0, "KPIs & Benchmarking": 2.0, "Unit Economics": 3.0,
+            "Executive Strategy Alignment": 1.5, "FinOps Practice Operations": 7.0, "FinOps Education & Enablement": 3.0, "Governance, Policy & Risk": 8.0,
+            "Invoicing & Chargeback": 6.0, "FinOps Assessment": 1.5, "Automation, Tools & Services": 1.5, "Intersecting Disciplines": 1.5,
         },
         "scorecard_area_weights": {
             "CAP-001": 16.0, "CAP-002": 9.0, "CAP-003": 14.0, "CAP-004": 6.0,
@@ -161,14 +173,14 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
         "name": "Cost-Reduction Sprint (Optimization Focus)",
         "rationale": (
             "Short-horizon cost-recapture weighting concentrating 45% of composite score on "
-            "Optimize Cloud Usage & Cost (Rate Optimization 15%, Workload Optimization 15%, Licensing & SaaS 7%)."
+            "Optimize Usage & Cost (Rate Optimization 15%, Usage Optimization 15%, Licensing & SaaS 7%)."
         ),
         "capability_weights": {
             "Data Ingestion": 4.0, "Allocation": 7.0, "Reporting & Analytics": 4.0, "Anomaly Management": 5.0,
-            "Architecting for Cloud": 6.0, "Workload Optimization": 15.0, "Licensing & SaaS": 7.0, "Rate Optimization": 15.0, "Cloud Sustainability": 2.0,
-            "Planning & Estimating": 4.0, "Forecasting": 6.0, "Budgeting": 4.0, "Benchmarking": 2.0, "Unit Economics": 4.0,
-            "FinOps Practice Operations": 4.0, "FinOps Education & Enablement": 1.5, "Cloud Policy & Governance": 3.0,
-            "Invoicing & Chargeback": 2.0, "FinOps Assessment": 1.0, "Onboarding Workloads": 1.0, "FinOps Tools & Services": 1.5, "Intersecting Disciplines": 1.0,
+            "Architecting & Workload Placement": 6.0, "Usage Optimization": 15.0, "Licensing & SaaS": 7.0, "Rate Optimization": 15.0, "Sustainability": 2.0,
+            "Planning & Estimating": 4.0, "Forecasting": 6.0, "Budgeting": 4.0, "KPIs & Benchmarking": 2.0, "Unit Economics": 4.0,
+            "Executive Strategy Alignment": 1.0, "FinOps Practice Operations": 4.0, "FinOps Education & Enablement": 1.5, "Governance, Policy & Risk": 3.0,
+            "Invoicing & Chargeback": 2.0, "FinOps Assessment": 1.0, "Automation, Tools & Services": 1.5, "Intersecting Disciplines": 1.0,
         },
         "scorecard_area_weights": {
             "CAP-001": 12.0, "CAP-002": 8.0, "CAP-003": 12.0, "CAP-004": 8.0,
@@ -341,8 +353,9 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     explicit_caps = raw_block.get("capability_weights")
     cap_overrides_present = isinstance(explicit_caps, dict) and len(explicit_caps) > 0
     if cap_overrides_present:
-        # Case-insensitive matching against canonical capability names
+        # Case-insensitive matching against canonical 2026 names + legacy 2024 aliases
         canon_lookup = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
+        canon_lookup.update(LEGACY_CAPABILITY_ALIASES)
         cap_overrides: Dict[str, float] = {}
         for k, v in explicit_caps.items():
             if v is None:
@@ -414,10 +427,10 @@ def resolve_weights(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             "CAP-001": cap_norm["Allocation"] + cap_norm["Reporting & Analytics"],
             "CAP-002": cap_norm["Data Ingestion"] + cap_norm["Anomaly Management"],
             "CAP-003": cap_norm["Planning & Estimating"] + cap_norm["Forecasting"] + cap_norm["Budgeting"],
-            "CAP-004": cap_norm["Benchmarking"] + cap_norm["Unit Economics"],
+            "CAP-004": cap_norm["KPIs & Benchmarking"] + cap_norm["Unit Economics"],
             "CAP-005": cap_norm["Rate Optimization"] + cap_norm["Licensing & SaaS"],
-            "CAP-006": cap_norm["Workload Optimization"] + cap_norm["Architecting for Cloud"] * 0.5,
-            "CAP-007": cap_norm["Architecting for Cloud"] * 0.5 + cap_norm["Cloud Sustainability"],
+            "CAP-006": cap_norm["Usage Optimization"] + cap_norm["Sustainability"],
+            "CAP-007": cap_norm["Architecting & Workload Placement"],
             "CAP-008": sum(cap_norm[c] for c in DOMAIN_TO_CAPABILITIES["manage_finops_practice"]),
         }
     sc_norm, sc_raw_total = _normalize_weights_dict(sc_raw)
@@ -509,6 +522,7 @@ def apply_weight_updates(
     dom_w = dict(current["domain_weights"])
 
     canon_cap = {c.lower(): c for c in DEFAULT_CAPABILITY_WEIGHTS}
+    canon_cap.update(LEGACY_CAPABILITY_ALIASES)
 
     # CONFIRMED AS A REAL BUG: both branches below used to overwrite the
     # requested key directly into the already-100%-summing current weights

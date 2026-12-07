@@ -230,15 +230,15 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
         "capabilities": [
             {
                 "id": "2.1",
-                "name": "Architecting for Cloud",
-                "short_name": "ARCHITECT FOR CLOUD",
+                "name": "Architecting & Workload Placement",
+                "short_name": "ARCHITECT & PLACEMENT",
                 "legacy_domain": "workload_optimization",
-                "aliases": ["architecting for cloud", "architect for cloud", "architecture modernization", "network"],
+                "aliases": ["architecting & workload placement", "architecting for cloud", "architect for cloud", "architecture modernization", "workload placement", "network"],
                 "benchmark": 2.5,
                 "definition": (
-                    "Architecting for Cloud embeds cost-aware design principles into system architecture and "
-                    "modernization decisions—evaluating serverless, containerization, modern processor families "
-                    "(ARM/Graviton), network egress patterns, and managed PaaS services against functional and NFR goals."
+                    "Architecting & Workload Placement embeds cost-aware design principles into system architecture and "
+                    "workload placement decisions across cloud, SaaS, and on-premises environments—evaluating serverless, "
+                    "containerization, modern processor families (ARM/Graviton), network egress patterns, and managed PaaS services against functional and NFR goals."
                 ),
                 "default_action_items": [
                     ("Mandate FinOps Design Reviews", "Integrate cost estimation and architecture efficiency checks into Architecture Review Board (ARB) gates."),
@@ -252,13 +252,13 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
             },
             {
                 "id": "2.2",
-                "name": "Workload Optimization",
-                "short_name": "WORKLOAD OPTIMIZATION",
+                "name": "Usage Optimization",
+                "short_name": "USAGE OPTIMIZATION",
                 "legacy_domain": "workload_optimization",
-                "aliases": ["workload optimization", "rightsizing", "waste elimination", "idle resource"],
+                "aliases": ["usage optimization", "workload optimization", "rightsizing", "waste elimination", "idle resource"],
                 "benchmark": 2.7,
                 "definition": (
-                    "Workload Optimization ensures cloud resources are properly selected, correctly sized, only running "
+                    "Usage Optimization ensures cloud and technology resources are properly selected, correctly sized, only running "
                     "when needed, appropriately configured, and highly utilized to satisfy performance requirements at "
                     "minimal cost and environmental impact."
                 ),
@@ -321,15 +321,15 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
             },
             {
                 "id": "2.5",
-                "name": "Cloud Sustainability",
-                "short_name": "CLOUD SUSTAINABILITY",
+                "name": "Sustainability",
+                "short_name": "SUSTAINABILITY",
                 "legacy_domain": "sustainability",
-                "aliases": ["cloud sustainability", "sustainability", "carbon", "greenops"],
+                "aliases": ["sustainability", "cloud sustainability", "carbon", "greenops"],
                 "benchmark": 1.9,
                 "definition": (
-                    "Cloud Sustainability integrates environmental and carbon impact considerations alongside "
+                    "Sustainability integrates environmental and carbon impact considerations alongside "
                     "financial cost and performance trade-offs when architecting, scheduling, and optimizing cloud "
-                    "workloads in alignment with corporate ESG commitments."
+                    "and technology workloads in alignment with corporate ESG commitments."
                 ),
                 "default_action_items": [
                     ("Ingest Cloud Carbon Telemetry", "Automate monthly ingestion of AWS, Azure, and GCP carbon emissions data (Scopes 1-3) into FinOps dashboards."),
@@ -425,13 +425,13 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
             },
             {
                 "id": "3.4",
-                "name": "Benchmarking",
-                "short_name": "BENCHMARKING",
+                "name": "KPIs & Benchmarking",
+                "short_name": "KPIS & BENCHMARKING",
                 "legacy_domain": "unit_economics_and_kpis",
-                "aliases": ["benchmarking", "benchmarks", "peer comparison"],
+                "aliases": ["kpis & benchmarking", "benchmarking", "benchmarks", "peer comparison", "kpis"],
                 "benchmark": 2.1,
                 "definition": (
-                    "Benchmarking uses standardized efficiency metrics and KPIs to compare cloud performance "
+                    "KPIs & Benchmarking uses standardized efficiency metrics and KPIs to compare cloud performance "
                     "internally across teams and business units, and externally against industry peers, to identify "
                     "optimization headroom and validate strategic targets."
                 ),
@@ -529,15 +529,15 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
             },
             {
                 "id": "4.3",
-                "name": "Cloud Policy & Governance",
-                "short_name": "CLOUD POLICY & GOV",
+                "name": "Governance, Policy & Risk",
+                "short_name": "GOVERNANCE & POLICY",
                 "legacy_domain": "organizational_governance_and_culture",
-                "aliases": ["cloud policy & governance", "policy & governance", "guardrails", "scp", "azure policy"],
+                "aliases": ["governance, policy & risk", "cloud policy & governance", "policy & governance", "guardrails", "scp", "azure policy"],
                 "benchmark": 2.7,
                 "definition": (
-                    "Cloud Policy & Governance establishes and automates preventative and detective controls—"
-                    "including tagging policies, SKU/region restrictions, and budget guardrails—ensuring cloud usage "
-                    "aligns with financial, regulatory, and security policies."
+                    "Governance, Policy & Risk establishes and automates preventative and detective controls—"
+                    "including tagging policies, SKU/region restrictions, approval controls, and budget guardrails—ensuring "
+                    "technology usage aligns with financial, regulatory, and security policies."
                 ),
                 "default_action_items": [
                     ("Codify Policy-as-Code Guardrails", "Deploy automated AWS SCPs, Azure Policy, and GCP Org Policies restricting unapproved VM SKUs, GPU quotas, and regions."),
@@ -595,37 +595,37 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
             },
             {
                 "id": "4.6",
-                "name": "Onboarding Workloads",
-                "short_name": "ONBOARDING WORKLOADS",
+                "name": "Executive Strategy Alignment",
+                "short_name": "EXEC STRATEGY ALIGN",
                 "legacy_domain": "organizational_governance_and_culture",
-                "aliases": ["onboarding workloads", "workload onboarding", "migration", "landing zone"],
+                "aliases": ["executive strategy alignment", "executive alignment", "onboarding workloads", "workload onboarding", "strategy"],
                 "benchmark": 2.4,
                 "definition": (
-                    "Onboarding Workloads embeds FinOps readiness checks—account structure, tagging, budget "
-                    "allocation, cost modeling, and architecture review—into cloud migration and new application "
-                    "intake workflows so every workload lands governed from Day 1."
+                    "Executive Strategy Alignment connects technology spend, investment priorities, and unit value "
+                    "directly to corporate leadership objectives—giving C-suite executives transparent KPIs and "
+                    "governance trade-offs to steer cloud, AI, and modernization investments."
                 ),
                 "default_action_items": [
-                    ("Embed FinOps in Intake Checklists", "Require cost center assignment, tag validation, and initial monthly cost estimate prior to account vending."),
-                    ("Standardize Landing Zone Vending", "Automate baseline budget alerts, anomaly monitors, and tagging policies inside account vending pipelines."),
-                    ("Run 60-Day Post-Migration Audits", "Review newly migrated workloads after 60 days to rightsize lift-and-shift capacity and apply commitments."),
+                    ("Institute Executive FinOps KPI Reviews", "Deliver concise monthly/quarterly executive dashboards tying cloud and AI spend to margin, growth, and strategic goals."),
+                    ("Align Cloud Investments to Business OKRs", "Link major workload onboarding, migration, and AI initiatives to executive business cases and value realization checkpoints."),
+                    ("Define Executive Escalation & Trade-Off Governance", "Establish clear decision criteria balancing innovation velocity, resilience, compliance, and unit cost targets."),
                 ],
                 "default_benefits": [
-                    ("Clean Day-1 Governance", "Prevent new projects and migrations from introducing untagged spend or unbudgeted overruns."),
-                    ("Faster Post-Migration Optimization", "Capture rapid rightsizing and PaaS modernization savings immediately after cutover."),
+                    ("Strategic Executive Sponsorship", "Transform FinOps from an IT cost-cutting effort into a C-suite value-optimization capability."),
+                    ("Disciplined Capital Allocation", "Ensure major cloud and AI investments are funded against transparent business outcomes."),
                 ],
             },
             {
                 "id": "4.7",
-                "name": "FinOps Tools & Services",
-                "short_name": "FINOPS TOOLS",
+                "name": "Automation, Tools & Services",
+                "short_name": "AUTOMATION & TOOLS",
                 "legacy_domain": "organizational_governance_and_culture",
-                "aliases": ["finops tools & services", "finops tools", "tooling", "cost management tools"],
+                "aliases": ["automation, tools & services", "finops tools & services", "finops tools", "tooling", "cost management tools"],
                 "benchmark": 2.6,
                 "definition": (
-                    "FinOps Tools & Services governs the evaluation, selection, integration, and lifecycle "
-                    "management of native cloud cost tools, third-party FinOps platforms, and custom FOCUS-based "
-                    "analytics pipelines supporting organizational FinOps workflows."
+                    "Automation, Tools & Services governs the evaluation, security vetting, selection, integration, "
+                    "and lifecycle management of native cloud cost tools, third-party FinOps platforms, and automated "
+                    "FOCUS-based workflows supporting organizational FinOps practices."
                 ),
                 "default_action_items": [
                     ("Audit Current Tooling Footprint", "Evaluate native provider tools vs. third-party FinOps platforms against multi-cloud, Kubernetes, and AI requirements."),
@@ -1479,19 +1479,19 @@ def render_domains_capabilities_map(out_path: str) -> str:
     ax.text(1.5, 44.0, "FinOps Foundation Domains & Capabilities", fontsize=11.5, fontweight="bold", color=HEX_NAVY, va="center")
     ax.text(98.5, 44.0, "FinOps Framework (CC BY 4.0)", fontsize=8.5, fontweight="bold", color=HEX_DOMAIN_BLUE, ha="right", va="center")
 
-    # Top row: 3 domains side-by-side
+    # Top row: 3 domains side-by-side (2026 FinOps Foundation Framework)
     top_domains = [
-        ("Understand Cloud\nUsage & Cost", 1.5, 30.0, [
+        ("Understand\nUsage & Cost", 1.5, 30.0, [
             "Data Ingestion", "Allocation", "Reporting & Analytics", "Anomaly Management"
         ], 1),
         ("Quantify Business Value", 33.5, 31.5, [
-            "Planning & Estimating", "Benchmarking",
+            "Planning & Estimating", "KPIs & Benchmarking",
             "Forecasting", "Unit Economics",
             "Budgeting",
         ], 2),
-        ("Optimize Cloud\nUsage & Cost", 67.0, 31.5, [
-            "Architecting for Cloud", "Rate Optimization",
-            "Workload Optimization", "Cloud Sustainability",
+        ("Optimize\nUsage & Cost", 67.0, 31.5, [
+            "Architecting & Placement", "Rate Optimization",
+            "Usage Optimization", "Sustainability",
             "Licensing & SaaS",
         ], 2),
     ]
@@ -1559,8 +1559,8 @@ def render_domains_capabilities_map(out_path: str) -> str:
     )
 
     practice_caps = [
-        "FinOps Practice Operations", "Cloud Policy & Governance", "FinOps Assessment", "FinOps Tools & Services",
-        "FinOps Education & Enablement", "Invoicing & Chargeback", "Onboarding Workloads", "Intersecting Disciplines",
+        "Executive Strategy Alignment", "Governance, Policy & Risk", "FinOps Assessment", "Automation, Tools & Services",
+        "FinOps Practice Operations", "FinOps Education & Enablement", "Invoicing & Chargeback", "Intersecting Disciplines",
     ]
     p_cols = 4
     p_cell_w = (bw - 2.4) / p_cols

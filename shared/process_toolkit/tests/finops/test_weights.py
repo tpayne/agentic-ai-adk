@@ -43,9 +43,21 @@ def test_domain_override_lands_close_to_the_exact_requested_value():
 
 def test_zero_weight_capability_override_is_honored_exactly():
     data = {}
-    apply_weight_updates(data, capability_updates={"Cloud Sustainability": 0.0})
+    apply_weight_updates(data, capability_updates={"Sustainability": 0.0})
     resolved = resolve_weights(data)
-    assert resolved["capability_weights"]["Cloud Sustainability"] == 0.0
+    assert resolved["capability_weights"]["Sustainability"] == 0.0
+    assert round(sum(resolved["capability_weights"].values()), 1) == 100.0
+
+
+def test_legacy_2024_capability_aliases_resolve_to_2026_canonical_names():
+    data = {}
+    apply_weight_updates(
+        data,
+        capability_updates={"Cloud Sustainability": 0.0, "Workload Optimization": 15.0},
+    )
+    resolved = resolve_weights(data)
+    assert resolved["capability_weights"]["Sustainability"] == 0.0
+    assert resolved["capability_weights"]["Usage Optimization"] == 15.0
     assert round(sum(resolved["capability_weights"].values()), 1) == 100.0
 
 
