@@ -15,7 +15,8 @@ from typing import Any, Dict, List, Optional
 
 from process_toolkit.schema.itsm_maturity_json import load_master_itsm_maturity_json
 
-from .spreadsheet import _extract_clean_number, parse_money_to_usd, parse_ticket_count
+from .spreadsheet import parse_money_to_usd, parse_ticket_count
+from .update import _extract_observed_metric_number
 from .validation import get_captured_organization_name
 
 
@@ -86,7 +87,7 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
     total_tickets_deflected = 0
 
     # Lever 1: Self-Service Deflection & Request Automation (target 40% deflection)
-    cur_defl = _extract_clean_number(sd.get("self_service_deflection_percentage"))
+    cur_defl = _extract_observed_metric_number(sd.get("self_service_deflection_percentage"))
     if cur_defl is not None and cur_defl < 40.0:
         uplift_pct = min(20.0, 40.0 - cur_defl)
         deflected = int(round(effective_tickets * (uplift_pct / 100.0)))
@@ -103,7 +104,7 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
         })
 
     # Lever 2: First-Contact Resolution (FCR) Shift-Left (target 80%)
-    cur_fcr = _extract_clean_number(sd.get("first_contact_resolution_percentage"))
+    cur_fcr = _extract_observed_metric_number(sd.get("first_contact_resolution_percentage"))
     if cur_fcr is not None and cur_fcr < 80.0:
         fcr_gain = min(15.0, 80.0 - cur_fcr)
         shifted_tickets = int(round(effective_tickets * 0.65 * (fcr_gain / 100.0)))
@@ -120,7 +121,7 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
         })
 
     # Lever 3: Proactive Problem Management (Repeat Incident Reduction -> target 10%)
-    cur_repeat = _extract_clean_number(prb.get("repeat_incident_rate_percentage"))
+    cur_repeat = _extract_observed_metric_number(prb.get("repeat_incident_rate_percentage"))
     if cur_repeat is not None and cur_repeat > 10.0:
         cut_pct = min(14.0, (cur_repeat - 10.0) * 0.65)
         eliminated = int(round(effective_tickets * 0.55 * (cut_pct / 100.0)))
@@ -137,7 +138,7 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
         })
 
     # Lever 4: Change Failure Rate (CFR) Reduction (target <=5%)
-    cur_cfr = _extract_clean_number(chg.get("change_failure_rate_percentage"))
+    cur_cfr = _extract_observed_metric_number(chg.get("change_failure_rate_percentage"))
     if cur_cfr is not None and cur_cfr > 5.0:
         cfr_drop = cur_cfr - 5.0
         # Roughly 1.2% of total ops spend per 2% excess CFR in emergency rollback & outage rework
@@ -181,7 +182,7 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
             "cumulative_savings": cum_sav,
         })
 
-    p1_mttr = _extract_clean_number(inc.get("p1_mttr_minutes"))
+    p1_mttr = _extract_observed_metric_number(inc.get("p1_mttr_minutes"))
     result: Dict[str, Any] = {
         "status": "SUCCESS",
         "organization_name": org_name,

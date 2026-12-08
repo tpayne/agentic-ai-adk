@@ -33,6 +33,8 @@ from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_DIMENSION_KEYS,
     ITSM_DOMAINS,
     ITSM_PRACTICES,
+    MATURITY_SCORE_MAX,
+    MATURITY_SCORE_MIN,
     TRADEMARK_NOTICE_SHORT,
     maturity_label_to_score,
     score_to_maturity_level,
@@ -147,8 +149,8 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             continue
         parsed = extract_dimension_scores_0_to_20(rec)
         if parsed["current_total"] is not None:
-            c5 = round((parsed["current_total"] / 20.0) * 5.0, 2)
-            t5 = round((parsed["target_total"] / 20.0) * 5.0, 2) if parsed["target_total"] is not None else min(4.8, c5 + 0.9)
+            c5 = round((parsed["current_total"] / 20.0) * MATURITY_SCORE_MAX, 2)
+            t5 = round((parsed["target_total"] / 20.0) * MATURITY_SCORE_MAX, 2) if parsed["target_total"] is not None else min(MATURITY_SCORE_MAX, c5 + 0.9)
             dim_by_name.setdefault(parsed["practice"].lower(), []).append((c5, t5))
 
     # Index maturity_matrix
@@ -223,23 +225,23 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 continue
 
             if explicit and explicit.get("current_score") is not None:
-                c_score = round(min(5.0, max(0.0, float(explicit["current_score"]))), 1)
+                c_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(explicit["current_score"]))), 1)
             elif explicit and has_captured_value(explicit.get("current_maturity")):
                 c_score = maturity_label_to_score(explicit.get("current_maturity"))
             elif dim_matches:
-                c_score = round(sum(x[0] for x in dim_matches) / len(dim_matches), 1)
+                c_score = round(min(MATURITY_SCORE_MAX, sum(x[0] for x in dim_matches) / len(dim_matches)), 1)
             elif mat_match and mat_match.get("score") is not None:
-                c_score = round(min(5.0, max(0.0, float(mat_match["score"]))), 1)
+                c_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(mat_match["score"]))), 1)
             else:
                 base = maturity_label_to_score(dom_mat, default=2.5)
-                c_score = round(min(4.8, max(1.0, base)), 1)
+                c_score = round(min(MATURITY_SCORE_MAX, max(MATURITY_SCORE_MIN, base)), 1)
 
             if explicit and explicit.get("target_score") is not None:
-                t_score = round(min(5.0, max(0.0, float(explicit["target_score"]))), 1)
+                t_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(explicit["target_score"]))), 1)
             elif dim_matches:
-                t_score = round(sum(x[1] for x in dim_matches) / len(dim_matches), 1)
+                t_score = round(min(MATURITY_SCORE_MAX, sum(x[1] for x in dim_matches) / len(dim_matches)), 1)
             else:
-                t_score = round(min(4.8, max(c_score + 0.8, 3.8)), 1)
+                t_score = round(min(MATURITY_SCORE_MAX, max(c_score + 0.8, 3.8)), 1)
 
             assessed_practice_count += 1
             dom_cur_pairs.append((c_score, p_w))

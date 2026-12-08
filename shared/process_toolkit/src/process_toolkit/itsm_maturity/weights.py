@@ -166,6 +166,7 @@ def default_practice_weights_block(preset: str = "enterprise_default") -> Dict[s
         "weighting_method": "percentage_normalized",
         "preset": p["preset"],
         "is_custom": False,
+        "is_scorecard_custom": False,
         "rationale": p["rationale"],
         "domain_weights": copy.deepcopy(p["domain_weights"]),
         "practice_weights": copy.deepcopy(p["practice_weights"]),
@@ -198,7 +199,10 @@ def resolve_weights(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         base["scorecard_area_weights"] = _rollup_scorecard_weights(base["practice_weights"])
 
     raw_sc = raw_block.get("scorecard_area_weights")
-    if isinstance(raw_sc, dict) and raw_sc:
+    if isinstance(raw_sc, dict) and raw_sc and raw_block.get("is_scorecard_custom"):
+        # Only re-layer a previously PINNED scorecard override on top of the fresh
+        # practice-weight rollup above; otherwise scorecard_area_weights is just a
+        # derived value and should track whatever practice_weights currently says.
         merged_sc = dict(base["scorecard_area_weights"])
         for k, v in raw_sc.items():
             if k in DEFAULT_SCORECARD_AREA_WEIGHTS:
@@ -212,6 +216,8 @@ def resolve_weights(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         base["rationale"] = str(raw_block["rationale"])
     if "is_custom" in raw_block:
         base["is_custom"] = bool(raw_block["is_custom"])
+    if "is_scorecard_custom" in raw_block:
+        base["is_scorecard_custom"] = bool(raw_block["is_scorecard_custom"])
     if preset_name:
         base["preset"] = preset_name
     return base
@@ -282,7 +288,13 @@ def apply_weight_updates(
             modified = True
         current["practice_weights"] = _normalize_weights(pw, list(DEFAULT_PRACTICE_WEIGHTS.keys()))
         current["domain_weights"] = _rollup_domain_weights(current["practice_weights"])
-        current["scorecard_area_weights"] = _rollup_scorecard_weights(current["practice_weights"])
+        # Don't clobber a previously PINNED scorecard override with a fresh rollup --
+        # CONFIRMED AS A REAL BUG: this used to unconditionally overwrite
+        # scorecard_area_weights here, so a custom scorecard override set in an
+        # earlier call was silently wiped the next time only domain/practice
+        # weights were touched.
+        if not current.get("is_scorecard_custom"):
+            current["scorecard_area_weights"] = _rollup_scorecard_weights(current["practice_weights"])
 
     if practice_updates:
         pw = dict(current["practice_weights"])
@@ -299,7 +311,8 @@ def apply_weight_updates(
                 modified = True
         current["practice_weights"] = _normalize_weights(pw, list(DEFAULT_PRACTICE_WEIGHTS.keys()))
         current["domain_weights"] = _rollup_domain_weights(current["practice_weights"])
-        current["scorecard_area_weights"] = _rollup_scorecard_weights(current["practice_weights"])
+        if not current.get("is_scorecard_custom"):
+            current["scorecard_area_weights"] = _rollup_scorecard_weights(current["practice_weights"])
 
     if scorecard_updates:
         sc = dict(current["scorecard_area_weights"])
@@ -314,6 +327,7 @@ def apply_weight_updates(
                 sc[k] = max(0.0, vf)
                 modified = True
         current["scorecard_area_weights"] = _normalize_weights(sc, list(DEFAULT_SCORECARD_AREA_WEIGHTS.keys()))
+        current["is_scorecard_custom"] = True
 
     if modified:
         current["is_custom"] = True

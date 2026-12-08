@@ -64,6 +64,15 @@ MATURITY_SCORE_MAP: Dict[str, float] = {
     "Optimizing": 4.8,
 }
 
+# Canonical floor/ceiling for any computed maturity score. "Optimizing" tops out at
+# 4.8, not 5.0 (the display scale's round number) -- every score computation/clamp
+# across docgen (charts, sections, presentation) must use these, not a literal 5.0
+# or 1.0, or two equivalent "fully Optimizing" inputs from different JSON fields
+# (e.g. an explicit current_score vs. a dimension-assessment total) silently produce
+# different numbers that then disagree in the same weighted composite average.
+MATURITY_SCORE_MIN: float = MATURITY_SCORE_MAP["Initial"]
+MATURITY_SCORE_MAX: float = MATURITY_SCORE_MAP["Optimizing"]
+
 
 def score_to_maturity_level(score: Optional[float]) -> str:
     """Maps a 1.0-5.0 composite maturity score to the 5-level ITSM maturity band."""
