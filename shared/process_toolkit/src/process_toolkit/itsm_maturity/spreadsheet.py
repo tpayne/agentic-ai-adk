@@ -27,9 +27,11 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from process_toolkit import paths
 from process_toolkit.itsm_maturity.taxonomy import (
+    ASSESSMENT_EFFORT_TIERS,
     DEFAULT_ASSESSMENT_ASSUMPTIONS_AND_LIMITATIONS,
     DEFAULT_SCORING_METHODOLOGY,
     EVIDENCE_QUALITY_LEVELS,
+    FRAGILE_HEROICS_RULES,
     ITSM_DIMENSIONS,
     ITSM_DIMENSION_DEFINITIONS,
     ITSM_DOMAINS,
@@ -40,6 +42,7 @@ from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_TARGET_GROUPS,
     MATURITY_OBSERVABLE_EVIDENCE,
     MATURITY_SCORE_MAP,
+    NA_HANDLING_GUIDANCE,
     OPERATIONAL_KPI_BENCHMARKS,
     PRACTICE_WEIGHTING_GUIDANCE,
     SCORECARD_AREA_BY_ID,
@@ -3100,9 +3103,10 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
     steps = [
         ("Step 1", "Cover Page & Overview (Tabs 1-2)", "Fill Cover Page metadata (Title, Organisation, Author, Version) and baseline operational metrics on 'Overview & Scope' (platform, annual ticket volume, ops spend, cost per ticket, FTEs)."),
         ("Step 2", "Complete 4 Domain Tabs (Tabs 3-6)", "Enter empirical metrics or select dropdown options in yellow Column H ('Client Metric / Value') across Strategy & Governance, Service Ops & Response, Transition/Change/CMDB, and Assurance & Resilience. Columns I-J auto-compute maturity."),
-        ("Step 3", "5-Dimension Assessment (Tabs 7-8)", "Review the 0-4 dimension definitions on Tab 7 and optionally score target stakeholder cohorts across Governance, Process, People, Automation, and Metrics on Tab 8."),
-        ("Step 4", "Scorecard & Weights (Tabs 9-10)", "Review live multi-question averaged domain scores on Tab 9 ('Maturity Scorecard & Grading') and adjust percentage weights or presets on Tab 10 ('Practice Weights & Config'). Blank and 'N/A' items are excluded automatically."),
-        ("Step 5", "Visual Analytics (Tab 12)", "Inspect executive KPI cards and automated charts on the final tab, then import the completed workbook into the ITSM Maturity pipeline to generate the Word report and PowerPoint executive deck."),
+        ("Step 3", "5-Dimension Assessment (Tabs 7-8)", "Review the 0-4 dimension definitions on Tab 7 and score all in-scope practices across Governance, Process, People, Automation, and Metrics on Tab 8 (Column Q derives Practice Maturity 1.0-4.8 automatically)."),
+        ("Step 4", "Scorecard, Weights & N/A Handling", f"Review live multi-question averaged domain scores on 'Maturity Scorecard & Grading' and adjust percentage weights or industry profiles on 'Practice Weights & Config'. {NA_HANDLING_GUIDANCE['scoring_rule']}"),
+        ("Step 5", "Completion Time & Sizing Tiers", " | ".join(f"{et['tier']} ({et['duration']}): {et['scope_and_confidence']}" for et in ASSESSMENT_EFFORT_TIERS)),
+        ("Step 6", "Visual Analytics & Import", "Inspect executive KPI cards and automated charts on the final tab, then import the completed workbook into the ITSM Maturity pipeline to generate the Word report and PowerPoint executive deck."),
         ("Legal Notice", "Framework & Trademark Notice", TRADEMARK_NOTICE_FULL),
     ]
     ws.row_dimensions[3].height = 24

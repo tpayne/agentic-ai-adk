@@ -31,11 +31,14 @@ from process_toolkit.docgen.structure import (
     apply_iso_table_formatting,
 )
 from process_toolkit.itsm_maturity.taxonomy import (
+    ASSESSMENT_EFFORT_TIERS,
+    FRAGILE_HEROICS_RULES,
     HEATMAP_LEGEND_BANDS,
     ITSM_MATURITY_FRAMEWORK_VERSION,
     ITSM_MATURITY_STANDARD_REF,
     ITSM_PRACTICES,
     MATURITY_OBSERVABLE_EVIDENCE,
+    NA_HANDLING_GUIDANCE,
     TRADEMARK_NOTICE_FOOTER,
     TRADEMARK_NOTICE_FULL,
 )
@@ -276,14 +279,24 @@ def build_itsm_maturity_document(
                 "can be correlated objectively."
             )
         p_bm = doc.add_paragraph()
-        rbm = p_bm.add_run("Benchmark Attribution: ")
+        rbm = p_bm.add_run("Benchmark Attribution & Derivation Methodology: ")
         rbm.bold = True
-        p_bm.add_run(f"{bmeta['source']} | Date: {bmeta['date']} | Population: {bmeta['population']}. {bmeta.get('disclaimer', '')}")
+        p_bm.add_run(
+            f"{bmeta['source']} | Date: {bmeta['date']} | Population: {bmeta['population']}. "
+            f"{bmeta.get('derivation_methodology', '')} "
+            f"Sample Assumptions: {bmeta.get('sample_assumptions', '')} "
+            f"Calibration Rationale: {bmeta.get('calibration_rationale', '')} "
+            f"{bmeta.get('disclaimer', '')}"
+        )
 
         # Item 6: Formal Maturity Assessment Methodology & Score Sources (40/30/20/10)
         meth = resolve_scoring_methodology(data)
-        doc.add_heading("Formal Maturity Assessment Methodology & Score Sources", level=2)
-        doc.add_paragraph(f"5-Dimension Practice Derivation: {meth['five_dimension_formula']} {meth['single_question_policy']}")
+        doc.add_heading("Formal Maturity Assessment Methodology, N/A Rules & Engagement Effort", level=2)
+        doc.add_paragraph(
+            f"5-Dimension Practice Derivation: {meth['five_dimension_formula']} {meth['single_question_policy']} "
+            f"Not Applicable (N/A) Handling: {NA_HANDLING_GUIDANCE['scoring_rule']} "
+            f"(Common N/A examples for smaller organizations: {', '.join(NA_HANDLING_GUIDANCE['applicable_examples'])}.)"
+        )
         t_meth = doc.add_table(rows=1, cols=3)
         _set_header_row(t_meth, ["Score Source", "Weight", "Evidence & Calibration Role"])
         for src in meth["score_sources"]:
@@ -292,6 +305,16 @@ def build_itsm_maturity_document(
             row[1].text = f"{src['weight_pct']}%"
             row[2].text = str(src["description"])
         apply_iso_table_formatting(t_meth, doc)
+        doc.add_paragraph()
+
+        t_eff = doc.add_table(rows=1, cols=3)
+        _set_header_row(t_eff, ["Assessment Tier", "Typical Effort", "Scope & Expected Confidence"])
+        for et in ASSESSMENT_EFFORT_TIERS:
+            row = t_eff.add_row().cells
+            row[0].text = et["tier"]
+            row[1].text = et["duration"]
+            row[2].text = et["scope_and_confidence"]
+        apply_iso_table_formatting(t_eff, doc)
         doc.add_paragraph()
 
         # Item 2: Anti-Double-Counting Governance Boundaries
@@ -345,9 +368,12 @@ def build_itsm_maturity_document(
             if profile.get("overall_current_maturity") or has_captured_value(es.get("overall_maturity")):
                 kpis.append(("Overall Maturity", str(profile.get("overall_current_maturity") or es.get("overall_maturity"))))
             if profile.get("overall_current") is not None:
-                kpis.append(("Weighted Score (1-5)", f"{profile['overall_current']:.2f}"))
+                unc_s = f" (±{profile['overall_uncertainty_band']:.2f})" if profile.get("overall_uncertainty_band") else ""
+                kpis.append(("Weighted Score (1-5)", f"{profile['overall_current']:.2f}{unc_s}"))
+            if profile.get("confidence_weighted_current") is not None and profile.get("overall_current") is not None:
+                kpis.append(("Confidence-Weighted", f"{profile['confidence_weighted_current']:.2f}"))
             if profile.get("overall_target") is not None:
-                kpis.append(("Target / Future", f"{profile['overall_target']:.2f} / {profile.get('overall_future') or 4.5:.2f}"))
+                kpis.append(("12m Target / Strategic Vision", f"{profile['overall_target']:.2f} / {profile.get('overall_future') or 4.5:.2f}"))
             if profile.get("overall_benchmark") is not None:
                 kpis.append(("Reference Benchmark", f"{profile['overall_benchmark']:.2f}"))
             if conf_info.get("has_data"):
@@ -429,8 +455,8 @@ def build_itsm_maturity_document(
                 else f"4-Domain × {len(ITSM_PRACTICES)}-Practice Capability Maturity Dashboard."
             )
             _add_centered_picture(doc, bundle.get("maturity_heatmap"), width_inches=6.4, caption=hm_cap)
-            _add_centered_picture(doc, bundle.get("lifecycle_coverage"), width_inches=6.35, caption="Service Lifecycle Coverage Map: Strategize → Design → Transition → Operate → Improve.")
-            _add_centered_picture(doc, bundle.get("maturity_journey"), width_inches=6.35, caption="3-Horizon Service Management Maturity Journey: Current Baseline -> Target (12m) -> Future Optimized (24m).")
+            _add_centered_picture(doc, bundle.get("lifecycle_coverage"), width_inches=6.35, caption="Service Lifecycle Coverage Map: Strategize → Design → Transition → Operate → Assure → Improve.")
+            _add_centered_picture(doc, bundle.get("maturity_journey"), width_inches=6.35, caption="3-Horizon Service Management Maturity Journey: Current Baseline -> 12-Month Target -> Strategic Vision (24m+ / Aspirational).")
             _add_centered_picture(doc, bundle.get("full_dashboard"), width_inches=6.4, caption=dash_cap)
             _add_centered_picture(doc, bundle.get("weighting_model"), width_inches=6.35, caption="Configurable Industry Profile & Practice Weighting Distribution.")
 
@@ -471,7 +497,7 @@ def build_itsm_maturity_document(
                     row[0].text = p["id"]
                     row[1].text = f"{p['name']} [{p.get('lifecycle_stage', 'Operate')}]"
                     row[2].text = f"{p['weight_pct']:.1f}%"
-                    row[3].text = f"{p['current_score']:.1f} ({p['current_maturity']})"
+                    row[3].text = f"{p.get('score_display') or p['current_score']} ({p['current_maturity']})"
                     row[4].text = f"{p['target_score']:.1f} ({p['target_maturity']})"
                     conf_parts = []
                     if p.get("confidence"):
@@ -530,7 +556,18 @@ def build_itsm_maturity_document(
             apply_iso_table_formatting(t_corr, doc)
             doc.add_paragraph()
 
-            # Item 9: Dedicated Fragile Heroics Alert Callout
+            # Item 9: Dedicated Fragile Heroics Alert Callout & Formal Rules
+            doc.add_heading("Formal Capability-vs-KPI Classification Rules", level=2)
+            t_fr = doc.add_table(rows=1, cols=3)
+            _set_header_row(t_fr, ["Classification", "Formal Rule", "Executive Interpretation"])
+            for fr in FRAGILE_HEROICS_RULES:
+                row = t_fr.add_row().cells
+                row[0].text = fr["classification"]
+                row[1].text = fr["rule"]
+                row[2].text = fr["interpretation"]
+            apply_iso_table_formatting(t_fr, doc)
+            doc.add_paragraph()
+
             heroics = detect_fragile_heroics(data)
             if heroics:
                 doc.add_heading("Fragile Heroics Detection Alert (High KPI / Low Maturity)", level=2)
@@ -630,10 +667,12 @@ def build_itsm_maturity_document(
             _add_centered_picture(doc, bundle.get("roi_matrix"), width_inches=6.2, caption="ITSM Modernization Prioritization Matrix (Impact vs. Implementation Effort).")
             r_items = rank_recommendations_by_profile(data)
             t_r = doc.add_table(rows=1, cols=7)
-            _set_header_row(t_r, ["Rec ID", "Priority", "Domain", "Title", "Effort", "Impact", "Action Plan"])
+            _set_header_row(t_r, ["Rec ID & Trace", "Priority", "Domain", "Title", "Effort", "Impact", "Action Plan"])
             for item in r_items:
                 row = t_r.add_row().cells
-                row[0].text = str(item.get("id") or item.get("recommendation_id") or "")
+                rid_txt = str(item.get("id") or item.get("recommendation_id") or "")
+                trace_bits = [x for x in (item.get("risk_id"), item.get("finding_id"), item.get("roadmap_phase")) if x]
+                row[0].text = f"{rid_txt}\n({' → '.join(trace_bits)})" if trace_bits else rid_txt
                 pri_txt = str(item.get("priority") or "")
                 if item.get("profile_aligned"):
                     pri_txt = f"{pri_txt} ★"

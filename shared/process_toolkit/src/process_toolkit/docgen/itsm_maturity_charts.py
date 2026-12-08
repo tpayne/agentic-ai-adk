@@ -28,6 +28,8 @@ import numpy as np
 
 from process_toolkit.itsm_maturity.spreadsheet import parse_money_to_usd, parse_pct_range
 from process_toolkit.itsm_maturity.taxonomy import (
+    CONFIDENCE_SCORE_FACTORS,
+    CONFIDENCE_UNCERTAINTY_BANDS,
     DOMAIN_DISPLAY_NAMES,
     DOMAIN_WEIGHT_KEYS,
     HEATMAP_LEGEND_BANDS,
@@ -197,6 +199,8 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
 
     domains_out: List[Dict[str, Any]] = []
     all_assessed_pairs: List[Tuple[float, float]] = []
+    all_conf_weighted_pairs: List[Tuple[float, float]] = []
+    all_uncertainty_pairs: List[Tuple[float, float]] = []
     all_target_pairs: List[Tuple[float, float]] = []
     all_bench_pairs: List[Tuple[float, float]] = []
     assessed_practice_count = 0
@@ -314,12 +318,17 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 else ({"High": 100.0, "Medium": 70.0, "Low": 40.0, "Assumed": 20.0}.get(p_conf) if p_conf else None)
             )
             low_conf_flag = bool(p_conf in ("Low", "Assumed"))
+            uncert_band = CONFIDENCE_UNCERTAINTY_BANDS.get(p_conf, 0.2) if p_conf else None
+            conf_factor = CONFIDENCE_SCORE_FACTORS.get(p_conf, 1.0) if p_conf else 1.0
 
             assessed_practice_count += 1
             dom_cur_pairs.append((c_score, p_w))
             dom_tgt_pairs.append((t_score, p_w))
             dom_bench_pairs.append((bench, p_w))
             all_assessed_pairs.append((c_score, p_w))
+            all_conf_weighted_pairs.append((c_score, p_w * conf_factor))
+            if uncert_band is not None:
+                all_uncertainty_pairs.append((uncert_band, p_w))
             all_target_pairs.append((t_score, p_w))
             all_bench_pairs.append((bench, p_w))
 
@@ -337,6 +346,8 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "assessed": True,
                 "weight_pct": round(p_w, 2),
                 "current_score": round(c_score, 1),
+                "score_display": f"{round(c_score, 1):.1f} ± {uncert_band:.1f}" if low_conf_flag and uncert_band is not None else f"{round(c_score, 1):.1f}",
+                "uncertainty_band": uncert_band,
                 "target_score": t_score,
                 "gap": round(t_score - c_score, 1),
                 "industry_benchmark": bench,
@@ -374,6 +385,8 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         })
 
     w_cur = compute_weighted_average(all_assessed_pairs)
+    w_conf_cur = compute_weighted_average(all_conf_weighted_pairs)
+    w_uncert = compute_weighted_average(all_uncertainty_pairs) if all_uncertainty_pairs else None
     w_tgt = compute_weighted_average(all_target_pairs)
     w_bench = compute_weighted_average(all_bench_pairs)
     unweighted_cur = (
@@ -389,7 +402,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     w_future = (
         round(float(exec_sum["future_maturity_score"]), 2)
         if isinstance(exec_sum.get("future_maturity_score"), (int, float))
-        else (min(4.8, round(max((w_tgt or 3.8) + 0.6, 4.4), 2)) if w_cur is not None else None)
+        else (min(4.8, round(max((w_tgt or 3.8) + 0.5, 4.4), 2)) if w_cur is not None else None)
     )
 
     profile_out = {
@@ -397,6 +410,8 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         "assessed_practice_count": assessed_practice_count,
         "total_practice_count": len(ITSM_PRACTICES),
         "overall_current": round(w_cur, 2) if w_cur is not None else None,
+        "confidence_weighted_current": round(w_conf_cur, 2) if w_conf_cur is not None else None,
+        "overall_uncertainty_band": round(w_uncert, 2) if w_uncert is not None else None,
         "unweighted_current": unweighted_cur,
         "overall_target": round(w_tgt, 2) if w_tgt is not None else None,
         "overall_future": w_future,
@@ -614,16 +629,18 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
                 bg, badge_col, badge_txt = "#FEF3C7", "#B45309", f"{sc:.1f}"
             else:
                 bg, badge_col, badge_txt = "#FEE2E2", "#B91C1C", f"{sc:.1f}"
+            badge_txt = f"{sc:.1f}±{p['uncertainty_band']:.1f}" if (p.get("low_confidence_flag") and p.get("uncertainty_band")) else f"{sc:.1f}"
             card = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.3", facecolor=bg, edgecolor=badge_col, linewidth=1.0)
             ax.add_patch(card)
             conf_tag = ""
             if p.get("confidence"):
                 c_ch = p["confidence"][0].upper()
                 conf_tag = f" [{c_ch}!]" if p.get("low_confidence_flag") else f" [{c_ch}]"
-            ax.text(cx + 0.7, py + box_h * 0.55, f"{p['id']} {p['short_name']}{conf_tag}", ha="left", va="center", fontsize=7.2, fontweight="bold", color=_NAVY)
-            pill = patches.FancyBboxPatch((cx + col_w - 5.0, py + box_h * 0.22), 4.2, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
+            ax.text(cx + 0.7, py + box_h * 0.55, f"{p['id']} {p['short_name']}{conf_tag}", ha="left", va="center", fontsize=7.0, fontweight="bold", color=_NAVY)
+            pill_w = 6.4 if "±" in badge_txt else 4.2
+            pill = patches.FancyBboxPatch((cx + col_w - pill_w - 0.6, py + box_h * 0.22), pill_w, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
             ax.add_patch(pill)
-            ax.text(cx + col_w - 2.9, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.5, fontweight="bold", color="white")
+            ax.text(cx + col_w - pill_w / 2 - 0.6, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.0 if "±" in badge_txt else 7.5, fontweight="bold", color="white")
 
     _add_chart_footer(fig)
     plt.tight_layout(rect=[0, 0.03, 1, 1])
@@ -644,10 +661,10 @@ def render_lifecycle_coverage_chart(profile: Dict[str, Any], out_path: str) -> O
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
 
-    ax.text(50, 95.5, "Service Lifecycle Coverage Map (Strategize → Design → Transition → Operate → Improve)",
-            ha="center", va="center", fontsize=11.6, fontweight="bold", color=_NAVY)
-    ax.text(50, 90.5, "Highlights end-to-end lifecycle balance including Service Design / ORR, Reliability & Experience Engineering",
-            ha="center", va="center", fontsize=8.3, color=_SLATE)
+    ax.text(50, 95.5, "Service Lifecycle Coverage Map (Strategize → Design → Transition → Operate → Assure → Improve)",
+            ha="center", va="center", fontsize=11.4, fontweight="bold", color=_NAVY)
+    ax.text(50, 90.5, "Design (Catalog, ORR, SLA/XLA) separated cleanly from Assure (SRE, Continuity/DR, Security) and Operate",
+            ha="center", va="center", fontsize=8.2, color=_SLATE)
 
     n = len(stages)
     gap = 1.6
@@ -707,8 +724,8 @@ def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[
     x = np.arange(len(labels))
     w = 0.25
     b1 = ax.bar(x - w, cur_v, width=w, color=_BLUE, label="Current Baseline")
-    b2 = ax.bar(x, tgt_v, width=w, color=_TEAL, label="Target State (12m)")
-    b3 = ax.bar(x + w, fut_v, width=w, color=_PURPLE, label="Future Optimized (24m)")
+    b2 = ax.bar(x, tgt_v, width=w, color=_TEAL, label="12-Month Target")
+    b3 = ax.bar(x + w, fut_v, width=w, color=_PURPLE, label="Strategic Vision (24m+ / Aspirational)")
 
     for bars, col in ((b1, _NAVY), (b2, _TEAL), (b3, _PURPLE)):
         for bar in bars:
@@ -719,7 +736,7 @@ def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[
     ax.set_xticklabels(labels, fontsize=8.8, fontweight="bold")
     ax.set_ylim(0, 5.4)
     ax.set_ylabel("Capability Maturity Score (1.0 - 5.0)", fontsize=9)
-    ax.set_title("Service Management Maturity Journey: Current Baseline → Target (12m) → Future Optimized (24m)", fontsize=10.5, fontweight="bold", color=_NAVY)
+    ax.set_title("Service Management Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision (Aspirational)", fontsize=10.3, fontweight="bold", color=_NAVY)
     ax.grid(axis="y", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)

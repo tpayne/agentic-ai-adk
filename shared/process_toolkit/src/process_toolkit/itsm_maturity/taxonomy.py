@@ -133,6 +133,21 @@ CONFIDENCE_WEIGHTS: Dict[str, float] = {
     "Assumed": 0.20,
 }
 
+# Item 4: Confidence Uncertainty Bands (+/-) & Confidence-Adjusted Score Factors
+CONFIDENCE_UNCERTAINTY_BANDS: Dict[str, float] = {
+    "High": 0.1,
+    "Medium": 0.2,
+    "Low": 0.4,
+    "Assumed": 0.6,
+}
+
+CONFIDENCE_SCORE_FACTORS: Dict[str, float] = {
+    "High": 1.00,
+    "Medium": 0.90,
+    "Low": 0.75,
+    "Assumed": 0.50,
+}
+
 EVIDENCE_QUALITY_LEVELS: Tuple[str, ...] = (
     "System Telemetry / Audit Verified",
     "Documented & Sampled",
@@ -149,17 +164,88 @@ EVIDENCE_QUALITY_DEFAULT_CONFIDENCE: Dict[str, str] = {
     "Assumed / Unverified": "Assumed",
 }
 
-# Explicit Benchmark Attribution (Item 3)
+# Explicit Benchmark Attribution & Derivation Methodology (Item 3 & V2.1 Item 5)
 DEFAULT_BENCHMARK_METADATA: Dict[str, Any] = {
     "source": "Framework reference benchmark (illustrative vendor-neutral model)",
     "date": "2026-Q4",
     "population": "Cross-industry mid-to-large enterprise IT organizations (500–25,000 employees)",
     "is_external_sourced": False,
+    "derivation_methodology": (
+        "Composite reference benchmark (e.g., 2.62/5.0 under enterprise_default) is computed deterministically "
+        "as the active-profile weighted average of all 24 individual practice benchmarks: Σ(practice_benchmark × practice_weight)."
+    ),
+    "sample_assumptions": (
+        "Models mid-to-large multi-BU enterprise IT organizations (500–25,000 employees) operating hybrid cloud/on-prem "
+        "infrastructure, an enterprise ITSM platform alongside agile engineering trackers, and 50K–250K annual tickets."
+    ),
+    "calibration_rationale": (
+        "Individual practice benchmarks are anchored to Level 2.0–3.0 observable evidence criteria: established operational "
+        "practices (Incident/MIM 3.1, Service Desk 3.0, Security Ops 3.0) sit near Defined, while emerging/data-heavy practices "
+        "(CMDB 2.2, AI Ops 2.2, Data & Reporting 2.4, Problem 2.4) reflect common enterprise maturity drag. Replaceable with "
+        "licensed external datasets (e.g., HDI, Gartner, or internal peer cohort) via benchmark_metadata."
+    ),
     "disclaimer": (
         "Reference values represent an internal vendor-neutral framework reference model unless "
         "replaced with an explicitly licensed external dataset (e.g., HDI, Gartner, or internal peer cohort)."
     ),
 }
+
+# Formal Fragile Heroics & Execution Lag Rules (V2.1 Item 9)
+FRAGILE_HEROICS_RULES: Tuple[Dict[str, str], ...] = (
+    {
+        "classification": "Fragile Heroics",
+        "rule": "Capability Maturity < 2.5  AND  Operational KPI >= Target Benchmark (On Target / Leading)",
+        "interpretation": "Strong operational KPI is sustained by individual heroics/workarounds rather than repeatable process — high attrition and scale risk.",
+    },
+    {
+        "classification": "Execution / Tooling Lag",
+        "rule": "Capability Maturity >= 3.0  AND  Operational KPI < Target Benchmark (Below Target / Critical Gap)",
+        "interpretation": "Documented process/governance maturity is not translating into operational outcomes — inspect tooling friction, CMDB data, or adoption.",
+    },
+    {
+        "classification": "Aligned (Strong)",
+        "rule": "Capability Maturity >= 3.0  AND  Operational KPI >= Target Benchmark",
+        "interpretation": "Mature, repeatable capability reliably sustains target or leading operational performance.",
+    },
+    {
+        "classification": "Aligned (Priority Gap)",
+        "rule": "Capability Maturity < 3.0  AND  Operational KPI < Target Benchmark",
+        "interpretation": "Low capability maturity directly drives underperforming KPIs — prioritize foundational capability uplift.",
+    },
+)
+
+# Not Applicable (N/A) Handling & Weight Re-Normalization Guidance (V2.1 Item 10)
+NA_HANDLING_GUIDANCE: Dict[str, Any] = {
+    "applicable_examples": ("Supplier / SIAM (single-vendor IT)", "Product Operating Model (traditional IT)", "SRE / Error Budgets (COTS/ERP-only IT)", "AI & Automation Ops (early-stage teams)"),
+    "scoring_rule": (
+        "Marking a question or practice as 'N/A' (or assessed: false) removes it from the scoring denominator. "
+        "All remaining assessed practice weights automatically re-normalize proportionally to 100.0% so organizations "
+        "are never penalized for omitting capabilities outside their operating model."
+    ),
+    "asset_filtering_rule": (
+        "Generated Excel, Word, Chart, and PowerPoint artifacts automatically omit uncovered or N/A domains/practices "
+        "and can also be scoped explicitly via exclude_areas / include_areas / filter_uncovered."
+    ),
+}
+
+# Assessment Completion Time & Engagement Sizing Tiers (V2.1 Item 12)
+ASSESSMENT_EFFORT_TIERS: Tuple[Dict[str, str], ...] = (
+    {
+        "tier": "Quick Assessment",
+        "duration": "2-Hour Executive Workshop",
+        "scope_and_confidence": "Rapid 5-Dimension leadership calibration + headline KPIs; directional maturity & risk view (typically Medium/Low confidence).",
+    },
+    {
+        "tier": "Standard Assessment",
+        "duration": "1–2 Weeks",
+        "scope_and_confidence": "Multi-question workbook + 90-day ITSM telemetry exports + stakeholder interviews; confidence-weighted report, heatmap & 180-day roadmap.",
+    },
+    {
+        "tier": "Comprehensive Assessment",
+        "duration": "4–6 Weeks",
+        "scope_and_confidence": "Multi-cohort 5-Dimension scoring (Service Desk, Eng/DevOps, Infra, SecOps) + platform/CMDB config audit + validated executive business case.",
+    },
+)
 
 # Formal Maturity Assessment Methodology (Item 6)
 DEFAULT_SCORING_METHODOLOGY: Dict[str, Any] = {
@@ -230,12 +316,13 @@ HEATMAP_LEGEND_BANDS: Tuple[Dict[str, str], ...] = (
     {"range": ">= 3.0", "color_name": "Green", "hex": "#047857", "bg_hex": "#DCFCE7", "label": "Defined / Managed+"},
 )
 
-# Service Lifecycle Coverage Stages (Item 10)
+# Service Lifecycle Coverage Stages (V2.1 Item 7: clean 6-stage mapping placing SRE/Continuity/Security in Assure)
 SERVICE_LIFECYCLE_STAGES: Tuple[str, ...] = (
     "Strategize",
     "Design",
     "Transition",
     "Operate",
+    "Assure",
     "Improve",
 )
 
@@ -244,6 +331,7 @@ SERVICE_LIFECYCLE_COLORS: Dict[str, str] = {
     "Design": "#0284C7",
     "Transition": "#0D9488",
     "Operate": "#D97706",
+    "Assure": "#4F46E5",
     "Improve": "#7C3AED",
 }
 
@@ -601,7 +689,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Service Catalog",
         domain_data_key="service_strategy_and_portfolio",
         aliases=("Service Catalogue Management", "Service Catalog"),
-        lifecycle_stage="Strategize",
+        lifecycle_stage="Design",
     ),
     PracticeSpec(
         id="1.4",
@@ -653,7 +741,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         id="2.1",
         name="Service Desk & Omnichannel Experience",
         domain_key="service_operations_and_response",
-        default_weight=5.0,
+        default_weight=5.5,
         industry_benchmark=3.0,
         description="Delivers unified single-point-of-contact support across portal, chat, phone, and virtual agents with strong triage quality.",
         weighting_guidance="Primary employee experience touchpoint and largest operational labor pool.",
@@ -666,7 +754,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         id="2.2",
         name="Incident Management & Major Incident Response",
         domain_key="service_operations_and_response",
-        default_weight=6.0,
+        default_weight=6.5,
         industry_benchmark=3.1,
         description="Restores normal service rapidly with clear severity classification, swarm/bridge command protocols, blameless PIRs, and stakeholder comms.",
         weighting_guidance="Highest operational risk lever; directly governs outage containment and recovery discipline.",
@@ -679,7 +767,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         id="2.3",
         name="Problem Management & Root-Cause Elimination",
         domain_key="service_operations_and_response",
-        default_weight=5.0,
+        default_weight=5.5,
         industry_benchmark=2.4,
         description="Eliminates recurring incidents through structured root-cause analysis, known-error databases (KEDB), and proactive trend reviews.",
         weighting_guidance="Critical lever for breaking reactive firefighting and cutting repeat ticket volume.",
@@ -692,7 +780,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         id="2.4",
         name="Request Fulfillment & Workflow Automation",
         domain_key="service_operations_and_response",
-        default_weight=4.5,
+        default_weight=5.0,
         industry_benchmark=2.7,
         description="Governs the end-to-end request portfolio, pre-approved standard requests, streamlined approval models, fulfillment SLAs, and automated orchestration.",
         weighting_guidance="High-ROI labor-recapture lever; enterprises often spend more effort on requests than incidents.",
@@ -718,10 +806,10 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         id="2.6",
         name="AI & Automation Maturity in Service Operations",
         domain_key="service_operations_and_response",
-        default_weight=4.0,
+        default_weight=2.0,
         industry_benchmark=2.2,
         description="Deploys governed AI-assisted ticket categorization, AI knowledge generation, conversational virtual agents, autonomous remediation, and AI risk/hallucination guardrails.",
-        weighting_guidance="Raise for 2026+ digital modernization programs targeting autonomous Tier-0/Tier-1 operations.",
+        weighting_guidance="Profile-sensitive weight: low (2.0%) for traditional enterprise default, high (6.5%) for SaaS / Digital Native profiles; mark N/A if out of scope.",
         short_name="AI & Automation",
         domain_data_key="incident_and_event_ops",
         aliases=("AI Operations", "AI & Automation Maturity", "GenAI ITSM"),
@@ -831,7 +919,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="SRE & Reliability",
         domain_data_key="service_levels_and_resilience",
         aliases=("Availability, Capacity & Performance Management", "Availability Management", "SRE", "Site Reliability Engineering"),
-        lifecycle_stage="Design",
+        lifecycle_stage="Assure",
     ),
     PracticeSpec(
         id="4.3",
@@ -844,7 +932,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Continuity & DR",
         domain_data_key="service_levels_and_resilience",
         aliases=("Service Continuity Management", "ITSCM", "Disaster Recovery"),
-        lifecycle_stage="Design",
+        lifecycle_stage="Assure",
     ),
     PracticeSpec(
         id="4.4",
@@ -883,7 +971,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Security & Access Ops",
         domain_data_key="supplier_and_security_ops",
         aliases=("Information Security Management", "Access Management"),
-        lifecycle_stage="Operate",
+        lifecycle_stage="Assure",
     ),
 )
 
@@ -937,7 +1025,7 @@ ITSM_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         label="Service Operations: Incident, Event & AI Operations",
         short_domain="Incident, Event & AI Ops",
         phase="Operate",
-        default_weight=13.5,
+        default_weight=12.0,
         practice_names=(
             "Incident Management & Major Incident Response",
             "Monitoring, Event Management & AIOps",
@@ -953,7 +1041,7 @@ ITSM_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         label="Service Operations: Service Desk, Request Workflow & Knowledge",
         short_domain="Service Desk & Requests",
         phase="Operate",
-        default_weight=12.5,
+        default_weight=13.5,
         practice_names=(
             "Service Desk & Omnichannel Experience",
             "Request Fulfillment & Workflow Automation",
@@ -969,7 +1057,7 @@ ITSM_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         label="Service Operations: Problem, Product Model, Workforce & CSI",
         short_domain="Problem, Culture & CSI",
         phase="Improve",
-        default_weight=8.5,
+        default_weight=9.0,
         practice_names=(
             "Problem Management & Root-Cause Elimination",
             "Product Operating Model, Workforce & Continual Improvement",

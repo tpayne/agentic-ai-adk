@@ -503,10 +503,57 @@ class TestV3ConsultingPunchlist:
         assert len(heroics) >= 1
         assert heroics[0]["alert_type"] == "Fragile Heroics"
 
-        # Lifecycle coverage includes all 5 stages including Design + confidence flags
+        # Lifecycle coverage includes all 6 stages (Strategize, Design, Transition, Operate, Assure, Improve) + confidence bands
         prof = resolve_itsm_maturity_profile(data)
         stages = {s["stage"] for s in prof["lifecycle_coverage"]}
-        assert stages == {"Strategize", "Design", "Transition", "Operate", "Improve"}
+        assert stages == {"Strategize", "Design", "Transition", "Operate", "Assure", "Improve"}
         low_conf = [p for d in prof["domains"] for p in d["practices"] if p.get("low_confidence_flag")]
         assert len(low_conf) >= 1
+        assert all("±" in p["score_display"] for p in low_conf)
+        assert prof["confidence_weighted_current"] is not None
+        assert prof["overall_uncertainty_band"] is not None
+
+    def test_v21_single_source_consistency_no_manual_scores_and_profile_ai_weights(self):
+        from process_toolkit.itsm_maturity.taxonomy import (
+            ASSESSMENT_EFFORT_TIERS,
+            FRAGILE_HEROICS_RULES,
+            NA_HANDLING_GUIDANCE,
+        )
+        from process_toolkit.itsm_maturity.validation import validate_itsm_maturity_consistency
+
+        data = _load_canonical_example()
+        # 1. Zero manual current_score/target_score fields on practices that have 5-Dimension scores
+        for prac in data["practice_assessments"]:
+            assert "current_dimensions" in prac
+            assert "current_score" not in prac
+            assert "target_score" not in prac
+
+        # 2. Canonical example passes full consistency validation (scores + KPIs + narratives)
+        cons = validate_itsm_maturity_consistency(data)
+        assert cons["consistent"], cons["issues"]
+
+        # 3. Consistency validator catches intentional SLA drift AND score drift
+        broken = json.loads(json.dumps(data))
+        broken["executive_summary"]["maturity_score"] = 1.99
+        broken["service_management_domains"]["service_levels_and_resilience"]["findings"] = "Masks issues despite 89% SLA attainment."
+        bad = validate_itsm_maturity_consistency(broken)
+        assert bad["consistent"] is False
+        assert any("Score drift" in i for i in bad["issues"])
+        assert any("89%" in i for i in bad["issues"])
+
+        # 4. Profile-specific AI weighting (low traditional enterprise, high SaaS/Digital Native)
+        w_ent = resolve_weights({"practice_weights": {"preset": "enterprise_default"}})["practice_weights"]
+        w_saas = resolve_weights({"practice_weights": {"preset": "saas_digital_native"}})["practice_weights"]
+        assert w_ent["AI & Automation Maturity in Service Operations"] <= 2.5
+        assert w_saas["AI & Automation Maturity in Service Operations"] >= 6.0
+
+        # 5. Benchmark derivation, formal Fragile Heroics rules, N/A guidance & effort tiers
+        bmeta = resolve_benchmark_metadata(data)
+        assert bmeta.get("derivation_methodology")
+        assert bmeta.get("sample_assumptions")
+        assert bmeta.get("calibration_rationale")
+        assert len(FRAGILE_HEROICS_RULES) == 4
+        assert "100.0%" in NA_HANDLING_GUIDANCE["scoring_rule"]
+        assert len(ASSESSMENT_EFFORT_TIERS) == 3
+
 

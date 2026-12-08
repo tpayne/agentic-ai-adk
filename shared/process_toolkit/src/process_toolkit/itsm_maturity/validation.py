@@ -360,9 +360,15 @@ def correlate_capability_vs_performance(data: Optional[Dict[str, Any]]) -> List[
         if isinstance(p, dict) and p.get("assessed") is not False:
             pid = str(p.get("id") or "").strip()
             pname = str(p.get("name") or p.get("practice") or "").strip()
-            sc = p.get("current_score") if p.get("current_score") is not None else p.get("score")
-            if pid and isinstance(sc, (int, float)) and math.isfinite(float(sc)):
-                mat_lbl = str(p.get("current_maturity") or score_to_maturity_level(float(sc)))
+            sc: Optional[float] = None
+            if isinstance(p.get("current_dimensions"), dict):
+                sc = derive_maturity_from_5_dimensions(p["current_dimensions"])
+            if sc is None:
+                raw_sc = p.get("current_score") if p.get("current_score") is not None else p.get("score")
+                if isinstance(raw_sc, (int, float)) and not isinstance(raw_sc, bool) and math.isfinite(float(raw_sc)):
+                    sc = float(raw_sc)
+            if pid and sc is not None:
+                mat_lbl = score_to_maturity_level(float(sc))
                 practice_scores[pid] = (pname, round(float(sc), 2), mat_lbl)
 
     domains = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else {}
@@ -392,11 +398,11 @@ def correlate_capability_vs_performance(data: Optional[Dict[str, Any]]) -> List[
                 f"Documented capability ({cap_level} {cap_score:.1f}/5) is not translating into "
                 f"{kpi['label']} ({kpi['observed_display']}); inspect adoption, tooling friction, or data quality."
             )
-        elif cap_score < 2.6 and perf_idx >= 3.5:
+        elif cap_score < 2.5 and perf_idx >= 3.5:
             status = "Fragile Heroics"
             insight = (
-                f"{kpi['label']} ({kpi['observed_display']}) meets target despite low capability maturity "
-                f"({cap_level} {cap_score:.1f}/5); outcome relies on individual heroics and faces scale/attrition risk."
+                f"Formal Rule (Capability < 2.5 & KPI >= Benchmark): {kpi['label']} ({kpi['observed_display']}) meets target despite "
+                f"{cap_level} maturity ({cap_score:.1f}/5); relies on individual heroics with high attrition/scale risk."
             )
         elif cap_score >= 3.0 and perf_idx >= 3.5:
             status = "Aligned (Strong)"
@@ -597,23 +603,27 @@ def extract_top_risks(data: Optional[Dict[str, Any]], limit: int = 5) -> List[Di
 
     if len(derived) < limit:
         existing_titles = {d["risk"].lower() for d in derived}
-        scored_pracs = [
-            p for p in (data.get("practice_assessments") or [])
-            if isinstance(p, dict) and p.get("assessed") is not False and isinstance(p.get("current_score"), (int, float))
-        ]
+        scored_pracs: List[Tuple[Dict[str, Any], float]] = []
+        for p in (data.get("practice_assessments") or []):
+            if not isinstance(p, dict) or p.get("assessed") is False:
+                continue
+            p_sc = derive_maturity_from_5_dimensions(p["current_dimensions"]) if isinstance(p.get("current_dimensions"), dict) else None
+            if p_sc is None and isinstance(p.get("current_score"), (int, float)):
+                p_sc = float(p["current_score"])
+            if p_sc is not None:
+                scored_pracs.append((p, float(p_sc)))
         # Avoid fabricating a Top-5 Risks section on minimal partial payloads with no findings
         if findings or len(scored_pracs) >= 4:
             # Under industry profiles, prioritize low-scoring profile-priority practices first
             scored_pracs.sort(
-                key=lambda p: (
-                    0 if str(p.get("id") or "") in prio_pids else 1,
-                    float(p["current_score"]),
+                key=lambda item: (
+                    0 if str(item[0].get("id") or "") in prio_pids else 1,
+                    item[1],
                 )
             )
-            for p in scored_pracs:
+            for p, sc in scored_pracs:
                 if len(derived) >= limit:
                     break
-                sc = float(p["current_score"])
                 pid = str(p.get("id") or "").strip()
                 in_prio = pid in prio_pids
                 if sc >= (sev_thresh + 0.3 if in_prio else 2.6):
@@ -1224,3 +1234,136 @@ def summarize_itsm_dimension_bottlenecks(data: Optional[Dict[str, Any]]) -> Dict
         "strongest_dimension": strongest,
         "dimensions": dim_summary,
     }
+
+
+def validate_itsm_maturity_consistency(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """V2.1 Must-Fix #1, #2 & #3: Single-source consistency validator across
+    5-Dimension practice scores, executive_summary scores, operational_kpis,
+    service_management_domains, findings, and recommendations.
+
+    Flags:
+    - Any practice that stores both `current_dimensions` AND a conflicting manual `current_score`
+    - Any drift between `executive_summary` headline scores and the computed weighted profile
+    - Any conflicting KPI values (e.g., SLA 92% in operational_kpis vs. '89% SLA' in findings/narratives)
+    """
+    issues: List[str] = []
+    if not isinstance(data, dict):
+        return {"consistent": True, "issues": []}
+
+    # 1. Check practice manual score vs 5-Dimension derived score drift
+    for p in (data.get("practice_assessments") or []):
+        if not isinstance(p, dict) or p.get("assessed") is False:
+            continue
+        pid = str(p.get("id") or p.get("name") or "?")
+        if isinstance(p.get("current_dimensions"), dict) and p.get("current_score") is not None:
+            derived = derive_maturity_from_5_dimensions(p["current_dimensions"])
+            if derived is not None and abs(round(derived, 1) - round(float(p["current_score"]), 1)) > 0.15:
+                issues.append(
+                    f"Practice {pid} manual current_score ({p['current_score']}) conflicts with 5-Dimension derived score ({derived:.2f}); remove manual score to avoid drift."
+                )
+
+    # 2. Check executive_summary scores against computed single-source profile
+    try:
+        from process_toolkit.docgen.itsm_maturity_charts import resolve_itsm_maturity_profile
+
+        prof = resolve_itsm_maturity_profile(data)
+        es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+        if prof.get("overall_current") is not None and isinstance(es.get("maturity_score"), (int, float)):
+            if abs(float(es["maturity_score"]) - float(prof["overall_current"])) > 0.05:
+                issues.append(
+                    f"Score drift: executive_summary.maturity_score ({es['maturity_score']}) != computed single-source weighted score ({prof['overall_current']})."
+                )
+        if prof.get("overall_target") is not None and isinstance(es.get("target_maturity_score"), (int, float)):
+            if abs(float(es["target_maturity_score"]) - float(prof["overall_target"])) > 0.05:
+                issues.append(
+                    f"Target score drift: executive_summary.target_maturity_score ({es['target_maturity_score']}) != computed target ({prof['overall_target']})."
+                )
+        if prof.get("overall_benchmark") is not None and isinstance(es.get("industry_benchmark_score"), (int, float)):
+            if abs(float(es["industry_benchmark_score"]) - float(prof["overall_benchmark"])) > 0.05:
+                issues.append(
+                    f"Benchmark drift: executive_summary.industry_benchmark_score ({es['industry_benchmark_score']}) != computed benchmark ({prof['overall_benchmark']})."
+                )
+    except Exception:
+        pass
+
+    # 3. Check operational KPIs against domain values AND narrative prose (SLA, FCR, CFR, CMDB, Repeat, Deflection)
+    kpis = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else {}
+    doms = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else {}
+    for k_field, spec in OPERATIONAL_KPI_BENCHMARKS.items():
+        kv = kpis.get(k_field)
+        dv = (doms.get(spec["domain_data_key"]) or {}).get(k_field) if isinstance(doms.get(spec["domain_data_key"]), dict) else None
+        if has_captured_value(kv) and has_captured_value(dv):
+            kn = _parse_numeric_kpi(kv)
+            dn = _parse_numeric_kpi(dv)
+            if kn is not None and dn is not None and abs(kn - dn) > 0.1:
+                issues.append(
+                    f"KPI mismatch on {k_field}: operational_kpis has '{kv}' while service_management_domains.{spec['domain_data_key']} has '{dv}'."
+                )
+
+    # Narrative scan for conflicting SLA / FCR / CFR / CMDB accuracy mentions
+    narrative_blobs: List[Tuple[str, str]] = []
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    if isinstance(es.get("executive_takeaway"), str):
+        narrative_blobs.append(("executive_summary.executive_takeaway", es["executive_takeaway"]))
+    for dk, dval in doms.items():
+        if isinstance(dval, dict) and isinstance(dval.get("findings"), str):
+            narrative_blobs.append((f"service_management_domains.{dk}.findings", dval["findings"]))
+    for p in (data.get("practice_assessments") or []):
+        if isinstance(p, dict) and isinstance(p.get("current_situation"), str):
+            narrative_blobs.append((f"practice[{p.get('id')}].current_situation", p["current_situation"]))
+    for f in (data.get("observations_and_findings") or []):
+        if isinstance(f, dict):
+            narrative_blobs.append((f"finding[{f.get('id')}]", f"{f.get('title') or ''} {f.get('description') or ''}"))
+
+    kpi_patterns = [
+        ("sla_attainment_percentage", r"\b(\d+(?:\.\d+)?)\s*%\s*sla(?:\s+attainment|\s+compliance)?\b"),
+        ("cmdb_accuracy_percentage", r"\b(\d+(?:\.\d+)?)\s*%\s*cmdb\s+accuracy\b|\bcmdb\s+accuracy(?:\s+is|\s+of|\s+at)?\s+(\d+(?:\.\d+)?)\s*%"),
+        ("change_failure_rate_percentage", r"\b(\d+(?:\.\d+)?)\s*%\s*(?:cfr|change\s+failure\s+rate)\b"),
+    ]
+    for k_field, pat in kpi_patterns:
+        raw_k = kpis.get(k_field)
+        if not has_captured_value(raw_k):
+            continue
+        k_num = _parse_numeric_kpi(raw_k)
+        if k_num is None:
+            continue
+        for loc, blob in narrative_blobs:
+            for m in re.finditer(pat, blob, flags=re.IGNORECASE):
+                matched_str = next((g for g in m.groups() if g is not None), None)
+                if matched_str is None:
+                    continue
+                val = float(matched_str)
+                # Ignore target mentions like "from 64% to 90%" when checking baseline match
+                ctx_before = blob[max(0, m.start() - 12):m.start()].lower()
+                if any(tok in ctx_before for tok in ("to ", "target", "<=", ">=", "toward")):
+                    continue
+                if abs(val - k_num) > 0.5:
+                    issues.append(
+                        f"Narrative KPI conflict in {loc}: mentions {val:g}% for {k_field} while canonical KPI is {raw_k}."
+                    )
+
+    return {"consistent": len(issues) == 0, "issues": issues}
+
+
+def synchronize_itsm_maturity_derived_scores(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Single-source synchronization: updates `executive_summary` headline scores
+    (`maturity_score`, `overall_maturity`, `target_maturity_score`, `industry_benchmark_score`,
+    `overall_confidence_pct`) directly from `resolve_itsm_maturity_profile(data)` so JSON,
+    Word, Excel, and PowerPoint can NEVER display conflicting numbers."""
+    from process_toolkit.docgen.itsm_maturity_charts import resolve_itsm_maturity_profile
+
+    prof = resolve_itsm_maturity_profile(data)
+    es = data.setdefault("executive_summary", {})
+    if prof.get("overall_current") is not None:
+        es["maturity_score"] = prof["overall_current"]
+        es["overall_maturity"] = prof["overall_current_maturity"]
+    if prof.get("overall_target") is not None:
+        es["target_maturity_score"] = prof["overall_target"]
+    if prof.get("overall_benchmark") is not None:
+        es["industry_benchmark_score"] = prof["overall_benchmark"]
+    if prof.get("overall_future") is not None and not isinstance(es.get("future_maturity_score"), (int, float)):
+        es["future_maturity_score"] = prof["overall_future"]
+    conf = compute_assessment_confidence(data)
+    if conf.get("has_data"):
+        es["overall_confidence_pct"] = conf["overall_confidence_pct"]
+    return prof

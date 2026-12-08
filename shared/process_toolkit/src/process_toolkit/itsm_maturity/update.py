@@ -138,10 +138,22 @@ def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
                     weighted_pairs.append((MATURITY_SCORE_MAP[mat], domain_effective_weight(d_key, sc_weights)))
 
     exec_sum = data.setdefault("executive_summary", {})
-    avg_score = compute_weighted_average(weighted_pairs)
-    if avg_score is not None:
-        exec_sum["maturity_score"] = avg_score
-        exec_sum["overall_maturity"] = score_to_maturity_level(avg_score)
+    avg_score: Optional[float] = None
+    # Single-source alignment: when practice_assessments or dimension_assessments exist,
+    # synchronize executive_summary directly from resolve_itsm_maturity_profile (mirrors FinOps).
+    if data.get("practice_assessments") or data.get("dimension_assessments"):
+        try:
+            from .validation import synchronize_itsm_maturity_derived_scores
+            prof = synchronize_itsm_maturity_derived_scores(data)
+            if isinstance(prof.get("overall_current"), (int, float)):
+                avg_score = float(prof["overall_current"])
+        except Exception:
+            avg_score = None
+    if avg_score is None:
+        avg_score = compute_weighted_average(weighted_pairs)
+        if avg_score is not None:
+            exec_sum["maturity_score"] = avg_score
+            exec_sum["overall_maturity"] = score_to_maturity_level(avg_score)
 
 
 def _parse_weight_updates_from_text(text: str) -> Dict[str, Any]:

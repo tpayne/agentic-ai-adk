@@ -4211,9 +4211,9 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         )
         agenda_items.append(hm_label)
     if include_lifecycle:
-        agenda_items.append("Service Lifecycle Coverage (Strategize → Design → Transition → Operate → Improve)")
+        agenda_items.append("Service Lifecycle Coverage (Strategize → Design → Transition → Operate → Assure → Improve)")
     if include_journey:
-        agenda_items.append("Maturity Journey: Current → Target → Future Optimized")
+        agenda_items.append("Maturity Journey: Current → 12-Month Target → Strategic Vision (Aspirational)")
     if include_weighting_model:
         agenda_items.append("Industry Weighting Profile & Scoring Methodology")
     if include_practice_grid:
@@ -4460,11 +4460,11 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
-    # SLIDE: SERVICE LIFECYCLE COVERAGE MAP (Item 10)
+    # SLIDE: SERVICE LIFECYCLE COVERAGE MAP (Item 10 & V2.1 Item 7)
     if include_lifecycle:
         slide, x, y, w, h = _add_content_slide(
             prs,
-            "Service Lifecycle Coverage: Strategize → Design → Transition → Operate → Improve",
+            "Service Lifecycle Coverage: Strategize → Design → Transition → Operate → Assure → Improve",
             "LIFECYCLE COVERAGE",
             _next_slide_num(),
         )
@@ -4476,27 +4476,28 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         pic.left = int(x + (w - pic.width) / 2)
         lc_stages = profile.get("lifecycle_coverage") or []
         design_st = next((s for s in lc_stages if s["stage"] == "Design"), None)
+        assure_st = next((s for s in lc_stages if s["stage"] == "Assure"), None)
         lc_head = (
-            f"LIFECYCLE BALANCE: Service Design averages {design_st['avg_current']:.2f}/5.0 across {design_st['assessed_count']} practices (ORR, SLA/XLA/DEX, SRE, Continuity)."
-            if design_st
-            else "LIFECYCLE BALANCE: Practices mapped across Strategize, Design, Transition, Operate, and Improve."
+            f"LIFECYCLE BALANCE: Service Design ({design_st['avg_current']:.2f}/5: Catalog, ORR, SLA/XLA) & Assure ({assure_st['avg_current']:.2f}/5: SRE, DR, Security) mapped cleanly."
+            if (design_st and assure_st)
+            else "LIFECYCLE BALANCE: Practices mapped across Strategize, Design, Transition, Operate, Assure, and Improve."
         )
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.58), w, Inches(0.86),
             lc_head,
-            "Methodology: 40% Empirical Telemetry | 30% Interviews | 20% Platform Review | 10% Assessor Judgment. Scope: Independent advisory — NOT ISO/IEC 20000 certification or security audit.",
+            "Methodology: 40% Telemetry | 30% Interviews | 20% Platform Review | 10% Judgment. N/A practices auto-normalize to 100%. Scope: Advisory only (NOT ISO/IEC 20000 certification).",
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
-    # SLIDE: 3-HORIZON MATURITY JOURNEY VIEW (Item 14)
+    # SLIDE: 3-HORIZON MATURITY JOURNEY VIEW (Item 14 & V2.1 Item 6)
     if include_journey:
-        slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current Baseline → Target (12m) → Future Optimized (24m)", "MATURITY JOURNEY", _next_slide_num())
+        slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision (Aspirational)", "MATURITY JOURNEY", _next_slide_num())
         pic = slide.shapes.add_picture(chart_bundle["maturity_journey"], x + Inches(0.35), y - Inches(0.02), width=w - Inches(0.70))
         fut_s = profile.get("overall_future") or 4.5
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.52), w, Inches(0.92),
-            f"3-HORIZON PROGRESSION: Current {mat_score or '—'} → 12-Month Target {target_score or '—'} → 24-Month Future Optimized {fut_s:.1f} / 5.0.",
-            "Phase 1-2 stabilizes foundational practices (Change, CMDB, KCS, ORR); Phase 3 scales AIOps, SRE error budgets, and DEX/XLA optimization.",
+            f"3-HORIZON PROGRESSION: Current {mat_score or '—'} → 12-Month Target {target_score or '—'} → Strategic Vision (24m+ Aspirational) {fut_s:.1f} / 5.0.",
+            "12-Month Target is the pragmatic delivery commitment; Strategic Vision (4.5+) reflects aspirational top-decile best practice.",
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
@@ -4678,15 +4679,18 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             _add_styled_table(slide, rx, y + Inches(0.05), rw, Inches(4.25), c_hdrs, c_rows, c_widths)
         heroics = detect_fragile_heroics(data)
         low_conf_areas = [ca["area"] for ca in (conf_info.get("by_area") or []) if ca.get("confidence") in ("Low", "Assumed")]
+        cw_s = profile.get("confidence_weighted_current")
+        unc_s = profile.get("overall_uncertainty_band")
+        cw_clause = f" | Confidence-Weighted: {cw_s:.2f} (±{unc_s:.2f})" if (cw_s is not None and unc_s is not None) else ""
         heroic_clause = (
-            f"FRAGILE HEROICS ALERT: {heroics[0]['practice']} ({heroics[0]['kpi_observed']} KPI vs. {heroics[0]['capability_score']:.1f} maturity) relies on individual heroics."
+            f"FRAGILE HEROICS (Rule: Capability <2.5 & KPI >= Benchmark): {heroics[0]['practice']} ({heroics[0]['kpi_observed']} KPI vs. {heroics[0]['capability_score']:.1f} maturity) relies on individual heroics."
             if heroics
-            else "Separating capability maturity from KPI outcomes exposes 'Execution/Tooling Lag' and 'Fragile Heroics' (high KPI, low maturity)."
+            else "Formal Rule: Capability <2.5 & KPI >= Benchmark => Fragile Heroics; Capability >=3.0 & KPI < Benchmark => Execution/Tooling Lag."
         )
-        low_conf_clause = f"  |  ⚠ Low-Confidence Area(s): {', '.join(low_conf_areas)}" if low_conf_areas else ""
+        low_conf_clause = f"  |  ⚠ Low-Confidence (±0.4): {', '.join(low_conf_areas)}" if low_conf_areas else ""
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.52), w, Inches(0.90),
-            f"OVERALL EVIDENCE CONFIDENCE: {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']}){low_conf_clause}",
+            f"EVIDENCE CONFIDENCE: {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']}){cw_clause}{low_conf_clause}",
             heroic_clause,
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
