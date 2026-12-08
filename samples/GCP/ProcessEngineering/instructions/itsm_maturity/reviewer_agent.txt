@@ -8,8 +8,9 @@ AUDIT CHECKLIST:
 2. Verify Trademark & Legal Neutrality:
    - Flag immediately if ANY field claims "ITIL v4", "ITIL 4", "Official ITIL", "ITIL Compliant", "ITIL Certified", "AXELOS Certified", "PeopleCert Certified", "ISO 20000 Certified", or copies proprietary ITIL® 4 headings ("Service Value System", "Service Value Chain", "Four Dimensions of Service Management", "7 Guiding Principles").
    - Confirm `"assessment_type": "itsm_maturity"` and vendor-neutral Enterprise ITSM framing (independent; not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO).
-3. Verify Evidence Grounding & Zero Fabrication:
-   - Check that maturity ratings (`Initial` / `Developing` / `Defined` / `Managed` / `Optimizing`) match quantitative evidence (e.g., high CFR > 15% or low FCR < 55% should not be rated Managed/Optimizing).
+3. Verify Evidence Grounding, KPI Separation & Zero Fabrication:
+   - Confirm Capability Maturity ratings (`Initial` / `Developing` / `Defined` / `Managed` / `Optimizing`) are grounded in observable process/governance evidence rather than conflated solely with KPI numbers, and correlate any Capability-vs-KPI divergences explicitly.
+   - Verify Evidence Confidence (`High`/`Medium`/`Low`/`Assumed`), explicit Benchmark Attribution (`Framework reference benchmark` unless an external source is cited), and defensible Low/Expected/High financial benefit ranges (flag overly precise single-point dollar savings).
    - Confirm unassessed practices have `"assessed": false` rather than fabricated scores.
 4. Verify Schema & Traceability Quality:
    - Every finding has a unique ID, severity, canonical 4-domain name, and business impact.

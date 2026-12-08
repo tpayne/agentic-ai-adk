@@ -276,6 +276,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         dom_cur = compute_weighted_average(dom_cur_pairs) if dom_assessed else None
         dom_tgt = compute_weighted_average(dom_tgt_pairs) if dom_assessed else None
         dom_bench = compute_weighted_average(dom_bench_pairs) if dom_assessed else None
+        dom_future = min(4.8, round(max((dom_tgt or 3.8) + 0.6, 4.4), 2)) if dom_assessed else None
         domains_out.append({
             "key": dom.key,
             "number": dom.number,
@@ -286,6 +287,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             "weight_pct": round(float(resolved_w["domain_weights"].get(dom.key, 25.0)), 1),
             "current_score": dom_cur,
             "target_score": dom_tgt,
+            "future_score": dom_future,
             "benchmark_score": dom_bench,
             "current_maturity": score_to_maturity_level(dom_cur) if dom_cur is not None else None,
             "practices": dom_practices,
@@ -304,6 +306,11 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         w_tgt = round(float(exec_sum["target_maturity_score"]), 2)
     if w_bench is None and isinstance(exec_sum.get("industry_benchmark_score"), (int, float)):
         w_bench = round(float(exec_sum["industry_benchmark_score"]), 2)
+    w_future = (
+        round(float(exec_sum["future_maturity_score"]), 2)
+        if isinstance(exec_sum.get("future_maturity_score"), (int, float))
+        else (min(4.8, round(max((w_tgt or 3.8) + 0.6, 4.4), 2)) if w_cur is not None else None)
+    )
 
     return {
         "domains": domains_out,
@@ -312,6 +319,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         "overall_current": round(w_cur, 2) if w_cur is not None else None,
         "unweighted_current": unweighted_cur,
         "overall_target": round(w_tgt, 2) if w_tgt is not None else None,
+        "overall_future": w_future,
         "overall_benchmark": round(w_bench, 2) if w_bench is not None else None,
         "overall_current_maturity": score_to_maturity_level(w_cur) if w_cur is not None else None,
         "weights": resolved_w,
@@ -408,32 +416,174 @@ def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> str:
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
 
-    ax.text(50, 95, "Vendor-Neutral IT Service Management Maturity Framework (4 Domains × 20 Practices)",
-            ha="center", va="center", fontsize=12.5, fontweight="bold", color=_NAVY)
-    ax.text(50, 90, profile.get("weights_note", ""), ha="center", va="center", fontsize=8.5, color=_SLATE)
+    ax.text(50, 96, f"Vendor-Neutral IT Service Management Maturity Framework (4 Domains × {profile.get('total_practice_count', len(ITSM_PRACTICES))} Practices)",
+            ha="center", va="center", fontsize=12.0, fontweight="bold", color=_NAVY)
+    ax.text(50, 91.5, profile.get("weights_note", ""), ha="center", va="center", fontsize=8.3, color=_SLATE)
 
     col_w = 22.8
     gap = 1.6
     x0 = 2.0
     for d_idx, dom in enumerate(profile["domains"]):
         cx = x0 + d_idx * (col_w + gap)
-        hdr = patches.FancyBboxPatch((cx, 74), col_w, 11, boxstyle="round,pad=0.6", facecolor=dom["color"], edgecolor="none")
+        hdr = patches.FancyBboxPatch((cx, 78.0), col_w, 9.5, boxstyle="round,pad=0.5", facecolor=dom["color"], edgecolor="none")
         ax.add_patch(hdr)
-        ax.text(cx + col_w / 2, 81.2, f"D{dom['number']}: {dom['short_name']}", ha="center", va="center", fontsize=9.2, fontweight="bold", color="white")
-        ax.text(cx + col_w / 2, 76.6, f"Weight: {dom['weight_pct']:.0f}%", ha="center", va="center", fontsize=8.0, color="#E2E8F0")
+        ax.text(cx + col_w / 2, 84.3, f"D{dom['number']}: {dom['short_name']}", ha="center", va="center", fontsize=8.8, fontweight="bold", color="white")
+        ax.text(cx + col_w / 2, 80.2, f"Weight: {dom['weight_pct']:.0f}%", ha="center", va="center", fontsize=7.8, color="#E2E8F0")
 
+        n_p = max(1, len(dom["practices"]))
+        step = 66.0 / n_p
+        box_h = max(7.2, step - 1.6)
         for p_idx, p in enumerate(dom["practices"]):
-            py = 61.5 - p_idx * 12.2
+            py = 75.5 - (p_idx + 1) * step + 1.0
             bg = "#EFF6FF" if p["assessed"] else "#F8FAFC"
             ec = dom["color"] if p["assessed"] else _BORDER
-            box = patches.FancyBboxPatch((cx, py), col_w, 10.2, boxstyle="round,pad=0.4", facecolor=bg, edgecolor=ec, linewidth=1.0)
+            box = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.35", facecolor=bg, edgecolor=ec, linewidth=0.95)
             ax.add_patch(box)
-            ax.text(cx + 0.9, py + 7.2, f"{p['id']}  {p['short_name']}", ha="left", va="center", fontsize=8.1, fontweight="bold", color=_NAVY)
+            ax.text(cx + 0.8, py + box_h * 0.68, f"{p['id']}  {p['short_name']}", ha="left", va="center", fontsize=7.6, fontweight="bold", color=_NAVY)
             score_txt = f"{p['current_score']:.1f}/5 ({p['current_maturity']})" if p["assessed"] and p["current_score"] is not None else "Not Assessed"
-            ax.text(cx + 0.9, py + 3.0, f"{score_txt}  |  {p['weight_pct']:.1f}%", ha="left", va="center", fontsize=7.3, color=_SLATE)
+            ax.text(cx + 0.8, py + box_h * 0.27, f"{score_txt}  |  {p['weight_pct']:.1f}%", ha="left", va="center", fontsize=6.9, color=_SLATE)
 
     _add_chart_footer(fig)
     plt.tight_layout(rect=[0, 0.03, 1, 1])
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Item 12: Consulting Traffic-Light Practice Maturity Heatmap across all assessed practices."""
+    assessed = [p for d in profile["domains"] for p in d["practices"] if p["assessed"] and p["current_score"] is not None]
+    if not assessed:
+        return None
+
+    fig, ax = plt.subplots(figsize=(11.5, 5.4), dpi=180)
+    fig.patch.set_facecolor("white")
+    ax.axis("off")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+
+    ax.text(50, 96, "Enterprise ITSM Practice Maturity Heatmap (Capability Traffic-Light View)",
+            ha="center", va="center", fontsize=11.8, fontweight="bold", color=_NAVY)
+    ax.text(50, 91.5, "Red: <2.3 (Critical Gap)   |   Amber: 2.3–2.9 (Developing/Defined)   |   Green: >=3.0 (Defined/Managed+)",
+            ha="center", va="center", fontsize=8.3, color=_SLATE)
+
+    col_w = 23.0
+    gap = 1.5
+    x0 = 1.8
+    for d_idx, dom in enumerate(profile["domains"][:4]):
+        cx = x0 + d_idx * (col_w + gap)
+        hdr = patches.FancyBboxPatch((cx, 79), col_w, 8.2, boxstyle="round,pad=0.4", facecolor=dom["color"], edgecolor="none")
+        ax.add_patch(hdr)
+        ax.text(cx + col_w / 2, 83.1, f"D{dom['number']}: {dom['short_name']}", ha="center", va="center", fontsize=8.6, fontweight="bold", color="white")
+
+        n_p = max(1, len(dom["practices"]))
+        step = 67.5 / n_p
+        box_h = max(7.6, step - 1.5)
+        for p_idx, p in enumerate(dom["practices"]):
+            py = 76.8 - (p_idx + 1) * step + 1.0
+            sc = p.get("current_score")
+            if not p["assessed"] or sc is None:
+                bg, badge_col, badge_txt = "#F8FAFC", _SLATE, "N/A"
+            elif sc >= 3.6:
+                bg, badge_col, badge_txt = "#DCFCE7", "#15803D", f"{sc:.1f}"
+            elif sc >= 3.0:
+                bg, badge_col, badge_txt = "#ECFDF5", "#047857", f"{sc:.1f}"
+            elif sc >= 2.3:
+                bg, badge_col, badge_txt = "#FEF3C7", "#B45309", f"{sc:.1f}"
+            else:
+                bg, badge_col, badge_txt = "#FEE2E2", "#B91C1C", f"{sc:.1f}"
+            card = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.3", facecolor=bg, edgecolor=badge_col, linewidth=1.0)
+            ax.add_patch(card)
+            ax.text(cx + 0.8, py + box_h * 0.55, f"{p['id']} {p['short_name']}", ha="left", va="center", fontsize=7.5, fontweight="bold", color=_NAVY)
+            pill = patches.FancyBboxPatch((cx + col_w - 5.2, py + box_h * 0.22), 4.4, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
+            ax.add_patch(pill)
+            ax.text(cx + col_w - 3.0, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.6, fontweight="bold", color="white")
+
+    _add_chart_footer(fig)
+    plt.tight_layout(rect=[0, 0.03, 1, 1])
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Item 14: 3-Horizon Maturity Journey View (Current -> Target 12m -> Future Optimized 24m) per domain."""
+    assessed_doms = [d for d in profile["domains"] if d["assessed"] and d["current_score"] is not None]
+    if not assessed_doms:
+        return None
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.6), dpi=180)
+    fig.patch.set_facecolor("white")
+
+    labels = [d["short_name"] for d in assessed_doms] + ["Overall\nComposite"]
+    cur_v = [d["current_score"] for d in assessed_doms] + [profile["overall_current"] or 2.5]
+    tgt_v = [d["target_score"] or 3.8 for d in assessed_doms] + [profile["overall_target"] or 3.8]
+    fut_v = [d["future_score"] or 4.5 for d in assessed_doms] + [profile["overall_future"] or 4.5]
+
+    x = np.arange(len(labels))
+    w = 0.25
+    b1 = ax.bar(x - w, cur_v, width=w, color=_BLUE, label="Current Baseline")
+    b2 = ax.bar(x, tgt_v, width=w, color=_TEAL, label="Target State (12m)")
+    b3 = ax.bar(x + w, fut_v, width=w, color=_PURPLE, label="Future Optimized (24m)")
+
+    for bars, col in ((b1, _NAVY), (b2, _TEAL), (b3, _PURPLE)):
+        for bar in bars:
+            h_v = bar.get_height()
+            ax.text(bar.get_x() + bar.get_width() / 2.0, h_v + 0.08, f"{h_v:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=col)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8.8, fontweight="bold")
+    ax.set_ylim(0, 5.4)
+    ax.set_ylabel("Capability Maturity Score (1.0 - 5.0)", fontsize=9)
+    ax.set_title("Service Management Maturity Journey: Current Baseline → Target (12m) → Future Optimized (24m)", fontsize=10.5, fontweight="bold", color=_NAVY)
+    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="upper right", fontsize=8.2, frameon=True)
+    _add_chart_footer(fig)
+    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def render_confidence_summary_chart(confidence_info: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Item 15: Assessment Confidence Summary Chart by Service Management Area."""
+    areas = confidence_info.get("by_area") if isinstance(confidence_info, dict) else None
+    if not areas:
+        return None
+
+    fig, ax = plt.subplots(figsize=(9.5, 4.4), dpi=180)
+    fig.patch.set_facecolor("white")
+
+    labels = [a["area"] for a in areas]
+    pcts = [float(a["confidence_pct"]) for a in areas]
+    confs = [a["confidence"] for a in areas]
+    colors = [
+        _GREEN if c == "High" else (_BLUE if c == "Medium" else (_AMBER if c == "Low" else _RED))
+        for c in confs
+    ]
+
+    y = np.arange(len(labels))
+    ax.barh(y, pcts, color=colors, height=0.58)
+    for i, (pct, clbl, a) in enumerate(zip(pcts, confs, areas)):
+        ax.text(pct + 1.5, i, f"{pct:.0f}% ({clbl}) — {a.get('evidence_quality', '')}", va="center", fontsize=8.0, fontweight="bold", color=_NAVY)
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=8.6, fontweight="bold")
+    ax.invert_yaxis()
+    ax.set_xlim(0, 145)
+    ax.set_xlabel("Evidence Confidence (%)", fontsize=8.8)
+    ax.set_title(
+        f"Assessment Confidence Summary — Overall Confidence: {confidence_info['overall_confidence_pct']:.0f}% ({confidence_info['overall_confidence_label']})",
+        fontsize=10.5, fontweight="bold", color=_NAVY,
+    )
+    ax.axvline(80, color=_GREEN, linestyle="--", alpha=0.5, linewidth=1)
+    ax.grid(axis="x", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    _add_chart_footer(fig)
+    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
     fig.savefig(out_path, dpi=180)
     plt.close(fig)
     return out_path
@@ -592,7 +742,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> Op
 
     ov = profile.get("overall_current")
     fig.suptitle(
-        f"Full Service Management Maturity Dashboard (4 Domains × 20 Practices) — Composite: {ov:.2f}/5.0 ({profile.get('overall_current_maturity')})"
+        f"Full Service Management Maturity Dashboard (4 Domains × {profile.get('total_practice_count', len(ITSM_PRACTICES))} Practices) — Composite: {ov:.2f}/5.0 ({profile.get('overall_current_maturity')})"
         if ov is not None else "Full Service Management Maturity Dashboard",
         fontsize=11.5, fontweight="bold", color=_NAVY, y=0.98,
     )
@@ -675,8 +825,8 @@ def render_efficiency_waterfall(bridge: Dict[str, Any], out_path: str) -> str:
     ax.set_ylim(0, base * 1.22)
     ax.set_ylabel("Annualized IT Service Ops Spend ($M)", fontsize=9)
     ax.set_title(
-        f"Annualized Operational Efficiency & Cost-Avoidance Bridge (-${bridge['total_savings_m']:.2f}M/yr | {bridge['efficiency_range_label']})",
-        fontsize=10.5, fontweight="bold", color=_NAVY,
+        f"Annualized Operational Efficiency Bridge (Expected -${bridge['total_savings_m']:.2f}M/yr | Range: {bridge['efficiency_range_label']})",
+        fontsize=10.2, fontweight="bold", color=_NAVY,
     )
     ax.grid(axis="y", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
@@ -814,6 +964,145 @@ def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
     return out_path
 
 
+def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Item 12: Consulting Traffic-Light Practice Maturity Heatmap across all assessed practices."""
+    assessed = [p for d in profile["domains"] for p in d["practices"] if p["assessed"] and p["current_score"] is not None]
+    if not assessed:
+        return None
+
+    fig, ax = plt.subplots(figsize=(11.5, 5.4), dpi=180)
+    fig.patch.set_facecolor("white")
+    ax.axis("off")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+
+    ax.text(50, 96, "Enterprise ITSM Practice Maturity Heatmap (Capability Traffic-Light View)",
+            ha="center", va="center", fontsize=11.8, fontweight="bold", color=_NAVY)
+    ax.text(50, 91.5, "Red: <2.3 (Critical Gap)   |   Amber: 2.3–2.9 (Developing/Defined)   |   Green: >=3.0 (Defined/Managed+)",
+            ha="center", va="center", fontsize=8.3, color=_SLATE)
+
+    col_w = 23.0
+    gap = 1.5
+    x0 = 1.8
+    for d_idx, dom in enumerate(profile["domains"][:4]):
+        cx = x0 + d_idx * (col_w + gap)
+        hdr = patches.FancyBboxPatch((cx, 79), col_w, 8.2, boxstyle="round,pad=0.4", facecolor=dom["color"], edgecolor="none")
+        ax.add_patch(hdr)
+        ax.text(cx + col_w / 2, 83.1, f"D{dom['number']}: {dom['short_name']}", ha="center", va="center", fontsize=8.6, fontweight="bold", color="white")
+
+        n_p = max(1, len(dom["practices"]))
+        step = 67.5 / n_p
+        box_h = max(7.6, step - 1.5)
+        for p_idx, p in enumerate(dom["practices"]):
+            py = 76.8 - (p_idx + 1) * step + 1.0
+            sc = p.get("current_score")
+            if not p["assessed"] or sc is None:
+                bg, badge_col, badge_txt = "#F8FAFC", _SLATE, "N/A"
+            elif sc >= 3.6:
+                bg, badge_col, badge_txt = "#DCFCE7", "#15803D", f"{sc:.1f}"
+            elif sc >= 3.0:
+                bg, badge_col, badge_txt = "#ECFDF5", "#047857", f"{sc:.1f}"
+            elif sc >= 2.3:
+                bg, badge_col, badge_txt = "#FEF3C7", "#B45309", f"{sc:.1f}"
+            else:
+                bg, badge_col, badge_txt = "#FEE2E2", "#B91C1C", f"{sc:.1f}"
+            card = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.3", facecolor=bg, edgecolor=badge_col, linewidth=1.0)
+            ax.add_patch(card)
+            ax.text(cx + 0.8, py + box_h * 0.55, f"{p['id']} {p['short_name']}", ha="left", va="center", fontsize=7.5, fontweight="bold", color=_NAVY)
+            pill = patches.FancyBboxPatch((cx + col_w - 5.2, py + box_h * 0.22), 4.4, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
+            ax.add_patch(pill)
+            ax.text(cx + col_w - 3.0, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.6, fontweight="bold", color="white")
+
+    _add_chart_footer(fig)
+    plt.tight_layout(rect=[0, 0.03, 1, 1])
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Item 14: 3-Horizon Maturity Journey View (Current -> Target 12m -> Future Optimized 24m) per domain."""
+    assessed_doms = [d for d in profile["domains"] if d["assessed"] and d["current_score"] is not None]
+    if not assessed_doms:
+        return None
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.6), dpi=180)
+    fig.patch.set_facecolor("white")
+
+    labels = [d["short_name"] for d in assessed_doms] + ["Overall\nComposite"]
+    cur_v = [d["current_score"] for d in assessed_doms] + [profile["overall_current"] or 2.5]
+    tgt_v = [d["target_score"] or 3.8 for d in assessed_doms] + [profile["overall_target"] or 3.8]
+    fut_v = [d["future_score"] or 4.5 for d in assessed_doms] + [profile["overall_future"] or 4.5]
+
+    x = np.arange(len(labels))
+    w = 0.25
+    b1 = ax.bar(x - w, cur_v, width=w, color=_BLUE, label="Current Baseline")
+    b2 = ax.bar(x, tgt_v, width=w, color=_TEAL, label="Target State (12m)")
+    b3 = ax.bar(x + w, fut_v, width=w, color=_PURPLE, label="Future Optimized (24m)")
+
+    for bars, col in ((b1, _NAVY), (b2, _TEAL), (b3, _PURPLE)):
+        for bar in bars:
+            h_v = bar.get_height()
+            ax.text(bar.get_x() + bar.get_width() / 2.0, h_v + 0.08, f"{h_v:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=col)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8.8, fontweight="bold")
+    ax.set_ylim(0, 5.4)
+    ax.set_ylabel("Capability Maturity Score (1.0 - 5.0)", fontsize=9)
+    ax.set_title("Service Management Maturity Journey: Current Baseline → Target (12m) → Future Optimized (24m)", fontsize=10.5, fontweight="bold", color=_NAVY)
+    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="upper right", fontsize=8.2, frameon=True)
+    _add_chart_footer(fig)
+    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def render_confidence_summary_chart(confidence_info: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Item 15: Assessment Confidence Summary Chart by Service Management Area."""
+    areas = confidence_info.get("by_area") if isinstance(confidence_info, dict) else None
+    if not areas:
+        return None
+
+    fig, ax = plt.subplots(figsize=(9.5, 4.4), dpi=180)
+    fig.patch.set_facecolor("white")
+
+    labels = [a["area"] for a in areas]
+    pcts = [float(a["confidence_pct"]) for a in areas]
+    confs = [a["confidence"] for a in areas]
+    colors = [
+        _GREEN if c == "High" else (_BLUE if c == "Medium" else (_AMBER if c == "Low" else _RED))
+        for c in confs
+    ]
+
+    y = np.arange(len(labels))
+    ax.barh(y, pcts, color=colors, height=0.58)
+    for i, (pct, clbl, a) in enumerate(zip(pcts, confs, areas)):
+        ax.text(pct + 1.5, i, f"{pct:.0f}% ({clbl}) — {a.get('evidence_quality', '')}", va="center", fontsize=8.0, fontweight="bold", color=_NAVY)
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=8.6, fontweight="bold")
+    ax.invert_yaxis()
+    ax.set_xlim(0, 145)
+    ax.set_xlabel("Evidence Confidence (%)", fontsize=8.8)
+    ax.set_title(
+        f"Assessment Confidence Summary — Overall Confidence: {confidence_info['overall_confidence_pct']:.0f}% ({confidence_info['overall_confidence_label']})",
+        fontsize=10.5, fontweight="bold", color=_NAVY,
+    )
+    ax.axvline(80, color=_GREEN, linestyle="--", alpha=0.5, linewidth=1)
+    ax.grid(axis="x", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    _add_chart_footer(fig)
+    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
 def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[str] = None) -> Dict[str, Any]:
     """Generates and caches all applicable high-res charts for the captured ITSM maturity payload."""
     import tempfile
@@ -834,8 +1123,11 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
             _CHART_CACHE.move_to_end(cache_key)
             return cached
 
+    from process_toolkit.itsm_maturity.validation import compute_assessment_confidence
+
     profile = resolve_itsm_maturity_profile(data)
     bridge = compute_operational_efficiency_bridge(data)
+    conf_info = compute_assessment_confidence(data)
     has_assessed = profile["assessed_practice_count"] > 0
 
     domains_map = _safe_render("domains_map", render_domains_practices_map, profile, os.path.join(out_dir, "itsm_mat_domains_map.png"))
@@ -852,6 +1144,21 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
     full_dashboard = (
         _safe_render("full_dashboard", render_full_maturity_dashboard, profile, os.path.join(out_dir, "itsm_mat_full_dashboard.png"))
         if has_assessed
+        else None
+    )
+    maturity_heatmap = (
+        _safe_render("maturity_heatmap", render_maturity_heatmap, profile, os.path.join(out_dir, "itsm_mat_heatmap.png"))
+        if has_assessed
+        else None
+    )
+    maturity_journey = (
+        _safe_render("maturity_journey", render_maturity_journey, profile, os.path.join(out_dir, "itsm_mat_journey.png"))
+        if has_assessed
+        else None
+    )
+    confidence_summary = (
+        _safe_render("confidence_summary", render_confidence_summary_chart, conf_info, os.path.join(out_dir, "itsm_mat_confidence.png"))
+        if conf_info.get("has_data")
         else None
     )
     efficiency_waterfall = (
@@ -886,10 +1193,14 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
     bundle = {
         "profile": profile,
         "efficiency_bridge": bridge,
+        "confidence_info": conf_info,
         "domains_map": domains_map,
         "executive_overview": exec_overview,
         "weighting_model": weighting_model,
         "full_dashboard": full_dashboard,
+        "maturity_heatmap": maturity_heatmap,
+        "maturity_journey": maturity_journey,
+        "confidence_summary": confidence_summary,
         "efficiency_waterfall": efficiency_waterfall,
         "dimension_radar": dim_radar,
         "roi_matrix": roi_matrix,

@@ -33,10 +33,15 @@ from process_toolkit.docgen.structure import (
 from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_MATURITY_FRAMEWORK_VERSION,
     ITSM_MATURITY_STANDARD_REF,
+    ITSM_PRACTICES,
+    MATURITY_OBSERVABLE_EVIDENCE,
     TRADEMARK_NOTICE_FOOTER,
     TRADEMARK_NOTICE_FULL,
 )
 from process_toolkit.itsm_maturity.validation import (
+    compute_assessment_confidence,
+    correlate_capability_vs_performance,
+    extract_top_risks,
     get_captured_organization_name,
     get_captured_roadmap_phases,
     has_captured_adoption_playbook,
@@ -44,8 +49,10 @@ from process_toolkit.itsm_maturity.validation import (
     has_captured_executive_summary,
     has_captured_findings,
     has_captured_recommendations,
+    has_captured_stakeholder_interviews,
     has_captured_value,
     normalize_captured_domains,
+    resolve_benchmark_metadata,
     summarize_itsm_dimension_bottlenecks,
     validate_itsm_maturity_critical_data,
 )
@@ -235,17 +242,37 @@ def build_itsm_maturity_document(
 
         sec_num = 1
 
-        # 1. Notice & Methodology
+        # 1. Notice, Methodology, Observable Evidence & Benchmark Attribution (Items 3 & 10)
+        bmeta = resolve_benchmark_metadata(data)
+        conf_info = bundle.get("confidence_info") or compute_assessment_confidence(data)
         doc.add_heading(f"{sec_num}.0 Assessment Notice, Methodology & Trademark Disclosure", level=1)
         sec_num += 1
         doc.add_paragraph(TRADEMARK_NOTICE_FULL)
         doc.add_paragraph(
-            "This assessment evaluates service management capability across 4 Domains, 20 vendor-neutral Practices, "
+            f"This assessment evaluates service management capability across 4 Domains, {len(ITSM_PRACTICES)} vendor-neutral Practices, "
             "and 5 Orthogonal Dimensions (Governance & Policy, Process & Workflow, People & Culture, "
             "Technology & Automation, Metrics & Continual Improvement) on a 1.0–5.0 maturity continuum "
-            "(Initial, Developing, Defined, Managed, Optimizing)."
+            "(Initial, Developing, Defined, Managed, Optimizing). Capability Maturity is assessed independently "
+            "from Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection, CMDB Accuracy) so both "
+            "can be correlated objectively."
         )
-        _add_centered_picture(doc, bundle.get("domains_map"), width_inches=6.35, caption="Vendor-Neutral 4-Domain × 20-Practice Service Management Taxonomy.")
+        p_bm = doc.add_paragraph()
+        rbm = p_bm.add_run("Benchmark Attribution: ")
+        rbm.bold = True
+        p_bm.add_run(f"{bmeta['source']} | Date: {bmeta['date']} | Population: {bmeta['population']}. {bmeta.get('disclaimer', '')}")
+
+        doc.add_heading("Observable Evidence Maturity Anchors", level=2)
+        t_oe = doc.add_table(rows=1, cols=3)
+        _set_header_row(t_oe, ["Maturity Level (Score)", "Characterization", "Observable Evidence Required"])
+        for lvl_name, lvl_spec in MATURITY_OBSERVABLE_EVIDENCE.items():
+            row = t_oe.add_row().cells
+            row[0].text = f"{lvl_name} ({lvl_spec['score']:.1f})"
+            row[1].text = lvl_spec["summary"]
+            _set_cell_bullets(row[2], list(lvl_spec["observable_criteria"]))
+        apply_iso_table_formatting(t_oe, doc)
+        doc.add_paragraph()
+
+        _add_centered_picture(doc, bundle.get("domains_map"), width_inches=6.35, caption=f"Vendor-Neutral 4-Domain × {len(ITSM_PRACTICES)}-Practice Service Management Taxonomy.")
 
         # 2. Executive Summary
         if has_captured_executive_summary(data) or profile["assessed_practice_count"] > 0:
@@ -258,18 +285,17 @@ def build_itsm_maturity_document(
             if profile.get("overall_current") is not None:
                 kpis.append(("Weighted Score (1-5)", f"{profile['overall_current']:.2f}"))
             if profile.get("overall_target") is not None:
-                kpis.append(("Target Score (1-5)", f"{profile['overall_target']:.2f}"))
+                kpis.append(("Target / Future", f"{profile['overall_target']:.2f} / {profile.get('overall_future') or 4.5:.2f}"))
             if profile.get("overall_benchmark") is not None:
-                kpis.append(("Industry Benchmark", f"{profile['overall_benchmark']:.2f}"))
-            disp_tickets = _resolve_display_tickets(es)
-            if disp_tickets:
-                kpis.append(("Annual Ticket Volume", disp_tickets))
+                kpis.append(("Reference Benchmark", f"{profile['overall_benchmark']:.2f}"))
+            if conf_info.get("has_data"):
+                kpis.append(("Assessment Confidence", f"{conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']})"))
             disp_spend = _resolve_display_spend(es)
             if disp_spend:
                 kpis.append(("Annual IT Ops Spend", disp_spend))
             disp_eff = _resolve_display_efficiency(es)
             if disp_eff:
-                kpis.append(("Target Efficiency Gain", disp_eff))
+                kpis.append(("Efficiency Benefit Range", disp_eff))
 
             if kpis:
                 t_kpi = doc.add_table(rows=1, cols=len(kpis))
@@ -320,12 +346,34 @@ def build_itsm_maturity_document(
                 apply_iso_table_formatting(t_top, doc)
                 doc.add_paragraph()
 
-        # 3. Full 20-Practice Dashboard & Weighting Model
-        if bundle.get("full_dashboard") or bundle.get("weighting_model"):
-            doc.add_heading(f"{sec_num}.0 Service Management Maturity Dashboard & Weighting Model", level=1)
+        # 3. Full Practice Heatmap, Dashboard, Journey & Weighting Model (Items 12 & 14)
+        if bundle.get("full_dashboard") or bundle.get("weighting_model") or bundle.get("maturity_heatmap"):
+            doc.add_heading(f"{sec_num}.0 Practice Maturity Heatmap, Journey & Weighting Model", level=1)
             sec_num += 1
-            _add_centered_picture(doc, bundle.get("full_dashboard"), width_inches=6.4, caption="4-Domain × 20-Practice Maturity Dashboard.")
-            _add_centered_picture(doc, bundle.get("weighting_model"), width_inches=6.35, caption="Configurable Percentage Weighting Distribution across Domains & Practices.")
+            _add_centered_picture(doc, bundle.get("maturity_heatmap"), width_inches=6.4, caption=f"Enterprise ITSM Practice Maturity Heatmap (Traffic-Light View across {len(ITSM_PRACTICES)} Practices).")
+            _add_centered_picture(doc, bundle.get("maturity_journey"), width_inches=6.35, caption="3-Horizon Service Management Maturity Journey: Current Baseline -> Target (12m) -> Future Optimized (24m).")
+            _add_centered_picture(doc, bundle.get("full_dashboard"), width_inches=6.4, caption=f"4-Domain × {len(ITSM_PRACTICES)}-Practice Capability Maturity Dashboard.")
+            _add_centered_picture(doc, bundle.get("weighting_model"), width_inches=6.35, caption="Configurable Industry Profile & Practice Weighting Distribution.")
+
+        # 3b. Top 5 Operational Risks (Item 13)
+        top_risks = extract_top_risks(data, limit=5)
+        if top_risks:
+            doc.add_heading(f"{sec_num}.0 Top 5 Enterprise ITSM Operational Risks", level=1)
+            sec_num += 1
+            t_rk = doc.add_table(rows=1, cols=5)
+            _set_header_row(t_rk, ["Rank", "Operational Risk", "Domain", "Severity", "Exposure & Mitigation"])
+            for rk in top_risks:
+                row = t_rk.add_row().cells
+                row[0].text = str(rk["rank"])
+                row[1].text = rk["risk"]
+                row[2].text = rk["domain"]
+                row[3].text = rk["severity"]
+                exp_txt = rk["exposure"]
+                if rk.get("mitigation"):
+                    exp_txt = f"{exp_txt}\nMitigation: {rk['mitigation']}" if exp_txt else rk["mitigation"]
+                row[4].text = exp_txt or "—"
+            apply_iso_table_formatting(t_rk, doc)
+            doc.add_paragraph()
 
         # 4. Per-Domain Practice Deep-Dives
         assessed_doms = [d for d in profile["domains"] if d["assessed"]]
@@ -373,6 +421,65 @@ def build_itsm_maturity_document(
                 ]
                 _set_cell_bullets(row[2], metrics_lines)
             apply_iso_table_formatting(t_m, doc)
+            doc.add_paragraph()
+
+        # 5b. Separated Capability Maturity vs. Operational Performance KPI Correlation (Item 1)
+        corrs = correlate_capability_vs_performance(data)
+        if corrs:
+            doc.add_heading(f"{sec_num}.0 Capability Maturity vs. Operational Performance KPI Correlation", level=1)
+            sec_num += 1
+            doc.add_paragraph(
+                "Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection, CMDB Accuracy) are measured "
+                "independently from Capability Maturity so divergences—such as Execution/Tooling Lag or Fragile Heroics—are surfaced explicitly."
+            )
+            t_corr = doc.add_table(rows=1, cols=6)
+            _set_header_row(t_corr, ["Practice", "Capability Maturity", "Operational KPI", "Observed vs. Benchmark", "Performance Tier", "Correlation Insight"])
+            for cr in corrs:
+                row = t_corr.add_row().cells
+                row[0].text = f"{cr['practice_id']} {cr['practice']}"
+                row[1].text = f"{cr['capability_maturity']} ({cr['capability_score']:.1f})" if cr["capability_score"] is not None else cr["capability_maturity"]
+                row[2].text = cr["kpi_label"]
+                row[3].text = f"{cr['kpi_observed']} (Ref: {cr['kpi_benchmark']})"
+                row[4].text = cr["performance_tier"]
+                row[5].text = f"{cr['correlation_status']} — {cr['diagnostic_insight']}"
+            apply_iso_table_formatting(t_corr, doc)
+            doc.add_paragraph()
+
+        # 5c. Assessment Confidence & Evidence Quality Summary (Items 2 & 15)
+        if conf_info.get("has_data"):
+            doc.add_heading(f"{sec_num}.0 Assessment Confidence & Evidence Quality Summary", level=1)
+            sec_num += 1
+            doc.add_paragraph(
+                f"Overall Assessment Confidence: {conf_info['overall_confidence_pct']:.0f}% "
+                f"({conf_info['overall_confidence_label']}) across {conf_info['evidence_count']} evaluated evidence item(s)."
+            )
+            _add_centered_picture(doc, bundle.get("confidence_summary"), width_inches=6.1, caption="Assessment Confidence by Service Management Area (Evidence-Weighted).")
+            t_cf = doc.add_table(rows=1, cols=4)
+            _set_header_row(t_cf, ["Service Management Area", "Confidence", "Evidence Quality", "Primary Evidence Source"])
+            for ca in conf_info.get("by_area") or []:
+                row = t_cf.add_row().cells
+                row[0].text = ca["area"]
+                row[1].text = f"{ca['confidence']} ({ca['confidence_pct']:.0f}%)"
+                row[2].text = ca["evidence_quality"]
+                row[3].text = ca["evidence_source"]
+            apply_iso_table_formatting(t_cf, doc)
+            doc.add_paragraph()
+
+        # 5d. Stakeholder & Cultural Adoption Interviews (Item 11)
+        if has_captured_stakeholder_interviews(data):
+            doc.add_heading(f"{sec_num}.0 Stakeholder & Cultural Adoption Interviews", level=1)
+            sec_num += 1
+            si_items = [s for s in (data.get("stakeholder_interviews") or []) if isinstance(s, dict) and has_captured_value(s)]
+            t_si = doc.add_table(rows=1, cols=5)
+            _set_header_row(t_si, ["Theme", "Stakeholder Role", "Assessed Level", "Confidence", "Key Cultural Observations"])
+            for si in si_items:
+                row = t_si.add_row().cells
+                row[0].text = str(si.get("topic") or si.get("id") or "")
+                row[1].text = str(si.get("stakeholder_role") or "—")
+                row[2].text = str(si.get("maturity") or "—")
+                row[3].text = str(si.get("confidence") or "Medium")
+                row[4].text = str(si.get("observations") or si.get("notes") or "—")
+            apply_iso_table_formatting(t_si, doc)
             doc.add_paragraph()
 
         # 6. 5-Dimension Orthogonal Assessment

@@ -27,6 +27,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from process_toolkit import paths
 from process_toolkit.itsm_maturity.taxonomy import (
+    EVIDENCE_QUALITY_LEVELS,
     ITSM_DIMENSIONS,
     ITSM_DIMENSION_DEFINITIONS,
     ITSM_DOMAINS,
@@ -35,7 +36,9 @@ from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_PRACTICES,
     ITSM_SCORECARD_AREAS,
     ITSM_TARGET_GROUPS,
+    MATURITY_OBSERVABLE_EVIDENCE,
     MATURITY_SCORE_MAP,
+    OPERATIONAL_KPI_BENCHMARKS,
     PRACTICE_WEIGHTING_GUIDANCE,
     SCORECARD_AREA_BY_ID,
     TRADEMARK_NOTICE_FOOTER,
@@ -46,9 +49,14 @@ from process_toolkit.itsm_maturity.taxonomy import (
     score_to_maturity_level,
 )
 from process_toolkit.itsm_maturity.validation import (
+    compute_assessment_confidence,
+    correlate_capability_vs_performance,
+    evaluate_operational_kpis,
     has_captured_dimension_assessments,
+    has_captured_stakeholder_interviews,
     has_captured_value,
     normalize_captured_domains,
+    resolve_benchmark_metadata,
     validate_itsm_maturity_critical_data,
 )
 from process_toolkit.itsm_maturity.weights import (
@@ -155,6 +163,28 @@ def _choice_formula(
     return f'=IF({c}="","",{inner})'
 
 
+def _kpi_higher_formula(warn_t: float, target_t: float, lead_t: float, norm_col: str = "I") -> str:
+    """Operational Performance KPI tier formula (strictly separated from Capability Maturity)."""
+    c = f"{norm_col}{{row}}"
+    return (
+        f'=IF(OR({c}="",NOT(ISNUMBER({c}))),"", '
+        f'IF({c}>={lead_t},"Leading",'
+        f'IF({c}>={target_t},"On Target",'
+        f'IF({c}>={warn_t},"Below Target","Critical Gap"))))'
+    )
+
+
+def _kpi_lower_formula(lead_t: float, target_t: float, warn_t: float, norm_col: str = "I") -> str:
+    """Operational Performance KPI tier formula where lower values = stronger performance (e.g. MTTR, CFR)."""
+    c = f"{norm_col}{{row}}"
+    return (
+        f'=IF(OR({c}="",NOT(ISNUMBER({c}))),"", '
+        f'IF({c}<={lead_t},"Leading",'
+        f'IF({c}<={target_t},"On Target",'
+        f'IF({c}<={warn_t},"Below Target","Critical Gap"))))'
+    )
+
+
 def _apply_maturity_conditional_formatting(ws: Any, cell_range: str) -> None:
     rules = [
         ("Optimizing", "DCFCE7", "166534"),
@@ -162,6 +192,10 @@ def _apply_maturity_conditional_formatting(ws: Any, cell_range: str) -> None:
         ("Defined", "FEF3C7", "92400E"),
         ("Developing", "FFEDD5", "9A3412"),
         ("Initial", "FEE2E2", "991B1B"),
+        ("Leading", "DCFCE7", "166534"),
+        ("On Target", "DBEAFE", "1E40AF"),
+        ("Below Target", "FFEDD5", "9A3412"),
+        ("Critical Gap", "FEE2E2", "991B1B"),
         ("N/A", "F1F5F9", "64748B"),
     ]
     for label, bg, fg in rules:
@@ -473,6 +507,63 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "scope": "Operating Model & OCM",
                 "evidence_example": "ITSM Training Curriculum, Adoption Survey & Champion Charter",
             },
+            {
+                "id": "SG-08",
+                "practice": "Service Ownership & Accountability",
+                "topic": "End-to-End Service Ownership (KPI, Budget, Roadmap & Business Engagement)",
+                "question": "Do named Service Owners hold formal authority over service KPIs, operating budget, service roadmap prioritization, and regular business stakeholder engagement?",
+                "description": "Distinguishes true empowered Service Ownership from nominal technical custodianship — one of the strongest predictors of ITSM maturity.",
+                "metric_type": "Choice: [Empowered Owners Controlling KPIs + Budget + Roadmap / Named Owners with KPI & Roadmap Authority / Named Owners with KPI Tracking Only / Technical Leads Without Formal Authority / No Service Ownership Model]",
+                "guidance": "Initial: None | Defined: KPI tracking only | Optimizing: Empowered owners controlling KPIs, budget, roadmap & business engagement.",
+                "target_field": "service_management_domains.service_strategy_and_portfolio.service_ownership_model",
+                "choices": [
+                    "Empowered Owners Controlling KPIs + Budget + Roadmap",
+                    "Named Owners with KPI & Roadmap Authority",
+                    "Named Owners with KPI Tracking Only",
+                    "Technical Leads Without Formal Authority",
+                    "No Service Ownership Model",
+                ],
+                "scope": "Service Ownership",
+                "evidence_example": "Service Owner Charter, Service P&L/Budget Sign-off & Quarterly Business Reviews",
+            },
+            {
+                "id": "SG-09",
+                "practice": "Product Operating Model, Workforce & Continual Improvement",
+                "topic": "Product & Platform Operating Model Alignment with ITSM",
+                "question": "How cleanly are Product teams, Platform engineering teams, and Shared Services integrated with enterprise ITSM workflows and accountability?",
+                "description": "Evaluates whether modern product-aligned engineering teams operate cohesively with ITSM rather than bypassing service governance.",
+                "metric_type": "Choice: [Unified Product + Platform + ITSM Value Streams / Federated Product Teams with Shared Guardrails / Partial Integration on Tier-1 Products / Siloed Product Teams Bypassing ITSM / Project-Only Silos]",
+                "guidance": "Initial: Project silos | Defined: Partial integration | Optimizing: Unified Product + Platform + ITSM value streams.",
+                "target_field": "service_management_domains.problem_and_improvement.product_operating_model_alignment",
+                "choices": [
+                    "Unified Product + Platform + ITSM Value Streams",
+                    "Federated Product Teams with Shared Guardrails",
+                    "Partial Integration on Tier-1 Products",
+                    "Siloed Product Teams Bypassing ITSM",
+                    "Project-Only Silos",
+                ],
+                "scope": "Operating Model",
+                "evidence_example": "IT Operating Model Blueprint & Product-to-ITSM RACI",
+            },
+            {
+                "id": "SG-10",
+                "practice": "Product Operating Model, Workforce & Continual Improvement",
+                "topic": "Workforce Role Clarity, Skills Development & Succession Planning",
+                "question": "How systematically are ITSM role clarity, practitioner skill development, training effectiveness, and succession planning governed across support and ops teams?",
+                "description": "Identifies key-person risk, skill gaps in modern SRE/automation/AI workflows, and capability sustainability.",
+                "metric_type": "Choice: [Skills Matrix + Continuous Upskilling + Active Succession / Structured Role Paths & Annual Training Metrics / Documented Role Descriptions & Ad-Hoc Training / Key-Person Dependencies & Informal Learning / No Workforce Planning]",
+                "guidance": "Initial: None | Defined: Documented roles | Optimizing: Skills matrix + continuous upskilling + active succession.",
+                "target_field": "service_management_domains.problem_and_improvement.workforce_skills_and_succession",
+                "choices": [
+                    "Skills Matrix + Continuous Upskilling + Active Succession",
+                    "Structured Role Paths & Annual Training Metrics",
+                    "Documented Role Descriptions & Ad-Hoc Training",
+                    "Key-Person Dependencies & Informal Learning",
+                    "No Workforce Planning",
+                ],
+                "scope": "Workforce & Skills",
+                "evidence_example": "ITSM Competency Matrix, Training Completion & Succession Roster",
+            },
         ],
     },
     {
@@ -737,6 +828,82 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "scope": "Problem & Knowledge",
                 "evidence_example": "KEDB Article Attachment Rate & Workaround Reuse Metrics",
             },
+            {
+                "id": "SO-14",
+                "practice": "Request Fulfillment & Workflow Automation",
+                "topic": "Request Portfolio Governance & Approval Models",
+                "question": "How structured is the enterprise service request portfolio (pre-approved standard requests, risk-tiered approval rules, and elimination of redundant manual sign-offs)?",
+                "description": "Evaluates whether routine requests are standardized and pre-approved rather than bottlenecked by manual email approvals.",
+                "metric_type": "Choice: [Governed Request Portfolio + Policy-Driven Auto-Approvals / Standardized Top-50 Requests with Delegated Approvals / Cataloged Requests with Manual Manager Approvals / Unstructured Free-Text Generic Requests / Ad-Hoc Email Requests]",
+                "guidance": "Initial: Ad-hoc email | Defined: Cataloged with manual approvals | Optimizing: Governed portfolio + policy-driven auto-approvals.",
+                "target_field": "service_management_domains.service_desk_and_experience.request_portfolio_and_approvals",
+                "choices": [
+                    "Governed Request Portfolio + Policy-Driven Auto-Approvals",
+                    "Standardized Top-50 Requests with Delegated Approvals",
+                    "Cataloged Requests with Manual Manager Approvals",
+                    "Unstructured Free-Text Generic Requests",
+                    "Ad-Hoc Email Requests",
+                ],
+                "scope": "Request Management",
+                "evidence_example": "Service Request Catalog Inventory & Approval Bottleneck Report",
+            },
+            {
+                "id": "SO-15",
+                "practice": "Request Fulfillment & Workflow Automation",
+                "topic": "Request Fulfillment Cycle-Time SLAs & End-to-End Orchestration",
+                "question": "Are end-to-end request fulfillment times tracked against SLAs with automated workflow orchestration across IT, HR, and cloud provisioning systems?",
+                "description": "Measures delivery speed and automation depth across high-volume employee and infrastructure service requests.",
+                "metric_type": "Choice: [Zero-Touch Orchestration & Real-Time Fulfillment SLAs / Automated Core Workflows with Tracked Fulfillment SLAs / Manual Task Routing with Basic SLA Reporting / Manual Multi-Team Handoffs Without SLAs / Untracked Request Fulfillment]",
+                "guidance": "Initial: Untracked | Defined: Manual task routing + basic SLAs | Optimizing: Zero-touch orchestration & real-time SLAs.",
+                "target_field": "service_management_domains.service_desk_and_experience.request_fulfillment_time_sla",
+                "choices": [
+                    "Zero-Touch Orchestration & Real-Time Fulfillment SLAs",
+                    "Automated Core Workflows with Tracked Fulfillment SLAs",
+                    "Manual Task Routing with Basic SLA Reporting",
+                    "Manual Multi-Team Handoffs Without SLAs",
+                    "Untracked Request Fulfillment",
+                ],
+                "scope": "Request Management",
+                "evidence_example": "Request Fulfillment Cycle-Time Dashboard & Orchestration Runbooks",
+            },
+            {
+                "id": "SO-16",
+                "practice": "AI & Automation Maturity in Service Operations",
+                "topic": "AI-Assisted Triage, Knowledge Generation & Virtual Agents",
+                "question": "How mature is the adoption of AI in service operations (AI-assisted categorization/routing, AI knowledge drafting, conversational virtual agents, and AIOps remediation)?",
+                "description": "Evaluates practical, measurable 2026+ AI deployment across Tier-0/Tier-1 support and operations workflows.",
+                "metric_type": "Choice: [Production AI Triage + KB Gen + Virtual Agent + AIOps / Production AI Triage & Virtual Agent on Core Queues / Pilot AI Summarization or Search Assistants / Isolated Experiments Without Production Integration / No AI Adoption in ITSM]",
+                "guidance": "Initial: None | Defined: Pilot assistants | Optimizing: Production AI triage, KB generation, virtual agent & AIOps.",
+                "target_field": "service_management_domains.incident_and_event_ops.ai_service_ops_maturity",
+                "choices": [
+                    "Production AI Triage + KB Gen + Virtual Agent + AIOps",
+                    "Production AI Triage & Virtual Agent on Core Queues",
+                    "Pilot AI Summarization or Search Assistants",
+                    "Isolated Experiments Without Production Integration",
+                    "No AI Adoption in ITSM",
+                ],
+                "scope": "AI & Automation",
+                "evidence_example": "ITSM AI Architecture, Virtual Agent Resolution Metrics & AIOps Logs",
+            },
+            {
+                "id": "SO-17",
+                "practice": "AI & Automation Maturity in Service Operations",
+                "topic": "Governance of AI in ITSM (Accuracy, Privacy & Human-in-the-Loop)",
+                "question": "Are formal AI governance guardrails enforced for ITSM AI workflows (data/PII protection, human-in-the-loop approval for actions, accuracy/drift monitoring, and audit trails)?",
+                "description": "Ensures AI-assisted ticketing, knowledge, and automated remediation operate safely without hallucination or compliance exposure.",
+                "metric_type": "Choice: [Continuous AI Audit + PII Guardrails + Drift SLAs / Formal AI Policy + Human-in-the-Loop Reviews / Basic Acceptable-Use Policy for AI Tools / Informal Unmonitored AI Usage / No AI Governance]",
+                "guidance": "Initial: None | Defined: Basic policy | Optimizing: Continuous AI audit + PII guardrails + drift SLAs.",
+                "target_field": "service_management_domains.incident_and_event_ops.ai_governance_and_guardrails",
+                "choices": [
+                    "Continuous AI Audit + PII Guardrails + Drift SLAs",
+                    "Formal AI Policy + Human-in-the-Loop Reviews",
+                    "Basic Acceptable-Use Policy for AI Tools",
+                    "Informal Unmonitored AI Usage",
+                    "No AI Governance",
+                ],
+                "scope": "AI & Automation",
+                "evidence_example": "AI Governance Policy, Prompt/Action Audit Logs & Accuracy Eval Reports",
+            },
         ],
     },
     {
@@ -961,6 +1128,44 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 ),
                 "scope": "Knowledge & Shift-Left",
                 "evidence_example": "KB Attach Rate, Search Success Rate & Article Freshness Report",
+            },
+            {
+                "id": "TC-11",
+                "practice": "Service Design & Service Introduction (ORR)",
+                "topic": "Operational Readiness Reviews (ORR) & Production Acceptance Criteria",
+                "question": "Must new or materially modified services pass a formal Operational Readiness Review (ORR) with defined production acceptance criteria before go-live?",
+                "description": "Prevents unready projects from transitioning into production without supportability, runbooks, or agreed operational ownership.",
+                "metric_type": "Choice: [Automated Enforced ORR Gates Across All Releases / Mandatory ORR Sign-off for All Tier-1 & Tier-2 Launches / Standard ORR Checklist Applied to Major Projects / Informal Pre-Go-Live Handovers Only / No Operational Readiness Process]",
+                "guidance": "Initial: None | Defined: ORR checklist on major projects | Optimizing: Automated enforced ORR gates across all releases.",
+                "target_field": "service_management_domains.change_and_release.service_design_orr_gate",
+                "choices": [
+                    "Automated Enforced ORR Gates Across All Releases",
+                    "Mandatory ORR Sign-off for All Tier-1 & Tier-2 Launches",
+                    "Standard ORR Checklist Applied to Major Projects",
+                    "Informal Pre-Go-Live Handovers Only",
+                    "No Operational Readiness Process",
+                ],
+                "scope": "Service Design & ORR",
+                "evidence_example": "ORR Gate Checklist, Go-Live Acceptance Sign-off & Release Readiness Logs",
+            },
+            {
+                "id": "TC-12",
+                "practice": "Service Design & Service Introduction (ORR)",
+                "topic": "Service Introduction Readiness (Support Model, Knowledge, Monitoring, CMDB & SLA)",
+                "question": "Before production launch, are support models (L1/L2/L3), knowledge articles, monitoring/alerting, CMDB service entries, and SLAs verified complete?",
+                "description": "Verifies that Day-2 operational foundations are built during service design rather than retrofitted after the first major outage.",
+                "metric_type": "Choice: [100% Automated Readiness Verification (Support+CMDB+Mon+KB+SLA) / Verified Support + Monitoring + CMDB + KB + SLA for Tier-1 / Partial Readiness Check (Support & Monitoring Only) / Post-Launch Reactive Documentation Only / No Pre-Launch Readiness Verification]",
+                "guidance": "Initial: None | Defined: Partial readiness check | Optimizing: 100% automated readiness verification across all 5 pillars.",
+                "target_field": "service_management_domains.change_and_release.service_introduction_readiness",
+                "choices": [
+                    "100% Automated Readiness Verification (Support+CMDB+Mon+KB+SLA)",
+                    "Verified Support + Monitoring + CMDB + KB + SLA for Tier-1",
+                    "Partial Readiness Check (Support & Monitoring Only)",
+                    "Post-Launch Reactive Documentation Only",
+                    "No Pre-Launch Readiness Verification",
+                ],
+                "scope": "Service Design & ORR",
+                "evidence_example": "Service Transition Readiness Package & Day-2 Support Handover Pack",
             },
         ],
     },
@@ -1190,31 +1395,98 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "scope": "Security & Access Ops",
                 "evidence_example": "IAM/IdP JML Workflow Architecture & Quarterly Access Recertification",
             },
+            {
+                "id": "AR-10",
+                "practice": "SRE, Availability, Capacity & Reliability Engineering",
+                "topic": "SRE Error Budgets, SLO Governance & Reliability Reviews",
+                "question": "How mature is the integration of SRE practices (SLOs, error-budget policies governing release cadence, structured reliability reviews, and toil reduction) with ITSM?",
+                "description": "Bridges traditional ITSM assurance with modern Site Reliability Engineering to manage reliability objectively.",
+                "metric_type": "Choice: [Error Budgets Enforced in CI/CD + Weekly Reliability Reviews / Formal SLOs & Monthly Reliability Reviews on Core Services / Pilot SLOs on Select Digital Products / Uptime Percentages Without Error Budgets / No SRE Reliability Practices]",
+                "guidance": "Initial: None | Defined: Pilot SLOs | Optimizing: Error budgets enforced in CI/CD + weekly reliability reviews.",
+                "target_field": "service_management_domains.service_levels_and_resilience.sre_error_budgets_and_reviews",
+                "choices": [
+                    "Error Budgets Enforced in CI/CD + Weekly Reliability Reviews",
+                    "Formal SLOs & Monthly Reliability Reviews on Core Services",
+                    "Pilot SLOs on Select Digital Products",
+                    "Uptime Percentages Without Error Budgets",
+                    "No SRE Reliability Practices",
+                ],
+                "scope": "SRE & Reliability",
+                "evidence_example": "SLO/Error-Budget Policy & Monthly Operational Reliability Review Minutes",
+            },
+            {
+                "id": "AR-11",
+                "practice": "ITSM Data, Analytics & Reporting Management",
+                "topic": "ITSM KPI Definitions, Data Quality & Analytics Data Ownership",
+                "question": "Are canonical ITSM KPI definitions, ticket/CMDB data-quality rules, and formal analytics data ownership governed across the enterprise?",
+                "description": "Addresses a common enterprise failure mode: mature operational teams hindered by inconsistent KPI math and low-quality ticket data.",
+                "metric_type": "Choice: [Governed KPI Dictionary + Automated Data Quality Checks / Documented KPI Definitions + Named Data Owner / Basic Metric Definitions with Manual Cleansing / Conflicting Team Spreadsheets & Definitions / No ITSM Data Governance]",
+                "guidance": "Initial: None | Defined: Basic definitions + manual cleansing | Optimizing: Governed KPI dictionary + automated data quality checks.",
+                "target_field": "service_management_domains.service_levels_and_resilience.itsm_data_quality_and_governance",
+                "choices": [
+                    "Governed KPI Dictionary + Automated Data Quality Checks",
+                    "Documented KPI Definitions + Named Data Owner",
+                    "Basic Metric Definitions with Manual Cleansing",
+                    "Conflicting Team Spreadsheets & Definitions",
+                    "No ITSM Data Governance",
+                ],
+                "scope": "Data & Reporting",
+                "evidence_example": "ITSM KPI Data Dictionary, Data Quality Scorecard & Owner Registry",
+            },
+            {
+                "id": "AR-12",
+                "practice": "ITSM Data, Analytics & Reporting Management",
+                "topic": "Executive Dashboarding & Reporting Consistency",
+                "question": "Are operational and executive ITSM dashboards generated consistently from a single governed data layer rather than manual PowerPoint/spreadsheet exports?",
+                "description": "Measures whether CIO and business leadership see real-time, reconciled service health without manual reconciliation effort.",
+                "metric_type": "Choice: [Live Single-Source Executive & Operational BI Dashboards / Automated Weekly Dashboards from Governed Warehouse / Standardized Monthly Platform Reports / Manual Excel & Slide Deck Compilation / Ad-Hoc Reporting Only]",
+                "guidance": "Initial: Ad-hoc | Defined: Standardized monthly reports | Optimizing: Live single-source executive & operational BI dashboards.",
+                "target_field": "service_management_domains.service_levels_and_resilience.executive_reporting_consistency",
+                "choices": [
+                    "Live Single-Source Executive & Operational BI Dashboards",
+                    "Automated Weekly Dashboards from Governed Warehouse",
+                    "Standardized Monthly Platform Reports",
+                    "Manual Excel & Slide Deck Compilation",
+                    "Ad-Hoc Reporting Only",
+                ],
+                "scope": "Data & Reporting",
+                "evidence_example": "CIO Service Health Dashboard & Automated Reporting Pipeline Docs",
+            },
+            {
+                "id": "AR-13",
+                "practice": "Service Level & Experience Management (SLA / XLA / DEX)",
+                "topic": "Digital Employee Experience (DEX), User Journey Mapping & Sentiment Analytics",
+                "question": "How systematically does IT combine endpoint DEX telemetry, end-to-end user journey mapping, and continuous sentiment analytics to improve employee experience?",
+                "description": "Extends basic ticket CSAT into proactive experience management across onboarding, workplace tooling, and critical business journeys.",
+                "metric_type": "Choice: [Live DEX + Journey Mapping + Continuous Sentiment Analytics / DEX Telemetry & Journey Reviews for Top Workflows / Periodic Employee Surveys & Ticket CSAT / Post-Ticket CSAT Only (Low Response Rate) / No Experience Analytics]",
+                "guidance": "Initial: None | Defined: Periodic surveys + CSAT | Optimizing: Live DEX + journey mapping + continuous sentiment analytics.",
+                "target_field": "service_management_domains.service_levels_and_resilience.experience_dex_and_sentiment",
+                "choices": [
+                    "Live DEX + Journey Mapping + Continuous Sentiment Analytics",
+                    "DEX Telemetry & Journey Reviews for Top Workflows",
+                    "Periodic Employee Surveys & Ticket CSAT",
+                    "Post-Ticket CSAT Only (Low Response Rate)",
+                    "No Experience Analytics",
+                ],
+                "scope": "Experience & DEX",
+                "evidence_example": "DEX Telemetry Dashboard, Employee Journey Maps & Sentiment Reports",
+            },
         ],
     },
 ]
 
-# Lookup maps
+# Lookup maps + v2.0 Capability Maturity vs. Operational KPI separation
 ID_TO_ITEM: Dict[str, Dict[str, Any]] = {}
 ID_TO_TARGET_FIELD: Dict[str, str] = {}
 for _tab in QUESTIONNAIRE_TABS:
+    _norm_col = get_column_letter(9 if _tab.get("has_practice_column") else 8)
     for _item in _tab["items"]:
         _choices = _item.get("choices") or []
-        # Only auto-generate from positional choices[0..5] order when the item hasn't
-        # already authored its own maturity_formula -- this used to unconditionally
-        # overwrite ANY explicit formula whenever len(choices) >= 5, silently discarding
-        # a hand-written formula the moment someone needed non-positional (e.g. OR-based
-        # or reordered) grading logic for a 5+-choice item.
-        if len(_choices) >= 5 and "maturity_formula" not in _item:
+        _tf = str(_item.get("target_field") or "")
+        _leaf = _tf.split(".")[-1] if _tf else ""
+        if len(_choices) >= 5:
+            _item["measurement_class"] = "capability_maturity"
             _na_ch = _choices[5] if len(_choices) > 5 else None
-            # The Normalized Value column sits at col_norm, which shifts one letter
-            # right on tabs with a leading Practice column -- _choice_formula's
-            # "I" default only happens to be correct for has_practice_column=True
-            # tabs (the only ones with a scored item today); pass it explicitly so
-            # a future scored item added to a has_practice_column=False tab (e.g.
-            # Overview & Scope) grades against the right column instead of
-            # silently defaulting to the wrong one.
-            _norm_col = get_column_letter(9 if _tab.get("has_practice_column") else 8)
             _item["maturity_formula"] = _choice_formula(
                 _choices[0],
                 _choices[1],
@@ -1224,9 +1496,32 @@ for _tab in QUESTIONNAIRE_TABS:
                 na_choice=_na_ch,
                 norm_col=_norm_col,
             )
+        elif _leaf in OPERATIONAL_KPI_BENCHMARKS:
+            _item["measurement_class"] = "operational_kpi"
+            _kspec = OPERATIONAL_KPI_BENCHMARKS[_leaf]
+            if _kspec["higher_is_better"]:
+                _item["maturity_formula"] = _kpi_higher_formula(
+                    _kspec["warning_threshold"],
+                    _kspec["target_threshold"],
+                    _kspec["leading_threshold"],
+                    norm_col=_norm_col,
+                )
+            else:
+                _item["maturity_formula"] = _kpi_lower_formula(
+                    _kspec["leading_threshold"],
+                    _kspec["target_threshold"],
+                    _kspec["warning_threshold"],
+                    norm_col=_norm_col,
+                )
+            _item["guidance"] = (
+                f"Operational KPI ({_kspec['benchmark_source']} {_kspec['benchmark_date']}: "
+                f"Target {_kspec['benchmark_value']} | Tracked separately from Capability Maturity)"
+            )
+        else:
+            _item["measurement_class"] = "metadata"
         ID_TO_ITEM[_item["id"]] = _item
-        if _item.get("target_field"):
-            ID_TO_TARGET_FIELD[_item["id"]] = _item["target_field"]
+        if _tf:
+            ID_TO_TARGET_FIELD[_item["id"]] = _tf
 
 
 # ==============================================================================
@@ -1611,22 +1906,22 @@ def _create_5_dimension_rubric_tab(wb: openpyxl.Workbook) -> None:
     thin = Side(style="thin", color="CBD5E1")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    ws.merge_cells("A1:G1")
-    ws["A1"] = "5-DIMENSION SERVICE MANAGEMENT MATURITY RUBRIC & 20-PRACTICE TAXONOMY"
+    ws.merge_cells("A1:H1")
+    ws["A1"] = "5-DIMENSION RUBRIC, OBSERVABLE EVIDENCE ANCHORS & 24-PRACTICE TAXONOMY (v2.0)"
     ws["A1"].font = Font(name="Arial", size=13, bold=True, color="FFFFFF")
     ws["A1"].fill = navy
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 28
 
-    ws.merge_cells("A2:G2")
+    ws.merge_cells("A2:H2")
     ws["A2"] = TRADEMARK_NOTICE_SHORT
     ws["A2"].font = Font(name="Arial", size=8, italic=True, color="CBD5E1")
     ws["A2"].fill = navy
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 18
 
-    headers = ["Dimension", "Purpose", "0 - Absent", "1 - Initial", "2 - Defined", "3 - Managed", "4 - Optimizing"]
-    widths = [24, 34, 24, 24, 24, 26, 28]
+    headers = ["Dimension", "Purpose", "0 - Absent", "1 - Initial", "2 - Defined", "3 - Managed", "4 - Optimizing", "Notes"]
+    widths = [24, 34, 24, 24, 24, 26, 28, 28]
     ws.row_dimensions[4].height = 24
     for idx, (h, w) in enumerate(zip(headers, widths), start=1):
         c = ws.cell(row=4, column=idx, value=h)
@@ -1639,37 +1934,79 @@ def _create_5_dimension_rubric_tab(wb: openpyxl.Workbook) -> None:
     for r_i, dim_name in enumerate(ITSM_DIMENSIONS, start=5):
         d = ITSM_DIMENSION_DEFINITIONS[dim_name]
         ws.row_dimensions[r_i].height = 42
-        vals = [dim_name, d["purpose"], d["0"], d["1"], d["2"], d["3"], d["4"]]
+        vals = [dim_name, d["purpose"], d["0"], d["1"], d["2"], d["3"], d["4"], "Score 0-4 per practice cohort"]
         for c_i, val in enumerate(vals, start=1):
             cell = ws.cell(row=r_i, column=c_i, value=val)
             cell.font = Font(name="Arial", size=9, bold=(c_i == 1))
             cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             cell.border = border
 
-    # Section 2: 20-Practice Taxonomy Table
-    ws.merge_cells("A12:G12")
-    ws["A12"] = "VENDOR-NEUTRAL 20-PRACTICE SERVICE MANAGEMENT TAXONOMY (4 DOMAINS)"
-    ws["A12"].font = Font(name="Arial", size=11, bold=True, color="0F172A")
-    ws["A12"].fill = sub_fill
-    ws.row_dimensions[12].height = 24
+    # Section 2: Observable Evidence Criteria per Maturity Level (Item 10)
+    ws.merge_cells("A11:H11")
+    ws["A11"] = "MATURITY LEVEL OBSERVABLE EVIDENCE GUIDANCE (OBJECTIVE SCORING ANCHORS)"
+    ws["A11"].font = Font(name="Arial", size=11, bold=True, color="0F172A")
+    ws["A11"].fill = sub_fill
+    ws.row_dimensions[11].height = 24
 
-    p_hdrs = ["Practice ID", "Practice Name", "Domain", "Default Weight", "Benchmark (1-5)", "Description", "Weighting Guidance"]
-    ws.row_dimensions[13].height = 22
+    ev_hdrs = ["Maturity Level", "Score", "Summary Characterization", "Observable Evidence Criteria (Verify Before Assigning Level)"]
+    ws.row_dimensions[12].height = 22
+    ws.cell(row=12, column=1, value=ev_hdrs[0]).fill = hdr_fill
+    ws.cell(row=12, column=2, value=ev_hdrs[1]).fill = hdr_fill
+    ws.merge_cells("C12:D12")
+    ws.cell(row=12, column=3, value=ev_hdrs[2]).fill = hdr_fill
+    ws.merge_cells("E12:H12")
+    ws.cell(row=12, column=5, value=ev_hdrs[3]).fill = hdr_fill
+    for ci in range(1, 9):
+        c = ws.cell(row=12, column=ci)
+        c.font = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = border
+
+    ev_r = 13
+    for lvl_name, lvl_spec in MATURITY_OBSERVABLE_EVIDENCE.items():
+        ws.row_dimensions[ev_r].height = 46
+        ws.cell(row=ev_r, column=1, value=lvl_name).font = Font(name="Arial", size=9, bold=True)
+        ws.cell(row=ev_r, column=2, value=lvl_spec["score"]).alignment = Alignment(horizontal="center", vertical="center")
+        ws.merge_cells(f"C{ev_r}:D{ev_r}")
+        ws.cell(row=ev_r, column=3, value=lvl_spec["summary"])
+        ws.merge_cells(f"E{ev_r}:H{ev_r}")
+        ws.cell(row=ev_r, column=5, value="; ".join(f"• {c}" for c in lvl_spec["observable_criteria"]))
+        for ci in range(1, 9):
+            cell = ws.cell(row=ev_r, column=ci)
+            if ci != 1:
+                cell.font = Font(name="Arial", size=8.5)
+            if ci != 2:
+                cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            cell.border = border
+        ev_r += 1
+
+    # Section 3: 24-Practice Taxonomy Table with Explicit Benchmark Attribution (Item 3)
+    p_banner_r = ev_r + 1
+    ws.merge_cells(f"A{p_banner_r}:H{p_banner_r}")
+    ws[f"A{p_banner_r}"] = "VENDOR-NEUTRAL 24-PRACTICE SERVICE MANAGEMENT TAXONOMY (4 DOMAINS x 6 PRACTICES)"
+    ws[f"A{p_banner_r}"].font = Font(name="Arial", size=11, bold=True, color="0F172A")
+    ws[f"A{p_banner_r}"].fill = sub_fill
+    ws.row_dimensions[p_banner_r].height = 24
+
+    p_hdr_r = p_banner_r + 1
+    p_hdrs = ["Practice ID", "Practice Name", "Domain", "Default Weight", "Benchmark (1-5)", "Benchmark Source", "Description", "Weighting Guidance"]
+    ws.row_dimensions[p_hdr_r].height = 22
     for c_i, h in enumerate(p_hdrs, start=1):
-        c = ws.cell(row=13, column=c_i, value=h)
+        c = ws.cell(row=p_hdr_r, column=c_i, value=h)
         c.font = Font(name="Arial", size=9, bold=True, color="FFFFFF")
         c.fill = hdr_fill
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = border
 
-    for idx, p in enumerate(ITSM_PRACTICES, start=14):
-        ws.row_dimensions[idx].height = 28
+    for idx, p in enumerate(ITSM_PRACTICES, start=p_hdr_r + 1):
+        ws.row_dimensions[idx].height = 30
         vals = [
             p.id,
             p.name,
             DOMAIN_DISPLAY_NAMES[p.domain_key],
             round(p.default_weight / 100.0, 4),
             p.industry_benchmark,
+            p.benchmark_source,
             p.description,
             p.weighting_guidance,
         ]
@@ -1680,6 +2017,133 @@ def _create_5_dimension_rubric_tab(wb: openpyxl.Workbook) -> None:
             c.border = border
             if c_i == 4:
                 c.number_format = "0.0%"
+
+
+STAKEHOLDER_INTERVIEW_TOPICS: List[Dict[str, str]] = [
+    {
+        "id": "SI-01",
+        "topic": "Executive Sponsorship & Visible Leadership",
+        "stakeholder_role": "CIO / VP IT Operations / Business Sponsor",
+        "question": "Does executive leadership actively sponsor service management outcomes, fund continual improvement, and hold leaders accountable for service quality?",
+    },
+    {
+        "id": "SI-02",
+        "topic": "Business Perception & Trust in IT Service Delivery",
+        "stakeholder_role": "Business Unit Leaders / Product Owners",
+        "question": "Do business stakeholders perceive IT service delivery as transparent, reliable, and aligned to business outcomes rather than a slow ticket queue?",
+    },
+    {
+        "id": "SI-03",
+        "topic": "Service Owner Engagement & Decision Authority",
+        "stakeholder_role": "Service Owners / Application Managers",
+        "question": "Are named Service Owners actively engaged in monthly KPI/XLA reviews, backlog prioritization, and operational readiness sign-offs?",
+    },
+    {
+        "id": "SI-04",
+        "topic": "Cross-Team Collaboration (Service Desk, Ops, SRE, DevOps & SecOps)",
+        "stakeholder_role": "L1/L2 Leads, SREs, Platform & Security Leads",
+        "question": "Do support, infrastructure, product engineering, and security teams collaborate seamlessly during incidents and changes without finger-pointing?",
+    },
+    {
+        "id": "SI-05",
+        "topic": "Cultural Adoption, Blameless Learning & Change Readiness",
+        "stakeholder_role": "ITSM CoE / Practitioners / Support Staff",
+        "question": "Does the organization foster blameless post-incident reviews, knowledge sharing (KCS), and sustained cultural adoption of new practices?",
+    },
+]
+
+
+def _create_stakeholder_interviews_tab(
+    wb: openpyxl.Workbook,
+    data: Optional[Dict[str, Any]],
+    *,
+    blank_template: bool,
+) -> None:
+    """Creates Tab 7: Stakeholder & Cultural Interviews (Item 11)."""
+    raw_si = (data or {}).get("stakeholder_interviews") if isinstance((data or {}).get("stakeholder_interviews"), list) else []
+    by_id = {str(r.get("id") or "").strip(): r for r in raw_si if isinstance(r, dict)}
+    by_topic = {str(r.get("topic") or "").strip().lower(): r for r in raw_si if isinstance(r, dict)}
+
+    ws = wb.create_sheet(title="Stakeholder Interviews")
+    ws.views.sheetView[0].showGridLines = True
+    ws.sheet_properties.tabColor = "0F766E"
+
+    navy = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    hdr_fill = PatternFill(start_color="0F766E", end_color="0F766E", fill_type="solid")
+    input_fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
+    thin = Side(style="thin", color="CBD5E1")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    ws.merge_cells("A1:H1")
+    ws["A1"] = "STAKEHOLDER & CULTURAL ADOPTION INTERVIEW ASSESSMENT"
+    ws["A1"].font = Font(name="Arial", size=13, bold=True, color="FFFFFF")
+    ws["A1"].fill = navy
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 28
+
+    ws.merge_cells("A2:H2")
+    ws["A2"] = f"{TRADEMARK_NOTICE_SHORT} | Captures cultural, leadership & cross-team adoption signals beyond ticket metrics"
+    ws["A2"].font = Font(name="Arial", size=8, italic=True, color="CBD5E1")
+    ws["A2"].fill = navy
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 18
+
+    headers = [
+        ("ID", 10), ("Interview Theme", 30), ("Target Stakeholder Role", 28),
+        ("Guiding Interview Question", 44), ("Assessed Maturity (Fill In)", 18),
+        ("Confidence", 14), ("Key Themes / Verbatim Observations", 44), ("Interviewee / Evidence Source", 28),
+    ]
+    ws.row_dimensions[4].height = 26
+    for idx, (h, w) in enumerate(headers, start=1):
+        c = ws.cell(row=4, column=idx, value=h)
+        c.font = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+        c.fill = hdr_fill
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = border
+        ws.column_dimensions[get_column_letter(idx)].width = w
+
+    start_r = 5
+    for offset, spec in enumerate(STAKEHOLDER_INTERVIEW_TOPICS):
+        r = start_r + offset
+        ws.row_dimensions[r].height = 44
+        rec = {} if blank_template else (by_id.get(spec["id"]) or by_topic.get(spec["topic"].lower()) or {})
+        ws.cell(row=r, column=1, value=spec["id"]).alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(row=r, column=1).font = Font(name="Arial", size=9, bold=True)
+        ws.cell(row=r, column=2, value=spec["topic"]).font = Font(name="Arial", size=9, bold=True)
+        ws.cell(row=r, column=3, value=str(rec.get("stakeholder_role") or spec["stakeholder_role"]))
+        ws.cell(row=r, column=4, value=spec["question"])
+
+        c_mat = ws.cell(row=r, column=5, value=str(rec.get("maturity") or "").strip() or None)
+        c_mat.fill = input_fill
+        c_mat.font = Font(name="Arial", size=9, bold=True, color="1E3A8A")
+        c_mat.alignment = Alignment(horizontal="center", vertical="center")
+
+        c_conf = ws.cell(row=r, column=6, value=str(rec.get("confidence") or ("" if blank_template else "Medium")).strip() or None)
+        c_conf.fill = input_fill
+        c_conf.alignment = Alignment(horizontal="center", vertical="center")
+
+        c_obs = ws.cell(row=r, column=7, value=str(rec.get("observations") or rec.get("notes") or "").strip() or None)
+        c_obs.fill = input_fill
+        c_ev = ws.cell(row=r, column=8, value=str(rec.get("evidence_source") or "").strip() or None)
+        c_ev.fill = input_fill
+
+        for ci in range(1, 9):
+            cell = ws.cell(row=r, column=ci)
+            cell.border = border
+            if ci in (2, 3, 4, 7, 8):
+                cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+                if ci not in (1, 2, 5):
+                    cell.font = Font(name="Arial", size=8.5)
+
+    end_r = start_r + len(STAKEHOLDER_INTERVIEW_TOPICS) - 1
+    dv_mat = DataValidation(type="list", formula1='"Initial,Developing,Defined,Managed,Optimizing,N/A"', allow_blank=True)
+    ws.add_data_validation(dv_mat)
+    dv_mat.add(f"E{start_r}:E{end_r}")
+
+    dv_conf = DataValidation(type="list", formula1='"High,Medium,Low,Assumed,N/A"', allow_blank=True)
+    ws.add_data_validation(dv_conf)
+    dv_conf.add(f"F{start_r}:F{end_r}")
+    _apply_maturity_conditional_formatting(ws, f"E{start_r}:E{end_r}")
 
 
 def _create_5_dimension_assessment_tab(
@@ -1824,12 +2288,13 @@ def _create_scorecard_tab(
     blank_template: bool,
     captured_cell_map: Dict[Tuple[str, str], str],
 ) -> Optional[Dict[str, Any]]:
+    # Strictly Capability Maturity questions only (Operational KPIs tracked separately below!)
     domain_specs = [
         {
             "id": "SMM-001",
             "name": SCORECARD_AREA_BY_ID["SMM-001"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-001"].phase,
-            "item_refs": [("Service Ops & Response", iid) for iid in ("SO-06", "SO-07", "SO-08", "SO-09", "SO-10")],
+            "item_refs": [("Service Ops & Response", iid) for iid in ("SO-07", "SO-08", "SO-09", "SO-10", "SO-16", "SO-17")],
             "domain_keys": ["incident_and_event_ops"],
         },
         {
@@ -1837,7 +2302,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["SMM-002"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-002"].phase,
             "item_refs": (
-                [("Service Ops & Response", iid) for iid in ("SO-01", "SO-02", "SO-03", "SO-04", "SO-05")]
+                [("Service Ops & Response", iid) for iid in ("SO-02", "SO-14", "SO-15")]
                 + [("Transition, Change & CMDB", "TC-10")]
             ),
             "domain_keys": ["service_desk_and_experience"],
@@ -1847,8 +2312,8 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["SMM-003"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-003"].phase,
             "item_refs": (
-                [("Service Ops & Response", iid) for iid in ("SO-11", "SO-12", "SO-13")]
-                + [("Strategy & Governance", "SG-06"), ("Strategy & Governance", "SG-07")]
+                [("Service Ops & Response", iid) for iid in ("SO-11", "SO-13")]
+                + [("Strategy & Governance", iid) for iid in ("SG-06", "SG-07", "SG-09", "SG-10")]
             ),
             "domain_keys": ["problem_and_improvement"],
         },
@@ -1856,28 +2321,28 @@ def _create_scorecard_tab(
             "id": "SMM-004",
             "name": SCORECARD_AREA_BY_ID["SMM-004"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-004"].phase,
-            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-01", "TC-02", "TC-03", "TC-04", "TC-05")],
+            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-03", "TC-04", "TC-05", "TC-11", "TC-12")],
             "domain_keys": ["change_and_release"],
         },
         {
             "id": "SMM-005",
             "name": SCORECARD_AREA_BY_ID["SMM-005"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-005"].phase,
-            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-06", "TC-07", "TC-08", "TC-09")],
+            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-06", "TC-08", "TC-09")],
             "domain_keys": ["cmdb_and_asset_mgmt"],
         },
         {
             "id": "SMM-006",
             "name": SCORECARD_AREA_BY_ID["SMM-006"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-006"].phase,
-            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-01", "AR-02", "AR-03", "AR-04", "AR-05")],
+            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-02", "AR-03", "AR-04", "AR-05", "AR-10", "AR-11", "AR-12", "AR-13")],
             "domain_keys": ["service_levels_and_resilience"],
         },
         {
             "id": "SMM-007",
             "name": SCORECARD_AREA_BY_ID["SMM-007"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-007"].phase,
-            "item_refs": [("Strategy & Governance", iid) for iid in ("SG-01", "SG-02", "SG-03", "SG-04", "SG-05")],
+            "item_refs": [("Strategy & Governance", iid) for iid in ("SG-01", "SG-03", "SG-04", "SG-05", "SG-08")],
             "domain_keys": ["service_strategy_and_portfolio"],
         },
         {
@@ -2100,6 +2565,71 @@ def _create_scorecard_tab(
             dv_mat.add(f"D{mr}")
 
     _apply_maturity_conditional_formatting(ws, f"D{start_row}:D{summary_row}")
+
+    # Section 2 on Scorecard: Separated Operational Performance KPIs & Capability Correlation (Item 1 & Item 3)
+    if not blank_template and isinstance(data, dict):
+        corrs = correlate_capability_vs_performance(data)
+        conf_info = compute_assessment_confidence(data)
+        bmeta = resolve_benchmark_metadata(data)
+        info_r = summary_row + 2
+        ws.merge_cells(f"A{info_r}:K{info_r}")
+        conf_str = (
+            f"Overall Assessment Confidence: {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']})"
+            if conf_info.get("has_data") else "Overall Assessment Confidence: Pending Evidence"
+        )
+        ws[f"A{info_r}"] = f"{conf_str}  |  Benchmark Source: {bmeta['source']} ({bmeta['date']})"
+        ws[f"A{info_r}"].font = Font(name="Arial", size=9, bold=True, color="1E3A8A")
+        ws[f"A{info_r}"].fill = light_slate
+        ws.row_dimensions[info_r].height = 22
+
+        if corrs:
+            kpi_hdr_r = info_r + 2
+            ws.merge_cells(f"A{kpi_hdr_r}:K{kpi_hdr_r}")
+            ws[f"A{kpi_hdr_r}"] = "OPERATIONAL PERFORMANCE KPIs vs. CAPABILITY MATURITY CORRELATION (SEPARATED FROM MATURITY SCORE)"
+            ws[f"A{kpi_hdr_r}"].font = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+            ws[f"A{kpi_hdr_r}"].fill = navy
+            ws[f"A{kpi_hdr_r}"].alignment = Alignment(horizontal="center", vertical="center")
+            ws.row_dimensions[kpi_hdr_r].height = 24
+
+            tbl_r = kpi_hdr_r + 1
+            k_cols = [
+                ("Practice ID", 1), ("Practice", 2), ("Capability Maturity", 4),
+                ("Operational KPI", 5), ("Observed Value", 6), ("Reference Benchmark", 7),
+                ("KPI Performance Tier", 8), ("Correlation Diagnostic", 9),
+            ]
+            ws.row_dimensions[tbl_r].height = 22
+            ws.merge_cells(f"B{tbl_r}:C{tbl_r}")
+            ws.merge_cells(f"I{tbl_r}:K{tbl_r}")
+            for lbl, ci in k_cols:
+                c = ws.cell(row=tbl_r, column=ci, value=lbl)
+                c.font = Font(name="Arial", size=8.5, bold=True, color="FFFFFF")
+                c.fill = blue_hdr
+                c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            for ci in range(1, 12):
+                ws.cell(row=tbl_r, column=ci).fill = blue_hdr
+                ws.cell(row=tbl_r, column=ci).border = border
+
+            for idx_k, cr in enumerate(corrs, start=tbl_r + 1):
+                ws.row_dimensions[idx_k].height = 28
+                ws.merge_cells(f"B{idx_k}:C{idx_k}")
+                ws.merge_cells(f"I{idx_k}:K{idx_k}")
+                ws.cell(row=idx_k, column=1, value=cr["practice_id"]).alignment = Alignment(horizontal="center", vertical="center")
+                ws.cell(row=idx_k, column=2, value=cr["practice"])
+                cap_txt = f"{cr['capability_maturity']} ({cr['capability_score']:.1f})" if cr["capability_score"] is not None else cr["capability_maturity"]
+                ws.cell(row=idx_k, column=4, value=cap_txt).alignment = Alignment(horizontal="center", vertical="center")
+                ws.cell(row=idx_k, column=5, value=cr["kpi_label"])
+                ws.cell(row=idx_k, column=6, value=cr["kpi_observed"]).alignment = Alignment(horizontal="center", vertical="center")
+                ws.cell(row=idx_k, column=7, value=cr["kpi_benchmark"]).alignment = Alignment(horizontal="center", vertical="center")
+                ws.cell(row=idx_k, column=8, value=cr["performance_tier"]).alignment = Alignment(horizontal="center", vertical="center")
+                ws.cell(row=idx_k, column=9, value=f"{cr['correlation_status']}: {cr['diagnostic_insight']}")
+                for ci in range(1, 12):
+                    cell = ws.cell(row=idx_k, column=ci)
+                    cell.border = border
+                    cell.font = Font(name="Arial", size=8.5, bold=(ci in (1, 8)))
+                    if ci in (2, 5, 9):
+                        cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            _apply_maturity_conditional_formatting(ws, f"H{tbl_r + 1}:H{tbl_r + len(corrs)}")
+
     return {
         "start_row": start_row,
         "end_row": end_row,
@@ -2128,7 +2658,7 @@ def _create_practice_weights_tab(
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
     ws.merge_cells("A1:G1")
-    ws["A1"] = "PRACTICE PERCENTAGE WEIGHTING & CONFIGURATION (20 PRACTICES | AUTO-NORMALIZED TO 100%)"
+    ws["A1"] = f"PRACTICE PERCENTAGE WEIGHTING & INDUSTRY PROFILES ({len(ITSM_PRACTICES)} PRACTICES | AUTO-NORMALIZED TO 100%)"
     ws["A1"].font = Font(name="Arial", size=12, bold=True, color="FFFFFF")
     ws["A1"].fill = navy
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
@@ -2185,7 +2715,7 @@ def _create_practice_weights_tab(
 
     tot_r = end_r + 1
     ws.cell(row=tot_r, column=1, value="TOTAL")
-    ws.cell(row=tot_r, column=2, value="All 20 Service Management Practices")
+    ws.cell(row=tot_r, column=2, value=f"All {len(ITSM_PRACTICES)} Service Management Practices")
     ws.cell(row=tot_r, column=4, value=f"=SUM(D{start_r}:D{end_r})").number_format = "0.0%"
     ws.cell(row=tot_r, column=5, value=f"=SUM(E{start_r}:E{end_r})").number_format = "0.0%"
     ws.cell(row=tot_r, column=6, value=f"=SUM(F{start_r}:F{end_r})").number_format = "0.0%"
@@ -2437,23 +2967,26 @@ def export_itsm_maturity_spreadsheet(
                 ("ID", 10), ("Practice", 30), ("Assessment Topic", 28), ("Granular Measurable Question", 44),
                 ("Question Description & Intent", 42), ("Unit / Measurement Type", 28),
                 ("Benchmark Guidance", 38), ("Client Metric / Value (Fill In)", 30),
-                ("Normalized Value", 22), ("Current Maturity", 16),
-                ("Evidence / Verification Source", 32), ("Data Confidence", 15), ("Scope / Category", 20),
+                ("Normalized Value", 22), ("Capability Maturity / KPI Tier", 18),
+                ("Evidence / Verification Source", 30), ("Evidence Quality", 24),
+                ("Data Confidence", 15), ("Scope / Category", 20),
             ]
-            col_val, col_norm, col_mat, col_ev, col_conf, col_scope = 8, 9, 10, 11, 12, 13
+            col_val, col_norm, col_mat, col_ev, col_evq, col_conf, col_scope = 8, 9, 10, 11, 12, 13, 14
         else:
             headers = [
                 ("ID", 10), ("Assessment Topic", 28), ("Granular Measurable Question", 44),
                 ("Question Description & Intent", 42), ("Unit / Measurement Type", 28),
                 ("Benchmark Guidance", 38), ("Client Metric / Value (Fill In)", 30),
-                ("Normalized Value", 22), ("Current Maturity", 16),
-                ("Evidence / Verification Source", 32), ("Data Confidence", 15), ("Scope / Category", 20),
+                ("Normalized Value", 22), ("Capability Maturity / KPI Tier", 18),
+                ("Evidence / Verification Source", 30), ("Evidence Quality", 24),
+                ("Data Confidence", 15), ("Scope / Category", 20),
             ]
-            col_val, col_norm, col_mat, col_ev, col_conf, col_scope = 7, 8, 9, 10, 11, 12
+            col_val, col_norm, col_mat, col_ev, col_evq, col_conf, col_scope = 7, 8, 9, 10, 11, 12, 13
 
         last_col = get_column_letter(len(headers))
         val_col_let = get_column_letter(col_val)
         mat_col_let = get_column_letter(col_mat)
+        evq_col_let = get_column_letter(col_evq)
         conf_col_let = get_column_letter(col_conf)
         desc_col_let = get_column_letter(5 if has_prac else 4)
 
@@ -2551,6 +3084,11 @@ def export_itsm_maturity_spreadsheet(
             c_e.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_e.border = cell_border
 
+            c_evq = ws.cell(row=r, column=col_evq, value="" if blank_template else "Documented & Sampled")
+            c_evq.font = Font(name="Arial", size=8.5)
+            c_evq.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c_evq.border = cell_border
+
             c_cf = ws.cell(row=r, column=col_conf, value="" if blank_template else "High")
             c_cf.font = Font(name="Arial", size=9)
             c_cf.alignment = Alignment(horizontal="center", vertical="center")
@@ -2562,7 +3100,11 @@ def export_itsm_maturity_spreadsheet(
             c_sc.border = cell_border
 
         end_row = start_row + len(render_items) - 1
-        dv_conf = DataValidation(type="list", formula1='"High,Medium,Low,N/A"', allow_blank=True)
+        dv_evq = DataValidation(type="list", formula1=f'"{",".join(EVIDENCE_QUALITY_LEVELS)}"', allow_blank=True)
+        ws.add_data_validation(dv_evq)
+        dv_evq.add(f"{evq_col_let}{start_row}:{evq_col_let}{end_row}")
+
+        dv_conf = DataValidation(type="list", formula1='"High,Medium,Low,Assumed,N/A"', allow_blank=True)
         ws.add_data_validation(dv_conf)
         dv_conf.add(f"{conf_col_let}{start_row}:{conf_col_let}{end_row}")
 
@@ -2574,6 +3116,9 @@ def export_itsm_maturity_spreadsheet(
         ws[f"A{fn_row}"].font = Font(name="Arial", size=8, italic=True, color="475569")
         ws[f"A{fn_row}"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         ws.row_dimensions[fn_row].height = 24
+
+    if blank_template or has_captured_stakeholder_interviews(data):
+        _create_stakeholder_interviews_tab(wb, data, blank_template=blank_template)
 
     dim_meta: Optional[Dict[str, int]] = None
     if blank_template or has_captured_dimension_assessments(data):
@@ -2682,11 +3227,37 @@ def import_itsm_maturity_spreadsheet(
             preset_v = str(ws["B3"].value or "").strip().lower()
             if preset_v in WEIGHTING_PRESETS or preset_v == "custom":
                 excel_preset = preset_v
-            for r in range(6, 26):
+            for r in range(6, 6 + len(ITSM_PRACTICES)):
                 pname = ws.cell(row=r, column=2).value
                 pw_val = ws.cell(row=r, column=4).value
-                if pname and str(pname).strip():
+                if pname and str(pname).strip() and str(pname).strip().upper() != "ALL":
                     excel_practice_weights.append((str(pname).strip(), pw_val))
+            tabs_scanned.append(ws.title)
+            continue
+
+        # Stakeholder Interviews tab
+        if "interview" in tl:
+            interviews_out: List[Dict[str, Any]] = []
+            for r in range(5, ws.max_row + 1):
+                sid = str(ws.cell(row=r, column=1).value or "").strip()
+                if not sid.startswith("SI-"):
+                    continue
+                mat_v = str(ws.cell(row=r, column=5).value or "").strip()
+                obs_v = str(ws.cell(row=r, column=7).value or "").strip()
+                if not mat_v and not obs_v:
+                    continue
+                interviews_out.append({
+                    "id": sid,
+                    "topic": str(ws.cell(row=r, column=2).value or "").strip(),
+                    "stakeholder_role": str(ws.cell(row=r, column=3).value or "").strip(),
+                    "maturity": mat_v,
+                    "confidence": str(ws.cell(row=r, column=6).value or "").strip() or "Medium",
+                    "observations": obs_v,
+                    "evidence_source": str(ws.cell(row=r, column=8).value or "").strip(),
+                })
+            if interviews_out:
+                current_data["stakeholder_interviews"] = interviews_out
+                extracted_count += len(interviews_out)
             tabs_scanned.append(ws.title)
             continue
 
@@ -2739,14 +3310,19 @@ def import_itsm_maturity_spreadsheet(
             tabs_scanned.append(ws.title)
             continue
 
-        # Question tabs (12-col Overview or 13-col Domain tabs)
+        # Question tabs (supports both v1 12/13-col and v2 13/14-col layouts dynamically)
         tabs_scanned.append(ws.title)
+        hdr_map = {
+            str(ws.cell(row=4, column=c).value or "").strip().lower(): c
+            for c in range(1, ws.max_column + 1)
+        }
         has_prac = str(ws.cell(row=4, column=2).value or "").strip().lower() == "practice"
         ans_col = 8 if has_prac else 7
         mat_col = 10 if has_prac else 9
         ev_col = 11 if has_prac else 10
-        conf_col = 12 if has_prac else 11
-        scope_col = 13 if has_prac else 12
+        evq_col = hdr_map.get("evidence quality")
+        conf_col = hdr_map.get("data confidence", (12 if has_prac else 11))
+        scope_col = hdr_map.get("scope / category", (13 if has_prac else 12))
 
         for r in range(5, ws.max_row + 1):
             qid = str(ws.cell(row=r, column=1).value or "").strip()
@@ -2759,12 +3335,19 @@ def import_itsm_maturity_spreadsheet(
 
             target_path = ID_TO_TARGET_FIELD.get(qid, "")
             known_item = ID_TO_ITEM.get(qid)
+            m_class = (known_item or {}).get("measurement_class", "capability_maturity")
             norm_num = _extract_clean_number(answer) if not (known_item and known_item.get("choices")) else None
 
             raw_mat = str(ws.cell(row=r, column=mat_col).value or "").strip()
             maturity = ""
             score_num: Optional[float] = None
-            if raw_mat in MATURITY_SCORE_MAP:
+            if m_class == "operational_kpi":
+                # Operational KPIs are tracked in `operational_kpis`, strictly separated from Capability Maturity!
+                maturity = raw_mat if raw_mat in ("Leading", "On Target", "Below Target", "Critical Gap") else "KPI"
+                leaf_key = target_path.split(".")[-1] if target_path else ""
+                if leaf_key:
+                    current_data.setdefault("operational_kpis", {})[leaf_key] = answer
+            elif raw_mat in MATURITY_SCORE_MAP:
                 maturity = raw_mat
                 score_num = MATURITY_SCORE_MAP[raw_mat]
             elif raw_mat == "N/A":
@@ -2786,17 +3369,18 @@ def import_itsm_maturity_spreadsheet(
                 imported_target_paths.add(target_path)
                 extracted_count += 1
 
-            if target_path.startswith("service_management_domains.") and score_num is not None:
+            if target_path.startswith("service_management_domains.") and score_num is not None and m_class == "capability_maturity":
                 parts = target_path.split(".")
                 if len(parts) >= 2:
                     domain_maturity_scores.setdefault(parts[1], []).append(score_num)
 
             prac_label = str(ws.cell(row=r, column=2).value or "").strip() if has_prac else ""
-            if prac_label and score_num is not None:
+            if prac_label and score_num is not None and m_class == "capability_maturity":
                 practice_score_buckets.setdefault(prac_label, []).append(score_num)
 
             question_records.append({
                 "id": qid,
+                "measurement_class": m_class,
                 "domain": ws.title,
                 "practice": prac_label,
                 "topic": str(ws.cell(row=r, column=3 if has_prac else 2).value or "").strip(),
@@ -2805,7 +3389,8 @@ def import_itsm_maturity_spreadsheet(
                 "maturity_level": maturity or "N/A",
                 "score": score_num,
                 "evidence": str(ws.cell(row=r, column=ev_col).value or "").strip(),
-                "confidence": str(ws.cell(row=r, column=conf_col).value or "").strip() or "High",
+                "evidence_quality": str(ws.cell(row=r, column=evq_col).value or "").strip() if evq_col else "Documented & Sampled",
+                "confidence": str(ws.cell(row=r, column=conf_col).value or "").strip() or "Medium",
                 "scope": str(ws.cell(row=r, column=scope_col).value or "").strip() or "ITSM",
                 "target_field": target_path,
             })
@@ -2916,6 +3501,17 @@ def import_itsm_maturity_spreadsheet(
         es["maturity_score"] = avg_score
         es["overall_maturity"] = score_to_maturity_level(avg_score)
 
+    # Compute Assessment Confidence Summary (Item 2)
+    conf_summary = compute_assessment_confidence(current_data)
+    if conf_summary.get("has_data"):
+        current_data["assessment_confidence"] = {
+            "overall_confidence_pct": conf_summary["overall_confidence_pct"],
+            "overall_confidence_label": conf_summary["overall_confidence_label"],
+            "by_area": conf_summary["by_area"],
+        }
+        es["overall_confidence_pct"] = conf_summary["overall_confidence_pct"]
+
+    current_data["schema_version"] = "2.0.0"
     val_res = validate_itsm_maturity_json(current_data)
     if persist and val_res.get("valid"):
         persist_final_itsm_maturity_json(current_data)

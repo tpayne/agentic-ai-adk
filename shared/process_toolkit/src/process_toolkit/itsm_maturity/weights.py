@@ -1,11 +1,17 @@
-"""Configurable Percentage Weighting Model for Vendor-Neutral ITSM Maturity Assessments.
+"""Configurable Percentage Weighting Model for Vendor-Neutral ITSM Maturity Assessments (v2.0).
 
-Mirrors the FinOps percentage-normalized weighting model:
-- All 20 canonical ITSM practices carry percentage weights summing to 100.0%.
+Supports:
+- All 24 canonical ITSM practices (4 Domains x 6 Practices) normalized to 100.0%.
 - All 4 domains automatically roll up from their constituent practices.
 - All 8 Scorecard areas (SMM-001..SMM-008) normalize to 100.0%.
-- Supports industry presets (`enterprise_default`, `regulated_banking`,
-  `high_velocity_devops`, `equal`) and custom per-practice/domain/scorecard overrides.
+- Industry-specific presets:
+  * `enterprise_default` — balanced enterprise baseline
+  * `regulated_banking` — higher Change, GRC, Security, Continuity, Data & Reporting
+  * `public_sector` — higher Governance, Supplier/SIAM, Auditability/GRC, Service Ownership
+  * `healthcare` — higher SRE/Availability, Continuity/DR, Security & Access, Incident/MIM, Service Design/ORR
+  * `saas_digital_native` — higher SRE, CI/CD Release, AI & Automation, Product Operating Model; lower traditional CAB
+  * `high_velocity_devops` — alias/compatible preset aligned with digital/DevOps velocity
+  * `equal` — equal unweighted share across all 24 practices
 """
 
 from __future__ import annotations
@@ -92,77 +98,175 @@ def _make_preset(
     }
 
 
+_SAAS_DIGITAL_WEIGHTS: Dict[str, float] = {
+    "Service Strategy & Portfolio Governance": 3.0,
+    "Service Ownership & Accountability": 4.5,
+    "Service Catalog & Demand Management": 3.0,
+    "Service Financial & Value Management": 3.0,
+    "Governance, Risk & Compliance (GRC)": 2.0,
+    "Product Operating Model, Workforce & Continual Improvement": 5.5,
+    "Service Desk & Omnichannel Experience": 4.0,
+    "Incident Management & Major Incident Response": 6.5,
+    "Problem Management & Root-Cause Elimination": 4.5,
+    "Request Fulfillment & Workflow Automation": 5.0,
+    "Monitoring, Event Management & AIOps": 5.5,
+    "AI & Automation Maturity in Service Operations": 6.5,
+    "Service Design & Service Introduction (ORR)": 4.5,
+    "Change Enablement & Risk Governance": 3.5,
+    "Release & Deployment Management": 7.0,
+    "Service Configuration & CMDB / CSDM": 4.0,
+    "IT Asset Management (ITAM / HAM / SAM)": 2.0,
+    "Knowledge Management & Shift-Left Deflection": 4.0,
+    "Service Level & Experience Management (SLA / XLA / DEX)": 5.0,
+    "SRE, Availability, Capacity & Reliability Engineering": 7.5,
+    "Service Continuity & Disaster Recovery": 3.5,
+    "ITSM Data, Analytics & Reporting Management": 4.0,
+    "Supplier, SIAM & Vendor Ecosystem Management": 1.5,
+    "Information Security & Access Operations": 3.5,
+}
+
+
 WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
     "enterprise_default": _make_preset(
         "enterprise_default",
-        "Balanced enterprise IT Service Management weighting prioritizing operational stability (Service Operations 30%), change & CMDB discipline (Transition 25%), resilience & SLAs (Assurance 25%), and strategic value (Governance 20%).",
+        "Balanced enterprise IT Service Management weighting prioritizing operational stability (Operations 28%), transition & design discipline (25%), assurance, SRE & data insights (25%), and strategy, ownership & value (22%).",
         DEFAULT_PRACTICE_WEIGHTS,
         DEFAULT_SCORECARD_AREA_WEIGHTS,
     ),
     "regulated_banking": _make_preset(
         "regulated_banking",
-        "Regulated financial services / public-sector weighting emphasizing Change Enablement, Service Continuity & DR, GRC & Audit, CMDB accuracy, and Security & Access Operations.",
+        "Banking & Financial Services profile emphasizing Change Enablement, GRC & Audit controls, Security & Access Operations, Service Continuity & DR, CMDB accuracy, and governed ITSM Data & Reporting.",
         {
-            "Service Strategy & Portfolio Governance": 4.0,
-            "Service Catalog & Demand Management": 4.0,
+            "Service Strategy & Portfolio Governance": 3.0,
+            "Service Ownership & Accountability": 4.5,
+            "Service Catalog & Demand Management": 3.0,
             "Service Financial & Value Management": 3.0,
-            "Governance, Risk & Compliance (GRC)": 7.0,
-            "Organizational Change & Continual Improvement": 3.0,
-            "Service Desk & Omnichannel Experience": 5.0,
-            "Incident Management & Major Incident Response": 8.0,
-            "Problem Management & Root-Cause Elimination": 6.0,
-            "Request Fulfillment & Self-Service Automation": 3.0,
-            "Monitoring, Event Management & AIOps": 4.0,
-            "Change Enablement & Risk Governance": 10.0,
-            "Release & Deployment Management": 4.0,
-            "Service Configuration & CMDB / CSDM": 7.0,
-            "IT Asset Management (ITAM / HAM / SAM)": 4.0,
+            "Governance, Risk & Compliance (GRC)": 6.5,
+            "Product Operating Model, Workforce & Continual Improvement": 2.5,
+            "Service Desk & Omnichannel Experience": 3.5,
+            "Incident Management & Major Incident Response": 6.0,
+            "Problem Management & Root-Cause Elimination": 4.5,
+            "Request Fulfillment & Workflow Automation": 3.0,
+            "Monitoring, Event Management & AIOps": 3.5,
+            "AI & Automation Maturity in Service Operations": 3.0,
+            "Service Design & Service Introduction (ORR)": 5.0,
+            "Change Enablement & Risk Governance": 8.0,
+            "Release & Deployment Management": 3.5,
+            "Service Configuration & CMDB / CSDM": 5.5,
+            "IT Asset Management (ITAM / HAM / SAM)": 3.5,
             "Knowledge Management & Shift-Left Deflection": 2.0,
-            "Service Level & Experience Management (SLA / XLA)": 5.0,
-            "Availability, Capacity & Performance Management": 5.0,
-            "Service Continuity & Disaster Recovery": 7.0,
-            "Supplier, SIAM & Vendor Ecosystem Management": 4.0,
-            "Information Security & Access Operations": 5.0,
+            "Service Level & Experience Management (SLA / XLA / DEX)": 3.5,
+            "SRE, Availability, Capacity & Reliability Engineering": 4.5,
+            "Service Continuity & Disaster Recovery": 6.5,
+            "ITSM Data, Analytics & Reporting Management": 4.5,
+            "Supplier, SIAM & Vendor Ecosystem Management": 3.5,
+            "Information Security & Access Operations": 6.0,
         },
+    ),
+    "public_sector": _make_preset(
+        "public_sector",
+        "Public Sector / Government profile emphasizing Governance, Auditability & GRC, Supplier / SIAM multi-vendor accountability, Service Ownership, Service Continuity, and transparent Data & Reporting.",
+        {
+            "Service Strategy & Portfolio Governance": 4.5,
+            "Service Ownership & Accountability": 5.5,
+            "Service Catalog & Demand Management": 4.0,
+            "Service Financial & Value Management": 4.0,
+            "Governance, Risk & Compliance (GRC)": 7.0,
+            "Product Operating Model, Workforce & Continual Improvement": 3.0,
+            "Service Desk & Omnichannel Experience": 4.5,
+            "Incident Management & Major Incident Response": 5.0,
+            "Problem Management & Root-Cause Elimination": 4.0,
+            "Request Fulfillment & Workflow Automation": 4.0,
+            "Monitoring, Event Management & AIOps": 2.5,
+            "AI & Automation Maturity in Service Operations": 2.5,
+            "Service Design & Service Introduction (ORR)": 4.5,
+            "Change Enablement & Risk Governance": 5.5,
+            "Release & Deployment Management": 2.5,
+            "Service Configuration & CMDB / CSDM": 4.0,
+            "IT Asset Management (ITAM / HAM / SAM)": 3.5,
+            "Knowledge Management & Shift-Left Deflection": 2.5,
+            "Service Level & Experience Management (SLA / XLA / DEX)": 4.0,
+            "SRE, Availability, Capacity & Reliability Engineering": 3.0,
+            "Service Continuity & Disaster Recovery": 5.0,
+            "ITSM Data, Analytics & Reporting Management": 5.0,
+            "Supplier, SIAM & Vendor Ecosystem Management": 6.5,
+            "Information Security & Access Operations": 4.5,
+        },
+    ),
+    "healthcare": _make_preset(
+        "healthcare",
+        "Healthcare & Life Sciences profile prioritizing clinical Availability & SRE, Service Continuity & DR, Information Security & Access Operations, Major Incident Response, and Service Design / ORR safety gates.",
+        {
+            "Service Strategy & Portfolio Governance": 3.0,
+            "Service Ownership & Accountability": 4.5,
+            "Service Catalog & Demand Management": 3.0,
+            "Service Financial & Value Management": 2.5,
+            "Governance, Risk & Compliance (GRC)": 5.5,
+            "Product Operating Model, Workforce & Continual Improvement": 2.5,
+            "Service Desk & Omnichannel Experience": 5.0,
+            "Incident Management & Major Incident Response": 7.0,
+            "Problem Management & Root-Cause Elimination": 4.5,
+            "Request Fulfillment & Workflow Automation": 3.5,
+            "Monitoring, Event Management & AIOps": 4.0,
+            "AI & Automation Maturity in Service Operations": 2.5,
+            "Service Design & Service Introduction (ORR)": 5.5,
+            "Change Enablement & Risk Governance": 5.5,
+            "Release & Deployment Management": 3.0,
+            "Service Configuration & CMDB / CSDM": 4.5,
+            "IT Asset Management (ITAM / HAM / SAM)": 3.0,
+            "Knowledge Management & Shift-Left Deflection": 2.5,
+            "Service Level & Experience Management (SLA / XLA / DEX)": 4.0,
+            "SRE, Availability, Capacity & Reliability Engineering": 6.5,
+            "Service Continuity & Disaster Recovery": 7.0,
+            "ITSM Data, Analytics & Reporting Management": 4.0,
+            "Supplier, SIAM & Vendor Ecosystem Management": 3.0,
+            "Information Security & Access Operations": 6.5,
+        },
+    ),
+    "saas_digital_native": _make_preset(
+        "saas_digital_native",
+        "SaaS / Digital Native profile emphasizing SRE & Reliability Engineering, CI/CD Release & Deployment, AI & Automation Maturity, Product Operating Model, and Request Automation while reducing traditional manual CAB weight.",
+        _SAAS_DIGITAL_WEIGHTS,
     ),
     "high_velocity_devops": _make_preset(
         "high_velocity_devops",
-        "High-velocity digital & SRE-aligned weighting prioritizing AIOps event correlation, automated Change Enablement, Release & Deployment pipelines, Self-Service automation, and Availability/SLO engineering.",
-        {
-            "Service Strategy & Portfolio Governance": 4.0,
-            "Service Catalog & Demand Management": 4.0,
-            "Service Financial & Value Management": 3.0,
-            "Governance, Risk & Compliance (GRC)": 2.0,
-            "Organizational Change & Continual Improvement": 4.0,
-            "Service Desk & Omnichannel Experience": 5.0,
-            "Incident Management & Major Incident Response": 8.0,
-            "Problem Management & Root-Cause Elimination": 6.0,
-            "Request Fulfillment & Self-Service Automation": 7.0,
-            "Monitoring, Event Management & AIOps": 7.0,
-            "Change Enablement & Risk Governance": 9.0,
-            "Release & Deployment Management": 8.0,
-            "Service Configuration & CMDB / CSDM": 5.0,
-            "IT Asset Management (ITAM / HAM / SAM)": 2.0,
-            "Knowledge Management & Shift-Left Deflection": 5.0,
-            "Service Level & Experience Management (SLA / XLA)": 6.0,
-            "Availability, Capacity & Performance Management": 6.0,
-            "Service Continuity & Disaster Recovery": 4.0,
-            "Supplier, SIAM & Vendor Ecosystem Management": 2.0,
-            "Information Security & Access Operations": 3.0,
-        },
+        "High-velocity DevOps & SRE-aligned profile prioritizing SRE/SLO engineering, CI/CD Release & Deployment, AIOps & AI Automation, Product Operating Model, and self-service workflow automation.",
+        _SAAS_DIGITAL_WEIGHTS,
     ),
     "equal": _make_preset(
         "equal",
-        "Equal unweighted baseline giving every one of the 20 ITSM practices an identical 5.0% share.",
-        {p: 5.0 for p in DEFAULT_PRACTICE_WEIGHTS},
+        "Equal unweighted baseline giving every one of the 24 ITSM practices an identical ~4.17% share (normalized to 100.0%).",
+        {p: round(100.0 / len(DEFAULT_PRACTICE_WEIGHTS), 4) for p in DEFAULT_PRACTICE_WEIGHTS},
         {k: _EQUAL_SCORECARD_AREA_WEIGHT for k in DEFAULT_SCORECARD_AREA_WEIGHTS},
     ),
 }
 
+PRESET_ALIASES: Dict[str, str] = {
+    "enterprise": "enterprise_default",
+    "banking": "regulated_banking",
+    "financial_services": "regulated_banking",
+    "gov": "public_sector",
+    "government": "public_sector",
+    "health": "healthcare",
+    "saas": "saas_digital_native",
+    "digital_native": "saas_digital_native",
+    "devops": "high_velocity_devops",
+}
+
+
+def resolve_preset_name(preset: Optional[str]) -> Optional[str]:
+    key = str(preset or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if key in WEIGHTING_PRESETS:
+        return key
+    if key in PRESET_ALIASES:
+        return PRESET_ALIASES[key]
+    return None
+
 
 def default_practice_weights_block(preset: str = "enterprise_default") -> Dict[str, Any]:
     """Returns a fresh normalized `practice_weights` JSON block for the requested preset."""
-    p = WEIGHTING_PRESETS.get(preset, WEIGHTING_PRESETS["enterprise_default"])
+    canon = resolve_preset_name(preset) or "enterprise_default"
+    p = WEIGHTING_PRESETS[canon]
     return {
         "weighting_method": "percentage_normalized",
         "preset": p["preset"],
@@ -181,8 +285,9 @@ def resolve_weights(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if not isinstance(raw_block, dict) or not raw_block:
         return default_practice_weights_block("enterprise_default")
 
-    preset_name = str(raw_block.get("preset") or "enterprise_default").strip().lower()
-    base = default_practice_weights_block(preset_name if preset_name in WEIGHTING_PRESETS else "enterprise_default")
+    raw_preset = str(raw_block.get("preset") or "enterprise_default").strip().lower()
+    canon_preset = resolve_preset_name(raw_preset)
+    base = default_practice_weights_block(canon_preset or "enterprise_default")
 
     lookup = canonical_practice_lookup()
     raw_pw = raw_block.get("practice_weights")
@@ -192,7 +297,9 @@ def resolve_weights(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             canon = lookup.get(str(k).strip().lower())
             if canon:
                 try:
-                    merged_pw[canon] = max(0.0, float(v))
+                    vf = float(v)
+                    if math.isfinite(vf):
+                        merged_pw[canon] = max(0.0, vf)
                 except (TypeError, ValueError):
                     pass
         base["practice_weights"] = _normalize_weights(merged_pw, list(DEFAULT_PRACTICE_WEIGHTS.keys()))
@@ -201,14 +308,13 @@ def resolve_weights(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
 
     raw_sc = raw_block.get("scorecard_area_weights")
     if isinstance(raw_sc, dict) and raw_sc and raw_block.get("is_scorecard_custom"):
-        # Only re-layer a previously PINNED scorecard override on top of the fresh
-        # practice-weight rollup above; otherwise scorecard_area_weights is just a
-        # derived value and should track whatever practice_weights currently says.
         merged_sc = dict(base["scorecard_area_weights"])
         for k, v in raw_sc.items():
             if k in DEFAULT_SCORECARD_AREA_WEIGHTS:
                 try:
-                    merged_sc[k] = max(0.0, float(v))
+                    vf = float(v)
+                    if math.isfinite(vf):
+                        merged_sc[k] = max(0.0, vf)
                 except (TypeError, ValueError):
                     pass
         base["scorecard_area_weights"] = _normalize_weights(merged_sc, list(DEFAULT_SCORECARD_AREA_WEIGHTS.keys()))
@@ -219,8 +325,8 @@ def resolve_weights(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         base["is_custom"] = bool(raw_block["is_custom"])
     if "is_scorecard_custom" in raw_block:
         base["is_scorecard_custom"] = bool(raw_block["is_scorecard_custom"])
-    if preset_name:
-        base["preset"] = preset_name
+    if raw_preset:
+        base["preset"] = canon_preset or raw_preset
     return base
 
 
@@ -256,8 +362,9 @@ def apply_weight_updates(
     rationale: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Applies preset or custom percentage weight updates to `data['practice_weights']`."""
-    if preset and preset in WEIGHTING_PRESETS:
-        current = default_practice_weights_block(preset)
+    canon_preset = resolve_preset_name(preset)
+    if canon_preset:
+        current = default_practice_weights_block(canon_preset)
     else:
         current = resolve_weights(data)
 
@@ -289,11 +396,6 @@ def apply_weight_updates(
             modified = True
         current["practice_weights"] = _normalize_weights(pw, list(DEFAULT_PRACTICE_WEIGHTS.keys()))
         current["domain_weights"] = _rollup_domain_weights(current["practice_weights"])
-        # Don't clobber a previously PINNED scorecard override with a fresh rollup --
-        # CONFIRMED AS A REAL BUG: this used to unconditionally overwrite
-        # scorecard_area_weights here, so a custom scorecard override set in an
-        # earlier call was silently wiped the next time only domain/practice
-        # weights were touched.
         if not current.get("is_scorecard_custom"):
             current["scorecard_area_weights"] = _rollup_scorecard_weights(current["practice_weights"])
 
@@ -332,26 +434,24 @@ def apply_weight_updates(
 
     if modified:
         current["is_custom"] = True
-        # Any applied override -- even layered on top of a named preset in the
-        # same call -- means the result is no longer that preset's pure
-        # defaults. CONFIRMED AS A REAL BUG: this used to only relabel as
-        # "custom" when no preset was given, so e.g. "use regulated banking
-        # weighting and set Incident Management to 10%" left current["preset"]
-        # claiming "regulated_banking" even though the weights were hand-tuned.
         current["preset"] = "custom"
     if rationale:
-        current["rationale"] = str(rationale)
+        current["rationale"] = rationale
 
     data["practice_weights"] = current
     return current
 
 
-def format_domain_weights_note(weights: Dict[str, Any]) -> str:
-    """Formats a concise human-readable disclosure string of active domain percentage weights."""
-    dw = weights.get("domain_weights") or {}
-    preset = str(weights.get("preset") or "enterprise_default").replace("_", " ").title()
+def format_weights_summary_note(resolved: Mapping[str, Any]) -> str:
+    """Human-readable one-line weighting summary for Word reports and PowerPoint slides."""
+    preset = str(resolved.get("preset") or "enterprise_default")
+    dw = resolved.get("domain_weights") or {}
     parts = [
-        f"{DOMAIN_DISPLAY_NAMES[k]} {float(dw.get(k, 0.0)):.0f}%"
-        for k in DOMAIN_DISPLAY_NAMES
+        f"{DOMAIN_DISPLAY_NAMES.get(dk, dk)} {float(dw.get(dk, 0.0)):.0f}%"
+        for dk in DOMAIN_TO_PRACTICES
     ]
-    return f"Percentage-weighted ({preset}): " + ", ".join(parts)
+    return f"Weighting Profile: {preset} ({', '.join(parts)})"
+
+
+# Backward-compatible alias used by docgen & update modules
+format_domain_weights_note = format_weights_summary_note

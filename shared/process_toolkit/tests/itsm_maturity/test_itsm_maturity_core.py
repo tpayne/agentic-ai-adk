@@ -38,7 +38,12 @@ from process_toolkit.itsm_maturity.taxonomy import (
 from process_toolkit.itsm_maturity.update import update_itsm_maturity_assessment
 from process_toolkit.itsm_maturity.validation import (
     ItsmMaturityMissingCriticalDataError,
+    compute_assessment_confidence,
+    correlate_capability_vs_performance,
+    evaluate_operational_kpis,
+    extract_top_risks,
     has_captured_executive_summary,
+    resolve_benchmark_metadata,
     summarize_itsm_dimension_bottlenecks,
     validate_itsm_maturity_critical_data,
 )
@@ -84,12 +89,13 @@ def _load_canonical_example() -> dict:
 class TestTaxonomyAndWeightsSSOT:
     def test_taxonomy_sums_and_counts(self):
         assert len(ITSM_DOMAINS) == 4
-        assert len(ITSM_PRACTICES) == 20
+        assert len(ITSM_PRACTICES) == 24
         assert len(ITSM_SCORECARD_AREAS) == 8
         assert len(ITSM_DIMENSIONS) == 5
         assert len(DOMAIN_ROUTING) == 8
         assert round(sum(p.default_weight for p in ITSM_PRACTICES), 4) == 100.0
         assert round(sum(s.default_weight for s in ITSM_SCORECARD_AREAS), 4) == 100.0
+        assert {"public_sector", "healthcare", "saas_digital_native"}.issubset(WEIGHTING_PRESETS.keys())
         assert "PeopleCert" in TRADEMARK_NOTICE_FULL
         assert "AXELOS" in TRADEMARK_NOTICE_FULL
         assert "ISO®" in TRADEMARK_NOTICE_FULL
@@ -215,6 +221,28 @@ class TestValidationAndSchema:
         empty_summary = summarize_itsm_dimension_bottlenecks(load_itsm_maturity_template())
         assert empty_summary["has_data"] is False
 
+    def test_v2_kpi_correlation_confidence_benchmarks_and_top_risks(self):
+        data = _load_canonical_example()
+        kpis = evaluate_operational_kpis(data)
+        assert len(kpis) == 11
+        corrs = correlate_capability_vs_performance(data)
+        assert len(corrs) == 11
+        assert any(c["correlation_status"] == "Execution / Tooling Lag" for c in corrs)
+
+        conf = compute_assessment_confidence(data)
+        assert conf["has_data"] is True
+        assert conf["overall_confidence_pct"] >= 80.0
+        assert len(conf["by_area"]) == 8
+
+        bmeta = resolve_benchmark_metadata(data)
+        assert "Framework reference benchmark" in bmeta["source"]
+        assert bmeta["date"]
+        assert bmeta["population"]
+
+        risks = extract_top_risks(data, limit=5)
+        assert len(risks) == 5
+        assert risks[0]["rank"] == 1
+
 
 class TestSpreadsheetAndFormulaParity:
     def test_parsers_handle_edge_cases(self):
@@ -249,7 +277,8 @@ class TestSpreadsheetAndFormulaParity:
                 blank_template=True,
             )
             wb_blank = openpyxl.load_workbook(blank_path, data_only=False)
-            assert len(wb_blank.sheetnames) == 12
+            assert len(wb_blank.sheetnames) == 13
+            assert "Stakeholder Interviews" in wb_blank.sheetnames
             assert "Maturity Scorecard & Grading" in wb_blank.sheetnames
             assert "Practice Weights & Config" in wb_blank.sheetnames
 
@@ -259,16 +288,20 @@ class TestSpreadsheetAndFormulaParity:
                 data=data,
             )
             wb_pop = openpyxl.load_workbook(pop_path, data_only=False)
-            assert len(wb_pop.sheetnames) == 12
+            assert len(wb_pop.sheetnames) == 13
             assert "Instructions & Guide" in wb_pop.sheetnames
+            assert "Stakeholder Interviews" in wb_pop.sheetnames
 
             imported = import_itsm_maturity_spreadsheet(file_path=pop_path, persist=True)
             assert imported["status"] == "SUCCESS"
             imp_data = imported["data"]
             assert imp_data["document_metadata"]["organization_name"].startswith("Meridian Global Services Ltd")
             assert imp_data["service_management_domains"]
-            assert len(imp_data.get("questionnaire_responses", [])) >= 40
-            assert len(imp_data.get("practice_assessments", [])) == 20
+            assert len(imp_data.get("questionnaire_responses", [])) >= 55
+            assert len(imp_data.get("practice_assessments", [])) == 24
+            assert len(imp_data.get("operational_kpis", {})) == 11
+            assert len(imp_data.get("stakeholder_interviews", [])) == 5
+            assert imp_data.get("assessment_confidence", {}).get("overall_confidence_pct", 0) > 0
             assert os.path.isfile(tmp_path / "itsm_maturity_data.json")
 
             # Exporting with data=None should automatically load persisted itsm_maturity_data.json
@@ -286,6 +319,8 @@ class TestSimulationEtlAndUpdate:
         assert sim["status"] == "SUCCESS"
         assert sim["baseline_annual_ops_spend"] == pytest.approx(14_200_000.0)
         assert sim["projected_annual_savings"] > 0
+        assert sim["projected_annual_savings_low"] < sim["projected_annual_savings_expected"] < sim["projected_annual_savings_high"]
+        assert "-" in sim["projected_savings_range_label"]
         assert len(sim["monthly_trajectory"]) == 12
 
     def test_simulation_blocks_without_baseline(self):

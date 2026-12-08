@@ -14,11 +14,17 @@ from typing import Any
 _LAZY_EXPORTS = {
     "etl_merge_itsm_maturity_extractions": (".etl", "etl_merge_itsm_maturity_extractions"),
     "inspect_itsm_maturity_directory_assets": (".etl", "inspect_itsm_maturity_directory_assets"),
+    "format_benefit_range": (".simulation", "format_benefit_range"),
     "simulate_itsm_maturity_impact": (".simulation", "simulate_itsm_maturity_impact"),
     "export_itsm_maturity_spreadsheet": (".spreadsheet", "export_itsm_maturity_spreadsheet"),
     "import_itsm_maturity_spreadsheet": (".spreadsheet", "import_itsm_maturity_spreadsheet"),
     "update_itsm_maturity_assessment": (".update", "update_itsm_maturity_assessment"),
     "ItsmMaturityMissingCriticalDataError": (".validation", "ItsmMaturityMissingCriticalDataError"),
+    "compute_assessment_confidence": (".validation", "compute_assessment_confidence"),
+    "correlate_capability_vs_performance": (".validation", "correlate_capability_vs_performance"),
+    "evaluate_operational_kpis": (".validation", "evaluate_operational_kpis"),
+    "extract_top_risks": (".validation", "extract_top_risks"),
+    "resolve_benchmark_metadata": (".validation", "resolve_benchmark_metadata"),
     "summarize_itsm_dimension_bottlenecks": (".validation", "summarize_itsm_dimension_bottlenecks"),
     "validate_itsm_maturity_critical_data": (".validation", "validate_itsm_maturity_critical_data"),
 }

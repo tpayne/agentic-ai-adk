@@ -69,7 +69,7 @@ Otherwise call save_iteration_feedback(channel="itsm_maturity_analysis", feedbac
             "instructions": """
 1. Call load_itsm_maturity_data.
 2. Call load_iteration_feedback(channel="itsm_maturity_analysis") and load_iteration_feedback(channel="itsm_maturity_review").
-3. Populate ONLY sections grounded in captured inputs with assessment_type="itsm_maturity", canonical 4 domains / 20 practices (assessed: false for unassessed), typed numeric executive_summary metrics, structured list action_plan with practice_id/finding_id, and strictly vendor-neutral ITSM terminology (NEVER "ITIL v4", "ITIL Compliant", "PeopleCert/AXELOS Certified", "ISO 20000 Certified", or proprietary ITIL® 4 headings).
+3. Populate ONLY sections grounded in captured inputs with assessment_type="itsm_maturity", canonical 4 domains / 24 practices (assessed: false for unassessed), Capability Maturity separated from operational_kpis, assessment_confidence, explicit benchmark_metadata, stakeholder_interviews, top_risks, Low/Expected/High benefit ranges (avoid false single-point savings), structured list action_plan with practice_id/finding_id, and strictly vendor-neutral ITSM terminology (NEVER "ITIL v4", "ITIL Compliant", "PeopleCert/AXELOS Certified", "ISO 20000 Certified", or proprietary ITIL® 4 headings).
 4. Call validate_itsm_maturity_json, fix any issues, then call persist_final_itsm_maturity_json.
 """,
             "tools": ["load_itsm_maturity_data", "load_iteration_feedback", "validate_itsm_maturity_json", "persist_final_itsm_maturity_json"]

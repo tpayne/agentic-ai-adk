@@ -1,7 +1,8 @@
-"""Quantitative Operational Efficiency, Risk & 12-Month Trajectory Simulator for
-Vendor-Neutral IT Service Management (ITSM) Maturity Assessments.
+"""Quantitative Operational Efficiency, Benefit-Range (Low/Expected/High) & 12-Month
+Trajectory Simulator for Vendor-Neutral IT Service Management (ITSM) Maturity Assessments.
 
-Models strictly from captured baseline metrics (zero fabrication):
+Models strictly from captured baseline metrics (zero fabrication) and reports
+defensible Low / Expected / High benefit ranges rather than false point precision:
 1. Self-Service Deflection & Request Automation Labor Recapture
 2. First-Contact Resolution (FCR) Shift-Left Escalation Savings
 3. Change Failure Rate (CFR) & Repeat-Incident Elimination Avoidance
@@ -20,9 +21,31 @@ from .update import _extract_observed_metric_number
 from .validation import get_captured_organization_name
 
 
+def format_benefit_range(low_usd: float, high_usd: float) -> str:
+    """Formats a defensible executive benefit range (e.g. '$400K - $800K/yr' or '$1.4M - $2.6M/yr')."""
+    def _fmt(val: float) -> str:
+        if val >= 1_000_000:
+            return f"${val / 1_000_000:.2f}M".rstrip("0").rstrip(".") + ("M" if not f"${val / 1_000_000:.2f}".endswith("M") and False else "")
+        if val >= 10_000:
+            return f"${round(val / 10_000) * 10:,.0f}".replace(",000", "K")
+        return f"${round(val / 1_000) * 1_000:,.0f}"
+
+    def _clean(val: float) -> str:
+        if val >= 1_000_000:
+            s = f"{val / 1_000_000:.2f}".rstrip("0").rstrip(".")
+            return f"${s}M"
+        if val >= 10_000:
+            k = int(round(val / 10_000.0) * 10)
+            return f"${k}K"
+        return f"${int(round(val / 1_000.0) * 1_000):,}"
+
+    return f"{_clean(min(low_usd, high_usd))} - {_clean(max(low_usd, high_usd))}/yr"
+
+
 def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Simulates ITSM modernization labor recapture, incident reduction, and 12-month
-    operational trajectory from captured `itsm_maturity_data.json` metrics."""
+    operational trajectory from captured `itsm_maturity_data.json` metrics using
+    Low (0.70x) / Expected (1.00x) / High (1.30x) benefit ranges."""
     if data is None:
         data = load_master_itsm_maturity_json()
 
@@ -50,11 +73,9 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
     else:
         annual_ops_spend = parse_money_to_usd(exec_sum.get("annual_it_ops_spend_estimate")) or 0.0
 
-    # Derive ops spend from tickets * cost_per_ticket only if tickets and cost_per_ticket were both captured
     if annual_ops_spend <= 0.0 and annual_tickets > 0 and cost_per_ticket > 0.0:
         annual_ops_spend = round(annual_tickets * cost_per_ticket, 2)
     elif cost_per_ticket <= 0.0 and annual_ops_spend > 0.0 and annual_tickets > 0:
-        # Assume ~55% of total ops spend is ticket-handling labor
         cost_per_ticket = round((annual_ops_spend * 0.55) / annual_tickets, 2)
 
     missing: List[str] = []
@@ -72,7 +93,6 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
             "missing_fields": missing,
         }
 
-    # Effective unit ticket cost fallback when only spend is provided
     effective_cpt = cost_per_ticket if cost_per_ticket > 0 else 28.0
     effective_tickets = annual_tickets if annual_tickets > 0 else int(round((annual_ops_spend * 0.55) / effective_cpt))
     effective_spend = annual_ops_spend if annual_ops_spend > 0 else round(effective_tickets * effective_cpt, 2)
@@ -86,87 +106,102 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
     total_annual_savings = 0.0
     total_tickets_deflected = 0
 
+    def _append_lever(category: str, action: str, sav_expected: float, payback: str, difficulty: str, extra: Optional[Dict[str, Any]] = None) -> None:
+        nonlocal total_annual_savings
+        sav_exp = round(sav_expected, 2)
+        sav_low = round(sav_exp * 0.70, 2)
+        sav_high = round(sav_exp * 1.30, 2)
+        total_annual_savings += sav_exp
+        rec: Dict[str, Any] = {
+            "category": category,
+            "action": action,
+            "projected_annual_savings": sav_exp,
+            "projected_annual_savings_low": sav_low,
+            "projected_annual_savings_expected": sav_exp,
+            "projected_annual_savings_high": sav_high,
+            "benefit_range_label": format_benefit_range(sav_low, sav_high),
+            "payback_period": payback,
+            "difficulty": difficulty,
+        }
+        if extra:
+            rec.update(extra)
+        simulated_levers.append(rec)
+
     # Lever 1: Self-Service Deflection & Request Automation (target 40% deflection)
     cur_defl = _extract_observed_metric_number(sd.get("self_service_deflection_percentage"))
     if cur_defl is not None and cur_defl < 40.0:
         uplift_pct = min(20.0, 40.0 - cur_defl)
         deflected = int(round(effective_tickets * (uplift_pct / 100.0)))
-        sav = round(deflected * effective_cpt * 0.85, 2)
+        sav = deflected * effective_cpt * 0.85
         total_tickets_deflected += deflected
-        total_annual_savings += sav
-        simulated_levers.append({
-            "category": "Self-Service & Request Automation",
-            "action": f"Raise self-service deflection from {cur_defl:g}% to {cur_defl + uplift_pct:g}% via catalog automation & virtual agent.",
-            "projected_tickets_deflected": deflected,
-            "projected_annual_savings": sav,
-            "payback_period": "3-6 Months",
-            "difficulty": "Low / Medium",
-        })
+        _append_lever(
+            "Self-Service & Request Automation",
+            f"Raise self-service deflection from {cur_defl:g}% to {cur_defl + uplift_pct:g}% via catalog automation & virtual agent.",
+            sav, "3-6 Months", "Low / Medium", {"projected_tickets_deflected": deflected},
+        )
 
     # Lever 2: First-Contact Resolution (FCR) Shift-Left (target 80%)
     cur_fcr = _extract_observed_metric_number(sd.get("first_contact_resolution_percentage"))
     if cur_fcr is not None and cur_fcr < 80.0:
         fcr_gain = min(15.0, 80.0 - cur_fcr)
         shifted_tickets = int(round(effective_tickets * 0.65 * (fcr_gain / 100.0)))
-        # Avoiding L2/L3 escalation saves ~$18 incremental labor per shifted ticket
-        sav = round(shifted_tickets * max(12.0, effective_cpt * 0.65), 2)
-        total_annual_savings += sav
-        simulated_levers.append({
-            "category": "Service Desk FCR & KCS Shift-Left",
-            "action": f"Lift First-Contact Resolution from {cur_fcr:g}% to {cur_fcr + fcr_gain:g}% via embedded KCS knowledge & L1 runbooks.",
-            "projected_tickets_shifted": shifted_tickets,
-            "projected_annual_savings": sav,
-            "payback_period": "2-4 Months",
-            "difficulty": "Low",
-        })
+        sav = shifted_tickets * max(12.0, effective_cpt * 0.65)
+        _append_lever(
+            "Service Desk FCR & KCS Shift-Left",
+            f"Lift First-Contact Resolution from {cur_fcr:g}% to {cur_fcr + fcr_gain:g}% via embedded KCS knowledge & L1 runbooks.",
+            sav, "2-4 Months", "Low", {"projected_tickets_shifted": shifted_tickets},
+        )
 
     # Lever 3: Proactive Problem Management (Repeat Incident Reduction -> target 10%)
     cur_repeat = _extract_observed_metric_number(prb.get("repeat_incident_rate_percentage"))
     if cur_repeat is not None and cur_repeat > 10.0:
         cut_pct = min(14.0, (cur_repeat - 10.0) * 0.65)
         eliminated = int(round(effective_tickets * 0.55 * (cut_pct / 100.0)))
-        sav = round(eliminated * effective_cpt * 1.15, 2)
+        sav = eliminated * effective_cpt * 1.15
         total_tickets_deflected += eliminated
-        total_annual_savings += sav
-        simulated_levers.append({
-            "category": "Problem Management & Root-Cause Elimination",
-            "action": f"Cut repeat incident rate from {cur_repeat:g}% toward {max(8.0, cur_repeat - cut_pct):.1f}% via proactive RCA & KEDB.",
-            "projected_tickets_eliminated": eliminated,
-            "projected_annual_savings": sav,
-            "payback_period": "3-6 Months",
-            "difficulty": "Medium",
-        })
+        _append_lever(
+            "Problem Management & Root-Cause Elimination",
+            f"Cut repeat incident rate from {cur_repeat:g}% toward {max(8.0, cur_repeat - cut_pct):.1f}% via proactive RCA & KEDB.",
+            sav, "3-6 Months", "Medium", {"projected_tickets_eliminated": eliminated},
+        )
 
     # Lever 4: Change Failure Rate (CFR) Reduction (target <=5%)
     cur_cfr = _extract_observed_metric_number(chg.get("change_failure_rate_percentage"))
     if cur_cfr is not None and cur_cfr > 5.0:
         cfr_drop = cur_cfr - 5.0
-        # Roughly 1.2% of total ops spend per 2% excess CFR in emergency rollback & outage rework
-        sav = round(effective_spend * min(0.08, (cfr_drop / 100.0) * 0.55), 2)
-        total_annual_savings += sav
-        simulated_levers.append({
-            "category": "Change Enablement & CI/CD Gates",
-            "action": f"Lower Change Failure Rate from {cur_cfr:g}% to 5.0% via pre-approved standard changes & automated CI/CD risk gates.",
-            "projected_annual_savings": sav,
-            "payback_period": "3-9 Months",
-            "difficulty": "Medium",
-        })
+        sav = effective_spend * min(0.08, (cfr_drop / 100.0) * 0.55)
+        _append_lever(
+            "Change Enablement & CI/CD Gates",
+            f"Lower Change Failure Rate from {cur_cfr:g}% to 5.0% via pre-approved standard changes & automated CI/CD risk gates.",
+            sav, "3-9 Months", "Medium",
+        )
 
-    # Cap modeled total efficiency recapture at 35% of baseline ops spend for realism
+    # Cap modeled expected efficiency recapture at 35% of baseline ops spend for realism
     max_cap = round(effective_spend * 0.35, 2)
-    if total_annual_savings > max_cap:
+    if total_annual_savings > max_cap and total_annual_savings > 0:
         scale = max_cap / total_annual_savings
         for lv in simulated_levers:
-            lv["projected_annual_savings"] = round(lv["projected_annual_savings"] * scale, 2)
-        total_annual_savings = round(sum(lv["projected_annual_savings"] for lv in simulated_levers), 2)
+            exp_v = round(lv["projected_annual_savings_expected"] * scale, 2)
+            low_v = round(exp_v * 0.70, 2)
+            high_v = round(exp_v * 1.30, 2)
+            lv["projected_annual_savings"] = exp_v
+            lv["projected_annual_savings_expected"] = exp_v
+            lv["projected_annual_savings_low"] = low_v
+            lv["projected_annual_savings_high"] = high_v
+            lv["benefit_range_label"] = format_benefit_range(low_v, high_v)
+        total_annual_savings = round(sum(lv["projected_annual_savings_expected"] for lv in simulated_levers), 2)
     else:
         total_annual_savings = round(total_annual_savings, 2)
 
+    total_low = round(total_annual_savings * 0.70, 2)
+    total_high = round(min(effective_spend * 0.42, total_annual_savings * 1.30), 2)
     efficiency_pct = round((total_annual_savings / effective_spend) * 100.0, 1) if effective_spend > 0 else 0.0
+    eff_low_pct = round((total_low / effective_spend) * 100.0, 1) if effective_spend > 0 else 0.0
+    eff_high_pct = round((total_high / effective_spend) * 100.0, 1) if effective_spend > 0 else 0.0
+
     monthly_spend = effective_spend / 12.0
     monthly_savings = total_annual_savings / 12.0
 
-    # 12-Month realization ramp
     ramps = [0.05, 0.12, 0.22, 0.34, 0.48, 0.62, 0.74, 0.84, 0.91, 0.96, 0.99, 1.00]
     trajectory: List[Dict[str, Any]] = []
     cum_sav = 0.0
@@ -191,7 +226,12 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
         "effective_cost_per_ticket": round(effective_cpt, 2),
         "current_p1_mttr_minutes": p1_mttr,
         "projected_annual_savings": total_annual_savings,
+        "projected_annual_savings_low": total_low,
+        "projected_annual_savings_expected": total_annual_savings,
+        "projected_annual_savings_high": total_high,
+        "projected_savings_range_label": format_benefit_range(total_low, total_high) if total_annual_savings > 0 else "$0/yr",
         "projected_efficiency_percentage": f"{efficiency_pct}%",
+        "projected_efficiency_range": f"{eff_low_pct}% - {eff_high_pct}%",
         "projected_annual_tickets_deflected_or_eliminated": total_tickets_deflected,
         "simulated_levers": simulated_levers,
         "monthly_trajectory": trajectory,

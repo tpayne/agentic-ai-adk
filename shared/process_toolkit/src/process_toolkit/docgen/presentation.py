@@ -3913,12 +3913,16 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         domain_effective_weight,
     )
     from process_toolkit.itsm_maturity.validation import (
+        compute_assessment_confidence,
+        correlate_capability_vs_performance,
+        extract_top_risks,
         get_captured_organization_name,
         get_captured_roadmap_phases,
         has_captured_adoption_playbook,
         has_captured_executive_summary,
         has_captured_value,
         normalize_captured_domains,
+        resolve_benchmark_metadata,
         validate_itsm_maturity_critical_data,
     )
     from process_toolkit.itsm_maturity.weights import format_domain_weights_note, resolve_weights
@@ -4156,19 +4160,34 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         imm_actions.append((f"{r_i}. {r_title}", r_desc))
 
     parsed_dims = [extract_dimension_scores_0_to_20(da) for da in dim_assessments] if dim_assessments else []
+    conf_info = (chart_bundle or {}).get("confidence_info") or compute_assessment_confidence(data)
+    bmeta = resolve_benchmark_metadata(data)
+    corrs = correlate_capability_vs_performance(data)
+    top_risks = extract_top_risks(data, limit=5)
+    total_p_n = int(profile.get("total_practice_count") or 24)
+    assessed_p_count = int(profile.get("assessed_practice_count") or 0)
 
     include_exec_summary = has_captured_executive_summary(data) and bool(
         exec_kpis or takeaway_captured or strengths_captured or gaps_captured
     )
     include_maturity_overview = bool(chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]))
+    include_heatmap = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("maturity_heatmap") and os.path.isfile(chart_bundle["maturity_heatmap"]))
+    include_journey = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("maturity_journey") and os.path.isfile(chart_bundle["maturity_journey"]))
     include_weighting_model = bool(chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]))
     full_dash_path = (chart_bundle or {}).get("full_dashboard")
     include_practice_grid = bool(full_dash_path and os.path.isfile(full_dash_path))
     include_waterfall = bool(bridge and chart_bundle and chart_bundle.get("efficiency_waterfall") and os.path.isfile(chart_bundle["efficiency_waterfall"]))
     include_domain_eval = bool(domain_rows)
+    include_confidence_kpi = bool(
+        (len(corrs) >= 2 or (isinstance(data.get("assessment_confidence"), dict) and data["assessment_confidence"].get("by_area")))
+        and chart_bundle
+        and chart_bundle.get("confidence_summary")
+        and os.path.isfile(chart_bundle["confidence_summary"])
+    )
     include_5dim_bar = bool(dim_assessments)
     include_5dim_radar = bool(parsed_dims and chart_bundle and chart_bundle.get("dimension_radar") and os.path.isfile(chart_bundle["dimension_radar"]))
     include_gaps = bool(obs)
+    include_top_risks = bool(len(top_risks) >= 2 and (obs or assessed_p_count >= 4))
     include_roi_matrix = bool(recs_all and chart_bundle and chart_bundle.get("roi_matrix") and os.path.isfile(chart_bundle["roi_matrix"]))
     include_recs_table = bool(recs_all)
     include_roadmap = bool(captured_roadmap)
@@ -4179,25 +4198,33 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     if include_exec_summary:
         agenda_items.append("Executive Summary & Service Operations Baseline")
     if include_maturity_overview:
-        agenda_items.append("ITSM Maturity Overview vs. Peer Benchmark")
+        agenda_items.append("ITSM Maturity Overview & Reference Benchmark")
+    if include_heatmap:
+        agenda_items.append(f"Practice Maturity Heatmap ({total_p_n} Practices)")
+    if include_journey:
+        agenda_items.append("Maturity Journey: Current → Target → Future Optimized")
     if include_weighting_model:
-        agenda_items.append("Scoring Methodology & Practice Weighting Model")
+        agenda_items.append("Industry Weighting Profile & Scoring Methodology")
     if include_practice_grid:
-        agenda_items.append("Practice Maturity Breakdown (4 Domains × 20 Practices)")
+        agenda_items.append(f"Practice Maturity Breakdown (4 Domains × {total_p_n} Practices)")
     if include_waterfall:
-        agenda_items.append("Operational Efficiency & Cost Avoidance Waterfall Bridge")
+        agenda_items.append("Operational Efficiency & Benefit Range Waterfall Bridge")
     if include_domain_eval:
         agenda_items.append("Service Management Domain Evaluations")
+    if include_confidence_kpi:
+        agenda_items.append("Assessment Confidence & Capability-vs-KPI Correlation")
     if include_5dim_bar:
         agenda_items.append("5-Dimension Capability Maturity: Current vs. Target Scores")
     if include_5dim_radar:
         agenda_items.append("5-Dimension Maturity Radar & Root-Cause Bottlenecks")
+    if include_top_risks:
+        agenda_items.append("Top 5 Enterprise ITSM Operational Risks")
     if include_gaps:
-        agenda_items.append("Critical Operational Gaps & Service Risks")
+        agenda_items.append("Critical Operational Gaps & Findings")
     if include_roi_matrix:
         agenda_items.append("Operational Impact vs. Implementation Effort Matrix")
     if include_recs_table:
-        agenda_items.append("Prioritized Modernization Recommendations Backlog")
+        agenda_items.append("Prioritized Modernization Backlog (Benefit Ranges)")
     if include_roadmap:
         agenda_items.append("Phased Implementation Roadmap & Value Realization")
     if include_adoption_playbook:
@@ -4384,10 +4411,43 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             else f"STRATEGIC IMPLICATION: At {mat_score or overall_mat}, {bench_clause}{tgt_clause}."
         )
         s_sub = (
-            f"Scores reflect assessed service management domains ({len(assessed_prof_doms)} of 4 domains assessed; {weights_note})."
-            if assessed_prof_doms else "Maturity ratings reflect captured executive summary scores."
+            f"Scores reflect assessed capability maturity ({len(assessed_prof_doms)} of 4 domains; {weights_note}). "
+            f"Benchmark: {bmeta['source']} ({bmeta['date']})."
+            if assessed_prof_doms else f"Benchmark: {bmeta['source']} ({bmeta['date']})."
         )
         callout = _add_executive_callout_banner(slide, x, y + Inches(4.36), w, Inches(1.06), s_head, s_sub)
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: PRACTICE MATURITY HEATMAP (Item 12)
+    if include_heatmap:
+        slide, x, y, w, h = _add_content_slide(prs, f"Enterprise ITSM Practice Maturity Heatmap ({total_p_n} Practices)", "HEATMAP", _next_slide_num())
+        pic = slide.shapes.add_picture(chart_bundle["maturity_heatmap"], x + Inches(0.15), y - Inches(0.04), width=w - Inches(0.30))
+        max_h_hm = Inches(4.65)
+        if pic.height > max_h_hm:
+            ratio = max_h_hm / pic.height
+            pic.height = int(max_h_hm)
+            pic.width = int(pic.width * ratio)
+        pic.left = int(x + (w - pic.width) / 2)
+        red_cnt = sum(1 for d in (profile.get("domains") or []) for p in d["practices"] if p["assessed"] and (p["current_score"] or 0) < 2.3)
+        amb_cnt = sum(1 for d in (profile.get("domains") or []) for p in d["practices"] if p["assessed"] and 2.3 <= (p["current_score"] or 0) < 3.0)
+        grn_cnt = sum(1 for d in (profile.get("domains") or []) for p in d["practices"] if p["assessed"] and (p["current_score"] or 0) >= 3.0)
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.65), w, Inches(0.82),
+            f"HEATMAP DISTRIBUTION: {red_cnt} Critical Gap (<2.3)  |  {amb_cnt} Developing/Defined (2.3–2.9)  |  {grn_cnt} Defined/Managed+ (>=3.0)",
+            "Traffic-light view reflects Capability Maturity (Governance, Process, People, Automation, Metrics) independently of point-in-time KPI variance.",
+        )
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: 3-HORIZON MATURITY JOURNEY VIEW (Item 14)
+    if include_journey:
+        slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current Baseline → Target (12m) → Future Optimized (24m)", "MATURITY JOURNEY", _next_slide_num())
+        pic = slide.shapes.add_picture(chart_bundle["maturity_journey"], x + Inches(0.35), y - Inches(0.02), width=w - Inches(0.70))
+        fut_s = profile.get("overall_future") or 4.5
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.52), w, Inches(0.92),
+            f"3-HORIZON PROGRESSION: Current {mat_score or '—'} → 12-Month Target {target_score or '—'} → 24-Month Future Optimized {fut_s:.1f} / 5.0.",
+            "Phase 1-2 stabilizes foundational practices (Change, CMDB, KCS, ORR); Phase 3 scales AIOps, SRE error budgets, and DEX/XLA optimization.",
+        )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
     # SLIDE: WEIGHTING MODEL
@@ -4446,7 +4506,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         pwr_h.font.size = Pt(9.2)
         pwr_h.font.color.rgb = COLOR_TEAL
         for pb_txt in (
-            "Built-in presets: Enterprise Default, Regulated Banking (higher governance & change controls), High-Velocity DevOps, or Equal.",
+            "Built-in industry profiles: Enterprise Default, Regulated Banking, Public Sector, Healthcare, SaaS / Digital Native, or Equal.",
             "Edit weights anytime in Excel ('Practice Weights & Config') or via the ITSM Maturity Consultant Agent — totals always normalize to 100%.",
         ):
             p_b = tf_wr.add_paragraph()
@@ -4462,8 +4522,8 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         assessed_p_n = profile.get("assessed_practice_count", 0)
         assessed_d_n = len(assessed_prof_doms)
         grid_title = (
-            "Service Management Practice Breakdown (4 Domains × 20 Practices)"
-            if assessed_d_n == 4 and assessed_p_n == 20
+            f"Service Management Practice Breakdown (4 Domains × {total_p_n} Practices)"
+            if assessed_d_n == 4 and assessed_p_n == total_p_n
             else f"Service Management Practice Breakdown ({assessed_d_n} Domain{'s' if assessed_d_n != 1 else ''}, {assessed_p_n} Assessed Practice{'s' if assessed_p_n != 1 else ''})"
         )
         slide, x, y, w, h = _add_content_slide(prs, grid_title, "PRACTICE BREAKDOWN", _next_slide_num())
@@ -4534,6 +4594,43 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         pw.font.bold = True
         pw.font.color.rgb = COLOR_ROYAL_BLUE
         _autofit_card_group([w_box], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.0, max_fill=0.84, allow_spacing_boost=False)
+
+    # SLIDE: ASSESSMENT CONFIDENCE & CAPABILITY-VS-KPI CORRELATION (Items 1, 2 & 15)
+    if include_confidence_kpi:
+        slide, x, y, w, h = _add_content_slide(
+            prs,
+            f"Assessment Confidence ({conf_info['overall_confidence_pct']:.0f}%) & Capability vs. KPI Correlation",
+            "CONFIDENCE & CORRELATION",
+            _next_slide_num(),
+        )
+        left_w = Inches(5.85)
+        pic = slide.shapes.add_picture(chart_bundle["confidence_summary"], x, y + Inches(0.05), width=left_w)
+        if pic.height > Inches(4.25):
+            ratio = Inches(4.25) / pic.height
+            pic.height = int(Inches(4.25))
+            pic.width = int(pic.width * ratio)
+
+        rx = x + left_w + Inches(0.25)
+        rw = w - left_w - Inches(0.25)
+        if corrs:
+            c_hdrs = ["Practice", "Maturity", "KPI Observed", "Status"]
+            c_rows = [
+                [
+                    _truncate_word_boundary(cr["practice"], 24),
+                    f"{cr['capability_maturity']} ({cr['capability_score']:.1f})" if cr["capability_score"] is not None else cr["capability_maturity"],
+                    f"{cr['kpi_observed']} ({_truncate_word_boundary(cr['kpi_label'].split('(')[0], 14)})",
+                    cr["correlation_status"],
+                ]
+                for cr in corrs[:6]
+            ]
+            c_widths = [Inches(1.65), Inches(1.15), Inches(1.45), rw - Inches(4.25)]
+            _add_styled_table(slide, rx, y + Inches(0.05), rw, Inches(4.25), c_hdrs, c_rows, c_widths)
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.52), w, Inches(0.90),
+            f"OVERALL EVIDENCE CONFIDENCE: {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']}) — Capability Maturity and Operational KPIs Evaluated Separately.",
+            "Separating process/governance maturity from KPI outcomes exposes 'Execution/Tooling Lag' (high maturity, poor KPI) and 'Fragile Heroics' (low maturity, strong KPI).",
+        )
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
     # SLIDE: 5-DIMENSION BAR CHART
     if include_5dim_bar:
@@ -4638,6 +4735,29 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             f"Targeted investment in {dim_labels[weakest_dk]} across priority practices will unlock the fastest jump in service reliability.",
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: TOP 5 OPERATIONAL RISKS (Item 13)
+    if include_top_risks:
+        slide, x, y, w, h = _add_content_slide(prs, "Top 5 Enterprise ITSM Operational Risks", "TOP 5 RISKS", _next_slide_num())
+        rk_hdrs = ["Rank", "Operational Risk", "Domain", "Severity", "Business Exposure / Mitigation"]
+        rk_rows = [
+            [
+                f"#{rk['rank']}",
+                _truncate_word_boundary(rk["risk"], 44),
+                _truncate_word_boundary(rk["domain"], 26),
+                rk["severity"],
+                _truncate_word_boundary(rk["exposure"] or rk.get("mitigation") or "—", 68),
+            ]
+            for rk in top_risks[:5]
+        ]
+        rk_widths = [Inches(0.75), Inches(3.25), Inches(2.25), Inches(1.15), w - Inches(7.40)]
+        _add_styled_table(slide, x, y + Inches(0.10), w, Inches(4.25), rk_hdrs, rk_rows, rk_widths)
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.55), w, Inches(0.88),
+            "EXECUTIVE RISK POSTURE: Addressing the Top 3 risks in Phase 1-2 eliminates the primary drivers of unplanned outages and repeat ticket volume.",
+            "Each ranked risk maps directly to prioritized modernization initiatives and 30/90/180-day roadmap milestones.",
+        )
+        _add_dissolve_animations(slide, [], click_steps=[[callout]])
 
     # SLIDE: CRITICAL GAPS
     if include_gaps:
@@ -4948,7 +5068,9 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         summary_headline = f"Summary of captured Enterprise ITSM Maturity assessment findings for {org_name}."
 
     summary_bullets: List[str] = [
-        "Vendor-neutral ITSM Maturity Model informed by general service-management & ISO/IEC 20000-1 principles (independent; not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO)."
+        f"Vendor-neutral ITSM Maturity Model v2.0 ({total_p_n} Practices; Overall Confidence {conf_info['overall_confidence_pct']:.0f}%; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO)."
+        if conf_info.get("has_data")
+        else f"Vendor-neutral ITSM Maturity Model v2.0 ({total_p_n} Practices; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO)."
     ]
     if include_weighting_model:
         summary_bullets.append(f"{weights_note} — configurable via ITSM Maturity Consultant Agent & Excel.")

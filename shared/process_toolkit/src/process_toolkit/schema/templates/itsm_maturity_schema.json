@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Vendor-Neutral Enterprise IT Service Management (ITSM) Maturity Assessment Schema",
-  "description": "Independent MIT-licensed JSON Schema for vendor-neutral IT Service Management maturity assessments across 4 domains, 20 practices, and 5 orthogonal diagnostic dimensions. Not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO.",
+  "description": "Independent MIT-licensed JSON Schema (v2.0) for vendor-neutral IT Service Management maturity assessments across 4 domains, 24 practices, 5 orthogonal diagnostic dimensions, separated operational KPIs, evidence/confidence model, benchmark attribution, stakeholder interviews, and benefit ranges. Not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO.",
   "type": "object",
   "required": [
     "document_metadata"
@@ -11,6 +11,28 @@
     "assessment_type": { "type": "string", "enum": ["itsm_maturity"] },
     "framework_version": { "type": "string" },
     "standard_reference": { "type": "string" },
+    "benchmark_metadata": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string" },
+        "date": { "type": "string" },
+        "population": { "type": "string" },
+        "is_external_sourced": { "type": "boolean" },
+        "disclaimer": { "type": "string" }
+      }
+    },
+    "operational_kpis": { "type": "object" },
+    "assessment_confidence": {
+      "type": "object",
+      "properties": {
+        "overall_confidence_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "overall_confidence_label": { "type": "string" },
+        "by_area": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "stakeholder_interviews": { "type": "array", "items": { "type": "object" } },
+    "top_risks": { "type": "array", "items": { "type": "object" } },
+    "questionnaire_responses": { "type": "array", "items": { "type": "object" } },
     "assessment_metadata": {
       "type": "object",
       "properties": {
@@ -92,7 +114,9 @@
         },
         "maturity_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
         "target_maturity_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
+        "future_maturity_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
         "industry_benchmark_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
+        "overall_confidence_pct": { "type": ["number", "null"], "minimum": 0.0, "maximum": 100.0 },
         "annual_ticket_volume": { "type": "string" },
         "annual_ticket_volume_count": { "type": ["integer", "number", "null"], "minimum": 0 },
         "annual_it_ops_spend_estimate": { "type": "string" },
@@ -104,6 +128,7 @@
         "estimated_efficiency_pct_min": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
         "estimated_efficiency_pct_max": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
         "estimated_annual_savings_usd_min": { "type": ["number", "null"], "minimum": 0 },
+        "estimated_annual_savings_usd_expected": { "type": ["number", "null"], "minimum": 0 },
         "estimated_annual_savings_usd_max": { "type": ["number", "null"], "minimum": 0 },
         "service_desk_fte_count": { "type": "string" },
         "primary_itsm_platform": { "type": "string" },
@@ -160,6 +185,9 @@
           "effort": { "type": "string" },
           "operational_impact": { "type": "string" },
           "financial_impact": { "type": "string" },
+          "benefit_low_usd": { "type": ["number", "null"], "minimum": 0 },
+          "benefit_expected_usd": { "type": ["number", "null"], "minimum": 0 },
+          "benefit_high_usd": { "type": ["number", "null"], "minimum": 0 },
           "horizon": { "type": "string" },
           "action_plan": {
             "oneOf": [

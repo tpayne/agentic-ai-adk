@@ -350,18 +350,27 @@ def etl_merge_itsm_maturity_extractions(
     pre-parsed Excel baseline and CSV empirical telemetry, recalculates scores, and
     persists `itsm_maturity_data.json`."""
     merged = copy.deepcopy(base_data) if isinstance(base_data, dict) else load_itsm_maturity_template()
-    merged["schema_version"] = "1.0.0"
+    merged["schema_version"] = "2.0.0"
     merged["assessment_type"] = "itsm_maturity"
     merged["framework_version"] = ITSM_MATURITY_FRAMEWORK_VERSION
     merged["standard_reference"] = ITSM_MATURITY_STANDARD_REF
 
     conflicts_detected: List[Dict[str, Any]] = []
+    _non_substantive_keys = frozenset({
+        "schema_version",
+        "framework_version",
+        "standard_reference",
+        "assessment_type",
+        "assessment_metadata.tool_version",
+    })
 
     def _record_conflicts(base_obj: Dict[str, Any], patch_obj: Dict[str, Any], prefix: str = "") -> None:
         for k, v in patch_obj.items():
             if not has_captured_value(v):
                 continue
             path = f"{prefix}.{k}" if prefix else k
+            if path in _non_substantive_keys:
+                continue
             cur = base_obj.get(k)
             if isinstance(v, dict) and isinstance(cur, dict):
                 _record_conflicts(cur, v, path)

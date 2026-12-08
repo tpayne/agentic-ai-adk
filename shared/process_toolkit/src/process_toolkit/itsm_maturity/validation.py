@@ -1,18 +1,37 @@
-"""Validation and anti-fabrication guardrails for ITSM Maturity Assessments.
+"""Validation, Capability-vs-KPI Correlation, Confidence Model, Risk Extraction &
+Anti-Fabrication Guardrails for Vendor-Neutral ITSM Maturity Assessments (v2.0).
 
-Mirrors the strict partial-assessment rules of `finops/validation.py`:
+Core guarantees:
 - Never fabricates an organization name, ticket volume, cost baseline, or maturity grade.
-- Allows partial assessments (e.g., only Incident & Change captured) as long as
-  `document_metadata.organization_name` and at least one assessment section are provided.
-- Excludes formatting-only metadata (`currency`) from captured Executive Summary checks.
+- Allows partial assessments as long as `document_metadata.organization_name` and at
+  least one captured assessment section are provided.
+- Strictly separates Capability Maturity (Governance/Process/People/Automation/Metrics)
+  from Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection, CMDB Acc.)
+  and provides deterministic Capability-vs-Performance correlation diagnostics.
+- Computes overall & per-area Assessment Confidence % from captured evidence quality.
 """
 
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
-from .taxonomy import ITSM_DIMENSION_KEYS, ITSM_DIMENSIONS
+from .taxonomy import (
+    CONFIDENCE_WEIGHTS,
+    DEFAULT_BENCHMARK_METADATA,
+    EVIDENCE_QUALITY_DEFAULT_CONFIDENCE,
+    ITSM_DIMENSION_KEYS,
+    ITSM_DIMENSIONS,
+    ITSM_PRACTICES,
+    ITSM_SCORECARD_AREAS,
+    MATURITY_SCORE_MAP,
+    OPERATIONAL_KPI_BENCHMARKS,
+    SCORECARD_AREA_BY_ID,
+    DOMAIN_WEIGHT_KEYS,
+    maturity_label_to_score,
+    score_to_maturity_level,
+)
 
 
 class ItsmMaturityMissingCriticalDataError(ValueError):
@@ -46,14 +65,7 @@ _PLACEHOLDER_STRINGS = frozenset({
 
 
 def has_captured_value(val: Any) -> bool:
-    """Returns True if `val` contains meaningful, non-placeholder captured data.
-
-    A real `False` boolean answer is still captured data (e.g. "has a Major
-    Incident review process been documented: false") -- CONFIRMED AS A REAL
-    BUG: this used to treat every bool as not-captured, so `_deep_merge_non_empty`
-    in etl.py silently dropped legitimately captured true/false answers. Matches
-    the sibling FinOps validation.py convention.
-    """
+    """Returns True if `val` contains meaningful, non-placeholder captured data."""
     if val is None:
         return False
     if isinstance(val, bool):
@@ -160,6 +172,20 @@ def has_captured_adoption_playbook(data: Optional[Dict[str, Any]]) -> bool:
     return isinstance(pb, dict) and has_captured_value(pb)
 
 
+def has_captured_stakeholder_interviews(data: Optional[Dict[str, Any]]) -> bool:
+    si = data.get("stakeholder_interviews") if isinstance(data, dict) else None
+    if isinstance(si, list):
+        id_keys = {"id", "topic", "stakeholder_role", "date"}
+        return any(
+            isinstance(item, dict)
+            and has_captured_value({k: v for k, v in item.items() if k not in id_keys})
+            for item in si
+        )
+    if isinstance(si, dict):
+        return has_captured_value(si)
+    return False
+
+
 def get_captured_roadmap_phases(data: Optional[Dict[str, Any]]) -> Dict[str, List[str]]:
     rm = data.get("roadmap") if isinstance(data, dict) else None
     if not isinstance(rm, dict):
@@ -187,6 +213,7 @@ def has_any_captured_assessment_data(data: Optional[Dict[str, Any]]) -> bool:
         has_captured_recommendations(data),
         bool(get_captured_roadmap_phases(data)),
         has_captured_adoption_playbook(data),
+        has_captured_stakeholder_interviews(data),
     ))
 
 
@@ -202,10 +229,381 @@ def validate_itsm_maturity_critical_data(
         missing.append(
             "at least one captured assessment section "
             "(service_management_domains, practice_assessments, dimension_assessments, "
-            "executive_summary, observations_and_findings, actionable_recommendations, or roadmap)"
+            "executive_summary, observations_and_findings, actionable_recommendations, "
+            "stakeholder_interviews, or roadmap)"
         )
     if missing:
         raise ItsmMaturityMissingCriticalDataError(missing, artifact_label=artifact_label)
+
+
+def resolve_benchmark_metadata(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Resolves explicit benchmark attribution (source, date, population, disclaimer)."""
+    out = dict(DEFAULT_BENCHMARK_METADATA)
+    raw = (data or {}).get("benchmark_metadata") if isinstance(data, dict) else None
+    if isinstance(raw, dict):
+        for k in ("source", "date", "population", "disclaimer"):
+            if has_captured_value(raw.get(k)):
+                out[k] = str(raw[k]).strip()
+        if "is_external_sourced" in raw:
+            out["is_external_sourced"] = bool(raw["is_external_sourced"])
+    return out
+
+
+def _parse_numeric_kpi(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        return float(val) if math.isfinite(float(val)) else None
+    s = str(val).strip()
+    if not s:
+        return None
+    # Prefer observed/actual figure if conflict string present
+    if re.search(r"\b(?:observed|actual|telemetry|csv|empirical)\b", s, re.IGNORECASE):
+        m_b = re.search(r"(\d+(?:\.\d+)?)\s*%?\s*\(\s*(?:observed|actual|telemetry|csv|empirical)", s, re.IGNORECASE)
+        if m_b:
+            return float(m_b.group(1))
+    # Convert 5-point CSAT ratios (e.g. "3.8 / 5.0") to percentage
+    m_ratio = re.match(r"^\s*(\d+(?:\.\d+)?)\s*/\s*5(?:\.0+)?\s*$", s)
+    if m_ratio:
+        return round((float(m_ratio.group(1)) / 5.0) * 100.0, 1)
+    m = re.search(r"[-+]?\d[\d,]*(?:\.\d+)?", s)
+    if not m:
+        return None
+    try:
+        return float(m.group(0).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _grade_kpi_performance(value: float, spec: Dict[str, Any]) -> Tuple[str, float]:
+    """Grades an operational KPI outcome strictly on performance (NOT capability maturity).
+    Returns `(tier_label, performance_index_1_to_5)`."""
+    lead = float(spec["leading_threshold"])
+    tgt = float(spec["target_threshold"])
+    warn = float(spec["warning_threshold"])
+    if spec["higher_is_better"]:
+        if value >= lead:
+            return ("Leading", 4.6)
+        if value >= tgt:
+            return ("On Target", 3.6)
+        if value >= warn:
+            return ("Below Target", 2.4)
+        return ("Critical Gap", 1.4)
+    else:
+        if value <= lead:
+            return ("Leading", 4.6)
+        if value <= tgt:
+            return ("On Target", 3.6)
+        if value <= warn:
+            return ("Below Target", 2.4)
+        return ("Critical Gap", 1.4)
+
+
+def evaluate_operational_kpis(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Extracts and grades captured Operational Performance KPIs independently from
+    Capability Maturity, attaching explicit benchmark attribution."""
+    if not isinstance(data, dict):
+        return []
+    domains = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else {}
+    explicit_kpis = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else {}
+    bmeta = resolve_benchmark_metadata(data)
+
+    results: List[Dict[str, Any]] = []
+    for field_key, spec in OPERATIONAL_KPI_BENCHMARKS.items():
+        raw_val = explicit_kpis.get(field_key)
+        if not has_captured_value(raw_val):
+            d_dict = domains.get(spec["domain_data_key"])
+            if isinstance(d_dict, dict):
+                raw_val = d_dict.get(field_key)
+        if not has_captured_value(raw_val):
+            continue
+        num = _parse_numeric_kpi(raw_val)
+        if num is None:
+            continue
+        tier, perf_idx = _grade_kpi_performance(num, spec)
+        results.append({
+            "kpi_id": spec["kpi_id"],
+            "field": field_key,
+            "label": spec["label"],
+            "domain_data_key": spec["domain_data_key"],
+            "practice_id": spec["practice_id"],
+            "observed_display": str(raw_val).strip(),
+            "observed_value": round(num, 2),
+            "unit": spec["unit"],
+            "performance_tier": tier,
+            "performance_index": perf_idx,
+            "benchmark_value": spec["benchmark_value"],
+            "benchmark_source": bmeta["source"] if bmeta.get("is_external_sourced") else spec["benchmark_source"],
+            "benchmark_date": bmeta["date"],
+            "benchmark_population": spec["benchmark_population"],
+        })
+    return results
+
+
+def correlate_capability_vs_performance(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Correlates Capability Maturity (Governance/Process/People/Automation/Metrics)
+    against Operational Performance KPIs per practice/domain, flagging execution lag
+    or fragile heroics."""
+    if not isinstance(data, dict):
+        return []
+    kpis = evaluate_operational_kpis(data)
+    if not kpis:
+        return []
+
+    practice_scores: Dict[str, Tuple[str, float, str]] = {}
+    for p in (data.get("practice_assessments") or []):
+        if isinstance(p, dict) and p.get("assessed") is not False:
+            pid = str(p.get("id") or "").strip()
+            pname = str(p.get("name") or p.get("practice") or "").strip()
+            sc = p.get("current_score") if p.get("current_score") is not None else p.get("score")
+            if pid and isinstance(sc, (int, float)) and math.isfinite(float(sc)):
+                mat_lbl = str(p.get("current_maturity") or score_to_maturity_level(float(sc)))
+                practice_scores[pid] = (pname, round(float(sc), 2), mat_lbl)
+
+    domains = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else {}
+    prac_by_id = {p.id: p for p in ITSM_PRACTICES}
+
+    correlations: List[Dict[str, Any]] = []
+    for kpi in kpis:
+        pid = kpi["practice_id"]
+        dk = kpi["domain_data_key"]
+        if pid in practice_scores:
+            pname, cap_score, cap_level = practice_scores[pid]
+        else:
+            pspec = prac_by_id.get(pid)
+            pname = pspec.name if pspec else dk
+            d_mat = (domains.get(dk) or {}).get("maturity") if isinstance(domains.get(dk), dict) else ""
+            cap_score = maturity_label_to_score(d_mat, default=2.5) if has_captured_value(d_mat) else None
+            cap_level = str(d_mat).strip() if has_captured_value(d_mat) else "Not Assessed"
+
+        perf_idx = kpi["performance_index"]
+        perf_tier = kpi["performance_tier"]
+        if cap_score is None:
+            status = "KPI Only (Maturity Pending)"
+            insight = "Operational KPI captured; complete capability maturity questions to diagnose root cause."
+        elif cap_score >= 3.0 and perf_idx < 3.0:
+            status = "Execution / Tooling Lag"
+            insight = (
+                f"Documented capability ({cap_level} {cap_score:.1f}/5) is not translating into "
+                f"{kpi['label']} ({kpi['observed_display']}); inspect adoption, tooling friction, or data quality."
+            )
+        elif cap_score < 2.6 and perf_idx >= 3.5:
+            status = "Fragile Heroics"
+            insight = (
+                f"{kpi['label']} ({kpi['observed_display']}) meets target despite low capability maturity "
+                f"({cap_level} {cap_score:.1f}/5); outcome relies on individual heroics and faces scale/attrition risk."
+            )
+        elif cap_score >= 3.0 and perf_idx >= 3.5:
+            status = "Aligned (Strong)"
+            insight = f"Capability maturity ({cap_level} {cap_score:.1f}/5) sustains {perf_tier.lower()} {kpi['label']}."
+        else:
+            status = "Aligned (Priority Gap)"
+            insight = f"Low capability ({cap_level} {cap_score:.1f}/5) directly drives underperforming {kpi['label']} ({kpi['observed_display']})."
+
+        correlations.append({
+            "practice_id": pid,
+            "practice": pname,
+            "domain_data_key": dk,
+            "capability_score": cap_score,
+            "capability_maturity": cap_level,
+            "kpi_label": kpi["label"],
+            "kpi_observed": kpi["observed_display"],
+            "kpi_benchmark": kpi["benchmark_value"],
+            "performance_tier": perf_tier,
+            "correlation_status": status,
+            "diagnostic_insight": insight,
+        })
+    return correlations
+
+
+def compute_assessment_confidence(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Computes Overall Assessment Confidence (%) and per-area confidence ratings
+    (`High` / `Medium` / `Low` / `Assumed`) from evidence metadata and captured responses."""
+    if not isinstance(data, dict):
+        return {
+            "has_data": False,
+            "overall_confidence_pct": 0.0,
+            "overall_confidence_label": "Not Assessed",
+            "evidence_count": 0,
+            "by_area": [],
+        }
+
+    # Explicit user-supplied `assessment_confidence.by_area` takes precedence if populated
+    explicit = data.get("assessment_confidence") if isinstance(data.get("assessment_confidence"), dict) else {}
+    explicit_areas = explicit.get("by_area") if isinstance(explicit.get("by_area"), list) else []
+
+    if explicit_areas:
+        cleaned_areas: List[Dict[str, Any]] = []
+        weights_list: List[float] = []
+        for entry in explicit_areas:
+            if not isinstance(entry, dict) or not has_captured_value(entry.get("area")):
+                continue
+            conf = str(entry.get("confidence") or "Medium").strip().title()
+            if conf not in CONFIDENCE_WEIGHTS:
+                conf = EVIDENCE_QUALITY_DEFAULT_CONFIDENCE.get(str(entry.get("evidence_quality") or ""), "Medium")
+            wt = CONFIDENCE_WEIGHTS[conf]
+            weights_list.append(wt)
+            cleaned_areas.append({
+                "area": str(entry["area"]).strip(),
+                "confidence": conf,
+                "confidence_pct": round(wt * 100.0, 1),
+                "evidence_quality": str(entry.get("evidence_quality") or "Documented & Sampled").strip(),
+                "evidence_source": str(entry.get("evidence_source") or "Assessment Artifacts").strip(),
+            })
+        if cleaned_areas:
+            overall_pct = round((sum(weights_list) / len(weights_list)) * 100.0, 1)
+            overall_lbl = (
+                "High" if overall_pct >= 80.0 else
+                ("Medium" if overall_pct >= 60.0 else ("Low" if overall_pct >= 35.0 else "Assumed"))
+            )
+            return {
+                "has_data": True,
+                "overall_confidence_pct": overall_pct,
+                "overall_confidence_label": overall_lbl,
+                "evidence_count": len(cleaned_areas),
+                "by_area": cleaned_areas,
+            }
+
+    # Otherwise derive from questionnaire_responses if present
+    q_resps = data.get("questionnaire_responses") if isinstance(data.get("questionnaire_responses"), list) else []
+    area_buckets: Dict[str, List[Tuple[str, str, str]]] = {}
+    for rec in q_resps:
+        if not isinstance(rec, dict):
+            continue
+        tf = str(rec.get("target_field") or "")
+        if not tf.startswith("service_management_domains."):
+            continue
+        parts = tf.split(".")
+        if len(parts) < 2:
+            continue
+        dk = parts[1]
+        sc_id = DOMAIN_WEIGHT_KEYS.get(dk)
+        area_lbl = SCORECARD_AREA_BY_ID[sc_id].short_domain if sc_id in SCORECARD_AREA_BY_ID else dk
+        ev_qual = str(rec.get("evidence_quality") or "").strip()
+        conf = str(rec.get("confidence") or "").strip().title()
+        if conf not in CONFIDENCE_WEIGHTS:
+            conf = EVIDENCE_QUALITY_DEFAULT_CONFIDENCE.get(ev_qual, "Medium")
+        ev_src = str(rec.get("evidence") or "").strip() or "Workbook Entry"
+        area_buckets.setdefault(area_lbl, []).append((conf, ev_qual or "Self-Declared", ev_src))
+
+    if area_buckets:
+        by_area: List[Dict[str, Any]] = []
+        all_w: List[float] = []
+        for area_lbl, items in area_buckets.items():
+            ws = [CONFIDENCE_WEIGHTS[c] for c, _, _ in items]
+            all_w.extend(ws)
+            avg_pct = round((sum(ws) / len(ws)) * 100.0, 1)
+            lbl = "High" if avg_pct >= 80.0 else ("Medium" if avg_pct >= 60.0 else ("Low" if avg_pct >= 35.0 else "Assumed"))
+            top_qual = items[0][1]
+            sources = sorted({s for _, _, s in items if s})[:2]
+            by_area.append({
+                "area": area_lbl,
+                "confidence": lbl,
+                "confidence_pct": avg_pct,
+                "evidence_quality": top_qual,
+                "evidence_source": "; ".join(sources),
+            })
+        overall_pct = round((sum(all_w) / len(all_w)) * 100.0, 1)
+        overall_lbl = "High" if overall_pct >= 80.0 else ("Medium" if overall_pct >= 60.0 else ("Low" if overall_pct >= 35.0 else "Assumed"))
+        return {
+            "has_data": True,
+            "overall_confidence_pct": overall_pct,
+            "overall_confidence_label": overall_lbl,
+            "evidence_count": len(all_w),
+            "by_area": by_area,
+        }
+
+    # Conservative fallback when domains are captured without explicit evidence rows: mark as Self-Declared (Low/Medium)
+    norm_doms = normalize_captured_domains(data)
+    if norm_doms:
+        by_area = []
+        for dk in norm_doms:
+            sc_id = DOMAIN_WEIGHT_KEYS.get(dk)
+            area_lbl = SCORECARD_AREA_BY_ID[sc_id].short_domain if sc_id in SCORECARD_AREA_BY_ID else dk
+            by_area.append({
+                "area": area_lbl,
+                "confidence": "Medium",
+                "confidence_pct": 70.0,
+                "evidence_quality": "Documented & Sampled",
+                "evidence_source": "Baseline Assessment Artifacts",
+            })
+        return {
+            "has_data": True,
+            "overall_confidence_pct": 70.0,
+            "overall_confidence_label": "Medium",
+            "evidence_count": len(by_area),
+            "by_area": by_area,
+        }
+
+    return {
+        "has_data": False,
+        "overall_confidence_pct": 0.0,
+        "overall_confidence_label": "Not Assessed",
+        "evidence_count": 0,
+        "by_area": [],
+    }
+
+
+def extract_top_risks(data: Optional[Dict[str, Any]], limit: int = 5) -> List[Dict[str, Any]]:
+    """Returns up to `limit` (default 5) ranked operational risks from explicit `top_risks`,
+    or deterministically synthesized from captured findings and lowest-scoring practices."""
+    if not isinstance(data, dict):
+        return []
+
+    explicit = data.get("top_risks")
+    if isinstance(explicit, list):
+        cleaned = [r for r in explicit if isinstance(r, dict) and has_captured_value(r.get("risk") or r.get("title"))]
+        if cleaned:
+            out: List[Dict[str, Any]] = []
+            for idx, r in enumerate(cleaned[:limit], start=1):
+                out.append({
+                    "rank": int(r.get("rank") or idx),
+                    "risk": str(r.get("risk") or r.get("title") or "").strip(),
+                    "domain": str(r.get("domain") or "ITSM").strip(),
+                    "severity": str(r.get("severity") or "High").strip(),
+                    "exposure": str(r.get("exposure") or r.get("business_impact") or "").strip(),
+                    "mitigation": str(r.get("mitigation") or "").strip(),
+                })
+            return out
+
+    sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    derived: List[Dict[str, Any]] = []
+    findings = [f for f in (data.get("observations_and_findings") or []) if isinstance(f, dict) and has_captured_value(f)]
+    findings.sort(key=lambda x: sev_rank.get(str(x.get("severity") or "medium").strip().lower(), 2))
+    for f in findings[:limit]:
+        derived.append({
+            "rank": len(derived) + 1,
+            "risk": str(f.get("title") or f.get("description") or "").strip(),
+            "domain": str(f.get("domain") or "ITSM").strip(),
+            "severity": str(f.get("severity") or "High").strip(),
+            "exposure": str(f.get("business_impact") or f.get("description") or "").strip(),
+            "mitigation": "",
+        })
+
+    if len(derived) < limit:
+        existing_titles = {d["risk"].lower() for d in derived}
+        scored_pracs = [
+            p for p in (data.get("practice_assessments") or [])
+            if isinstance(p, dict) and p.get("assessed") is not False and isinstance(p.get("current_score"), (int, float))
+        ]
+        scored_pracs.sort(key=lambda p: float(p["current_score"]))
+        for p in scored_pracs:
+            if len(derived) >= limit:
+                break
+            if float(p["current_score"]) >= 2.6:
+                break
+            title = f"Low maturity in {p.get('name') or p.get('practice')} ({float(p['current_score']):.1f}/5.0)"
+            if title.lower() in existing_titles:
+                continue
+            derived.append({
+                "rank": len(derived) + 1,
+                "risk": title,
+                "domain": str(p.get("domain") or "ITSM").strip(),
+                "severity": "Critical" if float(p["current_score"]) < 2.0 else "High",
+                "exposure": str(p.get("current_situation") or "Elevated operational fragility and service disruption exposure.").strip(),
+                "mitigation": str(p.get("recommendation") or "").strip(),
+            })
+    return derived
 
 
 def summarize_itsm_dimension_bottlenecks(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:

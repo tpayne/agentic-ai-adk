@@ -210,12 +210,12 @@ ARTIFACT_CONTRACTS: Dict[str, ArtifactContract] = {
     "itsm_maturity_artifacts": ArtifactContract(
         artifact_type="itsm_maturity_artifacts",
         name="Vendor-Neutral ITSM Maturity Assessment Document",
-        description="Comprehensive vendor-neutral IT Service Management (ITSM) maturity assessment (informed by general service-management and ISO/IEC 20000-1 principles; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO): 4 domains, 20 practices, 5-dimension scoring, observations, prioritized recommendations, and phased roadmap.",
-        version="1.0",
+        description="Comprehensive vendor-neutral IT Service Management (ITSM) maturity assessment v2.0 (informed by general service-management, SRE, and ISO/IEC 20000-1 principles; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO): 4 domains, 24 practices, 5-dimension scoring, separated operational KPIs, evidence confidence model, benchmark attribution, stakeholder interviews, Top 5 risks, benefit ranges, and phased roadmap.",
+        version="2.0",
         producer="itsm_maturity",
         file_format="json",
         canonical_filename="itsm_maturity_data.json",
-        schema_fields=["assessment_type", "document_metadata", "executive_summary", "service_management_domains", "practice_assessments", "practice_weights", "dimension_assessments", "maturity_matrix", "observations_and_findings", "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references"],
+        schema_fields=["assessment_type", "benchmark_metadata", "document_metadata", "executive_summary", "service_management_domains", "operational_kpis", "assessment_confidence", "stakeholder_interviews", "top_risks", "practice_assessments", "practice_weights", "dimension_assessments", "maturity_matrix", "observations_and_findings", "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references"],
         mime_type="application/json",
     ),
     "executive_deck": ArtifactContract(

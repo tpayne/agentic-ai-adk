@@ -79,11 +79,12 @@ def _extract_observed_metric_number(val: Any) -> Optional[float]:
 
 
 def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
-    """Scores EVERY answered question (choice + numeric) mapped to
-    `service_management_domains.<domain_key>` with exact Excel formula parity."""
+    """Scores Capability Maturity questions mapped to `service_management_domains.<domain_key>`
+    strictly separating Capability Maturity (choice/practice governance questions) from
+    Operational Performance KPIs (numeric outcomes like FCR, MTTR, CFR, SLA)."""
     prefix = f"service_management_domains.{domain_key}."
     seen_ids: set = set()
-    scores: List[float] = []
+    cap_scores: List[float] = []
     for item in ID_TO_ITEM.values():
         iid = item.get("id")
         if iid in seen_ids:
@@ -91,6 +92,9 @@ def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
         seen_ids.add(iid)
         target = item.get("target_field", "")
         if not target.startswith(prefix):
+            continue
+        # Only Capability Maturity items drive Capability Maturity scores (Item 1 separation)
+        if item.get("measurement_class") == "operational_kpi":
             continue
         answer = _get_nested_val(data, target)
         if answer is None or not str(answer).strip():
@@ -103,8 +107,8 @@ def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
             num = _extract_observed_metric_number(ans_str)
             mat = _eval_numeric_maturity_formula(item, num)
         if mat in MATURITY_SCORE_MAP:
-            scores.append(MATURITY_SCORE_MAP[mat])
-    return scores
+            cap_scores.append(MATURITY_SCORE_MAP[mat])
+    return cap_scores
 
 
 def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
@@ -151,8 +155,14 @@ def _parse_weight_updates_from_text(text: str) -> Dict[str, Any]:
         return result
 
     tl = text.lower()
-    if re.search(r"regulated\s+bank|banking\s+weight|public\s+sector\s+weight", tl):
+    if re.search(r"regulated\s+bank|banking\s+weight|financial\s+services\s+weight", tl):
         result["preset"] = "regulated_banking"
+    elif re.search(r"public\s+sector|government\s+weight", tl):
+        result["preset"] = "public_sector"
+    elif re.search(r"healthcare|clinical\s+weight|hospital\s+weight", tl):
+        result["preset"] = "healthcare"
+    elif re.search(r"saas|digital[\s-]native", tl):
+        result["preset"] = "saas_digital_native"
     elif re.search(r"high[\s-]velocity|devops\s+weight|sre\s+weight", tl):
         result["preset"] = "high_velocity_devops"
     elif re.search(r"equal\s+weight|unweighted", tl):

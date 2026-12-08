@@ -135,7 +135,7 @@ WORKFLOW_DEFINITIONS: Dict[str, WorkflowDefinition] = {
     "itsm_maturity_assessment_lifecycle": WorkflowDefinition(
         workflow="itsm_maturity_assessment_lifecycle",
         name="Vendor-Neutral ITSM Maturity Assessment & Modernization Lifecycle",
-        description="End-to-end vendor-neutral IT Service Management (ITSM) maturity assessment lifecycle (informed by general service-management and ISO/IEC 20000-1 principles; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO): multi-asset telemetry import, guided discovery interviews, 4-domain / 20-practice / 5-dimension evaluation, operational efficiency simulation, peer quality audit, and Word/PPTX/Excel deliverable generation.",
+        description="End-to-end vendor-neutral IT Service Management (ITSM) maturity assessment lifecycle v2.0 (informed by general service-management, SRE, and ISO/IEC 20000-1 principles; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO): multi-asset telemetry import, guided discovery & stakeholder interviews, 4-domain / 24-practice / 5-dimension evaluation, separated KPI correlation, confidence scoring, benefit-range simulation, peer quality audit, and Word/PPTX/13-tab Excel deliverable generation.",
         version="1.0.0",
         steps=[
             "itsm_maturity_import",

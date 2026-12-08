@@ -31,7 +31,7 @@ logger = logging.getLogger("ProcessArchitect.ItsmMaturityJson")
 ITSM_MATURITY_JSON_FILENAME = "itsm_maturity_data.json"
 
 ITSM_MATURITY_TEMPLATE: Dict[str, Any] = {
-    "schema_version": "1.0.0",
+    "schema_version": "2.0.0",
     "assessment_type": "itsm_maturity",
     "framework_version": ITSM_MATURITY_FRAMEWORK_VERSION,
     "standard_reference": ITSM_MATURITY_STANDARD_REF,
@@ -39,7 +39,7 @@ ITSM_MATURITY_TEMPLATE: Dict[str, Any] = {
         "assessor": "",
         "assessment_date": "",
         "scope": "",
-        "tool_version": "1.0.0",
+        "tool_version": "2.0.0",
     },
     "scopes": [],
     "practice_weights": {},
@@ -309,6 +309,26 @@ def diagnose_itsm_maturity_missing_fields(
          bool((domains.get("supplier_and_security_ops") or {}).get("siam_multi_vendor_integration") or (domains.get("supplier_and_security_ops") or {}).get("jml_access_provisioning_automation")),
          "How are third-party MSPs/vendors integrated into ITSM (SIAM/eBonding), and how automated are Joiner-Mover-Leaver access and SOC-to-ITSM incident handoffs?",
          ["service_management_domains.supplier_and_security_ops.siam_multi_vendor_integration", "service_management_domains.supplier_and_security_ops.jml_access_provisioning_automation"]),
+        ("Service Design & Introduction (ORR)",
+         bool((domains.get("change_and_release") or {}).get("service_design_orr_gate") or (domains.get("change_and_release") or {}).get("service_introduction_readiness")),
+         "Do new or modified services pass a formal Operational Readiness Review (ORR) verifying support models, CMDB, monitoring, knowledge, and acceptance criteria before go-live?",
+         ["service_management_domains.change_and_release.service_design_orr_gate", "service_management_domains.change_and_release.service_introduction_readiness"]),
+        ("Service Ownership & Accountability",
+         bool((domains.get("service_strategy_and_portfolio") or {}).get("service_ownership_model") or (domains.get("service_strategy_and_portfolio") or {}).get("service_owner_accountability")),
+         "Are named Service Owners formally accountable for service KPIs, operating budget, roadmap prioritization, and business stakeholder reviews?",
+         ["service_management_domains.service_strategy_and_portfolio.service_ownership_model", "service_management_domains.service_strategy_and_portfolio.service_owner_accountability"]),
+        ("ITSM Data & Reporting Management",
+         bool((domains.get("service_levels_and_resilience") or {}).get("itsm_data_quality_and_governance") or (domains.get("service_levels_and_resilience") or {}).get("executive_reporting_consistency")),
+         "Are ITSM KPI definitions standardized with formal data quality controls, data ownership, and consistent executive dashboards?",
+         ["service_management_domains.service_levels_and_resilience.itsm_data_quality_and_governance", "service_management_domains.service_levels_and_resilience.executive_reporting_consistency"]),
+        ("AI, SRE & Modern Operating Model",
+         bool((domains.get("incident_and_event_ops") or {}).get("ai_service_ops_maturity") or (domains.get("service_levels_and_resilience") or {}).get("sre_error_budgets_and_reviews") or (domains.get("problem_and_improvement") or {}).get("product_operating_model_alignment")),
+         "How mature are AI-assisted triage/knowledge governance, SRE error budgets/SLOs, and ITSM alignment with Product/Platform operating models?",
+         ["service_management_domains.incident_and_event_ops.ai_service_ops_maturity", "service_management_domains.service_levels_and_resilience.sre_error_budgets_and_reviews", "service_management_domains.problem_and_improvement.product_operating_model_alignment"]),
+        ("Stakeholder & Cultural Interviews",
+         bool(json_content.get("stakeholder_interviews")),
+         "Have stakeholder interviews assessed executive sponsorship, business perception, service owner engagement, cross-team collaboration, and cultural adoption?",
+         ["stakeholder_interviews"]),
     ]
 
     missing_areas: List[str] = []
@@ -369,7 +389,7 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
     if not isinstance(json_content, dict):
         return "ERROR: ITSM maturity JSON payload must be a JSON object."
 
-    json_content.setdefault("schema_version", "1.0.0")
+    json_content.setdefault("schema_version", "2.0.0")
     json_content.setdefault("assessment_type", "itsm_maturity")
     json_content.setdefault("framework_version", ITSM_MATURITY_FRAMEWORK_VERSION)
     json_content.setdefault("standard_reference", ITSM_MATURITY_STANDARD_REF)

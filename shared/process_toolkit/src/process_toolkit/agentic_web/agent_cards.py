@@ -665,7 +665,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     # -------------------------------------------------------------
     "itsm_maturity": AgentCard(
         name="itsm_maturity",
-        description="Vendor-neutral IT Service Management (ITSM) maturity assessment across 4 domains, 20 practices, and 5 orthogonal dimensions (independent; not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO), producing Word report, executive deck, and Excel workbook.",
+        description="Vendor-neutral IT Service Management (ITSM) maturity assessment across 4 domains, 24 practices, 5 orthogonal dimensions, separated operational KPIs, evidence/confidence model, and industry profiles (independent; not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO), producing Word report, executive deck, and 13-tab Excel workbook.",
         category="itsm_maturity",
         agent_type="pipeline",
         inputs=["itsm_maturity_brief", "directory_context", "service_desk_telemetry"],
