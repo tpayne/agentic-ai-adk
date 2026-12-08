@@ -1200,8 +1200,21 @@ ID_TO_TARGET_FIELD: Dict[str, str] = {}
 for _tab in QUESTIONNAIRE_TABS:
     for _item in _tab["items"]:
         _choices = _item.get("choices") or []
-        if len(_choices) >= 5:
+        # Only auto-generate from positional choices[0..5] order when the item hasn't
+        # already authored its own maturity_formula -- this used to unconditionally
+        # overwrite ANY explicit formula whenever len(choices) >= 5, silently discarding
+        # a hand-written formula the moment someone needed non-positional (e.g. OR-based
+        # or reordered) grading logic for a 5+-choice item.
+        if len(_choices) >= 5 and "maturity_formula" not in _item:
             _na_ch = _choices[5] if len(_choices) > 5 else None
+            # The Normalized Value column sits at col_norm, which shifts one letter
+            # right on tabs with a leading Practice column -- _choice_formula's
+            # "I" default only happens to be correct for has_practice_column=True
+            # tabs (the only ones with a scored item today); pass it explicitly so
+            # a future scored item added to a has_practice_column=False tab (e.g.
+            # Overview & Scope) grades against the right column instead of
+            # silently defaulting to the wrong one.
+            _norm_col = get_column_letter(9 if _tab.get("has_practice_column") else 8)
             _item["maturity_formula"] = _choice_formula(
                 _choices[0],
                 _choices[1],
@@ -1209,6 +1222,7 @@ for _tab in QUESTIONNAIRE_TABS:
                 _choices[3],
                 init_choice=_choices[4],
                 na_choice=_na_ch,
+                norm_col=_norm_col,
             )
         ID_TO_ITEM[_item["id"]] = _item
         if _item.get("target_field"):
@@ -2367,7 +2381,7 @@ def export_itsm_maturity_spreadsheet(
         persisted_path = paths.output_path("itsm_maturity_data.json")
         if os.path.isfile(persisted_path):
             loaded = load_master_itsm_maturity_json()
-            if isinstance(loaded, dict) and loaded.get("document_metadata", {}).get("organization_name"):
+            if isinstance(loaded, dict) and (loaded.get("document_metadata") or {}).get("organization_name"):
                 data = loaded
             else:
                 blank_template = True

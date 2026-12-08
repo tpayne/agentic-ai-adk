@@ -46,9 +46,18 @@ _PLACEHOLDER_STRINGS = frozenset({
 
 
 def has_captured_value(val: Any) -> bool:
-    """Returns True if `val` contains meaningful, non-placeholder captured data."""
-    if val is None or isinstance(val, bool):
+    """Returns True if `val` contains meaningful, non-placeholder captured data.
+
+    A real `False` boolean answer is still captured data (e.g. "has a Major
+    Incident review process been documented: false") -- CONFIRMED AS A REAL
+    BUG: this used to treat every bool as not-captured, so `_deep_merge_non_empty`
+    in etl.py silently dropped legitimately captured true/false answers. Matches
+    the sibling FinOps validation.py convention.
+    """
+    if val is None:
         return False
+    if isinstance(val, bool):
+        return True
     if isinstance(val, (int, float)):
         return math.isfinite(float(val))
     if isinstance(val, str):

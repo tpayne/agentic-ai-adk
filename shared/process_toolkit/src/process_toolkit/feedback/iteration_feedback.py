@@ -261,6 +261,8 @@ _CHANNEL_LABELS = {
     "itsm_analysis": "ITSM Analysis",
     "itsm_compliance": "ITSM Compliance",
     "itsm_simulation": "ITSM Simulation",
+    "itsm_maturity_analysis": "ITSM Maturity Analysis",
+    "itsm_maturity_review": "ITSM Maturity Review",
     "finops_analysis": "FinOps Analysis",
     "finops_review": "FinOps Review",
     "analysis": "Analysis",

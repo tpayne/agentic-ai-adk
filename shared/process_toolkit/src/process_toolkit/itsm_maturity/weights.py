@@ -22,6 +22,7 @@ from .taxonomy import (
     ITSM_SCORECARD_AREAS,
     PRACTICE_ALIASES,
     SCORECARD_AREA_LABELS,
+    _EQUAL_SCORECARD_AREA_WEIGHT,
     canonical_practice_lookup,
 )
 
@@ -154,7 +155,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
         "equal",
         "Equal unweighted baseline giving every one of the 20 ITSM practices an identical 5.0% share.",
         {p: 5.0 for p in DEFAULT_PRACTICE_WEIGHTS},
-        {k: 12.5 for k in DEFAULT_SCORECARD_AREA_WEIGHTS},
+        {k: _EQUAL_SCORECARD_AREA_WEIGHT for k in DEFAULT_SCORECARD_AREA_WEIGHTS},
     ),
 }
 
@@ -331,8 +332,13 @@ def apply_weight_updates(
 
     if modified:
         current["is_custom"] = True
-        if not preset:
-            current["preset"] = "custom"
+        # Any applied override -- even layered on top of a named preset in the
+        # same call -- means the result is no longer that preset's pure
+        # defaults. CONFIRMED AS A REAL BUG: this used to only relabel as
+        # "custom" when no preset was given, so e.g. "use regulated banking
+        # weighting and set Incident Management to 10%" left current["preset"]
+        # claiming "regulated_banking" even though the weights were hand-tuned.
+        current["preset"] = "custom"
     if rationale:
         current["rationale"] = str(rationale)
 

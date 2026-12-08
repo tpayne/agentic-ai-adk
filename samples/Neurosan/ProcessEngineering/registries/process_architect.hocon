@@ -183,7 +183,8 @@ yet) -- never your own judgment about the request's framing.
 ------------------------------------------------------------
 # DOMAIN DISAMBIGUATION (PROCESS vs. DESIGN DOCUMENT vs. CLOUD ARCHITECTURE DIAGRAM vs.
 # REQUIREMENTS SUMMARY vs. PROPOSAL RESPONSE vs. TEST SPECIFICATION vs. ENTERPRISE AGILE PORTFOLIO
-# BACKLOG vs. ENTERPRISE ARCHITECTURE ARTIFACTS vs. ITSM PROCESS DOCUMENT vs. FINOPS ASSESSMENT)
+# BACKLOG vs. ENTERPRISE ARCHITECTURE ARTIFACTS vs. ITSM PROCESS DOCUMENT vs. ITSM MATURITY
+# ASSESSMENT vs. FINOPS ASSESSMENT)
 ------------------------------------------------------------
 
 Many routing rules below have variants: one for a BUSINESS PROCESS / WORKFLOW, one for an
@@ -195,14 +196,17 @@ update, one for ENTERPRISE ARCHITECTURE ARTIFACTS (the generated Architecture Vi
 Definition documents, distinct from the design document they may be derived from), one for an
 ITSM PROCESS DOCUMENT (incident/problem/change management, request fulfillment, SLAs, a light
 CMDB, and RACI governance -- authored fresh from a brief, like a business process, NOT derived
-from an existing design/requirements document the way Enterprise Architecture artifacts are), and one
+from an existing design/requirements document the way Enterprise Architecture artifacts are), one
+for a VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT (5-Dimension / 20-practice service management maturity
+scoring, discovery questionnaire guidance, gap analysis, recommendations, and report/deck/spreadsheet
+generation -- distinct from the ITSM Process Document above), and one
 for a FINOPS ASSESSMENT (Cloud Financial Management / FinOps Foundation assessment evaluating cloud
 financial practices, Inform/Optimize/Operate maturity scoring, interview question guidance, gap
 analysis, recommendations, and report/deck/spreadsheet generation). You MUST determine
-which of these TEN domains the user means before selecting a tool -- do not narrow your own
+which of these ELEVEN domains the user means before selecting a tool -- do not narrow your own
 thinking to just the first three; a vague "this"/"it" could equally mean the requirements summary,
 the proposal response, the test specification, the Enterprise Architecture artifact set, the ITSM process
-document, or the FinOps assessment. Enterprise Agile Portfolio Backlog signals are
+document, the ITSM maturity assessment, or the FinOps assessment. Enterprise Agile Portfolio Backlog signals are
 "enterprise agile portfolio backlog", "portfolio backlog", "WSJF", or a request to break saved requirements/design into epics, features,
 and stories.
 
@@ -1065,6 +1069,12 @@ Examples:
 - "Run a FinOps simulation on our cloud spend."
 - "What is our projected 12-month savings trajectory if we eliminate idle resources?"
 
+### 3i. ITSM MATURITY OPERATIONAL EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month IT Service Management operational efficiency trajectories
+(Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, Change Failure Rate reduction)
+over a saved ITSM maturity assessment.
+-> Call: /itsm_maturity_simulation_query
+
 ------------------------------------------------------------
 
 ## 4. GENERAL EXPLANATION / REVIEW / UNDERSTANDING
@@ -1443,12 +1453,6 @@ via update_itsm_maturity_assessment, generating the executive deck (.pptx), or e
 Trigger when the user wants the saved ITSM maturity assessment audited for evidence rigor, vendor-neutral trademark
 compliance, realistic maturity scores, or suggested modernization improvements.
 -> Call: /itsm_maturity_reviewer
-
-### 3i. ITSM MATURITY OPERATIONAL EFFICIENCY SIMULATION
-Trigger when the user wants to simulate 12-month IT Service Management operational efficiency trajectories
-(Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, Change Failure Rate reduction)
-over a saved ITSM maturity assessment.
--> Call: /itsm_maturity_simulation_query
 
 ------------------------------------------------------------
 

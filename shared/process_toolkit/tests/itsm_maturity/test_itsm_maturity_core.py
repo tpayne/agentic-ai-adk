@@ -8,6 +8,7 @@ import openpyxl
 import pytest
 
 from process_toolkit import paths
+from process_toolkit.docgen.itsm_maturity_charts import resolve_itsm_maturity_profile
 from process_toolkit.itsm_maturity.etl import (
     etl_merge_itsm_maturity_extractions,
     inspect_itsm_maturity_directory_assets,
@@ -29,6 +30,7 @@ from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_PRACTICES,
     ITSM_SCORECARD_AREAS,
     MATURITY_SCORE_MAP,
+    MATURITY_SCORE_MAX,
     TRADEMARK_NOTICE_FOOTER,
     TRADEMARK_NOTICE_FULL,
     score_to_maturity_level,
@@ -101,6 +103,40 @@ class TestTaxonomyAndWeightsSSOT:
         assert score_to_maturity_level(4.0) == "Managed"
         assert score_to_maturity_level(4.7) == "Optimizing"
         assert MATURITY_SCORE_MAP["Defined"] == 3.0
+        # "Optimizing" tops out at 4.8, not a round 5.0 -- pinned explicitly so a
+        # future change here can't silently re-diverge from MATURITY_SCORE_MAX,
+        # the single ceiling every score computation/clamp must agree on.
+        assert MATURITY_SCORE_MAP["Optimizing"] == 4.8
+        assert MATURITY_SCORE_MAX == 4.8
+
+    def test_resolve_profile_ceiling_consistent_across_input_paths(self):
+        """CONFIRMED AS A REAL BUG: two practices both genuinely "fully Optimizing"
+        via different JSON input paths (an explicit current_score vs. a
+        dimension-assessment total) used to disagree (5.0 vs 4.8) because some
+        score-clamping branches in resolve_itsm_maturity_profile used a literal
+        5.0 ceiling instead of taxonomy's canonical 4.8 MATURITY_SCORE_MAX."""
+        p1, p2 = ITSM_PRACTICES[0], ITSM_PRACTICES[1]
+        data = {
+            "document_metadata": {"organization_name": "Ceiling Test Co"},
+            "practice_assessments": [
+                {"id": p1.id, "name": p1.name, "current_score": 5.0},
+            ],
+            "dimension_assessments": [
+                {
+                    "practice": p2.name,
+                    "current_dimensions": {"governance": 4, "process": 4, "people": 4, "automation": 4, "metrics": 4},
+                },
+            ],
+        }
+        prof = resolve_itsm_maturity_profile(data)
+        scores = {
+            p["name"]: p["current_score"]
+            for dom in prof["domains"]
+            for p in dom["practices"]
+            if p["name"] in (p1.name, p2.name)
+        }
+        assert scores[p1.name] == MATURITY_SCORE_MAX
+        assert scores[p2.name] == MATURITY_SCORE_MAX
 
     @pytest.mark.parametrize("preset_name", list(WEIGHTING_PRESETS.keys()))
     def test_all_weight_presets_normalize_to_100(self, preset_name):
@@ -115,6 +151,33 @@ class TestTaxonomyAndWeightsSSOT:
         assert resolved["preset"] == "regulated_banking"
         assert data["practice_weights"]["preset"] == "regulated_banking"
         assert round(sum(resolved["practice_weights"].values()), 2) == 100.0
+
+    def test_apply_weight_updates_preset_plus_override_is_labeled_custom(self):
+        """CONFIRMED AS A REAL BUG: applying a named preset and a manual override
+        in the SAME call used to leave `preset` claiming the pure preset name
+        (e.g. "regulated_banking") even though is_custom was True and the
+        weights had actually been hand-tuned away from that preset's defaults."""
+        data = {}
+        practice = next(iter(ITSM_PRACTICES)).name
+        resolved = apply_weight_updates(data, preset="regulated_banking", practice_updates={practice: 10.0})
+        assert resolved["is_custom"] is True
+        assert resolved["preset"] == "custom"
+
+    def test_scorecard_override_survives_later_practice_only_update(self):
+        """CONFIRMED AS A REAL BUG: apply_weight_updates used to unconditionally
+        rebuild scorecard_area_weights as a fresh rollup from practice_weights
+        whenever a later call only touched practice/domain weights, silently
+        wiping a previously-pinned custom scorecard override."""
+        data = {}
+        area_id = next(iter(ITSM_SCORECARD_AREAS)).id
+        pinned = apply_weight_updates(data, scorecard_updates={area_id: 30.0})
+        assert pinned["is_scorecard_custom"] is True
+        pinned_value = pinned["scorecard_area_weights"][area_id]
+
+        practice = next(iter(ITSM_PRACTICES)).name
+        after = apply_weight_updates(data, practice_updates={practice: 8.0})
+        assert after["is_scorecard_custom"] is True
+        assert after["scorecard_area_weights"][area_id] == pytest.approx(pinned_value, abs=1e-6)
 
     def test_compute_weighted_average(self):
         avg = compute_weighted_average([(2.0, 25.0), (4.0, 75.0)])
@@ -231,6 +294,28 @@ class TestSimulationEtlAndUpdate:
         assert sim["status"] == "INSUFFICIENT_DATA"
         assert sim["missing_fields"]
 
+    def test_simulation_prefers_observed_over_claimed_metric(self):
+        """CONFIRMED AS A REAL BUG: simulation.py used to parse captured metrics
+        with the plain, claimed-preferring number extractor instead of
+        update.py's observed-preferring one, so a "Claimed vs Observed" ETL
+        discrepancy string could suppress a real improvement lever by trusting
+        the overstated claim (85% claimed, self-service deflection target is
+        40%, so a naive claimed-value read would never trigger the lever even
+        though the true observed value of 25% clearly should)."""
+        data = {
+            "document_metadata": {"organization_name": "Observed Metric Test Co"},
+            "executive_summary": {"annual_ticket_volume": "50000", "avg_cost_per_ticket": "$25"},
+            "service_management_domains": {
+                "service_desk_and_experience": {
+                    "self_service_deflection_percentage": "85% (Claimed) vs 25% (Observed in Ticket CSV)",
+                }
+            },
+        }
+        sim = simulate_itsm_maturity_impact(data)
+        assert sim["status"] == "SUCCESS"
+        categories = [lever["category"] for lever in sim["simulated_levers"]]
+        assert "Self-Service & Request Automation" in categories
+
     def test_multi_asset_etl_inspects_fixture_and_detects_telemetry(self, tmp_path):
         old_out = paths.OUTPUT_DIR
         paths.OUTPUT_DIR = str(tmp_path)
@@ -238,7 +323,9 @@ class TestSimulationEtlAndUpdate:
             insp = inspect_itsm_maturity_directory_assets(str(APEX_FIXTURE_DIR))
             assert insp["status"] == "READY_FOR_ETL"
             assert insp["file_count"] == 5
-            assert insp["preparsed_xlsx_data"] is not None
+            assert isinstance(insp["preparsed_xlsx_data"], dict)
+            assert insp["preparsed_xlsx_data"].get("document_metadata")
+            assert insp["preparsed_xlsx_data"].get("practice_assessments")
             csv_hints = insp["csv_telemetry_hints"].get("02_itsm_ticket_and_change_export.csv")
             assert csv_hints is not None
             assert csv_hints["observed_fcr_pct"] == pytest.approx(52.0)
@@ -252,8 +339,13 @@ class TestSimulationEtlAndUpdate:
             )
             assert merged["status"] == "SUCCESS"
             assert merged["data"]["document_metadata"]["organization_name"] == "Apex ServiceDesk Global"
-            assert "conflicts_detected" in merged
-            assert "chunk_coverage_warning" in merged
+            # This fixture is a single clean source with full coverage, so a
+            # regression that always reports an empty/benign result here would
+            # be indistinguishable from a real "no conflicts" outcome -- these
+            # pin the ACTUAL values, not just key presence, so a regression to
+            # e.g. a constant [] or None for every input wouldn't silently pass.
+            assert merged["conflicts_detected"] == []
+            assert merged["chunk_coverage_warning"] is None
         finally:
             paths.OUTPUT_DIR = old_out
 

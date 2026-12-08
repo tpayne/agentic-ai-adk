@@ -5018,18 +5018,37 @@ def create_executive_deck(
     """
     if schema_type:
         resolved_type = schema_type
-    elif os.path.isfile(paths.output_path("itsm_maturity_data.json")):
-        resolved_type = "itsm_maturity"
-    elif os.path.isfile(paths.output_path("finops_data.json")):
-        resolved_type = "finops"
-    elif os.path.isfile(paths.output_path("ea_data.json")) or os.path.isfile(paths.output_path("togaf_data.json")):
-        resolved_type = "enterprise_architecture"
-    elif os.path.isfile(paths.output_path("itsm_data.json")):
-        resolved_type = "itsm"
-    elif os.path.isfile(paths.output_path("design_data.json")) and not os.path.isfile(paths.output_path("process_data.json")):
-        resolved_type = "design"
     else:
-        resolved_type = detect_schema_type_from_disk()
+        # Prefer whichever master JSON was most recently written, not a fixed
+        # precedence order -- CONFIRMED AS A REAL AMBIGUITY: the old code
+        # always favored ITSM Maturity > FinOps > Enterprise Architecture >
+        # ITSM > Design regardless of which one the user actually worked on
+        # last, so a session that had touched more than one assessment type
+        # could silently generate the wrong deck.
+        candidates: List[Tuple[str, float]] = []
+        itsm_maturity_path = paths.output_path("itsm_maturity_data.json")
+        if os.path.isfile(itsm_maturity_path):
+            candidates.append(("itsm_maturity", os.path.getmtime(itsm_maturity_path)))
+        finops_path = paths.output_path("finops_data.json")
+        if os.path.isfile(finops_path):
+            candidates.append(("finops", os.path.getmtime(finops_path)))
+        ea_mtime: Optional[float] = None
+        for ea_filename in ("ea_data.json", "togaf_data.json"):
+            ea_path = paths.output_path(ea_filename)
+            if os.path.isfile(ea_path):
+                m = os.path.getmtime(ea_path)
+                ea_mtime = m if ea_mtime is None else max(ea_mtime, m)
+        if ea_mtime is not None:
+            candidates.append(("enterprise_architecture", ea_mtime))
+        itsm_path = paths.output_path("itsm_data.json")
+        if os.path.isfile(itsm_path):
+            candidates.append(("itsm", os.path.getmtime(itsm_path)))
+        design_path = paths.output_path("design_data.json")
+        process_path = paths.output_path("process_data.json")
+        if os.path.isfile(design_path) and not os.path.isfile(process_path):
+            candidates.append(("design", os.path.getmtime(design_path)))
+
+        resolved_type = max(candidates, key=lambda pair: pair[1])[0] if candidates else detect_schema_type_from_disk()
 
     if resolved_type in ("itsm_maturity", "smm", "itsm_assessment"):
         data = load_master_itsm_maturity_json()

@@ -620,6 +620,11 @@ SCORECARD_AREA_BY_ID: Dict[str, ScorecardAreaSpec] = {a.id: a for a in ITSM_SCOR
 DEFAULT_SCORECARD_AREA_WEIGHTS: Dict[str, float] = {a.id: a.default_weight for a in ITSM_SCORECARD_AREAS}
 SCORECARD_AREA_LABELS: Dict[str, str] = {a.id: a.label for a in ITSM_SCORECARD_AREAS}
 
+# Equal per-area share if the 8 scorecard areas were ever unweighted -- derived from the
+# actual area count (not a hardcoded 12.5) so it can't silently go stale if an area is
+# ever added or removed.
+_EQUAL_SCORECARD_AREA_WEIGHT: float = round(100.0 / len(ITSM_SCORECARD_AREAS), 4)
+
 
 # ==============================================================================
 # 4. DOMAIN-DATA TO SCORECARD WEIGHT ROUTING (1:1 ACROSS ALL 8 DOMAIN KEYS)
@@ -647,9 +652,9 @@ def domain_effective_weight(
     """Returns the effective percentage weight for a domain_data_key."""
     spec = _DOMAIN_ROUTING_BY_KEY.get(domain_data_key)
     if spec is None:
-        return 12.5
+        return _EQUAL_SCORECARD_AREA_WEIGHT
     weights = scorecard_area_weights if scorecard_area_weights is not None else DEFAULT_SCORECARD_AREA_WEIGHTS
-    base = float(weights.get(spec.scorecard_id, DEFAULT_SCORECARD_AREA_WEIGHTS.get(spec.scorecard_id, 12.5)))
+    base = float(weights.get(spec.scorecard_id, DEFAULT_SCORECARD_AREA_WEIGHTS.get(spec.scorecard_id, _EQUAL_SCORECARD_AREA_WEIGHT)))
     return round(base * spec.share, 4)
 
 
