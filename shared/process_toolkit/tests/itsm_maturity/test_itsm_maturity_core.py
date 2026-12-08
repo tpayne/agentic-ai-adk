@@ -420,3 +420,93 @@ class TestSimulationEtlAndUpdate:
             assert updated["service_management_domains"]["change_and_release"]["change_failure_rate_percentage"] == "7.5%"
         finally:
             paths.OUTPUT_DIR = old_out
+
+
+class TestV3ConsultingPunchlist:
+    def test_all_24_practices_have_at_least_two_capability_questions(self):
+        from collections import Counter
+        from process_toolkit.itsm_maturity.spreadsheet import QUESTIONNAIRE_TABS
+
+        cap_counts = Counter()
+        for tab in QUESTIONNAIRE_TABS:
+            for item in tab["items"]:
+                pname = item.get("practice")
+                if pname and item.get("measurement_class") != "operational_kpi":
+                    cap_counts[pname] += 1
+        under_covered = [p.name for p in ITSM_PRACTICES if cap_counts[p.name] < 2]
+        assert under_covered == [], f"Practices with <2 capability questions: {under_covered}"
+
+    def test_5_dimension_derivation_and_anti_double_counting(self):
+        from process_toolkit.itsm_maturity.taxonomy import derive_maturity_from_5_dimensions
+        from process_toolkit.itsm_maturity.validation import audit_double_counting_and_question_depth
+
+        assert derive_maturity_from_5_dimensions({"governance": 0, "process": 0, "people": 0, "automation": 0, "metrics": 0}) == 1.0
+        assert derive_maturity_from_5_dimensions({"governance": 4, "process": 4, "people": 4, "automation": 4, "metrics": 4}) == MATURITY_SCORE_MAX
+
+        data = _load_canonical_example()
+        prof = resolve_itsm_maturity_profile(data)
+        assessed_pracs = [p for d in prof["domains"] for p in d["practices"] if p["assessed"]]
+        assert len(assessed_pracs) == 24
+        assert all(p["scoring_basis"] == "5-Dimension Model" for p in assessed_pracs)
+
+        audit = audit_double_counting_and_question_depth(data)
+        assert audit["double_counting_prevented"] is True
+        assert audit["five_dim_derived_count"] == 24
+        assert audit["single_question_warnings"] == []
+
+    def test_real_industry_profiles_modify_weights_targets_risks_and_recommendations(self):
+        from process_toolkit.itsm_maturity.validation import rank_recommendations_by_profile
+
+        banking = _load_canonical_example()
+        banking["practice_weights"] = {"preset": "regulated_banking"}
+        prof_b = resolve_itsm_maturity_profile(banking)
+        grc_b = next(p for d in prof_b["domains"] for p in d["practices"] if p["id"] == "1.5")
+        chg_b = next(p for d in prof_b["domains"] for p in d["practices"] if p["id"] == "3.2")
+        assert grc_b["target_score"] >= 4.4
+        assert chg_b["target_score"] >= 4.3
+
+        saas = _load_canonical_example()
+        saas["practice_weights"] = {"preset": "saas_digital_native"}
+        prof_s = resolve_itsm_maturity_profile(saas)
+        sre_s = next(p for d in prof_s["domains"] for p in d["practices"] if p["id"] == "4.2")
+        assert sre_s["target_score"] >= 4.4
+        assert prof_b["industry_profile"]["canonical_profile"] == "regulated_banking"
+        assert prof_s["industry_profile"]["canonical_profile"] == "saas_digital_native"
+
+        recs_b = rank_recommendations_by_profile(banking)
+        assert any(r.get("profile_aligned") for r in recs_b)
+
+    def test_vendor_neutral_terminology_assumptions_methodology_heroics_and_lifecycle(self):
+        from process_toolkit.itsm_maturity.validation import (
+            apply_platform_terminology,
+            detect_fragile_heroics,
+            resolve_assumptions_and_limitations,
+            resolve_scoring_methodology,
+        )
+
+        data = _load_canonical_example()
+        assert "servicenow" not in json.dumps(data).lower()
+        assert apply_platform_terminology("Integrate with ServiceNow Change API", data) == "Integrate with ITSM Platform Change API"
+        # Preserve vendor name ONLY when client explicitly declared ServiceNow
+        sn_data = {"document_metadata": {"itsm_platforms": ["ServiceNow ITSM"]}}
+        assert "ServiceNow" in apply_platform_terminology("Integrate with ServiceNow Change API", sn_data)
+
+        assumptions = resolve_assumptions_and_limitations(data)
+        assert any("ISO/IEC 20000-1" in b for b in assumptions["Scope Limitations"])
+        assert any("security" in b.lower() for b in assumptions["Scope Limitations"])
+
+        meth = resolve_scoring_methodology(data)
+        assert sum(s["weight_pct"] for s in meth["score_sources"]) == 100
+
+        # Fragile Heroics detected (92% On Target SLA vs 2.3 Developing SLA/XLA/DEX maturity)
+        heroics = detect_fragile_heroics(data)
+        assert len(heroics) >= 1
+        assert heroics[0]["alert_type"] == "Fragile Heroics"
+
+        # Lifecycle coverage includes all 5 stages including Design + confidence flags
+        prof = resolve_itsm_maturity_profile(data)
+        stages = {s["stage"] for s in prof["lifecycle_coverage"]}
+        assert stages == {"Strategize", "Design", "Transition", "Operate", "Improve"}
+        low_conf = [p for d in prof["domains"] for p in d["practices"] if p.get("low_confidence_flag")]
+        assert len(low_conf) >= 1
+

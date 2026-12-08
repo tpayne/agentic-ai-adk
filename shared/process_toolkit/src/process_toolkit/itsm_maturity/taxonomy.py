@@ -161,6 +161,110 @@ DEFAULT_BENCHMARK_METADATA: Dict[str, Any] = {
     ),
 }
 
+# Formal Maturity Assessment Methodology (Item 6)
+DEFAULT_SCORING_METHODOLOGY: Dict[str, Any] = {
+    "score_sources": (
+        {"source": "Empirical Evidence & System Telemetry", "weight_pct": 40, "description": "ITSM platform exports, CMDB health scans, change/incident logs, and audit records."},
+        {"source": "Stakeholder & Practitioner Interviews", "weight_pct": 30, "description": "Structured workshops across Service Desk, Engineering/SRE, Service Owners, and Business Units."},
+        {"source": "Platform & Workflow Configuration Review", "weight_pct": 20, "description": "Inspection of workflow automation, CI/CD change gates, ORR checklists, and KCS/catalog design."},
+        {"source": "Structured Assessor Judgment", "weight_pct": 10, "description": "Calibration against observable evidence anchors across the 5 orthogonal dimensions."},
+    ),
+    "five_dimension_formula": (
+        "Practice Capability Maturity (1.0–4.8) = 1.0 + ((Governance + Process + People + Automation + Metrics) / 20) × 3.8, "
+        "where each orthogonal dimension is scored 0–4."
+    ),
+    "minimum_question_depth": 2,
+    "single_question_policy": (
+        "No practice or domain may be credibly graded from a single isolated dropdown; every assessed practice requires "
+        "5-Dimension scoring (Governance/Process/People/Automation/Metrics) or at least 2 distinct capability questions."
+    ),
+}
+
+# Anti-Double-Counting Governance Classification (Item 2)
+SCORING_INPUT_ROLES: Tuple[Dict[str, Any], ...] = (
+    {
+        "category": "Scored Practices (100% of Maturity Score)",
+        "contributes_to_maturity_score": True,
+        "elements": "24 canonical ITSM practices (1.1–4.6), derived from their 5-Dimension scores (Governance, Process, People, Automation, Metrics) and multi-question capability evidence.",
+        "governance_rule": "Each canonical practice is counted exactly once in its assigned Domain and Composite weighted average.",
+    },
+    {
+        "category": "Reference Inputs (0% of Maturity Score — Diagnostic & Calibration)",
+        "contributes_to_maturity_score": False,
+        "elements": "Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection, CMDB Accuracy), Stakeholder & Cultural Interviews (SI-01..SI-05), and Industry Profile Context.",
+        "governance_rule": "Used strictly for Capability-vs-KPI correlation, Fragile Heroics detection, and Confidence calibration — never added into capability maturity averages.",
+    },
+    {
+        "category": "Informational Findings & Backlog (0% of Maturity Score)",
+        "contributes_to_maturity_score": False,
+        "elements": "Observations & Findings (FIND-*), Top 5 Operational Risks, Actionable Recommendations (REC-*), and Phased Roadmap.",
+        "governance_rule": "Trace back via practice_id/finding_id for executive actionability without re-scoring or double-counting overlapping topics (e.g., Product Operating Model or Workforce/Skills).",
+    },
+)
+
+# Assessment Assumptions & Limitations (Item 3)
+DEFAULT_ASSESSMENT_ASSUMPTIONS_AND_LIMITATIONS: Dict[str, Tuple[str, ...]] = {
+    "Scope Limitations": (
+        "Independent capability advisory assessment — NOT an ISO/IEC 20000-1 certification audit.",
+        "NOT an information security, cyber penetration, or technical vulnerability audit.",
+        "NOT a formal legal, financial, or regulatory compliance attestation.",
+    ),
+    "Evidence & Confidence": (
+        "Ratings are based strictly on evidence, telemetry, and stakeholder inputs made available during the assessment window.",
+        "Scores are paired with explicit Confidence ratings (High / Medium / Low / Assumed); weak-evidence practices carry a Low-Confidence flag.",
+    ),
+    "Benchmarks": (
+        "Reference comparisons use the internal Framework reference benchmark model unless replaced by a licensed external dataset.",
+        "Benchmarks provide directional maturity context and are not formal external industry certification thresholds.",
+    ),
+    "Financial Benefits": (
+        "Projected efficiency and cost-avoidance figures are indicative modelled ranges (Low / Expected / High), not audited financial guarantees.",
+        "Actual value realization depends on organizational execution capacity, platform licensing, and change adoption.",
+    ),
+}
+
+# Heatmap Traffic-Light Legend (Item 7)
+HEATMAP_LEGEND_BANDS: Tuple[Dict[str, str], ...] = (
+    {"range": "< 2.3", "color_name": "Red", "hex": "#B91C1C", "bg_hex": "#FEE2E2", "label": "Critical Gap"},
+    {"range": "2.3 – 2.9", "color_name": "Amber", "hex": "#B45309", "bg_hex": "#FEF3C7", "label": "Developing / Defined"},
+    {"range": ">= 3.0", "color_name": "Green", "hex": "#047857", "bg_hex": "#DCFCE7", "label": "Defined / Managed+"},
+)
+
+# Service Lifecycle Coverage Stages (Item 10)
+SERVICE_LIFECYCLE_STAGES: Tuple[str, ...] = (
+    "Strategize",
+    "Design",
+    "Transition",
+    "Operate",
+    "Improve",
+)
+
+SERVICE_LIFECYCLE_COLORS: Dict[str, str] = {
+    "Strategize": "#1E3A8A",
+    "Design": "#0284C7",
+    "Transition": "#0D9488",
+    "Operate": "#D97706",
+    "Improve": "#7C3AED",
+}
+
+
+def derive_maturity_from_5_dimensions(dims: Mapping[str, Any]) -> Optional[float]:
+    """Derives a 1.0–4.8 Capability Maturity score from the 5 orthogonal dimensions
+    (Governance, Process, People, Automation, Metrics — each scored 0–4, total 0–20).
+
+    Mapping: 0/20 -> 1.0 (Initial), 10/20 -> 2.9 (Defined), 20/20 -> 4.8 (Optimizing).
+    """
+    vals: List[float] = []
+    for k in ITSM_DIMENSION_KEYS:
+        v = dims.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            vals.append(min(4.0, max(0.0, float(v))))
+    if not vals:
+        return None
+    max_possible = 4.0 * len(vals)
+    ratio = sum(vals) / max_possible
+    return round(MATURITY_SCORE_MIN + ratio * (MATURITY_SCORE_MAX - MATURITY_SCORE_MIN), 2)
+
 # Operational Performance KPI Reference Benchmarks (strictly separated from Capability Maturity — Item 1)
 OPERATIONAL_KPI_BENCHMARKS: Dict[str, Dict[str, Any]] = {
     "first_contact_resolution_percentage": {
@@ -391,6 +495,7 @@ class PracticeSpec:
     domain_data_key: str
     aliases: Tuple[str, ...] = ()
     benchmark_source: str = "Framework reference benchmark"
+    lifecycle_stage: str = "Operate"
 
 
 @dataclass(frozen=True)
@@ -470,6 +575,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Strategy & Portfolio",
         domain_data_key="service_strategy_and_portfolio",
         aliases=("Service Portfolio Management", "Strategy Management"),
+        lifecycle_stage="Strategize",
     ),
     PracticeSpec(
         id="1.2",
@@ -482,6 +588,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Service Ownership",
         domain_data_key="service_strategy_and_portfolio",
         aliases=("Service Ownership", "Service Owner Governance"),
+        lifecycle_stage="Strategize",
     ),
     PracticeSpec(
         id="1.3",
@@ -494,6 +601,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Service Catalog",
         domain_data_key="service_strategy_and_portfolio",
         aliases=("Service Catalogue Management", "Service Catalog"),
+        lifecycle_stage="Strategize",
     ),
     PracticeSpec(
         id="1.4",
@@ -506,6 +614,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Service Financials",
         domain_data_key="service_strategy_and_portfolio",
         aliases=("Service Financial Management", "ITFM"),
+        lifecycle_stage="Strategize",
     ),
     PracticeSpec(
         id="1.5",
@@ -518,6 +627,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="GRC & Audit",
         domain_data_key="service_strategy_and_portfolio",
         aliases=("Risk Management", "ITSM Compliance"),
+        lifecycle_stage="Strategize",
     ),
     PracticeSpec(
         id="1.6",
@@ -536,6 +646,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
             "Product Operating Model",
             "Workforce & Skills",
         ),
+        lifecycle_stage="Improve",
     ),
     # Domain 2: Service Operations & Incident Response (28.0%)
     PracticeSpec(
@@ -549,6 +660,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Service Desk",
         domain_data_key="service_desk_and_experience",
         aliases=("Service Desk", "Help Desk"),
+        lifecycle_stage="Operate",
     ),
     PracticeSpec(
         id="2.2",
@@ -561,6 +673,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Incident & Major Inc.",
         domain_data_key="incident_and_event_ops",
         aliases=("Incident Management", "Major Incident Management"),
+        lifecycle_stage="Operate",
     ),
     PracticeSpec(
         id="2.3",
@@ -573,6 +686,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Problem & RCA",
         domain_data_key="problem_and_improvement",
         aliases=("Problem Management", "Root Cause Analysis"),
+        lifecycle_stage="Improve",
     ),
     PracticeSpec(
         id="2.4",
@@ -585,6 +699,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Request Mgmt",
         domain_data_key="service_desk_and_experience",
         aliases=("Request Fulfillment & Self-Service Automation", "Service Request Management", "Request Fulfillment"),
+        lifecycle_stage="Operate",
     ),
     PracticeSpec(
         id="2.5",
@@ -597,6 +712,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Monitoring & AIOps",
         domain_data_key="incident_and_event_ops",
         aliases=("Monitoring and Event Management", "Event Management", "AIOps"),
+        lifecycle_stage="Operate",
     ),
     PracticeSpec(
         id="2.6",
@@ -609,6 +725,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="AI & Automation",
         domain_data_key="incident_and_event_ops",
         aliases=("AI Operations", "AI & Automation Maturity", "GenAI ITSM"),
+        lifecycle_stage="Operate",
     ),
     # Domain 3: Service Transition, Design & Configuration (25.0%)
     PracticeSpec(
@@ -622,6 +739,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Service Design & ORR",
         domain_data_key="change_and_release",
         aliases=("Service Design", "Service Introduction", "Operational Readiness Review", "Service Transition Readiness"),
+        lifecycle_stage="Design",
     ),
     PracticeSpec(
         id="3.2",
@@ -634,6 +752,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Change Enablement",
         domain_data_key="change_and_release",
         aliases=("Change Control", "Change Management"),
+        lifecycle_stage="Transition",
     ),
     PracticeSpec(
         id="3.3",
@@ -646,6 +765,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Release & Deployment",
         domain_data_key="change_and_release",
         aliases=("Release Management", "Deployment Management"),
+        lifecycle_stage="Transition",
     ),
     PracticeSpec(
         id="3.4",
@@ -658,6 +778,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="CMDB & Service Map",
         domain_data_key="cmdb_and_asset_mgmt",
         aliases=("Service Configuration Management", "CMDB", "Configuration Management"),
+        lifecycle_stage="Transition",
     ),
     PracticeSpec(
         id="3.5",
@@ -670,6 +791,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="IT Asset Mgmt",
         domain_data_key="cmdb_and_asset_mgmt",
         aliases=("IT Asset Management", "Asset Management", "SAM"),
+        lifecycle_stage="Transition",
     ),
     PracticeSpec(
         id="3.6",
@@ -682,6 +804,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Knowledge & KCS",
         domain_data_key="service_desk_and_experience",
         aliases=("Knowledge Management", "KCS"),
+        lifecycle_stage="Improve",
     ),
     # Domain 4: Service Assurance, Reliability & Insights (25.0%)
     PracticeSpec(
@@ -695,6 +818,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="SLA / XLA / DEX",
         domain_data_key="service_levels_and_resilience",
         aliases=("Service Level & Experience Management (SLA / XLA)", "Service Level Management", "SLA Management", "XLA", "Experience Management"),
+        lifecycle_stage="Design",
     ),
     PracticeSpec(
         id="4.2",
@@ -707,6 +831,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="SRE & Reliability",
         domain_data_key="service_levels_and_resilience",
         aliases=("Availability, Capacity & Performance Management", "Availability Management", "SRE", "Site Reliability Engineering"),
+        lifecycle_stage="Design",
     ),
     PracticeSpec(
         id="4.3",
@@ -719,6 +844,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Continuity & DR",
         domain_data_key="service_levels_and_resilience",
         aliases=("Service Continuity Management", "ITSCM", "Disaster Recovery"),
+        lifecycle_stage="Design",
     ),
     PracticeSpec(
         id="4.4",
@@ -731,6 +857,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Data & Reporting",
         domain_data_key="service_levels_and_resilience",
         aliases=("ITSM Data & Reporting Management", "Data & Reporting", "ITSM Analytics"),
+        lifecycle_stage="Improve",
     ),
     PracticeSpec(
         id="4.5",
@@ -743,6 +870,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Supplier & SIAM",
         domain_data_key="supplier_and_security_ops",
         aliases=("Supplier Management", "SIAM", "Vendor Management"),
+        lifecycle_stage="Strategize",
     ),
     PracticeSpec(
         id="4.6",
@@ -755,6 +883,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Security & Access Ops",
         domain_data_key="supplier_and_security_ops",
         aliases=("Information Security Management", "Access Management"),
+        lifecycle_stage="Operate",
     ),
 )
 

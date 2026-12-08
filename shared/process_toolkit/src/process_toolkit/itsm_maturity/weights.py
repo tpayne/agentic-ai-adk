@@ -455,3 +455,124 @@ def format_weights_summary_note(resolved: Mapping[str, Any]) -> str:
 
 # Backward-compatible alias used by docgen & update modules
 format_domain_weights_note = format_weights_summary_note
+
+
+# ==============================================================================
+# INDUSTRY PROFILE POLICIES (ITEM 4: WEIGHTS + TARGETS + RISKS + RECOMMENDATIONS)
+# ==============================================================================
+
+INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
+    "enterprise_default": {
+        "display_name": "Enterprise Default",
+        "target_overrides": {},
+        "risk_priority_practices": ("2.2", "3.1", "3.2", "3.4", "2.3"),
+        "recommendation_focus_practices": ("3.2", "3.1", "3.4", "2.4", "3.6", "2.3"),
+        "risk_severity_threshold": 2.3,
+        "profile_guidance": "Balanced enterprise targets (~3.8–4.0) prioritizing Change stability, ORR, CMDB accuracy, and shift-left Service Desk deflection.",
+    },
+    "regulated_banking": {
+        "display_name": "Banking & Financial Services",
+        "target_overrides": {
+            "1.5": 4.5,  # GRC
+            "3.2": 4.4,  # Change Enablement
+            "4.3": 4.4,  # Service Continuity & DR
+            "4.6": 4.5,  # Security & Access Ops
+            "3.4": 4.2,  # CMDB / CSDM
+            "3.1": 4.2,  # Service Design & ORR
+            "4.4": 4.2,  # ITSM Data & Reporting
+        },
+        "risk_priority_practices": ("1.5", "3.2", "4.3", "4.6", "3.4", "3.1"),
+        "recommendation_focus_practices": ("1.5", "3.2", "4.6", "4.3", "3.4", "4.4"),
+        "risk_severity_threshold": 2.8,
+        "profile_guidance": "Raises target maturity (4.2–4.5), risk escalation sensitivity, and recommendation priority on GRC, Change Controls, Security/Access, Continuity/DR, and CMDB auditability.",
+    },
+    "public_sector": {
+        "display_name": "Public Sector / Government",
+        "target_overrides": {
+            "1.5": 4.4,  # GRC
+            "4.5": 4.3,  # Supplier / SIAM
+            "1.2": 4.2,  # Service Ownership
+            "1.1": 4.1,  # Strategy & Portfolio
+            "4.4": 4.2,  # Data & Reporting
+            "4.3": 4.2,  # Continuity & DR
+        },
+        "risk_priority_practices": ("1.5", "4.5", "1.2", "4.4", "3.2", "4.3"),
+        "recommendation_focus_practices": ("1.5", "4.5", "1.2", "4.4", "3.1"),
+        "risk_severity_threshold": 2.6,
+        "profile_guidance": "Raises targets and risk escalation for Auditability/GRC, multi-vendor SIAM governance, named Service Ownership, and transparent Data & Reporting.",
+    },
+    "healthcare": {
+        "display_name": "Healthcare & Life Sciences",
+        "target_overrides": {
+            "2.2": 4.5,  # Incident & MIM
+            "4.2": 4.4,  # SRE & Availability
+            "4.3": 4.5,  # Continuity & DR
+            "4.6": 4.5,  # Security & Access Ops
+            "3.1": 4.3,  # Service Design & ORR
+            "1.5": 4.3,  # GRC
+        },
+        "risk_priority_practices": ("2.2", "4.2", "4.3", "4.6", "3.1", "1.5"),
+        "recommendation_focus_practices": ("2.2", "4.3", "4.6", "4.2", "3.1"),
+        "risk_severity_threshold": 2.8,
+        "profile_guidance": "Raises clinical-safety targets (4.3–4.5) and escalates risk ratings on Major Incident recovery, Availability/SRE, Continuity/DR, Security/Access, and ORR release safety.",
+    },
+    "saas_digital_native": {
+        "display_name": "SaaS / Digital Native",
+        "target_overrides": {
+            "4.2": 4.5,  # SRE & Reliability
+            "3.3": 4.5,  # Release & CI/CD
+            "2.5": 4.3,  # Monitoring & Observability
+            "2.6": 4.3,  # AI & Automation
+            "1.6": 4.2,  # Product Operating Model
+            "3.2": 3.8,  # Lightweight automated change (lower traditional CAB)
+            "4.5": 3.3,  # Lower traditional MSP SIAM emphasis
+        },
+        "risk_priority_practices": ("4.2", "3.3", "2.5", "2.2", "2.6", "1.6"),
+        "recommendation_focus_practices": ("4.2", "3.3", "2.5", "2.6", "1.6", "2.4"),
+        "risk_severity_threshold": 2.6,
+        "profile_guidance": "Raises targets and recommendation priority for SRE/Error Budgets, CI/CD Release automation, Observability/AIOps, AI Operations, and Product Operating Model while relaxing traditional CAB targets.",
+    },
+    "high_velocity_devops": {
+        "display_name": "High-Velocity DevOps & SRE",
+        "target_overrides": {
+            "4.2": 4.5,
+            "3.3": 4.5,
+            "2.5": 4.3,
+            "2.6": 4.2,
+            "1.6": 4.2,
+            "3.2": 3.8,
+        },
+        "risk_priority_practices": ("4.2", "3.3", "2.5", "2.2", "3.2"),
+        "recommendation_focus_practices": ("4.2", "3.3", "2.5", "2.6", "1.6"),
+        "risk_severity_threshold": 2.6,
+        "profile_guidance": "Emphasizes SRE reliability, CI/CD release velocity, automated policy-as-code change gates, and observability.",
+    },
+    "equal": {
+        "display_name": "Equal / Unweighted Baseline",
+        "target_overrides": {},
+        "risk_priority_practices": (),
+        "recommendation_focus_practices": (),
+        "risk_severity_threshold": 2.3,
+        "profile_guidance": "Uniform ~4.17% weighting and neutral target/risk calibration across all 24 practices.",
+    },
+}
+
+
+def resolve_industry_profile(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Resolves the complete Industry Profile policy (weights, target overrides,
+    risk escalation rules, and recommendation focus) for the active preset."""
+    resolved_w = resolve_weights(data)
+    preset = str(resolved_w.get("preset") or "enterprise_default")
+    canon = resolve_preset_name(preset) or "enterprise_default"
+    policy = INDUSTRY_PROFILE_POLICIES.get(canon, INDUSTRY_PROFILE_POLICIES["enterprise_default"])
+    return {
+        "preset": preset,
+        "canonical_profile": canon,
+        "display_name": policy["display_name"],
+        "target_overrides": dict(policy["target_overrides"]),
+        "risk_priority_practices": tuple(policy["risk_priority_practices"]),
+        "recommendation_focus_practices": tuple(policy["recommendation_focus_practices"]),
+        "risk_severity_threshold": float(policy["risk_severity_threshold"]),
+        "profile_guidance": policy["profile_guidance"],
+        "weights": resolved_w,
+    }

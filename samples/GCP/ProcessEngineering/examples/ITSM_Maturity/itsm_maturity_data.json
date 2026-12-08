@@ -12,17 +12,17 @@
   },
   "document_metadata": {
     "document_id": "ITSM-MAT-MGS-2026-002",
-    "title": "Meridian Global Services — Enterprise ITSM Maturity Assessment v2.0 (Illustrative Fictional Example)",
+    "title": "Meridian Global Services \u2014 Enterprise ITSM Maturity Assessment v2.0 (Illustrative Fictional Example)",
     "organization_name": "Meridian Global Services Ltd (Illustrative Fictional Example)",
     "recipient_name": "Claire Henderson",
     "recipient_title": "VP of IT Operations & Service Delivery",
     "industry_sector": "Global Financial & Business Services",
     "assessor": "Enterprise Service Management Advisory Team",
     "assessment_date": "2026-11-15",
-    "scope": "Illustrative fictional sample dataset — Global Service Desk, Tier 1-3 Infrastructure & Cloud Ops, Service Design/ORR, Change/Release Governance, CMDB & ITAM, SRE, Data/Reporting & AI Ops across ServiceNow and Jira Service Management",
+    "scope": "Illustrative fictional sample dataset \u2014 Global Service Desk, Tier 1-3 Infrastructure & Cloud Ops, Service Design/ORR, Change/Release Governance, CMDB & ITAM, SRE, Data/Reporting & AI Ops across Enterprise ITSM Platform and Agile Issue Tracker",
     "itsm_platforms": [
-      "ServiceNow ITSM",
-      "Jira Service Management"
+      "Enterprise ITSM Platform",
+      "Agile Issue Tracker"
     ],
     "version": "2.0",
     "status": "illustrative_example"
@@ -41,7 +41,7 @@
     "avg_cost_per_ticket": "$24.50",
     "avg_cost_per_ticket_usd": 24.5,
     "service_desk_fte_count": "42 FTE",
-    "primary_itsm_platform": "ServiceNow ITSM (Core Ops) & Jira Service Management (Product Engineering)",
+    "primary_itsm_platform": "Enterprise ITSM Platform (Core Ops) & Agile Issue Tracker (Product Engineering)",
     "estimated_efficiency_gain_percentage": "15% - 24% ($2.1M - $3.4M/yr)",
     "estimated_efficiency_pct_min": 15.0,
     "estimated_efficiency_pct_max": 24.0,
@@ -50,7 +50,7 @@
     "estimated_annual_savings_usd_max": 3400000,
     "currency": "USD",
     "key_strengths": [
-      "Unified ServiceNow incident ticketing with clear P1-P4 priority matrix and 24x7 Major Incident commander coverage.",
+      "Unified ITSM Platform incident ticketing with clear P1-P4 priority matrix and 24x7 Major Incident commander coverage.",
       "High executive sponsorship for IT service modernization and ISO/IEC 20000-1 alignment across regulated lines of business.",
       "Standardized quarterly business reviews and Underpinning Contracts with top three infrastructure managed service providers."
     ],
@@ -72,20 +72,68 @@
     "change_failure_rate_percentage": "14.5%",
     "standard_automated_change_percentage": "28%",
     "cmdb_accuracy_percentage": "64%",
-    "sla_attainment_percentage": "89%"
+    "sla_attainment_percentage": "92%"
   },
   "assessment_confidence": {
     "overall_confidence_pct": 81.3,
     "overall_confidence_label": "High",
     "by_area": [
-      {"area": "Incident, Event & AI Ops", "confidence": "High", "confidence_pct": 100.0, "evidence_quality": "System Telemetry / Audit Verified", "evidence_source": "ServiceNow 12-Month P1/Incident Export & MIM Logs"},
-      {"area": "Service Desk & Requests", "confidence": "High", "confidence_pct": 100.0, "evidence_quality": "System Telemetry / Audit Verified", "evidence_source": "ServiceNow Desk & Request Fulfillment Export"},
-      {"area": "Design, Change & Release", "confidence": "High", "confidence_pct": 100.0, "evidence_quality": "System Telemetry / Audit Verified", "evidence_source": "Change Log CSV, CAB Minutes & Release Audit"},
-      {"area": "Strategy, Ownership & GRC", "confidence": "High", "confidence_pct": 100.0, "evidence_quality": "Documented & Sampled", "evidence_source": "Service Portfolio Register & Audit Charter"},
-      {"area": "CMDB & Asset Mgmt", "confidence": "Medium", "confidence_pct": 70.0, "evidence_quality": "Documented & Sampled", "evidence_source": "CMDB Health Sample & Annual License True-Up"},
-      {"area": "Assurance, SRE & Data", "confidence": "Medium", "confidence_pct": 70.0, "evidence_quality": "Stakeholder Interview / Workshop", "evidence_source": "SLA Reports, DR Tabletop Notes & BI Workshop"},
-      {"area": "SIAM & Security Ops", "confidence": "Medium", "confidence_pct": 70.0, "evidence_quality": "Documented & Sampled", "evidence_source": "MSP QBR Decks & SOC Escalation Runbook"},
-      {"area": "Problem, Culture & CSI", "confidence": "Low", "confidence_pct": 40.0, "evidence_quality": "Self-Declared", "evidence_source": "Management Self-Assessment & Team Interviews"}
+      {
+        "area": "Incident, Event & AI Ops",
+        "confidence": "High",
+        "confidence_pct": 100.0,
+        "evidence_quality": "System Telemetry / Audit Verified",
+        "evidence_source": "ITSM Platform 12-Month P1/Incident Export & MIM Logs"
+      },
+      {
+        "area": "Service Desk & Requests",
+        "confidence": "High",
+        "confidence_pct": 100.0,
+        "evidence_quality": "System Telemetry / Audit Verified",
+        "evidence_source": "ITSM Platform Desk & Request Fulfillment Export"
+      },
+      {
+        "area": "Design, Change & Release",
+        "confidence": "High",
+        "confidence_pct": 100.0,
+        "evidence_quality": "System Telemetry / Audit Verified",
+        "evidence_source": "Change Log CSV, CAB Minutes & Release Audit"
+      },
+      {
+        "area": "Strategy, Ownership & GRC",
+        "confidence": "High",
+        "confidence_pct": 100.0,
+        "evidence_quality": "Documented & Sampled",
+        "evidence_source": "Service Portfolio Register & Audit Charter"
+      },
+      {
+        "area": "CMDB & Asset Mgmt",
+        "confidence": "Medium",
+        "confidence_pct": 70.0,
+        "evidence_quality": "Documented & Sampled",
+        "evidence_source": "CMDB Health Sample & Annual License True-Up"
+      },
+      {
+        "area": "Assurance, SRE & Data",
+        "confidence": "Medium",
+        "confidence_pct": 70.0,
+        "evidence_quality": "Stakeholder Interview / Workshop",
+        "evidence_source": "SLA Reports, DR Tabletop Notes & BI Workshop"
+      },
+      {
+        "area": "SIAM & Security Ops",
+        "confidence": "Medium",
+        "confidence_pct": 70.0,
+        "evidence_quality": "Documented & Sampled",
+        "evidence_source": "MSP QBR Decks & SOC Escalation Runbook"
+      },
+      {
+        "area": "Problem, Culture & CSI",
+        "confidence": "Low",
+        "confidence_pct": 40.0,
+        "evidence_quality": "Self-Declared",
+        "evidence_source": "Management Self-Assessment & Team Interviews"
+      }
     ]
   },
   "stakeholder_interviews": [
@@ -122,7 +170,7 @@
       "stakeholder_role": "Service Desk Lead, Platform SRE & SecOps Lead",
       "maturity": "Developing",
       "confidence": "High",
-      "observations": "Product engineering squads using Jira bypass ServiceNow Change workflows, creating friction and blind spots during P1 incident escalations.",
+      "observations": "Product engineering squads using agile issue trackers bypass ITSM Platform Change workflows, creating friction and blind spots during P1 incident escalations.",
       "evidence_source": "Cross-Functional Ops & Engineering Workshop"
     },
     {
@@ -142,7 +190,8 @@
       "domain": "Service Transition, Design & Configuration",
       "severity": "Critical",
       "exposure": "~34% of P1/P2 outages originate from poorly vetted releases and emergency CAB bypasses ($450K-$900K/yr estimated recovery rework).",
-      "mitigation": "Mandate Operational Readiness Reviews (ORR) for Tier-1 launches and automate Standard Changes via CI/CD policy gates."
+      "mitigation": "Mandate Operational Readiness Reviews (ORR) for Tier-1 launches and automate Standard Changes via CI/CD policy gates.",
+      "practice_id": "3.2"
     },
     {
       "rank": 2,
@@ -150,7 +199,8 @@
       "domain": "Service Transition, Design & Configuration",
       "severity": "Critical",
       "exposure": "Adds 20-30 minutes to P1 MTTR (78 min) and blinds Change impact analysis across hybrid cloud/on-prem CIs.",
-      "mitigation": "Deploy continuous automated discovery and dynamic service mapping across top 25 Tier-0/Tier-1 services."
+      "mitigation": "Deploy continuous automated discovery and dynamic service mapping across top 25 Tier-0/Tier-1 services.",
+      "practice_id": "3.4"
     },
     {
       "rank": 3,
@@ -158,7 +208,8 @@
       "domain": "Service Operations & Incident Response",
       "severity": "High",
       "exposure": "~31,000 avoidable repeat and escalated tickets/yr straining L2/L3 engineering capacity ($450K-$850K/yr capacity opportunity).",
-      "mitigation": "Consolidate wikis into ServiceNow KCS solve-loop and deploy governed AI triage + self-service automation."
+      "mitigation": "Consolidate wikis into ITSM Platform KCS solve-loop and deploy governed AI triage + self-service automation.",
+      "practice_id": "3.6"
     },
     {
       "rank": 4,
@@ -166,7 +217,8 @@
       "domain": "Service Operations & Incident Response",
       "severity": "High",
       "exposure": "Recurring known issues consume Service Desk capacity without permanent root-cause elimination.",
-      "mitigation": "Institute bi-weekly Top-10 Repeat Incident Problem sprints with 30-day engineering fix commitments."
+      "mitigation": "Institute bi-weekly Top-10 Repeat Incident Problem sprints with 30-day engineering fix commitments.",
+      "practice_id": "2.3"
     },
     {
       "rank": 5,
@@ -174,7 +226,8 @@
       "domain": "Service Assurance, Reliability & Insights",
       "severity": "High",
       "exposure": "Manual spreadsheet reporting creates conflicting SLA/FCR numbers across business units and hides experience gaps ('watermelon SLAs').",
-      "mitigation": "Establish canonical ITSM KPI dictionary, automated data-quality checks, and single-source SLA/XLA executive dashboards."
+      "mitigation": "Establish canonical ITSM KPI dictionary, automated data-quality checks, and single-source SLA/XLA executive dashboards.",
+      "practice_id": "4.4"
     }
   ],
   "service_management_domains": {
@@ -187,7 +240,12 @@
       "service_financial_transparency": "Central IT Cost Pool Only",
       "grc_audit_control_automation": "Manual Pre-Audit Evidence Scramble",
       "findings": "Policy baseline and portfolio register exist, but Service Owners lack formal budget/roadmap authority and GRC evidence remains manual.",
-      "recommendations": "Charter empowered Service Owners with KPI/budget accountability and automate ISO/IEC 20000-1 audit control evidence."
+      "recommendations": "Charter empowered Service Owners with KPI/budget accountability and automate ISO/IEC 20000-1 audit control evidence.",
+      "service_portfolio_outcome_tracking": "Annual IT Budget Portfolio Review",
+      "service_owner_business_reviews": "Reactive Escalation Meetings Only",
+      "service_catalog_governance_demand": "Annual Manual Catalog Refresh",
+      "service_value_realization_tracking": "Ad-Hoc Spend Estimates Only",
+      "grc_policy_compliance_rate": "Periodic Manual SoD & Policy Spot-Checks"
     },
     "service_desk_and_experience": {
       "maturity": "Developing",
@@ -200,7 +258,9 @@
       "knowledge_kcs_maturity": "Outdated Siloed Team Wikis",
       "customer_satisfaction_csat": "76%",
       "findings": "Manual request approvals, missing fulfillment SLAs, and fragmented wikis keep FCR at 58% and self-service deflection at 22%.",
-      "recommendations": "Standardize top 25 requests with policy-driven auto-approvals and embed KCS solve-loop inside L1 triage."
+      "recommendations": "Standardize top 25 requests with policy-driven auto-approvals and embed KCS solve-loop inside L1 triage.",
+      "service_desk_triage_routing_maturity": "High Reassignment Bounces & Informal Triage",
+      "kcs_governance_and_attach_rate": "Unowned Outdated Articles Without Attach Tracking"
     },
     "incident_and_event_ops": {
       "maturity": "Developing",
@@ -212,7 +272,8 @@
       "ai_service_ops_maturity": "Isolated Experiments Without Production Integration",
       "ai_governance_and_guardrails": "Basic Acceptable-Use Policy for AI Tools",
       "findings": "Major Incident Management is disciplined, but alert noise storms, manual routing, and ungoverned AI pilots constrain MTTR (78 min).",
-      "recommendations": "Deploy AIOps event deduplication, governed AI ticket categorization/knowledge drafting, and CMDB-linked MIM bridges."
+      "recommendations": "Deploy AIOps event deduplication, governed AI ticket categorization/knowledge drafting, and CMDB-linked MIM bridges.",
+      "event_auto_remediation_maturity": "Noisy Static Thresholds & Manual Ticket Creation"
     },
     "problem_and_improvement": {
       "maturity": "Developing",
@@ -236,7 +297,8 @@
       "cicd_change_integration": "Manual Ticket Entry by Engineers",
       "release_deployment_automation": "Semi-Manual Weekend Release Windows",
       "findings": "Absence of formal Operational Readiness Reviews (ORR) and weekly manual CAB bottlenecks drive a 14.5% Change Failure Rate.",
-      "recommendations": "Enforce mandatory ORR gates (support/CMDB/monitoring/KB/SLA) for Tier-1 launches and integrate automated CI/CD change gates."
+      "recommendations": "Enforce mandatory ORR gates (support/CMDB/monitoring/KB/SLA) for Tier-1 launches and integrate automated CI/CD change gates.",
+      "change_pir_and_emergency_controls": "Frequent Unreviewed Emergency Bypasses"
     },
     "cmdb_and_asset_mgmt": {
       "maturity": "Developing",
@@ -245,11 +307,12 @@
       "service_dependency_mapping": "Flat CI Lists Without Dependencies",
       "itam_ham_sam_reconciliation": "Periodic Annual License Audits",
       "findings": "Only 48% of infrastructure has automated discovery; flat CI lists slow incident blast-radius assessment and cause Change collisions.",
-      "recommendations": "Deploy agentless automated discovery and dynamic service mapping across all Tier-0 and Tier-1 business services."
+      "recommendations": "Deploy agentless automated discovery and dynamic service mapping across all Tier-0 and Tier-1 business services.",
+      "itam_lifecycle_reclamation_maturity": "Siloed Procurement Spreadsheets Without Reclamation"
     },
     "service_levels_and_resilience": {
       "maturity": "Developing",
-      "sla_attainment_percentage": "89%",
+      "sla_attainment_percentage": "92%",
       "xla_experience_measurement": "Periodic CSAT & Annual User Surveys",
       "experience_dex_and_sentiment": "Post-Ticket CSAT Only (Low Response Rate)",
       "availability_slo_management": "Basic Uptime Reporting on Core Systems",
@@ -259,7 +322,8 @@
       "itsm_data_quality_and_governance": "Conflicting Team Spreadsheets & Definitions",
       "executive_reporting_consistency": "Manual Excel & Slide Deck Compilation",
       "findings": "Manual spreadsheet reporting, conflicting KPI math, absence of SRE error budgets, and lack of DEX telemetry mask user friction despite 89% SLA attainment.",
-      "recommendations": "Standardize a governed ITSM KPI dictionary, adopt SLO error budgets + DEX/XLA scorecards, and automate single-source BI dashboards."
+      "recommendations": "Standardize a governed ITSM KPI dictionary, adopt SLO error budgets + DEX/XLA scorecards, and automate single-source BI dashboards.",
+      "continuity_rto_rpo_governance": "Documented DR Plans with Partial RTO/RPO Alignment"
     },
     "supplier_and_security_ops": {
       "maturity": "Defined",
@@ -272,30 +336,606 @@
     }
   },
   "practice_assessments": [
-    {"id": "1.1", "name": "Service Strategy & Portfolio Governance", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.8, "target_score": 3.8, "industry_benchmark": 2.6, "current_situation": "Defined portfolio register exists; demand prioritization remains manual.", "recommendation": "Align service portfolio reviews with business criticality tiers and quarterly XLA outcomes."},
-    {"id": "1.2", "name": "Service Ownership & Accountability", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.2, "target_score": 3.9, "industry_benchmark": 2.5, "current_situation": "Named Tier-1 technical leads exist, but lack budget, KPI, and roadmap decision authority.", "recommendation": "Charter empowered Service Owners with explicit KPI, budget, and quarterly business review accountability."},
-    {"id": "1.3", "name": "Service Catalog & Demand Management", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.4, "target_score": 3.9, "industry_benchmark": 2.8, "current_situation": "62% catalog coverage; 38% unstructured email intake.", "recommendation": "Automate top 25 end-user and cloud provisioning requests."},
-    {"id": "1.4", "name": "Service Financial & Value Management", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.2, "target_score": 3.7, "industry_benchmark": 2.3, "current_situation": "Central IT cost pool only with limited unit ticket economics.", "recommendation": "Publish quarterly per-service TCO and cost-per-ticket showback scorecards."},
-    {"id": "1.5", "name": "Governance, Risk & Compliance (GRC)", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.6, "target_score": 4.0, "industry_benchmark": 2.9, "current_situation": "Standard ITSM policies with manual pre-audit evidence gathering.", "recommendation": "Automate ISO/IEC 20000-1 control evidence collection inside ITSM workflows."},
-    {"id": "1.6", "name": "Product Operating Model, Workforce & Continual Improvement", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.3, "target_score": 3.9, "industry_benchmark": 2.5, "current_situation": "Documented CSI log exists, but product teams bypass ITSM and key-person dependencies persist.", "recommendation": "Integrate product/platform teams with shared ITSM guardrails and establish a skills/succession matrix."},
-    {"id": "2.1", "name": "Service Desk & Omnichannel Experience", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.5, "target_score": 3.9, "industry_benchmark": 3.0, "current_situation": "Self-service portal + phone/email; 58% FCR and 76% CSAT with high L1->L2 bounce rates.", "recommendation": "Deploy omnichannel context, skills-based routing, and embedded KCS triage."},
-    {"id": "2.2", "name": "Incident Management & Major Incident Response", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 3.0, "target_score": 4.1, "industry_benchmark": 3.1, "current_situation": "Disciplined 24x7 MIM rota and P1 PIRs, yet P1 MTTR remains 78 min (execution lag due to stale CMDB).", "recommendation": "Integrate CMDB service maps and automated diagnostic runbooks into MIM bridges."},
-    {"id": "2.3", "name": "Problem Management & Root-Cause Elimination", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.2, "target_score": 3.8, "industry_benchmark": 2.4, "current_situation": "21% repeat incident rate; reactive P1 RCA only with scattered workarounds.", "recommendation": "Launch bi-weekly proactive repeat-incident elimination sprints."},
-    {"id": "2.4", "name": "Request Fulfillment & Workflow Automation", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.2, "target_score": 3.9, "industry_benchmark": 2.7, "current_situation": "Manual manager approvals and multi-team handoffs without fulfillment SLAs (22% deflection, 24% automated).", "recommendation": "Standardize top 25 requests with policy-driven auto-approvals and automated fulfillment orchestration."},
-    {"id": "2.5", "name": "Monitoring, Event Management & AIOps", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.1, "target_score": 3.9, "industry_benchmark": 2.5, "current_situation": "High alert noise via manual emails creating ~18k duplicate tickets/yr.", "recommendation": "Deploy event correlation and noise suppression ahead of ServiceNow."},
-    {"id": "2.6", "name": "AI & Automation Maturity in Service Operations", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.0, "target_score": 3.8, "industry_benchmark": 2.2, "current_situation": "Isolated AI experiments without production ITSM integration; basic acceptable-use policy only.", "recommendation": "Deploy governed AI ticket categorization, AI knowledge drafting, and human-in-the-loop audit controls."},
-    {"id": "3.1", "name": "Service Design & Service Introduction (ORR)", "domain": "Service Transition, Design & Configuration", "assessed": true, "current_score": 1.9, "target_score": 3.8, "industry_benchmark": 2.5, "current_situation": "Informal pre-go-live handovers with post-launch reactive documentation; no mandatory ORR gate.", "recommendation": "Enforce formal ORR gates verifying support model, CMDB, monitoring, knowledge, and SLAs prior to production launch."},
-    {"id": "3.2", "name": "Change Enablement & Risk Governance", "domain": "Service Transition, Design & Configuration", "assessed": true, "current_score": 2.1, "target_score": 3.9, "industry_benchmark": 2.8, "current_situation": "Weekly manual CAB, 14.5% CFR, 28% Standard Change share, manual ticket re-entry by engineers.", "recommendation": "Automate low-risk Standard Changes via CI/CD policy-as-code gates."},
-    {"id": "3.3", "name": "Release & Deployment Management", "domain": "Service Transition, Design & Configuration", "assessed": true, "current_score": 2.2, "target_score": 3.9, "industry_benchmark": 2.7, "current_situation": "Semi-manual weekend release windows disconnected from ServiceNow Change records.", "recommendation": "Bi-directional webhook integration between CI/CD pipelines and Change Enablement."},
-    {"id": "3.4", "name": "Service Configuration & CMDB / CSDM", "domain": "Service Transition, Design & Configuration", "assessed": true, "current_score": 2.0, "target_score": 3.7, "industry_benchmark": 2.2, "current_situation": "64% CMDB accuracy, primarily manual maintenance, flat CI lists without dependencies.", "recommendation": "Roll out automated cloud/on-prem discovery and Tier-1 service mapping."},
-    {"id": "3.5", "name": "IT Asset Management (ITAM / HAM / SAM)", "domain": "Service Transition, Design & Configuration", "assessed": true, "current_score": 2.4, "target_score": 3.6, "industry_benchmark": 2.4, "current_situation": "Periodic annual license audits; no automated SaaS reclamation.", "recommendation": "Implement 90-day inactive SaaS license reclamation workflows."},
-    {"id": "3.6", "name": "Knowledge Management & Shift-Left Deflection", "domain": "Service Transition, Design & Configuration", "assessed": true, "current_score": 2.1, "target_score": 3.8, "industry_benchmark": 2.5, "current_situation": "Outdated siloed team wikis; <35% ticket article attach rate.", "recommendation": "Adopt KCS solve-loop inside ServiceNow with automated staleness checks."},
-    {"id": "4.1", "name": "Service Level & Experience Management (SLA / XLA / DEX)", "domain": "Service Assurance, Reliability & Insights", "assessed": true, "current_score": 2.5, "target_score": 4.0, "industry_benchmark": 2.7, "current_situation": "89% SLA attainment; post-ticket CSAT only with no DEX telemetry or user journey mapping.", "recommendation": "Introduce DEX/XLA baseline and employee journey sentiment analytics for top 5 workflows."},
-    {"id": "4.2", "name": "SRE, Availability, Capacity & Reliability Engineering", "domain": "Service Assurance, Reliability & Insights", "assessed": true, "current_score": 2.3, "target_score": 3.8, "industry_benchmark": 2.6, "current_situation": "Basic uptime reporting without SRE error budgets; reactive capacity scaling.", "recommendation": "Adopt SLO error budgets, monthly reliability reviews, and telemetry-driven capacity modeling."},
-    {"id": "4.3", "name": "Service Continuity & Disaster Recovery", "domain": "Service Assurance, Reliability & Insights", "assessed": true, "current_score": 2.8, "target_score": 3.9, "industry_benchmark": 2.7, "current_situation": "Annual tabletop exercise or partial DR test with manual runbook execution.", "recommendation": "Automate bi-annual live failover/chaos drills for Tier-0/Tier-1 systems."},
-    {"id": "4.4", "name": "ITSM Data, Analytics & Reporting Management", "domain": "Service Assurance, Reliability & Insights", "assessed": true, "current_score": 2.0, "target_score": 3.8, "industry_benchmark": 2.4, "current_situation": "Conflicting team spreadsheets and manual executive slide compilation; no canonical KPI owner.", "recommendation": "Establish a governed ITSM KPI dictionary, automated data-quality checks, and single-source BI dashboards."},
-    {"id": "4.5", "name": "Supplier, SIAM & Vendor Ecosystem Management", "domain": "Service Assurance, Reliability & Insights", "assessed": true, "current_score": 3.2, "target_score": 4.1, "industry_benchmark": 2.4, "current_situation": "Aligned UCs with formal quarterly QBRs and defined escalation interfaces per vendor.", "recommendation": "Automate third-party SIAM ticket eBonding and live SLA ingestion."},
-    {"id": "4.6", "name": "Information Security & Access Operations", "domain": "Service Assurance, Reliability & Insights", "assessed": true, "current_score": 3.0, "target_score": 4.0, "industry_benchmark": 3.0, "current_situation": "Documented SOC-to-ITSM handoff procedure; ticket-driven manual provisioning with audits.", "recommendation": "Automate full IdP/HR Joiner-Mover-Leaver access workflows."}
+    {
+      "id": "1.1",
+      "name": "Service Strategy & Portfolio Governance",
+      "domain": "Service Strategy, Governance & Value",
+      "assessed": true,
+      "current_score": 2.9,
+      "target_score": 3.9,
+      "industry_benchmark": 2.6,
+      "current_situation": "Defined portfolio register exists; demand prioritization remains manual.",
+      "recommendation": "Align service portfolio reviews with business criticality tiers and quarterly XLA outcomes.",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "1.2",
+      "name": "Service Ownership & Accountability",
+      "domain": "Service Strategy, Governance & Value",
+      "assessed": true,
+      "current_score": 2.1,
+      "target_score": 3.9,
+      "industry_benchmark": 2.5,
+      "current_situation": "Named Tier-1 technical leads exist, but lack budget, KPI, and roadmap decision authority.",
+      "recommendation": "Charter empowered Service Owners with explicit KPI, budget, and quarterly business review accountability.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "1.3",
+      "name": "Service Catalog & Demand Management",
+      "domain": "Service Strategy, Governance & Value",
+      "assessed": true,
+      "current_score": 2.5,
+      "target_score": 4.0,
+      "industry_benchmark": 2.8,
+      "current_situation": "62% catalog coverage; 38% unstructured email intake.",
+      "recommendation": "Automate top 25 end-user and cloud provisioning requests.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "1.4",
+      "name": "Service Financial & Value Management",
+      "domain": "Service Strategy, Governance & Value",
+      "assessed": true,
+      "current_score": 2.1,
+      "target_score": 3.7,
+      "industry_benchmark": 2.3,
+      "current_situation": "Central IT cost pool only with limited unit ticket economics.",
+      "recommendation": "Publish quarterly per-service TCO and cost-per-ticket showback scorecards.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 1,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "1.5",
+      "name": "Governance, Risk & Compliance (GRC)",
+      "domain": "Service Strategy, Governance & Value",
+      "assessed": true,
+      "current_score": 2.7,
+      "target_score": 4.2,
+      "industry_benchmark": 2.9,
+      "current_situation": "Standard ITSM policies with manual pre-audit evidence gathering.",
+      "recommendation": "Automate ISO/IEC 20000-1 control evidence collection inside ITSM workflows.",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "1.6",
+      "name": "Product Operating Model, Workforce & Continual Improvement",
+      "domain": "Service Strategy, Governance & Value",
+      "assessed": true,
+      "current_score": 2.3,
+      "target_score": 3.9,
+      "industry_benchmark": 2.5,
+      "current_situation": "Documented CSI log exists, but product teams bypass ITSM and key-person dependencies persist.",
+      "recommendation": "Integrate product/platform teams with shared ITSM guardrails and establish a skills/succession matrix.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 4,
+        "automation": 2,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "2.1",
+      "name": "Service Desk & Omnichannel Experience",
+      "domain": "Service Operations & Incident Response",
+      "assessed": true,
+      "current_score": 2.5,
+      "target_score": 4.2,
+      "industry_benchmark": 3.0,
+      "current_situation": "Self-service portal + phone/email; 58% FCR and 76% CSAT with high L1->L2 bounce rates.",
+      "recommendation": "Deploy omnichannel context, skills-based routing, and embedded KCS triage.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 4,
+        "people": 4,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "2.2",
+      "name": "Incident Management & Major Incident Response",
+      "domain": "Service Operations & Incident Response",
+      "assessed": true,
+      "current_score": 3.3,
+      "target_score": 4.2,
+      "industry_benchmark": 3.1,
+      "current_situation": "Disciplined 24x7 MIM rota and P1 PIRs, yet P1 MTTR remains 78 min (execution lag due to stale CMDB).",
+      "recommendation": "Integrate CMDB service maps and automated diagnostic runbooks into MIM bridges.",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "2.3",
+      "name": "Problem Management & Root-Cause Elimination",
+      "domain": "Service Operations & Incident Response",
+      "assessed": true,
+      "current_score": 2.1,
+      "target_score": 3.9,
+      "industry_benchmark": 2.4,
+      "current_situation": "21% repeat incident rate; reactive P1 RCA only with scattered workarounds.",
+      "recommendation": "Launch bi-weekly proactive repeat-incident elimination sprints.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 4,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "2.4",
+      "name": "Request Fulfillment & Workflow Automation",
+      "domain": "Service Operations & Incident Response",
+      "assessed": true,
+      "current_score": 2.3,
+      "target_score": 4.2,
+      "industry_benchmark": 2.7,
+      "current_situation": "Manual manager approvals and multi-team handoffs without fulfillment SLAs (22% deflection, 24% automated).",
+      "recommendation": "Standardize top 25 requests with policy-driven auto-approvals and automated fulfillment orchestration.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 4,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "2.5",
+      "name": "Monitoring, Event Management & AIOps",
+      "domain": "Service Operations & Incident Response",
+      "assessed": true,
+      "current_score": 2.1,
+      "target_score": 4.0,
+      "industry_benchmark": 2.5,
+      "current_situation": "High alert noise via manual emails creating ~18k duplicate tickets/yr.",
+      "recommendation": "Deploy event correlation and noise suppression ahead of the ITSM Platform.",
+      "current_dimensions": {
+        "governance": 1,
+        "process": 2,
+        "people": 1,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "2.6",
+      "name": "AI & Automation Maturity in Service Operations",
+      "domain": "Service Operations & Incident Response",
+      "assessed": true,
+      "current_score": 1.9,
+      "target_score": 4.0,
+      "industry_benchmark": 2.2,
+      "current_situation": "Isolated AI experiments without production ITSM integration; basic acceptable-use policy only.",
+      "recommendation": "Deploy governed AI ticket categorization, AI knowledge drafting, and human-in-the-loop audit controls.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 1,
+        "automation": 1,
+        "metrics": 0
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "3.1",
+      "name": "Service Design & Service Introduction (ORR)",
+      "domain": "Service Transition, Design & Configuration",
+      "assessed": true,
+      "current_score": 1.9,
+      "target_score": 4.0,
+      "industry_benchmark": 2.5,
+      "current_situation": "Informal pre-go-live handovers with post-launch reactive documentation; no mandatory ORR gate.",
+      "recommendation": "Enforce formal ORR gates verifying support model, CMDB, monitoring, knowledge, and SLAs prior to production launch.",
+      "current_dimensions": {
+        "governance": 1,
+        "process": 1,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "3.2",
+      "name": "Change Enablement & Risk Governance",
+      "domain": "Service Transition, Design & Configuration",
+      "assessed": true,
+      "current_score": 2.1,
+      "target_score": 4.4,
+      "industry_benchmark": 2.8,
+      "current_situation": "Weekly manual CAB, 14.5% CFR, 28% Standard Change share, manual ticket re-entry by engineers.",
+      "recommendation": "Automate low-risk Standard Changes via CI/CD policy-as-code gates.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "3.3",
+      "name": "Release & Deployment Management",
+      "domain": "Service Transition, Design & Configuration",
+      "assessed": true,
+      "current_score": 2.3,
+      "target_score": 4.2,
+      "industry_benchmark": 2.7,
+      "current_situation": "Semi-manual weekend release windows disconnected from ITSM Platform Change records.",
+      "recommendation": "Bi-directional webhook integration between CI/CD pipelines and Change Enablement.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 4,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "3.4",
+      "name": "Service Configuration & CMDB / CSDM",
+      "domain": "Service Transition, Design & Configuration",
+      "assessed": true,
+      "current_score": 1.9,
+      "target_score": 4.0,
+      "industry_benchmark": 2.2,
+      "current_situation": "64% CMDB accuracy, primarily manual maintenance, flat CI lists without dependencies.",
+      "recommendation": "Roll out automated cloud/on-prem discovery and Tier-1 service mapping.",
+      "current_dimensions": {
+        "governance": 1,
+        "process": 2,
+        "people": 1,
+        "automation": 1,
+        "metrics": 0
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "3.5",
+      "name": "IT Asset Management (ITAM / HAM / SAM)",
+      "domain": "Service Transition, Design & Configuration",
+      "assessed": true,
+      "current_score": 2.5,
+      "target_score": 3.9,
+      "industry_benchmark": 2.4,
+      "current_situation": "Periodic annual license audits; no automated SaaS reclamation.",
+      "recommendation": "Implement 90-day inactive SaaS license reclamation workflows.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "3.6",
+      "name": "Knowledge Management & Shift-Left Deflection",
+      "domain": "Service Transition, Design & Configuration",
+      "assessed": true,
+      "current_score": 2.1,
+      "target_score": 4.2,
+      "industry_benchmark": 2.5,
+      "current_situation": "Outdated siloed team wikis; <35% ticket article attach rate.",
+      "recommendation": "Adopt KCS solve-loop inside the ITSM Platform with automated staleness checks.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 4,
+        "people": 4,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "4.1",
+      "name": "Service Level & Experience Management (SLA / XLA / DEX)",
+      "domain": "Service Assurance, Reliability & Insights",
+      "assessed": true,
+      "current_score": 2.3,
+      "target_score": 4.2,
+      "industry_benchmark": 2.7,
+      "current_situation": "89% SLA attainment; post-ticket CSAT only with no DEX telemetry or user journey mapping.",
+      "recommendation": "Introduce DEX/XLA baseline and employee journey sentiment analytics for top 5 workflows.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "4.2",
+      "name": "SRE, Availability, Capacity & Reliability Engineering",
+      "domain": "Service Assurance, Reliability & Insights",
+      "assessed": true,
+      "current_score": 2.3,
+      "target_score": 3.9,
+      "industry_benchmark": 2.6,
+      "current_situation": "Basic uptime reporting without SRE error budgets; reactive capacity scaling.",
+      "recommendation": "Adopt SLO error budgets, monthly reliability reviews, and telemetry-driven capacity modeling.",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "4.3",
+      "name": "Service Continuity & Disaster Recovery",
+      "domain": "Service Assurance, Reliability & Insights",
+      "assessed": true,
+      "current_score": 2.7,
+      "target_score": 4.0,
+      "industry_benchmark": 2.7,
+      "current_situation": "Annual tabletop exercise or partial DR test with manual runbook execution.",
+      "recommendation": "Automate bi-annual live failover/chaos drills for Tier-0/Tier-1 systems.",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "4.4",
+      "name": "ITSM Data, Analytics & Reporting Management",
+      "domain": "Service Assurance, Reliability & Insights",
+      "assessed": true,
+      "current_score": 1.9,
+      "target_score": 4.0,
+      "industry_benchmark": 2.4,
+      "current_situation": "Conflicting team spreadsheets and manual executive slide compilation; no canonical KPI owner.",
+      "recommendation": "Establish a governed ITSM KPI dictionary, automated data-quality checks, and single-source BI dashboards.",
+      "current_dimensions": {
+        "governance": 1,
+        "process": 1,
+        "people": 2,
+        "automation": 0,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "4.5",
+      "name": "Supplier, SIAM & Vendor Ecosystem Management",
+      "domain": "Service Assurance, Reliability & Insights",
+      "assessed": true,
+      "current_score": 3.3,
+      "target_score": 4.2,
+      "industry_benchmark": 2.4,
+      "current_situation": "Aligned UCs with formal quarterly QBRs and defined escalation interfaces per vendor.",
+      "recommendation": "Automate third-party SIAM ticket eBonding and live SLA ingestion.",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    },
+    {
+      "id": "4.6",
+      "name": "Information Security & Access Operations",
+      "domain": "Service Assurance, Reliability & Insights",
+      "assessed": true,
+      "current_score": 3.1,
+      "target_score": 4.2,
+      "industry_benchmark": 3.0,
+      "current_situation": "Documented SOC-to-ITSM handoff procedure; ticket-driven manual provisioning with audits.",
+      "recommendation": "Automate full IdP/HR Joiner-Mover-Leaver access workflows.",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      }
+    }
   ],
   "practice_weights": {
     "preset": "enterprise_default"
@@ -413,10 +1053,30 @@
     }
   ],
   "maturity_matrix": [
-    {"domain": "Service Strategy, Governance & Value", "current_level": "Developing", "target_level": "Managed", "gap_summary": "Empower named Service Owners with KPI/budget authority and automate GRC evidence."},
-    {"domain": "Service Operations & Incident Response", "current_level": "Developing", "target_level": "Managed", "gap_summary": "Standardize Request workflows, adopt KCS shift-left, proactive Problem sprints, and governed AI triage."},
-    {"domain": "Service Transition, Design & Configuration", "current_level": "Developing", "target_level": "Managed", "gap_summary": "Mandate Operational Readiness Reviews (ORR), deploy CI/CD Change gates, and automate CMDB discovery."},
-    {"domain": "Service Assurance, Reliability & Insights", "current_level": "Developing", "target_level": "Managed", "gap_summary": "Govern canonical ITSM KPI/BI reporting, adopt SRE error budgets, and launch DEX/XLA telemetry."}
+    {
+      "domain": "Service Strategy, Governance & Value",
+      "current_level": "Developing",
+      "target_level": "Managed",
+      "gap_summary": "Empower named Service Owners with KPI/budget authority and automate GRC evidence."
+    },
+    {
+      "domain": "Service Operations & Incident Response",
+      "current_level": "Developing",
+      "target_level": "Managed",
+      "gap_summary": "Standardize Request workflows, adopt KCS shift-left, proactive Problem sprints, and governed AI triage."
+    },
+    {
+      "domain": "Service Transition, Design & Configuration",
+      "current_level": "Developing",
+      "target_level": "Managed",
+      "gap_summary": "Mandate Operational Readiness Reviews (ORR), deploy CI/CD Change gates, and automate CMDB discovery."
+    },
+    {
+      "domain": "Service Assurance, Reliability & Insights",
+      "current_level": "Developing",
+      "target_level": "Managed",
+      "gap_summary": "Govern canonical ITSM KPI/BI reporting, adopt SRE error budgets, and launch DEX/XLA telemetry."
+    }
   ],
   "observations_and_findings": [
     {
@@ -479,7 +1139,7 @@
       "action_plan": [
         "Institute mandatory Operational Readiness Review (ORR) gate checking support model, CMDB, monitoring, KB, and SLA before Tier-1 go-live.",
         "Catalog the top 30 low-risk repeatable changes as pre-approved Standard Change templates.",
-        "Connect GitHub Actions / CI-CD pipelines to ServiceNow Change API with automated test & rollback gates."
+        "Connect GitHub Actions / CI-CD pipelines to ITSM Platform Change API with automated test & rollback gates."
       ]
     },
     {
@@ -498,7 +1158,7 @@
       "benefit_high_usd": 800000,
       "horizon": "0-45 Days",
       "action_plan": [
-        "Migrate top 100 high-volume troubleshooting articles into ServiceNow KCS with mandatory link-on-resolve.",
+        "Migrate top 100 high-volume troubleshooting articles into ITSM Platform KCS with mandatory link-on-resolve.",
         "Deploy governed AI ticket categorization and KB article drafting with human-in-the-loop review and PII guardrails.",
         "Track article attach rate and FCR weekly by support queue."
       ]
@@ -590,7 +1250,7 @@
   ],
   "roadmap": {
     "phase_1_quick_wins": [
-      "KCS Solve-Loop & Governed AI Pilot: Consolidate top 100 troubleshooting articles into ServiceNow with human-in-the-loop AI triage.",
+      "KCS Solve-Loop & Governed AI Pilot: Consolidate top 100 troubleshooting articles into the ITSM Platform with human-in-the-loop AI triage.",
       "ORR Gate & Standard Change Expansion: Mandate Tier-1 Operational Readiness Reviews and pre-approve top 30 routine changes.",
       "Top-10 Repeat Incident Sprint & Service Owner Charter: Launch bi-weekly Problem sprints and charter empowered Tier-1 Service Owners."
     ],
@@ -612,11 +1272,73 @@
     "federated_pacing_notes": "Pilot ORR gates, CI/CD Change Enablement, and KCS shift-left with two product engineering squads and Core Infrastructure in Wave 1 before scaling to regional business units in Waves 2-3."
   },
   "glossary_and_references": [
-    {"term": "Capability Maturity vs. Operational KPIs", "definition": "Capability Maturity evaluates repeatable Governance, Process, People, Automation, and Measurement maturity (1.0-5.0), strictly separated from Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection) so both can be correlated."},
-    {"term": "ORR (Operational Readiness Review)", "definition": "Formal Service Design & Introduction gate verifying target support model, knowledge, monitoring, CMDB, SLAs, and acceptance criteria prior to production launch."},
-    {"term": "KCS (Knowledge-Centered Service)", "definition": "Methodology for capturing, structuring, and reusing operational knowledge as a byproduct of incident resolution. KCS® is a registered service mark of the Consortium for Service Innovation."},
-    {"term": "XLA / DEX (Experience Level Agreement / Digital Employee Experience)", "definition": "Outcome-oriented experience metrics combining endpoint telemetry, user journey mapping, and sentiment analytics alongside traditional technical SLAs."},
-    {"term": "Benchmark Attribution", "definition": "Framework reference benchmark (illustrative vendor-neutral model, 2026-Q4, mid-to-large enterprise IT) unless replaced with a user-supplied external benchmark source."},
-    {"term": "Framework & Trademark Notice", "definition": "Independent vendor-neutral ITSM maturity assessment informed by general service-management, SRE, and ISO/IEC 20000-1 principles. ITIL® is a registered trademark of PeopleCert / AXELOS Limited; ISO® is a registered trademark of ISO. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, or ISO."}
-  ]
+    {
+      "term": "Capability Maturity vs. Operational KPIs",
+      "definition": "Capability Maturity evaluates repeatable Governance, Process, People, Automation, and Measurement maturity (1.0-5.0), strictly separated from Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection) so both can be correlated."
+    },
+    {
+      "term": "ORR (Operational Readiness Review)",
+      "definition": "Formal Service Design & Introduction gate verifying target support model, knowledge, monitoring, CMDB, SLAs, and acceptance criteria prior to production launch."
+    },
+    {
+      "term": "KCS (Knowledge-Centered Service)",
+      "definition": "Methodology for capturing, structuring, and reusing operational knowledge as a byproduct of incident resolution. KCS\u00ae is a registered service mark of the Consortium for Service Innovation."
+    },
+    {
+      "term": "XLA / DEX (Experience Level Agreement / Digital Employee Experience)",
+      "definition": "Outcome-oriented experience metrics combining endpoint telemetry, user journey mapping, and sentiment analytics alongside traditional technical SLAs."
+    },
+    {
+      "term": "Benchmark Attribution",
+      "definition": "Framework reference benchmark (illustrative vendor-neutral model, 2026-Q4, mid-to-large enterprise IT) unless replaced with a user-supplied external benchmark source."
+    },
+    {
+      "term": "Framework & Trademark Notice",
+      "definition": "Independent vendor-neutral ITSM maturity assessment informed by general service-management, SRE, and ISO/IEC 20000-1 principles. ITIL\u00ae is a registered trademark of PeopleCert / AXELOS Limited; ISO\u00ae is a registered trademark of ISO. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, or ISO."
+    }
+  ],
+  "scoring_methodology": {
+    "score_sources": [
+      {
+        "source": "Empirical Evidence & System Telemetry",
+        "weight_pct": 40,
+        "description": "ITSM platform exports, CMDB health scans, change/incident logs, and audit records."
+      },
+      {
+        "source": "Stakeholder & Practitioner Interviews",
+        "weight_pct": 30,
+        "description": "Structured workshops across Service Desk, Engineering/SRE, Service Owners, and Business Units."
+      },
+      {
+        "source": "Platform & Workflow Configuration Review",
+        "weight_pct": 20,
+        "description": "Inspection of workflow automation, CI/CD change gates, ORR checklists, and KCS/catalog design."
+      },
+      {
+        "source": "Structured Assessor Judgment",
+        "weight_pct": 10,
+        "description": "Calibration against observable evidence anchors across the 5 orthogonal dimensions."
+      }
+    ],
+    "five_dimension_formula": "Practice Capability Maturity (1.0\u20134.8) = 1.0 + ((Governance + Process + People + Automation + Metrics) / 20) \u00d7 3.8, where each orthogonal dimension is scored 0\u20134."
+  },
+  "assumptions_and_limitations": {
+    "Scope Limitations": [
+      "Independent capability advisory assessment \u2014 NOT an ISO/IEC 20000-1 certification audit.",
+      "NOT an information security, cyber penetration, or technical vulnerability audit.",
+      "NOT a formal legal, financial, or regulatory compliance attestation."
+    ],
+    "Evidence & Confidence": [
+      "Ratings are based strictly on evidence, telemetry, and stakeholder inputs made available during the assessment window.",
+      "Scores are paired with explicit Confidence ratings (High / Medium / Low / Assumed); weak-evidence practices carry a Low-Confidence flag."
+    ],
+    "Benchmarks": [
+      "Reference comparisons use the internal Framework reference benchmark model unless replaced by a licensed external dataset.",
+      "Benchmarks provide directional maturity context and are not formal external industry certification thresholds."
+    ],
+    "Financial Benefits": [
+      "Projected efficiency and cost-avoidance figures are indicative modelled ranges (Low / Expected / High), not audited financial guarantees.",
+      "Actual value realization depends on organizational execution capacity, platform licensing, and change adoption."
+    ]
+  }
 }

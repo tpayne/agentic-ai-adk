@@ -3913,8 +3913,10 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         domain_effective_weight,
     )
     from process_toolkit.itsm_maturity.validation import (
+        apply_platform_terminology,
         compute_assessment_confidence,
         correlate_capability_vs_performance,
+        detect_fragile_heroics,
         extract_top_risks,
         get_captured_organization_name,
         get_captured_roadmap_phases,
@@ -3922,6 +3924,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         has_captured_executive_summary,
         has_captured_value,
         normalize_captured_domains,
+        rank_recommendations_by_profile,
         resolve_benchmark_metadata,
         validate_itsm_maturity_critical_data,
     )
@@ -4014,7 +4017,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     cfr = str(chg_dom["change_failure_rate_percentage"]).strip() if has_captured_value(chg_dom.get("change_failure_rate_percentage")) else None
 
     bridge = (chart_bundle or {}).get("efficiency_bridge") or None
-    recs_all = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
+    recs_all = rank_recommendations_by_profile(data)
     obs = [o for o in (data.get("observations_and_findings") or []) if isinstance(o, dict) and has_captured_value(o)]
     dim_assessments = [da for da in (data.get("dimension_assessments") or []) if isinstance(da, dict) and has_captured_value(da)][:6]
     captured_roadmap = get_captured_roadmap_phases(data)
@@ -4172,6 +4175,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     )
     include_maturity_overview = bool(chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]))
     include_heatmap = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("maturity_heatmap") and os.path.isfile(chart_bundle["maturity_heatmap"]))
+    include_lifecycle = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("lifecycle_coverage") and os.path.isfile(chart_bundle["lifecycle_coverage"]))
     include_journey = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("maturity_journey") and os.path.isfile(chart_bundle["maturity_journey"]))
     include_weighting_model = bool(chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]))
     full_dash_path = (chart_bundle or {}).get("full_dashboard")
@@ -4206,6 +4210,8 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             else f"Practice Maturity Heatmap ({assessed_p_count} Assessed Practices)"
         )
         agenda_items.append(hm_label)
+    if include_lifecycle:
+        agenda_items.append("Service Lifecycle Coverage (Strategize → Design → Transition → Operate → Improve)")
     if include_journey:
         agenda_items.append("Maturity Journey: Current → Target → Future Optimized")
     if include_weighting_model:
@@ -4454,6 +4460,34 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
+    # SLIDE: SERVICE LIFECYCLE COVERAGE MAP (Item 10)
+    if include_lifecycle:
+        slide, x, y, w, h = _add_content_slide(
+            prs,
+            "Service Lifecycle Coverage: Strategize → Design → Transition → Operate → Improve",
+            "LIFECYCLE COVERAGE",
+            _next_slide_num(),
+        )
+        pic = slide.shapes.add_picture(chart_bundle["lifecycle_coverage"], x + Inches(0.25), y - Inches(0.02), width=w - Inches(0.50))
+        if pic.height > Inches(4.55):
+            ratio = Inches(4.55) / pic.height
+            pic.height = int(Inches(4.55))
+            pic.width = int(pic.width * ratio)
+        pic.left = int(x + (w - pic.width) / 2)
+        lc_stages = profile.get("lifecycle_coverage") or []
+        design_st = next((s for s in lc_stages if s["stage"] == "Design"), None)
+        lc_head = (
+            f"LIFECYCLE BALANCE: Service Design averages {design_st['avg_current']:.2f}/5.0 across {design_st['assessed_count']} practices (ORR, SLA/XLA/DEX, SRE, Continuity)."
+            if design_st
+            else "LIFECYCLE BALANCE: Practices mapped across Strategize, Design, Transition, Operate, and Improve."
+        )
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.58), w, Inches(0.86),
+            lc_head,
+            "Methodology: 40% Empirical Telemetry | 30% Interviews | 20% Platform Review | 10% Assessor Judgment. Scope: Independent advisory — NOT ISO/IEC 20000 certification or security audit.",
+        )
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
     # SLIDE: 3-HORIZON MATURITY JOURNEY VIEW (Item 14)
     if include_journey:
         slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current Baseline → Target (12m) → Future Optimized (24m)", "MATURITY JOURNEY", _next_slide_num())
@@ -4521,9 +4555,10 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         pwr_h.font.bold = True
         pwr_h.font.size = Pt(9.2)
         pwr_h.font.color.rgb = COLOR_TEAL
+        ind_prof = profile.get("industry_profile") or {}
         for pb_txt in (
-            "Built-in industry profiles: Enterprise Default, Regulated Banking, Public Sector, Healthcare, SaaS / Digital Native, or Equal.",
-            "Edit weights anytime in Excel ('Practice Weights & Config') or via the ITSM Maturity Consultant Agent — totals always normalize to 100%.",
+            f"Active Profile ({ind_prof.get('display_name', 'Enterprise Default')}): {ind_prof.get('profile_guidance', 'Balanced targets, risks & recommendations.')}",
+            "Assumptions: Independent advisory (NOT ISO 20000 certification or security audit); Framework reference benchmarks; Indicative benefit ranges.",
         ):
             p_b = tf_wr.add_paragraph()
             p_b.text = f"• {pb_txt}"
@@ -4641,10 +4676,18 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             ]
             c_widths = [Inches(1.65), Inches(1.15), Inches(1.45), rw - Inches(4.25)]
             _add_styled_table(slide, rx, y + Inches(0.05), rw, Inches(4.25), c_hdrs, c_rows, c_widths)
+        heroics = detect_fragile_heroics(data)
+        low_conf_areas = [ca["area"] for ca in (conf_info.get("by_area") or []) if ca.get("confidence") in ("Low", "Assumed")]
+        heroic_clause = (
+            f"FRAGILE HEROICS ALERT: {heroics[0]['practice']} ({heroics[0]['kpi_observed']} KPI vs. {heroics[0]['capability_score']:.1f} maturity) relies on individual heroics."
+            if heroics
+            else "Separating capability maturity from KPI outcomes exposes 'Execution/Tooling Lag' and 'Fragile Heroics' (high KPI, low maturity)."
+        )
+        low_conf_clause = f"  |  ⚠ Low-Confidence Area(s): {', '.join(low_conf_areas)}" if low_conf_areas else ""
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.52), w, Inches(0.90),
-            f"OVERALL EVIDENCE CONFIDENCE: {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']}) — Capability Maturity and Operational KPIs Evaluated Separately.",
-            "Separating process/governance maturity from KPI outcomes exposes 'Execution/Tooling Lag' (high maturity, poor KPI) and 'Fragile Heroics' (low maturity, strong KPI).",
+            f"OVERALL EVIDENCE CONFIDENCE: {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']}){low_conf_clause}",
+            heroic_clause,
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 

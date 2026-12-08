@@ -27,6 +27,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from process_toolkit import paths
 from process_toolkit.itsm_maturity.taxonomy import (
+    DEFAULT_ASSESSMENT_ASSUMPTIONS_AND_LIMITATIONS,
+    DEFAULT_SCORING_METHODOLOGY,
     EVIDENCE_QUALITY_LEVELS,
     ITSM_DIMENSIONS,
     ITSM_DIMENSION_DEFINITIONS,
@@ -41,6 +43,7 @@ from process_toolkit.itsm_maturity.taxonomy import (
     OPERATIONAL_KPI_BENCHMARKS,
     PRACTICE_WEIGHTING_GUIDANCE,
     SCORECARD_AREA_BY_ID,
+    SCORING_INPUT_ROLES,
     TRADEMARK_NOTICE_FOOTER,
     TRADEMARK_NOTICE_FULL,
     TRADEMARK_NOTICE_SHORT,
@@ -51,11 +54,13 @@ from process_toolkit.itsm_maturity.taxonomy import (
 from process_toolkit.itsm_maturity.validation import (
     compute_assessment_confidence,
     correlate_capability_vs_performance,
+    detect_fragile_heroics,
     evaluate_operational_kpis,
     has_captured_dimension_assessments,
     has_captured_stakeholder_interviews,
     has_captured_value,
     normalize_captured_domains,
+    resolve_assumptions_and_limitations,
     resolve_benchmark_metadata,
     validate_itsm_maturity_critical_data,
 )
@@ -264,10 +269,10 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             {
                 "id": "OV-04",
                 "topic": "Primary ITSM Platform(s)",
-                "question": "Which primary ITSM tooling platforms are currently deployed (e.g. ServiceNow / Jira Service Management / BMC / Freshservice / Ivanti)?",
-                "description": "Captures the core ticketing, workflow, and CMDB platform landscape to tailor technical recommendations.",
+                "question": "Which primary ITSM tooling platforms are currently deployed (e.g., Enterprise ITSM Platform / Jira Service Management / BMC / Freshservice / Ivanti / ServiceNow)?",
+                "description": "Captures the core ticketing, workflow, and CMDB platform landscape (recommendations remain vendor-neutral unless a specific platform is explicitly declared).",
                 "metric_type": "Text [Platform Name(s)]",
-                "guidance": "List primary ITSM tool plus any secondary engineering trackers (e.g. ServiceNow + Jira).",
+                "guidance": "List primary ITSM platform plus any secondary engineering trackers (e.g., Enterprise ITSM Platform + Agile Issue Tracker).",
                 "target_field": "executive_summary.primary_itsm_platform",
                 "maturity_formula": '="N/A"',
                 "scope": "Platform & Tooling",
@@ -459,7 +464,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "SG-06",
-                "practice": "Organizational Change & Continual Improvement",
+                "practice": "Product Operating Model, Workforce & Continual Improvement",
                 "topic": "Continual Improvement Register & Governance",
                 "question": "Is there a formal, prioritized Continual Improvement Register (CIR) linking operational pain points to funded improvement sprints?",
                 "description": "Measures whether improvement ideas actually receive backlog capacity and ROI tracking instead of stalling in slide decks.",
@@ -484,7 +489,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "SG-07",
-                "practice": "Organizational Change & Continual Improvement",
+                "practice": "Product Operating Model, Workforce & Continual Improvement",
                 "topic": "Organizational Change Management (OCM) & Practitioner Enablement",
                 "question": "How structured are ITSM role training, champion networks, and organizational change management when introducing new workflows or tooling?",
                 "description": "Assesses human adoption readiness—preventing expensive ITSM platform rollouts from failing due to poor training or low adoption.",
@@ -564,6 +569,101 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "scope": "Workforce & Skills",
                 "evidence_example": "ITSM Competency Matrix, Training Completion & Succession Roster",
             },
+            {
+                "id": "SG-11",
+                "practice": "Service Strategy & Portfolio Governance",
+                "topic": "Portfolio Outcome Reviews & Investment Steering",
+                "question": "How regularly is the IT service portfolio reviewed with business leadership to retire legacy services, rebalance investments, and track business outcomes?",
+                "description": "Measures Metrics & Governance depth for Service Strategy beyond simply maintaining a static register.",
+                "metric_type": "Choice: [Continuous Outcome-Based Portfolio Steering / Quarterly Business-IT Portfolio Reviews / Annual IT Budget Portfolio Review / Ad-Hoc Project-Driven Additions / No Portfolio Review Cadence]",
+                "guidance": "Initial: None | Defined: Annual review | Optimizing: Continuous outcome-based portfolio steering.",
+                "target_field": "service_management_domains.service_strategy_and_portfolio.service_portfolio_outcome_tracking",
+                "choices": [
+                    "Continuous Outcome-Based Portfolio Steering",
+                    "Quarterly Business-IT Portfolio Reviews",
+                    "Annual IT Budget Portfolio Review",
+                    "Ad-Hoc Project-Driven Additions",
+                    "No Portfolio Review Cadence",
+                ],
+                "scope": "Strategy & Portfolio",
+                "evidence_example": "Quarterly Service Portfolio Steering Minutes & Retirement Log",
+            },
+            {
+                "id": "SG-12",
+                "practice": "Service Ownership & Accountability",
+                "topic": "Service Owner Cadence, Business Engagement & KPI Ownership",
+                "question": "How consistently do named Service Owners lead recurring business-stakeholder reviews covering service health, roadmap trade-offs, and improvement actions?",
+                "description": "Evaluates People & Metrics adoption of Service Ownership in day-to-day operations rather than nominal org-chart assignment.",
+                "metric_type": "Choice: [Monthly Business-Co-Chaired Outcome & Roadmap Reviews / Quarterly Structured Service Owner Reviews / Semi-Annual Operational Check-Ins / Reactive Escalation Meetings Only / No Service Owner Engagement Cadence]",
+                "guidance": "Initial: None | Defined: Semi-annual check-ins | Optimizing: Monthly business-co-chaired outcome reviews.",
+                "target_field": "service_management_domains.service_strategy_and_portfolio.service_owner_business_reviews",
+                "choices": [
+                    "Monthly Business-Co-Chaired Outcome & Roadmap Reviews",
+                    "Quarterly Structured Service Owner Reviews",
+                    "Semi-Annual Operational Check-Ins",
+                    "Reactive Escalation Meetings Only",
+                    "No Service Owner Engagement Cadence",
+                ],
+                "scope": "Service Ownership",
+                "evidence_example": "Service Owner QBR Packs & Stakeholder Action Trackers",
+            },
+            {
+                "id": "SG-13",
+                "practice": "Service Catalog & Demand Management",
+                "topic": "Catalog Currency, Lifecycle Governance & Demand Forecasting",
+                "question": "How is the Service Catalog kept accurate, retired when offerings obsolete, and linked to forward demand forecasting?",
+                "description": "Assesses Process & Automation rigor behind Service Catalog governance beyond simple coverage percentage.",
+                "metric_type": "Choice: [Automated Lifecycle + Predictive Demand Forecasting / Quarterly Catalog Governance & Usage Analytics / Annual Manual Catalog Refresh / Static Outdated Catalog Items / No Catalog Governance]",
+                "guidance": "Initial: None | Defined: Annual refresh | Optimizing: Automated lifecycle + predictive demand forecasting.",
+                "target_field": "service_management_domains.service_strategy_and_portfolio.service_catalog_governance_demand",
+                "choices": [
+                    "Automated Lifecycle + Predictive Demand Forecasting",
+                    "Quarterly Catalog Governance & Usage Analytics",
+                    "Annual Manual Catalog Refresh",
+                    "Static Outdated Catalog Items",
+                    "No Catalog Governance",
+                ],
+                "scope": "Service Catalog",
+                "evidence_example": "Catalog Governance Policy, Consumption Analytics & Demand Forecast",
+            },
+            {
+                "id": "SG-14",
+                "practice": "Service Financial & Value Management",
+                "topic": "Unit Economics, Cost-per-Ticket & Value Realization Tracking",
+                "question": "Are unit service economics (cost per ticket, cost per service user, automation ROI) tracked and used to prioritize service investments?",
+                "description": "Evaluates Metrics & Governance maturity for Service Financials beyond basic high-level budgeting.",
+                "metric_type": "Choice: [Live Unit Economics & Value-Realization Dashboards / Quarterly Cost-per-Ticket & Service ROI Reviews / Annual Manual Cost Allocation Exercise / Ad-Hoc Spend Estimates Only / No Unit Cost Tracking]",
+                "guidance": "Initial: None | Defined: Annual allocation | Optimizing: Live unit economics & value-realization dashboards.",
+                "target_field": "service_management_domains.service_strategy_and_portfolio.service_value_realization_tracking",
+                "choices": [
+                    "Live Unit Economics & Value-Realization Dashboards",
+                    "Quarterly Cost-per-Ticket & Service ROI Reviews",
+                    "Annual Manual Cost Allocation Exercise",
+                    "Ad-Hoc Spend Estimates Only",
+                    "No Unit Cost Tracking",
+                ],
+                "scope": "Service Financials",
+                "evidence_example": "Service Unit Economics Scorecard & Automation ROI Ledger",
+            },
+            {
+                "id": "SG-15",
+                "practice": "Governance, Risk & Compliance (GRC)",
+                "topic": "Segregation of Duties, Policy Compliance & Exception Tracking",
+                "question": "How rigorously are Segregation of Duties (SoD), ITSM policy compliance exceptions, and control remediation tracked across workflows?",
+                "description": "Complements audit evidence automation by measuring Governance & Process enforcement of compliance exceptions.",
+                "metric_type": "Choice: [Automated SoD Enforcement + Zero-Drift Policy Remediation / Formal Exception Register with Monthly Risk Reviews / Periodic Manual SoD & Policy Spot-Checks / Informal Waivers Without Expiry Tracking / No SoD or Policy Exception Controls]",
+                "guidance": "Initial: None | Defined: Periodic spot-checks | Optimizing: Automated SoD enforcement + zero-drift remediation.",
+                "target_field": "service_management_domains.service_strategy_and_portfolio.grc_policy_compliance_rate",
+                "choices": [
+                    "Automated SoD Enforcement + Zero-Drift Policy Remediation",
+                    "Formal Exception Register with Monthly Risk Reviews",
+                    "Periodic Manual SoD & Policy Spot-Checks",
+                    "Informal Waivers Without Expiry Tracking",
+                    "No SoD or Policy Exception Controls",
+                ],
+                "scope": "GRC & Audit",
+                "evidence_example": "SoD Matrix, GRC Exception Register & Internal Audit Findings",
+            },
         ],
     },
     {
@@ -628,7 +728,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "SO-04",
-                "practice": "Request Fulfillment & Self-Service Automation",
+                "practice": "Request Fulfillment & Workflow Automation",
                 "topic": "Self-Service Ticket Deflection Rate (%)",
                 "question": "What percentage of total user support demand is resolved via self-service portal, knowledge articles, or virtual agent without human analyst touch?",
                 "description": "Measures how effectively self-service reduces manual L1 ticket inflow and lets users resolve routine issues instantly.",
@@ -641,7 +741,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "SO-05",
-                "practice": "Request Fulfillment & Self-Service Automation",
+                "practice": "Request Fulfillment & Workflow Automation",
                 "topic": "Zero-Touch Automated Request Fulfillment (%)",
                 "question": "What percentage of standard service requests (access, software install, password reset, VM/cloud requests) are fulfilled automatically end-to-end?",
                 "description": "Quantifies workflow orchestration maturity—eliminating swivel-chair manual provisioning delays.",
@@ -903,6 +1003,44 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 ],
                 "scope": "AI & Automation",
                 "evidence_example": "AI Governance Policy, Prompt/Action Audit Logs & Accuracy Eval Reports",
+            },
+            {
+                "id": "SO-18",
+                "practice": "Service Desk & Omnichannel Experience",
+                "topic": "Tier-1 Triage Quality, Skills-Based Routing & QA Coaching",
+                "question": "How mature are Tier-1 ticket triage standards, skills-based routing, quality assurance (QA) call/ticket coaching, and shift-left escalation hygiene?",
+                "description": "Evaluates People & Process depth of Service Desk operations beyond intake channel availability.",
+                "metric_type": "Choice: [AI-Assisted Skills Routing + Continuous QA Coaching & Shift-Left KPIs / Standardized Triage Playbooks + Monthly QA Audits / Basic Ticket Categorization Guidelines / High Reassignment Bounces & Informal Triage / Ad-Hoc Unstructured Support Triage]",
+                "guidance": "Initial: Ad-hoc | Defined: Basic guidelines | Optimizing: AI-assisted skills routing + continuous QA coaching.",
+                "target_field": "service_management_domains.service_desk_and_experience.service_desk_triage_routing_maturity",
+                "choices": [
+                    "AI-Assisted Skills Routing + Continuous QA Coaching & Shift-Left KPIs",
+                    "Standardized Triage Playbooks + Monthly QA Audits",
+                    "Basic Ticket Categorization Guidelines",
+                    "High Reassignment Bounces & Informal Triage",
+                    "Ad-Hoc Unstructured Support Triage",
+                ],
+                "scope": "Service Desk",
+                "evidence_example": "Service Desk QA Calibration Scores & Ticket Hop/Bounce Report",
+            },
+            {
+                "id": "SO-19",
+                "practice": "Monitoring, Event Management & AIOps",
+                "topic": "Alert Threshold Governance, Auto-Ticketing & Self-Healing",
+                "question": "Are monitoring thresholds governed with alert-to-CI enrichment, automated incident deduplication, and self-healing remediation playbooks?",
+                "description": "Evaluates Automation & Governance depth of Event Management beyond basic noise reduction.",
+                "metric_type": "Choice: [Closed-Loop Self-Healing Runbooks + CMDB-Enriched Event Routing / Automated Alert-to-Incident Deduplication & Threshold Reviews / Rules-Based Auto-Ticketing with Periodic Tuning / Noisy Static Thresholds & Manual Ticket Creation / Unmonitored Infrastructure Blind Spots]",
+                "guidance": "Initial: Blind spots | Defined: Rules-based auto-ticketing | Optimizing: Closed-loop self-healing + CMDB-enriched routing.",
+                "target_field": "service_management_domains.incident_and_event_ops.event_auto_remediation_maturity",
+                "choices": [
+                    "Closed-Loop Self-Healing Runbooks + CMDB-Enriched Event Routing",
+                    "Automated Alert-to-Incident Deduplication & Threshold Reviews",
+                    "Rules-Based Auto-Ticketing with Periodic Tuning",
+                    "Noisy Static Thresholds & Manual Ticket Creation",
+                    "Unmonitored Infrastructure Blind Spots",
+                ],
+                "scope": "Monitoring & AIOps",
+                "evidence_example": "Event Correlation Architecture & Automated Remediation Execution Logs",
             },
         ],
     },
@@ -1167,6 +1305,63 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "scope": "Service Design & ORR",
                 "evidence_example": "Service Transition Readiness Package & Day-2 Support Handover Pack",
             },
+            {
+                "id": "TC-13",
+                "practice": "Change Enablement & Risk Governance",
+                "topic": "Emergency Change Controls, Conflict Detection & Post-Implementation Reviews",
+                "question": "How systematically are emergency changes governed, schedule/CI conflicts detected before execution, and Post-Implementation Reviews (PIRs) enforced on failed changes?",
+                "description": "Evaluates Process & Metrics rigor of Change Enablement alongside CAB/risk governance.",
+                "metric_type": "Choice: [Automated CI Conflict Detection + 100% Failed-Change PIR & Retroactive ECAB / Formal ECAB Protocol + Automated Freeze Windows + PIR Tracking / Documented Emergency Path with Periodic PIR Reviews / Frequent Unreviewed Emergency Bypasses / No Emergency Change or PIR Controls]",
+                "guidance": "Initial: None | Defined: Documented emergency path | Optimizing: Automated CI conflict detection + 100% failed-change PIR.",
+                "target_field": "service_management_domains.change_and_release.change_pir_and_emergency_controls",
+                "choices": [
+                    "Automated CI Conflict Detection + 100% Failed-Change PIR & Retroactive ECAB",
+                    "Formal ECAB Protocol + Automated Freeze Windows + PIR Tracking",
+                    "Documented Emergency Path with Periodic PIR Reviews",
+                    "Frequent Unreviewed Emergency Bypasses",
+                    "No Emergency Change or PIR Controls",
+                ],
+                "scope": "Change Governance",
+                "evidence_example": "Emergency Change Audit Log & Failed-Change PIR Closure Metrics",
+            },
+            {
+                "id": "TC-14",
+                "practice": "IT Asset Management (ITAM / HAM / SAM)",
+                "topic": "Automated Asset Lifecycle, CMDB Reconciliation & License Reclamation",
+                "question": "Are hardware/software assets tracked end-to-end from procurement to disposal with automated CMDB reconciliation and inactive SaaS license reclamation?",
+                "description": "Measures Automation & Governance depth of ITAM beyond periodic manual true-ups.",
+                "metric_type": "Choice: [End-to-End Automated ITAM + 90-Day SaaS Reclamation + Live True-Up / Integrated Asset-to-CMDB Sync + Quarterly License Optimization / Standardized Asset Register with Manual Lifecycle Updates / Siloed Procurement Spreadsheets Without Reclamation / No Asset Lifecycle Governance]",
+                "guidance": "Initial: None | Defined: Standardized register | Optimizing: Automated ITAM + 90-day SaaS reclamation.",
+                "target_field": "service_management_domains.cmdb_and_asset_mgmt.itam_lifecycle_reclamation_maturity",
+                "choices": [
+                    "End-to-End Automated ITAM + 90-Day SaaS Reclamation + Live True-Up",
+                    "Integrated Asset-to-CMDB Sync + Quarterly License Optimization",
+                    "Standardized Asset Register with Manual Lifecycle Updates",
+                    "Siloed Procurement Spreadsheets Without Reclamation",
+                    "No Asset Lifecycle Governance",
+                ],
+                "scope": "IT Asset Mgmt",
+                "evidence_example": "SAM Optimization Dashboard & Automated SaaS Reclamation Log",
+            },
+            {
+                "id": "TC-15",
+                "practice": "Knowledge Management & Shift-Left Deflection",
+                "topic": "Knowledge Governance, Article Attach-Rate & Staleness Hygiene",
+                "question": "Are knowledge ownership, mandatory link-on-resolve attach-rate metrics, content quality reviews, and automated staleness archiving enforced?",
+                "description": "Evaluates Governance & Metrics rigor behind Knowledge Management beyond wiki consolidation.",
+                "metric_type": "Choice: [Automated Staleness Checks + >70% Attach Rate + KCS Coaching KPIs / Named Knowledge Owners + Quarterly Content Quality Reviews / Documented KB Review Policy with Partial Adherence / Unowned Outdated Articles Without Attach Tracking / No Knowledge Governance]",
+                "guidance": "Initial: None | Defined: Documented policy | Optimizing: Automated staleness checks + >70% attach rate.",
+                "target_field": "service_management_domains.service_desk_and_experience.kcs_governance_and_attach_rate",
+                "choices": [
+                    "Automated Staleness Checks + >70% Attach Rate + KCS Coaching KPIs",
+                    "Named Knowledge Owners + Quarterly Content Quality Reviews",
+                    "Documented KB Review Policy with Partial Adherence",
+                    "Unowned Outdated Articles Without Attach Tracking",
+                    "No Knowledge Governance",
+                ],
+                "scope": "Knowledge & KCS",
+                "evidence_example": "Knowledge Attach-Rate Report, KCS AQI Scores & Archive Policy",
+            },
         ],
     },
     {
@@ -1180,7 +1375,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
         "items": [
             {
                 "id": "AR-01",
-                "practice": "Service Level & Experience Management (SLA / XLA)",
+                "practice": "Service Level & Experience Management (SLA / XLA / DEX)",
                 "topic": "Overall Incident & Request SLA Attainment (%)",
                 "question": "What percentage of in-scope incidents and service requests met their contractual response and resolution SLA targets over the last 90 days?",
                 "description": "Baseline service reliability KPI measuring commitment delivery against agreed response and resolution windows.",
@@ -1193,7 +1388,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "AR-02",
-                "practice": "Service Level & Experience Management (SLA / XLA)",
+                "practice": "Service Level & Experience Management (SLA / XLA / DEX)",
                 "topic": "Experience Level Agreements (XLAs) & Outcome Telemetry",
                 "question": "Does the organization complement technical SLAs with Experience Level Agreements (XLAs) measuring real user productivity and digital experience (DEX)?",
                 "description": "Eliminates 'watermelon SLAs' (green on paper, red for users) by tracking actual end-user digital experience and lost productivity.",
@@ -1218,7 +1413,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "AR-03",
-                "practice": "Availability, Capacity & Performance Management",
+                "practice": "SRE, Availability, Capacity & Reliability Engineering",
                 "topic": "Service Availability & SLO Error-Budget Engineering",
                 "question": "How systematically are service availability targets, single points of failure, and SLO error budgets monitored and governed?",
                 "description": "Assesses whether reliability is engineered proactively with measurable uptime SLOs rather than tracked only after outages occur.",
@@ -1243,7 +1438,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "AR-04",
-                "practice": "Availability, Capacity & Performance Management",
+                "practice": "SRE, Availability, Capacity & Reliability Engineering",
                 "topic": "Proactive Capacity & Demand Forecasting",
                 "question": "How is infrastructure and service capacity forecasted ahead of seasonal peaks, product launches, and business growth?",
                 "description": "Measures whether capacity risks are modeled ahead of demand spikes instead of causing emergency performance incidents.",
@@ -1470,6 +1665,25 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 ],
                 "scope": "Experience & DEX",
                 "evidence_example": "DEX Telemetry Dashboard, Employee Journey Maps & Sentiment Reports",
+            },
+            {
+                "id": "AR-14",
+                "practice": "Service Continuity & Disaster Recovery",
+                "topic": "RTO/RPO Tiering, Cyber-Recovery Playbooks & Failover Remediation",
+                "question": "Are business-validated RTO/RPO targets mapped to Tier-0/Tier-1 services with tested cyber-recovery playbooks and tracked remediation of DR test gaps?",
+                "description": "Measures Governance & Process completeness of Service Continuity beyond test cadence alone.",
+                "metric_type": "Choice: [Business-Validated RTO/RPO + Cyber-Recovery Vaults + 100% Gap Closure / Tiered RTO/RPO Register + Formal DR Remediation Tracking / Documented DR Plans with Partial RTO/RPO Alignment / Outdated Technical Runbooks Without Business Sign-Off / No Formal RTO/RPO or Continuity Governance]",
+                "guidance": "Initial: None | Defined: Documented DR plans | Optimizing: Business-validated RTO/RPO + cyber-recovery + 100% gap closure.",
+                "target_field": "service_management_domains.service_levels_and_resilience.continuity_rto_rpo_governance",
+                "choices": [
+                    "Business-Validated RTO/RPO + Cyber-Recovery Vaults + 100% Gap Closure",
+                    "Tiered RTO/RPO Register + Formal DR Remediation Tracking",
+                    "Documented DR Plans with Partial RTO/RPO Alignment",
+                    "Outdated Technical Runbooks Without Business Sign-Off",
+                    "No Formal RTO/RPO or Continuity Governance",
+                ],
+                "scope": "Continuity & DR",
+                "evidence_example": "BIA / RTO-RPO Register, Cyber-Recovery Playbook & DR After-Action Log",
             },
         ],
     },
@@ -1989,7 +2203,7 @@ def _create_5_dimension_rubric_tab(wb: openpyxl.Workbook) -> None:
     ws.row_dimensions[p_banner_r].height = 24
 
     p_hdr_r = p_banner_r + 1
-    p_hdrs = ["Practice ID", "Practice Name", "Domain", "Default Weight", "Benchmark (1-5)", "Benchmark Source", "Description", "Weighting Guidance"]
+    p_hdrs = ["Practice ID", "Practice Name", "Domain", "Lifecycle Stage", "Default Weight", "Benchmark (1-5)", "Benchmark Source", "Description & Weighting Guidance"]
     ws.row_dimensions[p_hdr_r].height = 22
     for c_i, h in enumerate(p_hdrs, start=1):
         c = ws.cell(row=p_hdr_r, column=c_i, value=h)
@@ -2004,19 +2218,89 @@ def _create_5_dimension_rubric_tab(wb: openpyxl.Workbook) -> None:
             p.id,
             p.name,
             DOMAIN_DISPLAY_NAMES[p.domain_key],
+            p.lifecycle_stage,
             round(p.default_weight / 100.0, 4),
             p.industry_benchmark,
             p.benchmark_source,
-            p.description,
-            p.weighting_guidance,
+            f"{p.description} ({p.weighting_guidance})",
         ]
         for c_i, v in enumerate(vals, start=1):
             c = ws.cell(row=idx, column=c_i, value=v)
-            c.font = Font(name="Arial", size=9, bold=(c_i in (1, 2)))
-            c.alignment = Alignment(horizontal="center" if c_i in (1, 4, 5) else "left", vertical="center", wrap_text=True)
+            c.font = Font(name="Arial", size=9, bold=(c_i in (1, 2, 4)))
+            c.alignment = Alignment(horizontal="center" if c_i in (1, 4, 5, 6) else "left", vertical="center", wrap_text=True)
             c.border = border
-            if c_i == 4:
+            if c_i == 5:
                 c.number_format = "0.0%"
+
+    # Section 4: Formal Maturity Assessment Methodology (Item 6) & Anti-Double-Counting Governance (Item 2)
+    meth_r = p_hdr_r + len(ITSM_PRACTICES) + 2
+    ws.merge_cells(f"A{meth_r}:H{meth_r}")
+    ws[f"A{meth_r}"] = "FORMAL MATURITY ASSESSMENT METHODOLOGY (SCORE SOURCES & ANTI-DOUBLE-COUNTING GOVERNANCE)"
+    ws[f"A{meth_r}"].font = Font(name="Arial", size=11, bold=True, color="0F172A")
+    ws[f"A{meth_r}"].fill = sub_fill
+    ws.row_dimensions[meth_r].height = 24
+
+    ms_hdr = meth_r + 1
+    ws.row_dimensions[ms_hdr].height = 22
+    ws.merge_cells(f"A{ms_hdr}:C{ms_hdr}")
+    ws.cell(row=ms_hdr, column=1, value="Score Source").fill = hdr_fill
+    ws.cell(row=ms_hdr, column=4, value="Weight (%)").fill = hdr_fill
+    ws.merge_cells(f"E{ms_hdr}:H{ms_hdr}")
+    ws.cell(row=ms_hdr, column=5, value="Evidence & Calibration Description").fill = hdr_fill
+    for ci in range(1, 9):
+        c = ws.cell(row=ms_hdr, column=ci)
+        c.font = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = border
+
+    cur_r = ms_hdr + 1
+    for src in DEFAULT_SCORING_METHODOLOGY["score_sources"]:
+        ws.row_dimensions[cur_r].height = 24
+        ws.merge_cells(f"A{cur_r}:C{cur_r}")
+        ws.merge_cells(f"E{cur_r}:H{cur_r}")
+        ws.cell(row=cur_r, column=1, value=src["source"]).font = Font(name="Arial", size=9, bold=True)
+        c_wt = ws.cell(row=cur_r, column=4, value=src["weight_pct"] / 100.0)
+        c_wt.number_format = "0%"
+        c_wt.alignment = Alignment(horizontal="center", vertical="center")
+        c_wt.font = Font(name="Arial", size=9, bold=True)
+        ws.cell(row=cur_r, column=5, value=src["description"]).font = Font(name="Arial", size=8.5)
+        for ci in range(1, 9):
+            ws.cell(row=cur_r, column=ci).border = border
+            if ci in (1, 5):
+                ws.cell(row=cur_r, column=ci).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        cur_r += 1
+
+    cur_r += 1
+    ws.row_dimensions[cur_r].height = 22
+    ws.merge_cells(f"A{cur_r}:B{cur_r}")
+    ws.cell(row=cur_r, column=1, value="Input Classification (Anti-Double-Counting)").fill = hdr_fill
+    ws.cell(row=cur_r, column=3, value="Scored?").fill = hdr_fill
+    ws.merge_cells(f"D{cur_r}:E{cur_r}")
+    ws.cell(row=cur_r, column=4, value="Included Elements").fill = hdr_fill
+    ws.merge_cells(f"F{cur_r}:H{cur_r}")
+    ws.cell(row=cur_r, column=6, value="Scoring Governance Rule").fill = hdr_fill
+    for ci in range(1, 9):
+        c = ws.cell(row=cur_r, column=ci)
+        c.font = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = border
+    cur_r += 1
+    for role in SCORING_INPUT_ROLES:
+        ws.row_dimensions[cur_r].height = 34
+        ws.merge_cells(f"A{cur_r}:B{cur_r}")
+        ws.merge_cells(f"D{cur_r}:E{cur_r}")
+        ws.merge_cells(f"F{cur_r}:H{cur_r}")
+        ws.cell(row=cur_r, column=1, value=role["category"]).font = Font(name="Arial", size=8.5, bold=True)
+        c_sc = ws.cell(row=cur_r, column=3, value="YES (100%)" if role["contributes_to_maturity_score"] else "NO (0%)")
+        c_sc.alignment = Alignment(horizontal="center", vertical="center")
+        c_sc.font = Font(name="Arial", size=8.5, bold=True)
+        ws.cell(row=cur_r, column=4, value=role["elements"]).font = Font(name="Arial", size=8.5)
+        ws.cell(row=cur_r, column=6, value=role["governance_rule"]).font = Font(name="Arial", size=8.5)
+        for ci in range(1, 9):
+            ws.cell(row=cur_r, column=ci).border = border
+            if ci in (1, 4, 6):
+                ws.cell(row=cur_r, column=ci).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        cur_r += 1
 
 
 STAKEHOLDER_INTERVIEW_TOPICS: List[Dict[str, str]] = [
@@ -2167,26 +2451,26 @@ def _create_5_dimension_assessment_tab(
     thin = Side(style="thin", color="CBD5E1")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    ws.merge_cells("A1:S1")
-    ws["A1"] = "5-DIMENSION SERVICE MANAGEMENT PRACTICE ASSESSMENT (0-4 PER DIMENSION | 0-20 TOTAL)"
+    ws.merge_cells("A1:T1")
+    ws["A1"] = "5-DIMENSION SERVICE MANAGEMENT PRACTICE ASSESSMENT (0-4 PER DIMENSION | DERIVES 1.0-4.8 PRACTICE MATURITY)"
     ws["A1"].font = Font(name="Arial", size=13, bold=True, color="FFFFFF")
     ws["A1"].fill = navy
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 28
 
-    ws.merge_cells("A2:S2")
-    ws["A2"] = TRADEMARK_NOTICE_SHORT
+    ws.merge_cells("A2:T2")
+    ws["A2"] = f"{TRADEMARK_NOTICE_SHORT} | Primary Practice Maturity Scoring Engine (Governance + Process + People + Automation + Metrics)"
     ws["A2"].font = Font(name="Arial", size=8, italic=True, color="CBD5E1")
     ws["A2"].fill = navy
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 18
 
     headers = [
-        ("Date", 12), ("Target Group", 24), ("Practice Scope", 30),
+        ("Date", 12), ("Target Group", 24), ("Practice Scope", 34),
         ("Governance (T)", 13), ("Process (T)", 12), ("People (T)", 12), ("Automation (T)", 14), ("Metrics (T)", 12),
         ("Governance (C)", 13), ("Process (C)", 12), ("People (C)", 12), ("Automation (C)", 14), ("Metrics (C)", 12),
         ("Current Score (0-20)", 16), ("Target Score (0-20)", 16), ("Gap (C-T)", 12),
-        ("Current Maturity", 15), ("Target Maturity", 15), ("Notes / Evidence", 36),
+        ("Derived Maturity (1-4.8)", 16), ("Current Level", 14), ("Target Level", 14), ("Notes / Evidence", 36),
     ]
     ws.row_dimensions[4].height = 26
     for idx, (h, w) in enumerate(headers, start=1):
@@ -2198,7 +2482,10 @@ def _create_5_dimension_assessment_tab(
         ws.column_dimensions[get_column_letter(idx)].width = w
 
     start_row = 5
-    row_count = max(12, len(records)) if blank_template else len(records)
+    # In blank template mode, pre-populate all 24 canonical practices so every practice can be scored across all 5 dimensions
+    if blank_template and not records:
+        records = [{"practice": p.name, "target_group": "ITSM Process Owners / CoE"} for p in ITSM_PRACTICES]
+    row_count = max(len(ITSM_PRACTICES), len(records)) if blank_template else len(records)
     end_row = start_row + row_count - 1
 
     meta = (data or {}).get("document_metadata") if isinstance((data or {}).get("document_metadata"), dict) else {}
@@ -2233,23 +2520,26 @@ def _create_5_dimension_assessment_tab(
             cell.alignment = Alignment(horizontal="center" if c_i >= 4 else "left", vertical="center", wrap_text=True)
             cell.border = border
 
-        # Formulas: Current Score (N), Target Score (O), Gap (P), Current Maturity (Q), Target Maturity (R)
+        # Formulas: Current Score (N), Target Score (O), Gap (P), Derived Maturity 1.0-4.8 (Q), Current Level (R), Target Level (S)
         ws.cell(row=r, column=14, value=f'=IF(COUNT(I{r}:M{r})>0,SUM(I{r}:M{r}),"")').border = border
         ws.cell(row=r, column=15, value=f'=IF(COUNT(D{r}:H{r})>0,SUM(D{r}:H{r}),"")').border = border
         ws.cell(row=r, column=16, value=f'=IF(AND(ISNUMBER(N{r}),ISNUMBER(O{r})),N{r}-O{r},"")').border = border
-        ws.cell(
-            row=r, column=17,
-            value=f'=IF(ISNUMBER(N{r}),IF(N{r}>=17,"Optimizing",IF(N{r}>=14,"Managed",IF(N{r}>=10,"Defined",IF(N{r}>=6,"Developing","Initial")))),"")',
-        ).border = border
+        c_dm = ws.cell(row=r, column=17, value=f'=IF(COUNT(I{r}:M{r})>0,ROUND(1+(SUM(I{r}:M{r})/(COUNT(I{r}:M{r})*4))*3.8,2),"")')
+        c_dm.border = border
+        c_dm.number_format = "0.00"
         ws.cell(
             row=r, column=18,
+            value=f'=IF(ISNUMBER(Q{r}),IF(Q{r}>=4.4,"Optimizing",IF(Q{r}>=3.6,"Managed",IF(Q{r}>=2.6,"Defined",IF(Q{r}>=1.6,"Developing","Initial")))),"")',
+        ).border = border
+        ws.cell(
+            row=r, column=19,
             value=f'=IF(ISNUMBER(O{r}),IF(O{r}>=17,"Optimizing",IF(O{r}>=14,"Managed",IF(O{r}>=10,"Defined",IF(O{r}>=6,"Developing","Initial")))),"")',
         ).border = border
-        c_notes = ws.cell(row=r, column=19, value=str(rec.get("notes") or rec.get("comments") or "").strip() or None)
+        c_notes = ws.cell(row=r, column=20, value=str(rec.get("notes") or rec.get("comments") or "").strip() or None)
         c_notes.border = border
         c_notes.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
-        for col_f in (14, 15, 16, 17, 18):
+        for col_f in (14, 15, 16, 17, 18, 19):
             ws.cell(row=r, column=col_f).alignment = Alignment(horizontal="center", vertical="center")
             ws.cell(row=r, column=col_f).font = Font(name="Arial", size=9, bold=True)
 
@@ -2258,13 +2548,13 @@ def _create_5_dimension_assessment_tab(
     amber = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
     ws.cell(row=summary_row, column=1, value="AVG").font = Font(name="Arial", size=9, bold=True)
     ws.cell(row=summary_row, column=3, value="Average Across Assessed Practices").font = Font(name="Arial", size=9, bold=True)
-    for col_avg in range(4, 17):
+    for col_avg in range(4, 18):
         cl = get_column_letter(col_avg)
         c = ws.cell(row=summary_row, column=col_avg, value=f'=IF(COUNT({cl}{start_row}:{cl}{end_row})>0,AVERAGE({cl}{start_row}:{cl}{end_row}),"")')
         c.font = Font(name="Arial", size=9, bold=True)
         c.alignment = Alignment(horizontal="center", vertical="center")
-        c.number_format = "0.0"
-    for col_all in range(1, 20):
+        c.number_format = "0.00" if col_avg == 17 else "0.0"
+    for col_all in range(1, 21):
         ws.cell(row=summary_row, column=col_all).fill = amber
         ws.cell(row=summary_row, column=col_all).border = border
 
@@ -2277,7 +2567,7 @@ def _create_5_dimension_assessment_tab(
     ws.add_data_validation(dv_grp)
     dv_grp.add(f"B{start_row}:B{end_row}")
 
-    _apply_maturity_conditional_formatting(ws, f"Q{start_row}:R{end_row}")
+    _apply_maturity_conditional_formatting(ws, f"R{start_row}:S{end_row}")
     return {"start_row": start_row, "end_row": end_row, "summary_row": summary_row, "row_count": row_count}
 
 
@@ -2294,7 +2584,7 @@ def _create_scorecard_tab(
             "id": "SMM-001",
             "name": SCORECARD_AREA_BY_ID["SMM-001"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-001"].phase,
-            "item_refs": [("Service Ops & Response", iid) for iid in ("SO-07", "SO-08", "SO-09", "SO-10", "SO-16", "SO-17")],
+            "item_refs": [("Service Ops & Response", iid) for iid in ("SO-07", "SO-08", "SO-09", "SO-10", "SO-16", "SO-17", "SO-19")],
             "domain_keys": ["incident_and_event_ops"],
         },
         {
@@ -2302,8 +2592,8 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["SMM-002"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-002"].phase,
             "item_refs": (
-                [("Service Ops & Response", iid) for iid in ("SO-02", "SO-14", "SO-15")]
-                + [("Transition, Change & CMDB", "TC-10")]
+                [("Service Ops & Response", iid) for iid in ("SO-02", "SO-14", "SO-15", "SO-18")]
+                + [("Transition, Change & CMDB", iid) for iid in ("TC-10", "TC-15")]
             ),
             "domain_keys": ["service_desk_and_experience"],
         },
@@ -2321,28 +2611,28 @@ def _create_scorecard_tab(
             "id": "SMM-004",
             "name": SCORECARD_AREA_BY_ID["SMM-004"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-004"].phase,
-            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-03", "TC-04", "TC-05", "TC-11", "TC-12")],
+            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-03", "TC-04", "TC-05", "TC-11", "TC-12", "TC-13")],
             "domain_keys": ["change_and_release"],
         },
         {
             "id": "SMM-005",
             "name": SCORECARD_AREA_BY_ID["SMM-005"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-005"].phase,
-            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-06", "TC-08", "TC-09")],
+            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-06", "TC-08", "TC-09", "TC-14")],
             "domain_keys": ["cmdb_and_asset_mgmt"],
         },
         {
             "id": "SMM-006",
             "name": SCORECARD_AREA_BY_ID["SMM-006"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-006"].phase,
-            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-02", "AR-03", "AR-04", "AR-05", "AR-10", "AR-11", "AR-12", "AR-13")],
+            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-02", "AR-03", "AR-04", "AR-05", "AR-10", "AR-11", "AR-12", "AR-13", "AR-14")],
             "domain_keys": ["service_levels_and_resilience"],
         },
         {
             "id": "SMM-007",
             "name": SCORECARD_AREA_BY_ID["SMM-007"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-007"].phase,
-            "item_refs": [("Strategy & Governance", iid) for iid in ("SG-01", "SG-03", "SG-04", "SG-05", "SG-08")],
+            "item_refs": [("Strategy & Governance", iid) for iid in ("SG-01", "SG-03", "SG-04", "SG-05", "SG-08", "SG-11", "SG-12", "SG-13", "SG-14", "SG-15")],
             "domain_keys": ["service_strategy_and_portfolio"],
         },
         {
@@ -2629,6 +2919,32 @@ def _create_scorecard_tab(
                     if ci in (2, 5, 9):
                         cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             _apply_maturity_conditional_formatting(ws, f"H{tbl_r + 1}:H{tbl_r + len(corrs)}")
+            next_r = tbl_r + len(corrs) + 2
+        else:
+            next_r = info_r + 2
+
+        # Section 3 on Scorecard: Assessment Assumptions & Limitations (Item 3)
+        assumptions = resolve_assumptions_and_limitations(data)
+        ws.merge_cells(f"A{next_r}:K{next_r}")
+        ws[f"A{next_r}"] = "ASSESSMENT ASSUMPTIONS, LIMITATIONS & SCORING BOUNDARIES (NOT AN ISO/IEC 20000 CERTIFICATION OR SECURITY AUDIT)"
+        ws[f"A{next_r}"].font = Font(name="Arial", size=9.5, bold=True, color="FFFFFF")
+        ws[f"A{next_r}"].fill = navy
+        ws[f"A{next_r}"].alignment = Alignment(horizontal="center", vertical="center")
+        ws.row_dimensions[next_r].height = 22
+        ar = next_r + 1
+        for cat, bullets in assumptions.items():
+            ws.row_dimensions[ar].height = 26
+            ws.merge_cells(f"A{ar}:B{ar}")
+            ws.merge_cells(f"C{ar}:K{ar}")
+            ws.cell(row=ar, column=1, value=cat).font = Font(name="Arial", size=8.5, bold=True, color="1E3A8A")
+            ws.cell(row=ar, column=3, value=" • ".join(bullets)).font = Font(name="Arial", size=8.5, color="334155")
+            for ci in range(1, 12):
+                cell = ws.cell(row=ar, column=ci)
+                cell.border = border
+                cell.fill = light_slate if ci <= 2 else PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
+                if ci in (1, 3):
+                    cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            ar += 1
 
     return {
         "start_row": start_row,

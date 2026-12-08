@@ -29,26 +29,37 @@ import numpy as np
 from process_toolkit.itsm_maturity.spreadsheet import parse_money_to_usd, parse_pct_range
 from process_toolkit.itsm_maturity.taxonomy import (
     DOMAIN_DISPLAY_NAMES,
+    DOMAIN_WEIGHT_KEYS,
+    HEATMAP_LEGEND_BANDS,
     ITSM_DIMENSIONS,
     ITSM_DIMENSION_KEYS,
     ITSM_DOMAINS,
     ITSM_PRACTICES,
     MATURITY_SCORE_MAX,
     MATURITY_SCORE_MIN,
+    SCORECARD_AREA_BY_ID,
+    SERVICE_LIFECYCLE_COLORS,
+    SERVICE_LIFECYCLE_STAGES,
     TRADEMARK_NOTICE_SHORT,
+    derive_maturity_from_5_dimensions,
     maturity_label_to_score,
     score_to_maturity_level,
 )
 from process_toolkit.itsm_maturity.validation import (
+    apply_platform_terminology,
+    audit_double_counting_and_question_depth,
+    compute_assessment_confidence,
     has_captured_adoption_playbook,
     has_captured_dimension_assessments,
     has_captured_recommendations,
     has_captured_value,
     normalize_captured_domains,
+    summarize_lifecycle_coverage,
 )
 from process_toolkit.itsm_maturity.weights import (
     compute_weighted_average,
     format_domain_weights_note,
+    resolve_industry_profile,
     resolve_weights,
 )
 
@@ -126,8 +137,18 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     narratives — never fabricated or diluted.
     """
     exec_sum = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
-    resolved_w = resolve_weights(data)
+    ind_prof = resolve_industry_profile(data)
+    resolved_w = ind_prof["weights"]
     pw_map = resolved_w["practice_weights"]
+    target_overrides = ind_prof.get("target_overrides") or {}
+    is_specialized_profile = ind_prof.get("canonical_profile") not in ("enterprise_default", "equal")
+
+    # Confidence lookup per scorecard area (Item 8)
+    conf_info = compute_assessment_confidence(data)
+    conf_by_area_low: Dict[str, Dict[str, Any]] = {}
+    for ca in (conf_info.get("by_area") or []):
+        if isinstance(ca, dict) and ca.get("area"):
+            conf_by_area_low[str(ca["area"]).strip().lower()] = ca
 
     # Index explicit practice_assessments by id or lowercase name
     explicit_by_id: Dict[str, Dict[str, Any]] = {}
@@ -139,19 +160,32 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         pname = str(p.get("practice") or p.get("name") or "").strip().lower()
         if pid and "." in pid:
             explicit_by_id[pid] = p
-        if pname and (p.get("current_score") is not None or p.get("current_maturity") or p.get("assessed") is False):
+        if pname and (
+            p.get("current_score") is not None
+            or p.get("current_maturity")
+            or isinstance(p.get("current_dimensions"), dict)
+            or p.get("assessed") is False
+        ):
             explicit_by_name[pname] = p
 
-    # Index dimension_assessments by practice name
-    dim_by_name: Dict[str, List[Tuple[float, float]]] = {}
+    # Index dimension_assessments by practice name (Item 1: derive 1.0-4.8 maturity directly from 5 dimensions)
+    dim_by_name: Dict[str, List[Tuple[float, float, Dict[str, Any]]]] = {}
     for rec in (data.get("dimension_assessments") or []):
         if not isinstance(rec, dict):
             continue
         parsed = extract_dimension_scores_0_to_20(rec)
-        if parsed["current_total"] is not None:
-            c5 = round((parsed["current_total"] / 20.0) * MATURITY_SCORE_MAX, 2)
-            t5 = round((parsed["target_total"] / 20.0) * MATURITY_SCORE_MAX, 2) if parsed["target_total"] is not None else min(MATURITY_SCORE_MAX, c5 + 0.9)
-            dim_by_name.setdefault(parsed["practice"].lower(), []).append((c5, t5))
+        c5 = derive_maturity_from_5_dimensions(parsed["current"])
+        if c5 is None and parsed["current_total"] is not None:
+            c5 = round(MATURITY_SCORE_MIN + (parsed["current_total"] / 20.0) * (MATURITY_SCORE_MAX - MATURITY_SCORE_MIN), 2)
+        if c5 is not None:
+            t5 = derive_maturity_from_5_dimensions(parsed["target"])
+            if t5 is None:
+                t5 = (
+                    round(MATURITY_SCORE_MIN + (parsed["target_total"] / 20.0) * (MATURITY_SCORE_MAX - MATURITY_SCORE_MIN), 2)
+                    if parsed["target_total"] is not None
+                    else min(MATURITY_SCORE_MAX, round(c5 + 0.9, 2))
+                )
+            dim_by_name.setdefault(parsed["practice"].lower(), []).append((c5, t5, parsed["current"]))
 
     # Index maturity_matrix
     mat_by_name: Dict[str, Dict[str, Any]] = {}
@@ -186,8 +220,14 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             dom_dict = captured_domains.get(p_spec.domain_data_key, {})
             dom_mat = dom_dict.get("maturity") or dom_dict.get("maturity_level")
 
+            explicit_dims = explicit.get("current_dimensions") if isinstance((explicit or {}).get("current_dimensions"), dict) else None
+            explicit_dim_score = derive_maturity_from_5_dimensions(explicit_dims) if explicit_dims else None
             explicit_has_score = bool(
-                explicit and (explicit.get("current_score") is not None or has_captured_value(explicit.get("current_maturity")))
+                explicit and (
+                    explicit_dim_score is not None
+                    or explicit.get("current_score") is not None
+                    or has_captured_value(explicit.get("current_maturity"))
+                )
             )
             mat_has_score = bool(
                 mat_match and (mat_match.get("score") is not None or has_captured_value(mat_match.get("current_level")))
@@ -208,6 +248,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     "short_name": p_spec.short_name,
                     "domain_number": dom.number,
                     "domain_title": dom.display_name,
+                    "lifecycle_stage": p_spec.lifecycle_stage,
                     "description": p_spec.description,
                     "assessed": False,
                     "weight_pct": round(p_w, 2),
@@ -217,6 +258,10 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     "industry_benchmark": bench,
                     "current_maturity": None,
                     "target_maturity": None,
+                    "scoring_basis": None,
+                    "confidence": None,
+                    "confidence_pct": None,
+                    "low_confidence_flag": False,
                     "current_situation": "",
                     "recommendation": "",
                     "action_items": [],
@@ -224,24 +269,51 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 })
                 continue
 
-            if explicit and explicit.get("current_score") is not None:
-                c_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(explicit["current_score"]))), 1)
+            # Item 1: Derive Practice Maturity directly from 5-Dimension model whenever dimension scores exist
+            scoring_basis = "Direct / Questionnaire"
+            if explicit_dim_score is not None:
+                c_score = round(min(MATURITY_SCORE_MAX, max(MATURITY_SCORE_MIN, explicit_dim_score)), 2)
+                scoring_basis = "5-Dimension Model"
+            elif dim_matches and not (explicit and explicit.get("current_score") is not None):
+                c_score = round(min(MATURITY_SCORE_MAX, sum(x[0] for x in dim_matches) / len(dim_matches)), 2)
+                scoring_basis = "5-Dimension Model"
+            elif explicit and explicit.get("current_score") is not None:
+                c_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(explicit["current_score"]))), 2)
+                if dim_matches:
+                    scoring_basis = "5-Dimension Validated"
             elif explicit and has_captured_value(explicit.get("current_maturity")):
                 c_score = maturity_label_to_score(explicit.get("current_maturity"))
-            elif dim_matches:
-                c_score = round(min(MATURITY_SCORE_MAX, sum(x[0] for x in dim_matches) / len(dim_matches)), 1)
             elif mat_match and mat_match.get("score") is not None:
-                c_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(mat_match["score"]))), 1)
+                c_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(mat_match["score"]))), 2)
             else:
                 base = maturity_label_to_score(dom_mat, default=2.5)
-                c_score = round(min(MATURITY_SCORE_MAX, max(MATURITY_SCORE_MIN, base)), 1)
+                c_score = round(min(MATURITY_SCORE_MAX, max(MATURITY_SCORE_MIN, base)), 2)
 
-            if explicit and explicit.get("target_score") is not None:
+            # Item 4: Real Industry Profile target overrides apply dynamically when a sector profile is selected
+            explicit_t_dims = explicit.get("target_dimensions") if isinstance((explicit or {}).get("target_dimensions"), dict) else None
+            explicit_t_dim_score = derive_maturity_from_5_dimensions(explicit_t_dims) if explicit_t_dims else None
+            if is_specialized_profile and p_spec.id in target_overrides:
+                t_score = round(min(MATURITY_SCORE_MAX, max(c_score + 0.3, float(target_overrides[p_spec.id]))), 1)
+            elif explicit_t_dim_score is not None:
+                t_score = round(min(MATURITY_SCORE_MAX, explicit_t_dim_score), 1)
+            elif explicit and explicit.get("target_score") is not None:
                 t_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(explicit["target_score"]))), 1)
             elif dim_matches:
                 t_score = round(min(MATURITY_SCORE_MAX, sum(x[1] for x in dim_matches) / len(dim_matches)), 1)
             else:
                 t_score = round(min(MATURITY_SCORE_MAX, max(c_score + 0.8, 3.8)), 1)
+
+            # Item 8: Per-practice Confidence & Low-Confidence flagging
+            sc_id = DOMAIN_WEIGHT_KEYS.get(p_spec.domain_data_key)
+            area_short = SCORECARD_AREA_BY_ID[sc_id].short_domain.lower() if sc_id in SCORECARD_AREA_BY_ID else ""
+            area_conf = conf_by_area_low.get(area_short, {})
+            p_conf = str((explicit or {}).get("confidence") or area_conf.get("confidence") or "").strip() or None
+            p_conf_pct = (
+                float(area_conf["confidence_pct"])
+                if area_conf.get("confidence_pct") is not None
+                else ({"High": 100.0, "Medium": 70.0, "Low": 40.0, "Assumed": 20.0}.get(p_conf) if p_conf else None)
+            )
+            low_conf_flag = bool(p_conf in ("Low", "Assumed"))
 
             assessed_practice_count += 1
             dom_cur_pairs.append((c_score, p_w))
@@ -251,24 +323,32 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             all_target_pairs.append((t_score, p_w))
             all_bench_pairs.append((bench, p_w))
 
+            raw_sit = str((explicit or {}).get("current_situation") or dom_dict.get("findings") or "").strip()
+            raw_rec = str((explicit or {}).get("recommendation") or dom_dict.get("recommendations") or "").strip()
+
             dom_practices.append({
                 "id": p_spec.id,
                 "name": p_spec.name,
                 "short_name": p_spec.short_name,
                 "domain_number": dom.number,
                 "domain_title": dom.display_name,
+                "lifecycle_stage": p_spec.lifecycle_stage,
                 "description": p_spec.description,
                 "assessed": True,
                 "weight_pct": round(p_w, 2),
-                "current_score": c_score,
+                "current_score": round(c_score, 1),
                 "target_score": t_score,
                 "gap": round(t_score - c_score, 1),
                 "industry_benchmark": bench,
-                "current_maturity": str(explicit.get("current_maturity") or score_to_maturity_level(c_score)) if explicit else score_to_maturity_level(c_score),
-                "target_maturity": str(explicit.get("target_maturity") or score_to_maturity_level(t_score)) if explicit else score_to_maturity_level(t_score),
-                "current_situation": str((explicit or {}).get("current_situation") or dom_dict.get("findings") or "").strip(),
-                "recommendation": str((explicit or {}).get("recommendation") or dom_dict.get("recommendations") or "").strip(),
-                "action_items": list((explicit or {}).get("action_items") or []),
+                "current_maturity": score_to_maturity_level(c_score),
+                "target_maturity": score_to_maturity_level(t_score),
+                "scoring_basis": scoring_basis,
+                "confidence": p_conf,
+                "confidence_pct": p_conf_pct,
+                "low_confidence_flag": low_conf_flag,
+                "current_situation": apply_platform_terminology(raw_sit, data),
+                "recommendation": apply_platform_terminology(raw_rec, data),
+                "action_items": [apply_platform_terminology(str(a), data) for a in ((explicit or {}).get("action_items") or [])],
                 "benefits": list((explicit or {}).get("benefits") or []),
             })
 
@@ -312,7 +392,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         else (min(4.8, round(max((w_tgt or 3.8) + 0.6, 4.4), 2)) if w_cur is not None else None)
     )
 
-    return {
+    profile_out = {
         "domains": domains_out,
         "assessed_practice_count": assessed_practice_count,
         "total_practice_count": len(ITSM_PRACTICES),
@@ -324,7 +404,11 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         "overall_current_maturity": score_to_maturity_level(w_cur) if w_cur is not None else None,
         "weights": resolved_w,
         "weights_note": format_domain_weights_note(resolved_w),
+        "industry_profile": ind_prof,
+        "double_counting_audit": audit_double_counting_and_question_depth(data),
     }
+    profile_out["lifecycle_coverage"] = summarize_lifecycle_coverage(profile_out)
+    return profile_out
 
 
 def compute_operational_efficiency_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -483,10 +567,25 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
 
-    ax.text(50, 96, "Enterprise ITSM Practice Maturity Heatmap (Capability Traffic-Light View)",
+    ax.text(50, 96.5, "Enterprise ITSM Practice Maturity Heatmap (Capability Traffic-Light View)",
             ha="center", va="center", fontsize=11.8, fontweight="bold", color=_NAVY)
-    ax.text(50, 91.5, "Red: <2.3 (Critical Gap)   |   Amber: 2.3–2.9 (Developing/Defined)   |   Green: >=3.0 (Defined/Managed+)",
-            ha="center", va="center", fontsize=8.3, color=_SLATE)
+
+    # Item 7: Explicit Visual Heatmap Color Legend Swatch Bar (+ Low-Confidence indicator)
+    leg_items = [
+        ("#FEE2E2", "#B91C1C", "Red (< 2.3): Critical Gap"),
+        ("#FEF3C7", "#B45309", "Amber (2.3–2.9): Developing / Defined"),
+        ("#DCFCE7", "#047857", "Green (>= 3.0): Defined / Managed+"),
+        ("#F1F5F9", "#475569", "[H/M/L!]: Evidence Confidence (! = Low)"),
+    ]
+    lx = 3.5
+    for bg_c, bd_c, lbl in leg_items:
+        sw_w = 22.8 if "Confidence" in lbl else 22.2
+        pill_bg = patches.FancyBboxPatch((lx, 88.8), sw_w, 4.4, boxstyle="round,pad=0.25", facecolor=bg_c, edgecolor=bd_c, linewidth=0.9)
+        ax.add_patch(pill_bg)
+        dot = patches.FancyBboxPatch((lx + 0.6, 89.8), 1.6, 2.4, boxstyle="round,pad=0.1", facecolor=bd_c, edgecolor="none")
+        ax.add_patch(dot)
+        ax.text(lx + 2.8, 91.0, lbl, ha="left", va="center", fontsize=7.2, fontweight="bold", color=_NAVY)
+        lx += sw_w + 1.3
 
     n_cols = len(assessed_doms)
     gap = 2.0 if n_cols <= 2 else 1.5
@@ -496,16 +595,16 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
 
     for d_idx, dom in enumerate(assessed_doms):
         cx = x0 + d_idx * (col_w + gap)
-        hdr = patches.FancyBboxPatch((cx, 79), col_w, 8.2, boxstyle="round,pad=0.4", facecolor=dom["color"], edgecolor="none")
+        hdr = patches.FancyBboxPatch((cx, 78.2), col_w, 7.8, boxstyle="round,pad=0.4", facecolor=dom["color"], edgecolor="none")
         ax.add_patch(hdr)
-        ax.text(cx + col_w / 2, 83.1, f"D{dom['number']}: {dom['short_name']}", ha="center", va="center", fontsize=8.6, fontweight="bold", color="white")
+        ax.text(cx + col_w / 2, 82.1, f"D{dom['number']}: {dom['short_name']}", ha="center", va="center", fontsize=8.6, fontweight="bold", color="white")
 
         pracs = [p for p in dom["practices"] if p["assessed"] and p.get("current_score") is not None]
         n_p = max(1, len(pracs))
-        step = min(13.0, 67.5 / n_p)
-        box_h = max(7.6, step - 1.5)
+        step = min(13.0, 66.5 / n_p)
+        box_h = max(7.4, step - 1.5)
         for p_idx, p in enumerate(pracs):
-            py = 76.8 - (p_idx + 1) * step + 1.0
+            py = 76.0 - (p_idx + 1) * step + 1.0
             sc = float(p["current_score"])
             if sc >= 3.6:
                 bg, badge_col, badge_txt = "#DCFCE7", "#15803D", f"{sc:.1f}"
@@ -517,10 +616,72 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
                 bg, badge_col, badge_txt = "#FEE2E2", "#B91C1C", f"{sc:.1f}"
             card = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.3", facecolor=bg, edgecolor=badge_col, linewidth=1.0)
             ax.add_patch(card)
-            ax.text(cx + 0.8, py + box_h * 0.55, f"{p['id']} {p['short_name']}", ha="left", va="center", fontsize=7.5, fontweight="bold", color=_NAVY)
-            pill = patches.FancyBboxPatch((cx + col_w - 5.2, py + box_h * 0.22), 4.4, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
+            conf_tag = ""
+            if p.get("confidence"):
+                c_ch = p["confidence"][0].upper()
+                conf_tag = f" [{c_ch}!]" if p.get("low_confidence_flag") else f" [{c_ch}]"
+            ax.text(cx + 0.7, py + box_h * 0.55, f"{p['id']} {p['short_name']}{conf_tag}", ha="left", va="center", fontsize=7.2, fontweight="bold", color=_NAVY)
+            pill = patches.FancyBboxPatch((cx + col_w - 5.0, py + box_h * 0.22), 4.2, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
             ax.add_patch(pill)
-            ax.text(cx + col_w - 3.0, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.6, fontweight="bold", color="white")
+            ax.text(cx + col_w - 2.9, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.5, fontweight="bold", color="white")
+
+    _add_chart_footer(fig)
+    plt.tight_layout(rect=[0, 0.03, 1, 1])
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def render_lifecycle_coverage_chart(profile: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Item 10: Visual Service Lifecycle Coverage Map across Strategize -> Design -> Transition -> Operate -> Improve."""
+    stages = profile.get("lifecycle_coverage") or []
+    if not stages:
+        return None
+
+    fig, ax = plt.subplots(figsize=(11.5, 4.9), dpi=180)
+    fig.patch.set_facecolor("white")
+    ax.axis("off")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+
+    ax.text(50, 95.5, "Service Lifecycle Coverage Map (Strategize → Design → Transition → Operate → Improve)",
+            ha="center", va="center", fontsize=11.6, fontweight="bold", color=_NAVY)
+    ax.text(50, 90.5, "Highlights end-to-end lifecycle balance including Service Design / ORR, Reliability & Experience Engineering",
+            ha="center", va="center", fontsize=8.3, color=_SLATE)
+
+    n = len(stages)
+    gap = 1.6
+    max_span = 96.0 if n >= 4 else (78.0 if n == 3 else 56.0)
+    col_w = (max_span - gap * (n - 1)) / n
+    x0 = (100.0 - max_span) / 2.0
+
+    for idx, st in enumerate(stages):
+        cx = x0 + idx * (col_w + gap)
+        st_name = st["stage"]
+        col = SERVICE_LIFECYCLE_COLORS.get(st_name, _BLUE)
+        is_design = st_name == "Design"
+
+        # Stage header card (extra highlight ring on Design per practitioner request)
+        hdr = patches.FancyBboxPatch((cx, 73.5), col_w, 12.5, boxstyle="round,pad=0.45", facecolor=col, edgecolor="#0F172A" if is_design else "none", linewidth=1.6 if is_design else 0)
+        ax.add_patch(hdr)
+        ax.text(cx + col_w / 2, 82.2, st_name.upper(), ha="center", va="center", fontsize=9.2, fontweight="bold", color="white")
+        ax.text(cx + col_w / 2, 76.8, f"Avg {st['avg_current']:.2f}/5 ({st['assessed_count']}/{st['total_count']})", ha="center", va="center", fontsize=7.6, color="#E2E8F0")
+
+        # Arrow connector to next stage
+        if idx < n - 1:
+            ax.annotate("", xy=(cx + col_w + gap - 0.1, 79.8), xytext=(cx + col_w + 0.1, 79.8),
+                        arrowprops=dict(arrowstyle="->", color=_SLATE, lw=1.6))
+
+        # Practice pills inside stage
+        pracs = st.get("practices") or []
+        n_p = max(1, len(pracs))
+        step = min(10.8, 62.0 / n_p)
+        box_h = max(6.8, step - 1.4)
+        for p_i, p_lbl in enumerate(pracs):
+            py = 70.5 - (p_i + 1) * step + 0.8
+            card = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.3", facecolor="#EFF6FF" if is_design else "#F8FAFC", edgecolor=col, linewidth=1.0)
+            ax.add_patch(card)
+            ax.text(cx + 0.7, py + box_h / 2, p_lbl, ha="left", va="center", fontsize=7.3, fontweight="bold", color=_NAVY)
 
     _add_chart_footer(fig)
     plt.tight_layout(rect=[0, 0.03, 1, 1])
@@ -1081,6 +1242,11 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         if has_assessed
         else None
     )
+    lifecycle_coverage = (
+        _safe_render("lifecycle_coverage", render_lifecycle_coverage_chart, profile, os.path.join(out_dir, "itsm_mat_lifecycle.png"))
+        if has_assessed
+        else None
+    )
     confidence_summary = (
         _safe_render("confidence_summary", render_confidence_summary_chart, conf_info, os.path.join(out_dir, "itsm_mat_confidence.png"))
         if conf_info.get("has_data")
@@ -1125,6 +1291,7 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         "full_dashboard": full_dashboard,
         "maturity_heatmap": maturity_heatmap,
         "maturity_journey": maturity_journey,
+        "lifecycle_coverage": lifecycle_coverage,
         "confidence_summary": confidence_summary,
         "efficiency_waterfall": efficiency_waterfall,
         "dimension_radar": dim_radar,

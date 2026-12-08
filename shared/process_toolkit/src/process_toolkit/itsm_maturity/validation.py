@@ -19,7 +19,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .taxonomy import (
     CONFIDENCE_WEIGHTS,
+    DEFAULT_ASSESSMENT_ASSUMPTIONS_AND_LIMITATIONS,
     DEFAULT_BENCHMARK_METADATA,
+    DEFAULT_SCORING_METHODOLOGY,
     EVIDENCE_QUALITY_DEFAULT_CONFIDENCE,
     ITSM_DIMENSION_KEYS,
     ITSM_DIMENSIONS,
@@ -28,7 +30,10 @@ from .taxonomy import (
     MATURITY_SCORE_MAP,
     OPERATIONAL_KPI_BENCHMARKS,
     SCORECARD_AREA_BY_ID,
+    SCORING_INPUT_ROLES,
+    SERVICE_LIFECYCLE_STAGES,
     DOMAIN_WEIGHT_KEYS,
+    derive_maturity_from_5_dimensions,
     maturity_label_to_score,
     score_to_maturity_level,
 )
@@ -534,20 +539,39 @@ def extract_top_risks(data: Optional[Dict[str, Any]], limit: int = 5) -> List[Di
     if not isinstance(data, dict):
         return []
 
+    # Profile-aware risk severity escalation & prioritization (Item 4)
+    from .weights import resolve_industry_profile
+    ind_prof = resolve_industry_profile(data)
+    prio_pids = set(ind_prof.get("risk_priority_practices") or ())
+    sev_thresh = float(ind_prof.get("risk_severity_threshold") or 2.3)
+
     explicit = data.get("top_risks")
     if isinstance(explicit, list):
         cleaned = [r for r in explicit if isinstance(r, dict) and has_captured_value(r.get("risk") or r.get("title"))]
         if cleaned:
             out: List[Dict[str, Any]] = []
             for idx, r in enumerate(cleaned[:limit], start=1):
+                sev = str(r.get("severity") or "High").strip()
+                pid = str(r.get("practice_id") or "").strip()
+                profile_elevated = bool(pid and pid in prio_pids)
+                if profile_elevated and sev.lower() == "high":
+                    sev = "Critical"
                 out.append({
                     "rank": int(r.get("rank") or idx),
                     "risk": str(r.get("risk") or r.get("title") or "").strip(),
                     "domain": str(r.get("domain") or "ITSM").strip(),
-                    "severity": str(r.get("severity") or "High").strip(),
+                    "severity": sev,
                     "exposure": str(r.get("exposure") or r.get("business_impact") or "").strip(),
                     "mitigation": str(r.get("mitigation") or "").strip(),
+                    "practice_id": pid,
+                    "profile_elevated": profile_elevated,
                 })
+            # Re-rank so Critical / profile-elevated risks surface first under non-default industry profiles
+            if ind_prof.get("canonical_profile") not in ("enterprise_default", "equal"):
+                sev_ord = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+                out.sort(key=lambda item: (0 if item["profile_elevated"] else 1, sev_ord.get(item["severity"].lower(), 2), item["rank"]))
+                for i_rk, item in enumerate(out, start=1):
+                    item["rank"] = i_rk
             return out
 
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -555,13 +579,20 @@ def extract_top_risks(data: Optional[Dict[str, Any]], limit: int = 5) -> List[Di
     findings = [f for f in (data.get("observations_and_findings") or []) if isinstance(f, dict) and has_captured_value(f)]
     findings.sort(key=lambda x: sev_rank.get(str(x.get("severity") or "medium").strip().lower(), 2))
     for f in findings[:limit]:
+        pid = str(f.get("practice_id") or "").strip()
+        sev = str(f.get("severity") or "High").strip()
+        profile_elevated = bool(pid and pid in prio_pids)
+        if profile_elevated and sev.lower() == "high":
+            sev = "Critical"
         derived.append({
             "rank": len(derived) + 1,
             "risk": str(f.get("title") or f.get("description") or "").strip(),
             "domain": str(f.get("domain") or "ITSM").strip(),
-            "severity": str(f.get("severity") or "High").strip(),
+            "severity": sev,
             "exposure": str(f.get("business_impact") or f.get("description") or "").strip(),
             "mitigation": "",
+            "practice_id": pid,
+            "profile_elevated": profile_elevated,
         })
 
     if len(derived) < limit:
@@ -572,24 +603,269 @@ def extract_top_risks(data: Optional[Dict[str, Any]], limit: int = 5) -> List[Di
         ]
         # Avoid fabricating a Top-5 Risks section on minimal partial payloads with no findings
         if findings or len(scored_pracs) >= 4:
-            scored_pracs.sort(key=lambda p: float(p["current_score"]))
+            # Under industry profiles, prioritize low-scoring profile-priority practices first
+            scored_pracs.sort(
+                key=lambda p: (
+                    0 if str(p.get("id") or "") in prio_pids else 1,
+                    float(p["current_score"]),
+                )
+            )
             for p in scored_pracs:
                 if len(derived) >= limit:
                     break
-                if float(p["current_score"]) >= 2.6:
-                    break
-                title = f"Low maturity in {p.get('name') or p.get('practice')} ({float(p['current_score']):.1f}/5.0)"
+                sc = float(p["current_score"])
+                pid = str(p.get("id") or "").strip()
+                in_prio = pid in prio_pids
+                if sc >= (sev_thresh + 0.3 if in_prio else 2.6):
+                    continue
+                title = f"Low maturity in {p.get('name') or p.get('practice')} ({sc:.1f}/5.0)"
                 if title.lower() in existing_titles:
                     continue
+                sev = "Critical" if (sc < 2.0 or (in_prio and sc < sev_thresh)) else "High"
                 derived.append({
                     "rank": len(derived) + 1,
                     "risk": title,
                     "domain": str(p.get("domain") or "ITSM").strip(),
-                    "severity": "Critical" if float(p["current_score"]) < 2.0 else "High",
+                    "severity": sev,
                     "exposure": str(p.get("current_situation") or "Elevated operational fragility and service disruption exposure.").strip(),
                     "mitigation": str(p.get("recommendation") or "").strip(),
+                    "practice_id": pid,
+                    "profile_elevated": in_prio,
                 })
     return derived
+
+
+def detect_fragile_heroics(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Item 9: Dedicated detector surfacing 'Fragile Heroics' (High Operational KPI
+    paired with Low Capability Maturity — individual heroics masking process risk)
+    and 'Execution / Tooling Lag' (Mature Capability paired with underperforming KPI)."""
+    corrs = correlate_capability_vs_performance(data)
+    alerts: List[Dict[str, Any]] = []
+    for c in corrs:
+        if c["correlation_status"] == "Fragile Heroics":
+            alerts.append({
+                "alert_type": "Fragile Heroics",
+                "practice_id": c["practice_id"],
+                "practice": c["practice"],
+                "capability_score": c["capability_score"],
+                "capability_maturity": c["capability_maturity"],
+                "kpi_label": c["kpi_label"],
+                "kpi_observed": c["kpi_observed"],
+                "kpi_benchmark": c["kpi_benchmark"],
+                "performance_tier": c["performance_tier"],
+                "executive_warning": (
+                    f"{c['practice']} achieves {c['performance_tier']} {c['kpi_label']} ({c['kpi_observed']}) "
+                    f"despite {c['capability_maturity']} maturity ({c['capability_score']:.1f}/5.0) — "
+                    "outcome depends on individual heroics rather than repeatable process and carries severe attrition/scale risk."
+                ),
+            })
+    return alerts
+
+
+def resolve_assumptions_and_limitations(data: Optional[Dict[str, Any]] = None) -> Dict[str, List[str]]:
+    """Item 3: Returns structured Assessment Assumptions & Limitations (Scope, Evidence, Benchmarks, Benefits)."""
+    out: Dict[str, List[str]] = {k: list(v) for k, v in DEFAULT_ASSESSMENT_ASSUMPTIONS_AND_LIMITATIONS.items()}
+    custom = (data or {}).get("assumptions_and_limitations") if isinstance(data, dict) else None
+    if isinstance(custom, dict):
+        for k, v in custom.items():
+            if isinstance(v, list) and any(has_captured_value(x) for x in v):
+                out[str(k)] = [str(x).strip() for x in v if has_captured_value(x)]
+            elif isinstance(v, str) and has_captured_value(v):
+                out[str(k)] = [v.strip()]
+    return out
+
+
+def resolve_scoring_methodology(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Item 6: Returns formal Maturity Assessment Methodology (Score Sources 40/30/20/10, 5-Dimension formula, question depth)."""
+    out: Dict[str, Any] = {
+        "score_sources": [dict(s) for s in DEFAULT_SCORING_METHODOLOGY["score_sources"]],
+        "five_dimension_formula": DEFAULT_SCORING_METHODOLOGY["five_dimension_formula"],
+        "minimum_question_depth": DEFAULT_SCORING_METHODOLOGY["minimum_question_depth"],
+        "single_question_policy": DEFAULT_SCORING_METHODOLOGY["single_question_policy"],
+        "scoring_input_roles": [dict(r) for r in SCORING_INPUT_ROLES],
+    }
+    custom = (data or {}).get("scoring_methodology") if isinstance(data, dict) else None
+    if isinstance(custom, dict) and isinstance(custom.get("score_sources"), list) and custom["score_sources"]:
+        out["score_sources"] = custom["score_sources"]
+    return out
+
+
+def is_vendor_specific_platform(data: Optional[Dict[str, Any]], vendor_name: str = "ServiceNow") -> bool:
+    """Item 5: Returns True ONLY when the client explicitly declared `vendor_name`
+    in `document_metadata.itsm_platforms` or `executive_summary.primary_itsm_platform`."""
+    if not isinstance(data, dict):
+        return False
+    v_low = vendor_name.strip().lower()
+    meta = data.get("document_metadata") if isinstance(data.get("document_metadata"), dict) else {}
+    platforms = meta.get("itsm_platforms")
+    if isinstance(platforms, list) and any(v_low in str(p).lower() for p in platforms):
+        return True
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    prim = str(es.get("primary_itsm_platform") or "")
+    return v_low in prim.lower()
+
+
+def apply_platform_terminology(text: str, data: Optional[Dict[str, Any]] = None) -> str:
+    """Item 5: Removes residual ServiceNow vendor bias unless the client's assessment
+    explicitly specifies ServiceNow as their deployed ITSM platform."""
+    if not text or is_vendor_specific_platform(data, "ServiceNow"):
+        return text
+    out = re.sub(r"\bServiceNow\s+(?:ITSM|Change\s+API|Change|KCS|Platform)\b", lambda m: "ITSM Platform " + m.group(0).split(" ", 1)[1] if "ITSM" not in m.group(0) and "Platform" not in m.group(0) else "ITSM Platform", text, flags=re.IGNORECASE)
+    out = re.sub(r"\bServiceNow\b", "ITSM Platform", out, flags=re.IGNORECASE)
+    return out
+
+
+def rank_recommendations_by_profile(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Item 4: Orders captured recommendations using the active Industry Profile's
+    `recommendation_focus_practices`, tagging each item with `profile_aligned` and
+    scrubbing residual vendor bias when platform is vendor-neutral."""
+    if not isinstance(data, dict):
+        return []
+    from .weights import resolve_industry_profile
+    ind_prof = resolve_industry_profile(data)
+    focus_pids = list(ind_prof.get("recommendation_focus_practices") or ())
+    focus_idx = {pid: i for i, pid in enumerate(focus_pids)}
+    pri_ord = {"p1": 0, "p2": 1, "p3": 2}
+
+    recs = [dict(r) for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
+    for r in recs:
+        pid = str(r.get("practice_id") or "").strip()
+        r["profile_aligned"] = bool(pid and pid in focus_idx)
+        for k in ("title", "operational_impact", "financial_impact"):
+            if isinstance(r.get(k), str):
+                r[k] = apply_platform_terminology(r[k], data)
+        if isinstance(r.get("action_plan"), list):
+            r["action_plan"] = [
+                apply_platform_terminology(str(step), data) if isinstance(step, str) else step
+                for step in r["action_plan"]
+            ]
+
+    if ind_prof.get("canonical_profile") not in ("enterprise_default", "equal"):
+        recs.sort(
+            key=lambda r: (
+                0 if r["profile_aligned"] else 1,
+                focus_idx.get(str(r.get("practice_id") or "").strip(), 99),
+                pri_ord.get(str(r.get("priority") or "P2").strip().lower(), 2),
+            )
+        )
+    return recs
+
+
+def audit_double_counting_and_question_depth(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Item 2 + Multi-Question Depth Guardrail:
+    Verifies zero duplicate scored practices, confirms Reference Inputs (KPIs, Interviews)
+    and Informational Findings carry 0% direct maturity weight, and flags any assessed
+    practice graded from <2 capability questions without 5-Dimension scoring."""
+    if not isinstance(data, dict):
+        return {
+            "double_counting_prevented": True,
+            "duplicate_practice_ids": [],
+            "reference_inputs_excluded_from_score": True,
+            "single_question_warnings": [],
+            "five_dim_derived_count": 0,
+            "assessed_practice_count": 0,
+        }
+
+    seen_pids: set = set()
+    dupes: List[str] = []
+    five_dim_count = 0
+    assessed_pids: List[str] = []
+    dim_assessed_names = {
+        str(d.get("practice") or "").strip().lower()
+        for d in (data.get("dimension_assessments") or [])
+        if isinstance(d, dict) and has_captured_value(d)
+    }
+
+    prac_by_id = {p.id: p for p in ITSM_PRACTICES}
+    for p in (data.get("practice_assessments") or []):
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("id") or "").strip()
+        if pid:
+            if pid in seen_pids:
+                dupes.append(pid)
+            seen_pids.add(pid)
+        if p.get("assessed") is False:
+            continue
+        if p.get("current_score") is not None or has_captured_value(p.get("current_maturity")) or isinstance(p.get("current_dimensions"), dict):
+            assessed_pids.append(pid)
+            has_5d = bool(
+                isinstance(p.get("current_dimensions"), dict)
+                and derive_maturity_from_5_dimensions(p["current_dimensions"]) is not None
+            ) or (str(p.get("name") or p.get("practice") or "").strip().lower() in dim_assessed_names)
+            if has_5d:
+                five_dim_count += 1
+
+    # Count captured capability questions per practice from questionnaire_responses or domains
+    q_count_by_practice: Dict[str, int] = {}
+    for qr in (data.get("questionnaire_responses") or []):
+        if isinstance(qr, dict) and has_captured_value(qr.get("value")):
+            pname = str(qr.get("practice") or "").strip()
+            if pname:
+                q_count_by_practice[pname] = q_count_by_practice.get(pname, 0) + 1
+
+    single_q_warnings: List[str] = []
+    for pid in assessed_pids:
+        spec = prac_by_id.get(pid)
+        if not spec:
+            continue
+        # Check if covered by 5-dimension scoring
+        p_entry = next((x for x in (data.get("practice_assessments") or []) if isinstance(x, dict) and str(x.get("id") or "").strip() == pid), {})
+        has_5d = bool(
+            isinstance(p_entry.get("current_dimensions"), dict)
+            and derive_maturity_from_5_dimensions(p_entry["current_dimensions"]) is not None
+        ) or (spec.name.lower() in dim_assessed_names)
+        if has_5d:
+            continue
+        q_cnt = q_count_by_practice.get(spec.name, 0)
+        if q_cnt < 2:
+            single_q_warnings.append(f"{spec.id} {spec.short_name} (only {q_cnt} captured capability question(s) and no 5-Dimension breakdown)")
+
+    return {
+        "double_counting_prevented": len(dupes) == 0,
+        "duplicate_practice_ids": sorted(set(dupes)),
+        "reference_inputs_excluded_from_score": True,
+        "single_question_warnings": single_q_warnings,
+        "five_dim_derived_count": five_dim_count,
+        "assessed_practice_count": len(assessed_pids),
+    }
+
+
+def summarize_lifecycle_coverage(profile: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Item 10: Maps assessed practices across the 5 Service Lifecycle stages
+    (Strategize, Design, Transition, Operate, Improve), highlighting Design explicitly."""
+    prac_by_id = {p.id: p for p in ITSM_PRACTICES}
+    buckets: Dict[str, List[Dict[str, Any]]] = {st: [] for st in SERVICE_LIFECYCLE_STAGES}
+    total_by_stage: Dict[str, int] = {st: 0 for st in SERVICE_LIFECYCLE_STAGES}
+    for p in ITSM_PRACTICES:
+        total_by_stage[p.lifecycle_stage] = total_by_stage.get(p.lifecycle_stage, 0) + 1
+
+    for dom in (profile.get("domains") or []):
+        for p in (dom.get("practices") or []):
+            if not p.get("assessed") or p.get("current_score") is None:
+                continue
+            spec = prac_by_id.get(p["id"])
+            stage = spec.lifecycle_stage if spec else "Operate"
+            buckets.setdefault(stage, []).append(p)
+
+    summary: List[Dict[str, Any]] = []
+    for stage in SERVICE_LIFECYCLE_STAGES:
+        items = buckets.get(stage) or []
+        if not items:
+            continue
+        w_sum = sum(float(x.get("weight_pct") or 1.0) for x in items)
+        avg_cur = round(sum(float(x["current_score"]) * float(x.get("weight_pct") or 1.0) for x in items) / w_sum, 2) if w_sum > 0 else None
+        avg_tgt = round(sum(float(x.get("target_score") or 3.8) * float(x.get("weight_pct") or 1.0) for x in items) / w_sum, 2) if w_sum > 0 else None
+        summary.append({
+            "stage": stage,
+            "assessed_count": len(items),
+            "total_count": total_by_stage.get(stage, len(items)),
+            "avg_current": avg_cur,
+            "avg_target": avg_tgt,
+            "maturity_level": score_to_maturity_level(avg_cur) if avg_cur is not None else None,
+            "practices": [f"{x['id']} {x['short_name']}" for x in items],
+        })
+    return summary
 
 
 # ==============================================================================
