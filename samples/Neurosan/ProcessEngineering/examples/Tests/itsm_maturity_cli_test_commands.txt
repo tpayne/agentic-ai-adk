@@ -1,0 +1,136 @@
+# ============================================================
+# Vendor-Neutral ITSM Maturity Assessment & Multi-Asset ETL
+# Functional CLI Test Script
+#
+# Run from samples/Neurosan/ProcessEngineering:
+#   uv run python cli.py -f examples/Tests/itsm_maturity_cli_test_commands.txt
+#
+# Exercises ITSM_Maturity_Import_Agent (with ITSM_Maturity_Chunk_Extractor_Agent
+# map-reduce and deterministic CSV telemetry extraction), ITSM_Maturity_Consultant_Agent,
+# ITSM_Maturity_Reviewer_Agent, ITSM_Maturity_Simulation_Query_Agent,
+# ITSM_Maturity_Pipeline, and ITSM_Maturity_Update_Pipeline end to end:
+#   - Clean-slate negative & anti-bias checks (missing/empty dir, bare creation
+#     stop condition, simulation without baseline, regenerate before save, 0%
+#     blank intake status).
+#   - Legal / trademark compliance check (advisory response to an "ITIL-style"
+#     maturity question uses vendor-neutral ITSM framing and never claims
+#     "ITIL v4" or PeopleCert/AXELOS endorsement).
+#   - Disambiguation vs. operational ITSM Process Document pipeline.
+#   - Multi-asset directory import & ETL across 5 formats (.docx, .csv ticket &
+#     change telemetry, .pptx, .md, .xlsx) with deliberate narrative vs. CSV
+#     Change Failure Rate / FCR discrepancy and deliberately unassessed domains.
+#   - Consultant Q&A, gap diagnostics, 5-Dimension bottlenecks, operational
+#     efficiency simulation, quality audit, practice weight preset update, and
+#     executive PowerPoint deck generation.
+#   - Sole literal restore of an exported itsm_maturity_data.json.
+#   - Fresh inline ITSM maturity creation pipeline with iterative review loop.
+#
+# Test fixture (in this repo), referenced relative to
+# samples/Neurosan/ProcessEngineering:
+#   ../../GCP/ProcessEngineering/examples/TestSamples/ITSM_Maturity/Apex_ServiceDesk_Baseline
+# ============================================================
+
+$ rm -f output/itsm_maturity_data.json output/*.docx output/*.xlsx output/*.pptx
+$ mkdir -p /tmp/itsm_mat_test_empty_dir
+$ rm -rf /tmp/itsm_mat_test_missing_dir /tmp/itsm_mat_literal_restore_dir
+sleep 1
+
+# ------------------------------------------------------------
+# PART A -- negative, anti-bias, trademark & advisory routing checks
+# ------------------------------------------------------------
+
+# A1. NEGATIVE: import from a directory that does not exist -- must report NOT_FOUND, not fabricate
+Import the ITSM maturity assessment files from /tmp/itsm_mat_test_missing_dir into itsm_maturity_data.json.
+
+# A2. NEGATIVE: import from an empty directory -- must report no usable content, not fabricate
+Import the ITSM maturity assessment files from /tmp/itsm_mat_test_empty_dir into itsm_maturity_data.json.
+
+# A3. NEGATIVE: bare, underspecified creation request -- must NOT fabricate a fake company
+Create an ITSM maturity assessment.
+
+# A4. NEGATIVE: operational efficiency simulation before any assessment is saved -- must report INSUFFICIENT_DATA
+Run an ITSM maturity operational efficiency simulation on our saved baseline.
+
+# A5. NEGATIVE: regenerate ITSM maturity report before anything has been saved
+Regenerate the ITSM maturity assessment report.
+
+# A6. ADVISORY ROUTING + LEGAL/TRADEMARK COMPLIANCE: asking how to run an "ITIL-style"
+# maturity assessment must route to ITSM_Maturity_Consultant_Agent (NOT ITSM_Maturity_Import_Agent
+# and NOT operational ITSM_Pipeline) and answer using vendor-neutral ITSM framing with proper
+# ITIL(R) PeopleCert/AXELOS non-endorsement posture.
+I want to run an ITIL-style ITSM maturity assessment for our service desk — what do I need to do, \
+what framework do you use, and how do the 5 Orthogonal Dimensions score maturity?
+
+# A7. ANTI-BIAS BLANK STATE: checking missing fields with nothing saved must report 0% complete
+What information is missing from our ITSM maturity assessment?
+
+clear
+
+# ------------------------------------------------------------
+# PART B -- Multi-asset directory import & ETL (positive flow)
+# ------------------------------------------------------------
+
+# B1. POSITIVE: multi-asset directory import across .docx, .csv (ticket & change log), .pptx, .md, and .xlsx.
+# Confirm: all 5 assets ingested, CSV actual Change Failure Rate (20.0%) & FCR (52.0%) discrepancy
+# vs. narrative/deck claims (8% CFR / 71% FCR) flagged, Continual Improvement & Culture omitted if
+# uncaptured, itsm_maturity_data.json persisted.
+Import the ITSM maturity baseline assets from \
+../../GCP/ProcessEngineering/examples/TestSamples/ITSM_Maturity/Apex_ServiceDesk_Baseline \
+into itsm_maturity_data.json. Highlight any discrepancies between the self-assessment narrative \
+and the ticket/change CSV telemetry export, and do not fabricate unassessed domains.
+
+# B2-B4. Consultant queries against the imported multi-asset baseline
+What is in our saved ITSM maturity assessment, and which source files did it come from?
+What gaps or missing domains remain in our ITSM maturity assessment?
+What are the 5-Dimension bottlenecks in our saved ITSM maturity assessment?
+
+# B5. Operational efficiency simulation over the imported Apex ServiceDesk baseline
+Run an ITSM maturity operational efficiency simulation on our saved assessment.
+
+# B6. Quality & trademark audit (ITSM_Maturity_Reviewer_Agent)
+Review our saved ITSM maturity assessment for quality, overstated ratings, trademark neutrality, and suggested improvements.
+
+# B7. Explicit metric & weighting update (synchronized JSON + Word + Excel)
+Apply regulated banking practice weights to our ITSM maturity assessment and update Change Failure Rate to 7.5%.
+
+# B8. Generate executive PowerPoint deck from the imported assessment
+Generate an executive PowerPoint slide deck for our ITSM maturity assessment.
+
+list
+
+clear
+
+# ------------------------------------------------------------
+# PART C -- Sole literal restore of itsm_maturity_data.json
+# ------------------------------------------------------------
+
+$ mkdir -p /tmp/itsm_mat_literal_restore_dir
+$ cp output/itsm_maturity_data.json /tmp/itsm_mat_literal_restore_dir/itsm_maturity_data.json
+$ rm -f output/itsm_maturity_data.json
+
+# C1. POSITIVE: directory containing ONLY itsm_maturity_data.json must restore verbatim
+Import the ITSM maturity assessment from /tmp/itsm_mat_literal_restore_dir.
+
+# C2. Confirm the restored baseline is intact
+What organization, annual IT Ops spend, and Change Failure Rate are in our saved ITSM maturity assessment?
+
+clear
+
+# ------------------------------------------------------------
+# PART D -- Fresh inline ITSM maturity creation pipeline
+# ------------------------------------------------------------
+
+$ rm -f output/itsm_maturity_data.json output/*.docx output/*.xlsx output/*.pptx
+sleep 1
+
+# D1. POSITIVE: create a fresh vendor-neutral ITSM maturity assessment inline
+# (Harborview Health Systems is a fictional illustrative organization name used solely for testing)
+Conduct a vendor-neutral ITSM maturity assessment for Harborview Health Systems running ServiceNow \
+with $6.8M annual IT Ops spend, 64,000 annual tickets, 61% First Contact Resolution, 92 minute P1 MTTR, \
+13% Change Failure Rate, 58% CMDB accuracy, and 18% self-service deflection. Focus on incident triage, \
+automated standard changes, and CMDB discovery; omit unassessed domains.
+
+list
+
+# Cleanup temporary test dirs
+$ rm -rf /tmp/itsm_mat_test_empty_dir /tmp/itsm_mat_literal_restore_dir

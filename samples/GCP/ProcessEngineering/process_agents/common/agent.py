@@ -294,6 +294,12 @@ from ..finops.import_agent import finops_import_agent
 from ..finops.consultant_agent import finops_consultant_agent
 from ..finops.reviewer_agent import finops_reviewer_agent
 from ..finops.simulation_agent import finops_simulation_query_agent
+from ..itsm_maturity.create_itsm_maturity_agent import full_itsm_maturity_pipeline
+from ..itsm_maturity.update_itsm_maturity_agent import update_itsm_maturity_pipeline
+from ..itsm_maturity.import_agent import itsm_maturity_import_agent
+from ..itsm_maturity.consultant_agent import itsm_maturity_consultant_agent
+from ..itsm_maturity.reviewer_agent import itsm_maturity_reviewer_agent
+from ..itsm_maturity.simulation_agent import itsm_maturity_simulation_query_agent
 
 # Signal handler for abnormal errors
 def handler(signum, frame):
@@ -385,6 +391,12 @@ root_agent = ProcessLlmAgent(
         finops_consultant_agent,
         finops_reviewer_agent,
         finops_simulation_query_agent,
+        full_itsm_maturity_pipeline,
+        update_itsm_maturity_pipeline,
+        itsm_maturity_import_agent,
+        itsm_maturity_consultant_agent,
+        itsm_maturity_reviewer_agent,
+        itsm_maturity_simulation_query_agent,
     ],
 )
 
@@ -2487,6 +2499,9 @@ def build_web_app(https: bool = True):
             "ea": "ea_data.json",
             "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
+            "itsm_maturity": "itsm_maturity_data.json",
+            "smm": "itsm_maturity_data.json",
+            "itsm_assessment": "itsm_maturity_data.json",
             "finops": "finops_data.json",
             **raw_xml_names,
             **graph_names,
@@ -2499,7 +2514,7 @@ def build_web_app(https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "'itsm', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
+                    "'itsm', 'itsm_maturity', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
                     "'cloudarch_vsdx', 'portfolio_backlog_project_plan', or "
                     "'proposal_response_project_plan'. The PERT/CPM diagrams "
                     "('portfolio_backlog_pert_cpm'/'proposal_response_pert_cpm') are images -- "
@@ -2527,6 +2542,9 @@ def build_web_app(https: bool = True):
                     "ea": "run the Enterprise Architecture pipeline at least once.",
                     "togaf": "run the Enterprise Architecture pipeline at least once.",
                     "itsm": "run the ITSM pipeline at least once.",
+                    "itsm_maturity": "run the ITSM maturity assessment pipeline at least once.",
+                    "smm": "run the ITSM maturity assessment pipeline at least once.",
+                    "itsm_assessment": "run the ITSM maturity assessment pipeline at least once.",
                     "finops": "run the FinOps assessment pipeline at least once.",
                 }
                 hint = missing_guidance.get(name, f"run the {name} pipeline at least once, then try again.")
@@ -2849,6 +2867,10 @@ def build_web_app(https: bool = True):
             "ea": "ea_data.json",
             "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
+            "finops": "finops_data.json",
+            "itsm_maturity": "itsm_maturity_data.json",
+            "smm": "itsm_maturity_data.json",
+            "itsm_assessment": "itsm_maturity_data.json",
         }
         filename = filenames.get(name)
         if filename is None:
@@ -2857,7 +2879,7 @@ def build_web_app(https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "or 'itsm'."
+                    "'itsm', 'finops', or 'itsm_maturity'."
                 ),
             }), 400
         with toolkit_paths.use_session(_web_session_id_for_get_request()):

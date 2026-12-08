@@ -40,12 +40,15 @@ from process_toolkit.docgen.presentation import (
 )
 from process_toolkit.finops.spreadsheet import export_finops_assessment_spreadsheet
 from process_toolkit.finops.validation import FinOpsMissingCriticalDataError
+from process_toolkit.itsm_maturity.spreadsheet import export_itsm_maturity_spreadsheet
+from process_toolkit.itsm_maturity.validation import ItsmMaturityMissingCriticalDataError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Canonical master JSON filenames expected by process_toolkit dispatchers.
 SCHEMA_MASTER_FILENAMES: Dict[str, str] = {
     "finops": "finops_data.json",
+    "itsm_maturity": "itsm_maturity_data.json",
     "design": "design_data.json",
     "enterprise_architecture": "ea_data.json",
     "ea": "ea_data.json",
@@ -57,6 +60,7 @@ SCHEMA_MASTER_FILENAMES: Dict[str, str] = {
 }
 
 FILENAME_TO_SCHEMA: Dict[str, str] = {
+    "itsm_maturity_data.json": "itsm_maturity",
     "finops_data.json": "finops",
     "design_data.json": "design",
     "ea_data.json": "enterprise_architecture",
@@ -102,6 +106,8 @@ def _resolve_output_dir(raw: Optional[str], fallback: Path) -> Path:
 def _infer_schema_from_payload(data: dict) -> Optional[str]:
     if not isinstance(data, dict):
         return None
+    if data.get("assessment_type") == "itsm_maturity" or "service_management_domains" in data:
+        return "itsm_maturity"
     if any(k in data for k in ("domains", "five_lens_assessment", "capability_weights", "actionable_recommendations")):
         return "finops"
     if any(k in data for k in ("itsm_practices", "service_catalog", "cmdb_configuration")):
@@ -230,7 +236,7 @@ def _stage_and_generate(
                 if schema in SUPPORTED_DECK_SCHEMA_TYPES:
                     try:
                         deck_path = create_executive_deck(process_name=resolved_name, schema_type=schema)
-                    except FinOpsMissingCriticalDataError as e:
+                    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
                         raise RuntimeError(f"ERROR: {e}") from e
                     if deck_path and os.path.isfile(deck_path):
                         dest = output_dir / Path(deck_path).name
@@ -254,9 +260,20 @@ def _stage_and_generate(
                     dest = output_dir / Path(xlsx_path).name
                     shutil.copy2(xlsx_path, dest)
                     produced.append(dest)
+                elif schema == "itsm_maturity":
+                    try:
+                        xlsx_path = export_itsm_maturity_spreadsheet(
+                            output_path=str(tmp_path / "itsm_maturity_populated.xlsx"),
+                            data=data,
+                        )
+                    except ItsmMaturityMissingCriticalDataError as e:
+                        raise RuntimeError(f"ERROR: {e}") from e
+                    dest = output_dir / Path(xlsx_path).name
+                    shutil.copy2(xlsx_path, dest)
+                    produced.append(dest)
                 elif len(formats) == 1:
                     print(
-                        f"Skipping xlsx: Excel export is currently only supported for 'finops' (got '{schema}').",
+                        f"Skipping xlsx: Excel export is currently only supported for 'finops' and 'itsm_maturity' (got '{schema}').",
                         file=sys.stderr,
                     )
         finally:
@@ -330,6 +347,71 @@ def regenerate_finops_examples() -> List[Path]:
     return produced
 
 
+def regenerate_itsm_maturity_examples() -> List[Path]:
+    """Regenerates all canonical committed Vendor-Neutral ITSM Maturity example artifacts in-place."""
+    itsm_dir = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / "ITSM_Maturity"
+    exec_decks_dir = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / "ExecutiveDecks"
+    json_path = itsm_dir / "itsm_maturity_data.json"
+    if not json_path.is_file():
+        raise FileNotFoundError(f"Canonical ITSM Maturity JSON not found: {json_path}")
+
+    with json_path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    produced: List[Path] = []
+    original_output_dir = paths.OUTPUT_DIR
+
+    with tempfile.TemporaryDirectory(prefix="regen_itsm_maturity_examples_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        shutil.copy2(json_path, tmp_path / "itsm_maturity_data.json")
+        paths.OUTPUT_DIR = str(tmp_path)
+        try:
+            # 1. Word assessment report
+            doc_res = create_standard_doc_from_file(process_name="ITSM Maturity", schema_type="itsm_maturity")
+            if isinstance(doc_res, str) and doc_res.startswith("ERROR:"):
+                raise RuntimeError(doc_res)
+            docx_matches = sorted(tmp_path.glob("*.docx"))
+            if not docx_matches:
+                raise RuntimeError("ITSM Maturity Word report generation produced no .docx output.")
+            report_dest = itsm_dir / "itsm_maturity_assessment_report.docx"
+            shutil.copy2(docx_matches[0], report_dest)
+            produced.append(report_dest)
+
+            # 2. PowerPoint executive deck (both examples/ITSM_Maturity and examples/ExecutiveDecks)
+            deck_path = create_executive_deck(process_name="ITSM Maturity", schema_type="itsm_maturity")
+            if not deck_path or not os.path.isfile(deck_path):
+                raise RuntimeError("ITSM Maturity PowerPoint generation produced no .pptx output.")
+            for dest in (
+                itsm_dir / "itsm_maturity_assessment_executive_deck.pptx",
+                exec_decks_dir / "itsm_maturity_assessment_executive_deck.pptx",
+            ):
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(deck_path, dest)
+                produced.append(dest)
+
+            # 3. Blank Excel questionnaire
+            blank_tmp = export_itsm_maturity_spreadsheet(
+                output_path=str(tmp_path / "blank.xlsx"),
+                blank_template=True,
+            )
+            blank_dest = itsm_dir / "itsm_maturity_questionnaire.xlsx"
+            shutil.copy2(blank_tmp, blank_dest)
+            produced.append(blank_dest)
+
+            # 4. Populated Excel example workbook
+            pop_tmp = export_itsm_maturity_spreadsheet(
+                output_path=str(tmp_path / "populated.xlsx"),
+                data=data,
+            )
+            pop_dest = itsm_dir / "itsm_maturity_example_populated.xlsx"
+            shutil.copy2(pop_tmp, pop_dest)
+            produced.append(pop_dest)
+        finally:
+            paths.OUTPUT_DIR = original_output_dir
+
+    return produced
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Regenerate Word (.docx), PowerPoint (.pptx), and FinOps Excel (.xlsx) artifacts directly from JSON without calling an LLM.",
@@ -377,6 +459,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Regenerate all canonical FinOps example files in examples/FinOps/ and sync examples/ExecutiveDecks/.",
     )
+    parser.add_argument(
+        "--itsm-maturity-examples",
+        action="store_true",
+        help="Regenerate all canonical Vendor-Neutral ITSM Maturity example files in examples/ITSM_Maturity/ and sync examples/ExecutiveDecks/.",
+    )
     return parser
 
 
@@ -384,11 +471,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if args.finops_examples:
-        produced = regenerate_finops_examples()
+    if args.finops_examples or args.itsm_maturity_examples:
+        produced = []
+        if args.finops_examples:
+            produced.extend(regenerate_finops_examples())
+        if args.itsm_maturity_examples:
+            produced.extend(regenerate_itsm_maturity_examples())
     else:
         if not args.input:
-            parser.error("Provide --input <path-to-json-or-dir> or pass --finops-examples.")
+            parser.error("Provide --input <path-to-json-or-dir>, --finops-examples, or --itsm-maturity-examples.")
         input_path = _resolve_path(args.input)
         json_path, schema = _locate_json_and_schema(input_path, args.schema)
         out_dir = _resolve_output_dir(args.output_dir, fallback=json_path.parent)

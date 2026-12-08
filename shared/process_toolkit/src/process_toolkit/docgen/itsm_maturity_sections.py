@@ -1,0 +1,502 @@
+"""Bespoke Word (.docx) document renderer for Vendor-Neutral IT Service Management
+(ITSM) Maturity Assessment Reports.
+
+Framework & Trademark Notice:
+    Independent, MIT-licensed open-source utility structured around vendor-neutral
+    IT Service Management (ITSM) best practices (informed by general service-management
+    principles and ISO/IEC 20000-1 concepts). ITIL(R) is a registered trademark of
+    PeopleCert / AXELOS Limited; ISO(R) is a registered trademark of ISO. Not affiliated
+    with, endorsed by, sponsored by, or certified by PeopleCert, AXELOS Limited, or ISO.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import re
+import tempfile
+from typing import Any, Dict, List, Optional
+
+import docx
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches, Pt, RGBColor
+
+from process_toolkit.docgen.itsm_maturity_charts import (
+    extract_dimension_scores_0_to_20,
+    generate_itsm_maturity_chart_bundle,
+)
+from process_toolkit.docgen.design_sections import _natural_sort_key, _set_header_row
+from process_toolkit.docgen.structure import (
+    _set_cell_bullets,
+    apply_iso_table_formatting,
+)
+from process_toolkit.itsm_maturity.taxonomy import (
+    ITSM_MATURITY_FRAMEWORK_VERSION,
+    ITSM_MATURITY_STANDARD_REF,
+    TRADEMARK_NOTICE_FOOTER,
+    TRADEMARK_NOTICE_FULL,
+)
+from process_toolkit.itsm_maturity.validation import (
+    get_captured_organization_name,
+    get_captured_roadmap_phases,
+    has_captured_adoption_playbook,
+    has_captured_dimension_assessments,
+    has_captured_executive_summary,
+    has_captured_findings,
+    has_captured_recommendations,
+    has_captured_value,
+    normalize_captured_domains,
+    summarize_itsm_dimension_bottlenecks,
+    validate_itsm_maturity_critical_data,
+)
+
+_HEX_NAVY = RGBColor(15, 23, 42)
+_HEX_BLUE = RGBColor(30, 58, 138)
+_HEX_SLATE = RGBColor(71, 85, 105)
+
+_ACRONYM_MAP = {
+    "cmdb": "CMDB",
+    "grc": "GRC",
+    "kcs": "KCS",
+    "csat": "CSAT",
+    "p1": "P1",
+    "mttr": "MTTR",
+    "aiops": "AIOps",
+    "kedb": "KEDB",
+    "ocm": "OCM",
+    "cab": "CAB",
+    "cicd": "CI/CD",
+    "itam": "ITAM",
+    "ham": "HAM",
+    "sam": "SAM",
+    "sla": "SLA",
+    "xla": "XLA",
+    "slo": "SLO",
+    "dr": "DR",
+    "siam": "SIAM",
+    "ola": "OLA",
+    "uc": "UC",
+    "soc": "SOC",
+    "itsm": "ITSM",
+    "jml": "JML",
+    "fcr": "FCR",
+    "csi": "CSI",
+    "cfr": "CFR",
+    "kpi": "KPI",
+    "kpis": "KPIs",
+    "tco": "TCO",
+    "roi": "ROI",
+    "fte": "FTE",
+    "msp": "MSP",
+    "coe": "CoE",
+    "mim": "MIM",
+    "pir": "PIR",
+    "mgmt": "Management",
+    "ops": "Operations",
+    "and": "&",
+}
+
+
+def _format_itsm_label(raw_key: str) -> str:
+    """Formats snake_case ITSM schema keys into clean executive labels preserving acronyms."""
+    parts = [p for p in str(raw_key or "").strip().split("_") if p]
+    if not parts:
+        return ""
+    formatted = [_ACRONYM_MAP.get(p.lower(), p.capitalize()) for p in parts]
+    return " ".join(formatted)
+
+
+def _add_centered_picture(doc: docx.Document, img_path: Optional[str], width_inches: float = 6.3, caption: str = "") -> None:
+    if not img_path or not os.path.isfile(img_path):
+        return
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.add_run().add_picture(img_path, width=Inches(width_inches))
+    if caption:
+        cp = doc.add_paragraph()
+        cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r = cp.add_run(caption)
+        r.italic = True
+        r.font.size = Pt(8.5)
+        r.font.color.rgb = _HEX_SLATE
+
+
+def _resolve_display_spend(es: Dict[str, Any]) -> Optional[str]:
+    raw = es.get("annual_it_ops_spend_estimate")
+    if has_captured_value(raw):
+        return str(raw).strip()
+    typed = es.get("annual_it_ops_spend_usd")
+    if isinstance(typed, (int, float)) and not isinstance(typed, bool) and math.isfinite(typed) and typed >= 0:
+        return f"${typed:,.0f}"
+    return None
+
+
+def _resolve_display_efficiency(es: Dict[str, Any]) -> Optional[str]:
+    raw = es.get("estimated_efficiency_gain_percentage")
+    if has_captured_value(raw):
+        return str(raw).strip()
+    p_min = es.get("estimated_efficiency_pct_min")
+    p_max = es.get("estimated_efficiency_pct_max")
+    v_min = isinstance(p_min, (int, float)) and not isinstance(p_min, bool) and math.isfinite(p_min) and 0.0 <= p_min <= 100.0
+    v_max = isinstance(p_max, (int, float)) and not isinstance(p_max, bool) and math.isfinite(p_max) and 0.0 <= p_max <= 100.0
+    if v_min and v_max:
+        lo, hi = min(float(p_min), float(p_max)), max(float(p_min), float(p_max))
+        return f"{lo:g}%" if lo == hi else f"{lo:g}% - {hi:g}%"
+    if v_min:
+        return f"{float(p_min):g}%"
+    if v_max:
+        return f"{float(p_max):g}%"
+    return None
+
+
+def _resolve_display_tickets(es: Dict[str, Any]) -> Optional[str]:
+    raw = es.get("annual_ticket_volume")
+    if has_captured_value(raw):
+        return str(raw).strip()
+    typed = es.get("annual_ticket_volume_count")
+    if isinstance(typed, (int, float)) and not isinstance(typed, bool) and math.isfinite(typed) and typed >= 0:
+        return f"{int(round(typed)):,} tickets/yr"
+    return None
+
+
+def build_itsm_maturity_document(
+    doc: docx.Document,
+    data: Dict[str, Any],
+    process_name: str,
+    output_path: str,
+) -> str:
+    """Populates a styled Word (.docx) Vendor-Neutral ITSM Maturity Assessment Report."""
+    validate_itsm_maturity_critical_data(data, artifact_label="ITSM maturity Word report")
+
+    org_name = get_captured_organization_name(data) or process_name
+    meta = data.get("document_metadata") if isinstance(data.get("document_metadata"), dict) else {}
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+
+    # Set running header and footer across sections with Independence & Trademark Notice
+    for sec in doc.sections:
+        hp = sec.header.paragraphs[0]
+        hp.text = f"{org_name} — Vendor-Neutral Enterprise ITSM Maturity Assessment (Independent / Non-Official)"
+        hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for run in hp.runs:
+            run.font.size = Pt(7.5)
+            run.font.color.rgb = _HEX_SLATE
+
+        fp = sec.footer.paragraphs[0]
+        fp.text = f"Confidential — {org_name} | {TRADEMARK_NOTICE_FOOTER}"
+        fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for run in fp.runs:
+            run.font.size = Pt(7.5)
+            run.font.color.rgb = _HEX_SLATE
+
+    # Cover Page
+    title_p = doc.add_paragraph()
+    title_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    r_kicker = title_p.add_run("ENTERPRISE IT SERVICE MANAGEMENT MATURITY ASSESSMENT\n")
+    r_kicker.bold = True
+    r_kicker.font.size = Pt(11)
+    r_kicker.font.color.rgb = _HEX_BLUE
+    r_title = title_p.add_run(str(meta.get("title") or f"{org_name} — ITSM Maturity Assessment Report"))
+    r_title.bold = True
+    r_title.font.size = Pt(22)
+    r_title.font.color.rgb = _HEX_NAVY
+
+    doc.add_paragraph(f"Framework: {data.get('framework_version') or ITSM_MATURITY_FRAMEWORK_VERSION} ({data.get('standard_reference') or ITSM_MATURITY_STANDARD_REF})")
+
+    meta_rows = [
+        ("Organization", org_name),
+        ("Lead Assessor", str(meta.get("assessor") or "—")),
+        ("Assessment Date", str(meta.get("assessment_date") or "—")),
+        ("Scope", str(meta.get("scope") or "—")),
+        ("ITSM Platform(s)", str(es.get("primary_itsm_platform") or ", ".join(meta.get("itsm_platforms") or []) or "—")),
+        ("Document Version / Status", f"{meta.get('version') or '1.0'} ({meta.get('status') or 'draft'})"),
+    ]
+    tbl_meta = doc.add_table(rows=1, cols=2)
+    _set_header_row(tbl_meta, ["Document Control Field", "Value"])
+    for k, v in meta_rows:
+        rc = tbl_meta.add_row().cells
+        rc[0].text = k
+        rc[1].text = v
+    apply_iso_table_formatting(tbl_meta, doc)
+
+    p_notice = doc.add_paragraph()
+    rn_lbl = p_notice.add_run("Framework & Trademark Notice: ")
+    rn_lbl.bold = True
+    rn_lbl.font.size = Pt(8.5)
+    rn_body = p_notice.add_run(TRADEMARK_NOTICE_FULL.replace("Framework & Trademark Notice: ", ""))
+    rn_body.italic = True
+    rn_body.font.size = Pt(8.5)
+    rn_body.font.color.rgb = _HEX_SLATE
+    doc.add_page_break()
+
+    with tempfile.TemporaryDirectory(prefix="itsm_mat_doc_charts_") as chart_dir:
+        bundle = generate_itsm_maturity_chart_bundle(data, out_dir=chart_dir)
+        profile = bundle["profile"]
+        bridge = bundle["efficiency_bridge"]
+
+        sec_num = 1
+
+        # 1. Notice & Methodology
+        doc.add_heading(f"{sec_num}.0 Assessment Notice, Methodology & Trademark Disclosure", level=1)
+        sec_num += 1
+        doc.add_paragraph(TRADEMARK_NOTICE_FULL)
+        doc.add_paragraph(
+            "This assessment evaluates service management capability across 4 Domains, 20 vendor-neutral Practices, "
+            "and 5 Orthogonal Dimensions (Governance & Policy, Process & Workflow, People & Culture, "
+            "Technology & Automation, Metrics & Continual Improvement) on a 1.0–5.0 maturity continuum "
+            "(Initial, Developing, Defined, Managed, Optimizing)."
+        )
+        _add_centered_picture(doc, bundle.get("domains_map"), width_inches=6.35, caption="Vendor-Neutral 4-Domain × 20-Practice Service Management Taxonomy.")
+
+        # 2. Executive Summary
+        if has_captured_executive_summary(data) or profile["assessed_practice_count"] > 0:
+            doc.add_heading(f"{sec_num}.0 Executive Summary", level=1)
+            sec_num += 1
+
+            kpis: List[tuple] = []
+            if profile.get("overall_current_maturity") or has_captured_value(es.get("overall_maturity")):
+                kpis.append(("Overall Maturity", str(profile.get("overall_current_maturity") or es.get("overall_maturity"))))
+            if profile.get("overall_current") is not None:
+                kpis.append(("Weighted Score (1-5)", f"{profile['overall_current']:.2f}"))
+            if profile.get("overall_target") is not None:
+                kpis.append(("Target Score (1-5)", f"{profile['overall_target']:.2f}"))
+            if profile.get("overall_benchmark") is not None:
+                kpis.append(("Industry Benchmark", f"{profile['overall_benchmark']:.2f}"))
+            disp_tickets = _resolve_display_tickets(es)
+            if disp_tickets:
+                kpis.append(("Annual Ticket Volume", disp_tickets))
+            disp_spend = _resolve_display_spend(es)
+            if disp_spend:
+                kpis.append(("Annual IT Ops Spend", disp_spend))
+            disp_eff = _resolve_display_efficiency(es)
+            if disp_eff:
+                kpis.append(("Target Efficiency Gain", disp_eff))
+
+            if kpis:
+                t_kpi = doc.add_table(rows=1, cols=len(kpis))
+                _set_header_row(t_kpi, [k for k, _ in kpis])
+                r_kpi = t_kpi.add_row().cells
+                for i_k, (_, v_k) in enumerate(kpis):
+                    r_kpi[i_k].text = v_k
+                apply_iso_table_formatting(t_kpi, doc)
+                doc.add_paragraph()
+
+            if has_captured_value(es.get("executive_takeaway")):
+                doc.add_paragraph(str(es["executive_takeaway"]).strip())
+
+            p_w = doc.add_paragraph()
+            rw = p_w.add_run("Scoring & Practice Weighting Model: ")
+            rw.bold = True
+            p_w.add_run(profile.get("weights_note", ""))
+
+            _add_centered_picture(doc, bundle.get("executive_overview"), width_inches=6.35, caption="Current vs. Target Service Management Maturity against Industry Benchmark.")
+            _add_centered_picture(doc, bundle.get("efficiency_waterfall"), width_inches=6.35, caption="Annualized Operational Efficiency & Cost-Avoidance Bridge.")
+
+            strengths = [str(s).strip() for s in (es.get("key_strengths") or []) if has_captured_value(s)]
+            gaps = [str(g).strip() for g in (es.get("critical_gaps") or []) if has_captured_value(g)]
+            if strengths or gaps:
+                t_sg = doc.add_table(rows=1, cols=2)
+                _set_header_row(t_sg, ["Observed Operational Strengths", "Priority Gaps & Bottlenecks"])
+                r_sg = t_sg.add_row().cells
+                _set_cell_bullets(r_sg[0], strengths)
+                _set_cell_bullets(r_sg[1], gaps)
+                apply_iso_table_formatting(t_sg, doc)
+                doc.add_paragraph()
+
+            # Top Priority Actions Summary
+            recs = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
+            if recs:
+                doc.add_heading("Priority Modernization Actions (Top ROI)", level=2)
+                t_top = doc.add_table(rows=1, cols=5)
+                _set_header_row(t_top, ["Rank", "Practice / Domain", "Priority Action", "Effort", "Impact / Horizon"])
+                for idx_a, rec in enumerate(recs[:10], start=1):
+                    row = t_top.add_row().cells
+                    row[0].text = str(idx_a)
+                    row[1].text = str(rec.get("practice") or rec.get("domain") or "ITSM")
+                    row[2].text = str(rec.get("title") or "")
+                    row[3].text = str(rec.get("effort") or "—")
+                    imp = str(rec.get("financial_impact") or rec.get("operational_impact") or "—")
+                    hor = str(rec.get("horizon") or "")
+                    row[4].text = f"{imp} ({hor})" if hor else imp
+                apply_iso_table_formatting(t_top, doc)
+                doc.add_paragraph()
+
+        # 3. Full 20-Practice Dashboard & Weighting Model
+        if bundle.get("full_dashboard") or bundle.get("weighting_model"):
+            doc.add_heading(f"{sec_num}.0 Service Management Maturity Dashboard & Weighting Model", level=1)
+            sec_num += 1
+            _add_centered_picture(doc, bundle.get("full_dashboard"), width_inches=6.4, caption="4-Domain × 20-Practice Maturity Dashboard.")
+            _add_centered_picture(doc, bundle.get("weighting_model"), width_inches=6.35, caption="Configurable Percentage Weighting Distribution across Domains & Practices.")
+
+        # 4. Per-Domain Practice Deep-Dives
+        assessed_doms = [d for d in profile["domains"] if d["assessed"]]
+        if assessed_doms:
+            doc.add_heading(f"{sec_num}.0 Domain & Practice Assessment Details", level=1)
+            sec_num += 1
+            for dom in assessed_doms:
+                doc.add_heading(f"Domain {dom['number']}: {dom['title']} ({dom['current_score']:.2f}/5.0 — {dom['current_maturity']})", level=2)
+                _add_centered_picture(doc, bundle["domain_charts"].get(dom["key"]), width_inches=6.2)
+                t_p = doc.add_table(rows=1, cols=6)
+                _set_header_row(t_p, ["ID", "Practice", "Weight", "Current", "Target", "Assessment & Recommendation"])
+                for p in dom["practices"]:
+                    if not p["assessed"]:
+                        continue
+                    row = t_p.add_row().cells
+                    row[0].text = p["id"]
+                    row[1].text = p["name"]
+                    row[2].text = f"{p['weight_pct']:.1f}%"
+                    row[3].text = f"{p['current_score']:.1f} ({p['current_maturity']})"
+                    row[4].text = f"{p['target_score']:.1f} ({p['target_maturity']})"
+                    notes_parts = []
+                    if p.get("current_situation"):
+                        notes_parts.append(f"Current: {p['current_situation']}")
+                    if p.get("recommendation"):
+                        notes_parts.append(f"Action: {p['recommendation']}")
+                    row[5].text = "\n".join(notes_parts) or p["description"]
+                apply_iso_table_formatting(t_p, doc)
+                doc.add_paragraph()
+
+        # 5. Captured Operational Domain Metrics
+        norm_doms = normalize_captured_domains(data)
+        if norm_doms:
+            doc.add_heading(f"{sec_num}.0 Operational Service Management Metrics Baseline", level=1)
+            sec_num += 1
+            t_m = doc.add_table(rows=1, cols=3)
+            _set_header_row(t_m, ["Operational Domain", "Captured Maturity", "Key Observed Telemetry & Practice Indicators"])
+            for dk, dval in norm_doms.items():
+                row = t_m.add_row().cells
+                row[0].text = _format_itsm_label(dk)
+                row[1].text = str(dval.get("maturity") or "—")
+                metrics_lines = [
+                    f"{_format_itsm_label(k)}: {v}"
+                    for k, v in dval.items()
+                    if k not in ("maturity", "findings", "recommendations") and has_captured_value(v)
+                ]
+                _set_cell_bullets(row[2], metrics_lines)
+            apply_iso_table_formatting(t_m, doc)
+            doc.add_paragraph()
+
+        # 6. 5-Dimension Orthogonal Assessment
+        if has_captured_dimension_assessments(data):
+            doc.add_heading(f"{sec_num}.0 5-Dimension Orthogonal Diagnostic Assessment", level=1)
+            sec_num += 1
+            _add_centered_picture(doc, bundle.get("dimension_radar"), width_inches=5.6, caption="5-Dimension Current vs. Target Maturity Profile (0-4 Scale).")
+            bn = summarize_itsm_dimension_bottlenecks(data)
+            if bn.get("bottleneck_dimension"):
+                doc.add_paragraph(
+                    f"Primary Systemic Bottleneck: {bn['bottleneck_dimension']} | "
+                    f"Strongest Dimension: {bn.get('strongest_dimension') or '—'} "
+                    f"(across {bn['assessed_records']} assessed practice cohort(s))."
+                )
+            t_d = doc.add_table(rows=1, cols=6)
+            _set_header_row(t_d, ["Practice", "Target Cohort", "Current (0-20)", "Target (0-20)", "Gap", "Notes"])
+            for rec in (data.get("dimension_assessments") or []):
+                if not isinstance(rec, dict) or not has_captured_value(rec):
+                    continue
+                p_dim = extract_dimension_scores_0_to_20(rec)
+                row = t_d.add_row().cells
+                row[0].text = p_dim["practice"]
+                row[1].text = p_dim["target_group"] or "—"
+                row[2].text = str(p_dim["current_total"] if p_dim["current_total"] is not None else "—")
+                row[3].text = str(p_dim["target_total"] if p_dim["target_total"] is not None else "—")
+                row[4].text = str(p_dim["gap"] if p_dim["gap"] is not None else "—")
+                row[5].text = str(rec.get("notes") or rec.get("comments") or "—")
+            apply_iso_table_formatting(t_d, doc)
+            doc.add_paragraph()
+
+        # 7. Observations & Gap Analysis
+        if has_captured_findings(data):
+            doc.add_heading(f"{sec_num}.0 Observations & Operational Gap Analysis", level=1)
+            sec_num += 1
+            f_items = [f for f in (data.get("observations_and_findings") or []) if isinstance(f, dict) and has_captured_value(f)]
+            t_f = doc.add_table(rows=1, cols=6)
+            _set_header_row(t_f, ["Finding ID", "Domain", "Severity", "Finding Title", "Description", "Business Impact"])
+            for item in sorted(f_items, key=lambda x: _natural_sort_key(x.get("id") or x.get("finding_id"))):
+                row = t_f.add_row().cells
+                row[0].text = str(item.get("id") or item.get("finding_id") or "")
+                row[1].text = str(item.get("domain") or "")
+                row[2].text = str(item.get("severity") or "")
+                row[3].text = str(item.get("title") or "")
+                row[4].text = str(item.get("description") or "")
+                row[5].text = str(item.get("business_impact") or "")
+            apply_iso_table_formatting(t_f, doc)
+            doc.add_paragraph()
+
+        # 8. Prioritized Actionable Recommendations
+        if has_captured_recommendations(data):
+            doc.add_heading(f"{sec_num}.0 Prioritized Modernization Recommendations", level=1)
+            sec_num += 1
+            _add_centered_picture(doc, bundle.get("roi_matrix"), width_inches=6.2, caption="ITSM Modernization Prioritization Matrix (Impact vs. Implementation Effort).")
+            r_items = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
+            t_r = doc.add_table(rows=1, cols=7)
+            _set_header_row(t_r, ["Rec ID", "Priority", "Domain", "Title", "Effort", "Impact", "Action Plan"])
+            for item in sorted(r_items, key=lambda x: _natural_sort_key(x.get("id") or x.get("recommendation_id"))):
+                row = t_r.add_row().cells
+                row[0].text = str(item.get("id") or item.get("recommendation_id") or "")
+                row[1].text = str(item.get("priority") or "")
+                row[2].text = str(item.get("domain") or "")
+                row[3].text = str(item.get("title") or "")
+                row[4].text = str(item.get("effort") or "")
+                row[5].text = str(item.get("financial_impact") or item.get("operational_impact") or "")
+                raw_plan = item.get("action_plan")
+                if isinstance(raw_plan, str) and "\n" in raw_plan:
+                    steps = [re.sub(r"^\s*\d+\.\s*", "", ln).strip() for ln in raw_plan.splitlines() if ln.strip()]
+                    _set_cell_bullets(row[6], steps)
+                else:
+                    _set_cell_bullets(row[6], raw_plan)
+            apply_iso_table_formatting(t_r, doc)
+            doc.add_paragraph()
+
+        # 9. Phased Implementation Roadmap
+        phases = get_captured_roadmap_phases(data)
+        if phases:
+            doc.add_heading(f"{sec_num}.0 Phased 180-Day Implementation Roadmap", level=1)
+            sec_num += 1
+            phase_labels = {
+                "phase_1_quick_wins": "Phase 1: Quick Wins & Stabilization (0-30 Days)",
+                "phase_2_foundations": "Phase 2: Standardization & Automation Foundations (30-90 Days)",
+                "phase_3_scale_and_culture": "Phase 3: Scale, AIOps & Experience Culture (90-180 Days)",
+            }
+            t_rm = doc.add_table(rows=1, cols=2)
+            _set_header_row(t_rm, ["Implementation Horizon", "Key Deliverables & Milestones"])
+            for pk, items_list in phases.items():
+                row = t_rm.add_row().cells
+                row[0].text = phase_labels.get(pk, pk)
+                _set_cell_bullets(row[1], items_list)
+            apply_iso_table_formatting(t_rm, doc)
+            doc.add_paragraph()
+
+        # 10. Operating Model & Adoption Playbook
+        if has_captured_adoption_playbook(data):
+            doc.add_heading(f"{sec_num}.0 Operating Model & Organizational Change Playbook", level=1)
+            sec_num += 1
+            _add_centered_picture(doc, bundle.get("adoption_playbook"), width_inches=6.2, caption="3-Stage Service Management Adoption & OCM Playbook.")
+            pb = data.get("adoption_playbook") or {}
+            t_pb = doc.add_table(rows=1, cols=2)
+            _set_header_row(t_pb, ["Playbook Element", "Target Design & Guidance"])
+            for k, v in pb.items():
+                if not has_captured_value(v):
+                    continue
+                row = t_pb.add_row().cells
+                row[0].text = _format_itsm_label(k)
+                if isinstance(v, list):
+                    _set_cell_bullets(row[1], v)
+                else:
+                    row[1].text = str(v)
+            apply_iso_table_formatting(t_pb, doc)
+            doc.add_paragraph()
+
+        # 11. Glossary & References
+        gloss = [g for g in (data.get("glossary_and_references") or []) if isinstance(g, dict) and has_captured_value(g)]
+        if gloss:
+            doc.add_heading(f"{sec_num}.0 Glossary & Industry References", level=1)
+            t_g = doc.add_table(rows=1, cols=2)
+            _set_header_row(t_g, ["Term / Standard", "Definition & Context"])
+            for g in gloss:
+                row = t_g.add_row().cells
+                row[0].text = str(g.get("term") or "")
+                row[1].text = str(g.get("definition") or "")
+            apply_iso_table_formatting(t_g, doc)
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    doc.save(output_path)
+    return os.path.abspath(output_path)

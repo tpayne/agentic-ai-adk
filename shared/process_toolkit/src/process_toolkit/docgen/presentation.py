@@ -31,8 +31,13 @@ from process_toolkit.docgen.finops_charts import (
     extract_lens_scores_0_to_20,
     generate_finops_chart_bundle,
 )
+from process_toolkit.docgen.itsm_maturity_charts import (
+    extract_dimension_scores_0_to_20,
+    generate_itsm_maturity_chart_bundle,
+)
 from process_toolkit.schema.process_json import detect_schema_type_from_disk
 from process_toolkit.schema.finops_json import load_master_finops_json
+from process_toolkit.schema.itsm_maturity_json import load_master_itsm_maturity_json
 from process_toolkit.schema.design_json import load_master_design_json
 from process_toolkit.schema.process_json import load_master_process_json
 from process_toolkit.schema.ea_json import load_master_ea_json
@@ -3892,6 +3897,1089 @@ def generate_itsm_deck(
     return out_path
 
 
+def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM Maturity") -> str:
+    """Builds an Executive PowerPoint presentation for a Vendor-Neutral IT Service
+    Management (ITSM) Maturity Assessment (informed by general service-management
+    best practices and ISO/IEC 20000-1 principles; independent and not affiliated
+    with or endorsed by PeopleCert, AXELOS Limited, or ISO).
+
+    Strictly renders ONLY slides, KPIs, tables, charts, and bullets backed by data
+    actually captured in ``data``. Validates critical required fields upfront and
+    raises ``ItsmMaturityMissingCriticalDataError`` if critical data is missing.
+    """
+    from process_toolkit.itsm_maturity.taxonomy import (
+        TRADEMARK_NOTICE_FOOTER,
+        TRADEMARK_NOTICE_FULL,
+        domain_effective_weight,
+    )
+    from process_toolkit.itsm_maturity.validation import (
+        get_captured_organization_name,
+        get_captured_roadmap_phases,
+        has_captured_adoption_playbook,
+        has_captured_executive_summary,
+        has_captured_value,
+        normalize_captured_domains,
+        validate_itsm_maturity_critical_data,
+    )
+    from process_toolkit.itsm_maturity.weights import format_domain_weights_note, resolve_weights
+
+    validate_itsm_maturity_critical_data(data, artifact_label="ITSM maturity executive deck")
+
+    prs = _init_widescreen_presentation()
+
+    meta = data.get("document_metadata") if isinstance(data.get("document_metadata"), dict) else {}
+    assess_meta = data.get("assessment_metadata") if isinstance(data.get("assessment_metadata"), dict) else {}
+    org_name = get_captured_organization_name(data) or process_name
+    title = f"{org_name} — Enterprise ITSM Maturity Assessment"
+    subtitle = "Vendor-Neutral Service Management Evaluation & Modernization Roadmap"
+
+    chart_bundle = None
+    try:
+        chart_bundle = generate_itsm_maturity_chart_bundle(data)
+    except Exception:
+        logger.exception("Failed to generate ITSM maturity visual chart bundle for PowerPoint deck.")
+
+    profile = (chart_bundle or {}).get("profile") or {}
+    resolved_weights = profile.get("weights") or resolve_weights(data)
+    weights_note = profile.get("weights_note") or format_domain_weights_note(resolved_weights)
+    sc_area_w = resolved_weights.get("scorecard_area_weights") or {}
+    exec_summary = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+
+    overall_mat: Optional[str] = profile.get("overall_current_maturity") or (
+        str(exec_summary["overall_maturity"]).strip() if has_captured_value(exec_summary.get("overall_maturity")) else None
+    )
+    mat_score_num = profile.get("overall_current")
+    if mat_score_num is None and isinstance(exec_summary.get("maturity_score"), (int, float)) and not isinstance(exec_summary.get("maturity_score"), bool):
+        mat_score_num = round(float(exec_summary["maturity_score"]), 1)
+    mat_score: Optional[str] = f"{mat_score_num}" if mat_score_num is not None else None
+
+    target_score_num = profile.get("overall_target")
+    if target_score_num is None and isinstance(exec_summary.get("target_maturity_score"), (int, float)) and not isinstance(exec_summary.get("target_maturity_score"), bool):
+        target_score_num = round(float(exec_summary["target_maturity_score"]), 1)
+    target_score: Optional[str] = f"{target_score_num}" if target_score_num is not None else None
+
+    bench_score_num = profile.get("overall_benchmark")
+    if bench_score_num is None and isinstance(exec_summary.get("industry_benchmark_score"), (int, float)) and not isinstance(exec_summary.get("industry_benchmark_score"), bool):
+        bench_score_num = round(float(exec_summary["industry_benchmark_score"]), 1)
+    bench_score: Optional[str] = f"{bench_score_num}" if bench_score_num is not None else None
+
+    unweighted_num = profile.get("unweighted_current")
+    unweighted_score: Optional[str] = f"{unweighted_num}" if unweighted_num is not None else mat_score
+
+    raw_spend = exec_summary.get("annual_it_ops_spend_estimate")
+    spend: Optional[str] = str(raw_spend).strip() if has_captured_value(raw_spend) else None
+    if not spend:
+        typed_spend = exec_summary.get("annual_it_ops_spend_usd")
+        if isinstance(typed_spend, (int, float)) and not isinstance(typed_spend, bool) and math.isfinite(typed_spend) and typed_spend >= 0:
+            spend = f"${typed_spend:,.0f}"
+
+    raw_tickets = exec_summary.get("annual_ticket_volume")
+    tickets: Optional[str] = str(raw_tickets).strip() if has_captured_value(raw_tickets) else None
+    if not tickets:
+        typed_tk = exec_summary.get("annual_ticket_volume_count")
+        if isinstance(typed_tk, (int, float)) and not isinstance(typed_tk, bool) and math.isfinite(typed_tk) and typed_tk >= 0:
+            tickets = f"{int(round(typed_tk)):,}/yr"
+
+    raw_eff = exec_summary.get("estimated_efficiency_gain_percentage")
+    eff_gain: Optional[str] = str(raw_eff).strip() if has_captured_value(raw_eff) else None
+    if not eff_gain:
+        p_min = exec_summary.get("estimated_efficiency_pct_min")
+        p_max = exec_summary.get("estimated_efficiency_pct_max")
+        valid_min = isinstance(p_min, (int, float)) and not isinstance(p_min, bool) and math.isfinite(p_min) and 0.0 <= p_min <= 100.0
+        valid_max = isinstance(p_max, (int, float)) and not isinstance(p_max, bool) and math.isfinite(p_max) and 0.0 <= p_max <= 100.0
+        if valid_min and valid_max:
+            lo, hi = min(float(p_min), float(p_max)), max(float(p_min), float(p_max))
+            eff_gain = f"{lo:g}%" if lo == hi else f"{lo:g}% - {hi:g}%"
+        elif valid_min:
+            eff_gain = f"{float(p_min):g}%"
+        elif valid_max:
+            eff_gain = f"{float(p_max):g}%"
+
+    eff_kpi_val = eff_gain
+    eff_kpi_sub = "Shift-Left, Deflection & Change Stability"
+    if eff_gain and "(" in eff_gain and ")" in eff_gain:
+        m_eff = re.match(r"^\s*([^(]+?)\s*\(([^)]+)\)\s*$", eff_gain)
+        if m_eff:
+            eff_kpi_val = m_eff.group(1).strip()
+            eff_kpi_sub = f"{m_eff.group(2).strip()} Value Potential"
+
+    domains = normalize_captured_domains(data)
+    sd_dom = domains.get("service_desk_and_experience") if isinstance(domains.get("service_desk_and_experience"), dict) else {}
+    fcr = str(sd_dom["first_contact_resolution_percentage"]).strip() if has_captured_value(sd_dom.get("first_contact_resolution_percentage")) else None
+    chg_dom = domains.get("change_and_release") if isinstance(domains.get("change_and_release"), dict) else {}
+    cfr = str(chg_dom["change_failure_rate_percentage"]).strip() if has_captured_value(chg_dom.get("change_failure_rate_percentage")) else None
+
+    bridge = (chart_bundle or {}).get("efficiency_bridge") or None
+    recs_all = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
+    obs = [o for o in (data.get("observations_and_findings") or []) if isinstance(o, dict) and has_captured_value(o)]
+    dim_assessments = [da for da in (data.get("dimension_assessments") or []) if isinstance(da, dict) and has_captured_value(da)][:6]
+    captured_roadmap = get_captured_roadmap_phases(data)
+
+    def _domain_action_hint(dom_dict: Dict[str, Any], keywords: Tuple[str, ...]) -> str:
+        if has_captured_value(dom_dict.get("recommendations")):
+            return str(dom_dict["recommendations"]).strip()[:110]
+        def _matches_kw(text: str) -> bool:
+            for kw in keywords:
+                if len(kw) <= 3:
+                    if re.search(rf"\b{re.escape(kw)}\b", text):
+                        return True
+                elif kw in text:
+                    return True
+            return False
+        for r in recs_all:
+            r_prac_title = f"{r.get('practice') or ''} {r.get('title') or ''}".lower()
+            if _matches_kw(r_prac_title):
+                t = str(r.get("title") or "").strip()
+                if t:
+                    return t[:110]
+        for r in recs_all:
+            r_dom = str(r.get("domain") or "").lower()
+            if _matches_kw(r_dom):
+                t = str(r.get("title") or "").strip()
+                if t:
+                    return t[:110]
+        return "—"
+
+    def _truncate_word_boundary(text: Any, limit: int = 26) -> str:
+        s = str(text or "").strip()
+        if not s:
+            return "—"
+        if len(s) <= limit:
+            return s
+        cut = s[:limit].rsplit(" ", 1)[0].rstrip(",;:-/& ")
+        return (cut if len(cut) >= max(8, limit // 2) else s[: limit - 1].rstrip()) + "…"
+
+    def _short_cohort_label(group_str: str) -> str:
+        raw = str(group_str or "").strip()
+        low = raw.lower()
+        if "coe" in low or "governance" in low:
+            return "ITSM CoE"
+        if "devops" in low or "engineering" in low:
+            return "App Eng/DevOps"
+        if "service desk" in low or "support" in low:
+            return "Service Desk"
+        if "infra" in low or "cloud" in low:
+            return "Infra & Cloud"
+        if "security" in low or "secops" in low:
+            return "SecOps"
+        return _truncate_word_boundary(raw, 16)
+
+    domain_specs = [
+        ("service_strategy_and_portfolio", "Strategy, Governance & Portfolio", "Portfolio, Catalog & Financial Mgmt", ("governance", "strategy", "portfolio", "catalog", "grc"), lambda d: f"{d['service_catalog_completeness']} Catalog" if has_captured_value(d.get("service_catalog_completeness")) else _truncate_word_boundary(d.get("service_portfolio_governance"), 26)),
+        ("service_desk_and_experience", "Service Operations & Response", "Service Desk, KCS & Self-Service", ("service desk", "fcr", "deflection", "kcs", "request", "csat"), lambda d: f"{d['first_contact_resolution_percentage']} FCR" if has_captured_value(d.get("first_contact_resolution_percentage")) else (f"{d['self_service_deflection_percentage']} Deflect" if has_captured_value(d.get("self_service_deflection_percentage")) else "—")),
+        ("incident_and_event_ops", "Service Operations & Response", "Incident, Major Incident & AIOps", ("incident", "mttr", "aiops", "monitoring", "event"), lambda d: f"{d['p1_mttr_minutes']}m P1 MTTR" if has_captured_value(d.get("p1_mttr_minutes")) else _truncate_word_boundary(d.get("major_incident_command_maturity"), 26)),
+        ("problem_and_improvement", "Service Operations & Response", "Problem Mgmt, KEDB & CSI", ("problem", "repeat", "kedb", "csi", "continual"), lambda d: f"{d['repeat_incident_rate_percentage']} Repeat" if has_captured_value(d.get("repeat_incident_rate_percentage")) else "—"),
+        ("change_and_release", "Transition, Change & Config", "Change Enablement & CI/CD", ("change", "release", "cab", "cfr", "ci/cd"), lambda d: f"{d['change_failure_rate_percentage']} CFR" if has_captured_value(d.get("change_failure_rate_percentage")) else "—"),
+        ("cmdb_and_asset_mgmt", "Transition, Change & Config", "CMDB & IT Asset Mgmt (ITAM)", ("cmdb", "asset", "itam", "discovery", "configuration"), lambda d: f"{d['cmdb_accuracy_percentage']} CMDB Acc." if has_captured_value(d.get("cmdb_accuracy_percentage")) else "—"),
+        ("service_levels_and_resilience", "Assurance & Resilience", "SLA/XLA, Availability & DR", ("sla", "xla", "availability", "capacity", "continuity", "resilience"), lambda d: f"{d['sla_attainment_percentage']} SLA" if has_captured_value(d.get("sla_attainment_percentage")) else "—"),
+        ("supplier_and_security_ops", "Assurance & Resilience", "Supplier/SIAM & SecOps Access", ("supplier", "siam", "vendor", "security", "soc", "access"), lambda d: _truncate_word_boundary(d.get("siam_multi_vendor_integration") or d.get("soc_itsm_security_integration"), 28)),
+    ]
+
+    domain_rows: List[List[str]] = []
+    for d_key, d_group, d_scope, d_kws, baseline_fn in domain_specs:
+        if d_key not in domains:
+            continue
+        d = domains[d_key]
+        w_pct = round(domain_effective_weight(d_key, sc_area_w), 1)
+        mat = d.get("maturity") or d.get("maturity_level")
+        baseline = baseline_fn(d)
+        domain_rows.append([
+            d_group,
+            d_scope,
+            f"{w_pct:.0f}%",
+            str(mat) if has_captured_value(mat) else "—",
+            baseline,
+            _domain_action_hint(d, d_kws),
+        ])
+
+    exec_kpis: List[Tuple[str, str, str, Any]] = []
+    if mat_score or overall_mat:
+        mat_val = f"{overall_mat} ({mat_score})" if (overall_mat and mat_score) else (overall_mat or f"{mat_score}/5.0")
+        sub_parts = []
+        if target_score:
+            sub_parts.append(f"Target {target_score}")
+        if bench_score:
+            sub_parts.append(f"Bench {bench_score}")
+        exec_kpis.append((mat_val, "Weighted Maturity Score", " | ".join(sub_parts) or "ITSM Assessment", COLOR_PRIMARY_BLUE))
+    if spend:
+        exec_kpis.append((spend, "Annual IT Ops Spend", tickets or "Captured Operations Footprint", COLOR_ROYAL_BLUE))
+    elif tickets:
+        exec_kpis.append((tickets, "Annual Ticket Volume", "Captured Service Desk Demand", COLOR_ROYAL_BLUE))
+    if eff_kpi_val:
+        exec_kpis.append((eff_kpi_val, "Efficiency & Value Potential", eff_kpi_sub, COLOR_TEAL))
+    if fcr or cfr:
+        ops_val = f"{fcr} / {cfr}" if (fcr and cfr) else (fcr or cfr or "")
+        ops_lbl = "FCR / Change Failure Rate" if (fcr and cfr) else ("First Contact Resolution" if fcr else "Change Failure Rate")
+        exec_kpis.append((ops_val, ops_lbl, "Observed Operational Baseline", COLOR_INDIGO))
+
+    takeaway_captured = str(exec_summary["executive_takeaway"]).strip() if has_captured_value(exec_summary.get("executive_takeaway")) else None
+    strengths_captured = [str(s).strip() for s in (exec_summary.get("key_strengths") or []) if has_captured_value(s)]
+    gaps_captured = [str(g).strip() for g in (exec_summary.get("critical_gaps") or []) if has_captured_value(g)]
+
+    gov_dom = domains.get("service_strategy_and_portfolio") if isinstance(domains.get("service_strategy_and_portfolio"), dict) else {}
+    csi_dom = domains.get("problem_and_improvement") if isinstance(domains.get("problem_and_improvement"), dict) else {}
+    pb_dict = data.get("adoption_playbook") if isinstance(data.get("adoption_playbook"), dict) else {}
+    gov_points: List[Tuple[str, str]] = []
+    for g_label, g_val in (
+        ("Service Governance Model", pb_dict.get("organizational_home") or gov_dom.get("service_portfolio_governance")),
+        ("Executive Sponsorship", pb_dict.get("executive_sponsorship") or gov_dom.get("service_owner_accountability")),
+        ("CSI & Improvement Cadence", csi_dom.get("continual_improvement_register") or csi_dom.get("proactive_problem_management")),
+        ("OCM & Federated Rollout", pb_dict.get("ocm_stage") or pb_dict.get("federated_pacing_notes") or csi_dom.get("ocm_adoption_enablement")),
+        ("GRC & Audit Controls", gov_dom.get("grc_audit_control_automation") or gov_dom.get("service_financial_transparency")),
+    ):
+        if has_captured_value(g_val):
+            gov_points.append((g_label, str(g_val).strip()))
+
+    imm_actions: List[Tuple[str, str]] = []
+    for r_i, rec_item in enumerate(recs_all[:4], start=1):
+        r_title = str(rec_item.get("title") or "").strip()
+        if not r_title:
+            continue
+        raw_plan = rec_item.get("action_plan")
+        if isinstance(raw_plan, list):
+            r_plan = [
+                str(
+                    step.get("detail") or step.get("step") or step.get("description") or step.get("title") or step.get("action") or ""
+                    if isinstance(step, dict) else step
+                ).strip()
+                for step in raw_plan if step is not None
+            ]
+            r_plan = [s for s in r_plan if s]
+        else:
+            r_plan = [s.strip() for s in str(raw_plan or "").strip().splitlines() if s.strip()]
+        first_step = re.sub(r"^\s*\d+\.\s*", "", r_plan[0]).strip() if r_plan else ""
+        r_imp = str(rec_item.get("operational_impact") or rec_item.get("financial_impact") or "").strip()
+        r_hor = str(rec_item.get("horizon") or "").strip()
+        r_desc = first_step or (f"Target impact: {r_imp}" + (f" ({r_hor})" if r_hor else "") if r_imp else "")
+        if r_imp and r_desc and r_imp.lower() not in r_desc.lower():
+            r_desc = f"{r_desc} ({r_imp})"
+        imm_actions.append((f"{r_i}. {r_title}", r_desc))
+
+    parsed_dims = [extract_dimension_scores_0_to_20(da) for da in dim_assessments] if dim_assessments else []
+
+    include_exec_summary = has_captured_executive_summary(data) and bool(
+        exec_kpis or takeaway_captured or strengths_captured or gaps_captured
+    )
+    include_maturity_overview = bool(chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]))
+    include_weighting_model = bool(chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]))
+    full_dash_path = (chart_bundle or {}).get("full_dashboard")
+    include_practice_grid = bool(full_dash_path and os.path.isfile(full_dash_path))
+    include_waterfall = bool(bridge and chart_bundle and chart_bundle.get("efficiency_waterfall") and os.path.isfile(chart_bundle["efficiency_waterfall"]))
+    include_domain_eval = bool(domain_rows)
+    include_5dim_bar = bool(dim_assessments)
+    include_5dim_radar = bool(parsed_dims and chart_bundle and chart_bundle.get("dimension_radar") and os.path.isfile(chart_bundle["dimension_radar"]))
+    include_gaps = bool(obs)
+    include_roi_matrix = bool(recs_all and chart_bundle and chart_bundle.get("roi_matrix") and os.path.isfile(chart_bundle["roi_matrix"]))
+    include_recs_table = bool(recs_all)
+    include_roadmap = bool(captured_roadmap)
+    include_adoption_playbook = bool(has_captured_adoption_playbook(data) and chart_bundle and chart_bundle.get("adoption_playbook") and os.path.isfile(chart_bundle["adoption_playbook"]))
+    include_governance_next = bool(gov_points or imm_actions)
+
+    agenda_items: List[str] = []
+    if include_exec_summary:
+        agenda_items.append("Executive Summary & Service Operations Baseline")
+    if include_maturity_overview:
+        agenda_items.append("ITSM Maturity Overview vs. Peer Benchmark")
+    if include_weighting_model:
+        agenda_items.append("Scoring Methodology & Practice Weighting Model")
+    if include_practice_grid:
+        agenda_items.append("Practice Maturity Breakdown (4 Domains × 20 Practices)")
+    if include_waterfall:
+        agenda_items.append("Operational Efficiency & Cost Avoidance Waterfall Bridge")
+    if include_domain_eval:
+        agenda_items.append("Service Management Domain Evaluations")
+    if include_5dim_bar:
+        agenda_items.append("5-Dimension Capability Maturity: Current vs. Target Scores")
+    if include_5dim_radar:
+        agenda_items.append("5-Dimension Maturity Radar & Root-Cause Bottlenecks")
+    if include_gaps:
+        agenda_items.append("Critical Operational Gaps & Service Risks")
+    if include_roi_matrix:
+        agenda_items.append("Operational Impact vs. Implementation Effort Matrix")
+    if include_recs_table:
+        agenda_items.append("Prioritized Modernization Recommendations Backlog")
+    if include_roadmap:
+        agenda_items.append("Phased Implementation Roadmap & Value Realization")
+    if include_adoption_playbook:
+        agenda_items.append("3-Stage ITSM Adoption Playbook & Change Management (OCM)")
+    if include_governance_next:
+        agenda_items.append("Service Governance & Immediate Next Steps")
+    agenda_items.append("Summary, Conclusion & Q&A")
+
+    # SLIDE 1: COVER
+    metadata_cards: List[Tuple[str, str]] = [("Client / Organization", org_name)]
+    assessor_val = meta.get("assessor") or meta.get("assessment_lead") or assess_meta.get("assessor")
+    if has_captured_value(assessor_val):
+        metadata_cards.append(("Lead Assessor", str(assessor_val)))
+    date_val = meta.get("assessment_date") or assess_meta.get("assessment_date")
+    if has_captured_value(date_val):
+        metadata_cards.append(("Date", str(date_val)))
+    scope_val = meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope")
+    if has_captured_value(scope_val):
+        metadata_cards.append(("Assessment Scope", str(scope_val)))
+
+    badge: Optional[str] = None
+    if overall_mat and mat_score:
+        badge_parts = [f"{overall_mat.upper()} MATURITY", f"Weighted {mat_score}"]
+        if target_score:
+            badge_parts[-1] += f" -> Target {target_score} / 5.0"
+        else:
+            badge_parts[-1] += " / 5.0"
+        if bench_score:
+            badge_parts[-1] += f"  (Benchmark {bench_score})"
+        badge = "  |  ".join(badge_parts)
+    elif overall_mat:
+        badge = f"{overall_mat.upper()} MATURITY ASSESSMENT"
+    elif spend:
+        badge = f"ASSESSED IT OPS FOOTPRINT: {spend}"
+
+    _add_cover_slide(
+        prs,
+        title,
+        subtitle,
+        "VENDOR-NEUTRAL IT SERVICE MANAGEMENT (ITSM MATURITY)",
+        metadata_cards,
+        badge,
+        footnote=TRADEMARK_NOTICE_FULL,
+    )
+
+    # SLIDE 2: AGENDA
+    _add_agenda_slide(prs, agenda_items, "ENTERPRISE ITSM MATURITY ASSESSMENT", 2)
+    slide_num = 2
+
+    def _next_slide_num() -> int:
+        nonlocal slide_num
+        slide_num += 1
+        return slide_num
+
+    assessed_prof_doms = [d for d in (profile.get("domains") or []) if d.get("assessed") and d.get("current_score") is not None]
+    lowest_dom = min(assessed_prof_doms, key=lambda d: float(d["current_score"])) if assessed_prof_doms else None
+    highest_dom = max(assessed_prof_doms, key=lambda d: float(d["current_score"])) if assessed_prof_doms else None
+    dw_map = resolved_weights.get("domain_weights") or {}
+
+    # SLIDE: EXECUTIVE SUMMARY
+    if include_exec_summary:
+        slide, x, y, w, h = _add_content_slide(prs, "Executive Summary & Service Operations Baseline", "ITSM OVERVIEW", _next_slide_num())
+        cursor_y = y
+        if exec_kpis:
+            n_kpis = len(exec_kpis)
+            gap_k = Inches(0.2)
+            kpi_w = (w - gap_k * (n_kpis - 1)) / n_kpis
+            kpi_h = Inches(1.22)
+            for idx_k, (k_val, k_lbl, k_sub, k_col) in enumerate(exec_kpis):
+                _add_kpi_card(slide, x + (kpi_w + gap_k) * idx_k, cursor_y, kpi_w, kpi_h, k_val, k_lbl, k_sub, k_col)
+            cursor_y += kpi_h + Inches(0.18)
+
+        has_bottom_cards = bool(strengths_captured or gaps_captured)
+        if takeaway_captured:
+            h_narrative = Inches(1.74) if has_bottom_cards else (y + h - cursor_y)
+            box_n = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, cursor_y, w, h_narrative)
+            box_n.fill.solid()
+            box_n.fill.fore_color.rgb = COLOR_CARD_BG
+            box_n.line.color.rgb = COLOR_CARD_BORDER
+            tf_n = box_n.text_frame
+            tf_n.word_wrap = True
+            tf_n.vertical_anchor = MSO_ANCHOR.TOP
+            tf_n.margin_left = Inches(0.18)
+            tf_n.margin_right = Inches(0.18)
+            tf_n.margin_top = Inches(0.10)
+            tf_n.margin_bottom = Inches(0.08)
+            p_nt = tf_n.paragraphs[0]
+            p_nt.text = "EXECUTIVE TAKEAWAY & OPERATIONAL FINDINGS"
+            p_nt.font.name = "Arial"
+            p_nt.font.size = Pt(9.5)
+            p_nt.font.bold = True
+            p_nt.font.color.rgb = COLOR_ROYAL_BLUE
+            p_nb = tf_n.add_paragraph()
+            p_nb.text = takeaway_captured
+            p_nb.font.name = "Arial"
+            p_nb.font.size = Pt(9.2 if len(takeaway_captured) > 360 else 10.0)
+            p_nb.font.color.rgb = COLOR_DARK_NAVY
+            p_nb.space_before = Pt(4)
+            _autofit_card_group([box_n], min_body_pt=10.0, max_body_pt=13.0, max_header_pt=13.5, max_fill=0.86)
+            cursor_y += h_narrative + Inches(0.16)
+
+        if has_bottom_cards:
+            col_h = max(Inches(1.6), y + h - cursor_y)
+            bottom_cards = []
+            if strengths_captured and gaps_captured:
+                col_w = (w - Inches(0.3)) / 2
+                s_x, s_w, g_x, g_w = x, col_w, x + col_w + Inches(0.3), col_w
+            elif strengths_captured:
+                s_x, s_w, g_x, g_w = x, w, x, 0
+            else:
+                s_x, s_w, g_x, g_w = x, 0, x, w
+
+            if strengths_captured:
+                box_s = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, s_x, cursor_y, s_w, col_h)
+                box_s.fill.solid()
+                box_s.fill.fore_color.rgb = COLOR_GREEN_FILL
+                box_s.line.color.rgb = COLOR_GREEN_TEXT
+                tf_s = box_s.text_frame
+                tf_s.word_wrap = True
+                tf_s.vertical_anchor = MSO_ANCHOR.TOP
+                tf_s.margin_left = Inches(0.16)
+                tf_s.margin_right = Inches(0.16)
+                tf_s.margin_top = Inches(0.10)
+                tf_s.margin_bottom = Inches(0.08)
+                p_sh = tf_s.paragraphs[0]
+                p_sh.text = "✓ KEY OBSERVED STRENGTHS"
+                p_sh.font.bold = True
+                p_sh.font.size = Pt(9.5)
+                p_sh.font.color.rgb = COLOR_GREEN_TEXT
+                for s_item in strengths_captured[:3]:
+                    p = tf_s.add_paragraph()
+                    p.text = f"• {s_item}"
+                    p.font.size = Pt(8.8)
+                    p.font.color.rgb = COLOR_DARK_NAVY
+                    p.space_before = Pt(4)
+                bottom_cards.append(box_s)
+
+            if gaps_captured:
+                box_g = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, g_x, cursor_y, g_w, col_h)
+                box_g.fill.solid()
+                box_g.fill.fore_color.rgb = COLOR_RED_FILL
+                box_g.line.color.rgb = COLOR_RED_TEXT
+                tf_g = box_g.text_frame
+                tf_g.word_wrap = True
+                tf_g.vertical_anchor = MSO_ANCHOR.TOP
+                tf_g.margin_left = Inches(0.16)
+                tf_g.margin_right = Inches(0.16)
+                tf_g.margin_top = Inches(0.10)
+                tf_g.margin_bottom = Inches(0.08)
+                p_gh = tf_g.paragraphs[0]
+                p_gh.text = "⚠ CRITICAL SERVICE GAPS & BOTTLENECKS"
+                p_gh.font.bold = True
+                p_gh.font.size = Pt(9.5)
+                p_gh.font.color.rgb = COLOR_RED_TEXT
+                for g_item in gaps_captured[:3]:
+                    p = tf_g.add_paragraph()
+                    p.text = f"• {g_item}"
+                    p.font.size = Pt(8.8)
+                    p.font.color.rgb = COLOR_DARK_NAVY
+                    p.space_before = Pt(4)
+                bottom_cards.append(box_g)
+
+            if bottom_cards:
+                _autofit_card_group(bottom_cards, min_body_pt=10.0, max_body_pt=12.5, max_header_pt=13.5, max_fill=0.86)
+
+    # SLIDE: MATURITY OVERVIEW
+    if include_maturity_overview:
+        slide, x, y, w, h = _add_content_slide(prs, "ITSM Maturity Overview vs. Peer Benchmark", "BENCHMARKING", _next_slide_num())
+        pic = slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.45), y, width=w - Inches(0.90))
+        if mat_score_num is not None and bench_score_num is not None:
+            if mat_score_num > bench_score_num:
+                bench_clause = f"you are ahead of the {bench_score} peer benchmark"
+            elif mat_score_num < bench_score_num:
+                bench_clause = f"you are behind the {bench_score} peer benchmark"
+            else:
+                bench_clause = f"you are at parity with the {bench_score} peer benchmark"
+        else:
+            bench_clause = "assessed maturity is summarized above"
+        tgt_clause = f" toward your {target_score} target" if target_score else ""
+        s_head = (
+            f"STRATEGIC IMPLICATION: At {mat_score} out of 5.0 ({overall_mat}), {bench_clause} — "
+            f"elevating {lowest_dom['title']} ({lowest_dom['current_score']:.1f}) unlocks the largest maturity gain{tgt_clause}."
+            if (lowest_dom and mat_score and overall_mat)
+            else f"STRATEGIC IMPLICATION: At {mat_score or overall_mat}, {bench_clause}{tgt_clause}."
+        )
+        s_sub = (
+            f"Scores reflect assessed service management domains ({len(assessed_prof_doms)} of 4 domains assessed; {weights_note})."
+            if assessed_prof_doms else "Maturity ratings reflect captured executive summary scores."
+        )
+        callout = _add_executive_callout_banner(slide, x, y + Inches(4.36), w, Inches(1.06), s_head, s_sub)
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: WEIGHTING MODEL
+    if include_weighting_model:
+        slide, x, y, w, h = _add_content_slide(prs, "Scoring Methodology & Practice Weighting Model", "WEIGHTING MODEL", _next_slide_num())
+        pic = slide.shapes.add_picture(chart_bundle["weighting_model"], x + Inches(0.25), y - Inches(0.05), width=w - Inches(0.50))
+        w_card_y = y + Inches(3.92)
+        w_card_h = y + h - w_card_y
+        w_col_w = (w - Inches(0.25)) / 2
+        ops_w = float(dw_map.get("service_operations_and_response", 30.0))
+        trans_w = float(dw_map.get("service_transition_and_change", 25.0))
+        assur_w = float(dw_map.get("service_assurance_and_resilience", 25.0))
+
+        w_left = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, w_card_y, w_col_w, w_card_h)
+        w_left.fill.solid()
+        w_left.fill.fore_color.rgb = COLOR_CARD_BG
+        w_left.line.color.rgb = COLOR_PRIMARY_BLUE
+        tf_wl = w_left.text_frame
+        tf_wl.word_wrap = True
+        tf_wl.vertical_anchor = MSO_ANCHOR.TOP
+        tf_wl.margin_left = Inches(0.14)
+        tf_wl.margin_right = Inches(0.14)
+        tf_wl.margin_top = Inches(0.08)
+        tf_wl.margin_bottom = Inches(0.06)
+        pwl_h = tf_wl.paragraphs[0]
+        pwl_h.text = (
+            f"KEY TAKEAWAY — WEIGHTED SCORE {mat_score} vs. UNWEIGHTED {unweighted_score}"
+            if (mat_score and unweighted_score) else "KEY TAKEAWAY — PRACTICE WEIGHTING MODEL"
+        )
+        pwl_h.font.bold = True
+        pwl_h.font.size = Pt(9.2)
+        pwl_h.font.color.rgb = COLOR_ROYAL_BLUE
+        pwl_b = tf_wl.add_paragraph()
+        pwl_b.text = (
+            f"Core day-to-day stability domains (Operations {ops_w:.0f}% + Transition & CMDB {trans_w:.0f}%) carry {ops_w + trans_w:.0f}% "
+            f"of composite weight, while Service Assurance & Resilience carries {assur_w:.0f}%. Unassessed practices auto-normalize to 100%."
+        )
+        pwl_b.font.size = Pt(8.5)
+        pwl_b.font.color.rgb = COLOR_DARK_NAVY
+        pwl_b.space_before = Pt(4)
+
+        w_right = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x + w_col_w + Inches(0.25), w_card_y, w_col_w, w_card_h)
+        w_right.fill.solid()
+        w_right.fill.fore_color.rgb = COLOR_CARD_BG
+        w_right.line.color.rgb = COLOR_TEAL
+        tf_wr = w_right.text_frame
+        tf_wr.word_wrap = True
+        tf_wr.vertical_anchor = MSO_ANCHOR.TOP
+        tf_wr.margin_left = Inches(0.14)
+        tf_wr.margin_right = Inches(0.14)
+        tf_wr.margin_top = Inches(0.08)
+        tf_wr.margin_bottom = Inches(0.06)
+        pwr_h = tf_wr.paragraphs[0]
+        pwr_h.text = "BUILT-IN PROFILES & CUSTOMIZATION"
+        pwr_h.font.bold = True
+        pwr_h.font.size = Pt(9.2)
+        pwr_h.font.color.rgb = COLOR_TEAL
+        for pb_txt in (
+            "Built-in presets: Enterprise Default, Regulated Banking (higher governance & change controls), High-Velocity DevOps, or Equal.",
+            "Edit weights anytime in Excel ('Practice Weights & Config') or via the ITSM Maturity Consultant Agent — totals always normalize to 100%.",
+        ):
+            p_b = tf_wr.add_paragraph()
+            p_b.text = f"• {pb_txt}"
+            p_b.font.size = Pt(8.5)
+            p_b.font.color.rgb = COLOR_DARK_NAVY
+            p_b.space_before = Pt(3)
+        _autofit_card_group([w_left, w_right], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.5, max_fill=0.88)
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[w_left, w_right]])
+
+    # SLIDE: PRACTICE MATURITY BREAKDOWN
+    if include_practice_grid:
+        assessed_p_n = profile.get("assessed_practice_count", 0)
+        assessed_d_n = len(assessed_prof_doms)
+        grid_title = (
+            "Service Management Practice Breakdown (4 Domains × 20 Practices)"
+            if assessed_d_n == 4 and assessed_p_n == 20
+            else f"Service Management Practice Breakdown ({assessed_d_n} Domain{'s' if assessed_d_n != 1 else ''}, {assessed_p_n} Assessed Practice{'s' if assessed_p_n != 1 else ''})"
+        )
+        slide, x, y, w, h = _add_content_slide(prs, grid_title, "PRACTICE BREAKDOWN", _next_slide_num())
+        pic = slide.shapes.add_picture(full_dash_path, x, y - Inches(0.06), width=w)
+        max_h_p = Inches(4.60)
+        if pic.height > max_h_p:
+            ratio = max_h_p / pic.height
+            pic.height = int(max_h_p)
+            pic.width = int(pic.width * ratio)
+        pic.left = int(x + (w - pic.width) / 2)
+        if highest_dom and lowest_dom and highest_dom["key"] != lowest_dom["key"]:
+            p_head = (
+                f"KEY TAKEAWAY: {highest_dom['title']} is your strongest assessed domain ({highest_dom['current_score']:.1f}/5.0), "
+                f"while {lowest_dom['title']} ({lowest_dom['current_score']:.1f}/5.0) represents the largest modernization opportunity."
+            )
+        elif highest_dom:
+            p_head = f"KEY TAKEAWAY: {highest_dom['title']} scored {highest_dom['current_score']:.1f}/5.0 across assessed practices."
+        else:
+            p_head = "KEY TAKEAWAY: Colored bars show current maturity, slate bars show target state, and amber diamonds mark peer benchmarks."
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.60), w, Inches(0.86),
+            p_head,
+            "Scale: 1.0 Initial → 2.0 Developing → 3.0 Defined → 4.0 Managed → 5.0 Optimizing (vendor-neutral service management rubric).",
+        )
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: OPERATIONAL EFFICIENCY WATERFALL BRIDGE
+    if include_waterfall:
+        slide, x, y, w, h = _add_content_slide(prs, "Operational Efficiency & Cost Avoidance Waterfall Bridge", "VALUE MODEL", _next_slide_num())
+        pic = slide.shapes.add_picture(chart_bundle["efficiency_waterfall"], x + Inches(0.45), y - Inches(0.02), width=w - Inches(0.90))
+        b_base = bridge["baseline_m"]
+        b_sav = bridge["total_savings_m"]
+        b_opt = bridge["optimized_m"]
+        b_pct = bridge["realized_pct"]
+        b_top2 = bridge["top_two_pct"]
+        eff_lbl = eff_gain or bridge.get("efficiency_range_label") or f"{b_pct:.1f}%"
+        s_head = (
+            f"BOTTOM-LINE IMPACT: Over 12 months, four operational levers model -${b_sav:.2f}M/yr ({b_pct:.1f}% efficiency gain, "
+            f"${b_base:.2f}M → ${b_opt:.2f}M) — midpoint of the {eff_lbl} addressable range."
+        )
+        s_body = (
+            f"Self-service deflection and shift-left FCR/KCS drive {b_top2}% of modeled value, complemented by proactive Problem elimination and lower Change Failure Rate."
+        )
+        callout = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s_head, s_body)
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: DOMAIN EVALUATIONS TABLE
+    if include_domain_eval:
+        slide, x, y, w, h = _add_content_slide(prs, "Service Management Domain Evaluations", "MATURITY MATRIX", _next_slide_num())
+        t_headers = ["ITSM Domain", "Practice Area", "Weight", "Maturity", "Observed Baseline", "Strategic Priority Action"]
+        t_widths = [Inches(2.35), Inches(2.2), Inches(0.8), Inches(1.15), Inches(1.75), Inches(3.45)]
+        t_alignments = [PP_ALIGN.LEFT, PP_ALIGN.LEFT, PP_ALIGN.CENTER, PP_ALIGN.CENTER, PP_ALIGN.LEFT, PP_ALIGN.LEFT]
+        table_h = min(Inches(4.55), Inches(0.55 + len(domain_rows) * 0.50))
+        _add_styled_table(slide, x, y, w, table_h, t_headers, domain_rows, t_widths, col_alignments=t_alignments)
+
+        w_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y + Inches(4.74), w, Inches(0.70))
+        w_box.fill.solid()
+        w_box.fill.fore_color.rgb = COLOR_CARD_BG
+        w_box.line.color.rgb = COLOR_CARD_BORDER
+        tf_w = w_box.text_frame
+        tf_w.word_wrap = True
+        tf_w.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_w.margin_left = Inches(0.16)
+        tf_w.margin_right = Inches(0.16)
+        pw = tf_w.paragraphs[0]
+        pw.text = f"WEIGHTING NOTE: {weights_note} — Adjust weights anytime via the ITSM Maturity Consultant Agent or Excel 'Practice Weights & Config' tab."
+        pw.font.size = Pt(8.2)
+        pw.font.bold = True
+        pw.font.color.rgb = COLOR_ROYAL_BLUE
+        _autofit_card_group([w_box], min_body_pt=9.0, max_body_pt=11.0, max_header_pt=11.0, max_fill=0.84, allow_spacing_boost=False)
+
+    # SLIDE: 5-DIMENSION BAR CHART
+    if include_5dim_bar:
+        slide, x, y, w, h = _add_content_slide(
+            prs, "5-Dimension Capability Maturity: Current vs. Target Scores (0-20 pts)", "5-DIMENSION ASSESSMENT", _next_slide_num()
+        )
+        raw_p_names = [str(da.get("practice") or f"Practice {i + 1}").strip() for i, da in enumerate(dim_assessments)]
+        p_counts: Dict[str, int] = {}
+        for pn in raw_p_names:
+            p_counts[pn.lower()] = p_counts.get(pn.lower(), 0) + 1
+        pracs = []
+        for idx_da, da in enumerate(dim_assessments):
+            pn = raw_p_names[idx_da]
+            if p_counts[pn.lower()] > 1:
+                tg = _short_cohort_label(str(da.get("target_group") or f"Cohort {idx_da + 1}"))
+                pracs.append(f"{pn} ({tg})")
+            else:
+                pracs.append(pn)
+
+        current_scores = tuple(float(p["current_total"] or 0.0) for p in parsed_dims)
+        target_scores = tuple(float(p["target_total"] or 0.0) for p in parsed_dims)
+
+        chart_data = CategoryChartData()
+        chart_data.categories = pracs
+        chart_data.add_series("Current Practice Score (0-20)", current_scores)
+        chart_data.add_series("Target Practice Score (0-20)", target_scores)
+
+        chart_w = Inches(7.5)
+        chart_h = Inches(5.0)
+        chart_shape = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, x, y, chart_w, chart_h, chart_data)
+        chart = chart_shape.chart
+        chart.has_legend = True
+        chart.legend.position = XL_LEGEND_POSITION.TOP
+        chart.legend.include_in_layout = False
+
+        side_x = x + chart_w + Inches(0.4)
+        side_w = w - chart_w - Inches(0.4)
+        side_box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, side_x, y, side_w, chart_h)
+        side_box.fill.solid()
+        side_box.fill.fore_color.rgb = COLOR_CARD_BG
+        side_box.line.color.rgb = COLOR_CARD_BORDER
+        tf_sb = side_box.text_frame
+        tf_sb.word_wrap = True
+        tf_sb.vertical_anchor = MSO_ANCHOR.TOP
+        tf_sb.margin_left = Inches(0.16)
+        tf_sb.margin_right = Inches(0.16)
+        tf_sb.margin_top = Inches(0.16)
+        tf_sb.margin_bottom = Inches(0.12)
+        p_sbt = tf_sb.paragraphs[0]
+        p_sbt.text = "5-DIMENSION DIAGNOSTICS"
+        p_sbt.font.bold = True
+        p_sbt.font.size = Pt(11)
+        p_sbt.font.color.rgb = COLOR_ROYAL_BLUE
+
+        leader_idx = max(range(len(current_scores)), key=lambda i: current_scores[i])
+        laggard_idx = min(range(len(current_scores)), key=lambda i: current_scores[i])
+        gaps_5d = [t - c for t, c in zip(target_scores, current_scores)]
+        avg_gap = round(sum(gaps_5d) / len(gaps_5d), 1) if gaps_5d else 0
+        for p_title, p_desc in (
+            (f"{pracs[leader_idx]} leads ({current_scores[leader_idx]}/20)", "Strongest assessed service practice in the 5-Dimension review."),
+            (f"{pracs[laggard_idx]} lags ({current_scores[laggard_idx]}/20)", "Primary bottleneck — highest priority for structured remediation."),
+            ("Target Gap Pacing", f"Average gap of {avg_gap} points across assessed practices drives roadmap pacing."),
+            ("5 Orthogonal Dimensions", "Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & CSI (0–4 each)."),
+        ):
+            p1 = tf_sb.add_paragraph()
+            p1.text = f"• {p_title}"
+            p1.font.bold = True
+            p1.font.size = Pt(9.5)
+            p1.font.color.rgb = COLOR_DARK_NAVY
+            p1.space_before = Pt(8)
+            p2 = tf_sb.add_paragraph()
+            p2.text = f"  {p_desc}"
+            p2.font.size = Pt(8.5)
+            p2.font.color.rgb = COLOR_TEXT_MUTED
+            p2.space_before = Pt(2)
+        _autofit_card_group([side_box], min_body_pt=10.5, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.84)
+
+    # SLIDE: 5-DIMENSION RADAR
+    if include_5dim_radar:
+        slide, x, y, w, h = _add_content_slide(
+            prs, "5-Dimension Maturity Radar & Root-Cause Bottlenecks", "5-DIMENSION RADAR", _next_slide_num()
+        )
+        dim_labels = {
+            "governance": "Governance & Policy",
+            "process": "Process & Workflow",
+            "people": "People & Culture",
+            "automation": "Technology & Automation",
+            "metrics": "Metrics & CSI",
+        }
+        dim_avgs = {}
+        for dk in dim_labels:
+            vals = [float(p["current"][dk]) for p in parsed_dims if p["current"].get(dk) is not None]
+            dim_avgs[dk] = round(sum(vals) / len(vals), 1) if vals else 0.0
+        strongest_dk = max(dim_avgs, key=lambda k: dim_avgs[k])
+        weakest_dk = min(dim_avgs, key=lambda k: dim_avgs[k])
+        pic = slide.shapes.add_picture(chart_bundle["dimension_radar"], x, y - Inches(0.02), height=Inches(4.32))
+        pic.left = int(x + (w - pic.width) / 2)
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.42), w, Inches(1.02),
+            f"STRATEGIC IMPLICATION: On the 0–4 Dimension scale, {dim_labels[strongest_dk]} leads ({dim_avgs[strongest_dk]}/4.0), "
+            f"while {dim_labels[weakest_dk]} ({dim_avgs[weakest_dk]}/4.0) is the systemic bottleneck.",
+            f"Targeted investment in {dim_labels[weakest_dk]} across priority practices will unlock the fastest jump in service reliability.",
+        )
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: CRITICAL GAPS
+    if include_gaps:
+        slide, x, y, w, h = _add_content_slide(prs, "Critical Operational Gaps & Service Risks", "GAP ANALYSIS", _next_slide_num())
+        gap_card_w = (w - Inches(0.35)) / 2
+        gap_card_h = Inches(2.55)
+        gap_cards = []
+        for idx, item in enumerate(obs[:4]):
+            gx = x + (idx % 2) * (gap_card_w + Inches(0.35))
+            gy = y + (idx // 2) * (gap_card_h + Inches(0.25))
+            sev = str(item.get("severity") or "Medium")
+            is_high = sev.lower() in ("high", "critical")
+            gcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, gx, gy, gap_card_w, gap_card_h)
+            gcard.fill.solid()
+            gcard.fill.fore_color.rgb = COLOR_RED_FILL if is_high else COLOR_AMBER_FILL
+            gcard.line.color.rgb = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
+            tf_g = gcard.text_frame
+            tf_g.word_wrap = True
+            tf_g.vertical_anchor = MSO_ANCHOR.TOP
+            tf_g.margin_left = Inches(0.16)
+            tf_g.margin_right = Inches(0.16)
+            tf_g.margin_top = Inches(0.12)
+            tf_g.margin_bottom = Inches(0.10)
+            p_h = tf_g.paragraphs[0]
+            p_h.text = f"[{item.get('id', f'FIND-{idx + 1:02d}')}]  {item.get('title', 'Observation')}  ({sev.upper()} SEVERITY)"
+            p_h.font.bold = True
+            p_h.font.size = Pt(9.2)
+            p_h.font.color.rgb = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
+            dom_imp_parts = []
+            if has_captured_value(item.get("domain")):
+                dom_imp_parts.append(f"Domain: {item['domain']}")
+            if has_captured_value(item.get("business_impact")):
+                dom_imp_parts.append(f"Impact: {item['business_impact']}")
+            if dom_imp_parts:
+                p_dom = tf_g.add_paragraph()
+                p_dom.text = " | ".join(dom_imp_parts)
+                p_dom.font.size = Pt(8.2)
+                p_dom.font.bold = True
+                p_dom.font.color.rgb = COLOR_DARK_NAVY
+                p_dom.space_before = Pt(4)
+            if has_captured_value(item.get("description")):
+                p_desc = tf_g.add_paragraph()
+                p_desc.text = str(item["description"])
+                p_desc.font.size = Pt(8.2)
+                p_desc.font.color.rgb = COLOR_MID_SLATE
+                p_desc.space_before = Pt(4)
+            gap_cards.append(gcard)
+        _autofit_card_group(gap_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
+
+    # SLIDE: ROI / IMPACT MATRIX
+    if include_roi_matrix:
+        slide, x, y, w, h = _add_content_slide(
+            prs, "Operational Impact vs. Implementation Effort Matrix", "PRIORITIZATION MATRIX", _next_slide_num()
+        )
+        pic = slide.shapes.add_picture(chart_bundle["roi_matrix"], x, y - Inches(0.02), height=Inches(4.32))
+        pic.left = int(x + (w - pic.width) / 2)
+        p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1" and r.get("id")][:3]
+        p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.42), w, Inches(1.02),
+            f"EXECUTION PRIORITY: Launch top-left Quick Wins ({p1_str}) first — highest operational value for the lowest implementation friction.",
+            "Sequence foundational CMDB and AIOps automation behind early wins to demonstrate rapid MTTR and ticket-deflection momentum.",
+        )
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: RECOMMENDATIONS BACKLOG
+    if include_recs_table:
+        slide, x, y, w, h = _add_content_slide(prs, "Prioritized Modernization Recommendations Backlog", "ACTION PLAN", _next_slide_num())
+        rec_rows = [
+            [
+                str(r.get("id") or f"REC-{i:02d}"),
+                str(r.get("priority") or "—"),
+                str(r.get("domain") or "ITSM"),
+                str(r.get("title") or ""),
+                str(r.get("effort") or "—"),
+                str(r.get("operational_impact") or r.get("financial_impact") or "—"),
+                str(r.get("horizon") or "—"),
+            ]
+            for i, r in enumerate(recs_all[:6], start=1)
+        ]
+        r_headers = ["ID", "Priority", "Domain", "Initiative", "Effort", "Operational / Financial Impact", "Horizon"]
+        r_widths = [Inches(0.95), Inches(0.85), Inches(2.05), Inches(3.55), Inches(0.95), Inches(2.15), Inches(1.2)]
+        _add_styled_table(slide, x, y, w, Inches(4.7), r_headers, rec_rows, r_widths)
+
+    # SLIDE: PHASED ROADMAP
+    if include_roadmap:
+        slide, x, y, w, h = _add_content_slide(prs, "Phased Implementation Roadmap & Value Realization", "ROADMAP", _next_slide_num())
+
+        def _parse_rm_items(raw_items: List[Any]) -> List[Tuple[str, str]]:
+            parsed: List[Tuple[str, str]] = []
+            for item in raw_items[:4]:
+                if isinstance(item, dict):
+                    t = str(item.get("title") or item.get("action") or item.get("name") or "").strip()
+                    d = str(item.get("detail") or item.get("description") or "").strip()
+                    if t or d:
+                        parsed.append((t or d, d if t else ""))
+                elif isinstance(item, str) and item.strip():
+                    txt = item.strip()
+                    if ": " in txt and txt.index(": ") <= 42:
+                        head, rest = txt.split(": ", 1)
+                        parsed.append((head.strip(), rest.strip()))
+                    elif " — " in txt and txt.index(" — ") <= 42:
+                        head, rest = txt.split(" — ", 1)
+                        parsed.append((head.strip(), rest.strip()))
+                    else:
+                        words = txt.split()
+                        parsed.append((" ".join(words[:5]).rstrip(",;"), txt) if len(words) > 6 else (txt, ""))
+            return parsed
+
+        phase_meta = (
+            ("phase_1_quick_wins", "PHASE 1: STABILIZE", "Days 0 – 30", COLOR_PRIMARY_BLUE),
+            ("phase_2_foundations", "PHASE 2: STANDARDIZE", "Days 30 – 90", COLOR_TEAL),
+            ("phase_3_scale_and_culture", "PHASE 3: OPTIMIZE & AUTOMATE", "Days 90 – 180+", COLOR_ROYAL_BLUE),
+        )
+        phases_data = []
+        for p_key, p_title, p_time, accent_col in phase_meta:
+            if p_key in captured_roadmap:
+                items = _parse_rm_items(captured_roadmap[p_key])
+                if items:
+                    phases_data.append((p_title, p_time, accent_col, items))
+
+        n_phases = len(phases_data)
+        if n_phases == 0:
+            n_phases = 1
+        phase_gap = Inches(0.2)
+        phase_w = (w - phase_gap * (n_phases - 1)) / n_phases
+        phase_h = Inches(5.2)
+        phase_cards = []
+        phase_groups: List[List[Any]] = []
+        for idx, (p_title, p_time, accent_col, p_actions) in enumerate(phases_data):
+            px = x + idx * (phase_w + phase_gap)
+            p_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, px, y, phase_w, phase_h)
+            p_card.fill.solid()
+            p_card.fill.fore_color.rgb = COLOR_CARD_BG
+            p_card.line.color.rgb = COLOR_CARD_BORDER
+            p_bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, px + Inches(0.1), y + Inches(0.1), phase_w - Inches(0.2), Inches(0.85))
+            p_bar.fill.solid()
+            p_bar.fill.fore_color.rgb = accent_col
+            p_bar.line.fill.background()
+            tf_pb = p_bar.text_frame
+            tf_pb.word_wrap = True
+            tf_pb.vertical_anchor = MSO_ANCHOR.MIDDLE
+            p_t1 = tf_pb.paragraphs[0]
+            p_t1.text = p_title
+            p_t1.font.bold = True
+            p_t1.font.size = Pt(12)
+            p_t1.font.color.rgb = COLOR_WHITE
+            p_t1.alignment = PP_ALIGN.CENTER
+            p_t2 = tf_pb.add_paragraph()
+            p_t2.text = p_time
+            p_t2.font.size = Pt(9.5)
+            p_t2.font.color.rgb = RGBColor(226, 232, 240)
+            p_t2.alignment = PP_ALIGN.CENTER
+            p_t2.space_before = Pt(2)
+
+            tf_card = p_card.text_frame
+            tf_card.word_wrap = True
+            tf_card.vertical_anchor = MSO_ANCHOR.TOP
+            tf_card.margin_top = Inches(1.12)
+            tf_card.margin_left = Inches(0.18)
+            tf_card.margin_right = Inches(0.18)
+            tf_card.margin_bottom = Inches(0.14)
+            for a_idx, (a_name, a_desc) in enumerate(p_actions):
+                p_a1 = tf_card.paragraphs[0] if a_idx == 0 else tf_card.add_paragraph()
+                if a_desc and a_desc.startswith(a_name):
+                    p_a1.text = f"▶  {a_desc}"
+                    p_a1.font.size = Pt(8.8)
+                    p_a1.font.color.rgb = COLOR_DARK_NAVY
+                    p_a1.space_before = Pt(0) if a_idx == 0 else Pt(10)
+                    _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
+                else:
+                    p_a1.text = f"▶  {a_name}"
+                    p_a1.font.bold = True
+                    p_a1.font.size = Pt(9.5)
+                    p_a1.font.color.rgb = COLOR_DARK_NAVY
+                    p_a1.space_before = Pt(0) if a_idx == 0 else Pt(11)
+                    _set_paragraph_indent(p_a1, left_in=0.22, hanging_in=0.22)
+                    if a_desc:
+                        p_a2 = tf_card.add_paragraph()
+                        p_a2.text = a_desc
+                        p_a2.font.size = Pt(8.3)
+                        p_a2.font.color.rgb = COLOR_MID_SLATE
+                        p_a2.space_before = Pt(2)
+                        _set_paragraph_indent(p_a2, left_in=0.22, hanging_in=0.0)
+            phase_cards.append(p_card)
+            phase_groups.append([p_card, p_bar])
+        _autofit_card_group(phase_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
+        if phase_groups:
+            _add_dissolve_animations(slide, [(grp, 1500) for grp in phase_groups])
+
+    # SLIDE: ADOPTION PLAYBOOK
+    if include_adoption_playbook:
+        slide, x, y, w, h = _add_content_slide(
+            prs, "3-Stage ITSM Adoption Playbook & Change Management (OCM)", "ADOPTION PLAYBOOK", _next_slide_num()
+        )
+        pic = slide.shapes.add_picture(chart_bundle["adoption_playbook"], x, y - Inches(0.02), height=Inches(4.32))
+        pic.left = int(x + (w - pic.width) / 2)
+        ocm_stage = pb_dict.get("ocm_stage")
+        org_home = pb_dict.get("organizational_home")
+        s_head = (
+            f"STRATEGIC IMPLICATION: Roll out service-management modernization in three waves from {org_home or 'your ITSM governance team'} "
+            f"(current OCM stage: {ocm_stage})."
+            if has_captured_value(ocm_stage)
+            else "STRATEGIC IMPLICATION: Roll out ITSM modernization incrementally across pilot service lines before enterprise-wide standardization."
+        )
+        pacing_note = pb_dict.get("federated_pacing_notes")
+        s_body = (
+            str(pacing_note) if has_captured_value(pacing_note)
+            else "Build early practitioner advocacy through KCS shift-left wins and automated standard changes rather than top-down mandates."
+        )
+        callout = _add_executive_callout_banner(slide, x, y + Inches(4.42), w, Inches(1.02), s_head, s_body)
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: GOVERNANCE & IMMEDIATE NEXT STEPS
+    if include_governance_next:
+        slide, x, y, w, h = _add_content_slide(prs, "Service Governance & Immediate Next Steps", "CALL TO ACTION", _next_slide_num())
+        c_box_h = Inches(5.15)
+        gov_cards = []
+        if gov_points and imm_actions:
+            c_box_w = (w - Inches(0.4)) / 2
+            l_x, l_w, r_x, r_w = x, c_box_w, x + c_box_w + Inches(0.4), c_box_w
+        elif gov_points:
+            l_x, l_w, r_x, r_w = x, w, x, 0
+        else:
+            l_x, l_w, r_x, r_w = x, 0, x, w
+
+        if gov_points:
+            box_l = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, l_x, y, l_w, c_box_h)
+            box_l.fill.solid()
+            box_l.fill.fore_color.rgb = COLOR_CARD_BG
+            box_l.line.color.rgb = COLOR_CARD_BORDER
+            tf_l = box_l.text_frame
+            tf_l.word_wrap = True
+            tf_l.vertical_anchor = MSO_ANCHOR.TOP
+            tf_l.margin_left = Inches(0.18)
+            tf_l.margin_right = Inches(0.18)
+            tf_l.margin_top = Inches(0.16)
+            p_lh = tf_l.paragraphs[0]
+            p_lh.text = "CAPTURED GOVERNANCE & OPERATING MODEL"
+            p_lh.font.bold = True
+            p_lh.font.size = Pt(11)
+            p_lh.font.color.rgb = COLOR_ROYAL_BLUE
+            for g_title, g_desc in gov_points[:4]:
+                p1 = tf_l.add_paragraph()
+                p1.text = f"• {g_title}"
+                p1.font.bold = True
+                p1.font.size = Pt(9.5)
+                p1.font.color.rgb = COLOR_DARK_NAVY
+                p1.space_before = Pt(10)
+                p2 = tf_l.add_paragraph()
+                p2.text = f"  {g_desc}"
+                p2.font.size = Pt(8.5)
+                p2.font.color.rgb = COLOR_TEXT_MUTED
+                p2.space_before = Pt(2)
+            gov_cards.append(box_l)
+
+        if imm_actions:
+            box_r = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, r_x, y, r_w, c_box_h)
+            box_r.fill.solid()
+            box_r.fill.fore_color.rgb = COLOR_CARD_BG
+            box_r.line.color.rgb = COLOR_CARD_BORDER
+            tf_r = box_r.text_frame
+            tf_r.word_wrap = True
+            tf_r.vertical_anchor = MSO_ANCHOR.TOP
+            tf_r.margin_left = Inches(0.18)
+            tf_r.margin_right = Inches(0.18)
+            tf_r.margin_top = Inches(0.16)
+            p_rh = tf_r.paragraphs[0]
+            p_rh.text = "IMMEDIATE PRIORITY ACTION ITEMS"
+            p_rh.font.bold = True
+            p_rh.font.size = Pt(11)
+            p_rh.font.color.rgb = COLOR_PRIMARY_BLUE
+            for a_title, a_desc in imm_actions:
+                p1 = tf_r.add_paragraph()
+                p1.text = a_title
+                p1.font.bold = True
+                p1.font.size = Pt(9.5)
+                p1.font.color.rgb = COLOR_DARK_NAVY
+                p1.space_before = Pt(10)
+                if a_desc:
+                    p2 = tf_r.add_paragraph()
+                    p2.text = a_desc
+                    p2.font.size = Pt(8.5)
+                    p2.font.color.rgb = COLOR_TEXT_MUTED
+                    p2.space_before = Pt(2)
+            gov_cards.append(box_r)
+        if gov_cards:
+            _autofit_card_group(gov_cards, min_body_pt=10.0, max_body_pt=12.5, max_header_pt=15.0, max_fill=0.86)
+
+    # FINAL SLIDE: SUMMARY & Q&A
+    headline_parts = [org_name]
+    if overall_mat and mat_score:
+        mat_seg = f"is at {overall_mat.upper()} ITSM maturity (Weighted {mat_score} / 5.0"
+        if bench_score:
+            mat_seg += f" vs. {bench_score} peer benchmark"
+        mat_seg += ")"
+        headline_parts.append(mat_seg)
+    elif overall_mat:
+        headline_parts.append(f"is at {overall_mat.upper()} ITSM maturity")
+    if target_score:
+        headline_parts.append(f"targeting {target_score} / 5.0")
+    if eff_gain and spend:
+        headline_parts.append(f"with a {eff_gain} efficiency opportunity across {spend} annual IT Ops spend")
+    elif spend:
+        headline_parts.append(f"across {spend} annual IT Ops spend")
+    summary_headline = " ".join(headline_parts) + "."
+    if len(headline_parts) == 1:
+        summary_headline = f"Summary of captured Enterprise ITSM Maturity assessment findings for {org_name}."
+
+    summary_bullets: List[str] = [
+        "Vendor-neutral ITSM Maturity Model informed by general service-management & ISO/IEC 20000-1 principles (independent; not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO)."
+    ]
+    if include_weighting_model:
+        summary_bullets.append(f"{weights_note} — configurable via ITSM Maturity Consultant Agent & Excel.")
+    if bridge and eff_gain:
+        summary_bullets.append(
+            f"Operational Efficiency Bridge models -${bridge['total_savings_m']:.2f}M/yr ({bridge['realized_pct']:.1f}% gain, "
+            f"${bridge['baseline_m']:.2f}M → ${bridge['optimized_m']:.2f}M)."
+        )
+    if include_domain_eval:
+        summary_bullets.append(f"{len(domain_rows)} service management domain area{'s' if len(domain_rows) != 1 else ''} evaluated with captured telemetry.")
+    if include_5dim_bar:
+        summary_bullets.append(f"5-Dimension diagnostics evaluated {len(dim_assessments)} priority practice cohort{'s' if len(dim_assessments) != 1 else ''}.")
+    if include_recs_table:
+        summary_bullets.append(f"{len(recs_all)} prioritized modernization recommendation{'s' if len(recs_all) != 1 else ''} ready for phased execution.")
+
+    _add_summary_qa_slide(
+        prs,
+        summary_headline,
+        summary_bullets[:5],
+        "ENTERPRISE ITSM MATURITY ASSESSMENT",
+        _next_slide_num(),
+    )
+
+    _polish_deck_slides(prs)
+    _apply_deck_footer(prs, TRADEMARK_NOTICE_FOOTER)
+    out_path = paths.output_path(f"{safe_filename_component(org_name)}_ITSM_Maturity_Executive_Deck.pptx")
+    prs.save(out_path)
+    logger.info("Saved ITSM maturity executive deck: %s", out_path)
+    return out_path
+
+
 
 # ==============================================================================
 # MAIN DISPATCH ENTRY POINT
@@ -3903,7 +4991,18 @@ def generate_itsm_deck(
 #: CONFIRMED AS A REAL BUG: create_executive_deck used to silently fall
 #: through to a generic branch that generated a FinOps or Process deck
 #: for those types instead, mislabeled as the wrong document entirely.
-SUPPORTED_DECK_SCHEMA_TYPES = frozenset({"finops", "design", "enterprise_architecture", "ea", "togaf", "itsm", "process"})
+SUPPORTED_DECK_SCHEMA_TYPES = frozenset({
+    "finops",
+    "itsm_maturity",
+    "smm",
+    "itsm_assessment",
+    "design",
+    "enterprise_architecture",
+    "ea",
+    "togaf",
+    "itsm",
+    "process",
+})
 
 
 def create_executive_deck(
@@ -3911,7 +5010,7 @@ def create_executive_deck(
     schema_type: Optional[str] = None,
 ) -> Optional[str]:
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
-    from the current saved session data (FinOps, Design, Process, Enterprise Architecture, ITSM, etc.).
+    from the current saved session data (FinOps, ITSM Maturity, Design, Process, Enterprise Architecture, ITSM, etc.).
 
     Detects schema_type from disk if not explicitly passed.
     Returns the absolute path to the generated .pptx presentation file, or
@@ -3919,6 +5018,8 @@ def create_executive_deck(
     """
     if schema_type:
         resolved_type = schema_type
+    elif os.path.isfile(paths.output_path("itsm_maturity_data.json")):
+        resolved_type = "itsm_maturity"
     elif os.path.isfile(paths.output_path("finops_data.json")):
         resolved_type = "finops"
     elif os.path.isfile(paths.output_path("ea_data.json")) or os.path.isfile(paths.output_path("togaf_data.json")):
@@ -3930,7 +5031,10 @@ def create_executive_deck(
     else:
         resolved_type = detect_schema_type_from_disk()
 
-    if resolved_type == "finops":
+    if resolved_type in ("itsm_maturity", "smm", "itsm_assessment"):
+        data = load_master_itsm_maturity_json()
+        return generate_itsm_maturity_deck(data, process_name)
+    elif resolved_type == "finops":
         data = load_master_finops_json()
         return generate_finops_deck(data, process_name)
     elif resolved_type == "design":

@@ -52,6 +52,8 @@ APPROVAL_MARKERS = {
     "PROJECT_PLAN_REVIEW_APPROVED": ("project_plan_review_status", "APPROVED"),
     # FinOps_Reviewer_Agent's approval marker for the FinOps assessment pipeline review loop.
     "FINOPS_REVIEW_APPROVED": ("finops_review_status", "APPROVED"),
+    # ITSM_Maturity_Reviewer_Agent's approval marker for the ITSM Maturity assessment pipeline review loop.
+    "ITSM_MATURITY_REVIEW_APPROVED": ("itsm_maturity_review_status", "APPROVED"),
 }
 
 APPROVED_STATUSES = {
@@ -69,6 +71,7 @@ APPROVED_STATUSES = {
     "PORTFOLIO_BACKLOG_REVIEW_APPROVED",
     "PROJECT_PLAN_REVIEW_APPROVED",
     "FINOPS_REVIEW_APPROVED",
+    "ITSM_MATURITY_REVIEW_APPROVED",
 }
 
 # Every channel any network's instructions actually save/load (see the
@@ -95,6 +98,9 @@ KNOWN_CHANNELS = (
     "finops_analysis",
     "finops_review",
     "finops_review_status",
+    "itsm_maturity_analysis",
+    "itsm_maturity_review",
+    "itsm_maturity_review_status",
     "requirements_reviewer",
     "portfolio_backlog_reviewer",
     "project_plan_reviewer",

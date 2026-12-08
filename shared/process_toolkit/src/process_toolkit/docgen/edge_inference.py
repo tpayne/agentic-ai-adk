@@ -552,6 +552,8 @@ def generate_clean_diagram(schema_type: str | None = None) -> str:
         # rendered inline per-section via generate_uml_diagram, not one
         # whole-document overview diagram.
         return "SKIPPED: ITSM process documents render their diagrams inline per-process; no separate whole-document flow diagram exists."
+    if schema_type in ("itsm_maturity", "smm", "itsm_assessment"):
+        return "SKIPPED: Vendor-neutral ITSM maturity assessments render maturity charts and dashboards inline; no separate flow diagram exists."
 
     try:
         is_design = (schema_type or detect_schema_type_from_disk()) == "design"

@@ -132,6 +132,22 @@ WORKFLOW_DEFINITIONS: Dict[str, WorkflowDefinition] = {
         required_inputs=["finops_brief", "cloud_spend_data", "document_directory"],
         produced_artifacts=["finops_artifacts"],
     ),
+    "itsm_maturity_assessment_lifecycle": WorkflowDefinition(
+        workflow="itsm_maturity_assessment_lifecycle",
+        name="Vendor-Neutral ITSM Maturity Assessment & Modernization Lifecycle",
+        description="End-to-end vendor-neutral IT Service Management (ITSM) maturity assessment lifecycle (informed by general service-management and ISO/IEC 20000-1 principles; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO): multi-asset telemetry import, guided discovery interviews, 4-domain / 20-practice / 5-dimension evaluation, operational efficiency simulation, peer quality audit, and Word/PPTX/Excel deliverable generation.",
+        version="1.0.0",
+        steps=[
+            "itsm_maturity_import",
+            "itsm_maturity_consultant",
+            "itsm_maturity",
+            "itsm_maturity_simulation_query",
+            "itsm_maturity_reviewer",
+            "itsm_maturity_update",
+        ],
+        required_inputs=["itsm_maturity_brief", "service_desk_telemetry", "document_directory"],
+        produced_artifacts=["itsm_maturity_artifacts", "executive_deck", "simulation_report"],
+    ),
     "bid_proposal_lifecycle": WorkflowDefinition(
         workflow="bid_proposal_lifecycle",
         name="Commercial Bid & RFP Response Lifecycle",

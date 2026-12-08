@@ -25,8 +25,8 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Regenerates the current process/design/requirements/proposal-response/test-specification/Enterprise Architecture/ITSM document (and, for process/design, its flow diagram) from whatever is already saved on disk -- no re-analysis, no compliance/simulation review, just re-rendering the existing content.",
-        "tags": ["process", "design", "requirements", "proposal-response", "test-specification", "enterprise_architecture", "itsm", "process-engineering-port"],
+        "description": "Regenerates the current process/design/requirements/proposal-response/test-specification/Enterprise Architecture/ITSM/FinOps/ITSM Maturity document (and, for process/design, its flow diagram) from whatever is already saved on disk -- no re-analysis, no compliance/simulation review, just re-rendering the existing content.",
+        "tags": ["process", "design", "requirements", "proposal-response", "test-specification", "enterprise_architecture", "itsm", "finops", "itsm_maturity", "process-engineering-port"],
         "sample_queries": [
             "Please regenerate the process document.",
             "Regenerate the design document.",
@@ -34,7 +34,9 @@
             "Regenerate the proposal response document.",
             "Regenerate the test specification document.",
             "Regenerate the Enterprise Architecture documents.",
-            "Regenerate the ITSM process document."
+            "Regenerate the ITSM process document.",
+            "Regenerate the ITSM maturity assessment report.",
+            "Regenerate the FinOps assessment report."
         ]
     },
 
@@ -87,8 +89,14 @@ Before calling either tool, check whether "inquiry" itself names a domain:
   "requirements", NEVER auto-detected. UNLIKE "requirements"/"proposal_response", the saved
   ea_data.json DOES have its own document_metadata.system_name/.title, so no fallback title
   needs inventing for it.
-- If it explicitly says "ITSM" / "ITSM process document" / "IT service management document",
-  schema_type = "itsm" -- same reasoning as "requirements", NEVER auto-detected. UNLIKE
+- If it explicitly says "ITSM maturity" / "ITSM maturity assessment" / "ITSM assessment report" /
+  "service management maturity" / "SMM report", schema_type = "itsm_maturity" -- NEVER auto-detected,
+  and MUST be distinguished from operational "itsm" process docs. The saved itsm_maturity_data.json
+  has its own document_metadata.organization_name/.title, and has no variant knob at all.
+- If it explicitly says "FinOps" / "FinOps assessment" / "FinOps report", schema_type = "finops" --
+  NEVER auto-detected; saved finops_data.json has its own document_metadata.organization_name/.title.
+- If it explicitly says "ITSM" / "ITSM process document" / "IT service management document" (WITHOUT
+  "maturity" or "assessment"), schema_type = "itsm" -- same reasoning as "requirements", NEVER auto-detected. UNLIKE
   "requirements"/"proposal_response", the saved itsm_data.json DOES have its own
   document_metadata.system_name/.title, so no fallback title needs inventing for it. ITSM has no
   variant knob at all (always exactly one document) -- do not set design_variant/ea_variant for it.
@@ -126,10 +134,10 @@ This determination is meaningless for every other schema_type -- do not set ea_v
 when schema_type is not "enterprise_architecture".
 
 # SEQUENCE
-1. If schema_type is "requirements", "proposal_response", "test_specification", "enterprise_architecture", or
-   "itsm", SKIP this step entirely -- none of these has a single whole-document flow/architecture
-   diagram to regenerate (Enterprise Architecture / ITSM each render several independent diagrams inline per-section
-   instead -- see docgen/ea_sections.py/docgen/itsm_sections.py) -- and go straight to step 2.
+1. If schema_type is "requirements", "proposal_response", "test_specification", "enterprise_architecture",
+   "itsm", "finops", or "itsm_maturity", SKIP this step entirely -- none of these has a single whole-document flow/architecture
+   diagram to regenerate (Enterprise Architecture / ITSM / FinOps / ITSM Maturity each render their own inline diagrams or charts
+   inside the Word renderer) -- and go straight to step 2.
    Otherwise, call regenerate_flow_diagram,
    passing {"schema_type": ...} if you determined one above (omit the argument entirely otherwise).
    ALWAYS produces some diagram, even a minimal placeholder when nothing real is saved yet for that
@@ -188,8 +196,8 @@ Plain prose only in your final reply -- no raw JSON, tool names, or internal fie
                     "properties": {
                         "schema_type": {
                             "type": "string",
-                            "enum": ["process", "design", "requirements", "proposal_response", "test_specification", "enterprise_architecture", "itsm"],
-                            "description": "Pass this when the user's own request names which document they mean. \"requirements\"/\"proposal_response\"/\"test_specification\"/\"enterprise_architecture\"/\"itsm\" must ALWAYS be passed explicitly -- none of these is ever auto-detected. Omit this entirely only for a genuinely generic process/design request -- it then auto-detects from whichever single file exists on disk, which is ambiguous whenever both do."
+                            "enum": ["process", "design", "requirements", "proposal_response", "test_specification", "enterprise_architecture", "itsm", "finops", "itsm_maturity"],
+                            "description": "Pass this when the user's own request names which document they mean. \"requirements\"/\"proposal_response\"/\"test_specification\"/\"enterprise_architecture\"/\"itsm\"/\"finops\"/\"itsm_maturity\" must ALWAYS be passed explicitly -- none of these is ever auto-detected. Omit this entirely only for a genuinely generic process/design request -- it then auto-detects from whichever single file exists on disk, which is ambiguous whenever both do."
                         },
                         "process_name": {
                             "type": "string",

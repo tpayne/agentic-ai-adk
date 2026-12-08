@@ -2808,6 +2808,9 @@ def build_web_app(agent_name: str, https: bool = True):
             "ea": "ea_data.json",
             "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
+            "itsm_maturity": "itsm_maturity_data.json",
+            "smm": "itsm_maturity_data.json",
+            "itsm_assessment": "itsm_maturity_data.json",
             "finops": "finops_data.json",
             **raw_xml_names,
             **graph_names,
@@ -2820,7 +2823,7 @@ def build_web_app(agent_name: str, https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "'itsm', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
+                    "'itsm', 'itsm_maturity', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
                     "'cloudarch_vsdx', 'portfolio_backlog_project_plan', or "
                     "'proposal_response_project_plan'. The PERT/CPM diagrams "
                     "('portfolio_backlog_pert_cpm'/'proposal_response_pert_cpm') are images -- "
@@ -2851,6 +2854,9 @@ def build_web_app(agent_name: str, https: bool = True):
                     "ea": "run the Enterprise Architecture pipeline at least once.",
                     "togaf": "run the Enterprise Architecture pipeline at least once.",
                     "itsm": "run the ITSM pipeline at least once.",
+                    "itsm_maturity": "run the ITSM maturity assessment pipeline at least once.",
+                    "smm": "run the ITSM maturity assessment pipeline at least once.",
+                    "itsm_assessment": "run the ITSM maturity assessment pipeline at least once.",
                     "finops": "run the FinOps assessment pipeline at least once.",
                 }
                 hint = missing_guidance.get(name, f"run the {name} pipeline at least once, then try again.")
@@ -3168,6 +3174,9 @@ def build_web_app(agent_name: str, https: bool = True):
             "ea": "ea_data.json",
             "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
+            "itsm_maturity": "itsm_maturity_data.json",
+            "smm": "itsm_maturity_data.json",
+            "itsm_assessment": "itsm_maturity_data.json",
             "finops": "finops_data.json",
         }
         filename = filenames.get(name)
@@ -3177,7 +3186,7 @@ def build_web_app(agent_name: str, https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "'itsm', or 'finops'."
+                    "'itsm', 'itsm_maturity', or 'finops'."
                 ),
             }), 400
         session_id = _web_session_id_for_get_request()

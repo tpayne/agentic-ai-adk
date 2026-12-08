@@ -2626,6 +2626,7 @@
       "portfolio_backlog",
       "enterprise_architecture",
       "itsm",
+      "itsm_maturity",
       "finops",
     ].includes(artifact) ? artifact : "process";
     buildTreeRow(rootLabel, raw, "$", 0, el.artifactTree);

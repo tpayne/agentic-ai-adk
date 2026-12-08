@@ -1,0 +1,3 @@
+from coded_tools.itsm_maturity.doc_generation_tool import GenerateItsmMaturityDocumentCodedTool
+
+__all__ = ["GenerateItsmMaturityDocumentCodedTool"]

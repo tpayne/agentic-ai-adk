@@ -207,6 +207,17 @@ ARTIFACT_CONTRACTS: Dict[str, ArtifactContract] = {
         schema_fields=["document_metadata", "executive_summary", "domains", "maturity_matrix", "capability_scoring", "observations_and_findings", "actionable_recommendations", "roadmap", "glossary_and_references"],
         mime_type="application/json",
     ),
+    "itsm_maturity_artifacts": ArtifactContract(
+        artifact_type="itsm_maturity_artifacts",
+        name="Vendor-Neutral ITSM Maturity Assessment Document",
+        description="Comprehensive vendor-neutral IT Service Management (ITSM) maturity assessment (informed by general service-management and ISO/IEC 20000-1 principles; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO): 4 domains, 20 practices, 5-dimension scoring, observations, prioritized recommendations, and phased roadmap.",
+        version="1.0",
+        producer="itsm_maturity",
+        file_format="json",
+        canonical_filename="itsm_maturity_data.json",
+        schema_fields=["assessment_type", "document_metadata", "executive_summary", "service_management_domains", "practice_assessments", "practice_weights", "dimension_assessments", "maturity_matrix", "observations_and_findings", "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references"],
+        mime_type="application/json",
+    ),
     "executive_deck": ArtifactContract(
         artifact_type="executive_deck",
         name="Executive Presentation Deck (PowerPoint .pptx)",

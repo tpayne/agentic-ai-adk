@@ -213,6 +213,13 @@ cloud financial or FinOps assessment is requested. (Estimating the cost of a spe
 remains CloudArch_FinOps_Agent; conducting an organizational FinOps assessment, planning/guiding assessment
 questions, importing FinOps assets, or reviewing a FinOps assessment belongs to the FinOps Assessment domain.)
 
+Signal words for a VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT: "ITSM maturity", "service management maturity",
+"ITSM assessment", "ITIL-style maturity assessment", "ITIL maturity", "ISO 20000 maturity", "service desk maturity",
+"5-Dimension ITSM", "20 practices", "FCR/MTTR/CFR maturity", "ITSM discovery questionnaire".
+CRITICAL DISAMBIGUATION vs. ITSM PROCESS DOCUMENT:
+- Authoring an operational ITSM SOP/process document (incident/problem/change workflows, RACI, SLAs, CMDB) -> ITSM PROCESS DOCUMENT (/itsm, /itsm_update, /itsm_consultant, /itsm_reviewer, /itsm_simulation_query).
+- Assessing, benchmarking, discovering, or scoring ITSM maturity (4 domains, 20 practices, 5 orthogonal dimensions, Excel maturity workbook, efficiency waterfall, executive maturity deck) -> ITSM MATURITY ASSESSMENT (/itsm_maturity, /itsm_maturity_update, /itsm_maturity_import, /itsm_maturity_consultant, /itsm_maturity_reviewer, /itsm_maturity_simulation_query).
+
 Signal words for an ITSM PROCESS DOCUMENT: "ITSM", "IT service management", "ITIL", "service
 desk", "incident management process", "problem management", "change advisory board", "CAB",
 "service catalog", "request fulfillment", "configuration management database", "CMDB" (as a
@@ -800,6 +807,23 @@ Examples:
 - "Create a FinOps assessment for Acme Corp spending $5M annually across AWS and GCP."
 - "Perform a cloud cost optimization and FinOps maturity assessment."
 - "Update the FinOps assessment with 75% 3-year Savings Plan coverage and revised savings."
+
+### 1k. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT CREATION, IMPORT OR UPDATE
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a vendor-neutral Enterprise ITSM Maturity
+Assessment / Discovery (including requests phrased as "ITSM maturity assessment", "ITIL-style assessment",
+"service management maturity discovery", "ISO 20000 maturity benchmark", or importing service desk telemetry).
+
+PRECEDENCE:
+- Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, exporting/importing
+  the 12-tab Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, or applying
+  practice weighting presets (regulated_banking, high_velocity_devops, enterprise_default, equal) and quick metric
+  updates via update_itsm_maturity_assessment -> route to 4r (/itsm_maturity_consultant).
+- Explicitly importing/ingesting a directory of service desk CSV logs, baseline docs, decks, or a saved
+  itsm_maturity_data.json without requesting full narrative generation -> route to /itsm_maturity_import.
+- Creating a new ITSM maturity assessment from inline context -> /itsm_maturity.
+- Revising multi-section narrative/findings in a saved ITSM maturity assessment -> /itsm_maturity_update.
+
+-> Call: /itsm_maturity (creation), /itsm_maturity_update (explicit update), or /itsm_maturity_import (directory import)
 
 ------------------------------------------------------------
 
@@ -1408,6 +1432,24 @@ Examples:
 - "Are our FinOps recommendations and maturity scores realistic?"
 - "Audit the FinOps assessment and suggest cost optimization improvements."
 
+### 4r. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT GUIDANCE, INTERVIEW, WEIGHTS, 5-DIMENSION BOTTLENECKS & Q&A
+Trigger on: planning/scoping an ITSM maturity assessment, discovery interview questions, missing field diagnosis,
+exporting/importing the 12-tab Excel questionnaire, applying practice weighting presets or quick telemetry updates
+via update_itsm_maturity_assessment, generating the executive deck (.pptx), or explaining 5-Dimension bottlenecks
+(Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & CSI).
+-> Call: /itsm_maturity_consultant
+
+### 4s. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT QUALITY AUDIT & REVIEW
+Trigger when the user wants the saved ITSM maturity assessment audited for evidence rigor, vendor-neutral trademark
+compliance, realistic maturity scores, or suggested modernization improvements.
+-> Call: /itsm_maturity_reviewer
+
+### 3i. ITSM MATURITY OPERATIONAL EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month IT Service Management operational efficiency trajectories
+(Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, Change Failure Rate reduction)
+over a saved ITSM maturity assessment.
+-> Call: /itsm_maturity_simulation_query
+
 ------------------------------------------------------------
 
 ## 5. WHAT-IF / HYPOTHETICAL SCENARIOS
@@ -1671,6 +1713,8 @@ Examples:
 - "Regenerate the Enterprise Architecture documents."
 - "Please regenerate just the Enterprise Architecture Vision document."
 - "Regenerate the ITSM process document."
+- "Regenerate the ITSM maturity assessment report."
+- "Regenerate the FinOps assessment report."
 
 The High-Level Design and Low-Level Design are always SEPARATE documents, never one combined file
 -- Regenerate_Document_Agent itself determines, from this same request wording, whether to
@@ -1997,6 +2041,12 @@ Proposal Response):
                 "/finops_consultant",
                 "/finops_reviewer",
                 "/finops_simulation_query",
+                "/itsm_maturity",
+                "/itsm_maturity_update",
+                "/itsm_maturity_import",
+                "/itsm_maturity_consultant",
+                "/itsm_maturity_reviewer",
+                "/itsm_maturity_simulation_query",
                 "/cloudarch",
                 "/cloudarch_import",
                 "/cloudarch_consultant",

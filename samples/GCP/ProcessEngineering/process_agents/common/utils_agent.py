@@ -492,6 +492,9 @@ project_plan_stop_if_ready = _build_stop_if_ready(lambda: {"project_plan_review_
 # FinOps_Reviewer_Agent writes finops_review_status
 finops_stop_if_ready = _build_stop_if_ready(lambda: {"finops_review_status": "APPROVED"})
 
+# ITSM_Maturity_Reviewer_Agent writes itsm_maturity_review_status
+itsm_maturity_stop_if_ready = _build_stop_if_ready(lambda: {"itsm_maturity_review_status": "APPROVED"})
+
 def _reset_stop_counter(counter_path: str):
     """Reset the persistent stop counter."""
     try:

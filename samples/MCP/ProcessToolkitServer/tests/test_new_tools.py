@@ -367,4 +367,57 @@ class TestSummarizeFinopsLensBottlenecks:
         assert result["bottleneck_current_score"] == 0.0
 
 
+class TestItsmMaturityMcpTools:
+    async def test_itsm_maturity_end_to_end_mcp_tools(self, tmp_path):
+        async with Client(server.mcp) as client:
+            tpl = (await client.call_tool("load_template", {"schema_type": "itsm_maturity"})).data
+            assert tpl["assessment_type"] == "itsm_maturity"
+            tpl["document_metadata"]["organization_name"] = "Contoso IT Ops"
+            tpl["executive_summary"]["annual_it_ops_spend_estimate"] = "$9,000,000"
+            tpl["executive_summary"]["annual_ticket_volume"] = "85,000 tickets/yr"
+            tpl["service_management_domains"]["service_desk_and_experience"]["first_contact_resolution_percentage"] = "58%"
+            tpl["service_management_domains"]["service_desk_and_experience"]["maturity"] = "Developing"
+            tpl["service_management_domains"]["change_and_release"]["change_failure_rate_percentage"] = "15%"
+            tpl["service_management_domains"]["change_and_release"]["maturity"] = "Developing"
+            tpl["dimension_assessments"] = [
+                {
+                    "practice": "Change Enablement",
+                    "target_group": "Ops",
+                    "current_dimensions": {"governance": 3, "process": 2, "people": 2, "automation": 0, "metrics": 2},
+                    "target_dimensions": {"governance": 4, "process": 4, "people": 3, "automation": 3, "metrics": 3},
+                }
+            ]
+
+            persisted = (await client.call_tool(
+                "persist_json", {"schema_type": "itsm_maturity", "data": tpl, "session_id": "itsm-mat-mcp-1"}
+            )).data
+            assert persisted["success"], persisted["message"]
+
+            diag = (await client.call_tool(
+                "diagnose_itsm_maturity_missing_fields", {"session_id": "itsm-mat-mcp-1"}
+            )).data
+            assert diag["completion_percentage"] > 0
+
+            bottlenecks = (await client.call_tool(
+                "summarize_itsm_dimension_bottlenecks", {"session_id": "itsm-mat-mcp-1"}
+            )).data
+            assert bottlenecks["status"] == "OK"
+            assert bottlenecks["bottleneck_dimension"] == "Technology & Automation"
+
+            sim = (await client.call_tool(
+                "simulate_itsm_maturity", {"session_id": "itsm-mat-mcp-1"}
+            )).data
+            assert sim["status"] == "SUCCESS"
+            assert sim["projected_annual_savings"] > 0
+
+            deck_res = (await client.call_tool(
+                "generate_executive_deck",
+                {"schema_type": "itsm_maturity", "session_id": "itsm-mat-mcp-1", "process_name": "Contoso IT Ops"},
+            )).data
+            assert deck_res["deck"] is not None
+            assert deck_res["deck"]["filename"].endswith(".pptx")
+            assert deck_res["deck"]["size_bytes"] > 0
+
+
+
 

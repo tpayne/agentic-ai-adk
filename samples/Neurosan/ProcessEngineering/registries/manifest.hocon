@@ -72,6 +72,13 @@
     "finops_consultant.hocon": true,
     "finops_reviewer.hocon": true,
     "finops_simulation_query.hocon": true,
+    "itsm_maturity.hocon": true,
+    "itsm_maturity_update.hocon": true,
+    "itsm_maturity_import.hocon": true,
+    "itsm_maturity_chunk_extractor.hocon": true,
+    "itsm_maturity_consultant.hocon": true,
+    "itsm_maturity_reviewer.hocon": true,
+    "itsm_maturity_simulation_query.hocon": true,
     "process_architect.hocon": true,
 
     #

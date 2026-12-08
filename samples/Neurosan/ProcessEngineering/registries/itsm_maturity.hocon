@@ -1,0 +1,102 @@
+# Vendor-Neutral ITSM Maturity Assessment Pipeline (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Performs an end-to-end vendor-neutral IT Service Management (ITSM) maturity assessment (4 domains, 20 practices, 5 orthogonal dimensions), generates prioritized recommendations, and produces a client-ready Word report and executive deck.",
+        "tags": ["itsm_maturity", "process-engineering-port"],
+        "sample_queries": [
+            "Conduct a vendor-neutral ITSM maturity assessment for Apex Global IT Ops ($12M annual IT Ops spend, 95,000 tickets/yr, 54% FCR, 18% Change Failure Rate)."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "ITSM_Maturity_Pipeline",
+            "function": {
+                "description": "I orchestrate an end-to-end vendor-neutral ITSM Maturity Assessment: intake analysis, synthesis across 4 domains and 20 practices, automated quality/trademark audit loop, and Word report + executive deck generation.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's ITSM maturity assessment request."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You orchestrate the Vendor-Neutral ITSM Maturity generate/review loop: ITSM_Maturity_Analysis_Agent extracts baseline evidence, ITSM_Maturity_Agent builds/revises itsm_maturity_data.json, ITSM_Maturity_Reviewer_Agent audits evidence rigor and trademark neutrality, and loop_control decides whether to iterate.
+
+# REQUIRED SEQUENCE
+Call ONE tool per turn:
+1. Call reset_loop_state once. If status is ERROR, stop immediately and report verbatim.
+2. Call ITSM_Maturity_Analysis_Agent with request=<user request verbatim>. If reply starts with "REQUIREMENTS EXTRACTION FAILED", call release_pipeline_lock_for_turn FIRST, then STOP and report verbatim.
+3. Call ITSM_Maturity_Agent.
+4. Call ITSM_Maturity_Reviewer_Agent.
+5. Call loop_control with required={"itsm_maturity_review_status": "APPROVED"} and max_iterations=2. If CONTINUE, go back to step 3; if STOP, proceed to step 6.
+6. Call generate_itsm_maturity_document with process_name=<organization name>.
+7. Call format_review_status_summary with channels=["itsm_maturity_review"].
+8. Report the outcome in plain language (never claim ITIL v4 or AXELOS endorsement; no raw JSON).
+""",
+            "tools": [
+                "reset_loop_state", "release_pipeline_lock_for_turn", "ITSM_Maturity_Analysis_Agent",
+                "ITSM_Maturity_Agent", "ITSM_Maturity_Reviewer_Agent", "loop_control",
+                "generate_itsm_maturity_document", "format_review_status_summary"
+            ],
+            "middleware": ${pipeline_middleware}
+        },
+        {
+            "name": "ITSM_Maturity_Analysis_Agent",
+            "function": {
+                "description": "Analyzes service operations baseline, ITSM platforms, and telemetry for a vendor-neutral ITSM maturity assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"request": {"type": "string"}},
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+Extract ONLY verifiable facts supplied in request (or directory via load_directory_context if a path is given): organization_name, scope, ITSM platforms, annual IT Ops spend, ticket volume, FCR, P1 MTTR, SLA compliance, repeat incident rate, CFR, CMDB accuracy, self-service deflection, CSAT/XLA, findings, goals. NEVER fabricate uncaptured domains or claim ITIL v4/AXELOS endorsement.
+If no real source material exists (no organization name or concrete ITSM evidence), call save_iteration_feedback(channel="itsm_maturity_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Insufficient source material", "metadata": {}}]}) and reply: REQUIREMENTS EXTRACTION FAILED: <reason>.
+Otherwise call save_iteration_feedback(channel="itsm_maturity_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "ITSM maturity intake completed.", "metadata": {"extracted_requirements": <extracted JSON>}}]}).
+""",
+            "tools": ["load_directory_context", "save_iteration_feedback"]
+        },
+        {
+            "name": "ITSM_Maturity_Agent",
+            "function": {"description": "Synthesizes or revises itsm_maturity_data.json matching the vendor-neutral ITSM maturity schema."},
+            "command": "Build or revise the vendor-neutral ITSM maturity assessment now.",
+            "instructions": """
+1. Call load_itsm_maturity_data.
+2. Call load_iteration_feedback(channel="itsm_maturity_analysis") and load_iteration_feedback(channel="itsm_maturity_review").
+3. Populate ONLY sections grounded in captured inputs with assessment_type="itsm_maturity", canonical 4 domains / 20 practices (assessed: false for unassessed), typed numeric executive_summary metrics, structured list action_plan with practice_id/finding_id, and strictly vendor-neutral ITSM terminology (NEVER "ITIL v4", "ITIL Compliant", "PeopleCert/AXELOS Certified", "ISO 20000 Certified", or proprietary ITIL® 4 headings).
+4. Call validate_itsm_maturity_json, fix any issues, then call persist_final_itsm_maturity_json.
+""",
+            "tools": ["load_itsm_maturity_data", "load_iteration_feedback", "validate_itsm_maturity_json", "persist_final_itsm_maturity_json"]
+        },
+        {
+            "name": "ITSM_Maturity_Reviewer_Agent",
+            "function": {"description": "Audits itsm_maturity_data.json for rigor, consistency, and trademark neutrality."},
+            "command": "Audit the vendor-neutral ITSM maturity assessment now.",
+            "instructions": """
+Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIRED or ITSM_MATURITY_REVIEW_APPROVED.
+1. Call load_full_itsm_maturity_context.
+2. Check: real organization_name, zero fabricated domains, zero "ITIL v4"/"Official ITIL"/"ITIL Compliant"/"PeopleCert Certified"/"AXELOS Certified"/"ISO 20000 Certified" claims or proprietary ITIL® 4 headings, calibrated 1.0-5.0 maturity scores and 0-20 5-Dimension totals, actionable P1/P2/P3 recommendations.
+3. Call save_iteration_feedback(channel="itsm_maturity_review", feedback=...) including ITSM_MATURITY_REVIEW_APPROVED when passing.
+""",
+            "tools": ["load_full_itsm_maturity_context", "save_iteration_feedback"]
+        },
+        {"name": "reset_loop_state", "function": {"description": "Resets stale loop/approval state and claims the pipeline lock."}, "class": "reset_loop_state_tool.ResetLoopStateCodedTool"},
+        {"name": "release_pipeline_lock_for_turn", "function": {"description": "Releases the pipeline lock on early exit."}, "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"},
+        {"name": "load_directory_context", "function": {"description": "Loads directory text.", "parameters": {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}}, "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"},
+        {"name": "load_itsm_maturity_data", "function": {"description": "Loads master ITSM maturity JSON."}, "class": "itsm_maturity_json_tool.LoadMasterItsmMaturityJsonCodedTool"},
+        {"name": "load_full_itsm_maturity_context", "function": {"description": "Loads full ITSM maturity context."}, "class": "itsm_maturity_json_tool.LoadFullItsmMaturityContextCodedTool"},
+        {"name": "validate_itsm_maturity_json", "function": {"description": "Validates ITSM maturity JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "itsm_maturity_json_tool.ValidateItsmMaturityJsonCodedTool"},
+        {"name": "persist_final_itsm_maturity_json", "function": {"description": "Persists itsm_maturity_data.json.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "itsm_maturity_json_tool.PersistFinalItsmMaturityJsonCodedTool"},
+        {"name": "load_iteration_feedback", "function": {"description": "Loads feedback mailbox.", "parameters": {"type": "object", "properties": {"channel": {"type": "string"}, "reset_data": {"type": "boolean"}}}}, "class": "load_iteration_feedback_tool.LoadIterationFeedbackCodedTool"},
+        {"name": "save_iteration_feedback", "function": {"description": "Saves feedback mailbox.", "parameters": {"type": "object", "properties": {"feedback": {"type": "object"}, "channel": {"type": "string"}}, "required": ["feedback"]}}, "class": "save_iteration_feedback_tool.SaveIterationFeedbackCodedTool"},
+        {"name": "loop_control", "function": {"description": "Evaluates loop stopping condition.", "parameters": {"type": "object", "properties": {"required": {"type": "object"}, "max_iterations": {"type": "integer"}}, "required": ["required"]}}, "class": "loop_control_tool.LoopControlCodedTool"},
+        {"name": "generate_itsm_maturity_document", "function": {"description": "Generates ITSM maturity Word report (.docx) and releases pipeline lock.", "parameters": {"type": "object", "properties": {"process_name": {"type": "string"}}}}, "class": "doc_generation_tool.GenerateItsmMaturityDocumentCodedTool"},
+        {"name": "format_review_status_summary", "function": {"description": "Formats review mailbox summary.", "parameters": {"type": "object", "properties": {"channels": {"type": "array", "items": {"type": "string"}}}}}, "class": "format_review_status_tool.FormatReviewStatusCodedTool"}
+    ]
+}

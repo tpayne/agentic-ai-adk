@@ -1,0 +1,452 @@
+{
+  "assessment_type": "itsm_maturity",
+  "schema_version": "1.0.0",
+  "framework_version": "Vendor-Neutral ITSM Maturity Model v1.0",
+  "standard_reference": "General ITSM & ISO/IEC 20000-1 Concepts",
+  "document_metadata": {
+    "document_id": "ITSM-MAT-MGS-2026-001",
+    "title": "Meridian Global Services — Enterprise ITSM Maturity Assessment (Illustrative Fictional Example)",
+    "organization_name": "Meridian Global Services Ltd (Illustrative Fictional Example)",
+    "recipient_name": "Claire Henderson",
+    "recipient_title": "VP of IT Operations & Service Delivery",
+    "industry_sector": "Global Financial & Business Services",
+    "assessor": "Enterprise Service Management Advisory Team",
+    "assessment_date": "2026-11-15",
+    "scope": "Illustrative fictional sample dataset — Global Service Desk, Tier 1-3 Infrastructure & Cloud Ops, Change/Release Governance, CMDB & ITAM across ServiceNow and Jira Service Management",
+    "itsm_platforms": [
+      "ServiceNow ITSM",
+      "Jira Service Management"
+    ],
+    "version": "1.0",
+    "status": "illustrative_example"
+  },
+  "executive_summary": {
+    "overall_maturity": "Developing",
+    "maturity_score": 2.54,
+    "target_maturity_score": 3.89,
+    "industry_benchmark_score": 2.67,
+    "annual_it_ops_spend_estimate": "$14,200,000",
+    "annual_it_ops_spend_usd": 14200000,
+    "annual_ticket_volume": "148,000 tickets/yr",
+    "annual_ticket_volume_count": 148000,
+    "avg_cost_per_ticket": "$24.50",
+    "avg_cost_per_ticket_usd": 24.5,
+    "service_desk_fte_count": "42 FTE",
+    "primary_itsm_platform": "ServiceNow ITSM (Core Ops) & Jira Service Management (Product Engineering)",
+    "estimated_efficiency_gain_percentage": "16% - 22% ($2.3M - $3.1M/yr)",
+    "estimated_efficiency_pct_min": 16.0,
+    "estimated_efficiency_pct_max": 22.0,
+    "estimated_annual_savings_usd_min": 2272000,
+    "estimated_annual_savings_usd_max": 3124000,
+    "currency": "USD",
+    "key_strengths": [
+      "Unified ServiceNow incident ticketing with clear P1-P4 priority matrix and 24x7 Major Incident commander coverage.",
+      "High executive sponsorship for IT service modernization and ISO/IEC 20000-1 alignment across regulated lines of business.",
+      "Standardized quarterly business reviews with top three infrastructure managed service providers."
+    ],
+    "critical_gaps": [
+      "Change Failure Rate stands at 14.5% (industry peer benchmark <= 6%) due to manual CAB reviews and low pre-approved Standard Change automation (28%).",
+      "CMDB accuracy is 64% with stale manual CI updates, slowing P1 root-cause isolation (78 min average P1 MTTR) and blast-radius analysis.",
+      "Low self-service deflection (22%) and First Contact Resolution (58%) caused by fragmented knowledge articles and lack of KCS workflow integration."
+    ],
+    "executive_takeaway": "Illustrative fictional example: Meridian Global Services operates at Developing ITSM maturity (Weighted 2.54/5.0 vs. 2.67 peer benchmark, targeting 3.89/5.0) across $14.2M annual IT Ops spend and 148,000 annual tickets. Modernizing Change Enablement via CI/CD guardrails, deploying automated Tier-1 CMDB discovery, and shifting left through KCS knowledge & self-service automation can unlock $2.3M-$3.1M/yr (16%-22%) in operational efficiency while cutting P1 MTTR and change-induced incidents in half within 6 months."
+  },
+  "service_management_domains": {
+    "service_strategy_and_portfolio": {
+      "maturity": "Developing",
+      "service_portfolio_governance": "Defined Portfolio Register",
+      "service_catalog_completeness": "62%",
+      "service_owner_accountability": "Named Owners for Tier-1 Only",
+      "service_financial_transparency": "Central IT Cost Pool Only",
+      "grc_audit_control_automation": "Manual Pre-Audit Evidence Scramble",
+      "findings": "Policy baseline and executive sponsorship are well established, though business-service portfolio funding is not yet tied to unit service cost or XLA outcomes.",
+      "recommendations": "Link service portfolio reviews to business-capability criticality tiers and quarterly XLA/SLO targets."
+    },
+    "service_desk_and_experience": {
+      "maturity": "Developing",
+      "omnichannel_intake_maturity": "Self-Service Portal + Phone/Email",
+      "first_contact_resolution_percentage": "58%",
+      "self_service_deflection_percentage": "22%",
+      "request_automation_percentage": "24%",
+      "knowledge_kcs_maturity": "Outdated Siloed Team Wikis",
+      "customer_satisfaction_csat": "76%",
+      "findings": "High L1-to-L2 bounce rates keep FCR at 58%, CSAT at 76%, and self-service deflection at 22%, driving an estimated $24.50 blended cost per ticket across 148,000 annual tickets.",
+      "recommendations": "Embed KCS solve-loop into L1 triage screens and automate top 25 service catalog fulfillment workflows."
+    },
+    "incident_and_event_ops": {
+      "maturity": "Defined",
+      "p1_mttr_minutes": "78",
+      "major_incident_command_maturity": "Dedicated MIM Role with Playbooks & Comms SLAs",
+      "incident_classification_and_routing": "Inconsistent Categorization & Frequent Bounces",
+      "monitoring_event_correlation_aiops": "High Alert Noise via Manual Emails",
+      "post_incident_review_completion": "PIRs for All P1s with Follow-Up Reviews",
+      "findings": "Major Incident Management is disciplined, but alert noise storms and manual topology triage keep P1 MTTR elevated at 78 minutes.",
+      "recommendations": "Deploy AIOps event deduplication/correlation ahead of ServiceNow and link CMDB service maps to MIM bridges."
+    },
+    "problem_and_improvement": {
+      "maturity": "Developing",
+      "proactive_problem_management": "Reactive RCA on Major Incidents Only",
+      "repeat_incident_rate_percentage": "21%",
+      "kedb_adoption_and_linkage": "Scattered Workarounds in Team Wikis",
+      "continual_improvement_register": "Documented Improvement Log",
+      "ocm_adoption_enablement": "Informal Peer Shadowing",
+      "findings": "21% of monthly incidents are recurring known issues; post-incident reviews exist for P1 outages but trend-driven proactive Problem Management is absent.",
+      "recommendations": "Establish bi-weekly Top-10 Repeat Incident Problem sprints and unify KEDB/KCS publishing inside ServiceNow."
+    },
+    "change_and_release": {
+      "maturity": "Developing",
+      "change_failure_rate_percentage": "14.5%",
+      "standard_automated_change_percentage": "28%",
+      "cab_risk_governance_model": "Weekly Manual CAB for Most Changes",
+      "cicd_change_integration": "Manual Ticket Entry by Engineers",
+      "release_deployment_automation": "Semi-Manual Weekend Release Windows",
+      "findings": "Manual weekly CAB bottlenecks create a 16% Emergency Change bypass rate and 14.5% Change Failure Rate, with ServiceNow Change records disconnected from CI/CD pipelines.",
+      "recommendations": "Expand pre-approved Standard Change catalog to >65% of volume and integrate automated CI/CD risk scoring gates."
+    },
+    "cmdb_and_asset_mgmt": {
+      "maturity": "Developing",
+      "cmdb_discovery_automation": "Primarily Manual CMDB Maintenance",
+      "cmdb_accuracy_percentage": "64%",
+      "service_dependency_mapping": "Flat CI Lists Without Dependencies",
+      "itam_ham_sam_reconciliation": "Periodic Annual License Audits",
+      "findings": "Only 48% of infrastructure has automated discovery; stale CI relationships slow incident blast-radius assessment and cause Change collision blind spots.",
+      "recommendations": "Deploy agentless automated discovery and dynamic service mapping across all Tier-0 and Tier-1 business services."
+    },
+    "service_levels_and_resilience": {
+      "maturity": "Defined",
+      "sla_attainment_percentage": "89%",
+      "xla_experience_measurement": "Periodic CSAT & Annual User Surveys",
+      "availability_slo_management": "Basic Uptime Reporting on Core Systems",
+      "capacity_forecasting_maturity": "Reactive Scaling After Bottlenecks",
+      "dr_continuity_testing_cadence": "Annual Tabletop Exercise or Partial Test",
+      "findings": "SLA attainment sits at 89% vs. 95% target; technical uptime SLAs are tracked without end-user Digital Employee Experience (DEX/XLA) visibility.",
+      "recommendations": "Pair contractual SLAs with DEX/XLA scorecards and automate bi-annual continuity failover drills."
+    },
+    "supplier_and_security_ops": {
+      "maturity": "Defined",
+      "siam_multi_vendor_integration": "Defined Escalation Interfaces per Vendor",
+      "vendor_ola_uc_governance": "Aligned UCs with Formal Quarterly QBRs",
+      "soc_itsm_security_integration": "Documented SOC-to-ITSM Handoff Procedure",
+      "jml_access_provisioning_automation": "Ticket-Driven Manual Provisioning with Audits",
+      "findings": "Strong vendor governance cadence and SOC escalation procedures exist, though multi-vendor ticket eBonding and JML access reclamation remain manual.",
+      "recommendations": "Automate bi-directional SIAM ticket eBonding and 90-day inactive SaaS/access reclamation workflows."
+    }
+  },
+  "practice_assessments": [
+    {"id": "1.1", "name": "Service Strategy & Portfolio Governance", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.8, "target_score": 3.8, "industry_benchmark": 2.6, "current_situation": "Defined portfolio register and named owners for Tier-1 services; demand prioritization remains manual.", "recommendation": "Align service portfolio reviews with business criticality tiers and quarterly XLA outcomes."},
+    {"id": "1.2", "name": "Service Catalog & Demand Management", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.4, "target_score": 3.9, "industry_benchmark": 2.8, "current_situation": "62% catalog coverage; 38% unstructured email intake.", "recommendation": "Automate top 25 end-user and cloud provisioning requests."},
+    {"id": "1.3", "name": "Service Financial & Value Management", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.6, "target_score": 3.7, "industry_benchmark": 2.3, "current_situation": "Annual service budgeting with limited unit ticket economics.", "recommendation": "Publish quarterly per-service TCO and cost-per-ticket scorecards."},
+    {"id": "1.4", "name": "Governance, Risk & Compliance (GRC)", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 3.1, "target_score": 4.0, "industry_benchmark": 2.9, "current_situation": "Standard ITSM governance policies with periodic manual audits.", "recommendation": "Automate ISO/IEC 20000-1 control evidence collection inside ITSM workflows."},
+    {"id": "1.5", "name": "Organizational Change & Continual Improvement", "domain": "Service Strategy, Governance & Value", "assessed": true, "current_score": 2.8, "target_score": 4.0, "industry_benchmark": 2.5, "current_situation": "Documented improvement log maintained monthly; informal peer shadowing for role enablement.", "recommendation": "Quantify ticket-avoidance and MTTR ROI on every CSI backlog item with role-based training."},
+    {"id": "2.1", "name": "Service Desk & Omnichannel Experience", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.4, "target_score": 3.9, "industry_benchmark": 3.0, "current_situation": "58% FCR and 76% CSAT with high email/phone share and manual routing.", "recommendation": "Deploy virtual agent intake and skills-based auto-routing."},
+    {"id": "2.2", "name": "Incident Management & Major Incident Response", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 3.0, "target_score": 4.1, "industry_benchmark": 3.1, "current_situation": "Disciplined 24x7 MIM rota and P1 PIRs, but 78 min P1 MTTR due to manual triage.", "recommendation": "Integrate CMDB topology and automated diagnostic runbooks into MIM bridges."},
+    {"id": "2.3", "name": "Problem Management & Root-Cause Elimination", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.3, "target_score": 3.8, "industry_benchmark": 2.4, "current_situation": "21% repeat incident rate; reactive P1 RCA only with scattered workarounds.", "recommendation": "Launch bi-weekly proactive repeat-incident elimination sprints."},
+    {"id": "2.4", "name": "Request Fulfillment & Self-Service Automation", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.2, "target_score": 3.8, "industry_benchmark": 2.7, "current_situation": "22% self-service deflection and 24% automated fulfillment; static portal forms.", "recommendation": "Launch guided self-service catalog with automated fulfillment."},
+    {"id": "2.5", "name": "Monitoring, Event Management & AIOps", "domain": "Service Operations & Incident Response", "assessed": true, "current_score": 2.2, "target_score": 3.9, "industry_benchmark": 2.5, "current_situation": "High alert noise via manual emails creating ~18k duplicate tickets/yr.", "recommendation": "Deploy event correlation and noise suppression ahead of ServiceNow."},
+    {"id": "3.1", "name": "Change Enablement & Risk Governance", "domain": "Service Transition, Change & Configuration", "assessed": true, "current_score": 2.1, "target_score": 3.9, "industry_benchmark": 2.8, "current_situation": "14.5% CFR, weekly manual CAB, 28% Standard Change share.", "recommendation": "Automate low-risk Standard Changes via CI/CD policy checks."},
+    {"id": "3.2", "name": "Release & Deployment Management", "domain": "Service Transition, Change & Configuration", "assessed": true, "current_score": 2.2, "target_score": 3.9, "industry_benchmark": 2.7, "current_situation": "Semi-manual weekend release windows disconnected from ServiceNow Change records.", "recommendation": "Bi-directional webhook integration between CI/CD pipelines and Change Enablement."},
+    {"id": "3.3", "name": "Service Configuration & CMDB / CSDM", "domain": "Service Transition, Change & Configuration", "assessed": true, "current_score": 2.1, "target_score": 3.7, "industry_benchmark": 2.2, "current_situation": "64% CMDB accuracy, primarily manual maintenance, flat CI lists without dependencies.", "recommendation": "Roll out automated cloud/on-prem discovery and Tier-1 service mapping."},
+    {"id": "3.4", "name": "IT Asset Management (ITAM / HAM / SAM)", "domain": "Service Transition, Change & Configuration", "assessed": true, "current_score": 2.4, "target_score": 3.6, "industry_benchmark": 2.4, "current_situation": "Periodic annual license audits; no automated SaaS reclamation.", "recommendation": "Implement 90-day inactive SaaS license reclamation workflows."},
+    {"id": "3.5", "name": "Knowledge Management & Shift-Left Deflection", "domain": "Service Transition, Change & Configuration", "assessed": true, "current_score": 2.1, "target_score": 3.8, "industry_benchmark": 2.5, "current_situation": "Outdated siloed team wikis; <35% ticket article attach rate.", "recommendation": "Adopt KCS solve-loop inside ServiceNow with automated staleness checks."},
+    {"id": "4.1", "name": "Service Level & Experience Management (SLA / XLA)", "domain": "Service Assurance, Resilience & Ecosystem", "assessed": true, "current_score": 2.8, "target_score": 4.0, "industry_benchmark": 2.8, "current_situation": "89% SLA attainment; periodic CSAT surveys without DEX/XLA telemetry.", "recommendation": "Introduce XLA/DEX baseline for top 5 business workflows."},
+    {"id": "4.2", "name": "Availability, Capacity & Performance Management", "domain": "Service Assurance, Resilience & Ecosystem", "assessed": true, "current_score": 2.6, "target_score": 3.8, "industry_benchmark": 2.6, "current_situation": "Basic uptime reporting on core systems; reactive scaling after bottlenecks.", "recommendation": "Automate telemetry-driven capacity forecasting and error-budget reviews."},
+    {"id": "4.3", "name": "Service Continuity & Disaster Recovery", "domain": "Service Assurance, Resilience & Ecosystem", "assessed": true, "current_score": 2.8, "target_score": 3.9, "industry_benchmark": 2.7, "current_situation": "Annual tabletop exercise or partial DR test with manual runbook execution.", "recommendation": "Automate bi-annual chaos/failover drills for Tier-0/Tier-1 systems."},
+    {"id": "4.4", "name": "Supplier, SIAM & Vendor Ecosystem Management", "domain": "Service Assurance, Resilience & Ecosystem", "assessed": true, "current_score": 3.2, "target_score": 4.1, "industry_benchmark": 2.4, "current_situation": "Aligned UCs with formal quarterly QBRs and defined escalation interfaces per vendor.", "recommendation": "Automate third-party SIAM ticket eBonding and live SLA ingestion."},
+    {"id": "4.5", "name": "Information Security & Access Operations", "domain": "Service Assurance, Resilience & Ecosystem", "assessed": true, "current_score": 3.0, "target_score": 4.0, "industry_benchmark": 3.0, "current_situation": "Documented SOC-to-ITSM handoff procedure; ticket-driven manual provisioning with audits.", "recommendation": "Automate full IdP/HR Joiner-Mover-Leaver access workflows."}
+  ],
+  "practice_weights": {
+    "preset": "enterprise_default"
+  },
+  "dimension_assessments": [
+    {
+      "date": "2026-11-15",
+      "practice": "Incident Management & Major Incident Response",
+      "target_group": "Service Desk / L1 Support",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 1,
+        "metrics": 2,
+        "total": 12
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3,
+        "total": 17
+      },
+      "comments": "Strong human escalation procedures, constrained by manual triage and disconnected knowledge search."
+    },
+    {
+      "date": "2026-11-15",
+      "practice": "Change Enablement & Risk Governance",
+      "target_group": "ITSM Process Owners / CoE",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2,
+        "total": 10
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3,
+        "total": 18
+      },
+      "comments": "Weekly manual CAB creates friction; low automated Standard Change coverage."
+    },
+    {
+      "date": "2026-11-15",
+      "practice": "Change Enablement & Risk Governance",
+      "target_group": "Application Engineering / DevOps",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1,
+        "total": 7
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 4,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3,
+        "total": 17
+      },
+      "comments": "Cohort divergence: Engineering rates Change Enablement 3 pts lower than Process Owners due to manual ticket re-entry."
+    },
+    {
+      "date": "2026-11-15",
+      "practice": "Service Configuration & CMDB / CSDM",
+      "target_group": "Infrastructure & CloudOps",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1,
+        "total": 8
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 4,
+        "metrics": 3,
+        "total": 16
+      },
+      "comments": "Lowest-scoring foundational practice; automated discovery covers only 48% of estate."
+    },
+    {
+      "date": "2026-11-15",
+      "practice": "Knowledge Management & Shift-Left Deflection",
+      "target_group": "Service Desk / L1 Support",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 3,
+        "automation": 1,
+        "metrics": 2,
+        "total": 10
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 4,
+        "people": 4,
+        "automation": 3,
+        "metrics": 3,
+        "total": 17
+      },
+      "comments": "Team willingness is high, but fragmented wikis prevent shift-left self-service."
+    }
+  ],
+  "maturity_matrix": [
+    {"domain": "Service Strategy, Governance & Value", "current_level": "Defined", "target_level": "Managed", "gap_summary": "Tie service portfolio funding and SLA governance to XLA/DEX outcomes."},
+    {"domain": "Service Operations & Incident Response", "current_level": "Developing", "target_level": "Managed", "gap_summary": "Raise FCR from 58% to >=75% via KCS shift-left and proactive Problem sprints."},
+    {"domain": "Service Transition, Change & Configuration", "current_level": "Developing", "target_level": "Managed", "gap_summary": "Cut CFR from 14.5% to <=6% via CI/CD Change gates and automated CMDB discovery."},
+    {"domain": "Service Assurance, Resilience & Ecosystem", "current_level": "Defined", "target_level": "Managed", "gap_summary": "Pair technical SLAs with DEX/XLA scorecards and automated SIAM ticket eBonding."}
+  ],
+  "observations_and_findings": [
+    {
+      "id": "FIND-01",
+      "domain": "Service Transition, Change & Configuration",
+      "severity": "Critical",
+      "title": "Elevated Change Failure Rate (14.5%) & Manual CAB Bottlenecks",
+      "description": "Weekly manual CAB reviews delay routine deployments and push 16% of changes through the Emergency Change path, driving a 14.5% Change Failure Rate across production releases.",
+      "business_impact": "Causes ~34% of P1/P2 outages and ~$680K/yr in emergency recovery & downtime labor."
+    },
+    {
+      "id": "FIND-02",
+      "domain": "Service Transition, Change & Configuration",
+      "severity": "Critical",
+      "title": "Incomplete CMDB Accuracy (64%) & Low Automated Discovery (48%)",
+      "description": "More than half of cloud and hybrid CIs rely on manual updates, leaving service-dependency maps stale during Major Incident triage and Change collision detection.",
+      "business_impact": "Adds an estimated 22-30 minutes to P1 MTTR (currently 78 min) and obscures change blast radius."
+    },
+    {
+      "id": "FIND-03",
+      "domain": "Service Operations & Incident Response",
+      "severity": "High",
+      "title": "High Repeat Incident Volume (21%) & Low L1 FCR (58%)",
+      "description": "Knowledge articles are scattered across SharePoint, Confluence, and local runbooks without KCS solve-loop integration, causing frequent L1-to-L2 escalations and recurring known errors.",
+      "business_impact": "~31,000 avoidable repeat tickets/yr (~$760K/yr avoidable L1/L2 handling effort)."
+    },
+    {
+      "id": "FIND-04",
+      "domain": "Service Operations & Incident Response",
+      "severity": "High",
+      "title": "Alert Noise Storms & Low Self-Service Deflection (22%)",
+      "description": "One-way email-to-ticket monitoring alerts create ~18,000 duplicate operational incidents annually while static portal forms deflect only 22% of routine end-user requests.",
+      "business_impact": "Consumes ~11 FTE equivalents of manual triage capacity across Tier-1 and NOC teams."
+    }
+  ],
+  "actionable_recommendations": [
+    {
+      "id": "REC-01",
+      "priority": "P1",
+      "domain": "Service Transition, Change & Configuration",
+      "practice": "Change Enablement & Risk Governance",
+      "practice_id": "3.1",
+      "finding_id": "FIND-01",
+      "title": "Automate Pre-Approved Standard Changes & CI/CD Change Gates",
+      "effort": "Medium",
+      "operational_impact": "Cut CFR from 14.5% to <=6%; raise Standard Changes from 28% to 65%",
+      "financial_impact": "$540,000/yr avoided incident rework",
+      "horizon": "0-60 Days",
+      "action_plan": [
+        "Catalog the top 30 low-risk repeatable changes as pre-approved Standard Change templates.",
+        "Connect GitHub Actions / CI-CD pipelines to ServiceNow Change API with automated test & rollback gates.",
+        "Refocus weekly CAB exclusively on high-risk architectural and cross-domain changes."
+      ]
+    },
+    {
+      "id": "REC-02",
+      "priority": "P1",
+      "domain": "Service Transition, Change & Configuration",
+      "practice": "Knowledge Management & Shift-Left Deflection",
+      "practice_id": "3.5",
+      "finding_id": "FIND-03",
+      "title": "Launch KCS Solve-Loop & Top-20 Shift-Left Runbooks",
+      "effort": "Low",
+      "operational_impact": "Lift L1 FCR from 58% to 74%; cut L1->L2 escalations by 35%",
+      "financial_impact": "$620,000/yr shift-left capacity savings",
+      "horizon": "0-45 Days",
+      "action_plan": [
+        "Migrate top 100 high-volume troubleshooting articles into ServiceNow KCS with mandatory link-on-resolve.",
+        "Enable L1 permissioned self-service scripts for password, MFA, VPN, and standard SaaS access.",
+        "Track article attach rate and FCR weekly by support queue."
+      ]
+    },
+    {
+      "id": "REC-03",
+      "priority": "P1",
+      "domain": "Service Operations & Incident Response",
+      "practice": "Request Fulfillment & Self-Service Automation",
+      "practice_id": "2.4",
+      "finding_id": "FIND-04",
+      "title": "Deploy Automated Self-Service Catalog & Virtual Agent Deflection",
+      "effort": "Medium",
+      "operational_impact": "Raise self-service deflection from 22% to 40% (~26k tickets/yr deflected)",
+      "financial_impact": "$780,000/yr Tier-0 deflection value",
+      "horizon": "30-90 Days",
+      "action_plan": [
+        "Replace email intake for top 25 service requests with structured automated catalog workflows.",
+        "Deploy virtual agent guided triage linked directly to KCS knowledge articles.",
+        "Instrument automated fulfillment for software provisioning and access approvals."
+      ]
+    },
+    {
+      "id": "REC-04",
+      "priority": "P2",
+      "domain": "Service Transition, Change & Configuration",
+      "practice": "Service Configuration & CMDB / CSDM",
+      "practice_id": "3.3",
+      "finding_id": "FIND-02",
+      "title": "Deploy Automated Cloud/Hybrid Discovery & Tier-1 Service Mapping",
+      "effort": "High",
+      "operational_impact": "Lift CMDB accuracy from 64% to >=92%; cut P1 MTTR by 25-30 min",
+      "financial_impact": "$390,000/yr faster outage recovery",
+      "horizon": "30-120 Days",
+      "action_plan": [
+        "Enable automated discovery across cloud accounts, Kubernetes clusters, and core data center subnets.",
+        "Establish CMDB CI ownership, reconciliation rules, and weekly staleness health scores.",
+        "Map upstream/downstream dependencies for the top 25 Tier-0/Tier-1 business services."
+      ]
+    },
+    {
+      "id": "REC-05",
+      "priority": "P2",
+      "domain": "Service Operations & Incident Response",
+      "practice": "Problem Management & Root-Cause Elimination",
+      "practice_id": "2.3",
+      "finding_id": "FIND-03",
+      "title": "Institute Proactive Repeat-Incident Problem Sprints",
+      "effort": "Low",
+      "operational_impact": "Reduce repeat incident rate from 21% to <=9%",
+      "financial_impact": "$410,000/yr eliminated repeat ticket volume",
+      "horizon": "30-90 Days",
+      "action_plan": [
+        "Run automated weekly clustering of top 10 recurring incident categories by CI and service.",
+        "Assign Engineering + Ops Problem owners with 30-day permanent-fix SLA commitments.",
+        "Publish Known Error workarounds directly into L1 Service Desk screens."
+      ]
+    },
+    {
+      "id": "REC-06",
+      "priority": "P3",
+      "domain": "Service Operations & Incident Response",
+      "practice": "Monitoring, Event Management & AIOps",
+      "practice_id": "2.5",
+      "finding_id": "FIND-04",
+      "title": "Implement AIOps Event Correlation & Self-Healing Playbooks",
+      "effort": "High",
+      "operational_impact": "Suppress >70% alert noise; automate top 15 L1 infrastructure recoveries",
+      "financial_impact": "$360,000/yr NOC efficiency",
+      "horizon": "90-180 Days",
+      "action_plan": [
+        "Replace email-to-ticket monitoring with API event ingestion and topology-aware deduplication.",
+        "Automate disk cleanup, service restart, and certificate renewal remediation playbooks.",
+        "Pair technical SLAs with Digital Employee Experience (DEX) XLA scorecards."
+      ]
+    }
+  ],
+  "roadmap": {
+    "phase_1_quick_wins": [
+      "KCS Solve-Loop Launch: Consolidate top 100 troubleshooting articles into ServiceNow and enforce link-on-resolve.",
+      "Standard Change Expansion: Pre-approve top 30 routine repeatable changes to relieve weekly CAB bottlenecks.",
+      "Top-10 Repeat Incident Sprint: Open Problem records on the highest-volume recurring incidents."
+    ],
+    "phase_2_foundations": [
+      "CI/CD Change Automation: Integrate GitHub Actions release pipelines with automated Change risk scoring.",
+      "Self-Service Portal Modernization: Automate top 25 catalog fulfillment workflows and phase out email intake.",
+      "Automated CMDB Discovery Wave 1: Cover 100% of Tier-0/Tier-1 cloud and core infrastructure CIs."
+    ],
+    "phase_3_scale_and_culture": [
+      "AIOps Event Correlation: Suppress duplicate monitoring alerts and roll out 15 self-healing runbooks.",
+      "XLA & DEX Adoption: Pair contractual SLAs with end-user experience metrics in quarterly CIO reviews.",
+      "ISO/IEC 20000-1 Readiness Audit: Verify continuous improvement KPIs and 90-day SaaS license reclamation."
+    ]
+  },
+  "adoption_playbook": {
+    "organizational_home": "Enterprise Service Management Office (ESMO) reporting to VP IT Operations",
+    "executive_sponsorship": "CIO & VP IT Operations co-chair monthly Service Reliability Steering Committee",
+    "ocm_stage": "Acceptance -> Standard Adoption",
+    "federated_pacing_notes": "Pilot CI/CD Change Enablement and KCS shift-left with two product engineering squads and Core Infrastructure in Wave 1 before scaling to regional business units in Waves 2-3."
+  },
+  "glossary_and_references": [
+    {"term": "FCR (First Contact Resolution)", "definition": "Percentage of user-submitted incidents resolved during the initial Service Desk interaction without escalation."},
+    {"term": "CFR (Change Failure Rate)", "definition": "Percentage of production changes resulting in degraded service, rollback, or an emergency remediation incident."},
+    {"term": "KCS (Knowledge-Centered Service)", "definition": "Methodology for capturing, structuring, and reusing operational knowledge as a byproduct of incident resolution. KCS® is a registered service mark of the Consortium for Service Innovation."},
+    {"term": "XLA (Experience Level Agreement)", "definition": "Outcome-oriented metric measuring end-user satisfaction and digital employee experience alongside traditional technical SLAs."},
+    {"term": "Framework & Trademark Notice", "definition": "Independent vendor-neutral ITSM maturity assessment informed by general service-management and ISO/IEC 20000-1 principles. ITIL® is a registered trademark of PeopleCert / AXELOS Limited; ISO® is a registered trademark of ISO. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, or ISO."}
+  ]
+}
