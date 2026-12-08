@@ -1016,12 +1016,17 @@ def update_itsm_maturity_assessment(
     regenerate_report: bool = True,
     regenerate_spreadsheet: bool = True,
     spreadsheet_output_path: Optional[str] = None,
+    exclude_areas: Optional[list[str]] = None,
+    include_areas: Optional[list[str]] = None,
+    filter_uncovered: bool = False,
     session_id: Optional[str] = None,
 ) -> dict:
     """Updates the session's existing ITSM maturity assessment baseline based on a
     natural-language request and/or explicit field_updates — including percentage-
     normalized practice/domain/scorecard weight changes or presets
-    (enterprise_default, regulated_banking, high_velocity_devops, equal).
+    (enterprise_default, regulated_banking, public_sector, healthcare,
+    saas_digital_native, high_velocity_devops, equal) AND optional scope filtering
+    to exclude uncovered/unassessed areas or specific domains/practices.
     Re-evaluates domain maturities and composite score, and regenerates the Word
     report and Excel questionnaire in lockstep."""
     with _session(session_id):
@@ -1031,6 +1036,9 @@ def update_itsm_maturity_assessment(
             regenerate_report=regenerate_report,
             regenerate_spreadsheet=regenerate_spreadsheet,
             spreadsheet_output_path=spreadsheet_output_path,
+            exclude_areas=exclude_areas,
+            include_areas=include_areas,
+            filter_uncovered=filter_uncovered,
         )
 
 

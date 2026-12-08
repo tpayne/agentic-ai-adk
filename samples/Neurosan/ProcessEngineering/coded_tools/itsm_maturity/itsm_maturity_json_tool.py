@@ -108,8 +108,9 @@ class SummarizeItsmDimensionBottlenecksCodedTool(CodedTool):
 
 
 class UpdateItsmMaturityAssessmentCodedTool(CodedTool):
-    """Updates an existing ITSM Maturity assessment baseline (metrics, practice weights, presets)
-    and regenerates Word report and Excel questionnaire in lockstep."""
+    """Updates an existing ITSM Maturity assessment baseline (metrics, practice weights,
+    presets, or scope filtering to exclude uncovered/unassessed areas) and regenerates
+    Word report and Excel questionnaire in lockstep."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         update_request = args.get("update_request") or args.get("request") or args.get("inquiry") or ""
@@ -117,12 +118,18 @@ class UpdateItsmMaturityAssessmentCodedTool(CodedTool):
         regenerate_report = args.get("regenerate_report", True)
         regenerate_spreadsheet = args.get("regenerate_spreadsheet", True)
         spreadsheet_output_path = args.get("spreadsheet_output_path")
+        exclude_areas = args.get("exclude_areas")
+        include_areas = args.get("include_areas")
+        filter_uncovered = bool(args.get("filter_uncovered", False))
         return update_itsm_maturity_assessment(
             update_request=update_request,
             field_updates=field_updates,
             regenerate_report=regenerate_report,
             regenerate_spreadsheet=regenerate_spreadsheet,
             spreadsheet_output_path=spreadsheet_output_path,
+            exclude_areas=exclude_areas,
+            include_areas=include_areas,
+            filter_uncovered=filter_uncovered,
         )
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:

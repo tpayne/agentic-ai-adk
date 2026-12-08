@@ -245,17 +245,30 @@ def build_itsm_maturity_document(
         # 1. Notice, Methodology, Observable Evidence & Benchmark Attribution (Items 3 & 10)
         bmeta = resolve_benchmark_metadata(data)
         conf_info = bundle.get("confidence_info") or compute_assessment_confidence(data)
+        assessed_doms_all = [d for d in profile["domains"] if d["assessed"]]
+        assessed_p_n = int(profile.get("assessed_practice_count") or 0)
+        is_partial_scope = 0 < assessed_p_n < len(ITSM_PRACTICES)
+
         doc.add_heading(f"{sec_num}.0 Assessment Notice, Methodology & Trademark Disclosure", level=1)
         sec_num += 1
         doc.add_paragraph(TRADEMARK_NOTICE_FULL)
-        doc.add_paragraph(
-            f"This assessment evaluates service management capability across 4 Domains, {len(ITSM_PRACTICES)} vendor-neutral Practices, "
-            "and 5 Orthogonal Dimensions (Governance & Policy, Process & Workflow, People & Culture, "
-            "Technology & Automation, Metrics & Continual Improvement) on a 1.0–5.0 maturity continuum "
-            "(Initial, Developing, Defined, Managed, Optimizing). Capability Maturity is assessed independently "
-            "from Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection, CMDB Accuracy) so both "
-            "can be correlated objectively."
-        )
+        if is_partial_scope:
+            doc.add_paragraph(
+                f"This targeted assessment evaluates {len(assessed_doms_all)} assessed service management domain(s) "
+                f"and {assessed_p_n} assessed practice(s) on a 1.0–5.0 capability maturity continuum "
+                "(Initial, Developing, Defined, Managed, Optimizing). Unassessed domains and practices are "
+                "omitted from this report and weights auto-normalize to 100% across covered scope. "
+                "Capability Maturity is assessed independently from Operational Performance KPIs."
+            )
+        else:
+            doc.add_paragraph(
+                f"This assessment evaluates service management capability across 4 Domains, {len(ITSM_PRACTICES)} vendor-neutral Practices, "
+                "and 5 Orthogonal Dimensions (Governance & Policy, Process & Workflow, People & Culture, "
+                "Technology & Automation, Metrics & Continual Improvement) on a 1.0–5.0 maturity continuum "
+                "(Initial, Developing, Defined, Managed, Optimizing). Capability Maturity is assessed independently "
+                "from Operational Performance KPIs (FCR, MTTR, SLA, CFR, CSAT, Deflection, CMDB Accuracy) so both "
+                "can be correlated objectively."
+            )
         p_bm = doc.add_paragraph()
         rbm = p_bm.add_run("Benchmark Attribution: ")
         rbm.bold = True
@@ -272,10 +285,15 @@ def build_itsm_maturity_document(
         apply_iso_table_formatting(t_oe, doc)
         doc.add_paragraph()
 
-        _add_centered_picture(doc, bundle.get("domains_map"), width_inches=6.35, caption=f"Vendor-Neutral 4-Domain × {len(ITSM_PRACTICES)}-Practice Service Management Taxonomy.")
+        map_caption = (
+            f"Assessed ITSM Scope ({len(assessed_doms_all)} Domain(s) × {assessed_p_n} Assessed Practice(s))."
+            if is_partial_scope
+            else f"Vendor-Neutral 4-Domain × {len(ITSM_PRACTICES)}-Practice Service Management Taxonomy."
+        )
+        _add_centered_picture(doc, bundle.get("domains_map"), width_inches=6.35, caption=map_caption)
 
-        # 2. Executive Summary
-        if has_captured_executive_summary(data) or profile["assessed_practice_count"] > 0:
+        # 2. Executive Summary (strict zero-fabrication: mirrors FinOps — only emit when executive_summary was captured)
+        if has_captured_executive_summary(data):
             doc.add_heading(f"{sec_num}.0 Executive Summary", level=1)
             sec_num += 1
 
@@ -350,9 +368,19 @@ def build_itsm_maturity_document(
         if bundle.get("full_dashboard") or bundle.get("weighting_model") or bundle.get("maturity_heatmap"):
             doc.add_heading(f"{sec_num}.0 Practice Maturity Heatmap, Journey & Weighting Model", level=1)
             sec_num += 1
-            _add_centered_picture(doc, bundle.get("maturity_heatmap"), width_inches=6.4, caption=f"Enterprise ITSM Practice Maturity Heatmap (Traffic-Light View across {len(ITSM_PRACTICES)} Practices).")
+            hm_cap = (
+                f"ITSM Practice Maturity Heatmap ({assessed_p_n} Assessed Practices)."
+                if is_partial_scope
+                else f"Enterprise ITSM Practice Maturity Heatmap (Traffic-Light View across {len(ITSM_PRACTICES)} Practices)."
+            )
+            dash_cap = (
+                f"Assessed ITSM Capability Maturity Dashboard ({len(assessed_doms_all)} Domain(s) × {assessed_p_n} Practice(s))."
+                if is_partial_scope
+                else f"4-Domain × {len(ITSM_PRACTICES)}-Practice Capability Maturity Dashboard."
+            )
+            _add_centered_picture(doc, bundle.get("maturity_heatmap"), width_inches=6.4, caption=hm_cap)
             _add_centered_picture(doc, bundle.get("maturity_journey"), width_inches=6.35, caption="3-Horizon Service Management Maturity Journey: Current Baseline -> Target (12m) -> Future Optimized (24m).")
-            _add_centered_picture(doc, bundle.get("full_dashboard"), width_inches=6.4, caption=f"4-Domain × {len(ITSM_PRACTICES)}-Practice Capability Maturity Dashboard.")
+            _add_centered_picture(doc, bundle.get("full_dashboard"), width_inches=6.4, caption=dash_cap)
             _add_centered_picture(doc, bundle.get("weighting_model"), width_inches=6.35, caption="Configurable Industry Profile & Practice Weighting Distribution.")
 
         # 3b. Top 5 Operational Risks (Item 13)

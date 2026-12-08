@@ -4200,13 +4200,24 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     if include_maturity_overview:
         agenda_items.append("ITSM Maturity Overview & Reference Benchmark")
     if include_heatmap:
-        agenda_items.append(f"Practice Maturity Heatmap ({total_p_n} Practices)")
+        hm_label = (
+            f"Practice Maturity Heatmap ({total_p_n} Practices)"
+            if assessed_p_count >= total_p_n
+            else f"Practice Maturity Heatmap ({assessed_p_count} Assessed Practices)"
+        )
+        agenda_items.append(hm_label)
     if include_journey:
         agenda_items.append("Maturity Journey: Current → Target → Future Optimized")
     if include_weighting_model:
         agenda_items.append("Industry Weighting Profile & Scoring Methodology")
     if include_practice_grid:
-        agenda_items.append(f"Practice Maturity Breakdown (4 Domains × {total_p_n} Practices)")
+        assessed_d_cnt = sum(1 for d in (profile.get("domains") or []) if d.get("assessed") and d.get("current_score") is not None)
+        grid_agenda = (
+            f"Practice Maturity Breakdown (4 Domains × {total_p_n} Practices)"
+            if assessed_d_cnt >= 4 and assessed_p_count >= total_p_n
+            else f"Practice Maturity Breakdown ({assessed_d_cnt} Domain{'s' if assessed_d_cnt != 1 else ''} × {assessed_p_count} Assessed Practices)"
+        )
+        agenda_items.append(grid_agenda)
     if include_waterfall:
         agenda_items.append("Operational Efficiency & Benefit Range Waterfall Bridge")
     if include_domain_eval:
@@ -4420,7 +4431,12 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
 
     # SLIDE: PRACTICE MATURITY HEATMAP (Item 12)
     if include_heatmap:
-        slide, x, y, w, h = _add_content_slide(prs, f"Enterprise ITSM Practice Maturity Heatmap ({total_p_n} Practices)", "HEATMAP", _next_slide_num())
+        hm_title = (
+            f"Enterprise ITSM Practice Maturity Heatmap ({total_p_n} Practices)"
+            if assessed_p_count >= total_p_n
+            else f"ITSM Practice Maturity Heatmap ({assessed_p_count} Assessed Practices)"
+        )
+        slide, x, y, w, h = _add_content_slide(prs, hm_title, "HEATMAP", _next_slide_num())
         pic = slide.shapes.add_picture(chart_bundle["maturity_heatmap"], x + Inches(0.15), y - Inches(0.04), width=w - Inches(0.30))
         max_h_hm = Inches(4.65)
         if pic.height > max_h_hm:

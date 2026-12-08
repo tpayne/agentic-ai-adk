@@ -288,8 +288,9 @@ class TestSpreadsheetAndFormulaParity:
                 data=data,
             )
             wb_pop = openpyxl.load_workbook(pop_path, data_only=False)
-            assert len(wb_pop.sheetnames) == 13
-            assert "Instructions & Guide" in wb_pop.sheetnames
+            # Matches FinOps: populated exports omit "Instructions & Guide" (blank template has all 13 tabs)
+            assert len(wb_pop.sheetnames) == 12
+            assert "Instructions & Guide" not in wb_pop.sheetnames
             assert "Stakeholder Interviews" in wb_pop.sheetnames
 
             imported = import_itsm_maturity_spreadsheet(file_path=pop_path, persist=True)

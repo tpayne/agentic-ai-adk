@@ -42,7 +42,7 @@ from .taxonomy import (
     domain_effective_weight,
     score_to_maturity_level,
 )
-from .validation import get_captured_organization_name
+from .validation import get_captured_organization_name, prune_uncovered_itsm_maturity_areas
 from .weights import (
     DEFAULT_PRACTICE_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
@@ -255,15 +255,79 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     return inferred
 
 
+def _parse_scope_filters_from_text(text: str) -> Dict[str, Any]:
+    """Detects natural-language requests to filter out uncovered/unassessed areas,
+    exclude specific domains/practices, or scope the assessment to specific areas."""
+    out: Dict[str, Any] = {
+        "filter_uncovered": False,
+        "exclude_areas": [],
+        "include_areas": [],
+    }
+    if not text:
+        return out
+
+    tl = text.lower()
+    if re.search(
+        r"\b(?:filter\s+out|remove|omit|drop|exclude|hide|prune|strip)\b[^.\n]{0,40}\b(?:uncovered|unassessed|missing|empty|not\s+assessed|not\s+covered|blank)\b"
+        r"|\bonly\s+(?:include|show|keep)\s+(?:covered|assessed|captured)\b",
+        tl,
+    ):
+        out["filter_uncovered"] = True
+
+    def _split_terms(raw_clause: str) -> List[str]:
+        # Strip trailing filler like "from the report/assessment/assets/deliverables"
+        cleaned = re.sub(
+            r"\b(?:from|in|of)\s+(?:the\s+)?(?:generated\s+)?(?:report|spreadsheet|workbook|deck|presentation|assets?|deliverables?|assessment|outputs?).*$",
+            "",
+            raw_clause,
+            flags=re.IGNORECASE,
+        ).strip(" .;,")
+        parts = re.split(r"\s*(?:,|/|&|\band\b|\bplus\b)\s*", cleaned, flags=re.IGNORECASE)
+        skip_generic = {
+            "uncovered", "unassessed", "missing", "empty", "blank", "areas", "domains",
+            "practices", "items", "sections", "uncovered areas", "unassessed areas",
+            "missing areas", "missing items", "not covered", "not assessed",
+        }
+        terms = []
+        for p in parts:
+            t = p.strip(" .;,\"'")
+            if t and len(t) >= 2 and t.lower() not in skip_generic:
+                terms.append(t)
+        return terms
+
+    # Explicit exclusions: "exclude CMDB and SIAM", "filter out Problem Management, Asset Management"
+    for m in re.finditer(
+        r"\b(?:exclude|omit|remove|drop|filter\s+out|hide)\s+([^.;\n]+)",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        out["exclude_areas"].extend(_split_terms(m.group(1)))
+
+    # Explicit inclusions: "only include Incident and Change", "scope to Service Desk and Change only"
+    for m in re.finditer(
+        r"\b(?:only\s+(?:include|keep|show)|scope\s+(?:only\s+)?to|limit\s+(?:the\s+assessment\s+)?to)\s+([^.;\n]+)",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        clause = re.sub(r"\bonly\b", "", m.group(1), flags=re.IGNORECASE)
+        out["include_areas"].extend(_split_terms(clause))
+
+    return out
+
+
 def update_itsm_maturity_assessment(
     update_request: str,
     field_updates: Optional[Dict[str, Any]] = None,
     regenerate_report: bool = True,
     regenerate_spreadsheet: bool = True,
     spreadsheet_output_path: Optional[str] = None,
+    exclude_areas: Optional[List[str]] = None,
+    include_areas: Optional[List[str]] = None,
+    filter_uncovered: bool = False,
 ) -> Dict[str, Any]:
-    """Updates the saved `itsm_maturity_data.json` baseline, recalculates domain
-    maturities and composite score, and regenerates the Word report & Excel workbook."""
+    """Updates the saved `itsm_maturity_data.json` baseline, optionally filters out
+    uncovered/unassessed or excluded areas, recalculates domain maturities and composite
+    score, and regenerates the Word report & Excel workbook."""
     data = load_master_itsm_maturity_json()
     all_updates: Dict[str, Any] = {}
     weight_preset: Optional[str] = None
@@ -300,8 +364,14 @@ def update_itsm_maturity_assessment(
     for k, v in _parse_metrics_from_text(update_request).items():
         all_updates.setdefault(k, v)
 
+    nl_scope = _parse_scope_filters_from_text(update_request)
+    eff_filter_uncovered = bool(filter_uncovered or nl_scope["filter_uncovered"])
+    eff_exclude = list(exclude_areas or []) + [x for x in nl_scope["exclude_areas"] if x not in (exclude_areas or [])]
+    eff_include = list(include_areas or []) + [x for x in nl_scope["include_areas"] if x not in (include_areas or [])]
+    has_scope_filter = bool(eff_filter_uncovered or eff_exclude or eff_include)
+
     has_weight_changes = bool(weight_preset or weight_practice or weight_domain or weight_sc or weight_rationale)
-    if not all_updates and not has_weight_changes:
+    if not all_updates and not has_weight_changes and not has_scope_filter:
         return {
             "status": "NOOP",
             "message": "No ITSM maturity updates specified or detected.",
@@ -323,6 +393,16 @@ def update_itsm_maturity_assessment(
         resolved_path = ID_TO_TARGET_FIELD.get(path, path)
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
+
+    scope_filter_summary: Optional[Dict[str, Any]] = None
+    if has_scope_filter:
+        data, scope_filter_summary = prune_uncovered_itsm_maturity_areas(
+            data,
+            exclude_areas=eff_exclude or None,
+            include_areas=eff_include or None,
+            drop_unassessed_practices=True,
+        )
+        applied_keys.append("scope_filter")
 
     # Sync typed executive_summary fields
     es = data.setdefault("executive_summary", {})
@@ -395,6 +475,7 @@ def update_itsm_maturity_assessment(
         "overall_maturity": data.get("executive_summary", {}).get("overall_maturity"),
         "maturity_score": data.get("executive_summary", {}).get("maturity_score"),
         "weights_note": format_domain_weights_note(resolved_w),
+        "scope_filter_summary": scope_filter_summary,
         "report_result": report_msg,
         "spreadsheet_path": xlsx_path,
     }

@@ -374,7 +374,7 @@ def correlate_capability_vs_performance(data: Optional[Dict[str, Any]]) -> List[
             pname = pspec.name if pspec else dk
             d_mat = (domains.get(dk) or {}).get("maturity") if isinstance(domains.get(dk), dict) else ""
             cap_score = maturity_label_to_score(d_mat, default=2.5) if has_captured_value(d_mat) else None
-            cap_level = str(d_mat).strip() if has_captured_value(d_mat) else "Not Assessed"
+            cap_level = str(d_mat).strip() if has_captured_value(d_mat) else "Pending"
 
         perf_idx = kpi["performance_index"]
         perf_tier = kpi["performance_tier"]
@@ -464,7 +464,7 @@ def compute_assessment_confidence(data: Optional[Dict[str, Any]]) -> Dict[str, A
                 "by_area": cleaned_areas,
             }
 
-    # Otherwise derive from questionnaire_responses if present
+    # Otherwise derive from questionnaire_responses ONLY if evidence/confidence was actually captured
     q_resps = data.get("questionnaire_responses") if isinstance(data.get("questionnaire_responses"), list) else []
     area_buckets: Dict[str, List[Tuple[str, str, str]]] = {}
     for rec in q_resps:
@@ -473,17 +473,21 @@ def compute_assessment_confidence(data: Optional[Dict[str, Any]]) -> Dict[str, A
         tf = str(rec.get("target_field") or "")
         if not tf.startswith("service_management_domains."):
             continue
+        ev_qual = str(rec.get("evidence_quality") or "").strip()
+        conf_raw = str(rec.get("confidence") or "").strip()
+        ev_src_raw = str(rec.get("evidence") or "").strip()
+        if not (has_captured_value(ev_qual) or has_captured_value(conf_raw) or has_captured_value(ev_src_raw)):
+            continue
         parts = tf.split(".")
         if len(parts) < 2:
             continue
         dk = parts[1]
         sc_id = DOMAIN_WEIGHT_KEYS.get(dk)
         area_lbl = SCORECARD_AREA_BY_ID[sc_id].short_domain if sc_id in SCORECARD_AREA_BY_ID else dk
-        ev_qual = str(rec.get("evidence_quality") or "").strip()
-        conf = str(rec.get("confidence") or "").strip().title()
+        conf = conf_raw.title()
         if conf not in CONFIDENCE_WEIGHTS:
             conf = EVIDENCE_QUALITY_DEFAULT_CONFIDENCE.get(ev_qual, "Medium")
-        ev_src = str(rec.get("evidence") or "").strip() or "Workbook Entry"
+        ev_src = ev_src_raw or "Workbook Entry"
         area_buckets.setdefault(area_lbl, []).append((conf, ev_qual or "Self-Declared", ev_src))
 
     if area_buckets:
@@ -513,28 +517,8 @@ def compute_assessment_confidence(data: Optional[Dict[str, Any]]) -> Dict[str, A
             "by_area": by_area,
         }
 
-    # Conservative fallback when domains are captured without explicit evidence rows: mark as Self-Declared (Low/Medium)
-    norm_doms = normalize_captured_domains(data)
-    if norm_doms:
-        by_area = []
-        for dk in norm_doms:
-            sc_id = DOMAIN_WEIGHT_KEYS.get(dk)
-            area_lbl = SCORECARD_AREA_BY_ID[sc_id].short_domain if sc_id in SCORECARD_AREA_BY_ID else dk
-            by_area.append({
-                "area": area_lbl,
-                "confidence": "Medium",
-                "confidence_pct": 70.0,
-                "evidence_quality": "Documented & Sampled",
-                "evidence_source": "Baseline Assessment Artifacts",
-            })
-        return {
-            "has_data": True,
-            "overall_confidence_pct": 70.0,
-            "overall_confidence_label": "Medium",
-            "evidence_count": len(by_area),
-            "by_area": by_area,
-        }
-
+    # Zero-fabrication rule (mirrors FinOps): do NOT invent default confidence scores
+    # when neither explicit `assessment_confidence.by_area` nor evidence metadata exists.
     return {
         "has_data": False,
         "overall_confidence_pct": 0.0,
@@ -586,24 +570,322 @@ def extract_top_risks(data: Optional[Dict[str, Any]], limit: int = 5) -> List[Di
             p for p in (data.get("practice_assessments") or [])
             if isinstance(p, dict) and p.get("assessed") is not False and isinstance(p.get("current_score"), (int, float))
         ]
-        scored_pracs.sort(key=lambda p: float(p["current_score"]))
-        for p in scored_pracs:
-            if len(derived) >= limit:
-                break
-            if float(p["current_score"]) >= 2.6:
-                break
-            title = f"Low maturity in {p.get('name') or p.get('practice')} ({float(p['current_score']):.1f}/5.0)"
-            if title.lower() in existing_titles:
-                continue
-            derived.append({
-                "rank": len(derived) + 1,
-                "risk": title,
-                "domain": str(p.get("domain") or "ITSM").strip(),
-                "severity": "Critical" if float(p["current_score"]) < 2.0 else "High",
-                "exposure": str(p.get("current_situation") or "Elevated operational fragility and service disruption exposure.").strip(),
-                "mitigation": str(p.get("recommendation") or "").strip(),
-            })
+        # Avoid fabricating a Top-5 Risks section on minimal partial payloads with no findings
+        if findings or len(scored_pracs) >= 4:
+            scored_pracs.sort(key=lambda p: float(p["current_score"]))
+            for p in scored_pracs:
+                if len(derived) >= limit:
+                    break
+                if float(p["current_score"]) >= 2.6:
+                    break
+                title = f"Low maturity in {p.get('name') or p.get('practice')} ({float(p['current_score']):.1f}/5.0)"
+                if title.lower() in existing_titles:
+                    continue
+                derived.append({
+                    "rank": len(derived) + 1,
+                    "risk": title,
+                    "domain": str(p.get("domain") or "ITSM").strip(),
+                    "severity": "Critical" if float(p["current_score"]) < 2.0 else "High",
+                    "exposure": str(p.get("current_situation") or "Elevated operational fragility and service disruption exposure.").strip(),
+                    "mitigation": str(p.get("recommendation") or "").strip(),
+                })
     return derived
+
+
+# ==============================================================================
+# SCOPE FILTERING / PRUNING UNCOVERED AREAS (MIRRORS FINOPS MISSING-ITEM POLICY)
+# ==============================================================================
+
+_AREA_SYNONYMS: Dict[str, Tuple[str, ...]] = {
+    "service_strategy_and_portfolio": (
+        "service_strategy_and_portfolio", "strategy", "governance", "portfolio", "catalog", "service design",
+        "service ownership", "data & reporting", "data and reporting", "grc", "financial", "smm-007",
+    ),
+    "service_desk_and_experience": (
+        "service_desk_and_experience", "service desk", "request", "knowledge", "kcs", "self-service",
+        "self service", "experience", "fcr", "csat", "smm-002",
+    ),
+    "incident_and_event_ops": (
+        "incident_and_event_ops", "incident", "major incident", "event", "monitoring", "aiops", "mttr", "smm-001",
+    ),
+    "problem_and_improvement": (
+        "problem_and_improvement", "problem", "kedb", "continual improvement", "csi", "ocm", "smm-003",
+    ),
+    "change_and_release": (
+        "change_and_release", "change", "release", "deployment", "cab", "ci/cd", "cfr", "smm-004",
+    ),
+    "cmdb_and_asset_mgmt": (
+        "cmdb_and_asset_mgmt", "cmdb", "configuration", "asset", "itam", "discovery", "service mapping", "smm-005",
+    ),
+    "service_levels_and_resilience": (
+        "service_levels_and_resilience", "sla", "xla", "availability", "capacity", "continuity", "resilience",
+        "sre", "slo", "error budget", "dr", "smm-006",
+    ),
+    "supplier_and_security_ops": (
+        "supplier_and_security_ops", "supplier", "vendor", "siam", "security", "soc", "access", "product operating",
+        "smm-008",
+    ),
+}
+
+_HIGH_LEVEL_DOMAIN_MAP: Dict[str, Tuple[str, ...]] = {
+    "strategy_and_governance": ("service_strategy_and_portfolio",),
+    "service_strategy_and_governance": ("service_strategy_and_portfolio",),
+    "service_operations_and_response": ("service_desk_and_experience", "incident_and_event_ops", "problem_and_improvement"),
+    "service_transition_and_change": ("change_and_release", "cmdb_and_asset_mgmt"),
+    "transition_change_and_config": ("change_and_release", "cmdb_and_asset_mgmt"),
+    "service_assurance_and_resilience": ("service_levels_and_resilience", "supplier_and_security_ops"),
+    "assurance_and_resilience": ("service_levels_and_resilience", "supplier_and_security_ops"),
+}
+
+
+def _resolve_area_tokens(area_terms: Optional[List[str]]) -> Tuple[set, set]:
+    """Resolves user-supplied area terms into `(domain_data_keys, practice_ids)`."""
+    dom_keys: set = set()
+    prac_ids: set = set()
+    if not area_terms:
+        return dom_keys, prac_ids
+
+    for raw in area_terms:
+        term = str(raw or "").strip().lower()
+        if not term:
+            continue
+        # Match exact practice ID or practice name/short_name
+        matched_prac = False
+        for p in ITSM_PRACTICES:
+            if term == p.id.lower() or term == p.name.lower() or term == p.short_name.lower() or (len(term) >= 4 and term in p.name.lower()):
+                prac_ids.add(p.id)
+                matched_prac = True
+        # Match high-level 4-domain keys / names
+        for hl_key, dks in _HIGH_LEVEL_DOMAIN_MAP.items():
+            if term == hl_key or term.replace(" ", "_") == hl_key:
+                dom_keys.update(dks)
+        # Match operational 8-domain keys & synonyms
+        for dk, syns in _AREA_SYNONYMS.items():
+            if any((s == term) or (len(s) >= 4 and s in term) or (len(term) >= 4 and term in s) for s in syns):
+                dom_keys.add(dk)
+                if not matched_prac:
+                    for p in ITSM_PRACTICES:
+                        if p.domain_data_key == dk:
+                            prac_ids.add(p.id)
+    return dom_keys, prac_ids
+
+
+def prune_uncovered_itsm_maturity_areas(
+    data: Dict[str, Any],
+    *,
+    exclude_areas: Optional[List[str]] = None,
+    include_areas: Optional[List[str]] = None,
+    drop_unassessed_practices: bool = True,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Returns a deep-copied ITSM maturity payload with uncovered/unassessed areas
+    and any explicitly excluded domains/practices cleanly filtered out across every
+    section (domains, practices, KPIs, 5-Dimension, findings, recommendations,
+    top risks, confidence summary, and questionnaire responses).
+
+    Mirrors FinOps's partial-assessment / missing-item filtering behavior so
+    generated Excel, Word, Charts, and PowerPoint artifacts contain ONLY covered scope.
+    """
+    import copy
+
+    out = copy.deepcopy(data if isinstance(data, dict) else {})
+    excl_doms, excl_pracs = _resolve_area_tokens(exclude_areas)
+    incl_doms, incl_pracs = _resolve_area_tokens(include_areas)
+
+    # Expand domain-level inclusions to all practices in those domains
+    if incl_doms:
+        for p in ITSM_PRACTICES:
+            if p.domain_data_key in incl_doms:
+                incl_pracs.add(p.id)
+    if incl_pracs:
+        for p in ITSM_PRACTICES:
+            if p.id in incl_pracs:
+                incl_doms.add(p.domain_data_key)
+
+    removed_domains: List[str] = []
+    removed_practices: List[str] = []
+
+    # 1. Filter `service_management_domains`
+    raw_doms = out.get("service_management_domains")
+    kept_domains: Dict[str, Any] = {}
+    if isinstance(raw_doms, dict):
+        for dk, dval in raw_doms.items():
+            if not isinstance(dval, dict) or not has_captured_value(dval):
+                removed_domains.append(dk)
+                continue
+            if incl_doms and dk not in incl_doms:
+                removed_domains.append(dk)
+                continue
+            if dk in excl_doms:
+                removed_domains.append(dk)
+                continue
+            kept_domains[dk] = dval
+        out["service_management_domains"] = kept_domains
+
+    # 2. Filter `practice_assessments`
+    prac_by_id = {p.id: p for p in ITSM_PRACTICES}
+    prac_by_name = {p.name.lower(): p for p in ITSM_PRACTICES}
+    kept_prac_ids: set = set()
+    kept_prac_names_low: set = set()
+    if isinstance(out.get("practice_assessments"), list):
+        kept_pracs: List[Dict[str, Any]] = []
+        for entry in out["practice_assessments"]:
+            if not isinstance(entry, dict):
+                continue
+            pid = str(entry.get("id") or "").strip()
+            pname = str(entry.get("name") or entry.get("practice") or "").strip()
+            spec = prac_by_id.get(pid) or prac_by_name.get(pname.lower())
+            eff_pid = spec.id if spec else pid
+            eff_dk = spec.domain_data_key if spec else ""
+            is_assessed = entry.get("assessed") is not False and has_captured_value(
+                {k: v for k, v in entry.items() if k not in ("id", "name", "practice", "domain", "assessed")}
+            )
+            if drop_unassessed_practices and not is_assessed:
+                removed_practices.append(eff_pid or pname)
+                continue
+            if incl_pracs and eff_pid and eff_pid not in incl_pracs:
+                removed_practices.append(eff_pid or pname)
+                continue
+            if eff_pid in excl_pracs or (eff_dk and eff_dk in excl_doms):
+                removed_practices.append(eff_pid or pname)
+                continue
+            kept_pracs.append(entry)
+            if eff_pid:
+                kept_prac_ids.add(eff_pid)
+            if pname:
+                kept_prac_names_low.add(pname.lower())
+            if spec:
+                kept_prac_names_low.add(spec.name.lower())
+                kept_prac_names_low.add(spec.short_name.lower())
+        out["practice_assessments"] = kept_pracs
+
+    # 3. Filter `operational_kpis`
+    if isinstance(out.get("operational_kpis"), dict):
+        kept_kpis: Dict[str, Any] = {}
+        for k_field, k_val in out["operational_kpis"].items():
+            spec = OPERATIONAL_KPI_BENCHMARKS.get(k_field)
+            if not has_captured_value(k_val):
+                continue
+            if spec:
+                dk = spec["domain_data_key"]
+                pid = spec["practice_id"]
+                if (incl_doms and dk not in incl_doms) or (dk in excl_doms) or (pid in excl_pracs):
+                    continue
+                if kept_domains and dk not in kept_domains and not kept_prac_ids:
+                    continue
+            kept_kpis[k_field] = k_val
+        out["operational_kpis"] = kept_kpis
+
+    # 4. Filter `questionnaire_responses`
+    if isinstance(out.get("questionnaire_responses"), list):
+        kept_qr = []
+        for rec in out["questionnaire_responses"]:
+            if not isinstance(rec, dict):
+                continue
+            tf = str(rec.get("target_field") or "")
+            if tf.startswith("service_management_domains."):
+                parts = tf.split(".")
+                if len(parts) >= 2:
+                    dk = parts[1]
+                    if (incl_doms and dk not in incl_doms) or (dk in excl_doms) or (dk not in kept_domains):
+                        continue
+            kept_qr.append(rec)
+        out["questionnaire_responses"] = kept_qr
+
+    # Helper to test whether an item referencing domain/practice belongs to an excluded area
+    removed_dk_set = set(removed_domains)
+
+    def _is_area_excluded(text_blob: str, pid_hint: str = "") -> bool:
+        if pid_hint and pid_hint in excl_pracs:
+            return True
+        if incl_pracs and pid_hint and pid_hint not in incl_pracs:
+            return True
+        low = text_blob.lower()
+        for rdk in excl_doms:
+            sc_id = DOMAIN_WEIGHT_KEYS.get(rdk)
+            short_d = SCORECARD_AREA_BY_ID[sc_id].short_domain.lower() if sc_id in SCORECARD_AREA_BY_ID else ""
+            if short_d and short_d in low:
+                return True
+            if any(len(s) >= 4 and s in low for s in _AREA_SYNONYMS.get(rdk, ())):
+                return True
+        if incl_doms:
+            # Keep if it matches any included domain synonym or included practice
+            for idk in incl_doms:
+                sc_id = DOMAIN_WEIGHT_KEYS.get(idk)
+                short_d = SCORECARD_AREA_BY_ID[sc_id].short_domain.lower() if sc_id in SCORECARD_AREA_BY_ID else ""
+                if (short_d and short_d in low) or any(len(s) >= 4 and s in low for s in _AREA_SYNONYMS.get(idk, ())):
+                    return False
+            if any(pn in low for pn in kept_prac_names_low):
+                return False
+            return True
+        return False
+
+    # 5. Filter `dimension_assessments`, `observations_and_findings`, `actionable_recommendations`, `top_risks`
+    if isinstance(out.get("dimension_assessments"), list) and (excl_doms or excl_pracs or incl_doms):
+        out["dimension_assessments"] = [
+            rec for rec in out["dimension_assessments"]
+            if isinstance(rec, dict) and not _is_area_excluded(str(rec.get("practice") or ""))
+        ]
+
+    if isinstance(out.get("observations_and_findings"), list) and (excl_doms or excl_pracs or incl_doms):
+        out["observations_and_findings"] = [
+            f for f in out["observations_and_findings"]
+            if isinstance(f, dict)
+            and not _is_area_excluded(
+                f"{f.get('domain') or ''} {f.get('practice') or ''} {f.get('title') or ''}",
+                pid_hint=str(f.get("practice_id") or "").strip(),
+            )
+        ]
+
+    if isinstance(out.get("actionable_recommendations"), list) and (excl_doms or excl_pracs or incl_doms):
+        out["actionable_recommendations"] = [
+            r for r in out["actionable_recommendations"]
+            if isinstance(r, dict)
+            and not _is_area_excluded(
+                f"{r.get('domain') or ''} {r.get('practice') or ''} {r.get('title') or ''}",
+                pid_hint=str(r.get("practice_id") or "").strip(),
+            )
+        ]
+
+    if isinstance(out.get("top_risks"), list) and (excl_doms or excl_pracs or incl_doms):
+        out["top_risks"] = [
+            rk for rk in out["top_risks"]
+            if isinstance(rk, dict)
+            and not _is_area_excluded(f"{rk.get('domain') or ''} {rk.get('risk') or ''}")
+        ]
+
+    # 6. Filter `assessment_confidence.by_area`
+    if isinstance(out.get("assessment_confidence"), dict) and isinstance(out["assessment_confidence"].get("by_area"), list):
+        if excl_doms or excl_pracs or incl_doms or removed_dk_set:
+            kept_conf_areas = [
+                ca for ca in out["assessment_confidence"]["by_area"]
+                if isinstance(ca, dict) and not _is_area_excluded(str(ca.get("area") or ""))
+            ]
+            out["assessment_confidence"]["by_area"] = kept_conf_areas
+            if kept_conf_areas:
+                recomputed = compute_assessment_confidence(out)
+                out["assessment_confidence"]["overall_confidence_pct"] = recomputed["overall_confidence_pct"]
+                out["assessment_confidence"]["overall_confidence_label"] = recomputed["overall_confidence_label"]
+            else:
+                out["assessment_confidence"]["overall_confidence_pct"] = 0.0
+                out["assessment_confidence"]["overall_confidence_label"] = "Not Assessed"
+
+    # 7. Optional section exclusions via `exclude_areas` keywords (stakeholder interviews, playbook, 5-dimension)
+    if exclude_areas:
+        excl_low = " ".join(str(x).lower() for x in exclude_areas)
+        if any(tok in excl_low for tok in ("interview", "stakeholder", "cultural")):
+            out["stakeholder_interviews"] = []
+        if any(tok in excl_low for tok in ("playbook", "ocm", "adoption")):
+            out["adoption_playbook"] = {}
+        if any(tok in excl_low for tok in ("5-dimension", "dimension", "radar")):
+            out["dimension_assessments"] = []
+
+    summary = {
+        "removed_domains": sorted(set(removed_domains)),
+        "removed_practices": sorted(set(removed_practices)),
+        "kept_domains": sorted(kept_domains.keys()),
+        "kept_practice_count": len(out.get("practice_assessments") or []),
+    }
+    return out, summary
 
 
 def summarize_itsm_dimension_bottlenecks(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:

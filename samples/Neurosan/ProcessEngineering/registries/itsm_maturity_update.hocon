@@ -49,7 +49,7 @@ Call ONE tool per turn:
             },
             "instructions": """
 1. Call load_itsm_maturity_data. If document_metadata.organization_name is empty, reply verbatim: NO BASELINE TO UPDATE: no saved ITSM maturity assessment exists yet.
-2. Identify exact JSON paths to update while preserving untouched domains and strict vendor-neutral ITSM terminology.
+2. Identify exact JSON paths to update (or uncovered/excluded domains & practices to filter out if the user asked to omit missing or out-of-scope areas) while preserving untouched domains and strict vendor-neutral ITSM terminology.
 3. Call save_iteration_feedback(channel="itsm_maturity_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "<delta instructions>", "metadata": {}}]}).
 """,
             "tools": ["load_itsm_maturity_data", "save_iteration_feedback"]

@@ -2503,7 +2503,7 @@ def _create_scorecard_tab(
             if dk in norm_domains and has_captured_value(norm_domains[dk].get("recommendations"))
         )
         ws.cell(row=idx, column=7, value=findings_txt).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-        ws.cell(row=idx, column=8, value=recs_txt or ("" if blank_template else SCORECARD_AREA_BY_ID[spec["id"]].rubric_action)).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.cell(row=idx, column=8, value=recs_txt).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
         w_pct = float(sc_weights.get(spec["id"], DEFAULT_SCORECARD_AREA_WEIGHTS.get(spec["id"], 12.5)))
         c9 = ws.cell(row=idx, column=9, value=round(w_pct / 100.0, 4))
@@ -2643,6 +2643,8 @@ def _create_practice_weights_tab(
     wb: openpyxl.Workbook,
     data: Optional[Dict[str, Any]],
     scorecard_meta: Optional[Dict[str, Any]],
+    *,
+    blank_template: bool = False,
 ) -> None:
     ws = wb.create_sheet(title="Practice Weights & Config")
     ws.views.sheetView[0].showGridLines = True
@@ -2657,8 +2659,34 @@ def _create_practice_weights_tab(
     thin = Side(style="thin", color="CBD5E1")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
+    # On partial populated assessments, include only practices belonging to covered domains
+    # or explicitly assessed practices (auto-normalized to 100%, matching FinOps missing-item filtering).
+    practices_to_render = list(ITSM_PRACTICES)
+    if not blank_template and isinstance(data, dict):
+        norm_doms = normalize_captured_domains(data)
+        assessed_pids = {
+            str(p.get("id") or "").strip()
+            for p in (data.get("practice_assessments") or [])
+            if isinstance(p, dict)
+            and p.get("assessed") is not False
+            and has_captured_value({k: v for k, v in p.items() if k not in ("id", "name", "practice", "domain", "assessed")})
+        }
+        if norm_doms or assessed_pids:
+            filtered = [
+                p for p in ITSM_PRACTICES
+                if (p.domain_data_key in norm_doms) or (p.id in assessed_pids)
+            ]
+            if filtered:
+                practices_to_render = filtered
+
+    is_partial = len(practices_to_render) < len(ITSM_PRACTICES)
+
     ws.merge_cells("A1:G1")
-    ws["A1"] = f"PRACTICE PERCENTAGE WEIGHTING & INDUSTRY PROFILES ({len(ITSM_PRACTICES)} PRACTICES | AUTO-NORMALIZED TO 100%)"
+    ws["A1"] = (
+        f"PRACTICE PERCENTAGE WEIGHTING & INDUSTRY PROFILES ({len(practices_to_render)} ASSESSED PRACTICES | AUTO-NORMALIZED TO 100%)"
+        if is_partial
+        else f"PRACTICE PERCENTAGE WEIGHTING & INDUSTRY PROFILES ({len(ITSM_PRACTICES)} PRACTICES | AUTO-NORMALIZED TO 100%)"
+    )
     ws["A1"].font = Font(name="Arial", size=12, bold=True, color="FFFFFF")
     ws["A1"].fill = navy
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
@@ -2692,8 +2720,8 @@ def _create_practice_weights_tab(
         ws.column_dimensions[get_column_letter(idx)].width = w
 
     start_r = 6
-    end_r = start_r + len(ITSM_PRACTICES) - 1
-    for i, p in enumerate(ITSM_PRACTICES, start=start_r):
+    end_r = start_r + len(practices_to_render) - 1
+    for i, p in enumerate(practices_to_render, start=start_r):
         ws.row_dimensions[i].height = 22
         ws.cell(row=i, column=1, value=p.id).alignment = Alignment(horizontal="center", vertical="center")
         ws.cell(row=i, column=2, value=p.name).font = Font(name="Arial", size=9, bold=True)
@@ -2715,7 +2743,11 @@ def _create_practice_weights_tab(
 
     tot_r = end_r + 1
     ws.cell(row=tot_r, column=1, value="TOTAL")
-    ws.cell(row=tot_r, column=2, value=f"All {len(ITSM_PRACTICES)} Service Management Practices")
+    ws.cell(
+        row=tot_r,
+        column=2,
+        value=f"Assessed Service Management Practices ({len(practices_to_render)})" if is_partial else f"All {len(ITSM_PRACTICES)} Service Management Practices",
+    )
     ws.cell(row=tot_r, column=4, value=f"=SUM(D{start_r}:D{end_r})").number_format = "0.0%"
     ws.cell(row=tot_r, column=5, value=f"=SUM(E{start_r}:E{end_r})").number_format = "0.0%"
     ws.cell(row=tot_r, column=6, value=f"=SUM(F{start_r}:F{end_r})").number_format = "0.0%"
@@ -2873,9 +2905,15 @@ def _create_visual_analytics_tab(
             from process_toolkit.docgen.itsm_maturity_charts import generate_itsm_maturity_chart_bundle
 
             bundle = generate_itsm_maturity_chart_bundle(data)
+            assessed_p_n = (bundle.get("profile") or {}).get("assessed_practice_count", len(ITSM_PRACTICES))
+            dash_title = (
+                f"Full {len(ITSM_PRACTICES)}-Practice Service Management Maturity Dashboard"
+                if assessed_p_n >= len(ITSM_PRACTICES)
+                else f"Service Management Maturity Dashboard ({assessed_p_n} Assessed Practices)"
+            )
             img_specs = [
                 ("executive_overview", "Executive Maturity Overview vs. Peer Benchmark", 52),
-                ("full_dashboard", "Full 20-Practice Service Management Maturity Dashboard", 74),
+                ("full_dashboard", dash_title, 74),
                 ("weighting_model", "Scoring Methodology & Practice Weighting Model", 104),
                 ("efficiency_waterfall", "Annualized Operational Efficiency & Cost-Avoidance Bridge", 128),
                 ("dimension_radar", "5-Dimension Orthogonal Radar Dashboard", 152),
@@ -2902,6 +2940,8 @@ def export_itsm_maturity_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[Dict[str, Any]] = None,
     blank_template: bool = False,
+    exclude_areas: Optional[List[str]] = None,
+    include_areas: Optional[List[str]] = None,
 ) -> str:
     """Exports the multi-tab Vendor-Neutral ITSM Maturity Assessment workbook (.xlsx)."""
     if output_path is None:
@@ -2918,6 +2958,12 @@ def export_itsm_maturity_spreadsheet(
         else:
             blank_template = True
 
+    if not blank_template and isinstance(data, dict) and (exclude_areas or include_areas):
+        from .validation import prune_uncovered_itsm_maturity_areas
+        data, _ = prune_uncovered_itsm_maturity_areas(
+            data, exclude_areas=exclude_areas, include_areas=include_areas
+        )
+
     if not blank_template:
         validate_itsm_maturity_critical_data(data, artifact_label="ITSM maturity spreadsheet")
 
@@ -2926,7 +2972,35 @@ def export_itsm_maturity_spreadsheet(
     wb = openpyxl.Workbook()
     default_sheet = wb.active
 
-    _create_cover_page_tab(wb, data, blank_template=blank_template)
+    # Index any captured question-level evidence / evidence_quality / confidence metadata
+    qr_meta_by_id: Dict[str, Dict[str, Any]] = {}
+    qr_meta_by_path: Dict[str, Dict[str, Any]] = {}
+    if not blank_template and isinstance(data, dict):
+        for qr_entry in (data.get("questionnaire_responses") or []):
+            if isinstance(qr_entry, dict):
+                qid = str(qr_entry.get("id") or "").strip()
+                tpath = str(qr_entry.get("target_field") or "").strip()
+                if qid:
+                    qr_meta_by_id[qid] = qr_entry
+                if tpath:
+                    qr_meta_by_path[tpath] = qr_entry
+
+    # Index explicit area-level confidence ONLY if user actually captured `assessment_confidence.by_area`
+    explicit_conf_by_area: Dict[str, Dict[str, Any]] = {}
+    if not blank_template and isinstance(data, dict):
+        ac_block = data.get("assessment_confidence") if isinstance(data.get("assessment_confidence"), dict) else {}
+        for ca in (ac_block.get("by_area") or []):
+            if isinstance(ca, dict) and has_captured_value(ca.get("area")):
+                explicit_conf_by_area[str(ca["area"]).strip().lower()] = ca
+
+    cover_page_fields = (
+        "document_metadata.title",
+        "document_metadata.organization_name",
+        "document_metadata.assessor",
+        "document_metadata.version",
+    )
+    if blank_template or any(has_captured_value(_get_nested_val(data or {}, fp)) for fp in cover_page_fields):
+        _create_cover_page_tab(wb, data, blank_template=blank_template)
 
     navy = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     hdr_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
@@ -3079,17 +3153,37 @@ def export_itsm_maturity_spreadsheet(
             c_m.alignment = Alignment(horizontal="center", vertical="center")
             c_m.border = cell_border
 
-            c_e = ws.cell(row=r, column=col_ev, value=item.get("evidence_example", "") if blank_template else "")
+            # Evidence / Evidence Quality / Data Confidence (strict zero-fabrication: mirrors FinOps)
+            qr_meta = qr_meta_by_id.get(item["id"]) or qr_meta_by_path.get(item["target_field"]) or {}
+            area_conf: Dict[str, Any] = {}
+            if not qr_meta and explicit_conf_by_area and item["target_field"].startswith("service_management_domains."):
+                dk_parts = item["target_field"].split(".")
+                if len(dk_parts) >= 2:
+                    from .taxonomy import DOMAIN_WEIGHT_KEYS
+                    sc_id = DOMAIN_WEIGHT_KEYS.get(dk_parts[1])
+                    if sc_id and sc_id in SCORECARD_AREA_BY_ID:
+                        area_conf = explicit_conf_by_area.get(SCORECARD_AREA_BY_ID[sc_id].short_domain.lower(), {})
+
+            if blank_template:
+                ev_val = item.get("evidence_example", "")
+                evq_val = ""
+                conf_val = ""
+            else:
+                ev_val = str(qr_meta.get("evidence") or area_conf.get("evidence_source") or "").strip()
+                evq_val = str(qr_meta.get("evidence_quality") or area_conf.get("evidence_quality") or "").strip()
+                conf_val = str(qr_meta.get("confidence") or area_conf.get("confidence") or "").strip()
+
+            c_e = ws.cell(row=r, column=col_ev, value=ev_val)
             c_e.font = Font(name="Arial", size=8, color="475569")
             c_e.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_e.border = cell_border
 
-            c_evq = ws.cell(row=r, column=col_evq, value="" if blank_template else "Documented & Sampled")
+            c_evq = ws.cell(row=r, column=col_evq, value=evq_val)
             c_evq.font = Font(name="Arial", size=8.5)
             c_evq.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_evq.border = cell_border
 
-            c_cf = ws.cell(row=r, column=col_conf, value="" if blank_template else "High")
+            c_cf = ws.cell(row=r, column=col_conf, value=conf_val)
             c_cf.font = Font(name="Arial", size=9)
             c_cf.alignment = Alignment(horizontal="center", vertical="center")
             c_cf.border = cell_border
@@ -3130,9 +3224,10 @@ def export_itsm_maturity_spreadsheet(
     )
 
     if blank_template or scorecard_meta is not None or has_captured_value((data or {}).get("practice_weights")):
-        _create_practice_weights_tab(wb, data, scorecard_meta=scorecard_meta)
+        _create_practice_weights_tab(wb, data, scorecard_meta=scorecard_meta, blank_template=blank_template)
 
-    _create_instructions_tab(wb)
+    if blank_template:
+        _create_instructions_tab(wb)
 
     _create_visual_analytics_tab(
         wb, data, blank_template=blank_template, scorecard_meta=scorecard_meta, dim_meta=dim_meta
@@ -3184,7 +3279,7 @@ def import_itsm_maturity_spreadsheet(
         return {"status": "ERROR", "message": f"Failed to open spreadsheet {file_path}: {e}", "extracted_fields_count": 0}
 
     current_data = load_master_itsm_maturity_json() if seed_from_baseline else load_itsm_maturity_template()
-    current_data["schema_version"] = "1.0.0"
+    current_data["schema_version"] = "2.0.0"
     current_data["assessment_type"] = "itsm_maturity"
     current_data["framework_version"] = ITSM_MATURITY_FRAMEWORK_VERSION
     current_data["standard_reference"] = ITSM_MATURITY_STANDARD_REF
@@ -3227,10 +3322,13 @@ def import_itsm_maturity_spreadsheet(
             preset_v = str(ws["B3"].value or "").strip().lower()
             if preset_v in WEIGHTING_PRESETS or preset_v == "custom":
                 excel_preset = preset_v
-            for r in range(6, 6 + len(ITSM_PRACTICES)):
+            for r in range(6, ws.max_row + 1):
+                col1 = str(ws.cell(row=r, column=1).value or "").strip().upper()
+                if col1 == "TOTAL":
+                    break
                 pname = ws.cell(row=r, column=2).value
                 pw_val = ws.cell(row=r, column=4).value
-                if pname and str(pname).strip() and str(pname).strip().upper() != "ALL":
+                if pname and str(pname).strip() and not str(pname).strip().upper().startswith(("ALL ", "ASSESSED ")):
                     excel_practice_weights.append((str(pname).strip(), pw_val))
             tabs_scanned.append(ws.title)
             continue

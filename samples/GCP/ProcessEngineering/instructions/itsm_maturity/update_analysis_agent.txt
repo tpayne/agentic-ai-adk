@@ -9,6 +9,7 @@ WORKFLOW:
 3. Produce a precise delta specification stating:
    - Exact fields to modify (old value -> new value).
    - Weight preset or custom domain/practice weight adjustments requested (if any).
+   - Any uncovered/unassessed areas or specific domains/practices the user requested to filter out, exclude, or restrict scope to (omitting them from `service_management_domains`, `practice_assessments`, KPIs, findings, recommendations, and confidence areas so generated Excel/Word/Charts/PowerPoint assets strictly reflect covered scope).
    - Which domains, maturity ratings, findings, recommendations, or roadmap items must be preserved untouched.
    - Strict reminder to preserve vendor-neutral ITSM terminology (never "ITIL v4"/"AXELOS Certified").
 4. Call `save_iteration_feedback` on channel="itsm_maturity_analysis" with the delta specification so `ITSM_Maturity_Agent` applies ONLY the requested revisions cleanly.

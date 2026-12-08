@@ -35,7 +35,7 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
 1. Saved assessment Q&A / gap diagnosis: call load_full_itsm_maturity_context and diagnose_itsm_maturity_missing_fields.
 2. 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement): call summarize_itsm_dimension_bottlenecks. Never fabricate bottleneck scores if has_data is false.
 3. Spreadsheet export/import: call export_itsm_maturity_spreadsheet (blank_template=true for blank template, false for populated) or import_itsm_maturity_spreadsheet.
-4. Metric updates & industry weighting profiles (enterprise_default, regulated_banking, public_sector, healthcare, saas_digital_native, high_velocity_devops, equal): call update_itsm_maturity_assessment so JSON, Word report, and 13-tab Excel workbook regenerate in lockstep.
+4. Metric updates, industry weighting profiles (enterprise_default, regulated_banking, public_sector, healthcare, saas_digital_native, high_velocity_devops, equal), AND scope filtering (e.g. "filter out uncovered areas", "exclude CMDB and SIAM", "only include Incident and Change"): call update_itsm_maturity_assessment (with optional exclude_areas / include_areas / filter_uncovered) so JSON, Word report, and Excel workbook regenerate in lockstep with uncovered areas cleanly omitted (matching FinOps).
 5. Executive PowerPoint deck (.pptx): call generate_executive_deck with schema_type="itsm_maturity".
 6. Keep scales distinct: overall maturity_score is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
 """,
@@ -104,12 +104,15 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
         {
             "name": "update_itsm_maturity_assessment",
             "function": {
-                "description": "Updates an existing ITSM Maturity baseline (metrics, practice weights, presets) and regenerates Word report and Excel spreadsheet in lockstep.",
+                "description": "Updates an existing ITSM Maturity baseline (metrics, practice weights, presets, or filtering out uncovered/excluded areas) and regenerates Word report and Excel spreadsheet in lockstep.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "update_request": {"type": "string"},
                         "field_updates": {"type": "object"},
+                        "exclude_areas": {"type": "array", "items": {"type": "string"}},
+                        "include_areas": {"type": "array", "items": {"type": "string"}},
+                        "filter_uncovered": {"type": "boolean"},
                         "regenerate_report": {"type": "boolean"},
                         "regenerate_spreadsheet": {"type": "boolean"}
                     },
