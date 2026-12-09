@@ -186,7 +186,7 @@ DEFAULT_BENCHMARK_METADATA: Dict[str, Any] = {
     ),
     "target_calibration_rationale": (
         "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices "
-        "(Incident/MIM, Change Enablement, Service Design/ORR, Security Ops, SLA/XLA) target 4.0–4.2 (Managed) to eliminate P1/CFR exposure, "
+        "(Incident/MIM, Change Management, Service Design/ORR, Security Ops, SLA/XLA) target 4.0–4.2 (Managed) to eliminate P1/CFR exposure, "
         "while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.5–3.8 (Defined/Managed) to avoid "
         "unrealistic single-year jumps. Regulatory profiles (Banking, Healthcare, Public Sector) elevate mandatory control targets to 4.2–4.5."
     ),
@@ -210,7 +210,7 @@ LIFECYCLE_STAGE_RATIONALE: Tuple[Dict[str, str], ...] = (
     },
     {
         "stage": "Transition",
-        "practices": "3.2 Change Enablement, 3.3 Release & Deployment, 3.4 CMDB / CSDM, 3.5 ITAM",
+        "practices": "3.2 Change Management, 3.3 Release & Deployment, 3.4 CMDB / CSDM, 3.5 ITAM",
         "rationale": "Controls safe movement of changes, releases, configuration items, and assets from build pipelines into live production.",
     },
     {
@@ -870,13 +870,13 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
     ),
     PracticeSpec(
         id="3.2",
-        name="Change Enablement & Risk Governance",
+        name="Change Management & Risk Governance",
         domain_key="service_transition_and_change",
         default_weight=6.0,
         industry_benchmark=2.8,
         description="Balances deployment velocity with stability via risk-based change models, pre-approved standard changes, and automated CI/CD policy gates.",
         weighting_guidance="Major stability & agility lever; directly controls Change Failure Rate and CAB bottlenecks.",
-        short_name="Change Enablement",
+        short_name="Change Management",
         domain_data_key="change_and_release",
         aliases=("Change Control", "Change Management"),
         lifecycle_stage="Transition",
@@ -1114,7 +1114,7 @@ ITSM_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         default_weight=14.5,
         practice_names=(
             "Service Design & Service Introduction (ORR)",
-            "Change Enablement & Risk Governance",
+            "Change Management & Risk Governance",
             "Release & Deployment Management",
         ),
         rubric_initial="No Operational Readiness Reviews before go-live; all changes routed to manual weekly CAB; manual weekend releases.",

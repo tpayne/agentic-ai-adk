@@ -290,7 +290,7 @@ def diagnose_itsm_maturity_missing_fields(
          bool((domains.get("problem_and_improvement") or {}).get("proactive_problem_management") or (domains.get("problem_and_improvement") or {}).get("repeat_incident_rate_percentage")),
          "What percentage of incidents are repeat issues, how mature is proactive root-cause analysis / KEDB linkage, and do you maintain a funded continual improvement register?",
          ["service_management_domains.problem_and_improvement.proactive_problem_management", "service_management_domains.problem_and_improvement.repeat_incident_rate_percentage"]),
-        ("Change Enablement & Release",
+        ("Change Management & Release",
          bool((domains.get("change_and_release") or {}).get("change_failure_rate_percentage") or (domains.get("change_and_release") or {}).get("standard_automated_change_percentage")),
          "What is your Change Failure Rate (CFR %), percentage of pre-approved/automated standard changes, CAB governance model, and CI/CD pipeline integration?",
          ["service_management_domains.change_and_release.change_failure_rate_percentage", "service_management_domains.change_and_release.standard_automated_change_percentage"]),

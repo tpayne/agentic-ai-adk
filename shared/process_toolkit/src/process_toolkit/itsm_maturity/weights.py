@@ -112,7 +112,7 @@ _SAAS_DIGITAL_WEIGHTS: Dict[str, float] = {
     "Monitoring, Event Management & AIOps": 5.5,
     "AI & Automation Maturity in Service Operations": 6.5,
     "Service Design & Service Introduction (ORR)": 4.5,
-    "Change Enablement & Risk Governance": 3.5,
+    "Change Management & Risk Governance": 3.5,
     "Release & Deployment Management": 7.0,
     "Service Configuration & CMDB / CSDM": 4.0,
     "IT Asset Management (ITAM / HAM / SAM)": 2.0,
@@ -135,7 +135,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
     ),
     "regulated_banking": _make_preset(
         "regulated_banking",
-        "Banking & Financial Services profile emphasizing Change Enablement, GRC & Audit controls, Security & Access Operations, Service Continuity & DR, CMDB accuracy, and governed ITSM Data & Reporting.",
+        "Banking & Financial Services profile emphasizing Change Management, GRC & Audit controls, Security & Access Operations, Service Continuity & DR, CMDB accuracy, and governed ITSM Data & Reporting.",
         {
             "Service Strategy & Portfolio Governance": 3.0,
             "Service Ownership & Accountability": 4.5,
@@ -150,7 +150,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
             "Monitoring, Event Management & AIOps": 3.5,
             "AI & Automation Maturity in Service Operations": 1.5,
             "Service Design & Service Introduction (ORR)": 5.5,
-            "Change Enablement & Risk Governance": 8.5,
+            "Change Management & Risk Governance": 8.5,
             "Release & Deployment Management": 3.5,
             "Service Configuration & CMDB / CSDM": 6.0,
             "IT Asset Management (ITAM / HAM / SAM)": 3.5,
@@ -180,7 +180,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
             "Monitoring, Event Management & AIOps": 2.5,
             "AI & Automation Maturity in Service Operations": 1.5,
             "Service Design & Service Introduction (ORR)": 5.0,
-            "Change Enablement & Risk Governance": 6.0,
+            "Change Management & Risk Governance": 6.0,
             "Release & Deployment Management": 2.5,
             "Service Configuration & CMDB / CSDM": 4.0,
             "IT Asset Management (ITAM / HAM / SAM)": 3.5,
@@ -210,7 +210,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
             "Monitoring, Event Management & AIOps": 4.0,
             "AI & Automation Maturity in Service Operations": 1.5,
             "Service Design & Service Introduction (ORR)": 6.0,
-            "Change Enablement & Risk Governance": 6.0,
+            "Change Management & Risk Governance": 6.0,
             "Release & Deployment Management": 3.0,
             "Service Configuration & CMDB / CSDM": 4.5,
             "IT Asset Management (ITAM / HAM / SAM)": 3.0,
@@ -475,7 +475,7 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "display_name": "Banking & Financial Services",
         "target_overrides": {
             "1.5": 4.5,  # GRC
-            "3.2": 4.4,  # Change Enablement
+            "3.2": 4.4,  # Change Management
             "4.3": 4.4,  # Service Continuity & DR
             "4.6": 4.5,  # Security & Access Ops
             "3.4": 4.2,  # CMDB / CSDM

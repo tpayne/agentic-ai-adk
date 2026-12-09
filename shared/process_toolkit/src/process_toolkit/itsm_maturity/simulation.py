@@ -171,7 +171,7 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
         cfr_drop = cur_cfr - 5.0
         sav = effective_spend * min(0.08, (cfr_drop / 100.0) * 0.55)
         _append_lever(
-            "Change Enablement & CI/CD Gates",
+            "Change Management & CI/CD Gates",
             f"Lower Change Failure Rate from {cur_cfr:g}% to 5.0% via pre-approved standard changes & automated CI/CD risk gates.",
             sav, "3-9 Months", "Medium",
         )

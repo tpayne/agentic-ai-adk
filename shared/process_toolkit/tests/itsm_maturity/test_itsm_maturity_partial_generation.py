@@ -269,7 +269,7 @@ def test_prune_uncovered_areas_filters_excluded_domains_and_unassessed_practices
     assert "3.4" not in kept_pids  # CMDB
     assert "3.5" not in kept_pids  # ITAM
     assert "4.5" not in kept_pids  # Supplier / SIAM
-    assert "3.2" in kept_pids      # Change Enablement kept
+    assert "3.2" in kept_pids      # Change Management kept
     # Confidence summary & findings for CMDB/SIAM are filtered out too
     conf_areas = [c["area"].lower() for c in filtered["assessment_confidence"]["by_area"]]
     assert not any("cmdb" in a or "supplier" in a or "siam" in a for a in conf_areas)

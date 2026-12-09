@@ -381,7 +381,7 @@ class TestItsmMaturityMcpTools:
             tpl["service_management_domains"]["change_and_release"]["maturity"] = "Developing"
             tpl["dimension_assessments"] = [
                 {
-                    "practice": "Change Enablement",
+                    "practice": "Change Management",
                     "target_group": "Ops",
                     "current_dimensions": {"governance": 3, "process": 2, "people": 2, "automation": 0, "metrics": 2},
                     "target_dimensions": {"governance": 4, "process": 4, "people": 3, "automation": 3, "metrics": 3},

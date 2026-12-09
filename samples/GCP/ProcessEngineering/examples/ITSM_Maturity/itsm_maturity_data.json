@@ -11,7 +11,7 @@
     "derivation_methodology": "Composite reference benchmark (e.g., 2.62/5.0 under enterprise_default) is computed deterministically as the active-profile weighted average of all 24 individual practice benchmarks: \u03a3(practice_benchmark \u00d7 practice_weight).",
     "sample_assumptions": "Models mid-to-large multi-BU enterprise IT organizations (500\u201325,000 employees) operating hybrid cloud/on-prem infrastructure, an enterprise ITSM platform alongside agile engineering trackers, and 50K\u2013250K annual tickets.",
     "calibration_rationale": "Individual practice benchmarks are anchored to Level 2.0\u20133.0 observable evidence criteria: established operational practices (Incident/MIM 3.1, Service Desk 3.0, Security Ops 3.0) sit near Defined, while emerging/data-heavy practices (CMDB 2.2, AI Ops 2.2, Data & Reporting 2.4, Problem 2.4) reflect common enterprise maturity drag. Replaceable with licensed external datasets (e.g., HDI, Gartner, or internal peer cohort) via benchmark_metadata.",
-    "target_calibration_rationale": "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices (Incident/MIM, Change Enablement, Service Design/ORR, Security Ops, SLA/XLA) target 4.0\u20134.2 (Managed), while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.5\u20133.8 (Defined/Managed).",
+    "target_calibration_rationale": "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices (Incident/MIM, Change Management, Service Design/ORR, Security Ops, SLA/XLA) target 4.0\u20134.2 (Managed), while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.5\u20133.8 (Defined/Managed).",
     "disclaimer": "Reference values represent an internal vendor-neutral framework reference model unless replaced with an explicitly licensed external dataset (e.g., HDI, Gartner, or internal peer cohort)."
   },
   "document_metadata": {
@@ -661,7 +661,7 @@
     },
     {
       "id": "3.2",
-      "name": "Change Enablement & Risk Governance",
+      "name": "Change Management & Risk Governance",
       "domain": "Service Transition, Design & Configuration",
       "assessed": true,
       "industry_benchmark": 2.8,
@@ -689,7 +689,7 @@
       "assessed": true,
       "industry_benchmark": 2.7,
       "current_situation": "Semi-manual weekend release windows disconnected from ITSM Platform Change records.",
-      "recommendation": "Bi-directional webhook integration between CI/CD pipelines and Change Enablement.",
+      "recommendation": "Bi-directional webhook integration between CI/CD pipelines and Change Management.",
       "current_dimensions": {
         "governance": 2,
         "process": 2,
@@ -970,7 +970,7 @@
     },
     {
       "date": "2026-11-15",
-      "practice": "Change Enablement & Risk Governance",
+      "practice": "Change Management & Risk Governance",
       "target_group": "ITSM Process Owners / CoE",
       "current_dimensions": {
         "governance": 3,
@@ -992,7 +992,7 @@
     },
     {
       "date": "2026-11-15",
-      "practice": "Change Enablement & Risk Governance",
+      "practice": "Change Management & Risk Governance",
       "target_group": "Application Engineering / DevOps",
       "current_dimensions": {
         "governance": 2,
@@ -1010,7 +1010,7 @@
         "metrics": 3,
         "total": 17
       },
-      "comments": "Cohort divergence: Engineering rates Change Enablement 3 pts lower than Process Owners due to manual ticket re-entry."
+      "comments": "Cohort divergence: Engineering rates Change Management 3 pts lower than Process Owners due to manual ticket re-entry."
     },
     {
       "date": "2026-11-15",
@@ -1130,7 +1130,7 @@
       "id": "REC-01",
       "priority": "P1",
       "domain": "Service Transition, Design & Configuration",
-      "practice": "Change Enablement & Risk Governance",
+      "practice": "Change Management & Risk Governance",
       "practice_id": "3.2",
       "finding_id": "FIND-01",
       "title": "Mandate ORR Readiness Gates & Automate CI/CD Standard Change Controls",
@@ -1286,7 +1286,7 @@
     "organizational_home": "Enterprise Service Management Office (ESMO) reporting to VP IT Operations with federated Product/Platform champions",
     "executive_sponsorship": "CIO & VP IT Operations co-chair monthly Service Reliability & Experience Steering Committee",
     "ocm_stage": "Acceptance -> Standard Adoption",
-    "federated_pacing_notes": "Pilot ORR gates, CI/CD Change Enablement, and KCS shift-left with two product engineering squads and Core Infrastructure in Wave 1 before scaling to regional business units in Waves 2-3."
+    "federated_pacing_notes": "Pilot ORR gates, CI/CD Change Management, and KCS shift-left with two product engineering squads and Core Infrastructure in Wave 1 before scaling to regional business units in Waves 2-3."
   },
   "glossary_and_references": [
     {

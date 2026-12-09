@@ -3717,7 +3717,7 @@ def generate_itsm_deck(
     practice_rows = [
         ["Incident Management", "Manual triage & email notifications", "< 15m P1 Triage, Automated PagerDuty", "MTTR < 45m; 99.95% Availability", "ACTIVE"],
         ["Problem Management", "Reactive post-mortems; isolated files", "Centralized KEDB; automated pattern discovery", "Recurrence Rate < 5%", "DEVELOPING"],
-        ["Change Enablement", "Weekly manual CAB; high friction", "Pre-approved Standard Changes; automated risk scoring", "Change Success Rate > 98%", "OPTIMIZED"],
+        ["Change Management", "Weekly manual CAB; high friction", "Pre-approved Standard Changes; automated risk scoring", "Change Success Rate > 98%", "OPTIMIZED"],
         ["Service Request Catalog", "Freeform email tickets; manual approvals", "Self-service digital portal; auto-provisioning", "Fulfillment Time < 4 Hours", "ACTIVE"],
         ["Configuration & CMDB", "Stale spreadsheets; partial discovery", "Automated cloud discovery & service mapping", "CI Accuracy > 95%", "DEVELOPING"],
     ]
@@ -3755,7 +3755,7 @@ def generate_itsm_deck(
 
     itil_insights = [
         ("Critical Gap: Configuration & CMDB", "Baseline maturity of 1.6 reflects unmapped service dependencies, leading to prolonged blast radius analysis during major incidents."),
-        ("Operational Win: Change Enablement", "Transitioning to automated risk algorithms increases change throughput by 4x while elevating change success rate to 98.4%."),
+        ("Operational Win: Change Management", "Transitioning to automated risk algorithms increases change throughput by 4x while elevating change success rate to 98.4%."),
         ("Proactive Shift: Problem Management", "Establishing a Known Error Database (KEDB) linked directly to incident triage reduces duplicate investigation by up to 60%."),
     ]
     for b_title, b_desc in itil_insights:
@@ -4166,7 +4166,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         ("service_desk_and_experience", "Service Operations & Response", "Service Desk, KCS & Self-Service", ("service desk", "fcr", "deflection", "kcs", "request", "csat"), lambda d: f"{d['first_contact_resolution_percentage']} FCR" if has_captured_value(d.get("first_contact_resolution_percentage")) else (f"{d['self_service_deflection_percentage']} Deflect" if has_captured_value(d.get("self_service_deflection_percentage")) else "—")),
         ("incident_and_event_ops", "Service Operations & Response", "Incident, Major Incident & AIOps", ("incident", "mttr", "aiops", "monitoring", "event"), lambda d: f"{d['p1_mttr_minutes']}m P1 MTTR" if has_captured_value(d.get("p1_mttr_minutes")) else _truncate_word_boundary(d.get("major_incident_command_maturity"), 26)),
         ("problem_and_improvement", "Service Operations & Response", "Problem Mgmt, KEDB & Continual Improvement", ("problem", "repeat", "kedb", "csi", "continual"), lambda d: f"{d['repeat_incident_rate_percentage']} Repeat" if has_captured_value(d.get("repeat_incident_rate_percentage")) else "—"),
-        ("change_and_release", "Transition, Change & Config", "Change Enablement & CI/CD", ("change", "release", "cab", "cfr", "ci/cd"), lambda d: f"{d['change_failure_rate_percentage']} CFR" if has_captured_value(d.get("change_failure_rate_percentage")) else "—"),
+        ("change_and_release", "Transition, Change & Config", "Change Management & CI/CD", ("change", "release", "cab", "cfr", "ci/cd"), lambda d: f"{d['change_failure_rate_percentage']} CFR" if has_captured_value(d.get("change_failure_rate_percentage")) else "—"),
         ("cmdb_and_asset_mgmt", "Transition, Change & Config", "CMDB & IT Asset Mgmt (ITAM)", ("cmdb", "asset", "itam", "discovery", "configuration"), lambda d: f"{d['cmdb_accuracy_percentage']} CMDB Acc." if has_captured_value(d.get("cmdb_accuracy_percentage")) else "—"),
         ("service_levels_and_resilience", "Assurance & Resilience", "SLA/XLA, Availability & DR", ("sla", "xla", "availability", "capacity", "continuity", "resilience"), lambda d: f"{d['sla_attainment_percentage']} SLA" if has_captured_value(d.get("sla_attainment_percentage")) else "—"),
         ("supplier_and_security_ops", "Assurance & Resilience", "Supplier/SIAM & SecOps Access", ("supplier", "siam", "vendor", "security", "soc", "access"), lambda d: _truncate_word_boundary(d.get("siam_multi_vendor_integration") or d.get("soc_itsm_security_integration"), 28)),
