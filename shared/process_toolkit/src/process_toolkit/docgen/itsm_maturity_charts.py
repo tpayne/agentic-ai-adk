@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import re
+import textwrap
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -471,7 +472,28 @@ def compute_operational_efficiency_bridge(data: Dict[str, Any]) -> Optional[Dict
 
     baseline_m = round(max(0.1, baseline_m), 2)
     target_pct = min(40.0, max(1.0, target_pct))
-    total_sav_m = round(baseline_m * (target_pct / 100.0), 2)
+
+    # Anchor total expected savings to canonical single-source dollar totals when captured
+    # (executive_summary.estimated_annual_savings_usd_expected or sum of actionable_recommendations),
+    # eliminating rounding drift between the waterfall, executive summary, and recommendations backlog.
+    typed_exp = exec_sum.get("estimated_annual_savings_usd_expected")
+    rec_exps = [
+        float(r["benefit_expected_usd"])
+        for r in (data.get("actionable_recommendations") or [])
+        if isinstance(r, dict)
+        and isinstance(r.get("benefit_expected_usd"), (int, float))
+        and not isinstance(r.get("benefit_expected_usd"), bool)
+        and math.isfinite(float(r["benefit_expected_usd"]))
+        and float(r["benefit_expected_usd"]) > 0
+    ]
+    if isinstance(typed_exp, (int, float)) and not isinstance(typed_exp, bool) and math.isfinite(float(typed_exp)) and float(typed_exp) > 0:
+        total_sav_m = round(float(typed_exp) / 1_000_000.0, 2)
+    elif rec_exps:
+        total_sav_m = round(sum(rec_exps) / 1_000_000.0, 2)
+    else:
+        total_sav_m = round(baseline_m * (target_pct / 100.0), 2)
+    total_sav_m = min(round(baseline_m * 0.45, 2), max(0.01, total_sav_m))
+
     l1 = round(total_sav_m * 0.35, 2)
     l2 = round(total_sav_m * 0.28, 2)
     l3 = round(total_sav_m * 0.22, 2)
@@ -504,7 +526,25 @@ def compute_operational_efficiency_bridge(data: Dict[str, Any]) -> Optional[Dict
 
 
 def _add_chart_footer(fig: Any) -> None:
-    fig.text(0.5, 0.012, TRADEMARK_NOTICE_SHORT, ha="center", va="bottom", fontsize=7.5, color=_SLATE, style="italic")
+    """Renders the vendor-neutral trademark disclaimer cleanly inside the figure width
+    (wrapping to 2 centered lines on narrower figures so it never clips horizontally)."""
+    fig_w = float(fig.get_figwidth()) if hasattr(fig, "get_figwidth") else 10.5
+    max_chars = max(84, int(fig_w * 12.2))
+    footer_txt = textwrap.fill(TRADEMARK_NOTICE_SHORT, width=max_chars)
+    fs = 6.3 if "\n" in footer_txt else 6.6
+    fig.text(
+        0.5, 0.008, footer_txt,
+        ha="center", va="bottom", fontsize=fs, color=_SLATE, style="italic",
+        linespacing=1.15,
+    )
+
+
+def _save_chart(fig: Any, out_path: str, dpi: int = 220) -> None:
+    """Saves chart with tight bounding box and safe padding so legends, labels,
+    titles, and trademark footers never clip at figure boundaries."""
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight", pad_inches=0.08, facecolor="#FFFFFF")
+    plt.close(fig)
 
 
 def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> Optional[str]:
@@ -561,9 +601,8 @@ def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> Opti
             ax.text(cx + 0.8, py + box_h * 0.27, f"{score_txt}  |  {p['weight_pct']:.1f}%", ha="left", va="center", fontsize=6.9, color=_SLATE)
 
     _add_chart_footer(fig)
-    plt.tight_layout(rect=[0, 0.03, 1, 1])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    plt.tight_layout(rect=[0, 0.05, 1, 1])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -643,9 +682,8 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
             ax.text(cx + col_w - pill_w / 2 - 0.6, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.0 if "±" in badge_txt else 7.5, fontweight="bold", color="white")
 
     _add_chart_footer(fig)
-    plt.tight_layout(rect=[0, 0.03, 1, 1])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    plt.tight_layout(rect=[0, 0.05, 1, 1])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -701,9 +739,8 @@ def render_lifecycle_coverage_chart(profile: Dict[str, Any], out_path: str) -> O
             ax.text(cx + 0.7, py + box_h / 2, p_lbl, ha="left", va="center", fontsize=7.3, fontweight="bold", color=_NAVY)
 
     _add_chart_footer(fig)
-    plt.tight_layout(rect=[0, 0.03, 1, 1])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    plt.tight_layout(rect=[0, 0.05, 1, 1])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -734,17 +771,22 @@ def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[
 
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8.8, fontweight="bold")
-    ax.set_ylim(0, 5.4)
+    ax.set_ylim(0, 5.5)
     ax.set_ylabel("Capability Maturity Score (1.0 - 5.0)", fontsize=9)
-    ax.set_title("Service Management Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision (Aspirational)", fontsize=10.3, fontweight="bold", color=_NAVY)
+    ax.set_title(
+        "Service Management Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision",
+        fontsize=10.5, fontweight="bold", color=_NAVY, pad=24,
+    )
     ax.grid(axis="y", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.legend(loc="upper right", fontsize=8.2, frameon=True)
+    ax.legend(
+        loc="lower center", bbox_to_anchor=(0.5, 1.01),
+        ncol=3, fontsize=8.2, frameon=False,
+    )
     _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    fig.tight_layout(rect=[0.0, 0.06, 1.0, 0.97])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -754,7 +796,7 @@ def render_confidence_summary_chart(confidence_info: Dict[str, Any], out_path: s
     if not areas:
         return None
 
-    fig, ax = plt.subplots(figsize=(9.5, 4.4), dpi=180)
+    fig, ax = plt.subplots(figsize=(9.8, 4.5), dpi=220)
     fig.patch.set_facecolor("white")
 
     labels = [a["area"] for a in areas]
@@ -765,28 +807,42 @@ def render_confidence_summary_chart(confidence_info: Dict[str, Any], out_path: s
         for c in confs
     ]
 
+    def _short_ev_quality(raw_q: Any) -> str:
+        s = str(raw_q or "").strip()
+        replacements = (
+            ("System Telemetry / Audit Verified", "Telemetry / Audit Verified"),
+            ("Stakeholder Interview / Workshop", "Stakeholder Workshop"),
+            ("Documented & Sampled", "Documented & Sampled"),
+        )
+        for old, new in replacements:
+            if s.lower() == old.lower():
+                return new
+        return s
+
     y = np.arange(len(labels))
     ax.barh(y, pcts, color=colors, height=0.58)
     for i, (pct, clbl, a) in enumerate(zip(pcts, confs, areas)):
-        ax.text(pct + 1.5, i, f"{pct:.0f}% ({clbl}) — {a.get('evidence_quality', '')}", va="center", fontsize=8.0, fontweight="bold", color=_NAVY)
+        q_lbl = _short_ev_quality(a.get("evidence_quality", ""))
+        txt = f"{pct:.0f}% ({clbl}) — {q_lbl}" if q_lbl else f"{pct:.0f}% ({clbl})"
+        ax.text(pct + 2.0, i, txt, va="center", fontsize=7.6, fontweight="bold", color=_NAVY)
 
     ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=8.6, fontweight="bold")
+    ax.set_yticklabels(labels, fontsize=8.4, fontweight="bold")
     ax.invert_yaxis()
-    ax.set_xlim(0, 145)
+    ax.set_xlim(0, 205)
+    ax.set_xticks([0, 20, 40, 60, 80, 100])
     ax.set_xlabel("Evidence Confidence (%)", fontsize=8.8)
     ax.set_title(
-        f"Assessment Confidence Summary — Overall Confidence: {confidence_info['overall_confidence_pct']:.0f}% ({confidence_info['overall_confidence_label']})",
-        fontsize=10.5, fontweight="bold", color=_NAVY,
+        f"Assessment Confidence Summary — Overall: {confidence_info['overall_confidence_pct']:.0f}% ({confidence_info['overall_confidence_label']})",
+        fontsize=10.4, fontweight="bold", color=_NAVY, pad=10,
     )
     ax.axvline(80, color=_GREEN, linestyle="--", alpha=0.5, linewidth=1)
     ax.grid(axis="x", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    fig.tight_layout(rect=[0.0, 0.08, 1.0, 0.97])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -850,28 +906,33 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax.barh(y - 0.18, t_vals, height=0.32, color=_TEAL, alpha=0.85, label="Target")
     ax.scatter(b_vals, y + 0.18, color=_AMBER, zorder=5, s=42, marker="D", label="Industry Benchmark")
     for idx, (cv, tv) in enumerate(zip(c_vals, t_vals)):
-        ax.text(cv + 0.08, idx + 0.18, f"{cv:.1f}", va="center", fontsize=8, fontweight="bold", color=_NAVY)
-        ax.text(tv + 0.08, idx - 0.18, f"{tv:.1f}", va="center", fontsize=8, color=_TEAL)
+        if cv >= 0.9:
+            ax.text(cv - 0.12, idx + 0.18, f"{cv:.1f}", va="center", ha="right", fontsize=8.0, fontweight="bold", color="white", zorder=4)
+        else:
+            ax.text(cv + 0.10, idx + 0.18, f"{cv:.1f}", va="center", ha="left", fontsize=8.0, fontweight="bold", color=_NAVY, zorder=4)
+        ax.text(tv + 0.08, idx - 0.18, f"{tv:.1f}", va="center", ha="left", fontsize=8.0, fontweight="bold", color=_TEAL, zorder=4)
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=8.5, fontweight="bold")
     ax.invert_yaxis()
-    ax.set_xlim(0, 5.4)
-    ax.set_xlabel("Maturity Score (1.0 - 5.0)", fontsize=8.5)
+    ax.set_xlim(0, 5.55)
+    ax.set_xlabel("Maturity Score (1.0 - 5.0)", fontsize=8.6, labelpad=6)
     dom_title = (
         "4-Domain Maturity Breakdown vs. Benchmark"
         if len(assessed_doms) == len(profile["domains"])
         else f"Assessed Domain Maturity vs. Benchmark ({len(assessed_doms)} of {len(profile['domains'])} Domains)"
     )
-    ax.set_title(dom_title, fontsize=10, fontweight="bold", color=_NAVY)
+    ax.set_title(dom_title, fontsize=10.2, fontweight="bold", color=_NAVY, pad=24)
     ax.grid(axis="x", linestyle="--", alpha=0.4)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.legend(loc="lower right", fontsize=7.5, frameon=True)
+    ax.legend(
+        loc="lower center", bbox_to_anchor=(0.5, 1.01),
+        ncol=3, fontsize=7.9, frameon=False, handletextpad=0.4, columnspacing=1.0,
+    )
 
     _add_chart_footer(fig)
-    fig.subplots_adjust(left=0.05, right=0.96, top=0.93, bottom=0.08, wspace=0.22)
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    fig.subplots_adjust(left=0.04, right=0.97, top=0.84, bottom=0.17, wspace=0.26)
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -917,11 +978,20 @@ def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
-    fig.suptitle(profile.get("weights_note", "Scoring Methodology & Practice Weighting Model"), fontsize=10.5, fontweight="bold", color=_NAVY, y=0.98)
+    preset_raw = str((profile.get("weights") or {}).get("preset") or "enterprise_default")
+    preset_lbl = preset_raw.replace("_", " ").title()
+    dom_summary = "  |  ".join(f"{d['short_name']} {sz:.0f}%" for d, sz in zip(doms, sizes))
+    fig.suptitle(
+        f"Practice Weighting Model — {preset_lbl} (Normalized to 100%)",
+        fontsize=11.0, fontweight="bold", color=_NAVY, y=0.985,
+    )
+    fig.text(
+        0.5, 0.925, textwrap.fill(dom_summary, width=124),
+        ha="center", va="top", fontsize=8.4, fontweight="bold", color=_SLATE,
+    )
     _add_chart_footer(fig)
-    plt.tight_layout(rect=[0, 0.04, 1, 0.94])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    plt.tight_layout(rect=[0.0, 0.06, 1.0, 0.88])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -985,9 +1055,8 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> Op
         fontsize=11.2, fontweight="bold", color=_NAVY, y=0.98,
     )
     _add_chart_footer(fig)
-    plt.tight_layout(rect=[0, 0.03, 1, 0.94])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    plt.tight_layout(rect=[0, 0.05, 1, 0.94])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -1012,17 +1081,22 @@ def render_domain_practice_card(dom: Dict[str, Any], out_path: str) -> Optional[
     ax.set_yticks(y)
     ax.set_yticklabels([f"{p['id']} {p['name']} ({p['weight_pct']:.1f}%)" for p in pracs], fontsize=8.3)
     ax.invert_yaxis()
-    ax.set_xlim(0, 5.4)
+    ax.set_xlim(0, 5.55)
     ax.set_xlabel("Maturity Score (1.0 - 5.0)", fontsize=8.5)
-    ax.set_title(f"Domain {dom['number']}: {dom['title']} — Weighted Avg {dom['current_score']:.2f}/5.0", fontsize=10, fontweight="bold", color=dom["color"])
+    ax.set_title(
+        f"Domain {dom['number']}: {dom['title']} — Weighted Avg {dom['current_score']:.2f}/5.0",
+        fontsize=10, fontweight="bold", color=dom["color"], pad=22,
+    )
     ax.grid(axis="x", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.legend(loc="lower right", fontsize=7.5)
+    ax.legend(
+        loc="lower center", bbox_to_anchor=(0.5, 1.01),
+        ncol=3, fontsize=7.6, frameon=False,
+    )
     _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    fig.tight_layout(rect=[0.0, 0.07, 1.0, 0.97])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -1060,19 +1134,18 @@ def render_efficiency_waterfall(bridge: Dict[str, Any], out_path: str) -> str:
 
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8.5, fontweight="bold")
-    ax.set_ylim(0, base * 1.22)
+    ax.set_ylim(0, base * 1.24)
     ax.set_ylabel("Annualized IT Service Ops Spend ($M)", fontsize=9)
     ax.set_title(
         f"Annualized Operational Efficiency Bridge (Expected -${bridge['total_savings_m']:.2f}M/yr | Range: {bridge['efficiency_range_label']})",
-        fontsize=10.2, fontweight="bold", color=_NAVY,
+        fontsize=10.2, fontweight="bold", color=_NAVY, pad=10,
     )
     ax.grid(axis="y", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    fig.tight_layout(rect=[0.0, 0.07, 1.0, 0.97])
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -1094,66 +1167,204 @@ def render_5dim_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional
     c_plot = cur_avgs + cur_avgs[:1]
     t_plot = tgt_avgs + tgt_avgs[:1]
 
-    fig = plt.figure(figsize=(8.8, 5.2), dpi=180)
+    fig = plt.figure(figsize=(9.6, 5.2), dpi=220)
     fig.patch.set_facecolor("white")
     ax = fig.add_subplot(111, polar=True)
     ax.plot(angles, t_plot, color=_TEAL, linewidth=2.2, linestyle="--", label="Target (0-4)")
     ax.fill(angles, t_plot, color=_TEAL, alpha=0.12)
     ax.plot(angles, c_plot, color=_BLUE, linewidth=2.6, label="Current (0-4)")
     ax.fill(angles, c_plot, color=_BLUE, alpha=0.22)
+    ax.set_theta_offset(math.pi / 2)
+    ax.set_theta_direction(-1)
     ax.set_xticks(angles[:-1])
     ax.set_xticklabels([d.replace(" & ", "\n& ") for d in ITSM_DIMENSIONS], fontsize=8.5, fontweight="bold")
+    ax.tick_params(axis="x", pad=12)
     ax.set_ylim(0, 4.0)
     ax.set_yticks([1, 2, 3, 4])
-    ax.set_title("5-Dimension Orthogonal Maturity Radar (0-4 Scale)", fontsize=11, fontweight="bold", color=_NAVY, pad=18)
-    ax.legend(loc="upper right", bbox_to_anchor=(1.22, 1.12), fontsize=8.5)
+    ax.set_title("5-Dimension Orthogonal Maturity Radar (0-4 Scale)", fontsize=11, fontweight="bold", color=_NAVY, pad=26)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.18), ncol=2, frameon=False, fontsize=8.6)
     _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.95])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    fig.tight_layout(rect=[0.0, 0.08, 1.0, 0.97])
+    _save_chart(fig, out_path)
     return out_path
 
 
 def render_roi_effort_matrix(data: Dict[str, Any], out_path: str) -> Optional[str]:
-    recs = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)][:8]
+    """Renders a 2-panel Operational Impact vs. Implementation Effort Matrix matching
+    FinOps's zero-collision layout:
+    - Left panel: 4-quadrant scatter plot with crisp numbered circles (1..N)
+    - Right panel: Numbered INITIATIVE KEY card list with wrapped titles & benefit ranges."""
+    recs = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)][:6]
     if not recs:
         return None
-    fig, ax = plt.subplots(figsize=(9.5, 4.8), dpi=180)
-    fig.patch.set_facecolor("white")
 
-    ax.axvspan(0, 5, ymin=0.5, ymax=1.0, color="#DCFCE7", alpha=0.45)
-    ax.axvspan(5, 10, ymin=0.5, ymax=1.0, color="#DBEAFE", alpha=0.45)
-    ax.axvspan(0, 5, ymin=0.0, ymax=0.5, color="#FEF3C7", alpha=0.35)
-    ax.axvspan(5, 10, ymin=0.0, ymax=0.5, color="#FEE2E2", alpha=0.35)
-    ax.axhline(5, color=_SLATE, linestyle="--", linewidth=1)
-    ax.axvline(5, color=_SLATE, linestyle="--", linewidth=1)
+    def _effort_x(eff_raw: Any) -> float:
+        e = str(eff_raw or "Medium").strip().lower()
+        if "low" in e:
+            return 2.4
+        if "high" in e:
+            return 7.7
+        return 5.2
 
-    ax.text(2.5, 9.4, "QUICK WINS\n(High Impact / Low Effort)", ha="center", va="top", fontsize=8.5, fontweight="bold", color="#166534")
-    ax.text(7.5, 9.4, "STRATEGIC BETS\n(High Impact / Higher Effort)", ha="center", va="top", fontsize=8.5, fontweight="bold", color="#1E40AF")
-    ax.text(2.5, 0.6, "TACTICAL IMPROVEMENTS", ha="center", va="bottom", fontsize=8, fontweight="bold", color="#92400E")
-    ax.text(7.5, 0.6, "DEFER / RE-SCOPE", ha="center", va="bottom", fontsize=8, fontweight="bold", color="#991B1B")
+    def _impact_y(rec: Dict[str, Any]) -> float:
+        pri = str(rec.get("priority") or "P2").strip().upper()
+        base = 7.7 if pri == "P1" else (5.9 if pri == "P2" else 3.4)
+        exp_usd = rec.get("benefit_expected_usd")
+        if isinstance(exp_usd, (int, float)) and math.isfinite(float(exp_usd)) and float(exp_usd) > 0:
+            bonus = min(1.0, max(-0.4, (float(exp_usd) - 400_000.0) / 450_000.0))
+            base = max(1.9, min(8.2, base + bonus * 0.7))
+        return round(base, 2)
 
-    eff_map = {"low": 2.4, "medium": 5.4, "high": 7.8}
-    pri_map = {"p1": 8.0, "p2": 6.2, "p3": 3.8}
-    for idx, r in enumerate(recs):
-        e_str = str(r.get("effort") or "Medium").strip().lower()
-        p_str = str(r.get("priority") or "P2").strip().lower()
-        x_val = eff_map.get(e_str, 5.0) + ((idx % 3) - 1) * 0.65
-        y_val = pri_map.get(p_str, 6.0) + (((idx + 1) % 3) - 1) * 0.55
-        rid = str(r.get("id") or r.get("recommendation_id") or f"R{idx+1}")
-        col = _RED if p_str == "p1" else (_BLUE if p_str == "p2" else _SLATE)
-        ax.scatter(x_val, y_val, s=160, color=col, edgecolor="white", linewidth=1.5, zorder=5)
-        ax.text(x_val + 0.22, y_val + 0.18, f"{rid}: {str(r.get('title') or '')[:32]}", fontsize=7.6, fontweight="bold", color=_NAVY)
+    points: List[Dict[str, Any]] = []
+    for idx, r in enumerate(recs, start=1):
+        pri = str(r.get("priority") or "P2").strip().upper()
+        eff = str(r.get("effort") or "Medium").strip().title()
+        rid = str(r.get("id") or r.get("recommendation_id") or f"REC-{idx:02d}")
+        title = str(r.get("title") or "Modernization Initiative").strip()
+        horizon = str(r.get("horizon") or "").strip()
+        low_u = r.get("benefit_low_usd")
+        high_u = r.get("benefit_high_usd")
+        if isinstance(low_u, (int, float)) and isinstance(high_u, (int, float)) and low_u > 0 and high_u > 0:
+            ben_str = f"${int(round(low_u / 1000))}K–${int(round(high_u / 1000))}K/yr"
+        else:
+            ben_str = str(r.get("financial_impact") or "").split("(")[0].strip()
+        col = "#059669" if pri == "P1" else (_BLUE if pri == "P2" else _PURPLE)
+        points.append({
+            "idx": idx,
+            "id": rid,
+            "priority": pri,
+            "effort": eff,
+            "title": title,
+            "horizon": horizon,
+            "benefit": ben_str,
+            "x": _effort_x(eff),
+            "y": _impact_y(r),
+            "color": col,
+        })
+
+    # Deterministic de-collision so numbered bubbles never overlap each other or quadrant headers
+    for _ in range(8):
+        for i in range(len(points)):
+            for j in range(i + 1, len(points)):
+                dx = points[j]["x"] - points[i]["x"]
+                dy = points[j]["y"] - points[i]["y"]
+                dist = math.hypot(dx, dy)
+                if dist < 1.15:
+                    shift_x = 0.62 if dx >= 0 else -0.62
+                    shift_y = 0.42 if dy >= 0 else -0.42
+                    points[i]["x"] = max(1.1, min(8.9, points[i]["x"] - shift_x * 0.5))
+                    points[j]["x"] = max(1.1, min(8.9, points[j]["x"] + shift_x * 0.5))
+                    points[i]["y"] = max(1.8, min(8.1, points[i]["y"] - shift_y * 0.5))
+                    points[j]["y"] = max(1.8, min(8.1, points[j]["y"] + shift_y * 0.5))
+
+    fig = plt.figure(figsize=(11.2, 4.75), dpi=220)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    # Left card frame
+    ax_lbg = fig.add_axes([0.01, 0.08, 0.54, 0.90])
+    ax_lbg.set_xlim(0, 100)
+    ax_lbg.set_ylim(0, 50)
+    ax_lbg.axis("off")
+    ax_lbg.add_patch(patches.FancyBboxPatch(
+        (0.5, 0.5), 99, 49,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor="#CBD5E1", linewidth=1.1, zorder=1,
+    ))
+    ax_lbg.text(
+        50, 46.5, "OPERATIONAL IMPACT vs. IMPLEMENTATION EFFORT",
+        ha="center", va="center", fontsize=9.4, fontweight="bold", color=_NAVY,
+    )
+
+    # Quadrant scatter axes inside left card
+    ax = fig.add_axes([0.075, 0.19, 0.45, 0.67])
+    ax.set_facecolor("#FFFFFF")
+    ax.axvspan(0, 5, ymin=0.5, ymax=1.0, color="#DCFCE7", alpha=0.50, zorder=0)
+    ax.axvspan(5, 10, ymin=0.5, ymax=1.0, color="#DBEAFE", alpha=0.50, zorder=0)
+    ax.axvspan(0, 5, ymin=0.0, ymax=0.5, color="#FEF3C7", alpha=0.40, zorder=0)
+    ax.axvspan(5, 10, ymin=0.0, ymax=0.5, color="#FEE2E2", alpha=0.35, zorder=0)
+    ax.axhline(5.0, color=_SLATE, linestyle="--", linewidth=0.95, zorder=1)
+    ax.axvline(5.0, color=_SLATE, linestyle="--", linewidth=0.95, zorder=1)
+
+    ax.text(0.35, 9.65, "QUICK WINS\n(High Impact / Low Effort)", ha="left", va="top", fontsize=7.2, fontweight="bold", color="#166534")
+    ax.text(9.65, 9.65, "STRATEGIC BETS\n(High Impact / Higher Effort)", ha="right", va="top", fontsize=7.2, fontweight="bold", color="#1E40AF")
+    ax.text(0.35, 0.35, "TACTICAL FILL-INS", ha="left", va="bottom", fontsize=7.0, fontweight="bold", color="#92400E")
+    ax.text(9.65, 0.35, "DEFER / RE-SCOPE", ha="right", va="bottom", fontsize=7.0, fontweight="bold", color="#991B1B")
+
+    for pt in points:
+        ax.scatter(pt["x"], pt["y"], s=320, color=pt["color"], edgecolor="#FFFFFF", linewidth=1.8, zorder=5)
+        ax.text(pt["x"], pt["y"], str(pt["idx"]), ha="center", va="center", fontsize=8.8, fontweight="bold", color="#FFFFFF", zorder=6)
 
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 10)
-    ax.set_xlabel("Implementation Effort & Complexity (Low -> High)", fontsize=9)
-    ax.set_ylabel("Operational & Financial Impact (Low -> High)", fontsize=9)
-    ax.set_title("ITSM Modernization Prioritization Matrix (Impact vs. Effort)", fontsize=10.5, fontweight="bold", color=_NAVY)
+    ax.set_xticks([2.0, 5.0, 8.0])
+    ax.set_xticklabels(["Low", "Medium", "High"], fontsize=7.8, fontweight="bold", color=_SLATE)
+    ax.set_yticks([2.0, 5.0, 8.0])
+    ax.set_yticklabels(["Low", "Med", "High"], fontsize=7.8, fontweight="bold", color=_SLATE)
+    ax.set_xlabel("Implementation Effort & Complexity →", fontsize=8.2, fontweight="bold", color=_SLATE, labelpad=4)
+    ax.set_ylabel("Operational & Financial Impact →", fontsize=8.2, fontweight="bold", color=_SLATE, labelpad=4)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#94A3B8")
+    ax.spines["bottom"].set_color("#94A3B8")
+
+    # Right card: Numbered Initiative Key
+    ax_key = fig.add_axes([0.565, 0.08, 0.425, 0.90])
+    ax_key.set_xlim(0, 100)
+    ax_key.set_ylim(0, 50)
+    ax_key.axis("off")
+    ax_key.add_patch(patches.FancyBboxPatch(
+        (0.5, 0.5), 99, 49,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor="#CBD5E1", linewidth=1.1, zorder=1,
+    ))
+    ax_key.text(3.5, 46.5, "INITIATIVE KEY", ha="left", va="center", fontsize=9.4, fontweight="bold", color=_NAVY)
+
+    # Compact priority legend pills top-right
+    for lx, plbl, pcol in ((62.0, "P1", "#059669"), (74.5, "P2", _BLUE), (87.0, "P3", _PURPLE)):
+        ax_key.add_patch(patches.FancyBboxPatch(
+            (lx, 44.7), 10.2, 3.6,
+            boxstyle="round,pad=0.15,rounding_size=0.8",
+            facecolor=pcol, edgecolor="none", zorder=2,
+        ))
+        ax_key.text(lx + 5.1, 46.5, plbl, ha="center", va="center", fontsize=6.9, fontweight="bold", color="#FFFFFF", zorder=3)
+
+    n_pts = max(1, len(points))
+    usable_h = 41.0
+    step_y = usable_h / n_pts
+    card_h = min(6.2, step_y - 0.9)
+    for i, pt in enumerate(points):
+        cy_top = 42.6 - i * step_y
+        cy_bot = cy_top - card_h
+        ax_key.add_patch(patches.FancyBboxPatch(
+            (2.8, cy_bot), 94.4, card_h,
+            boxstyle="round,pad=0.2,rounding_size=0.9",
+            facecolor="#F8FAFC", edgecolor="#E2E8F0", linewidth=0.8, zorder=2,
+        ))
+        # Numbered circle badge (scatter stays perfectly circular regardless of axes aspect ratio)
+        ax_key.scatter([7.0], [cy_bot + card_h * 0.50], s=215, color=pt["color"], edgecolor="none", zorder=3)
+        ax_key.text(7.0, cy_bot + card_h * 0.50, str(pt["idx"]), ha="center", va="center", fontsize=7.8, fontweight="bold", color="#FFFFFF", zorder=4)
+
+        title_lines = textwrap.wrap(pt["title"], width=48)[:2]
+        if len(title_lines) == 2 and len(" ".join(title_lines)) < len(pt["title"]):
+            title_lines[1] = title_lines[1].rstrip(".,; ") + "…"
+        title_str = "\n".join(title_lines)
+        ax_key.text(
+            12.2, cy_bot + card_h * 0.67, title_str,
+            ha="left", va="center", fontsize=7.1, fontweight="bold", color=_NAVY,
+            linespacing=1.08, parse_math=False, zorder=3,
+        )
+        meta_parts = [pt["id"], pt["priority"], f"{pt['effort']} Effort"]
+        if pt["benefit"]:
+            meta_parts.append(pt["benefit"])
+        if pt["horizon"]:
+            meta_parts.append(pt["horizon"])
+        ax_key.text(
+            12.2, cy_bot + card_h * 0.19, "  |  ".join(meta_parts),
+            ha="left", va="center", fontsize=6.4, color=_SLATE, parse_math=False, zorder=3,
+        )
+
     _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.04, 1.0, 0.96])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    _save_chart(fig, out_path)
     return out_path
 
 
@@ -1196,9 +1407,8 @@ def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
     ax.text(50, 12, "OCM Adoption Curve:  Awareness  →  Acceptance  →  Standard Adoption  →  Embedded Advocacy",
             ha="center", va="center", fontsize=9.0, fontweight="bold", color=_SLATE)
     _add_chart_footer(fig)
-    plt.tight_layout(rect=[0, 0.03, 1, 1])
-    fig.savefig(out_path, dpi=180)
-    plt.close(fig)
+    plt.tight_layout(rect=[0, 0.05, 1, 1])
+    _save_chart(fig, out_path)
     return out_path
 
 

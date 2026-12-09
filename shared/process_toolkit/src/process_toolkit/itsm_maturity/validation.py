@@ -1342,6 +1342,56 @@ def validate_itsm_maturity_consistency(data: Optional[Dict[str, Any]]) -> Dict[s
                         f"Narrative KPI conflict in {loc}: mentions {val:g}% for {k_field} while canonical KPI is {raw_k}."
                     )
 
+    # 4. Cross-reference foreign-key traceability (top_risks & recs -> observations_and_findings & recs)
+    finding_ids = {
+        str(f.get("id")).strip()
+        for f in (data.get("observations_and_findings") or [])
+        if isinstance(f, dict) and has_captured_value(f.get("id"))
+    }
+    rec_ids = {
+        str(r.get("id")).strip()
+        for r in (data.get("actionable_recommendations") or [])
+        if isinstance(r, dict) and has_captured_value(r.get("id"))
+    }
+    if finding_ids:
+        for rk in (data.get("top_risks") or []):
+            if isinstance(rk, dict) and has_captured_value(rk.get("finding_id")):
+                fid = str(rk["finding_id"]).strip()
+                if fid not in finding_ids:
+                    issues.append(f"Broken traceability: top_risks[{rk.get('risk_id') or rk.get('rank')}] references missing finding_id '{fid}'.")
+            if isinstance(rk, dict) and rec_ids and has_captured_value(rk.get("recommendation_id")):
+                rid = str(rk["recommendation_id"]).strip()
+                if rid not in rec_ids:
+                    issues.append(f"Broken traceability: top_risks[{rk.get('risk_id') or rk.get('rank')}] references missing recommendation_id '{rid}'.")
+        for rec in (data.get("actionable_recommendations") or []):
+            if isinstance(rec, dict) and has_captured_value(rec.get("finding_id")):
+                fid = str(rec["finding_id"]).strip()
+                if fid not in finding_ids:
+                    issues.append(f"Broken traceability: recommendation '{rec.get('id')}' references missing finding_id '{fid}'.")
+
+    # 5. Financial reconciliation: recommendations benefit sum vs. executive_summary savings range
+    recs = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict)]
+    if recs and isinstance(es, dict):
+        for rec_key, es_key, label in (
+            ("benefit_low_usd", "estimated_annual_savings_usd_min", "Low"),
+            ("benefit_expected_usd", "estimated_annual_savings_usd_expected", "Expected"),
+            ("benefit_high_usd", "estimated_annual_savings_usd_max", "High"),
+        ):
+            rec_vals = [
+                float(r[rec_key])
+                for r in recs
+                if isinstance(r.get(rec_key), (int, float)) and not isinstance(r.get(rec_key), bool) and math.isfinite(float(r[rec_key]))
+            ]
+            es_val = es.get(es_key)
+            if rec_vals and len(rec_vals) == len(recs) and isinstance(es_val, (int, float)) and not isinstance(es_val, bool) and float(es_val) > 0:
+                rec_sum = sum(rec_vals)
+                es_num = float(es_val)
+                if abs(rec_sum - es_num) / es_num > 0.02:
+                    issues.append(
+                        f"Financial mismatch ({label}): sum of actionable_recommendations.{rec_key} (${rec_sum:,.0f}) "
+                        f"differs from executive_summary.{es_key} (${es_num:,.0f})."
+                    )
+
     return {"consistent": len(issues) == 0, "issues": issues}
 
 

@@ -1595,7 +1595,7 @@ def render_domains_capabilities_map(out_path: str) -> str:
 
     plt.tight_layout(pad=0.2)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -1690,7 +1690,7 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     if not domains:
         ax_r_bg.text(50, 40, "No domain-level maturity scores captured", ha="center", va="center", fontsize=9.0, style="italic", color=HEX_MUTED)
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-        fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+        fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
         plt.close(fig)
         return out_path
 
@@ -1733,7 +1733,7 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax_r.legend(loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=2, frameon=False, fontsize=7.5)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -1920,7 +1920,7 @@ def render_domain_capability_card(dom: Dict[str, Any], out_path: str) -> str:
     fig.patch.set_facecolor("#FFFFFF")
     _draw_domain_card_on_axes(fig, [0.02, 0.03, 0.96, 0.94], dom, compact=False)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -2023,7 +2023,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=220, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=220, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -2356,7 +2356,7 @@ def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
         ax_br.text(9.0, gy - 2.3, g_d, ha="left", va="center", fontsize=6.9, color=HEX_MUTED, zorder=3)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -2577,7 +2577,7 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optio
     ax.bar(last_i, optimized_m, width=bar_w, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
     ax.text(last_i, optimized_m + baseline_m * 0.03, f"${optimized_m:.1f}M", ha="center", va="bottom", fontsize=9.0, fontweight="bold", color=HEX_DOMAIN_BLUE)
 
-    ax.set_ylim(0, baseline_m * 1.22)
+    ax.set_ylim(0, baseline_m * 1.24)
     ax.set_xticks(x_idx)
     ax.set_xticklabels(labels, fontsize=8.2, fontweight="bold", color=HEX_SLATE)
     ax.set_ylabel("Annualized Spend ($M USD)", fontsize=8.2, fontweight="bold", color=HEX_MUTED)
@@ -2590,7 +2590,7 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optio
     ax.spines["bottom"].set_color(HEX_SLATE)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -2678,7 +2678,7 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     ax_r.plot(angles_closed, cur_closed, color=HEX_CURRENT_BLUE, linewidth=2.4, label="Current")
     ax_r.fill(angles_closed, cur_closed, color=HEX_CURRENT_BLUE, alpha=0.28)
     ax_r.scatter(angles, cur_avgs, color=HEX_DOMAIN_BLUE, s=28, zorder=5)
-    ax_r.legend(loc="upper right", bbox_to_anchor=(1.22, 1.12), frameon=False, fontsize=7.5)
+    ax_r.legend(loc="upper right", bbox_to_anchor=(1.08, 1.10), frameon=False, fontsize=7.5)
 
     # Right panel: Lens Gap Breakdown + Primary Bottleneck
     ax_rbg = fig.add_axes([0.51, 0.02, 0.48, 0.96])
@@ -2702,7 +2702,7 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
         ax_bar.barh(yp - bh / 2, cv, height=bh, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
         ax_bar.text(tv + 0.08, yp + bh / 2, f"{tv:.1f}", va="center", ha="left", fontsize=7.2, fontweight="bold", color=HEX_SLATE)
         ax_bar.text(cv + 0.08, yp - bh / 2, f"{cv:.1f}", va="center", ha="left", fontsize=7.2, fontweight="bold", color=HEX_DOMAIN_BLUE)
-    ax_bar.set_xlim(0, 4.6)
+    ax_bar.set_xlim(0, 4.75)
     ax_bar.set_xticks([0, 1, 2, 3, 4])
     ax_bar.set_yticks(y_pos)
     ax_bar.set_yticklabels(lens_labels, fontsize=8.0, fontweight="bold", color=HEX_SLATE)
@@ -2722,19 +2722,21 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
         boxstyle="round,pad=0.25,rounding_size=1.0",
         facecolor="#FEF3C7", edgecolor="#D97706", linewidth=1.0, zorder=2,
     ))
+    weak_lbl = lens_labels[weak_idx].replace("\n", " ")
+    strong_lbl = lens_labels[strong_idx].replace("\n", " ")
     ax_rbg.text(
         6.0, 8.8,
-        f"PRIMARY BOTTLENECK: {lens_labels[weak_idx].upper()} ({cur_avgs[weak_idx]:.1f} / 4.0  |  Gap +{gap_weak:.1f})",
+        f"PRIMARY BOTTLENECK: {weak_lbl.upper()} ({cur_avgs[weak_idx]:.1f} / 4.0  |  Gap +{gap_weak:.1f})",
         ha="left", va="center", fontsize=8.0, fontweight="bold", color="#92400E", zorder=3,
     )
     ax_rbg.text(
         5.5, 5.2,
-        f"Strongest: {lens_labels[strong_idx]} ({cur_avgs[strong_idx]:.1f}/4.0). Embed policy-as-code to close the {lens_labels[weak_idx]} gap.",
+        f"Strongest: {strong_lbl} ({cur_avgs[strong_idx]:.1f}/4.0). Embed policy-as-code to close the {weak_lbl} gap.",
         ha="left", va="center", fontsize=6.6, color="#78350F", zorder=3,
     )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -2904,7 +2906,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
         )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=230, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=230, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -2979,7 +2981,7 @@ def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
             f"{w_val:.0f}%{score_tag}",
             va="center", ha="left", fontsize=9.0, fontweight="bold", color=HEX_NAVY, zorder=4,
         )
-    ax_l.set_xlim(0, max_dom_w * 1.68)
+    ax_l.set_xlim(0, max_dom_w * 1.82)
     ax_l.set_yticks(y_dom)
     ax_l.set_yticklabels([d["overview_label"] for d in domains], fontsize=8.4, fontweight="bold", color=HEX_NAVY)
     ax_l.set_xlabel("Domain Share (%)", fontsize=8.5, fontweight="bold", color=HEX_SLATE)
@@ -3033,7 +3035,7 @@ def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
     ax_r.grid(axis="x", linestyle="--", alpha=0.4, color=HEX_BORDER, zorder=1)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 

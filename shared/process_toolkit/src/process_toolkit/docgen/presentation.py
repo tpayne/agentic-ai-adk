@@ -793,16 +793,152 @@ _DEFAULT_CONTENT_FOOTER = "Enterprise Architecture & FinOps Advisory | Confident
 
 def _apply_deck_footer(prs: pptx.Presentation, footer_text: str) -> None:
     """Replaces the default content-slide footer across every non-cover slide in `prs`
-    so domain-specific attribution/licensing footnotes appear consistently on every slide."""
+    so domain-specific attribution/licensing footnotes wrap cleanly inside the slide width
+    without ever clipping or overlapping the slide number."""
     for slide in list(prs.slides)[1:]:
         for sh in slide.shapes:
             if sh.has_text_frame and sh.text_frame.text.strip() == _DEFAULT_CONTENT_FOOTER:
-                p = sh.text_frame.paragraphs[0]
+                sh.top = Inches(7.03)
+                sh.width = Inches(10.85)
+                sh.height = Inches(0.40)
+                tf = sh.text_frame
+                tf.word_wrap = True
+                tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+                tf.margin_top = Inches(0.01)
+                tf.margin_bottom = Inches(0.01)
+                p = tf.paragraphs[0]
                 p.text = footer_text
                 p.font.name = "Arial"
-                p.font.size = Pt(7.5 if len(footer_text) > 70 else 8.0)
+                p.font.size = Pt(6.8 if len(footer_text) > 105 else (7.4 if len(footer_text) > 70 else 8.0))
                 p.font.color.rgb = COLOR_TEXT_MUTED
                 break
+
+
+def _add_contained_picture(
+    slide: Any,
+    image_path: str,
+    x: float,
+    y: float,
+    max_w: float,
+    max_h: float,
+    center_y: bool = False,
+) -> Any:
+    """Adds a chart PNG scaled proportionally to fit strictly within (max_w, max_h)
+    and horizontally centered inside [x, x + max_w], preventing chart/callout collisions."""
+    pic = slide.shapes.add_picture(image_path, x, y, width=max_w)
+    if pic.height > max_h:
+        ratio = max_h / pic.height
+        pic.height = int(max_h)
+        pic.width = int(pic.width * ratio)
+    pic.left = int(x + (max_w - pic.width) / 2)
+    if center_y and pic.height < max_h:
+        pic.top = int(y + (max_h - pic.height) / 2)
+    return pic
+
+
+def _render_finding_cards(
+    slide: Any,
+    x: float,
+    y: float,
+    w: float,
+    obs_list: List[Dict[str, Any]],
+    default_prefix: str = "FIND",
+) -> List[Any]:
+    """Renders up to 6 critical findings/gaps cleanly on a single slide:
+    - 1-4 findings: classic 2x2 grid
+    - 5 findings: 3 cards on top row + 2 wider cards on bottom row (all 5 visible!)
+    - 6 findings: balanced 3x2 grid."""
+    items = list(obs_list[:6])
+    n = len(items)
+    if n == 0:
+        return []
+
+    gap_x = Inches(0.24) if n > 4 else Inches(0.35)
+    gap_y = Inches(0.22)
+    card_h = Inches(2.55)
+    gap_cards = []
+
+    for idx, item in enumerate(items):
+        if n <= 4:
+            cols_in_row = 2
+            row_idx = idx // 2
+            col_idx = idx % 2
+        elif n == 5:
+            if idx < 3:
+                cols_in_row = 3
+                row_idx = 0
+                col_idx = idx
+            else:
+                cols_in_row = 2
+                row_idx = 1
+                col_idx = idx - 3
+        else:
+            cols_in_row = 3
+            row_idx = idx // 3
+            col_idx = idx % 3
+
+        row_gap_x = gap_x if cols_in_row == 3 else Inches(0.30)
+        card_w = (w - row_gap_x * (cols_in_row - 1)) / cols_in_row
+        gx = x + col_idx * (card_w + row_gap_x)
+        gy = y + row_idx * (card_h + gap_y)
+
+        sev = str(item.get("severity") or "Medium")
+        is_high = sev.lower() in ("high", "critical")
+        gcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, gx, gy, card_w, card_h)
+        gcard.fill.solid()
+        gcard.fill.fore_color.rgb = COLOR_RED_FILL if is_high else COLOR_AMBER_FILL
+        gcard.line.color.rgb = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
+
+        tf_g = gcard.text_frame
+        tf_g.word_wrap = True
+        tf_g.vertical_anchor = MSO_ANCHOR.TOP
+        tf_g.margin_left = Inches(0.14 if cols_in_row == 3 else 0.16)
+        tf_g.margin_right = Inches(0.14 if cols_in_row == 3 else 0.16)
+        tf_g.margin_top = Inches(0.10)
+        tf_g.margin_bottom = Inches(0.08)
+
+        p_h = tf_g.paragraphs[0]
+        p_h.text = f"[{item.get('id', f'{default_prefix}-{idx + 1:02d}')}]  {item.get('title', 'Observation')}  ({sev.upper()})"
+        p_h.font.bold = True
+        p_h.font.size = Pt(8.6 if cols_in_row == 3 else 9.2)
+        p_h.font.color.rgb = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
+
+        def _has_text(val: Any) -> bool:
+            if val is None or isinstance(val, bool):
+                return False
+            s = str(val).strip()
+            return bool(s) and s.lower() not in ("none", "null", "n/a", "na", "tbd", "unknown", "-", "—")
+
+        dom_imp_parts = []
+        if _has_text(item.get("domain")):
+            dom_imp_parts.append(f"Domain: {item['domain']}")
+        if _has_text(item.get("business_impact")):
+            dom_imp_parts.append(f"Impact: {item['business_impact']}")
+        if dom_imp_parts:
+            p_dom = tf_g.add_paragraph()
+            p_dom.text = " | ".join(dom_imp_parts)
+            p_dom.font.size = Pt(7.6 if cols_in_row == 3 else 8.2)
+            p_dom.font.bold = True
+            p_dom.font.color.rgb = COLOR_DARK_NAVY
+            p_dom.space_before = Pt(3)
+
+        if _has_text(item.get("description")):
+            p_desc = tf_g.add_paragraph()
+            p_desc.text = str(item["description"])
+            p_desc.font.size = Pt(7.6 if cols_in_row == 3 else 8.2)
+            p_desc.font.color.rgb = COLOR_MID_SLATE
+            p_desc.space_before = Pt(3)
+
+        gap_cards.append(gcard)
+
+    _autofit_card_group(
+        gap_cards,
+        min_body_pt=8.0 if n > 4 else 9.5,
+        max_body_pt=10.5 if n > 4 else 12.0,
+        max_header_pt=11.5 if n > 4 else 13.5,
+        max_fill=0.88,
+    )
+    return gap_cards
 
 
 def _add_content_slide(
@@ -847,11 +983,13 @@ def _add_content_slide(
     p_t.font.bold = True
     p_t.font.color.rgb = COLOR_DARK_NAVY
 
-    # Footer (side-by-side left caption and right-aligned slide number so text never wraps/overflows)
-    tx_f = slide.shapes.add_textbox(Inches(0.8), Inches(7.08), Inches(9.5), Inches(0.30))
+    # Footer (side-by-side left caption with word_wrap and right-aligned slide number so text never clips/overlaps)
+    tx_f = slide.shapes.add_textbox(Inches(0.8), Inches(7.04), Inches(10.85), Inches(0.38))
     tf_f = tx_f.text_frame
-    tf_f.margin_top = Inches(0.02)
-    tf_f.margin_bottom = Inches(0.02)
+    tf_f.word_wrap = True
+    tf_f.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf_f.margin_top = Inches(0.01)
+    tf_f.margin_bottom = Inches(0.01)
     p_f = tf_f.paragraphs[0]
     p_f.text = _DEFAULT_CONTENT_FOOTER
     p_f.font.name = "Arial"
@@ -859,10 +997,11 @@ def _add_content_slide(
     p_f.font.color.rgb = COLOR_TEXT_MUTED
 
     if slide_num:
-        tx_n = slide.shapes.add_textbox(Inches(10.5), Inches(7.08), Inches(2.0), Inches(0.30))
+        tx_n = slide.shapes.add_textbox(Inches(11.75), Inches(7.04), Inches(0.75), Inches(0.38))
         tf_n = tx_n.text_frame
-        tf_n.margin_top = Inches(0.02)
-        tf_n.margin_bottom = Inches(0.02)
+        tf_n.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf_n.margin_top = Inches(0.01)
+        tf_n.margin_bottom = Inches(0.01)
         p_num = tf_n.paragraphs[0]
         p_num.text = str(slide_num)
         p_num.font.name = "Arial"
@@ -1750,7 +1889,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             slide, x, y, w, h = _add_content_slide(
                 prs, "FinOps Foundation Maturity Overview vs. Peer Benchmark", "BENCHMARKING", _next_slide_num()
             )
-            pic_s4 = slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.45), y, width=w - Inches(0.90))
+            pic_s4 = _add_contained_picture(slide, chart_bundle["executive_overview"], x, y - Inches(0.02), w, Inches(4.30))
             if mat_score_num is not None and bench_score_num is not None:
                 if mat_score_num > bench_score_num:
                     bench_clause = f"you are ahead of the {bench_score} peer benchmark"
@@ -1783,7 +1922,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             slide, x, y, w, h = _add_content_slide(
                 prs, "Scoring Methodology & Capability Weighting Model", "WEIGHTING MODEL", _next_slide_num()
             )
-            pic_s5 = slide.shapes.add_picture(chart_bundle["weighting_model"], x + Inches(0.25), y - Inches(0.05), width=w - Inches(0.50))
+            pic_s5 = _add_contained_picture(slide, chart_bundle["weighting_model"], x, y - Inches(0.05), w, Inches(3.88))
 
             w_card_y = y + Inches(3.92)
             w_card_h = y + h - w_card_y
@@ -1904,7 +2043,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             slide, x, y, w, h = _add_content_slide(
                 prs, "CFO Cloud Spend & Addressable Savings Waterfall Bridge", "FINANCIAL IMPACT", _next_slide_num()
             )
-            pic_s7 = slide.shapes.add_picture(chart_bundle["savings_waterfall"], x + Inches(0.45), y - Inches(0.02), width=w - Inches(0.90))
+            pic_s7 = _add_contained_picture(slide, chart_bundle["savings_waterfall"], x, y - Inches(0.02), w, Inches(4.42))
             b_base = bridge["baseline_m"]
             b_sav = bridge["total_savings_m"]
             b_opt = bridge["optimized_m"]
@@ -2091,8 +2230,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             strongest_ln = max(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
             weakest_ln = min(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
 
-            pic_s10 = slide.shapes.add_picture(chart_bundle["lens_radar"], x, y - Inches(0.02), height=Inches(4.32))
-            pic_s10.left = int(x + (w - pic_s10.width) / 2)
+            pic_s10 = _add_contained_picture(slide, chart_bundle["lens_radar"], x, y - Inches(0.02), w, Inches(4.34))
             callout_s10 = _add_executive_callout_banner(
                 slide, x, y + Inches(4.42), w, Inches(1.02),
                 f"STRATEGIC IMPLICATION: On the 0–4 Lens scale, {strongest_ln.capitalize()} leads ({lens_avgs_s10[strongest_ln]}/4.0), "
@@ -2106,63 +2244,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # -------------------------------------------------------------------------
         if include_gaps:
             slide, x, y, w, h = _add_content_slide(prs, "Critical Vulnerabilities & Governance Gaps", "GAP ANALYSIS", _next_slide_num())
-
-            gap_card_w = (w - Inches(0.35)) / 2
-            gap_card_h = Inches(2.55)
-            gap_cards = []
-
-            for idx, item in enumerate(obs[:4]):
-                col_idx = idx % 2
-                row_idx = idx // 2
-                gx = x + col_idx * (gap_card_w + Inches(0.35))
-                gy = y + row_idx * (gap_card_h + Inches(0.25))
-
-                sev = str(item.get("severity") or "Medium")
-                is_high = (sev.lower() == "high" or sev.lower() == "critical")
-                card_bg = COLOR_RED_FILL if is_high else COLOR_AMBER_FILL
-                card_border = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
-
-                gcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, gx, gy, gap_card_w, gap_card_h)
-                gcard.fill.solid()
-                gcard.fill.fore_color.rgb = card_bg
-                gcard.line.color.rgb = card_border
-
-                tf_g = gcard.text_frame
-                tf_g.word_wrap = True
-                tf_g.vertical_anchor = MSO_ANCHOR.TOP
-                tf_g.margin_left = Inches(0.16)
-                tf_g.margin_right = Inches(0.16)
-                tf_g.margin_top = Inches(0.12)
-                tf_g.margin_bottom = Inches(0.10)
-
-                p_h = tf_g.paragraphs[0]
-                p_h.text = f"[{item.get('id', f'GAP-{idx + 1:02d}')}]  {item.get('title', 'Observation')}  ({sev.upper()} SEVERITY)"
-                p_h.font.bold = True
-                p_h.font.size = Pt(9.2)
-                p_h.font.color.rgb = card_border
-
-                dom_imp_parts = []
-                if has_captured_value(item.get("domain")):
-                    dom_imp_parts.append(f"Domain: {item['domain']}")
-                if has_captured_value(item.get("business_impact")):
-                    dom_imp_parts.append(f"Impact: {item['business_impact']}")
-                if dom_imp_parts:
-                    p_dom = tf_g.add_paragraph()
-                    p_dom.text = " | ".join(dom_imp_parts)
-                    p_dom.font.size = Pt(8.2)
-                    p_dom.font.bold = True
-                    p_dom.font.color.rgb = COLOR_DARK_NAVY
-                    p_dom.space_before = Pt(4)
-
-                if has_captured_value(item.get("description")):
-                    p_desc = tf_g.add_paragraph()
-                    p_desc.text = str(item["description"])
-                    p_desc.font.size = Pt(8.2)
-                    p_desc.font.color.rgb = COLOR_MID_SLATE
-                    p_desc.space_before = Pt(4)
-                gap_cards.append(gcard)
-
-            _autofit_card_group(gap_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
+            _render_finding_cards(slide, x, y, w, obs, default_prefix="GAP")
 
         # -------------------------------------------------------------------------
         # ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX (ONLY WHEN CAPTURED)
@@ -2171,8 +2253,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             slide, x, y, w, h = _add_content_slide(
                 prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", _next_slide_num()
             )
-            pic_s12 = slide.shapes.add_picture(chart_bundle["roi_matrix"], x, y - Inches(0.02), height=Inches(4.32))
-            pic_s12.left = int(x + (w - pic_s12.width) / 2)
+            pic_s12 = _add_contained_picture(slide, chart_bundle["roi_matrix"], x, y - Inches(0.02), w, Inches(4.34))
             p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1" and r.get("id")][:3]
             p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
             callout_s12 = _add_executive_callout_banner(
@@ -4410,7 +4491,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     # SLIDE: MATURITY OVERVIEW
     if include_maturity_overview:
         slide, x, y, w, h = _add_content_slide(prs, "ITSM Maturity Overview vs. Peer Benchmark", "BENCHMARKING", _next_slide_num())
-        pic = slide.shapes.add_picture(chart_bundle["executive_overview"], x + Inches(0.45), y, width=w - Inches(0.90))
+        pic = _add_contained_picture(slide, chart_bundle["executive_overview"], x, y - Inches(0.02), w, Inches(4.30))
         if mat_score_num is not None and bench_score_num is not None:
             if mat_score_num > bench_score_num:
                 bench_clause = f"you are ahead of the {bench_score} peer benchmark"
@@ -4492,7 +4573,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     # SLIDE: 3-HORIZON MATURITY JOURNEY VIEW (Item 14 & V2.1 Item 6)
     if include_journey:
         slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision (Aspirational)", "MATURITY JOURNEY", _next_slide_num())
-        pic = slide.shapes.add_picture(chart_bundle["maturity_journey"], x + Inches(0.35), y - Inches(0.02), width=w - Inches(0.70))
+        pic = _add_contained_picture(slide, chart_bundle["maturity_journey"], x, y - Inches(0.02), w, Inches(4.46))
         fut_s = profile.get("overall_future") or 4.5
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.52), w, Inches(0.92),
@@ -4504,7 +4585,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     # SLIDE: WEIGHTING MODEL
     if include_weighting_model:
         slide, x, y, w, h = _add_content_slide(prs, "Scoring Methodology & Practice Weighting Model", "WEIGHTING MODEL", _next_slide_num())
-        pic = slide.shapes.add_picture(chart_bundle["weighting_model"], x + Inches(0.25), y - Inches(0.05), width=w - Inches(0.50))
+        pic = _add_contained_picture(slide, chart_bundle["weighting_model"], x, y - Inches(0.05), w, Inches(3.90))
         w_card_y = y + Inches(3.92)
         w_card_h = y + h - w_card_y
         w_col_w = (w - Inches(0.25)) / 2
@@ -4605,7 +4686,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     # SLIDE: OPERATIONAL EFFICIENCY WATERFALL BRIDGE
     if include_waterfall:
         slide, x, y, w, h = _add_content_slide(prs, "Operational Efficiency & Cost Avoidance Waterfall Bridge", "VALUE MODEL", _next_slide_num())
-        pic = slide.shapes.add_picture(chart_bundle["efficiency_waterfall"], x + Inches(0.45), y - Inches(0.02), width=w - Inches(0.90))
+        pic = _add_contained_picture(slide, chart_bundle["efficiency_waterfall"], x, y - Inches(0.02), w, Inches(4.44))
         b_base = bridge["baseline_m"]
         b_sav = bridge["total_savings_m"]
         b_opt = bridge["optimized_m"]
@@ -4789,8 +4870,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             dim_avgs[dk] = round(sum(vals) / len(vals), 1) if vals else 0.0
         strongest_dk = max(dim_avgs, key=lambda k: dim_avgs[k])
         weakest_dk = min(dim_avgs, key=lambda k: dim_avgs[k])
-        pic = slide.shapes.add_picture(chart_bundle["dimension_radar"], x, y - Inches(0.02), height=Inches(4.32))
-        pic.left = int(x + (w - pic.width) / 2)
+        pic = _add_contained_picture(slide, chart_bundle["dimension_radar"], x, y - Inches(0.02), w, Inches(4.36))
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.42), w, Inches(1.02),
             f"STRATEGIC IMPLICATION: On the 0–4 Dimension scale, {dim_labels[strongest_dk]} leads ({dim_avgs[strongest_dk]}/4.0), "
@@ -4802,81 +4882,49 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     # SLIDE: TOP 5 OPERATIONAL RISKS (Item 13)
     if include_top_risks:
         slide, x, y, w, h = _add_content_slide(prs, "Top 5 Enterprise ITSM Operational Risks", "TOP 5 RISKS", _next_slide_num())
-        rk_hdrs = ["Rank", "Operational Risk", "Domain", "Severity", "Business Exposure / Mitigation"]
-        rk_rows = [
-            [
+
+        def _short_itsm_domain(dom_label: Any) -> str:
+            s = str(dom_label or "").strip()
+            short_map = {
+                "service transition, design & configuration": "Transition, Design & CMDB",
+                "service operations & incident response": "Operations & Incident",
+                "service assurance, reliability & insights": "Assurance & Insights",
+                "service strategy, governance & value": "Strategy & Governance",
+            }
+            return short_map.get(s.lower(), s)
+
+        rk_hdrs = ["Rank", "Operational Risk", "Domain", "Severity / Trace", "Business Exposure"]
+        rk_rows = []
+        for rk in top_risks[:5]:
+            trace_parts = [p for p in (rk.get("finding_id"), rk.get("recommendation_id")) if p]
+            sev_cell = f"{rk['severity']} ({' → '.join(trace_parts)})" if trace_parts else str(rk["severity"])
+            rk_rows.append([
                 f"#{rk['rank']}",
-                _truncate_word_boundary(rk["risk"], 44),
-                _truncate_word_boundary(rk["domain"], 26),
-                rk["severity"],
-                _truncate_word_boundary(rk["exposure"] or rk.get("mitigation") or "—", 68),
-            ]
-            for rk in top_risks[:5]
-        ]
-        rk_widths = [Inches(0.75), Inches(3.25), Inches(2.25), Inches(1.15), w - Inches(7.40)]
-        _add_styled_table(slide, x, y + Inches(0.10), w, Inches(4.25), rk_hdrs, rk_rows, rk_widths)
+                str(rk["risk"]).strip(),
+                _short_itsm_domain(rk["domain"]),
+                sev_cell,
+                str(rk["exposure"] or rk.get("mitigation") or "—").strip(),
+            ])
+        rk_widths = [Inches(0.65), Inches(3.20), Inches(1.90), Inches(1.65), w - Inches(7.40)]
+        _add_styled_table(slide, x, y + Inches(0.06), w, Inches(4.32), rk_hdrs, rk_rows, rk_widths)
         callout = _add_executive_callout_banner(
-            slide, x, y + Inches(4.55), w, Inches(0.88),
+            slide, x, y + Inches(4.56), w, Inches(0.86),
             "EXECUTIVE RISK POSTURE: Addressing the Top 3 risks in Phase 1-2 eliminates the primary drivers of unplanned outages and repeat ticket volume.",
-            "Each ranked risk maps directly to prioritized modernization initiatives and 30/90/180-day roadmap milestones.",
+            "Each ranked risk maps directly to findings (FIND-01..FIND-05), prioritized initiatives (REC-01..REC-06), and roadmap phases.",
         )
         _add_dissolve_animations(slide, [], click_steps=[[callout]])
 
-    # SLIDE: CRITICAL GAPS
+    # SLIDE: CRITICAL GAPS (renders up to 6 findings so FIND-05 is always visible!)
     if include_gaps:
         slide, x, y, w, h = _add_content_slide(prs, "Critical Operational Gaps & Service Risks", "GAP ANALYSIS", _next_slide_num())
-        gap_card_w = (w - Inches(0.35)) / 2
-        gap_card_h = Inches(2.55)
-        gap_cards = []
-        for idx, item in enumerate(obs[:4]):
-            gx = x + (idx % 2) * (gap_card_w + Inches(0.35))
-            gy = y + (idx // 2) * (gap_card_h + Inches(0.25))
-            sev = str(item.get("severity") or "Medium")
-            is_high = sev.lower() in ("high", "critical")
-            gcard = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, gx, gy, gap_card_w, gap_card_h)
-            gcard.fill.solid()
-            gcard.fill.fore_color.rgb = COLOR_RED_FILL if is_high else COLOR_AMBER_FILL
-            gcard.line.color.rgb = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
-            tf_g = gcard.text_frame
-            tf_g.word_wrap = True
-            tf_g.vertical_anchor = MSO_ANCHOR.TOP
-            tf_g.margin_left = Inches(0.16)
-            tf_g.margin_right = Inches(0.16)
-            tf_g.margin_top = Inches(0.12)
-            tf_g.margin_bottom = Inches(0.10)
-            p_h = tf_g.paragraphs[0]
-            p_h.text = f"[{item.get('id', f'FIND-{idx + 1:02d}')}]  {item.get('title', 'Observation')}  ({sev.upper()} SEVERITY)"
-            p_h.font.bold = True
-            p_h.font.size = Pt(9.2)
-            p_h.font.color.rgb = COLOR_RED_TEXT if is_high else COLOR_AMBER_TEXT
-            dom_imp_parts = []
-            if has_captured_value(item.get("domain")):
-                dom_imp_parts.append(f"Domain: {item['domain']}")
-            if has_captured_value(item.get("business_impact")):
-                dom_imp_parts.append(f"Impact: {item['business_impact']}")
-            if dom_imp_parts:
-                p_dom = tf_g.add_paragraph()
-                p_dom.text = " | ".join(dom_imp_parts)
-                p_dom.font.size = Pt(8.2)
-                p_dom.font.bold = True
-                p_dom.font.color.rgb = COLOR_DARK_NAVY
-                p_dom.space_before = Pt(4)
-            if has_captured_value(item.get("description")):
-                p_desc = tf_g.add_paragraph()
-                p_desc.text = str(item["description"])
-                p_desc.font.size = Pt(8.2)
-                p_desc.font.color.rgb = COLOR_MID_SLATE
-                p_desc.space_before = Pt(4)
-            gap_cards.append(gcard)
-        _autofit_card_group(gap_cards, min_body_pt=9.5, max_body_pt=12.0, max_header_pt=13.5, max_fill=0.86)
+        _render_finding_cards(slide, x, y, w, obs, default_prefix="FIND")
 
     # SLIDE: ROI / IMPACT MATRIX
     if include_roi_matrix:
         slide, x, y, w, h = _add_content_slide(
             prs, "Operational Impact vs. Implementation Effort Matrix", "PRIORITIZATION MATRIX", _next_slide_num()
         )
-        pic = slide.shapes.add_picture(chart_bundle["roi_matrix"], x, y - Inches(0.02), height=Inches(4.32))
-        pic.left = int(x + (w - pic.width) / 2)
+        pic = _add_contained_picture(slide, chart_bundle["roi_matrix"], x, y - Inches(0.02), w, Inches(4.36))
         p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1" and r.get("id")][:3]
         p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
         callout = _add_executive_callout_banner(
@@ -4889,21 +4937,43 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     # SLIDE: RECOMMENDATIONS BACKLOG
     if include_recs_table:
         slide, x, y, w, h = _add_content_slide(prs, "Prioritized Modernization Recommendations Backlog", "ACTION PLAN", _next_slide_num())
+
+        def _fmt_rec_impact(rec: Dict[str, Any]) -> str:
+            low_u = rec.get("benefit_low_usd")
+            high_u = rec.get("benefit_high_usd")
+            exp_u = rec.get("benefit_expected_usd")
+            op_imp = str(rec.get("operational_impact") or "").strip()
+            if isinstance(low_u, (int, float)) and isinstance(high_u, (int, float)) and low_u > 0 and high_u > 0:
+                exp_s = f", Exp ${int(round(exp_u / 1000))}K" if isinstance(exp_u, (int, float)) and exp_u > 0 else ""
+                ben_tag = f"${int(round(low_u / 1000))}K–${int(round(high_u / 1000))}K/yr{exp_s}"
+                return f"{ben_tag} | {op_imp}" if op_imp else ben_tag
+            return str(rec.get("financial_impact") or op_imp or "—")
+
+        def _short_rec_dom(dom_val: Any) -> str:
+            s = str(dom_val or "ITSM").strip()
+            sm = {
+                "service transition, design & configuration": "Transition, Design & CMDB",
+                "service operations & incident response": "Operations & Incident",
+                "service assurance, reliability & insights": "Assurance & Insights",
+                "service strategy, governance & value": "Strategy & Governance",
+            }
+            return sm.get(s.lower(), s)
+
         rec_rows = [
             [
                 str(r.get("id") or f"REC-{i:02d}"),
                 str(r.get("priority") or "—"),
-                str(r.get("domain") or "ITSM"),
+                _short_rec_dom(r.get("domain")),
                 str(r.get("title") or ""),
                 str(r.get("effort") or "—"),
-                str(r.get("operational_impact") or r.get("financial_impact") or "—"),
+                _fmt_rec_impact(r),
                 str(r.get("horizon") or "—"),
             ]
             for i, r in enumerate(recs_all[:6], start=1)
         ]
-        r_headers = ["ID", "Priority", "Domain", "Initiative", "Effort", "Operational / Financial Impact", "Horizon"]
-        r_widths = [Inches(0.95), Inches(0.85), Inches(2.05), Inches(3.55), Inches(0.95), Inches(2.15), Inches(1.2)]
-        _add_styled_table(slide, x, y, w, Inches(4.7), r_headers, rec_rows, r_widths)
+        r_headers = ["ID", "Priority", "Domain", "Initiative", "Effort", "Benefit Range & Operational Impact", "Horizon"]
+        r_widths = [Inches(0.82), Inches(0.76), Inches(1.72), Inches(3.15), Inches(0.82), Inches(3.18), Inches(1.25)]
+        _add_styled_table(slide, x, y, w, Inches(4.85), r_headers, rec_rows, r_widths)
 
     # SLIDE: PHASED ROADMAP
     if include_roadmap:

@@ -177,3 +177,89 @@ class TestItsmMaturityDocgenAndLegalCompliance:
             _assert_trademark_compliant(text, "Partial PowerPoint deck")
         finally:
             paths.OUTPUT_DIR = old_out
+
+    def test_financial_reconciliation_find05_visibility_and_zero_slide15_truncation(self, tmp_path):
+        """Regression guard:
+        - Actionable recommendation benefit sums reconcile identically with executive_summary AND waterfall bridge
+        - Top 5 Risks slide has zero '...' truncation and includes FIND-01..FIND-05 traceability
+        - Critical Gaps slide visibly displays FIND-05 (all 5 findings, not sliced to [:4])
+        - Every non-cover slide footer enables word_wrap and fits inside slide width
+        - Consistency validator catches both financial drift and broken finding_id references."""
+        import copy
+        from process_toolkit.docgen.itsm_maturity_charts import compute_operational_efficiency_bridge
+        from process_toolkit.itsm_maturity.validation import validate_itsm_maturity_consistency
+
+        data = json.loads(CANONICAL_EXAMPLE_JSON.read_text(encoding="utf-8"))
+        res = validate_itsm_maturity_consistency(data)
+        assert res["consistent"] is True, res["issues"]
+
+        # Exact 3-way financial reconciliation: recs == executive_summary == waterfall bridge
+        recs = data["actionable_recommendations"]
+        es = data["executive_summary"]
+        assert sum(r["benefit_low_usd"] for r in recs) == es["estimated_annual_savings_usd_min"] == 2_100_000
+        assert sum(r["benefit_expected_usd"] for r in recs) == es["estimated_annual_savings_usd_expected"] == 2_750_000
+        assert sum(r["benefit_high_usd"] for r in recs) == es["estimated_annual_savings_usd_max"] == 3_400_000
+
+        bridge = compute_operational_efficiency_bridge(data)
+        assert bridge is not None
+        assert bridge["baseline_m"] == 14.20
+        assert bridge["total_savings_m"] == 2.75
+        assert bridge["optimized_m"] == 11.45
+        assert bridge["realized_pct"] == 19.4
+        assert round(sum(v for _, v in bridge["levers"]), 2) == 2.75
+
+        # Negative consistency checks
+        bad_fin = copy.deepcopy(data)
+        bad_fin["actionable_recommendations"][0]["benefit_expected_usd"] = 999_000
+        res_fin = validate_itsm_maturity_consistency(bad_fin)
+        assert not res_fin["consistent"]
+        assert any("Financial mismatch (Expected)" in i for i in res_fin["issues"])
+
+        bad_fk = copy.deepcopy(data)
+        bad_fk["top_risks"][0]["finding_id"] = "FIND-99"
+        res_fk = validate_itsm_maturity_consistency(bad_fk)
+        assert not res_fk["consistent"]
+        assert any("FIND-99" in i for i in res_fk["issues"])
+
+        # PowerPoint visual/layout checks
+        old_out = paths.OUTPUT_DIR
+        paths.OUTPUT_DIR = str(tmp_path)
+        try:
+            deck_path = generate_itsm_maturity_deck(data, process_name="Meridian")
+            prs = pptx.Presentation(deck_path)
+            slide_texts = []
+            for sl in prs.slides:
+                parts = []
+                for sh in sl.shapes:
+                    if sh.has_text_frame:
+                        parts.append(sh.text_frame.text)
+                    if sh.has_table:
+                        for row in sh.table.rows:
+                            parts.extend(c.text for c in row.cells)
+                slide_texts.append("\n".join(parts))
+
+            # Top 5 Risks slide (skip Cover & Agenda): no '...' truncation
+            content_slide_texts = slide_texts[2:]
+            risk_slides = [t for t in content_slide_texts if "Top 5 Enterprise ITSM Operational Risks" in t]
+            assert len(risk_slides) == 1
+            assert "..." not in risk_slides[0], f"Slide 15 still truncates text with '...': {risk_slides[0]}"
+            assert "FIND-05" in risk_slides[0]
+
+            # Critical Gaps slide: FIND-01..FIND-05 ALL visible!
+            gap_slides = [t for t in content_slide_texts if "Critical Operational Gaps & Service Risks" in t]
+            assert len(gap_slides) == 1
+            for fid in ("FIND-01", "FIND-02", "FIND-03", "FIND-04", "FIND-05"):
+                assert fid in gap_slides[0], f"{fid} missing from Critical Operational Gaps slide"
+
+            # Every non-cover slide footer wraps cleanly inside slide width
+            for idx_s, sl in enumerate(list(prs.slides)[1:], start=2):
+                footer_shapes = [
+                    sh for sh in sl.shapes
+                    if sh.has_text_frame and "PeopleCert" in sh.text_frame.text
+                ]
+                assert footer_shapes, f"Slide {idx_s} missing footer"
+                fsh = footer_shapes[0]
+                assert fsh.text_frame.word_wrap is True
+                assert fsh.left + fsh.width <= prs.slide_width
+        finally:
+            paths.OUTPUT_DIR = old_out
