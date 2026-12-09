@@ -35,6 +35,36 @@ def test_artifact_browser_exposes_itsm_json():
     assert '"itsm"' in app
 
 
+def test_artifact_browser_exposes_finops_and_itsm_maturity_json():
+    html = (WEBCLIENT_ROOT / "public" / "index.html").read_text(encoding="utf-8")
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+
+    assert '<option value="finops">FinOps Assessment JSON</option>' in html
+    assert '<option value="itsm_maturity">ITSM Maturity Assessment JSON</option>' in html
+    # Both are rendered via the generic tree viewer (rootLabel list), and
+    # neither needs an explicit ARTIFACT_FILENAMES entry since
+    # finops_data.json/itsm_maturity_data.json already follow the default
+    # "<artifact>_data.json" download-filename convention.
+    assert '"finops"' in app
+    assert '"itsm_maturity"' in app
+    assert '"finops",' in app  # rootLabel array entry in renderArtifactTree
+
+
+def test_documents_popover_supports_docx_pptx_and_xlsx():
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+
+    # The generated-documents popover's download button must pick the
+    # right description/mimetype per file extension (not a hardcoded
+    # .docx-only pair) -- FinOps/ITSM Maturity pipelines generate .pptx
+    # executive decks and .xlsx questionnaire workbooks too.
+    assert '".docx"' in app
+    assert '".pptx"' in app
+    assert '".xlsx"' in app
+    assert "application/vnd.openxmlformats-officedocument.wordprocessingml.document" in app
+    assert "application/vnd.openxmlformats-officedocument.presentationml.presentation" in app
+    assert "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" in app
+
+
 def test_diagrams_tab_options_and_labels():
     html = (WEBCLIENT_ROOT / "public" / "index.html").read_text(encoding="utf-8")
     app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")

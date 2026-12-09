@@ -1830,6 +1830,31 @@ class TestDocumentDownloadRoutes:
         assert resp.status_code == 200
         assert resp.get_json()["documents"] == []
 
+    def test_list_documents_also_returns_pptx_and_xlsx_sorted_by_recency(self, monkeypatch, tmp_path):
+        # .pptx (executive decks) and .xlsx (e.g. FinOps/ITSM Maturity
+        # questionnaire workbooks) are real pipeline deliverables, not
+        # just .docx -- they must show up in the same combined list,
+        # most-recently-modified first, with non-document files (.json/
+        # .xml) still excluded.
+        client = self._build_client(monkeypatch, tmp_path, {
+            "process_data.json": "{}",
+            "cloudarch_drawio.xml": "<mxfile></mxfile>",
+            "Oldest.docx": b"old",
+            "Middle_Deck.pptx": b"deck bytes",
+            "Newest_Questionnaire.xlsx": b"workbook bytes",
+        })
+        output_dir = tmp_path / "output"
+        os.utime(output_dir / "Oldest.docx", (1_700_000_000, 1_700_000_000))
+        os.utime(output_dir / "Middle_Deck.pptx", (1_700_000_100, 1_700_000_100))
+        os.utime(output_dir / "Newest_Questionnaire.xlsx", (1_700_000_200, 1_700_000_200))
+
+        resp = client.get("/artifacts/documents")
+        assert resp.status_code == 200
+        docs = resp.get_json()["documents"]
+        assert [d["filename"] for d in docs] == [
+            "Newest_Questionnaire.xlsx", "Middle_Deck.pptx", "Oldest.docx",
+        ]
+
     def test_download_document_returns_the_real_bytes_as_an_attachment(self, monkeypatch, tmp_path):
         client = self._build_client(monkeypatch, tmp_path, {"Vendor_Onboarding.docx": b"fake docx bytes"})
         resp = client.get("/artifacts/documents/Vendor_Onboarding.docx/download")
@@ -1856,6 +1881,26 @@ class TestDocumentDownloadRoutes:
         client = self._build_client(monkeypatch, tmp_path, {"process_data.json": "{}"})
         resp = client.get("/artifacts/documents/process_data.json/download")
         assert resp.status_code == 404
+
+    def test_download_document_returns_pptx_and_xlsx_with_correct_mimetype(self, monkeypatch, tmp_path):
+        client = self._build_client(monkeypatch, tmp_path, {
+            "FinOps_Deck.pptx": b"fake pptx bytes",
+            "FinOps_Questionnaire.xlsx": b"fake xlsx bytes",
+        })
+
+        pptx_resp = client.get("/artifacts/documents/FinOps_Deck.pptx/download")
+        assert pptx_resp.status_code == 200
+        assert pptx_resp.data == b"fake pptx bytes"
+        assert pptx_resp.content_type == (
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        )
+
+        xlsx_resp = client.get("/artifacts/documents/FinOps_Questionnaire.xlsx/download")
+        assert xlsx_resp.status_code == 200
+        assert xlsx_resp.data == b"fake xlsx bytes"
+        assert xlsx_resp.content_type == (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 
     def test_download_cloudarch_returns_the_real_xml_bytes(self, monkeypatch, tmp_path):
         client = self._build_client(monkeypatch, tmp_path, {"cloudarch_drawio.xml": "<mxfile>hi</mxfile>"})

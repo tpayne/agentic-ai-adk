@@ -2577,36 +2577,50 @@ def build_web_app(https: bool = True):
     @web_app.route("/artifacts/documents", methods=["GET"])
     def list_documents():
         """
-        Every generated .docx currently in this web session's own
-        output/<session_id>/ (or flat output/ for a caller with no
-        session id), for the web client's own download picker -- see
-        .artifact_downloads.list_output_documents's own docstring for why
-        this has to be a directory listing rather than a fixed, known
-        filename the way process/design/cloudarch above are. Same
-        contract as the neuro-san port's own identical route.
+        Every generated .docx, .pptx, or .xlsx currently in this web
+        session's own output/<session_id>/ (or flat output/ for a caller
+        with no session id) -- e.g. a FinOps/ITSM Maturity questionnaire
+        workbook or executive deck, not just a Word document -- combined
+        into one chronological list (most recently modified first) for
+        the web client's own download picker. See .artifact_downloads.
+        list_output_documents/list_output_presentations/
+        list_output_spreadsheets's own docstrings for why this has to be
+        a directory listing rather than a fixed, known filename the way
+        process/design/cloudarch above are. Same contract as the
+        neuro-san port's own identical route.
         """
         from process_interface import paths as toolkit_paths
-        from .artifact_downloads import list_output_documents
+        from .artifact_downloads import (
+            list_output_documents, list_output_presentations, list_output_spreadsheets,
+        )
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
-            documents = list_output_documents()
+            documents = list_output_documents() + list_output_presentations() + list_output_spreadsheets()
+        documents.sort(key=lambda d: d["modified"], reverse=True)
         return jsonify({"status": "ok", "documents": documents})
 
     @web_app.route("/artifacts/documents/<filename>/download", methods=["GET"])
     def download_document(filename):
-        """Downloads one generated .docx by its own filename (exactly as
-        returned by GET /artifacts/documents) as a real file attachment,
-        for the web client's download button -- see .artifact_downloads.
-        safe_output_file_path for how `filename` is kept from escaping
-        output/. `path` is resolved to a concrete absolute string up
-        front, so send_file's own (possibly deferred) streaming below
-        doesn't depend on the session context still being active."""
+        """Downloads one generated .docx/.pptx/.xlsx by its own filename
+        (exactly as returned by GET /artifacts/documents) as a real file
+        attachment, for the web client's download button -- see
+        .artifact_downloads.safe_output_file_path for how `filename` is
+        kept from escaping output/. `path` is resolved to a concrete
+        absolute string up front, so send_file's own (possibly deferred)
+        streaming below doesn't depend on the session context still
+        being active."""
         from process_interface import paths as toolkit_paths
         from .artifact_downloads import safe_output_file_path
 
+        mimetypes_by_ext = {
+            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }
+        ext = os.path.splitext(filename.lower())[1]
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = safe_output_file_path(filename)
-        if path is None or not filename.lower().endswith(".docx"):
+        if path is None or ext not in mimetypes_by_ext:
             return jsonify({
                 "status": "error",
                 "error": f"No generated document named '{filename}' in output/.",
@@ -2615,7 +2629,7 @@ def build_web_app(https: bool = True):
             path,
             as_attachment=True,
             download_name=os.path.basename(path),
-            mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            mimetype=mimetypes_by_ext[ext],
         )
 
     @web_app.route("/artifacts/cloudarch/download", methods=["GET"])
