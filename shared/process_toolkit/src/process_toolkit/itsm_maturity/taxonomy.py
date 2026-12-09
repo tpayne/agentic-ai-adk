@@ -184,11 +184,51 @@ DEFAULT_BENCHMARK_METADATA: Dict[str, Any] = {
         "(CMDB 2.2, AI Ops 2.2, Data & Reporting 2.4, Problem 2.4) reflect common enterprise maturity drag. Replaceable with "
         "licensed external datasets (e.g., HDI, Gartner, or internal peer cohort) via benchmark_metadata."
     ),
+    "target_calibration_rationale": (
+        "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices "
+        "(Incident/MIM, Change Enablement, Service Design/ORR, Security Ops, SLA/XLA) target 4.0–4.2 (Managed) to eliminate P1/CFR exposure, "
+        "while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.5–3.8 (Defined/Managed) to avoid "
+        "unrealistic single-year jumps. Regulatory profiles (Banking, Healthcare, Public Sector) elevate mandatory control targets to 4.2–4.5."
+    ),
     "disclaimer": (
         "Reference values represent an internal vendor-neutral framework reference model unless "
         "replaced with an explicitly licensed external dataset (e.g., HDI, Gartner, or internal peer cohort)."
     ),
 }
+
+# Explicit Service Lifecycle Placement Rationale (Item 12)
+LIFECYCLE_STAGE_RATIONALE: Tuple[Dict[str, str], ...] = (
+    {
+        "stage": "Strategize",
+        "practices": "1.1 Portfolio Governance, 1.2 Service Ownership, 1.4 Financial/Value, 1.5 GRC",
+        "rationale": "Establishes investment governance, named service accountability, unit economics, and regulatory guardrails upstream of delivery.",
+    },
+    {
+        "stage": "Design",
+        "practices": "1.3 Service Catalog & Demand, 3.1 Service Design & Introduction (ORR)",
+        "rationale": "Defines service offerings, support models, monitoring/CMDB/SLA readiness, and Operational Readiness Review (ORR) entry gates prior to production.",
+    },
+    {
+        "stage": "Transition",
+        "practices": "3.2 Change Enablement, 3.3 Release & Deployment, 3.4 CMDB / CSDM, 3.5 ITAM",
+        "rationale": "Controls safe movement of changes, releases, configuration items, and assets from build pipelines into live production.",
+    },
+    {
+        "stage": "Operate",
+        "practices": "2.1 Service Desk, 2.2 Incident/MIM, 2.4 Request Fulfillment, 2.5 Monitoring/AIOps, 2.6 AI Ops, 3.6 Knowledge/KCS",
+        "rationale": "Executes day-to-day user intake, shift-left resolution, automated fulfillment, event correlation, and Major Incident restoration.",
+    },
+    {
+        "stage": "Assure",
+        "practices": "4.1 SLA/XLA/DEX, 4.2 SRE & Reliability, 4.3 Continuity & DR, 4.4 Data & Reporting, 4.5 Supplier/SIAM, 4.6 Security & Access",
+        "rationale": "Placed in Assure (distinct from Design/ORR and reactive Operate) because SRE error budgets, DR failover validation, SLA/XLA verification, SIAM governance, and Security controls continuously verify live resilience, experience, and compliance.",
+    },
+    {
+        "stage": "Improve",
+        "practices": "1.6 Product Model/Workforce/CSI, 2.3 Problem & Root-Cause Elimination",
+        "rationale": "Drives structural elimination of repeat defects, practitioner capability growth, and funded continual improvement cycles.",
+    },
+)
 
 # Formal Fragile Heroics & Execution Lag Rules (V2.1 Item 9)
 FRAGILE_HEROICS_RULES: Tuple[Dict[str, str], ...] = (

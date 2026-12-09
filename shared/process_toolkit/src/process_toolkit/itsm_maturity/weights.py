@@ -469,6 +469,7 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "recommendation_focus_practices": ("3.2", "3.1", "3.4", "2.4", "3.6", "2.3"),
         "risk_severity_threshold": 2.3,
         "profile_guidance": "Balanced enterprise targets (~3.8–4.0) prioritizing Change stability, ORR, CMDB accuracy, and shift-left Service Desk deflection.",
+        "regulatory_recommendations": (),
     },
     "regulated_banking": {
         "display_name": "Banking & Financial Services",
@@ -485,6 +486,11 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "recommendation_focus_practices": ("1.5", "3.2", "4.6", "4.3", "3.4", "4.4"),
         "risk_severity_threshold": 2.8,
         "profile_guidance": "Raises target maturity (4.2–4.5), risk escalation sensitivity, and recommendation priority on GRC, Change Controls, Security/Access, Continuity/DR, and CMDB auditability.",
+        "regulatory_recommendations": (
+            "Enforce automated Segregation of Duties (SoD) and immutable audit trails across CI/CD Change approvals (SOX / DORA / FFIEC readiness).",
+            "Execute bi-annual live DR/operational resilience failover tests with auditable RTO/RPO evidence for Tier-0 payment & core banking services.",
+            "Automate continuous privileged access recertification and HR-to-IdP Joiner-Mover-Leaver de-provisioning within 24 hours.",
+        ),
     },
     "public_sector": {
         "display_name": "Public Sector / Government",
@@ -500,6 +506,10 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "recommendation_focus_practices": ("1.5", "4.5", "1.2", "4.4", "3.1"),
         "risk_severity_threshold": 2.6,
         "profile_guidance": "Raises targets and risk escalation for Auditability/GRC, multi-vendor SIAM governance, named Service Ownership, and transparent Data & Reporting.",
+        "regulatory_recommendations": (
+            "Enforce SIAM eBonding and contractual Underpinning Contract (UC) SLA verification across all external system integrators.",
+            "Publish transparent public-auditability KPI packs with named agency Service Owners and automated GRC control evidence.",
+        ),
     },
     "healthcare": {
         "display_name": "Healthcare & Life Sciences",
@@ -515,6 +525,10 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "recommendation_focus_practices": ("2.2", "4.3", "4.6", "4.2", "3.1"),
         "risk_severity_threshold": 2.8,
         "profile_guidance": "Raises clinical-safety targets (4.3–4.5) and escalates risk ratings on Major Incident recovery, Availability/SRE, Continuity/DR, Security/Access, and ORR release safety.",
+        "regulatory_recommendations": (
+            "Mandate clinical-safety Operational Readiness Reviews (ORR) and zero-downtime release verification for EHR and patient-care systems.",
+            "Enforce HIPAA/PHI-compliant automated access provisioning, audit logging, and semi-annual clinical failover drills.",
+        ),
     },
     "saas_digital_native": {
         "display_name": "SaaS / Digital Native",
@@ -531,6 +545,10 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "recommendation_focus_practices": ("4.2", "3.3", "2.5", "2.6", "1.6", "2.4"),
         "risk_severity_threshold": 2.6,
         "profile_guidance": "Raises targets and recommendation priority for SRE/Error Budgets, CI/CD Release automation, Observability/AIOps, AI Operations, and Product Operating Model while relaxing traditional CAB targets.",
+        "regulatory_recommendations": (
+            "Replace manual CAB gates with automated CI/CD policy-as-code checks, canary rollouts, and SLO error-budget release freezes.",
+            "Instrument governed AI incident triage and self-healing runbooks aligned to product engineering squads.",
+        ),
     },
     "high_velocity_devops": {
         "display_name": "High-Velocity DevOps & SRE",
@@ -546,6 +564,9 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "recommendation_focus_practices": ("4.2", "3.3", "2.5", "2.6", "1.6"),
         "risk_severity_threshold": 2.6,
         "profile_guidance": "Emphasizes SRE reliability, CI/CD release velocity, automated policy-as-code change gates, and observability.",
+        "regulatory_recommendations": (
+            "Automate progressive delivery (blue/green & canary) with telemetry-driven automated rollback and SLO error budgets.",
+        ),
     },
     "equal": {
         "display_name": "Equal / Unweighted Baseline",
@@ -554,6 +575,7 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "recommendation_focus_practices": (),
         "risk_severity_threshold": 2.3,
         "profile_guidance": "Uniform ~4.17% weighting and neutral target/risk calibration across all 24 practices.",
+        "regulatory_recommendations": (),
     },
 }
 
@@ -574,5 +596,6 @@ def resolve_industry_profile(data: Optional[Dict[str, Any]] = None) -> Dict[str,
         "recommendation_focus_practices": tuple(policy["recommendation_focus_practices"]),
         "risk_severity_threshold": float(policy["risk_severity_threshold"]),
         "profile_guidance": policy["profile_guidance"],
+        "regulatory_recommendations": tuple(policy.get("regulatory_recommendations") or ()),
         "weights": resolved_w,
     }

@@ -3286,6 +3286,14 @@ def export_itsm_maturity_spreadsheet(
 
     if not blank_template:
         validate_itsm_maturity_critical_data(data, artifact_label="ITSM maturity spreadsheet")
+        from .validation import enforce_itsm_maturity_consistency_gate
+        gate = enforce_itsm_maturity_consistency_gate(
+            data,
+            artifact_label="ITSM maturity spreadsheet",
+            strict=True,
+            auto_sync=True,
+        )
+        data = gate["data"]
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
 

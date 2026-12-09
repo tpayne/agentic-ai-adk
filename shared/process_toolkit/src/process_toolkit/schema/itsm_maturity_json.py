@@ -45,6 +45,7 @@ ITSM_MATURITY_TEMPLATE: Dict[str, Any] = {
     "practice_weights": {},
     "practice_assessments": [],
     "dimension_assessments": [],
+    "maturity_history": [],
     "document_metadata": {
         "document_id": "",
         "organization_name": "",
@@ -397,6 +398,22 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
     val = validate_itsm_maturity_json(json_content)
     if not val["valid"]:
         return f"ERROR: ITSM maturity JSON validation failed: {'; '.join(val['issues'])}"
+
+    # Release Hardening #1 & #2: Enforce consistency gate & pure 5-dimension derived practice scores on persist
+    from process_toolkit.itsm_maturity.validation import (
+        ItsmMaturityConsistencyError,
+        enforce_itsm_maturity_consistency_gate,
+    )
+    try:
+        gate = enforce_itsm_maturity_consistency_gate(
+            json_content,
+            artifact_label="ITSM maturity JSON",
+            strict=True,
+            auto_sync=True,
+        )
+        json_content = gate["data"]
+    except ItsmMaturityConsistencyError as exc:
+        return f"ERROR: {exc}"
 
     out_path = paths.output_path(ITSM_MATURITY_JSON_FILENAME)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)

@@ -37,6 +37,7 @@ from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_MATURITY_FRAMEWORK_VERSION,
     ITSM_MATURITY_STANDARD_REF,
     ITSM_PRACTICES,
+    LIFECYCLE_STAGE_RATIONALE,
     MATURITY_OBSERVABLE_EVIDENCE,
     NA_HANDLING_GUIDANCE,
     TRADEMARK_NOTICE_FOOTER,
@@ -44,9 +45,12 @@ from process_toolkit.itsm_maturity.taxonomy import (
 )
 from process_toolkit.itsm_maturity.validation import (
     apply_platform_terminology,
+    build_executive_top_10_qa,
     compute_assessment_confidence,
     correlate_capability_vs_performance,
     detect_fragile_heroics,
+    enforce_itsm_maturity_consistency_gate,
+    extract_low_confidence_practices,
     extract_top_risks,
     get_captured_organization_name,
     get_captured_roadmap_phases,
@@ -183,6 +187,13 @@ def build_itsm_maturity_document(
 ) -> str:
     """Populates a styled Word (.docx) Vendor-Neutral ITSM Maturity Assessment Report."""
     validate_itsm_maturity_critical_data(data, artifact_label="ITSM maturity Word report")
+    gate = enforce_itsm_maturity_consistency_gate(
+        data,
+        artifact_label="ITSM maturity Word report",
+        strict=True,
+        auto_sync=True,
+    )
+    data = gate["data"]
 
     org_name = get_captured_organization_name(data) or process_name
     meta = data.get("document_metadata") if isinstance(data.get("document_metadata"), dict) else {}
@@ -286,6 +297,7 @@ def build_itsm_maturity_document(
             f"{bmeta.get('derivation_methodology', '')} "
             f"Sample Assumptions: {bmeta.get('sample_assumptions', '')} "
             f"Calibration Rationale: {bmeta.get('calibration_rationale', '')} "
+            f"Target Calibration: {bmeta.get('target_calibration_rationale', '')} "
             f"{bmeta.get('disclaimer', '')}"
         )
 
@@ -416,21 +428,36 @@ def build_itsm_maturity_document(
                 apply_iso_table_formatting(t_sg, doc)
                 doc.add_paragraph()
 
+            # Release Hardening #15: CIO Executive Top-10 Questions & Answers Briefing
+            qa_items = build_executive_top_10_qa(data, profile, bridge=bridge, conf_info=conf_info)
+            if qa_items:
+                doc.add_heading("Executive CIO Briefing — Top 10 Questions Answered", level=2)
+                t_qa = doc.add_table(rows=1, cols=3)
+                _set_header_row(t_qa, ["#", "Executive Question", "Evidence-Backed Answer"])
+                for qa in qa_items:
+                    row = t_qa.add_row().cells
+                    row[0].text = qa["num"]
+                    row[1].text = qa["question"]
+                    row[2].text = qa["answer"]
+                apply_iso_table_formatting(t_qa, doc)
+                doc.add_paragraph()
+
             # Top Priority Actions Summary
-            recs = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
+            recs = rank_recommendations_by_profile(data)
             if recs:
-                doc.add_heading("Priority Modernization Actions (Top ROI)", level=2)
-                t_top = doc.add_table(rows=1, cols=5)
-                _set_header_row(t_top, ["Rank", "Practice / Domain", "Priority Action", "Effort", "Impact / Horizon"])
+                doc.add_heading("Priority Modernization Actions (Top ROI & Confidence)", level=2)
+                t_top = doc.add_table(rows=1, cols=6)
+                _set_header_row(t_top, ["Rank", "Practice / Domain", "Priority Action", "Confidence", "Effort", "Impact / Horizon"])
                 for idx_a, rec in enumerate(recs[:10], start=1):
                     row = t_top.add_row().cells
                     row[0].text = str(idx_a)
                     row[1].text = str(rec.get("practice") or rec.get("domain") or "ITSM")
                     row[2].text = str(rec.get("title") or "")
-                    row[3].text = str(rec.get("effort") or "—")
+                    row[3].text = str(rec.get("assessment_confidence") or "Medium")
+                    row[4].text = str(rec.get("effort") or "—")
                     imp = str(rec.get("financial_impact") or rec.get("operational_impact") or "—")
                     hor = str(rec.get("horizon") or "")
-                    row[4].text = f"{imp} ({hor})" if hor else imp
+                    row[5].text = f"{imp} ({hor})" if hor else imp
                 apply_iso_table_formatting(t_top, doc)
                 doc.add_paragraph()
 
@@ -444,6 +471,11 @@ def build_itsm_maturity_document(
                 rip = p_ip.add_run(f"Active Industry Profile ({ind_prof.get('display_name', 'Enterprise Default')}): ")
                 rip.bold = True
                 p_ip.add_run(str(ind_prof["profile_guidance"]))
+            reg_recs = ind_prof.get("regulatory_recommendations") or ()
+            if reg_recs:
+                doc.add_heading(f"{ind_prof.get('display_name', 'Sector')} Profile — Mandatory Control & Target Focus", level=2)
+                for rr in reg_recs:
+                    doc.add_paragraph(f"• {rr}")
             hm_cap = (
                 f"ITSM Practice Maturity Heatmap ({assessed_p_n} Assessed Practices) — Red <2.3 | Amber 2.3–2.9 | Green >=3.0."
                 if is_partial_scope
@@ -456,7 +488,19 @@ def build_itsm_maturity_document(
             )
             _add_centered_picture(doc, bundle.get("maturity_heatmap"), width_inches=6.4, caption=hm_cap)
             _add_centered_picture(doc, bundle.get("lifecycle_coverage"), width_inches=6.35, caption="Service Lifecycle Coverage Map: Strategize → Design → Transition → Operate → Assure → Improve.")
+            # Release Hardening #12: Explicit Lifecycle Placement Rationale Table
+            doc.add_heading("Service Lifecycle Stage Placement Rationale", level=2)
+            t_lc = doc.add_table(rows=1, cols=3)
+            _set_header_row(t_lc, ["Lifecycle Stage", "Mapped Practices", "Classification Rationale"])
+            for lc in LIFECYCLE_STAGE_RATIONALE:
+                row = t_lc.add_row().cells
+                row[0].text = lc["stage"]
+                row[1].text = lc["practices"]
+                row[2].text = lc["rationale"]
+            apply_iso_table_formatting(t_lc, doc)
+            doc.add_paragraph()
             _add_centered_picture(doc, bundle.get("maturity_journey"), width_inches=6.35, caption="3-Horizon Service Management Maturity Journey: Current Baseline -> 12-Month Target -> Strategic Vision (24m+ / Aspirational).")
+            _add_centered_picture(doc, bundle.get("maturity_trend"), width_inches=6.35, caption="Multi-Year Capability Maturity Trend Trajectory (Observed History -> Current Baseline -> Target Horizon).")
             _add_centered_picture(doc, bundle.get("full_dashboard"), width_inches=6.4, caption=dash_cap)
             _add_centered_picture(doc, bundle.get("weighting_model"), width_inches=6.35, caption="Configurable Industry Profile & Practice Weighting Distribution.")
 
@@ -597,6 +641,26 @@ def build_itsm_maturity_document(
             apply_iso_table_formatting(t_cf, doc)
             doc.add_paragraph()
 
+            # Release Hardening #3 & #6: Direct Low-Confidence Practice Spotlight
+            low_pracs = extract_low_confidence_practices(profile, include_medium_if_none=False)
+            if low_pracs:
+                doc.add_heading("Low-Confidence Practices Requiring Verification (Score Uncertainty Bands)", level=2)
+                doc.add_paragraph(
+                    "The practices below carry Low or Assumed evidence confidence and wider score uncertainty bands (±0.4 to ±0.6). "
+                    "Validate these ratings with platform telemetry exports before committing Phase 2 capital."
+                )
+                t_lc_p = doc.add_table(rows=1, cols=5)
+                _set_header_row(t_lc_p, ["Practice", "Score (± Band)", "Confidence", "Current Evidence", "Recommended Verification"])
+                for lp in low_pracs:
+                    row = t_lc_p.add_row().cells
+                    row[0].text = f"{lp['id']} {lp['practice']}"
+                    row[1].text = lp["score_display"]
+                    row[2].text = f"{lp['confidence']} ({lp['confidence_pct']:.0f}%)"
+                    row[3].text = f"{lp['evidence_quality']} — {lp['evidence_source']}"
+                    row[4].text = lp["verification_action"]
+                apply_iso_table_formatting(t_lc_p, doc)
+                doc.add_paragraph()
+
         # 5d. Stakeholder & Cultural Adoption Interviews (Item 11)
         if has_captured_stakeholder_interviews(data):
             doc.add_heading(f"{sec_num}.0 Stakeholder & Cultural Adoption Interviews", level=1)
@@ -666,8 +730,8 @@ def build_itsm_maturity_document(
             sec_num += 1
             _add_centered_picture(doc, bundle.get("roi_matrix"), width_inches=6.2, caption="ITSM Modernization Prioritization Matrix (Impact vs. Implementation Effort).")
             r_items = rank_recommendations_by_profile(data)
-            t_r = doc.add_table(rows=1, cols=7)
-            _set_header_row(t_r, ["Rec ID & Trace", "Priority", "Domain", "Title", "Effort", "Impact", "Action Plan"])
+            t_r = doc.add_table(rows=1, cols=8)
+            _set_header_row(t_r, ["Rec ID & Trace", "Priority", "Confidence", "Domain", "Title", "Effort", "Impact", "Action Plan"])
             for item in r_items:
                 row = t_r.add_row().cells
                 rid_txt = str(item.get("id") or item.get("recommendation_id") or "")
@@ -677,16 +741,17 @@ def build_itsm_maturity_document(
                 if item.get("profile_aligned"):
                     pri_txt = f"{pri_txt} ★"
                 row[1].text = pri_txt
-                row[2].text = str(item.get("domain") or "")
-                row[3].text = apply_platform_terminology(str(item.get("title") or ""), data)
-                row[4].text = str(item.get("effort") or "")
-                row[5].text = apply_platform_terminology(str(item.get("financial_impact") or item.get("operational_impact") or ""), data)
+                row[2].text = str(item.get("confidence_qualifier") or item.get("assessment_confidence") or "Medium")
+                row[3].text = str(item.get("domain") or "")
+                row[4].text = apply_platform_terminology(str(item.get("title") or ""), data)
+                row[5].text = str(item.get("effort") or "")
+                row[6].text = apply_platform_terminology(str(item.get("financial_impact") or item.get("operational_impact") or ""), data)
                 raw_plan = item.get("action_plan")
                 if isinstance(raw_plan, str) and "\n" in raw_plan:
                     steps = [apply_platform_terminology(re.sub(r"^\s*\d+\.\s*", "", ln).strip(), data) for ln in raw_plan.splitlines() if ln.strip()]
-                    _set_cell_bullets(row[6], steps)
+                    _set_cell_bullets(row[7], steps)
                 else:
-                    _set_cell_bullets(row[6], raw_plan)
+                    _set_cell_bullets(row[7], raw_plan)
             apply_iso_table_formatting(t_r, doc)
             doc.add_paragraph()
 

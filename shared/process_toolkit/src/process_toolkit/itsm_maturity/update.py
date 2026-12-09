@@ -406,6 +406,21 @@ def update_itsm_maturity_assessment(
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
 
+    # Mirror updated structured KPIs between `service_management_domains.<dom>.<kpi>` and `operational_kpis.<kpi>`
+    from .taxonomy import OPERATIONAL_KPI_BENCHMARKS
+    kpis_blk = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else None
+    doms_blk = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else None
+    for ap in list(applied_keys):
+        if ap.startswith("service_management_domains.") and ap.count(".") == 2:
+            _, d_k, f_k = ap.split(".")
+            if f_k in OPERATIONAL_KPI_BENCHMARKS and isinstance(kpis_blk, dict):
+                kpis_blk[f_k] = (doms_blk or {}).get(d_k, {}).get(f_k)
+        elif ap.startswith("operational_kpis.") and ap.count(".") == 1:
+            _, f_k = ap.split(".")
+            spec = OPERATIONAL_KPI_BENCHMARKS.get(f_k)
+            if spec and isinstance(doms_blk, dict) and isinstance(doms_blk.get(spec["domain_data_key"]), dict):
+                doms_blk[spec["domain_data_key"]][f_k] = (kpis_blk or {}).get(f_k)
+
     scope_filter_summary: Optional[Dict[str, Any]] = None
     if has_scope_filter:
         data, scope_filter_summary = prune_uncovered_itsm_maturity_areas(

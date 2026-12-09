@@ -3995,9 +3995,11 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     )
     from process_toolkit.itsm_maturity.validation import (
         apply_platform_terminology,
+        build_executive_top_10_qa,
         compute_assessment_confidence,
         correlate_capability_vs_performance,
         detect_fragile_heroics,
+        enforce_itsm_maturity_consistency_gate,
         extract_top_risks,
         get_captured_organization_name,
         get_captured_roadmap_phases,
@@ -4012,6 +4014,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     from process_toolkit.itsm_maturity.weights import format_domain_weights_note, resolve_weights
 
     validate_itsm_maturity_critical_data(data, artifact_label="ITSM maturity executive deck")
+    gate = enforce_itsm_maturity_consistency_gate(
+        data,
+        artifact_label="ITSM maturity executive deck",
+        strict=True,
+        auto_sync=True,
+    )
+    data = gate["data"]
 
     prs = _init_widescreen_presentation()
 
@@ -4254,10 +4263,12 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     include_exec_summary = has_captured_executive_summary(data) and bool(
         exec_kpis or takeaway_captured or strengths_captured or gaps_captured
     )
+    include_cio_qa = bool(include_exec_summary and (recs_all or obs))
     include_maturity_overview = bool(chart_bundle and chart_bundle.get("executive_overview") and os.path.isfile(chart_bundle["executive_overview"]))
     include_heatmap = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("maturity_heatmap") and os.path.isfile(chart_bundle["maturity_heatmap"]))
     include_lifecycle = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("lifecycle_coverage") and os.path.isfile(chart_bundle["lifecycle_coverage"]))
     include_journey = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("maturity_journey") and os.path.isfile(chart_bundle["maturity_journey"]))
+    include_trend = bool(chart_bundle and chart_bundle.get("maturity_trend") and os.path.isfile(chart_bundle["maturity_trend"]))
     include_weighting_model = bool(chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]))
     full_dash_path = (chart_bundle or {}).get("full_dashboard")
     include_practice_grid = bool(full_dash_path and os.path.isfile(full_dash_path))
@@ -4282,6 +4293,8 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     agenda_items: List[str] = []
     if include_exec_summary:
         agenda_items.append("Executive Summary & Service Operations Baseline")
+    if include_cio_qa:
+        agenda_items.append("CIO Executive Decision Briefing (Top 10 Questions)")
     if include_maturity_overview:
         agenda_items.append("ITSM Maturity Overview & Reference Benchmark")
     if include_heatmap:
@@ -4295,6 +4308,8 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         agenda_items.append("Service Lifecycle Coverage (Strategize → Design → Transition → Operate → Assure → Improve)")
     if include_journey:
         agenda_items.append("Maturity Journey: Current → 12-Month Target → Strategic Vision (Aspirational)")
+    if include_trend:
+        agenda_items.append("Multi-Year Capability Maturity Trend Trajectory")
     if include_weighting_model:
         agenda_items.append("Industry Weighting Profile & Scoring Methodology")
     if include_practice_grid:
@@ -4488,6 +4503,48 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             if bottom_cards:
                 _autofit_card_group(bottom_cards, min_body_pt=10.0, max_body_pt=12.5, max_header_pt=13.5, max_fill=0.86)
 
+    # SLIDE: CIO EXECUTIVE TOP-10 DECISION BRIEFING (Release Hardening #15)
+    if include_cio_qa:
+        slide, x, y, w, h = _add_content_slide(
+            prs, "CIO Executive Decision Briefing — Top 10 Questions Answered", "EXECUTIVE Q&A", _next_slide_num()
+        )
+        qa_items = build_executive_top_10_qa(data, profile, bridge=bridge, conf_info=conf_info)
+        col_gap = Inches(0.24)
+        row_gap = Inches(0.11)
+        qa_w = (w - col_gap) / 2
+        qa_h = (h - row_gap * 4) / 5
+        qa_cards = []
+        for idx_q, qa in enumerate(qa_items[:10]):
+            col_i = idx_q // 5
+            row_i = idx_q % 5
+            qx = x + col_i * (qa_w + col_gap)
+            qy = y + row_i * (qa_h + row_gap)
+            card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, qx, qy, qa_w, qa_h)
+            card.fill.solid()
+            card.fill.fore_color.rgb = COLOR_CARD_BG
+            card.line.color.rgb = COLOR_PRIMARY_BLUE if col_i == 0 else COLOR_TEAL
+            tf_q = card.text_frame
+            tf_q.word_wrap = True
+            tf_q.vertical_anchor = MSO_ANCHOR.TOP
+            tf_q.margin_left = Inches(0.12)
+            tf_q.margin_right = Inches(0.12)
+            tf_q.margin_top = Inches(0.05)
+            tf_q.margin_bottom = Inches(0.04)
+            pq_h = tf_q.paragraphs[0]
+            pq_h.text = f"Q{qa['num']}. {qa['question']}"
+            pq_h.font.name = "Arial"
+            pq_h.font.bold = True
+            pq_h.font.size = Pt(8.2)
+            pq_h.font.color.rgb = COLOR_ROYAL_BLUE if col_i == 0 else COLOR_TEAL
+            pq_a = tf_q.add_paragraph()
+            pq_a.text = _truncate_word_boundary(qa["answer"], 165)
+            pq_a.font.name = "Arial"
+            pq_a.font.size = Pt(7.6)
+            pq_a.font.color.rgb = COLOR_DARK_NAVY
+            pq_a.space_before = Pt(2)
+            qa_cards.append(card)
+        _autofit_card_group(qa_cards, min_body_pt=7.2, max_body_pt=8.4, max_header_pt=8.8, max_fill=0.90, allow_spacing_boost=False)
+
     # SLIDE: MATURITY OVERVIEW
     if include_maturity_overview:
         slide, x, y, w, h = _add_content_slide(prs, "ITSM Maturity Overview vs. Peer Benchmark", "BENCHMARKING", _next_slide_num())
@@ -4566,7 +4623,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.58), w, Inches(0.86),
             lc_head,
-            "Methodology: 40% Telemetry | 30% Interviews | 20% Platform Review | 10% Judgment. N/A practices auto-normalize to 100%. Scope: Advisory only (NOT ISO/IEC 20000 certification).",
+            "Placement Rationale: SRE, DR/Continuity & SLA/XLA sit in Assure (continuous live verification) distinct from Design/ORR and Operate. N/A practices auto-normalize to 100%.",
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
@@ -4579,6 +4636,19 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             slide, x, y + Inches(4.52), w, Inches(0.92),
             f"3-HORIZON PROGRESSION: Current {mat_score or '—'} → 12-Month Target {target_score or '—'} → Strategic Vision (24m+ Aspirational) {fut_s:.1f} / 5.0.",
             "12-Month Target is the pragmatic delivery commitment; Strategic Vision (4.5+) reflects aspirational top-decile best practice.",
+        )
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: MULTI-YEAR MATURITY TREND TRAJECTORY (Release Hardening #14)
+    if include_trend:
+        slide, x, y, w, h = _add_content_slide(
+            prs, "Multi-Year Capability Maturity Trend & Continual Tracking", "MATURITY TREND", _next_slide_num()
+        )
+        pic = _add_contained_picture(slide, chart_bundle["maturity_trend"], x, y - Inches(0.02), w, Inches(4.44))
+        callout = _add_executive_callout_banner(
+            slide, x, y + Inches(4.52), w, Inches(0.92),
+            f"CONTINUAL ASSESSMENT PLATFORM: Tracks observed year-over-year progress into {mat_score or 'current'} baseline and through the {target_score or '12-month'} target horizon.",
+            "Re-score the 5 orthogonal dimensions semi-annually to quantify sustained capability lift and narrow confidence uncertainty bands.",
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
@@ -4640,7 +4710,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         ind_prof = profile.get("industry_profile") or {}
         for pb_txt in (
             f"Active Profile ({ind_prof.get('display_name', 'Enterprise Default')}): {ind_prof.get('profile_guidance', 'Balanced targets, risks & recommendations.')}",
-            "Assumptions: Independent advisory (NOT ISO 20000 certification or security audit); Framework reference benchmarks; Indicative benefit ranges.",
+            f"Benchmark & Target Construction: Reference ({bench_score or '2.63'}) = Σ(practice benchmark × weight); core risk controls target 4.0–4.2 vs emerging practices 3.5–3.8.",
         ):
             p_b = tf_wr.add_paragraph()
             p_b.text = f"• {pb_txt}"
@@ -4914,10 +4984,33 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         )
         _add_dissolve_animations(slide, [], click_steps=[[callout]])
 
-    # SLIDE: CRITICAL GAPS (renders up to 6 findings so FIND-05 is always visible!)
+    # SLIDE: CRITICAL GAPS (renders up to 6 findings with explicit R*/REC-* traceability tags!)
     if include_gaps:
         slide, x, y, w, h = _add_content_slide(prs, "Critical Operational Gaps & Service Risks", "GAP ANALYSIS", _next_slide_num())
-        _render_finding_cards(slide, x, y, w, obs, default_prefix="FIND")
+        # Enrich finding display titles with explicit R* -> REC-* trace tags to reduce narrative repetition
+        risk_by_fid: Dict[str, List[str]] = {}
+        for rk in top_risks:
+            fid_k = str(rk.get("finding_id") or "").strip()
+            if fid_k and rk.get("risk_id"):
+                risk_by_fid.setdefault(fid_k, []).append(str(rk["risk_id"]))
+        rec_by_fid: Dict[str, List[str]] = {}
+        for rc in recs_all:
+            fid_k = str(rc.get("finding_id") or "").strip()
+            if fid_k and rc.get("id"):
+                rec_by_fid.setdefault(fid_k, []).append(str(rc["id"]))
+        enriched_obs = []
+        for item in obs:
+            ec = dict(item)
+            fid_k = str(ec.get("id") or "").strip()
+            t_bits = []
+            if fid_k in risk_by_fid:
+                t_bits.append("/".join(risk_by_fid[fid_k]))
+            if fid_k in rec_by_fid:
+                t_bits.append("/".join(rec_by_fid[fid_k]))
+            if t_bits and fid_k:
+                ec["id"] = f"{fid_k} → {' → '.join(t_bits)}"
+            enriched_obs.append(ec)
+        _render_finding_cards(slide, x, y, w, enriched_obs, default_prefix="FIND")
 
     # SLIDE: ROI / IMPACT MATRIX
     if include_roi_matrix:
@@ -4959,20 +5052,24 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             }
             return sm.get(s.lower(), s)
 
-        rec_rows = [
-            [
-                str(r.get("id") or f"REC-{i:02d}"),
-                str(r.get("priority") or "—"),
+        rec_rows = []
+        for i, r in enumerate(recs_all[:6], start=1):
+            rid_base = str(r.get("id") or f"REC-{i:02d}")
+            tr_bits = [x for x in (r.get("risk_id"), r.get("finding_id")) if x]
+            rid_cell = f"{rid_base} ({'/'.join(tr_bits)})" if tr_bits else rid_base
+            c_lbl = str(r.get("assessment_confidence") or "Medium")
+            conf_cell = f"{c_lbl} (!)" if c_lbl in ("Low", "Assumed") else c_lbl
+            rec_rows.append([
+                rid_cell,
+                f"{r.get('priority') or '—'} | {conf_cell}",
                 _short_rec_dom(r.get("domain")),
                 str(r.get("title") or ""),
                 str(r.get("effort") or "—"),
                 _fmt_rec_impact(r),
                 str(r.get("horizon") or "—"),
-            ]
-            for i, r in enumerate(recs_all[:6], start=1)
-        ]
-        r_headers = ["ID", "Priority", "Domain", "Initiative", "Effort", "Benefit Range & Operational Impact", "Horizon"]
-        r_widths = [Inches(0.82), Inches(0.76), Inches(1.72), Inches(3.15), Inches(0.82), Inches(3.18), Inches(1.25)]
+            ])
+        r_headers = ["ID & Trace", "Pri / Conf", "Domain", "Initiative", "Effort", "Benefit Range & Operational Impact", "Horizon"]
+        r_widths = [Inches(1.18), Inches(1.06), Inches(1.58), Inches(2.90), Inches(0.76), Inches(3.02), Inches(1.20)]
         _add_styled_table(slide, x, y, w, Inches(4.85), r_headers, rec_rows, r_widths)
 
     # SLIDE: PHASED ROADMAP

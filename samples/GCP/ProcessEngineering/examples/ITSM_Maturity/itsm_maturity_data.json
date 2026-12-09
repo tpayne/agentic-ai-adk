@@ -11,6 +11,7 @@
     "derivation_methodology": "Composite reference benchmark (e.g., 2.62/5.0 under enterprise_default) is computed deterministically as the active-profile weighted average of all 24 individual practice benchmarks: \u03a3(practice_benchmark \u00d7 practice_weight).",
     "sample_assumptions": "Models mid-to-large multi-BU enterprise IT organizations (500\u201325,000 employees) operating hybrid cloud/on-prem infrastructure, an enterprise ITSM platform alongside agile engineering trackers, and 50K\u2013250K annual tickets.",
     "calibration_rationale": "Individual practice benchmarks are anchored to Level 2.0\u20133.0 observable evidence criteria: established operational practices (Incident/MIM 3.1, Service Desk 3.0, Security Ops 3.0) sit near Defined, while emerging/data-heavy practices (CMDB 2.2, AI Ops 2.2, Data & Reporting 2.4, Problem 2.4) reflect common enterprise maturity drag. Replaceable with licensed external datasets (e.g., HDI, Gartner, or internal peer cohort) via benchmark_metadata.",
+    "target_calibration_rationale": "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices (Incident/MIM, Change Enablement, Service Design/ORR, Security Ops, SLA/XLA) target 4.0\u20134.2 (Managed), while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.5\u20133.8 (Defined/Managed).",
     "disclaimer": "Reference values represent an internal vendor-neutral framework reference model unless replaced with an explicitly licensed external dataset (e.g., HDI, Gartner, or internal peer cohort)."
   },
   "document_metadata": {
@@ -915,6 +916,35 @@
   "practice_weights": {
     "preset": "enterprise_default"
   },
+  "maturity_history": [
+    {
+      "period": "2025 Baseline",
+      "overall_score": 2.05,
+      "status": "observed",
+      "confidence_pct": 68.0,
+      "note": "Pre-ITSM consolidation baseline"
+    },
+    {
+      "period": "2026 Current",
+      "overall_score": 2.43,
+      "status": "current",
+      "confidence_pct": 81.2,
+      "uncertainty_band": 0.16,
+      "note": "Unified MIM & initial catalog"
+    },
+    {
+      "period": "2027 Target (12m)",
+      "overall_score": 4.07,
+      "status": "target",
+      "note": "ORR, CI/CD Change, CMDB & KCS"
+    },
+    {
+      "period": "2028 Vision (24m+)",
+      "overall_score": 4.5,
+      "status": "vision",
+      "note": "AIOps, SRE & XLA culture"
+    }
+  ],
   "dimension_assessments": [
     {
       "date": "2026-11-15",

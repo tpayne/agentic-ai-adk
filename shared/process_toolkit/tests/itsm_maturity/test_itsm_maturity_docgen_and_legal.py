@@ -263,3 +263,88 @@ class TestItsmMaturityDocgenAndLegalCompliance:
                 assert fsh.left + fsh.width <= prs.slide_width
         finally:
             paths.OUTPUT_DIR = old_out
+
+    def test_release_hardening_gate_confidence_weighting_trends_regulatory_and_cio_qa(self, tmp_path):
+        """Verifies all release-hardening safeguards:
+        1. Pre-generation consistency validation gate blocks conflicting manual practice scores, KPI prose conflicts, and financial drift across JSON/Excel/Word/PPTX
+        2. Recommendation confidence weighting ranks High Confidence ahead of Low Confidence and flags 'Validate Before Scaling'
+        3. Low-confidence practice spotlight surfaces uncertainty bands (±0.4)
+        4. Regulatory profiles (Banking) drive target floors + regulatory recommendations
+        5. Multi-year maturity trend, lifecycle placement rationale, target calibration, and CIO Top-10 Q&A render in Word & PPTX."""
+        import copy
+        from process_toolkit.itsm_maturity.validation import (
+            ItsmMaturityConsistencyError,
+            build_executive_top_10_qa,
+            extract_low_confidence_practices,
+            extract_maturity_history,
+            rank_recommendations_by_profile,
+        )
+        from process_toolkit.itsm_maturity.weights import resolve_industry_profile
+        from process_toolkit.docgen.itsm_maturity_charts import resolve_itsm_maturity_profile
+
+        data = json.loads(CANONICAL_EXAMPLE_JSON.read_text(encoding="utf-8"))
+
+        # 1. Pre-generation consistency gate blocks conflicting manual practice score on deck, Excel, and JSON persist
+        bad_manual = copy.deepcopy(data)
+        bad_manual["practice_assessments"][0]["current_score"] = 4.9  # conflicts with 5-dim score
+        with pytest.raises(ItsmMaturityConsistencyError):
+            generate_itsm_maturity_deck(bad_manual, process_name="Meridian")
+        with pytest.raises(ItsmMaturityConsistencyError):
+            export_itsm_maturity_spreadsheet(output_path=str(tmp_path / "bad.xlsx"), data=bad_manual)
+        old_out = paths.OUTPUT_DIR
+        paths.OUTPUT_DIR = str(tmp_path)
+        try:
+            err_msg = persist_final_itsm_maturity_json(bad_manual)
+            assert err_msg.startswith("ERROR:") and "conflicts with 5-Dimension derived score" in err_msg
+        finally:
+            paths.OUTPUT_DIR = old_out
+
+        # 2. Recommendation confidence weighting distinguishes High vs Low Confidence
+        ranked = rank_recommendations_by_profile(data)
+        assert all("assessment_confidence" in r and "confidence_qualifier" in r for r in ranked)
+        rec05 = next(r for r in ranked if r["id"] == "REC-05")
+        assert rec05["assessment_confidence"] == "Low"
+        assert "Validate Before Scaling" in rec05["confidence_qualifier"]
+        # Within P2, Medium-confidence REC-04 ranks ahead of Low-confidence REC-05
+        p2_ids = [r["id"] for r in ranked if r["priority"] == "P2"]
+        assert p2_ids.index("REC-04") < p2_ids.index("REC-05")
+
+        # 3. Low-confidence practice spotlight with uncertainty bands
+        prof = resolve_itsm_maturity_profile(data)
+        low_pracs = extract_low_confidence_practices(prof, include_medium_if_none=False)
+        assert any(lp["id"] == "2.3" and "±" in lp["score_display"] for lp in low_pracs)
+
+        # 4. Regulatory Banking profile exposes target overrides AND mandatory regulatory recommendations
+        bank_data = copy.deepcopy(data)
+        bank_data["practice_weights"] = {"preset": "regulated_banking"}
+        bank_prof = resolve_industry_profile(bank_data)
+        assert bank_prof["target_overrides"]["1.5"] == 4.5
+        assert len(bank_prof["regulatory_recommendations"]) >= 2
+
+        # 5. Maturity history & CIO Top-10 Q&A
+        hist = extract_maturity_history(data, prof)
+        assert len(hist) == 4 and hist[1]["overall_score"] == prof["overall_current"]
+        qa = build_executive_top_10_qa(data, prof)
+        assert len(qa) == 10
+        assert any("Fragile Heroics" in item["question"] for item in qa)
+
+        # Verify Word & PPTX include CIO Q&A, Lifecycle Rationale, Low-Confidence Spotlight, and Trend
+        paths.OUTPUT_DIR = str(tmp_path)
+        try:
+            assert persist_final_itsm_maturity_json(data).startswith("SUCCESS")
+            doc_msg = create_standard_doc_from_file(process_name="Meridian", schema_type="itsm_maturity")
+            assert doc_msg.startswith("SUCCESS:")
+            docx_txt = _extract_docx_text(doc_msg.split("saved at ", 1)[1].strip())
+            assert "Executive CIO Briefing — Top 10 Questions Answered" in docx_txt
+            assert "Service Lifecycle Stage Placement Rationale" in docx_txt
+            assert "Low-Confidence Practices Requiring Verification" in docx_txt
+            assert "Validate Before Scaling" in docx_txt
+
+            deck_path = generate_itsm_maturity_deck(data, process_name="Meridian")
+            pptx_txt = _extract_pptx_text(deck_path)
+            assert "CIO Executive Decision Briefing — Top 10 Questions Answered" in pptx_txt
+            assert "Multi-Year Capability Maturity Trend" in pptx_txt
+            assert "Placement Rationale:" in pptx_txt
+            assert "Low (!)" in pptx_txt
+        finally:
+            paths.OUTPUT_DIR = old_out

@@ -790,14 +790,41 @@ def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[
     return out_path
 
 
-def render_confidence_summary_chart(confidence_info: Dict[str, Any], out_path: str) -> Optional[str]:
-    """Item 15: Assessment Confidence Summary Chart by Service Management Area."""
+def render_confidence_summary_chart(
+    confidence_info: Dict[str, Any],
+    out_path: str,
+    profile: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
+    """Item 15 & Release Hardening #3/#8: Assessment Confidence Heatmap by Service Management Area
+    plus (when profile is supplied) a right-hand Low-Confidence Practice Watchlist."""
     areas = confidence_info.get("by_area") if isinstance(confidence_info, dict) else None
     if not areas:
         return None
 
-    fig, ax = plt.subplots(figsize=(9.8, 4.5), dpi=220)
-    fig.patch.set_facecolor("white")
+    from process_toolkit.itsm_maturity.validation import extract_low_confidence_practices
+
+    low_pracs = extract_low_confidence_practices(profile, include_medium_if_none=False) if isinstance(profile, dict) else []
+    has_watchlist = bool(low_pracs)
+
+    def _short_ev_quality(raw_q: Any) -> str:
+        s = str(raw_q or "").strip()
+        replacements = (
+            ("System Telemetry / Audit Verified", "Telemetry / Audit"),
+            ("Stakeholder Interview / Workshop", "Stakeholder Workshop"),
+            ("Documented & Sampled", "Documented & Sampled"),
+        )
+        for old, new in replacements:
+            if s.lower() == old.lower():
+                return new
+        return s
+
+    if has_watchlist:
+        fig = plt.figure(figsize=(10.6, 4.7), dpi=220)
+        fig.patch.set_facecolor("#FFFFFF")
+        ax = fig.add_axes([0.23, 0.19, 0.41, 0.69])
+    else:
+        fig, ax = plt.subplots(figsize=(9.8, 4.5), dpi=220)
+        fig.patch.set_facecolor("#FFFFFF")
 
     labels = [a["area"] for a in areas]
     pcts = [float(a["confidence_pct"]) for a in areas]
@@ -807,41 +834,132 @@ def render_confidence_summary_chart(confidence_info: Dict[str, Any], out_path: s
         for c in confs
     ]
 
-    def _short_ev_quality(raw_q: Any) -> str:
-        s = str(raw_q or "").strip()
-        replacements = (
-            ("System Telemetry / Audit Verified", "Telemetry / Audit Verified"),
-            ("Stakeholder Interview / Workshop", "Stakeholder Workshop"),
-            ("Documented & Sampled", "Documented & Sampled"),
-        )
-        for old, new in replacements:
-            if s.lower() == old.lower():
-                return new
-        return s
-
     y = np.arange(len(labels))
     ax.barh(y, pcts, color=colors, height=0.58)
     for i, (pct, clbl, a) in enumerate(zip(pcts, confs, areas)):
         q_lbl = _short_ev_quality(a.get("evidence_quality", ""))
         txt = f"{pct:.0f}% ({clbl}) — {q_lbl}" if q_lbl else f"{pct:.0f}% ({clbl})"
-        ax.text(pct + 2.0, i, txt, va="center", fontsize=7.6, fontweight="bold", color=_NAVY)
+        ax.text(pct + 2.5, i, txt, va="center", fontsize=7.2 if has_watchlist else 7.6, fontweight="bold", color=_NAVY)
 
     ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=8.4, fontweight="bold")
+    ax.set_yticklabels(labels, fontsize=8.0 if has_watchlist else 8.4, fontweight="bold")
     ax.invert_yaxis()
-    ax.set_xlim(0, 205)
+    ax.set_xlim(0, 215 if has_watchlist else 205)
     ax.set_xticks([0, 20, 40, 60, 80, 100])
-    ax.set_xlabel("Evidence Confidence (%)", fontsize=8.8)
+    ax.set_xlabel("Evidence Confidence (%)", fontsize=8.4)
     ax.set_title(
-        f"Assessment Confidence Summary — Overall: {confidence_info['overall_confidence_pct']:.0f}% ({confidence_info['overall_confidence_label']})",
-        fontsize=10.4, fontweight="bold", color=_NAVY, pad=10,
+        f"Confidence Heatmap — Overall: {confidence_info['overall_confidence_pct']:.0f}% ({confidence_info['overall_confidence_label']})",
+        fontsize=9.8 if has_watchlist else 10.4, fontweight="bold", color=_NAVY, pad=10,
     )
     ax.axvline(80, color=_GREEN, linestyle="--", alpha=0.5, linewidth=1)
     ax.grid(axis="x", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
+
+    if has_watchlist:
+        ax_w = fig.add_axes([0.665, 0.14, 0.325, 0.77])
+        ax_w.set_xlim(0, 100)
+        ax_w.set_ylim(0, 100)
+        ax_w.axis("off")
+        ax_w.add_patch(patches.FancyBboxPatch(
+            (1, 1), 98, 98,
+            boxstyle="round,pad=0.3,rounding_size=2.0",
+            facecolor="#FFFBEB", edgecolor="#D97706", linewidth=1.1, zorder=1,
+        ))
+        ax_w.text(50, 92.5, "⚠ LOW-CONFIDENCE WATCHLIST", ha="center", va="center", fontsize=8.3, fontweight="bold", color="#92400E")
+        ax_w.text(50, 85.5, "Verify via platform telemetry before Phase 2 spend", ha="center", va="center", fontsize=6.6, style="italic", color="#78350F")
+
+        shown = low_pracs[:5]
+        step = min(15.5, 74.0 / max(1, len(shown)))
+        for idx_l, lp in enumerate(shown):
+            cy_top = 79.0 - idx_l * step
+            cy_bot = cy_top - (step - 2.2)
+            ax_w.add_patch(patches.FancyBboxPatch(
+                (4, cy_bot), 92, step - 2.2,
+                boxstyle="round,pad=0.2,rounding_size=1.2",
+                facecolor="#FFFFFF", edgecolor="#F59E0B", linewidth=0.8, zorder=2,
+            ))
+            ax_w.text(
+                7, cy_bot + (step - 2.2) * 0.67,
+                f"{lp['id']} {lp['short_name']}",
+                ha="left", va="center", fontsize=7.4, fontweight="bold", color=_NAVY, zorder=3,
+            )
+            ax_w.text(
+                93, cy_bot + (step - 2.2) * 0.67,
+                f"{lp['score_display']}",
+                ha="right", va="center", fontsize=7.4, fontweight="bold", color="#B45309", zorder=3,
+            )
+            ax_w.text(
+                7, cy_bot + (step - 2.2) * 0.25,
+                f"{lp['confidence']} ({lp['confidence_pct']:.0f}%) · {lp['evidence_quality']}",
+                ha="left", va="center", fontsize=6.4, color=_SLATE, zorder=3,
+            )
+    else:
+        fig.tight_layout(rect=[0.0, 0.08, 1.0, 0.97])
+
     _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.08, 1.0, 0.97])
+    _save_chart(fig, out_path)
+    return out_path
+
+
+def render_maturity_trend_chart(data: Dict[str, Any], profile: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Release Hardening #14: Multi-Year Maturity Trend Trajectory (Observed History -> Current -> Target -> Vision)
+    with confidence uncertainty band on current baseline and horizontal Reference Benchmark line.
+    Returns None when no `maturity_history` was captured (zero fabrication)."""
+    from process_toolkit.itsm_maturity.validation import extract_maturity_history
+
+    hist = extract_maturity_history(data, profile)
+    if len(hist) < 2:
+        return None
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.4), dpi=220)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    periods = [h["period"] for h in hist]
+    scores = [float(h["overall_score"]) for h in hist]
+    statuses = [h["status"] for h in hist]
+    x = np.arange(len(periods))
+
+    # Split observed/current vs projected target/vision segments
+    obs_idx = [i for i, st in enumerate(statuses) if st in ("observed", "baseline", "current")]
+    proj_idx = [i for i, st in enumerate(statuses) if st not in ("observed", "baseline", "current")]
+
+    if obs_idx:
+        ax.plot([x[i] for i in obs_idx], [scores[i] for i in obs_idx], color=_NAVY, linewidth=2.8, marker="o", markersize=8, label="Observed / Current Baseline", zorder=4)
+    if proj_idx:
+        start_i = obs_idx[-1] if obs_idx else proj_idx[0]
+        seg_x = [x[start_i]] + [x[i] for i in proj_idx]
+        seg_y = [scores[start_i]] + [scores[i] for i in proj_idx]
+        ax.plot(seg_x, seg_y, color=_TEAL, linewidth=2.6, linestyle="--", marker="D", markersize=7.5, label="Planned Trajectory (Target → Vision)", zorder=4)
+
+    # Confidence uncertainty band on current point
+    for i, h in enumerate(hist):
+        unc = h.get("uncertainty_band")
+        if unc and unc > 0:
+            ax.errorbar(x[i], scores[i], yerr=unc, fmt="none", ecolor=_AMBER, elinewidth=2.2, capsize=6, label=f"Confidence Band (±{unc:.2f})", zorder=5)
+        lbl = f"{scores[i]:.2f}" + (f" (±{unc:.2f})" if unc else "")
+        ax.text(x[i], scores[i] + (unc or 0.0) + 0.16, lbl, ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=_NAVY if i in obs_idx else _TEAL)
+        if h.get("note"):
+            short_n = textwrap.fill(h["note"], width=22)
+            ax.text(x[i], max(0.35, scores[i] - 0.42), short_n, ha="center", va="top", fontsize=6.7, color=_SLATE)
+
+    bench = profile.get("overall_benchmark")
+    if bench is not None:
+        ax.axhline(bench, color=_AMBER, linestyle=":", linewidth=1.6, label=f"Reference Benchmark ({bench:.2f})", zorder=2)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(periods, fontsize=8.8, fontweight="bold")
+    ax.set_xlim(-0.35, len(periods) - 0.65)
+    ax.set_ylim(0.0, 5.4)
+    ax.set_ylabel("Composite Capability Maturity (1.0 - 5.0)", fontsize=8.8)
+    ax.set_title("Multi-Year ITSM Capability Maturity Trajectory & Target Horizon", fontsize=10.6, fontweight="bold", color=_NAVY, pad=24)
+    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=4, fontsize=7.6, frameon=False)
+
+    _add_chart_footer(fig)
+    fig.tight_layout(rect=[0.0, 0.07, 1.0, 0.96])
     _save_chart(fig, out_path)
     return out_path
 
@@ -1475,8 +1593,13 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         else None
     )
     confidence_summary = (
-        _safe_render("confidence_summary", render_confidence_summary_chart, conf_info, os.path.join(out_dir, "itsm_mat_confidence.png"))
+        _safe_render("confidence_summary", render_confidence_summary_chart, conf_info, os.path.join(out_dir, "itsm_mat_confidence.png"), profile)
         if conf_info.get("has_data")
+        else None
+    )
+    maturity_trend = (
+        _safe_render("maturity_trend", render_maturity_trend_chart, data, profile, os.path.join(out_dir, "itsm_mat_trend.png"))
+        if has_captured_value(data.get("maturity_history"))
         else None
     )
     efficiency_waterfall = (
@@ -1518,6 +1641,7 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         "full_dashboard": full_dashboard,
         "maturity_heatmap": maturity_heatmap,
         "maturity_journey": maturity_journey,
+        "maturity_trend": maturity_trend,
         "lifecycle_coverage": lifecycle_coverage,
         "confidence_summary": confidence_summary,
         "efficiency_waterfall": efficiency_waterfall,

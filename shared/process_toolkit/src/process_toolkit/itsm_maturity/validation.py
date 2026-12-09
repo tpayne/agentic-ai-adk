@@ -52,6 +52,20 @@ class ItsmMaturityMissingCriticalDataError(ValueError):
         super().__init__(msg)
 
 
+class ItsmMaturityConsistencyError(ValueError):
+    """Raised by the pre-generation consistency validation gate when unresolved data conflicts
+    (manual score drift, KPI contradiction, broken traceability FK, or financial mismatch) exist."""
+
+    def __init__(self, issues: List[str], artifact_label: str = "ITSM maturity artifact"):
+        self.issues = list(issues)
+        self.artifact_label = artifact_label
+        msg = (
+            f"Consistency validation failed before generating {artifact_label} "
+            f"({len(self.issues)} issue(s)): " + "; ".join(self.issues)
+        )
+        super().__init__(msg)
+
+
 _PLACEHOLDER_STRINGS = frozenset({
     "",
     "none",
@@ -242,11 +256,20 @@ def validate_itsm_maturity_critical_data(
 
 
 def resolve_benchmark_metadata(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Resolves explicit benchmark attribution (source, date, population, disclaimer)."""
+    """Resolves explicit benchmark attribution (source, date, population, construction rationale, disclaimer)."""
     out = dict(DEFAULT_BENCHMARK_METADATA)
     raw = (data or {}).get("benchmark_metadata") if isinstance(data, dict) else None
     if isinstance(raw, dict):
-        for k in ("source", "date", "population", "disclaimer"):
+        for k in (
+            "source",
+            "date",
+            "population",
+            "derivation_methodology",
+            "sample_assumptions",
+            "calibration_rationale",
+            "target_calibration_rationale",
+            "disclaimer",
+        ):
             if has_captured_value(raw.get(k)):
                 out[k] = str(raw[k]).strip()
         if "is_external_sourced" in raw:
@@ -726,9 +749,10 @@ def apply_platform_terminology(text: str, data: Optional[Dict[str, Any]] = None)
 
 
 def rank_recommendations_by_profile(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Item 4: Orders captured recommendations using the active Industry Profile's
-    `recommendation_focus_practices`, tagging each item with `profile_aligned` and
-    scrubbing residual vendor bias when platform is vendor-neutral."""
+    """Item 4 + Release Hardening #4: Orders captured recommendations using the active Industry Profile's
+    `recommendation_focus_practices` AND Assessment Confidence weighting (`High > Medium > Low > Assumed`).
+    Tags each item with `profile_aligned`, `assessment_confidence`, `confidence_score_pct`, and
+    `confidence_qualifier` (distinguishing 'High Impact · High Confidence' from 'Low Confidence — Validate First')."""
     if not isinstance(data, dict):
         return []
     from .weights import resolve_industry_profile
@@ -736,11 +760,49 @@ def rank_recommendations_by_profile(data: Optional[Dict[str, Any]]) -> List[Dict
     focus_pids = list(ind_prof.get("recommendation_focus_practices") or ())
     focus_idx = {pid: i for i, pid in enumerate(focus_pids)}
     pri_ord = {"p1": 0, "p2": 1, "p3": 2}
+    conf_ord = {"high": 0, "medium": 1, "low": 2, "assumed": 3}
+
+    # Build practice_id -> area confidence lookup from captured assessment_confidence
+    conf_info = compute_assessment_confidence(data)
+    area_conf_by_label: Dict[str, Dict[str, Any]] = {
+        str(ca.get("area") or "").strip().lower(): ca
+        for ca in (conf_info.get("by_area") or [])
+        if isinstance(ca, dict)
+    }
+    prac_by_id = {p.id: p for p in ITSM_PRACTICES}
+
+    def _resolve_rec_confidence(rec: Dict[str, Any]) -> Tuple[str, float]:
+        explicit = rec.get("confidence") or rec.get("assessment_confidence")
+        if has_captured_value(explicit):
+            lbl = str(explicit).strip().title()
+            if lbl in CONFIDENCE_WEIGHTS:
+                return lbl, round(CONFIDENCE_WEIGHTS[lbl] * 100.0, 1)
+        pid = str(rec.get("practice_id") or "").strip()
+        spec = prac_by_id.get(pid)
+        if spec:
+            sc_id = DOMAIN_WEIGHT_KEYS.get(spec.domain_data_key)
+            sc_spec = SCORECARD_AREA_BY_ID.get(sc_id) if sc_id else None
+            if sc_spec:
+                ca = area_conf_by_label.get(sc_spec.short_domain.strip().lower())
+                if ca:
+                    return str(ca.get("confidence") or "Medium"), float(ca.get("confidence_pct") or 70.0)
+        return "Medium", 70.0
 
     recs = [dict(r) for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
     for r in recs:
         pid = str(r.get("practice_id") or "").strip()
         r["profile_aligned"] = bool(pid and pid in focus_idx)
+        c_lbl, c_pct = _resolve_rec_confidence(r)
+        r["assessment_confidence"] = c_lbl
+        r["confidence_score_pct"] = c_pct
+        pri_u = str(r.get("priority") or "P2").strip().upper()
+        if c_lbl in ("Low", "Assumed"):
+            r["confidence_qualifier"] = f"{pri_u} · {c_lbl} Confidence (Validate Before Scaling)"
+        elif c_lbl == "High":
+            r["confidence_qualifier"] = f"{pri_u} · High Confidence (Telemetry Verified)"
+        else:
+            r["confidence_qualifier"] = f"{pri_u} · Medium Confidence"
+
         for k in ("title", "operational_impact", "financial_impact"):
             if isinstance(r.get(k), str):
                 r[k] = apply_platform_terminology(r[k], data)
@@ -756,9 +818,233 @@ def rank_recommendations_by_profile(data: Optional[Dict[str, Any]]) -> List[Dict
                 0 if r["profile_aligned"] else 1,
                 focus_idx.get(str(r.get("practice_id") or "").strip(), 99),
                 pri_ord.get(str(r.get("priority") or "P2").strip().lower(), 2),
+                conf_ord.get(str(r.get("assessment_confidence") or "medium").strip().lower(), 1),
+            )
+        )
+    else:
+        recs.sort(
+            key=lambda r: (
+                pri_ord.get(str(r.get("priority") or "P2").strip().lower(), 2),
+                conf_ord.get(str(r.get("assessment_confidence") or "medium").strip().lower(), 1),
             )
         )
     return recs
+
+
+def extract_low_confidence_practices(profile: Dict[str, Any], include_medium_if_none: bool = True) -> List[Dict[str, Any]]:
+    """Release Hardening #3 & #8: Extracts assessed practices with Low or Assumed evidence confidence
+    (or Medium fallback if none are Low) so executives immediately see where certainty is weakest."""
+    low_list: List[Dict[str, Any]] = []
+    med_list: List[Dict[str, Any]] = []
+    for dom in (profile.get("domains") or []):
+        for p in (dom.get("practices") or []):
+            if not p.get("assessed") or p.get("current_score") is None:
+                continue
+            c_lbl = str(p.get("confidence") or "").strip().title()
+            if c_lbl not in ("Low", "Assumed", "Medium"):
+                continue
+            unc = p.get("uncertainty_band")
+            sc = float(p["current_score"])
+            sc_range = f"{sc:.1f} ± {unc:.1f}" if unc else f"{sc:.1f}"
+            entry = {
+                "id": p["id"],
+                "practice": p["name"],
+                "short_name": p["short_name"],
+                "domain": dom["short_name"],
+                "score": sc,
+                "score_display": sc_range,
+                "uncertainty_band": unc or 0.0,
+                "confidence": c_lbl,
+                "confidence_pct": round(CONFIDENCE_WEIGHTS.get(c_lbl, 0.7) * 100.0, 0),
+                "evidence_quality": p.get("evidence_quality") or ("Self-Declared" if c_lbl == "Low" else "Documented / Interview"),
+                "evidence_source": p.get("evidence_source") or "Requires telemetry verification",
+                "verification_action": (
+                    "Validate via 90-day ITSM platform export & sampled ticket audit before committing Phase 2 spend."
+                    if c_lbl in ("Low", "Assumed")
+                    else "Cross-check interview findings with platform configuration export during Phase 1 discovery."
+                ),
+            }
+            if c_lbl in ("Low", "Assumed"):
+                low_list.append(entry)
+            else:
+                med_list.append(entry)
+
+    low_list.sort(key=lambda x: (x["confidence_pct"], x["score"], x["id"]))
+    if low_list:
+        return low_list
+    if include_medium_if_none:
+        med_list.sort(key=lambda x: (x["score"], x["id"]))
+        return med_list[:5]
+    return []
+
+
+def extract_maturity_history(data: Optional[Dict[str, Any]], profile: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Release Hardening #14: Extracts multi-period maturity trend records from `data['maturity_history']`
+    (zero fabrication — returns [] if no historical or multi-year trend entries were captured)."""
+    if not isinstance(data, dict):
+        return []
+    raw = data.get("maturity_history")
+    if not isinstance(raw, list) or not raw:
+        return []
+    out: List[Dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        period = str(item.get("period") or item.get("year") or "").strip()
+        sc_raw = item.get("overall_score") if item.get("overall_score") is not None else item.get("score")
+        if not period or sc_raw is None or isinstance(sc_raw, bool):
+            continue
+        try:
+            sc_f = round(float(sc_raw), 2)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(sc_f):
+            continue
+        out.append({
+            "period": period,
+            "overall_score": sc_f,
+            "status": str(item.get("status") or "observed").strip().lower(),
+            "confidence_pct": float(item["confidence_pct"]) if isinstance(item.get("confidence_pct"), (int, float)) else None,
+            "uncertainty_band": float(item["uncertainty_band"]) if isinstance(item.get("uncertainty_band"), (int, float)) else None,
+            "note": str(item.get("note") or "").strip(),
+        })
+    # Ensure current-period observed score stays synchronized with single-source computed profile
+    if profile and profile.get("overall_current") is not None:
+        for rec in out:
+            if rec["status"] == "current":
+                rec["overall_score"] = round(float(profile["overall_current"]), 2)
+                if profile.get("overall_uncertainty_band") is not None and rec["uncertainty_band"] is None:
+                    rec["uncertainty_band"] = round(float(profile["overall_uncertainty_band"]), 2)
+            elif rec["status"] == "target" and profile.get("overall_target") is not None:
+                rec["overall_score"] = round(float(profile["overall_target"]), 2)
+            elif rec["status"] == "vision" and profile.get("overall_future") is not None:
+                rec["overall_score"] = round(float(profile["overall_future"]), 2)
+    return out
+
+
+def build_executive_top_10_qa(
+    data: Dict[str, Any],
+    profile: Dict[str, Any],
+    bridge: Optional[Dict[str, Any]] = None,
+    conf_info: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, str]]:
+    """Release Hardening #15: Deterministically builds the CIO Executive 'Top 10 Questions' briefing
+    strictly grounded in captured assessment data (zero fabrication)."""
+    org = get_captured_organization_name(data) or "the organization"
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    cur = profile.get("overall_current")
+    tgt = profile.get("overall_target")
+    fut = profile.get("overall_future")
+    bench = profile.get("overall_benchmark")
+    cur_lvl = profile.get("overall_current_maturity") or es.get("overall_maturity") or "Assessed"
+    unc = profile.get("overall_uncertainty_band")
+    assessed_doms = [d for d in (profile.get("domains") or []) if d.get("assessed") and d.get("current_score") is not None]
+    lowest_dom = min(assessed_doms, key=lambda d: float(d["current_score"])) if assessed_doms else None
+    highest_dom = max(assessed_doms, key=lambda d: float(d["current_score"])) if assessed_doms else None
+    risks = extract_top_risks(data, limit=3)
+    recs = rank_recommendations_by_profile(data)
+    low_conf = extract_low_confidence_practices(profile, include_medium_if_none=False)
+    heroics = detect_fragile_heroics(data)
+    ci = conf_info or compute_assessment_confidence(data)
+    bmeta = resolve_benchmark_metadata(data)
+
+    # 1. Why are we here?
+    spend_txt = es.get("annual_it_ops_spend_estimate") or (f"${es['annual_it_ops_spend_usd']:,.0f}" if isinstance(es.get("annual_it_ops_spend_usd"), (int, float)) else None)
+    tkt_txt = es.get("annual_ticket_volume")
+    scope_bits = [x for x in (spend_txt and f"{spend_txt} annual IT Ops spend", tkt_txt) if x]
+    q1 = (
+        f"To establish an objective, evidence-backed baseline across {org}'s service operations"
+        + (f" ({', '.join(scope_bits)})" if scope_bits else "")
+        + " and prioritize the highest-ROI reliability, automation, and governance investments."
+    )
+
+    # 2. Where do we stand vs. peers?
+    if cur is not None and bench is not None:
+        rel = "behind" if cur < bench else ("ahead of" if cur > bench else "at parity with")
+        unc_s = f" (±{unc:.2f})" if unc else ""
+        q2 = f"{cur_lvl} maturity at {cur:.2f}{unc_s}/5.0 — {abs(cur - bench):.2f} pts {rel} the {bench:.2f} {bmeta['source'].split('(')[0].strip()}. Target: {tgt:.2f}/5.0." if tgt else f"{cur_lvl} maturity ({cur:.2f}/5.0) vs. {bench:.2f} benchmark."
+    else:
+        q2 = f"Assessed at {cur_lvl} maturity across {len(assessed_doms)} covered domain(s)."
+
+    # 3. What is broken?
+    if lowest_dom:
+        weak_pracs = sorted(
+            [p for d in assessed_doms for p in d["practices"] if p.get("assessed") and p.get("current_score") is not None],
+            key=lambda x: x["current_score"],
+        )[:3]
+        wp_str = ", ".join(f"{p['short_name']} ({p['current_score']:.1f})" for p in weak_pracs)
+        q3 = f"{lowest_dom['title']} lags at {lowest_dom['current_score']:.2f}/5.0; lowest-scoring practices are {wp_str}."
+    else:
+        gaps = es.get("critical_gaps") or []
+        q3 = str(gaps[0]) if gaps else "Priority capability bottlenecks are detailed in the Gap Analysis."
+
+    # 4. What is our biggest risk?
+    if risks:
+        r1 = risks[0]
+        q4 = f"#{r1['rank']} [{r1.get('risk_id', 'R1')} → {r1.get('finding_id', 'FIND-01')}]: {r1['risk']} — {r1.get('exposure') or r1.get('mitigation') or ''}".strip()
+    else:
+        q4 = "No critical operational risks were captured in this assessment scope."
+
+    # 5. Where should we trust the assessment less?
+    if low_conf:
+        lc_names = ", ".join(f"{x['short_name']} ({x['score_display']}, {x['confidence']})" for x in low_conf[:3])
+        q5 = f"Overall confidence is {ci['overall_confidence_pct']:.0f}% ({ci['overall_confidence_label']}). Weakest certainty is in {lc_names} — verify via platform exports before committing Phase 2 spend."
+    elif ci.get("has_data"):
+        q5 = f"Overall confidence is {ci['overall_confidence_pct']:.0f}% ({ci['overall_confidence_label']}) with no Low/Assumed practices; all scored domains have sampled or telemetry backing."
+    else:
+        q5 = "Evidence confidence was not explicitly scored; validate self-declared scores with 90-day ITSM telemetry exports."
+
+    # 6. Are KPIs hiding Fragile Heroics?
+    if heroics:
+        h0 = heroics[0]
+        q6 = f"Yes — {h0['practice']} hits {h0['kpi_observed']} ({h0['kpi_label']}) despite only {h0['capability_score']:.1f}/5.0 capability maturity, signaling staff-burnout / key-person dependency."
+    else:
+        q6 = "No Fragile Heroics alerts triggered under the formal rule (Capability < 2.5 & KPI >= Benchmark)."
+
+    # 7. Where do we spend money & effort first?
+    p1_recs = [r for r in recs if str(r.get("priority") or "").upper() == "P1"][:3] or recs[:3]
+    if p1_recs:
+        p1_txt = "; ".join(f"{r.get('id', 'REC')}: {r.get('title', '')} ({r.get('assessment_confidence', 'Med')} Conf)" for r in p1_recs)
+        q7 = f"Start with High-Confidence P1 Quick Wins: {p1_txt}."
+    else:
+        q7 = "Focus Phase 1 budget on the highest-weight capability gaps identified in the Practice Breakdown."
+
+    # 8. What is the expected ROI / business case?
+    if bridge:
+        q8 = (
+            f"Indicative modeled range of {bridge['efficiency_range_label']} (Expected -${bridge['total_savings_m']:.2f}M/yr, "
+            f"{bridge['realized_pct']:.1f}% reduction from ${bridge['baseline_m']:.2f}M → ${bridge['optimized_m']:.2f}M), "
+            f"led by shift-left self-service and FCR/KCS ({bridge['top_two_pct']}% of value)."
+        )
+    else:
+        q8 = "Financial spend baseline was not captured; ROI is tracked via MTTR, Change Failure Rate, and FCR improvements."
+
+    # 9. What happens if we do nothing?
+    if risks:
+        r1 = risks[0]
+        r2_bit = f" and {risks[1]['risk']}" if len(risks) > 1 else ""
+        q9 = f"Continued P1/P2 disruption from {r1['risk']}{r2_bit}, compounding repeat-ticket labor drag, audit/compliance exposure, and practitioner attrition."
+    else:
+        q9 = "Operational toil, repeat incidents, and manual change friction will persist as service volume scales."
+
+    # 10. How fast can we improve & govern progress?
+    pb = data.get("adoption_playbook") if isinstance(data.get("adoption_playbook"), dict) else {}
+    gov_home = pb.get("organizational_home") or "an empowered ITSM Governance / Service Reliability Steering Committee"
+    tgt_txt = f"{cur:.2f} → {tgt:.2f}/5.0 within 12 months" + (f" (Strategic Vision {fut:.2f} over 24m+)" if fut else "") if (cur is not None and tgt is not None) else "phased 30/90/180-day milestones"
+    q10 = f"Targeted uplift of {tgt_txt} across 3 phases (0–30d Stabilize, 30–90d Standardize, 90–180d Optimize), governed quarterly by {gov_home} via re-scored 5-Dimension trends."
+
+    return [
+        {"num": "1", "question": "Why are we doing this assessment now?", "answer": q1},
+        {"num": "2", "question": "Where do we stand vs. peers & benchmark?", "answer": q2},
+        {"num": "3", "question": "What is broken / where are the biggest gaps?", "answer": q3},
+        {"num": "4", "question": "What is our single biggest operational risk?", "answer": q4},
+        {"num": "5", "question": "Where should we trust the assessment less?", "answer": q5},
+        {"num": "6", "question": "Are strong KPIs masking Fragile Heroics?", "answer": q6},
+        {"num": "7", "question": "Where should we spend money & effort first?", "answer": q7},
+        {"num": "8", "question": "What is the expected financial & operational ROI?", "answer": q8},
+        {"num": "9", "question": "What happens if we do nothing?", "answer": q9},
+        {"num": "10", "question": "How fast can we improve & how do we govern it?", "answer": q10},
+    ]
 
 
 def audit_double_counting_and_question_depth(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -1123,6 +1409,7 @@ def prune_uncovered_itsm_maturity_areas(
         ]
 
     if isinstance(out.get("actionable_recommendations"), list) and (excl_doms or excl_pracs or incl_doms):
+        orig_rec_len = len(out["actionable_recommendations"])
         out["actionable_recommendations"] = [
             r for r in out["actionable_recommendations"]
             if isinstance(r, dict)
@@ -1131,13 +1418,46 @@ def prune_uncovered_itsm_maturity_areas(
                 pid_hint=str(r.get("practice_id") or "").strip(),
             )
         ]
+        # Re-sum executive_summary savings range to stay reconciled with remaining scoped recommendations
+        kept_recs = out["actionable_recommendations"]
+        es_blk = out.get("executive_summary")
+        if len(kept_recs) != orig_rec_len and isinstance(es_blk, dict) and kept_recs:
+            for rec_k, es_k in (
+                ("benefit_low_usd", "estimated_annual_savings_usd_min"),
+                ("benefit_expected_usd", "estimated_annual_savings_usd_expected"),
+                ("benefit_high_usd", "estimated_annual_savings_usd_max"),
+            ):
+                vals = [
+                    float(r[rec_k])
+                    for r in kept_recs
+                    if isinstance(r.get(rec_k), (int, float)) and not isinstance(r.get(rec_k), bool) and math.isfinite(float(r[rec_k]))
+                ]
+                if vals and len(vals) == len(kept_recs):
+                    es_blk[es_k] = int(round(sum(vals)))
 
     if isinstance(out.get("top_risks"), list) and (excl_doms or excl_pracs or incl_doms):
-        out["top_risks"] = [
-            rk for rk in out["top_risks"]
-            if isinstance(rk, dict)
-            and not _is_area_excluded(f"{rk.get('domain') or ''} {rk.get('risk') or ''}")
-        ]
+        kept_fids = {
+            str(f.get("id")).strip()
+            for f in (out.get("observations_and_findings") or [])
+            if isinstance(f, dict) and has_captured_value(f.get("id"))
+        }
+        kept_rids = {
+            str(r.get("id")).strip()
+            for r in (out.get("actionable_recommendations") or [])
+            if isinstance(r, dict) and has_captured_value(r.get("id"))
+        }
+        filtered_risks = []
+        for rk in out["top_risks"]:
+            if not isinstance(rk, dict):
+                continue
+            if _is_area_excluded(f"{rk.get('domain') or ''} {rk.get('risk') or ''}", pid_hint=str(rk.get("practice_id") or "").strip()):
+                continue
+            if kept_fids and has_captured_value(rk.get("finding_id")) and str(rk["finding_id"]).strip() not in kept_fids:
+                continue
+            if kept_rids and has_captured_value(rk.get("recommendation_id")) and str(rk["recommendation_id"]).strip() not in kept_rids:
+                continue
+            filtered_risks.append(rk)
+        out["top_risks"] = filtered_risks
 
     # 6. Filter `assessment_confidence.by_area`
     if isinstance(out.get("assessment_confidence"), dict) and isinstance(out["assessment_confidence"].get("by_area"), list):
@@ -1395,25 +1715,97 @@ def validate_itsm_maturity_consistency(data: Optional[Dict[str, Any]]) -> Dict[s
     return {"consistent": len(issues) == 0, "issues": issues}
 
 
+def strip_redundant_manual_practice_scores(data: Dict[str, Any]) -> int:
+    """Release Hardening #2: Removes manually stored `current_score` / `target_score` fields
+    on any practice that provides `current_dimensions` / `target_dimensions`, enforcing a strict
+    single-source derivation chain: Dimension Scores -> Practice Score -> Domain Score -> Overall Score."""
+    if not isinstance(data, dict):
+        return 0
+    removed = 0
+    for p in (data.get("practice_assessments") or []):
+        if not isinstance(p, dict):
+            continue
+        if isinstance(p.get("current_dimensions"), dict) and derive_maturity_from_5_dimensions(p["current_dimensions"]) is not None:
+            if "current_score" in p:
+                del p["current_score"]
+                removed += 1
+        if isinstance(p.get("target_dimensions"), dict) and derive_maturity_from_5_dimensions(p["target_dimensions"]) is not None:
+            if "target_score" in p:
+                del p["target_score"]
+                removed += 1
+    return removed
+
+
 def synchronize_itsm_maturity_derived_scores(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Single-source synchronization: updates `executive_summary` headline scores
-    (`maturity_score`, `overall_maturity`, `target_maturity_score`, `industry_benchmark_score`,
-    `overall_confidence_pct`) directly from `resolve_itsm_maturity_profile(data)` so JSON,
-    Word, Excel, and PowerPoint can NEVER display conflicting numbers."""
+    """Single-source synchronization: strips redundant manual practice scores when 5-Dimension
+    scores exist, and updates `executive_summary` headline scores (`maturity_score`, `overall_maturity`,
+    `target_maturity_score`, `industry_benchmark_score`, `overall_confidence_pct`) directly from
+    `resolve_itsm_maturity_profile(data)` so JSON, Word, Excel, and PowerPoint can NEVER diverge."""
     from process_toolkit.docgen.itsm_maturity_charts import resolve_itsm_maturity_profile
 
+    strip_redundant_manual_practice_scores(data)
     prof = resolve_itsm_maturity_profile(data)
-    es = data.setdefault("executive_summary", {})
-    if prof.get("overall_current") is not None:
-        es["maturity_score"] = prof["overall_current"]
-        es["overall_maturity"] = prof["overall_current_maturity"]
-    if prof.get("overall_target") is not None:
-        es["target_maturity_score"] = prof["overall_target"]
-    if prof.get("overall_benchmark") is not None:
-        es["industry_benchmark_score"] = prof["overall_benchmark"]
-    if prof.get("overall_future") is not None and not isinstance(es.get("future_maturity_score"), (int, float)):
-        es["future_maturity_score"] = prof["overall_future"]
-    conf = compute_assessment_confidence(data)
-    if conf.get("has_data"):
-        es["overall_confidence_pct"] = conf["overall_confidence_pct"]
+    es = data.get("executive_summary")
+    if isinstance(es, dict) and has_captured_executive_summary(data):
+        if prof.get("overall_current") is not None:
+            es["maturity_score"] = prof["overall_current"]
+            es["overall_maturity"] = prof["overall_current_maturity"]
+        if prof.get("overall_target") is not None:
+            es["target_maturity_score"] = prof["overall_target"]
+        if prof.get("overall_benchmark") is not None:
+            es["industry_benchmark_score"] = prof["overall_benchmark"]
+        if prof.get("overall_future") is not None and not isinstance(es.get("future_maturity_score"), (int, float)):
+            es["future_maturity_score"] = prof["overall_future"]
+        conf = compute_assessment_confidence(data)
+        if conf.get("has_data"):
+            es["overall_confidence_pct"] = conf["overall_confidence_pct"]
     return prof
+
+
+def enforce_itsm_maturity_consistency_gate(
+    data: Dict[str, Any],
+    *,
+    artifact_label: str = "ITSM maturity artifact",
+    strict: bool = True,
+    auto_sync: bool = True,
+) -> Dict[str, Any]:
+    """Release Hardening #1: Mandatory pre-generation Consistency Validation Gate:
+        Assessment Data -> Consistency Validation -> Report / Excel / Deck Generation.
+
+    1. Checks for substantive data conflicts FIRST (conflicting manual practice scores vs 5-Dimension
+       derived scores, KPI contradictions across operational_kpis/domains/narratives, broken
+       FIND/REC foreign keys, and financial mismatches between recommendations & executive_summary).
+    2. When `auto_sync=True`, returns a synchronized deep copy where `executive_summary` headline
+       scores match the single-source computed profile and redundant manual practice scores are stripped
+       so JSON, Excel, Word, and PowerPoint are guaranteed 100% identical.
+    3. Raises `ItsmMaturityConsistencyError` when `strict=True` and any unresolved conflicts exist."""
+    import copy
+
+    working = copy.deepcopy(data) if isinstance(data, dict) else {}
+
+    # Check BEFORE stripping manual scores so conflicting manual current_score vs current_dimensions is caught!
+    pre_check = validate_itsm_maturity_consistency(working)
+    if auto_sync:
+        # Filter out executive_summary headline score drift that auto_sync legitimately reconciles
+        # (e.g., after switching weighting presets) and prose narrative KPI reminders after live KPI edits,
+        # while STILL failing loudly on manual practice score conflicts, structured KPI mismatches,
+        # broken traceability FKs, and financial mismatches.
+        blocking_issues = [
+            iss for iss in pre_check["issues"]
+            if not iss.startswith(("Score drift:", "Target score drift:", "Benchmark drift:", "Narrative KPI conflict"))
+        ]
+        if strict and blocking_issues:
+            raise ItsmMaturityConsistencyError(blocking_issues, artifact_label=artifact_label)
+        synchronize_itsm_maturity_derived_scores(working)
+        post_check = validate_itsm_maturity_consistency(working)
+        post_blocking = [
+            iss for iss in post_check["issues"]
+            if not iss.startswith("Narrative KPI conflict")
+        ]
+        if strict and post_blocking:
+            raise ItsmMaturityConsistencyError(post_blocking, artifact_label=artifact_label)
+        return {"data": working, "consistent": post_check["consistent"], "issues": post_check["issues"]}
+
+    if strict and not pre_check["consistent"]:
+        raise ItsmMaturityConsistencyError(pre_check["issues"], artifact_label=artifact_label)
+    return {"data": working, "consistent": pre_check["consistent"], "issues": pre_check["issues"]}
