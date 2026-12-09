@@ -100,7 +100,6 @@ _ACRONYM_MAP = {
     "itsm": "ITSM",
     "jml": "JML",
     "fcr": "FCR",
-    "csi": "CSI",
     "cfr": "CFR",
     "kpi": "KPI",
     "kpis": "KPIs",
@@ -385,7 +384,14 @@ def build_itsm_maturity_document(
             if profile.get("confidence_weighted_current") is not None and profile.get("overall_current") is not None:
                 kpis.append(("Confidence-Weighted", f"{profile['confidence_weighted_current']:.2f}"))
             if profile.get("overall_target") is not None:
-                kpis.append(("12m Target / Strategic Vision", f"{profile['overall_target']:.2f} / {profile.get('overall_future') or 4.5:.2f}"))
+                # CONFIRMED AS A REAL BUG: `profile.get("overall_future") or 4.5`
+                # fabricated a "Strategic Vision" figure whenever overall_future
+                # was genuinely None (reachable even when overall_target is set).
+                # Only append the "/ Future" half when it's a real computed value.
+                future_val = profile.get("overall_future")
+                label = "12m Target / Strategic Vision" if future_val is not None else "12m Target"
+                value = f"{profile['overall_target']:.2f} / {future_val:.2f}" if future_val is not None else f"{profile['overall_target']:.2f}"
+                kpis.append((label, value))
             if profile.get("overall_benchmark") is not None:
                 kpis.append(("Reference Benchmark", f"{profile['overall_benchmark']:.2f}"))
             if conf_info.get("has_data"):

@@ -11,7 +11,7 @@
 # slate), a real creation run authored fresh from an inline brief (ITSM has no "derive from an
 # existing design/requirements document" source the way TOGAF does -- see ITSM_Analysis_Agent's own
 # NO REAL SOURCE MATERIAL stop condition, exercised directly in Part A), the deliberate ITIL scope
-# disclosure (Capacity/Availability/CSI/Financial-Management/Release-Deployment/Knowledge-Management
+# disclosure (Capacity/Availability/Continual-Improvement/Financial-Management/Release-Deployment/Knowledge-Management
 # all out of scope), a single-document regeneration (ITSM has no Vision/Definition- or HLD/LLD-style
 # variant split -- always exactly one document), an explicit update request proving ITSM_Agent's
 # UPDATE DELTA branch preserves unrelated content, an import negative case (no directory exists),

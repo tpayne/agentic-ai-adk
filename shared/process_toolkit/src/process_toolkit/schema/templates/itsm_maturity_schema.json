@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Vendor-Neutral Enterprise IT Service Management (ITSM) Maturity Assessment Schema",
-  "description": "Independent MIT-licensed JSON Schema (v2.0) for vendor-neutral IT Service Management maturity assessments across 4 domains, 24 practices, 5 orthogonal diagnostic dimensions, separated operational KPIs, evidence/confidence model, benchmark attribution, stakeholder interviews, and benefit ranges. Not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO.",
+  "description": "Independent MIT-licensed JSON Schema (v2.0) for vendor-neutral IT Service Management maturity assessments across 4 domains, 24 practices, 5 orthogonal diagnostic dimensions, separated operational KPIs, evidence/confidence model, benchmark attribution, stakeholder interviews, and benefit ranges. ITIL(R) is a registered trademark of PeopleCert / AXELOS Limited; ISO(R) is a registered trademark of the International Organization for Standardization. This schema and its outputs are independent and are not affiliated with, endorsed by, sponsored by, or certified by PeopleCert, AXELOS Limited, or ISO.",
   "type": "object",
   "required": [
     "document_metadata"

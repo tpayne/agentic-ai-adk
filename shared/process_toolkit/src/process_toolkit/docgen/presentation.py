@@ -4165,7 +4165,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         ("service_strategy_and_portfolio", "Strategy, Governance & Portfolio", "Portfolio, Catalog & Financial Mgmt", ("governance", "strategy", "portfolio", "catalog", "grc"), lambda d: f"{d['service_catalog_completeness']} Catalog" if has_captured_value(d.get("service_catalog_completeness")) else _truncate_word_boundary(d.get("service_portfolio_governance"), 26)),
         ("service_desk_and_experience", "Service Operations & Response", "Service Desk, KCS & Self-Service", ("service desk", "fcr", "deflection", "kcs", "request", "csat"), lambda d: f"{d['first_contact_resolution_percentage']} FCR" if has_captured_value(d.get("first_contact_resolution_percentage")) else (f"{d['self_service_deflection_percentage']} Deflect" if has_captured_value(d.get("self_service_deflection_percentage")) else "—")),
         ("incident_and_event_ops", "Service Operations & Response", "Incident, Major Incident & AIOps", ("incident", "mttr", "aiops", "monitoring", "event"), lambda d: f"{d['p1_mttr_minutes']}m P1 MTTR" if has_captured_value(d.get("p1_mttr_minutes")) else _truncate_word_boundary(d.get("major_incident_command_maturity"), 26)),
-        ("problem_and_improvement", "Service Operations & Response", "Problem Mgmt, KEDB & CSI", ("problem", "repeat", "kedb", "csi", "continual"), lambda d: f"{d['repeat_incident_rate_percentage']} Repeat" if has_captured_value(d.get("repeat_incident_rate_percentage")) else "—"),
+        ("problem_and_improvement", "Service Operations & Response", "Problem Mgmt, KEDB & Continual Improvement", ("problem", "repeat", "kedb", "csi", "continual"), lambda d: f"{d['repeat_incident_rate_percentage']} Repeat" if has_captured_value(d.get("repeat_incident_rate_percentage")) else "—"),
         ("change_and_release", "Transition, Change & Config", "Change Enablement & CI/CD", ("change", "release", "cab", "cfr", "ci/cd"), lambda d: f"{d['change_failure_rate_percentage']} CFR" if has_captured_value(d.get("change_failure_rate_percentage")) else "—"),
         ("cmdb_and_asset_mgmt", "Transition, Change & Config", "CMDB & IT Asset Mgmt (ITAM)", ("cmdb", "asset", "itam", "discovery", "configuration"), lambda d: f"{d['cmdb_accuracy_percentage']} CMDB Acc." if has_captured_value(d.get("cmdb_accuracy_percentage")) else "—"),
         ("service_levels_and_resilience", "Assurance & Resilience", "SLA/XLA, Availability & DR", ("sla", "xla", "availability", "capacity", "continuity", "resilience"), lambda d: f"{d['sla_attainment_percentage']} SLA" if has_captured_value(d.get("sla_attainment_percentage")) else "—"),
@@ -4220,7 +4220,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     for g_label, g_val in (
         ("Service Governance Model", pb_dict.get("organizational_home") or gov_dom.get("service_portfolio_governance")),
         ("Executive Sponsorship", pb_dict.get("executive_sponsorship") or gov_dom.get("service_owner_accountability")),
-        ("CSI & Improvement Cadence", csi_dom.get("continual_improvement_register") or csi_dom.get("proactive_problem_management")),
+        ("Continual Improvement Cadence", csi_dom.get("continual_improvement_register") or csi_dom.get("proactive_problem_management")),
         ("OCM & Federated Rollout", pb_dict.get("ocm_stage") or pb_dict.get("federated_pacing_notes") or csi_dom.get("ocm_adoption_enablement")),
         ("GRC & Audit Controls", gov_dom.get("grc_audit_control_automation") or gov_dom.get("service_financial_transparency")),
     ):
@@ -4907,7 +4907,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             (f"{pracs[leader_idx]} leads ({current_scores[leader_idx]}/20)", "Strongest assessed service practice in the 5-Dimension review."),
             (f"{pracs[laggard_idx]} lags ({current_scores[laggard_idx]}/20)", "Primary bottleneck — highest priority for structured remediation."),
             ("Target Gap Pacing", f"Average gap of {avg_gap} points across assessed practices drives roadmap pacing."),
-            ("5 Orthogonal Dimensions", "Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & CSI (0–4 each)."),
+            ("5 Orthogonal Dimensions", "Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement (0–4 each)."),
         ):
             p1 = tf_sb.add_paragraph()
             p1.text = f"• {p_title}"
@@ -4932,7 +4932,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             "process": "Process & Workflow",
             "people": "People & Culture",
             "automation": "Technology & Automation",
-            "metrics": "Metrics & CSI",
+            "metrics": "Metrics & Continual Improvement",
         }
         dim_avgs = {}
         for dk in dim_labels:

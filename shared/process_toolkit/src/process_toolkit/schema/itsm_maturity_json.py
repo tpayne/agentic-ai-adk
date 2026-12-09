@@ -286,7 +286,7 @@ def diagnose_itsm_maturity_missing_fields(
          bool((domains.get("service_desk_and_experience") or {}).get("first_contact_resolution_percentage") or (domains.get("service_desk_and_experience") or {}).get("self_service_deflection_percentage")),
          "What is your Service Desk First-Contact Resolution (FCR %), self-service deflection rate, automated request fulfillment rate, and Knowledge (KCS) maturity?",
          ["service_management_domains.service_desk_and_experience.first_contact_resolution_percentage", "service_management_domains.service_desk_and_experience.self_service_deflection_percentage"]),
-        ("Problem Management & CSI",
+        ("Problem Management & Continual Improvement",
          bool((domains.get("problem_and_improvement") or {}).get("proactive_problem_management") or (domains.get("problem_and_improvement") or {}).get("repeat_incident_rate_percentage")),
          "What percentage of incidents are repeat issues, how mature is proactive root-cause analysis / KEDB linkage, and do you maintain a funded continual improvement register?",
          ["service_management_domains.problem_and_improvement.proactive_problem_management", "service_management_domains.problem_and_improvement.repeat_incident_rate_percentage"]),

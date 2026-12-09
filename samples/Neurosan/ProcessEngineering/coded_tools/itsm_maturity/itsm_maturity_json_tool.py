@@ -88,7 +88,7 @@ class DiagnoseItsmMaturityMissingFieldsCodedTool(CodedTool):
 
 class SummarizeItsmDimensionBottlenecksCodedTool(CodedTool):
     """Computes real per-dimension (Governance & Policy, Process & Workflow, People & Culture,
-    Technology & Automation, Metrics & CSI) averages from captured dimension_assessments."""
+    Technology & Automation, Metrics & Continual Improvement) averages from captured dimension_assessments."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         payload = args.get("json_content")

@@ -394,8 +394,12 @@ def etl_merge_itsm_maturity_extractions(
             f"were reported by inspect_itsm_maturity_directory_assets; verify no chunks were skipped."
         )
 
-    # Sync typed numeric executive_summary fields
-    es = merged.setdefault("executive_summary", {})
+    # Sync typed numeric executive_summary fields. `setdefault` alone doesn't help when
+    # a base/extraction document explicitly set this key to `null` (not merely absent) --
+    # CONFIRMED AS A REAL CRASH RISK since this merges externally-sourced extraction JSON.
+    if not isinstance(merged.get("executive_summary"), dict):
+        merged["executive_summary"] = {}
+    es = merged["executive_summary"]
     if has_captured_value(es.get("annual_ticket_volume")) and es.get("annual_ticket_volume_count") is None:
         es["annual_ticket_volume_count"] = parse_ticket_count(es.get("annual_ticket_volume"))
     if has_captured_value(es.get("annual_it_ops_spend_estimate")) and es.get("annual_it_ops_spend_usd") is None:

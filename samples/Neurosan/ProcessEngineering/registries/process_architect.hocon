@@ -1446,7 +1446,7 @@ Examples:
 Trigger on: planning/scoping an ITSM maturity assessment, discovery interview questions, missing field diagnosis,
 exporting/importing the 12-tab Excel questionnaire, applying practice weighting presets or quick telemetry updates
 via update_itsm_maturity_assessment, generating the executive deck (.pptx), or explaining 5-Dimension bottlenecks
-(Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & CSI).
+(Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement).
 -> Call: /itsm_maturity_consultant
 
 ### 4s. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT QUALITY AUDIT & REVIEW

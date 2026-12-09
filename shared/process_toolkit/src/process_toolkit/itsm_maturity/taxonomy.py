@@ -107,7 +107,7 @@ MATURITY_OBSERVABLE_EVIDENCE: Dict[str, Dict[str, Any]] = {
         "observable_criteria": (
             "KPIs and XLAs/SLOs reviewed monthly with named service owners accountable for outcomes",
             "Process compliance verified >= 90% via automated workflow gates and audit dashboards",
-            "Active prioritized Continual Improvement (CSI) backlog maintained and funded",
+            "Active prioritized Continual Improvement backlog maintained and funded",
             "Auto-discovered Tier-1 CMDB, CI/CD change integration, and KCS attach-rate tracking",
         ),
     },
@@ -225,7 +225,7 @@ LIFECYCLE_STAGE_RATIONALE: Tuple[Dict[str, str], ...] = (
     },
     {
         "stage": "Improve",
-        "practices": "1.6 Product Model/Workforce/CSI, 2.3 Problem & Root-Cause Elimination",
+        "practices": "1.6 Product Model/Workforce/Continual Improvement, 2.3 Problem & Root-Cause Elimination",
         "rationale": "Drives structural elimination of repeat defects, practitioner capability growth, and funded continual improvement cycles.",
     },
 )
@@ -763,14 +763,13 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         domain_key="service_strategy_and_governance",
         default_weight=3.5,
         industry_benchmark=2.5,
-        description="Aligns product/platform teams and shared services with ITSM, governing workforce role clarity, skills/succession, OCM adoption, and funded CSI backlogs.",
+        description="Aligns product/platform teams and shared services with ITSM, governing workforce role clarity, skills/succession, OCM adoption, and funded improvement backlogs.",
         weighting_guidance="Sustains cultural adoption across product-model shifts and modern engineering teams.",
-        short_name="Product Model & CSI",
+        short_name="Product Model & Continual Improvement",
         domain_data_key="problem_and_improvement",
         aliases=(
             "Organizational Change & Continual Improvement",
             "Continual Improvement",
-            "CSI",
             "Product Operating Model",
             "Workforce & Skills",
         ),
@@ -1094,8 +1093,8 @@ ITSM_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
     ),
     ScorecardAreaSpec(
         id="SMM-003",
-        label="Service Operations: Problem, Product Model, Workforce & CSI",
-        short_domain="Problem, Culture & CSI",
+        label="Service Operations: Problem, Product Model, Workforce & Continual Improvement",
+        short_domain="Problem, Culture & Continual Improvement",
         phase="Improve",
         default_weight=9.0,
         practice_names=(
@@ -1104,8 +1103,8 @@ ITSM_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         ),
         rubric_initial="No formal problem practice; siloed IT/product teams; no role clarity or funded improvement backlog.",
         rubric_defined="Reactive RCA on major incidents; documented improvement log; standard onboarding training and periodic cross-team reviews.",
-        rubric_optimizing="Proactive trend-driven Problem elimination; integrated Product/Platform/ITSM operating model; continuous skills succession and OKR-linked CSI backlog.",
-        rubric_action="Stand up proactive Problem trend sprints, align Product/Platform teams with ITSM governance, and fund an OKR-linked CSI register.",
+        rubric_optimizing="Proactive trend-driven Problem elimination; integrated Product/Platform/ITSM operating model; continuous skills succession and OKR-linked improvement backlog.",
+        rubric_action="Stand up proactive Problem trend sprints, align Product/Platform teams with ITSM governance, and fund an OKR-linked improvement register.",
     ),
     ScorecardAreaSpec(
         id="SMM-004",
@@ -1298,7 +1297,7 @@ ITSM_DIMENSION_DEFINITIONS: Dict[str, Dict[str, str]] = {
         "0": "No consistent operational metrics or reporting.",
         "1": "Basic volume counts reported manually after month-end.",
         "2": "Standardized operational KPI dashboards (MTTR, SLA attainment, backlog).",
-        "3": "Real-time SLA + XLA/DEX telemetry with governed KPI definitions driving proactive Problem & CSI backlogs.",
+        "3": "Real-time SLA + XLA/DEX telemetry with governed KPI definitions driving proactive Problem & improvement backlogs.",
         "4": "Predictive analytics linking service reliability directly to business revenue and employee productivity.",
     },
 }

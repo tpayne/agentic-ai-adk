@@ -285,11 +285,19 @@ def _parse_numeric_kpi(val: Any) -> Optional[float]:
     s = str(val).strip()
     if not s:
         return None
-    # Prefer observed/actual figure if conflict string present
+    # Prefer observed/actual figure if conflict string present. CONFIRMED AS A REAL
+    # BUG: this only matched the "NUMBER (observed...)" parenthetical form, unlike
+    # update.py's _extract_observed_metric_number which also matches the
+    # label-before-value form ("Observed 61.5%", no parentheses) -- free text in
+    # that style silently fell through to the generic "first number" match below,
+    # which grabs the inflated claimed figure instead of the observed one.
     if re.search(r"\b(?:observed|actual|telemetry|csv|empirical)\b", s, re.IGNORECASE):
         m_b = re.search(r"(\d+(?:\.\d+)?)\s*%?\s*\(\s*(?:observed|actual|telemetry|csv|empirical)", s, re.IGNORECASE)
         if m_b:
             return float(m_b.group(1))
+        m_a = re.search(r"\b(?:observed|actual|telemetry|csv|empirical)[^0-9]{0,20}(\d+(?:\.\d+)?)", s, re.IGNORECASE)
+        if m_a:
+            return float(m_a.group(1))
     # Convert 5-point CSAT ratios (e.g. "3.8 / 5.0") to percentage
     m_ratio = re.match(r"^\s*(\d+(?:\.\d+)?)\s*/\s*5(?:\.0+)?\s*$", s)
     if m_ratio:
@@ -1149,9 +1157,17 @@ def summarize_lifecycle_coverage(profile: Dict[str, Any]) -> List[Dict[str, Any]
         items = buckets.get(stage) or []
         if not items:
             continue
-        w_sum = sum(float(x.get("weight_pct") or 1.0) for x in items)
-        avg_cur = round(sum(float(x["current_score"]) * float(x.get("weight_pct") or 1.0) for x in items) / w_sum, 2) if w_sum > 0 else None
-        avg_tgt = round(sum(float(x.get("target_score") or 3.8) * float(x.get("weight_pct") or 1.0) for x in items) / w_sum, 2) if w_sum > 0 else None
+        # CONFIRMED AS A REAL BUG: `x.get("weight_pct") or 1.0` treated a
+        # legitimately user-configured weight_pct of exactly 0.0 (e.g. a
+        # deliberately excluded/decommissioned practice) the same as a
+        # missing weight, silently reintroducing it at full weight.
+        def _w(x: Dict[str, Any]) -> float:
+            v = x.get("weight_pct")
+            return float(v) if v is not None else 1.0
+
+        w_sum = sum(_w(x) for x in items)
+        avg_cur = round(sum(float(x["current_score"]) * _w(x) for x in items) / w_sum, 2) if w_sum > 0 else None
+        avg_tgt = round(sum(float(x.get("target_score") or 3.8) * _w(x) for x in items) / w_sum, 2) if w_sum > 0 else None
         summary.append({
             "stage": stage,
             "assessed_count": len(items),
@@ -1715,21 +1731,43 @@ def validate_itsm_maturity_consistency(data: Optional[Dict[str, Any]]) -> Dict[s
     return {"consistent": len(issues) == 0, "issues": issues}
 
 
+def _has_full_dimension_coverage(dims: Any) -> bool:
+    """True only when ALL 5 orthogonal dimensions are captured (not just enough for
+    `derive_maturity_from_5_dimensions` to return a non-None value from as little as 1 of 5) --
+    the bar for treating a dimension-derived score as authoritative enough to replace a manual one."""
+    if not isinstance(dims, dict):
+        return False
+    return all(
+        isinstance(dims.get(k), (int, float)) and not isinstance(dims.get(k), bool)
+        for k in ITSM_DIMENSION_KEYS
+    )
+
+
 def strip_redundant_manual_practice_scores(data: Dict[str, Any]) -> int:
     """Release Hardening #2: Removes manually stored `current_score` / `target_score` fields
-    on any practice that provides `current_dimensions` / `target_dimensions`, enforcing a strict
-    single-source derivation chain: Dimension Scores -> Practice Score -> Domain Score -> Overall Score."""
+    on any practice that provides a FULLY CAPTURED `current_dimensions` / `target_dimensions`
+    (all 5 of 5), enforcing a strict single-source derivation chain: Dimension Scores ->
+    Practice Score -> Domain Score -> Overall Score.
+
+    CONFIRMED AS A REAL BUG: this used to strip the manual score whenever
+    `derive_maturity_from_5_dimensions(...) is not None`, which only requires ONE of the 5
+    dimensions to be captured (that helper is intentionally tolerant of partial data for its
+    OTHER callers, e.g. the main profile resolver). A practice with a carefully assessed manual
+    `current_score` plus just 1 sparsely-captured dimension (e.g. from an in-progress workshop)
+    had its more complete manual assessment silently discarded in favor of a score derived from
+    20% of the intended dimension data.
+    """
     if not isinstance(data, dict):
         return 0
     removed = 0
     for p in (data.get("practice_assessments") or []):
         if not isinstance(p, dict):
             continue
-        if isinstance(p.get("current_dimensions"), dict) and derive_maturity_from_5_dimensions(p["current_dimensions"]) is not None:
+        if _has_full_dimension_coverage(p.get("current_dimensions")):
             if "current_score" in p:
                 del p["current_score"]
                 removed += 1
-        if isinstance(p.get("target_dimensions"), dict) and derive_maturity_from_5_dimensions(p["target_dimensions"]) is not None:
+        if _has_full_dimension_coverage(p.get("target_dimensions")):
             if "target_score" in p:
                 del p["target_score"]
                 removed += 1
@@ -1746,7 +1784,18 @@ def synchronize_itsm_maturity_derived_scores(data: Dict[str, Any]) -> Dict[str, 
     strip_redundant_manual_practice_scores(data)
     prof = resolve_itsm_maturity_profile(data)
     es = data.get("executive_summary")
-    if isinstance(es, dict) and has_captured_executive_summary(data):
+    if isinstance(es, dict):
+        # CONFIRMED AS A REAL BUG: this used to also require
+        # has_captured_executive_summary(data) -- i.e. executive_summary already
+        # had to contain substantive data before this function would write the
+        # computed profile INTO it, which is backwards for this function's whole
+        # purpose. A brand-new assessment scored purely via practice_assessments/
+        # dimension_assessments (executive_summary still all-null from the
+        # template) never got its computed maturity_score/overall_maturity
+        # written here, so it silently stayed None through persistence, Word,
+        # Excel, and PowerPoint generation. The `prof.get(...) is not None`
+        # checks below already prevent fabricating a score when there's no real
+        # captured data to compute one from -- that's the only guard needed.
         if prof.get("overall_current") is not None:
             es["maturity_score"] = prof["overall_current"]
             es["overall_maturity"] = prof["overall_current_maturity"]

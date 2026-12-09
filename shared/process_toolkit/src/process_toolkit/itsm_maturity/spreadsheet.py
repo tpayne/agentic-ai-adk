@@ -471,24 +471,24 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "topic": "Continual Improvement Register & Governance",
                 "question": "Is there a formal, prioritized Continual Improvement Register (CIR) linking operational pain points to funded improvement sprints?",
                 "description": "Measures whether improvement ideas actually receive backlog capacity and ROI tracking instead of stalling in slide decks.",
-                "metric_type": "Choice: [Funded CSI Backlog Linked to Business OKRs / Active Quarterly CSI Register with Owners / Documented Improvement Log / Occasional Post-Outage Fixes / No Formal Improvement Process]",
-                "guidance": "Initial: None | Defined: Documented log | Optimizing: Funded CSI backlog linked to business OKRs.",
+                "metric_type": "Choice: [Funded Improvement Backlog Linked to Business OKRs / Active Quarterly Improvement Register with Owners / Documented Improvement Log / Occasional Post-Outage Fixes / No Formal Improvement Process]",
+                "guidance": "Initial: None | Defined: Documented log | Optimizing: Funded improvement backlog linked to business OKRs.",
                 "target_field": "service_management_domains.problem_and_improvement.continual_improvement_register",
                 "choices": [
-                    "Funded CSI Backlog Linked to Business OKRs",
-                    "Active Quarterly CSI Register with Owners",
+                    "Funded Improvement Backlog Linked to Business OKRs",
+                    "Active Quarterly Improvement Register with Owners",
                     "Documented Improvement Log",
                     "Occasional Post-Outage Fixes",
                     "No Formal Improvement Process",
                 ],
                 "maturity_formula": _choice_formula(
-                    "Funded CSI Backlog Linked to Business OKRs",
-                    "Active Quarterly CSI Register with Owners",
+                    "Funded Improvement Backlog Linked to Business OKRs",
+                    "Active Quarterly Improvement Register with Owners",
                     "Documented Improvement Log",
                     "Occasional Post-Outage Fixes",
                 ),
                 "scope": "Continual Improvement",
-                "evidence_example": "Continual Service Improvement (CSI) Register & Sprint Closure Metrics",
+                "evidence_example": "Continual Improvement Register & Sprint Closure Metrics",
             },
             {
                 "id": "SG-07",
@@ -1703,16 +1703,24 @@ for _tab in QUESTIONNAIRE_TABS:
         _leaf = _tf.split(".")[-1] if _tf else ""
         if len(_choices) >= 5:
             _item["measurement_class"] = "capability_maturity"
-            _na_ch = _choices[5] if len(_choices) > 5 else None
-            _item["maturity_formula"] = _choice_formula(
-                _choices[0],
-                _choices[1],
-                _choices[2],
-                _choices[3],
-                init_choice=_choices[4],
-                na_choice=_na_ch,
-                norm_col=_norm_col,
-            )
+            # Only auto-generate from positional choices[0..5] order when the item
+            # hasn't already authored its own maturity_formula -- CONFIRMED AS A REAL
+            # BUG (regressed from an earlier fix during the v2.0 rewrite): this used
+            # to unconditionally overwrite ANY explicit formula whenever
+            # len(choices) >= 5, silently discarding hand-written N/A/catch-all
+            # branches (e.g. AR-06/AR-07's na_choice-only calls) the moment a future
+            # edit needed non-positional grading logic.
+            if "maturity_formula" not in _item:
+                _na_ch = _choices[5] if len(_choices) > 5 else None
+                _item["maturity_formula"] = _choice_formula(
+                    _choices[0],
+                    _choices[1],
+                    _choices[2],
+                    _choices[3],
+                    init_choice=_choices[4],
+                    na_choice=_na_ch,
+                    norm_col=_norm_col,
+                )
         elif _leaf in OPERATIONAL_KPI_BENCHMARKS:
             _item["measurement_class"] = "operational_kpi"
             _kspec = OPERATIONAL_KPI_BENCHMARKS[_leaf]

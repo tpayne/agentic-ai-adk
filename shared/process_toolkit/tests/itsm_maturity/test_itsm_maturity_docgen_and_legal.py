@@ -47,7 +47,16 @@ FORBIDDEN_TRADEMARK_PATTERNS = (
     re.compile(r"\bService\s+Value\s+System\b", re.IGNORECASE),
     re.compile(r"\bService\s+Value\s+Chain\b", re.IGNORECASE),
     re.compile(r"\bFour\s+Dimensions\s+of\s+Service\s+Management\b", re.IGNORECASE),
-    re.compile(r"\b7\s+Guiding\s+Principles\b", re.IGNORECASE),
+    # CONFIRMED AS A REAL GAP: this used to require the leading "7", so a
+    # variant phrasing ("the Guiding Principles", "Guiding Principles of
+    # service management") would slip past undetected.
+    re.compile(r"\bGuiding\s+Principles\b", re.IGNORECASE),
+    # CONFIRMED AS A REAL LEAK (now fixed at the source in taxonomy.py/
+    # spreadsheet.py): "CSI"/"Continual Service Improvement (CSI)" is ITIL
+    # v3/4-specific terminology for what this tool calls "Continual
+    # Improvement" -- guard against it reappearing.
+    re.compile(r"\bCSI\b", re.IGNORECASE),
+    re.compile(r"\bContinual\s+Service\s+Improvement\b", re.IGNORECASE),
 )
 
 

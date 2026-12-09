@@ -132,7 +132,7 @@
         "evidence_source": "MSP QBR Decks & SOC Escalation Runbook"
       },
       {
-        "area": "Problem, Culture & CSI",
+        "area": "Problem, Culture & Continual Improvement",
         "confidence": "Low",
         "confidence_pct": 40.0,
         "evidence_quality": "Self-Declared",
@@ -481,7 +481,7 @@
       "domain": "Service Strategy, Governance & Value",
       "assessed": true,
       "industry_benchmark": 2.5,
-      "current_situation": "Documented CSI log exists, but product teams bypass ITSM and key-person dependencies persist.",
+      "current_situation": "Documented Continual Improvement log exists, but product teams bypass ITSM and key-person dependencies persist.",
       "recommendation": "Integrate product/platform teams with shared ITSM guardrails and establish a skills/succession matrix.",
       "current_dimensions": {
         "governance": 2,

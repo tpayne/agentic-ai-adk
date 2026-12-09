@@ -753,10 +753,17 @@ def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[
     fig, ax = plt.subplots(figsize=(10.5, 4.6), dpi=180)
     fig.patch.set_facecolor("white")
 
+    # CONFIRMED AS A REAL BUG: `d["target_score"] or 3.8` / `d["future_score"] or
+    # 4.5` / `profile["overall_current"] or 2.5` fabricated bars for any
+    # assessed domain/overall figure that genuinely had no captured target/
+    # future/current value. NaN lets matplotlib simply omit that bar.
+    def _or_nan(v: Optional[float]) -> float:
+        return v if v is not None else float("nan")
+
     labels = [d["short_name"] for d in assessed_doms] + ["Overall\nComposite"]
-    cur_v = [d["current_score"] for d in assessed_doms] + [profile["overall_current"] or 2.5]
-    tgt_v = [d["target_score"] or 3.8 for d in assessed_doms] + [profile["overall_target"] or 3.8]
-    fut_v = [d["future_score"] or 4.5 for d in assessed_doms] + [profile["overall_future"] or 4.5]
+    cur_v = [d["current_score"] for d in assessed_doms] + [_or_nan(profile.get("overall_current"))]
+    tgt_v = [_or_nan(d["target_score"]) for d in assessed_doms] + [_or_nan(profile.get("overall_target"))]
+    fut_v = [_or_nan(d["future_score"]) for d in assessed_doms] + [_or_nan(profile.get("overall_future"))]
 
     x = np.arange(len(labels))
     w = 0.25
@@ -767,12 +774,14 @@ def render_maturity_journey(profile: Dict[str, Any], out_path: str) -> Optional[
     for bars, col in ((b1, _NAVY), (b2, _TEAL), (b3, _PURPLE)):
         for bar in bars:
             h_v = bar.get_height()
+            if math.isnan(h_v):
+                continue
             ax.text(bar.get_x() + bar.get_width() / 2.0, h_v + 0.08, f"{h_v:.1f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=col)
 
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=8.8, fontweight="bold")
     ax.set_ylim(0, 5.5)
-    ax.set_ylabel("Capability Maturity Score (1.0 - 5.0)", fontsize=9)
+    ax.set_ylabel(f"Capability Maturity Score ({MATURITY_SCORE_MIN:.1f} - {MATURITY_SCORE_MAX:.1f})", fontsize=9)
     ax.set_title(
         "Service Management Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision",
         fontsize=10.5, fontweight="bold", color=_NAVY, pad=24,
@@ -927,9 +936,17 @@ def render_maturity_trend_chart(data: Dict[str, Any], profile: Dict[str, Any], o
     if obs_idx:
         ax.plot([x[i] for i in obs_idx], [scores[i] for i in obs_idx], color=_NAVY, linewidth=2.8, marker="o", markersize=8, label="Observed / Current Baseline", zorder=4)
     if proj_idx:
-        start_i = obs_idx[-1] if obs_idx else proj_idx[0]
-        seg_x = [x[start_i]] + [x[i] for i in proj_idx]
-        seg_y = [scores[start_i]] + [scores[i] for i in proj_idx]
+        # CONFIRMED AS A REAL BUG: when obs_idx is empty (no entry tagged
+        # observed/baseline/current -- reachable, since status defaults to
+        # "observed" only when the field is omitted, not when every entry
+        # explicitly sets a different status), this used to prepend
+        # proj_idx[0] onto a segment that already starts with proj_idx[0],
+        # duplicating the first plotted point.
+        seg_x = [x[i] for i in proj_idx]
+        seg_y = [scores[i] for i in proj_idx]
+        if obs_idx:
+            seg_x = [x[obs_idx[-1]]] + seg_x
+            seg_y = [scores[obs_idx[-1]]] + seg_y
         ax.plot(seg_x, seg_y, color=_TEAL, linewidth=2.6, linestyle="--", marker="D", markersize=7.5, label="Planned Trajectory (Target → Vision)", zorder=4)
 
     # Confidence uncertainty band on current point
@@ -951,7 +968,7 @@ def render_maturity_trend_chart(data: Dict[str, Any], profile: Dict[str, Any], o
     ax.set_xticklabels(periods, fontsize=8.8, fontweight="bold")
     ax.set_xlim(-0.35, len(periods) - 0.65)
     ax.set_ylim(0.0, 5.4)
-    ax.set_ylabel("Composite Capability Maturity (1.0 - 5.0)", fontsize=8.8)
+    ax.set_ylabel(f"Composite Capability Maturity ({MATURITY_SCORE_MIN:.1f} - {MATURITY_SCORE_MAX:.1f})", fontsize=8.8)
     ax.set_title("Multi-Year ITSM Capability Maturity Trajectory & Target Horizon", fontsize=10.6, fontweight="bold", color=_NAVY, pad=24)
     ax.grid(axis="y", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
@@ -978,8 +995,12 @@ def _draw_gauge(ax: Any, score: float, benchmark: Optional[float], title: str, a
         wedge = patches.Wedge((0, 0), 1.0, t2, t1, width=0.22, facecolor=col, alpha=0.22, edgecolor="white", linewidth=1.2)
         ax.add_patch(wedge)
 
-    # Filled active arc
-    frac = max(0.0, min(1.0, score / 5.0))
+    # Filled active arc. CONFIRMED AS A REAL BUG: this divided by a literal 5.0
+    # instead of MATURITY_SCORE_MAX (4.8) -- the same ceiling-mismatch pattern
+    # already fixed in resolve_itsm_maturity_profile -- so a genuinely maxed-out
+    # "Optimizing" score (4.8) rendered at 96% of the arc and labelled "/ 5.0",
+    # visually implying the organization hadn't reached the real top of the scale.
+    frac = max(0.0, min(1.0, score / MATURITY_SCORE_MAX))
     fill_end = 180 - frac * 180
     active = patches.Wedge((0, 0), 1.0, fill_end, 180, width=0.22, facecolor=accent, edgecolor="none")
     ax.add_patch(active)
@@ -990,11 +1011,11 @@ def _draw_gauge(ax: Any, score: float, benchmark: Optional[float], title: str, a
     ax.add_patch(patches.Circle((0, 0), 0.06, facecolor=_NAVY))
 
     if benchmark is not None:
-        b_ang = math.radians(180 - max(0.0, min(1.0, benchmark / 5.0)) * 180)
+        b_ang = math.radians(180 - max(0.0, min(1.0, benchmark / MATURITY_SCORE_MAX)) * 180)
         ax.plot([0.78 * math.cos(b_ang), 1.05 * math.cos(b_ang)], [0.78 * math.sin(b_ang), 1.05 * math.sin(b_ang)], color=_AMBER, linewidth=2.4)
 
     ax.text(0, 0.28, f"{score:.2f}", ha="center", va="center", fontsize=20, fontweight="bold", color=_NAVY)
-    ax.text(0, 0.06, f"/ 5.0  ({score_to_maturity_level(score)})", ha="center", va="center", fontsize=8.5, fontweight="bold", color=accent)
+    ax.text(0, 0.06, f"/ {MATURITY_SCORE_MAX:.1f}  ({score_to_maturity_level(score)})", ha="center", va="center", fontsize=8.5, fontweight="bold", color=accent)
     ax.text(0, 1.15, title, ha="center", va="center", fontsize=10, fontweight="bold", color=_NAVY)
 
 
@@ -1002,7 +1023,11 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     cur = profile.get("overall_current")
     if cur is None:
         return None
-    tgt = profile.get("overall_target") or min(4.8, round(cur + 1.0, 1))
+    # CONFIRMED AS A REAL BUG (anti-fabrication violation): this used to fabricate
+    # a "Target State Maturity" of cur+1.0 whenever no real target was ever
+    # captured, rendering it in a gauge indistinguishable from a genuine captured
+    # target. Only draw the target gauge when a real target score exists.
+    tgt = profile.get("overall_target")
     bench = profile.get("overall_benchmark")
 
     fig = plt.figure(figsize=(11.5, 4.8), dpi=180)
@@ -1010,15 +1035,26 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1.0, 1.65], wspace=0.22)
 
     _draw_gauge(fig.add_subplot(gs[0]), cur, bench, "Current Weighted Maturity", _BLUE)
-    _draw_gauge(fig.add_subplot(gs[1]), tgt, bench, "Target State Maturity", _TEAL)
+    ax_tgt = fig.add_subplot(gs[1])
+    if tgt is not None:
+        _draw_gauge(ax_tgt, tgt, bench, "Target State Maturity", _TEAL)
+    else:
+        ax_tgt.axis("off")
+        ax_tgt.text(0.5, 0.55, "Target State Maturity", ha="center", va="center", fontsize=10, fontweight="bold", color=_NAVY, transform=ax_tgt.transAxes)
+        ax_tgt.text(0.5, 0.35, "Not yet captured", ha="center", va="center", fontsize=9, color="#64748B", transform=ax_tgt.transAxes)
 
     ax = fig.add_subplot(gs[2])
     assessed_doms = [d for d in profile["domains"] if d["assessed"] and d["current_score"] is not None]
     labels = [f"{d['short_name']}\n({d['weight_pct']:.0f}%)" for d in assessed_doms]
     y = np.arange(len(assessed_doms))
     c_vals = [d["current_score"] for d in assessed_doms]
-    t_vals = [d["target_score"] or 4.0 for d in assessed_doms]
-    b_vals = [d["benchmark_score"] or 2.7 for d in assessed_doms]
+    # CONFIRMED AS A REAL BUG: `d["target_score"] or 4.0` / `d["benchmark_score"]
+    # or 2.7` fabricated a target/benchmark bar for any assessed domain that
+    # genuinely had no captured target/benchmark (reachable: a domain can be
+    # "assessed" via current_score alone with zero target data). Using NaN
+    # instead of a fake constant means matplotlib simply omits that bar/marker.
+    t_vals = [d["target_score"] if d["target_score"] is not None else float("nan") for d in assessed_doms]
+    b_vals = [d["benchmark_score"] if d["benchmark_score"] is not None else float("nan") for d in assessed_doms]
 
     ax.barh(y + 0.18, c_vals, height=0.32, color=_BLUE, label="Current")
     ax.barh(y - 0.18, t_vals, height=0.32, color=_TEAL, alpha=0.85, label="Target")
@@ -1028,12 +1064,13 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
             ax.text(cv - 0.12, idx + 0.18, f"{cv:.1f}", va="center", ha="right", fontsize=8.0, fontweight="bold", color="white", zorder=4)
         else:
             ax.text(cv + 0.10, idx + 0.18, f"{cv:.1f}", va="center", ha="left", fontsize=8.0, fontweight="bold", color=_NAVY, zorder=4)
-        ax.text(tv + 0.08, idx - 0.18, f"{tv:.1f}", va="center", ha="left", fontsize=8.0, fontweight="bold", color=_TEAL, zorder=4)
+        if not math.isnan(tv):
+            ax.text(tv + 0.08, idx - 0.18, f"{tv:.1f}", va="center", ha="left", fontsize=8.0, fontweight="bold", color=_TEAL, zorder=4)
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=8.5, fontweight="bold")
     ax.invert_yaxis()
     ax.set_xlim(0, 5.55)
-    ax.set_xlabel("Maturity Score (1.0 - 5.0)", fontsize=8.6, labelpad=6)
+    ax.set_xlabel(f"Maturity Score ({MATURITY_SCORE_MIN:.1f} - {MATURITY_SCORE_MAX:.1f})", fontsize=8.6, labelpad=6)
     dom_title = (
         "4-Domain Maturity Breakdown vs. Benchmark"
         if len(assessed_doms) == len(profile["domains"])
@@ -1141,7 +1178,10 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> Op
         pracs = [p for p in dom["practices"] if p["assessed"] and p["current_score"] is not None]
         y = np.arange(len(pracs))
         c_v = [p["current_score"] for p in pracs]
-        t_v = [p["target_score"] or 4.0 for p in pracs]
+        # CONFIRMED AS A REAL BUG: `p["target_score"] or 4.0` fabricated a target
+        # bar for any assessed practice with no captured target; NaN lets
+        # matplotlib simply omit that bar instead.
+        t_v = [p["target_score"] if p["target_score"] is not None else float("nan") for p in pracs]
         b_v = [p["industry_benchmark"] for p in pracs]
         ax.barh(y + 0.17, c_v, height=0.30, color=dom["color"], label="Current")
         ax.barh(y - 0.17, t_v, height=0.30, color="#94A3B8", alpha=0.75, label="Target")
@@ -1152,7 +1192,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> Op
         ax.set_yticklabels([f"{p['id']} {p['short_name']}" for p in pracs], fontsize=8)
         ax.invert_yaxis()
         ax.set_xlim(0, 5.4)
-        ax.set_title(f"D{dom['number']}: {dom['title']} ({dom['current_score']:.1f}/5)", fontsize=9.2, fontweight="bold", color=dom["color"])
+        ax.set_title(f"D{dom['number']}: {dom['title']} ({dom['current_score']:.1f}/{MATURITY_SCORE_MAX:.1f})", fontsize=9.2, fontweight="bold", color=dom["color"])
         ax.grid(axis="x", linestyle="--", alpha=0.35)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -1168,7 +1208,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> Op
         else f"{n_dom} Assessed Domain{'s' if n_dom != 1 else ''} × {assessed_p} Practice{'s' if assessed_p != 1 else ''}"
     )
     fig.suptitle(
-        f"Service Management Maturity Dashboard ({scope_lbl}) — Composite: {ov:.2f}/5.0 ({profile.get('overall_current_maturity')})"
+        f"Service Management Maturity Dashboard ({scope_lbl}) — Composite: {ov:.2f}/{MATURITY_SCORE_MAX:.1f} ({profile.get('overall_current_maturity')})"
         if ov is not None else f"Service Management Maturity Dashboard ({scope_lbl})",
         fontsize=11.2, fontweight="bold", color=_NAVY, y=0.98,
     )
@@ -1186,7 +1226,8 @@ def render_domain_practice_card(dom: Dict[str, Any], out_path: str) -> Optional[
     fig.patch.set_facecolor("white")
     y = np.arange(len(pracs))
     c_v = [p["current_score"] for p in pracs]
-    t_v = [p["target_score"] or 4.0 for p in pracs]
+    # CONFIRMED AS A REAL BUG: same fabrication pattern as render_full_maturity_dashboard.
+    t_v = [p["target_score"] if p["target_score"] is not None else float("nan") for p in pracs]
     b_v = [p["industry_benchmark"] for p in pracs]
 
     ax.barh(y + 0.18, c_v, height=0.32, color=dom["color"], label="Current Score")
@@ -1194,15 +1235,16 @@ def render_domain_practice_card(dom: Dict[str, Any], out_path: str) -> Optional[
     ax.scatter(b_v, y + 0.18, color=_AMBER, s=40, marker="D", zorder=5, label="Industry Benchmark")
     for j, (cv, tv) in enumerate(zip(c_v, t_v)):
         ax.text(cv + 0.08, j + 0.18, f"{cv:.1f}", va="center", fontsize=8, fontweight="bold", color=_NAVY)
-        ax.text(tv + 0.08, j - 0.18, f"{tv:.1f}", va="center", fontsize=8, color=_TEAL)
+        if not math.isnan(tv):
+            ax.text(tv + 0.08, j - 0.18, f"{tv:.1f}", va="center", fontsize=8, color=_TEAL)
 
     ax.set_yticks(y)
     ax.set_yticklabels([f"{p['id']} {p['name']} ({p['weight_pct']:.1f}%)" for p in pracs], fontsize=8.3)
     ax.invert_yaxis()
     ax.set_xlim(0, 5.55)
-    ax.set_xlabel("Maturity Score (1.0 - 5.0)", fontsize=8.5)
+    ax.set_xlabel(f"Maturity Score ({MATURITY_SCORE_MIN:.1f} - {MATURITY_SCORE_MAX:.1f})", fontsize=8.5)
     ax.set_title(
-        f"Domain {dom['number']}: {dom['title']} — Weighted Avg {dom['current_score']:.2f}/5.0",
+        f"Domain {dom['number']}: {dom['title']} — Weighted Avg {dom['current_score']:.2f}/{MATURITY_SCORE_MAX:.1f}",
         fontsize=10, fontweight="bold", color=dom["color"], pad=22,
     )
     ax.grid(axis="x", linestyle="--", alpha=0.35)
@@ -1510,7 +1552,7 @@ def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
         ("Stage 3: Optimize (90-180 Days)", _PURPLE, 68, [
             "• Roll out AIOps correlation & self-healing",
             "• Pair contractual SLAs with user XLAs/DEX",
-            "• Embed CSI backlog into quarterly IT OKRs",
+            "• Embed Continual Improvement backlog into quarterly IT OKRs",
         ]),
     ]
     for title, col, x_pos, bullets in stages:
