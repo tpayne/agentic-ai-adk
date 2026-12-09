@@ -280,36 +280,36 @@ def test_blind_review_regressions_fixed(tmp_path):
     assert has_captured_executive_summary({"executive_summary": {"currency": "USD"}}) is False
 
     # 2. _eval_choice_maturity_formula handles OR(...) choices containing parentheses
-    for qid in ("UUC-11C", "UUC-11D", "QBV-03", "OPT-RATE-03"):
+    for qid in ("UUC-16", "UUC-17", "QBV-11", "OPT-RATE-06"):
         item = ID_TO_ITEM[qid]
         for ch in item["choices"]:
             res = _eval_choice_maturity_formula(item, ch)
             assert res in ("Crawl", "Walk", "Run", "N/A"), f"{qid} choice {ch!r} returned {res!r}"
-    assert _eval_choice_maturity_formula(ID_TO_ITEM["QBV-03"], "Decreasing / Improving (Last 12 Months)") == "Run"
-    assert _eval_choice_maturity_formula(ID_TO_ITEM["UUC-11C"], "Direct CSP Relationship (No Restrictions)") == "Run"
-    assert _eval_choice_maturity_formula(ID_TO_ITEM["UUC-11D"], "Every Few Days (2-5 Days)") == "Walk"
-    assert _eval_choice_maturity_formula(ID_TO_ITEM["OPT-RATE-03"], "1-Year Only (Conservative)") == "Walk"
+    assert _eval_choice_maturity_formula(ID_TO_ITEM["QBV-11"], "Decreasing / Improving (Last 12 Months)") == "Run"
+    assert _eval_choice_maturity_formula(ID_TO_ITEM["UUC-16"], "Direct CSP Relationship (No Restrictions)") == "Run"
+    assert _eval_choice_maturity_formula(ID_TO_ITEM["UUC-17"], "Every Few Days (2-5 Days)") == "Walk"
+    assert _eval_choice_maturity_formula(ID_TO_ITEM["OPT-RATE-06"], "1-Year Only (Conservative)") == "Walk"
 
     # 3. _eval_numeric_maturity_formula exact parity across numeric items & legacy aliases
-    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-RATE-01"], 75.0) == "Run"
-    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-RATE-02"], 90.0) == "Walk"
-    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-RATE-06"], 20.0) == "Run"
-    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-WORK-05"], 35.0) == "Walk"
-    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-WORK-06"], 85.0) == "Walk"
-    assert _eval_numeric_maturity_formula(ID_TO_ITEM["MGT-02"], 2.0) == "Run"
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-RATE-04"], 75.0) == "Run"
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-RATE-05"], 90.0) == "Walk"
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-RATE-08"], 20.0) == "Run"
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-WORK-06"], 35.0) == "Walk"
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-WORK-07"], 85.0) == "Walk"
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["MGT-07"], 2.0) == "Run"
     assert _eval_numeric_maturity_formula(ID_TO_ITEM["MGT-03"], 4.0) == "Run"
     assert _eval_numeric_maturity_formula(ID_TO_ITEM["WO-05"], 0.0) == "Run"
     assert _eval_numeric_maturity_formula(ID_TO_ITEM["NET-01"], 3.0) == "Run"
 
-    # 4. QBV-05 choice Normalized Value uses TRIM (not VALUE) so "12 Months Rolling" matches Run
+    # 4. QBV-04 choice Normalized Value uses TRIM (not VALUE) so "12 Months Rolling" matches Run
     blank_xlsx = tmp_path / "qbv05_check.xlsx"
     export_finops_assessment_spreadsheet(output_path=str(blank_xlsx), blank_template=True)
     wb_b = openpyxl.load_workbook(str(blank_xlsx))
     ws_qbv = wb_b["Quantify Business Value"]
     for r in range(5, ws_qbv.max_row + 1):
-        if ws_qbv.cell(r, 1).value == "QBV-05":
+        if ws_qbv.cell(r, 1).value == "QBV-04":
             norm_f = str(ws_qbv.cell(r, 9).value or "")
-            assert "TRIM(" in norm_f and "VALUE(" not in norm_f, f"QBV-05 Col I must not strip number: {norm_f}"
+            assert "TRIM(" in norm_f and "VALUE(" not in norm_f, f"QBV-04 Col I must not strip number: {norm_f}"
             break
 
     # 5. parse_spend_to_usd does not explode on descriptive words or leading years

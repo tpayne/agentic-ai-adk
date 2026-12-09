@@ -95,17 +95,17 @@ def test_export_finops_assessment_spreadsheet_creates_valid_xlsx(tmp_path):
     assert "Direct Cost Center Allocation Rate" in str(ws_uuc.cell(row=5, column=3).value)
 
     # Verify Optimize - Rates & Commit tab. Rows are grouped/sorted by Capability, and
-    # "Licensing & SaaS" (OPT-RATE-05, OPT-RATE-08, OPT-RATE-09) sorts before
-    # "Rate Optimization" (OPT-RATE-01..), so OPT-RATE-05 is row 5 and OPT-RATE-01 is row 8.
+    # "Licensing & SaaS" (OPT-RATE-01, OPT-RATE-02, OPT-RATE-03) sorts before
+    # "Rate Optimization" (OPT-RATE-04..), so OPT-RATE-01 is row 5 and OPT-RATE-04 is row 8.
     ws_ro = wb["Optimize - Rates & Commit"]
     assert "RATES & COMMITMENT" in str(ws_ro["A1"].value)
-    assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-05"
+    assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-01"
     assert ws_ro.cell(row=5, column=2).value == "Licensing & SaaS"
-    assert ws_ro.cell(row=6, column=1).value == "OPT-RATE-08"
+    assert ws_ro.cell(row=6, column=1).value == "OPT-RATE-02"
     assert ws_ro.cell(row=6, column=2).value == "Licensing & SaaS"
-    assert ws_ro.cell(row=7, column=1).value == "OPT-RATE-09"
+    assert ws_ro.cell(row=7, column=1).value == "OPT-RATE-03"
     assert ws_ro.cell(row=7, column=2).value == "Licensing & SaaS"
-    assert ws_ro.cell(row=8, column=1).value == "OPT-RATE-01"
+    assert ws_ro.cell(row=8, column=1).value == "OPT-RATE-04"
     assert ws_ro.cell(row=8, column=2).value == "Rate Optimization"
     assert "Current Compute Commitment Coverage" in str(ws_ro.cell(row=8, column=3).value)
 
@@ -215,17 +215,17 @@ def test_import_finops_assessment_spreadsheet_populates_json(tmp_path):
     _set_by_id(ws_uuc, "UUC-01", "85%", maturity="Walk")
     _set_by_id(ws_uuc, "UUC-03", "CostCenter, Environment, Owner, ApplicationID")
     _set_by_id(ws_uuc, "UUC-04", "Cloud Policy Deny (SCPs/Azure Policy)")
-    _set_by_id(ws_uuc, "OPT-TECH-03", "Per-Model / Per-Feature Token Attribution")
+    _set_by_id(ws_uuc, "UUC-10", "Per-Model / Per-Feature Token Attribution")
 
     # 3. Fill Optimize - Rates & Commit
     ws_ro = wb["Optimize - Rates & Commit"]
-    _set_by_id(ws_ro, "OPT-RATE-01", "82%", maturity="Walk")
-    _set_by_id(ws_ro, "OPT-RATE-02", "96%")
+    _set_by_id(ws_ro, "OPT-RATE-04", "82%", maturity="Walk")
+    _set_by_id(ws_ro, "OPT-RATE-05", "96%")
 
     # 4. Fill Optimize - Workload & Waste
     ws_wo = wb["Optimize - Workload & Waste"]
-    _set_by_id(ws_wo, "OPT-WORK-02", "18%")
-    _set_by_id(ws_wo, "OPT-WORK-04", "142 unattached disks")
+    _set_by_id(ws_wo, "OPT-WORK-03", "18%")
+    _set_by_id(ws_wo, "OPT-WORK-05", "142 unattached disks")
 
     # 5. Fill Optimize - Network, Data, AI
     ws_tech = wb["Optimize - Network, Data, AI"]
@@ -433,22 +433,22 @@ def test_questionnaire_col_d_descriptions_and_new_questions_roundtrip(tmp_path):
 
     # 2. Verify all new & split question IDs exist and rewrites contain plain-English terms
     expected_new_ids = [
-        "UUC-10A", "UUC-10B", "UUC-11A", "UUC-11B", "UUC-11C", "UUC-11D",
-        "QBV-01B", "QBV-02B", "QBV-04B", "QBV-09",
-        "OPT-WORK-08", "OPT-WORK-09",
-        "OPT-TECH-06", "OPT-TECH-07",
-        "MGT-01B", "MGT-05B", "MGT-06B",
+        "UUC-08", "UUC-09", "UUC-14", "UUC-15", "UUC-16", "UUC-17",
+        "QBV-09", "QBV-06", "QBV-03", "QBV-01",
+        "OPT-WORK-09", "OPT-WORK-10",
+        "OPT-TECH-03", "OPT-TECH-04",
+        "MGT-06", "MGT-08", "MGT-10",
     ]
     for nid in expected_new_ids:
         assert nid in seen_ids, f"Missing newly added/split question {nid}"
 
     # Spot-check rewritten plain-English wording
-    assert "FinOps Open Cost and Usage Specification" in seen_ids["UUC-07"][2] or "FinOps Open Cost" in seen_ids["UUC-07"][3]
-    assert "3 months" in seen_ids["QBV-03"][2].lower() or "12 months" in seen_ids["QBV-03"][2].lower()
-    assert "reserved instance" in seen_ids["OPT-RATE-02"][2].lower() or "savings plan" in seen_ids["OPT-RATE-02"][2].lower()
-    assert "staggered" in seen_ids["OPT-RATE-04"][2].lower()
-    assert "laddering" not in seen_ids["OPT-RATE-04"][2].lower()
-    assert "byol" in seen_ids["OPT-RATE-05"][2].lower() or "bring your own" in seen_ids["OPT-RATE-05"][2].lower()
+    assert "FinOps Open Cost and Usage Specification" in seen_ids["UUC-13"][2] or "FinOps Open Cost" in seen_ids["UUC-13"][3]
+    assert "3 months" in seen_ids["QBV-11"][2].lower() or "12 months" in seen_ids["QBV-11"][2].lower()
+    assert "reserved instance" in seen_ids["OPT-RATE-05"][2].lower() or "savings plan" in seen_ids["OPT-RATE-05"][2].lower()
+    assert "staggered" in seen_ids["OPT-RATE-07"][2].lower()
+    assert "laddering" not in seen_ids["OPT-RATE-07"][2].lower()
+    assert "byol" in seen_ids["OPT-RATE-01"][2].lower() or "bring your own" in seen_ids["OPT-RATE-01"][2].lower()
     assert "focp" not in seen_ids["MGT-03"][2].lower()
 
     # 3. Verify all 8 Scorecard rows aggregate multi-question Column J ranges via COUNTIF
@@ -466,23 +466,23 @@ def test_questionnaire_col_d_descriptions_and_new_questions_roundtrip(tmp_path):
     # 4. Fill in answers for all new/split questions and verify round-trip import into JSON
     new_answers = {
         "OV-01": "Meridian Cloud Services",
-        "UUC-10A": "Standards Defined & Grouped (Business/Ops/Security)",
-        "UUC-10B": "Automated Proportional Allocation Rules",
-        "UUC-11A": "Direct CSP Billing Access (Full)",
-        "UUC-11B": "Resource-Level Granular Billing Data",
-        "UUC-11C": "Direct CSP Relationship (No Reseller)",
-        "UUC-11D": "Near Real-Time / Multiple Times Daily",
-        "QBV-01B": "Cost per customer, Cost per API call, Cost per workload",
-        "QBV-02B": "Monitored + Influence Decisions + Management Reporting",
-        "QBV-04B": "Historical Spend + Business Forecasts + Project Plans + Seasonal Factors",
-        "QBV-09": "Automated Enforcement / Prevention Controls",
-        "OPT-WORK-08": "Intelligent Tiering / Lifecycle Optimization",
-        "OPT-WORK-09": "Automated Predictive Autoscaling",
-        "OPT-TECH-06": "Managed-First Cloud Strategy",
-        "OPT-TECH-07": "Standardized TCO & Cost-Driven Review",
-        "MGT-01B": "Dedicated FinOps Team / CoE",
-        "MGT-05B": "Automated Approval Controls / FinOps Gate",
-        "MGT-06B": "Strict Allowlist & Denylist Guardrails (SCP/Azure Policy/Org Policy)",
+        "UUC-08": "Standards Defined & Grouped (Business/Ops/Security)",
+        "UUC-09": "Automated Proportional Allocation Rules",
+        "UUC-14": "Direct CSP Billing Access (Full)",
+        "UUC-15": "Resource-Level Granular Billing Data",
+        "UUC-16": "Direct CSP Relationship (No Reseller)",
+        "UUC-17": "Near Real-Time / Multiple Times Daily",
+        "QBV-09": "Cost per customer, Cost per API call, Cost per workload",
+        "QBV-06": "Monitored + Influence Decisions + Management Reporting",
+        "QBV-03": "Historical Spend + Business Forecasts + Project Plans + Seasonal Factors",
+        "QBV-01": "Automated Enforcement / Prevention Controls",
+        "OPT-WORK-09": "Intelligent Tiering / Lifecycle Optimization",
+        "OPT-WORK-10": "Automated Predictive Autoscaling",
+        "OPT-TECH-03": "Managed-First Cloud Strategy",
+        "OPT-TECH-04": "Standardized TCO & Cost-Driven Review",
+        "MGT-06": "Dedicated FinOps Team / CoE",
+        "MGT-08": "Automated Approval Controls / FinOps Gate",
+        "MGT-10": "Strict Allowlist & Denylist Guardrails (SCP/Azure Policy/Org Policy)",
     }
     for qid, val in new_answers.items():
         tab_title, row_idx, _, _, answer_col = seen_ids[qid]
@@ -768,14 +768,14 @@ def test_scorecard_multi_question_averaging_and_2026_additions(tmp_path):
 
     # 2. Verify all 8 new questions and their exact tab & capability assignments
     expected_additions = {
-        "UUC-12": ("Understand Usage & Cost", "Reporting & Analytics"),
-        "OPT-RATE-08": ("Optimize - Rates & Commit", "Licensing & SaaS"),
-        "OPT-RATE-09": ("Optimize - Rates & Commit", "Licensing & SaaS"),
+        "UUC-18": ("Understand Usage & Cost", "Reporting & Analytics"),
+        "OPT-RATE-02": ("Optimize - Rates & Commit", "Licensing & SaaS"),
+        "OPT-RATE-03": ("Optimize - Rates & Commit", "Licensing & SaaS"),
         "OPT-RATE-10": ("Optimize - Rates & Commit", "Rate Optimization"),
         "OPT-RATE-11": ("Optimize - Rates & Commit", "Rate Optimization"),
         "OPT-RATE-12": ("Optimize - Rates & Commit", "Rate Optimization"),
-        "OPT-WORK-10": ("Optimize - Workload & Waste", "Usage Optimization"),
-        "OPT-TECH-08": ("Optimize - Network, Data, AI", "Architecting & Workload Placement"),
+        "OPT-WORK-12": ("Optimize - Workload & Waste", "Usage Optimization"),
+        "OPT-TECH-05": ("Optimize - Network, Data, AI", "Architecting & Workload Placement"),
     }
     row_lookup = {}
     for qid, (tab_title, exp_cap) in expected_additions.items():
@@ -814,17 +814,17 @@ def test_scorecard_multi_question_averaging_and_2026_additions(tmp_path):
     _set(ws_uuc, "UUC-01", "95%")  # Run (4.5)
     _set(ws_uuc, "UUC-02", "40%")  # Crawl (1.5)
     _set(ws_uuc, "UUC-04", "No Enforcement")  # Crawl (1.5)
-    _set(ws_uuc, "UUC-08", "Not Allocated")  # Crawl (1.5)
-    _set(ws_uuc, "UUC-12", "No Business / Application Portfolio Mapping")  # Crawl (1.5)
+    _set(ws_uuc, "UUC-07", "Not Allocated")  # Crawl (1.5)
+    _set(ws_uuc, "UUC-18", "No Business / Application Portfolio Mapping")  # Crawl (1.5)
     # Mark all AI questions Not Applicable -> must NOT produce Crawl for ai_and_data_platforms
-    _set(ws_uuc, "OPT-TECH-03", "Not Applicable (No Material AI / GPU Workloads)")
-    _set(wb["Quantify Business Value"], "OPT-TECH-04", "Not Applicable (No Material AI / LLM Workloads)")
-    _set(wb["Optimize - Workload & Waste"], "OPT-WORK-10", "Not Applicable (No Material GPU / AI Compute)")
-    _set(wb["Optimize - Network, Data, AI"], "OPT-TECH-08", "Not Applicable (No Material AI / LLM Workloads)")
+    _set(ws_uuc, "UUC-10", "Not Applicable (No Material AI / GPU Workloads)")
+    _set(wb["Quantify Business Value"], "QBV-12", "Not Applicable (No Material AI / LLM Workloads)")
+    _set(wb["Optimize - Workload & Waste"], "OPT-WORK-12", "Not Applicable (No Material GPU / AI Compute)")
+    _set(wb["Optimize - Network, Data, AI"], "OPT-TECH-05", "Not Applicable (No Material AI / LLM Workloads)")
     # Fill new SaaS & commercial questions
     ws_ro = wb["Optimize - Rates & Commit"]
-    _set(ws_ro, "OPT-RATE-08", "Automated SaaS Spend Ingestion & BU Chargeback")
-    _set(ws_ro, "OPT-RATE-09", "Automated Monthly Usage Tracking & Seat Reclamation")
+    _set(ws_ro, "OPT-RATE-02", "Automated SaaS Spend Ingestion & BU Chargeback")
+    _set(ws_ro, "OPT-RATE-03", "Automated Monthly Usage Tracking & Seat Reclamation")
     _set(ws_ro, "OPT-RATE-10", "Automated Monthly Burn-Down Forecast & Renewal Modeling")
     _set(ws_ro, "OPT-RATE-11", "Formal Marketplace Policy Integrated with Commit Strategy")
     _set(ws_ro, "OPT-RATE-12", "Centralized Shared Scope with Full Contract Flexibility")
@@ -844,7 +844,7 @@ def test_scorecard_multi_question_averaging_and_2026_additions(tmp_path):
     assert domains["rate_optimization"]["commitment_ownership_and_contract_model"] == "Centralized Shared Scope with Full Contract Flexibility"
     # All AI items were N/A -> ai_and_data_platforms maturity must NOT be set to Crawl
     assert domains["ai_and_data_platforms"].get("maturity", "") == ""
-    ai_caps = [c for c in res["data"]["capabilities"] if c["id"] in ("OPT-TECH-03", "OPT-TECH-04", "OPT-WORK-10", "OPT-TECH-08")]
+    ai_caps = [c for c in res["data"]["capabilities"] if c["id"] in ("UUC-10", "QBV-12", "OPT-WORK-12", "OPT-TECH-05")]
     assert len(ai_caps) == 4
     assert all(c["maturity_level"] == "N/A" and c["score"] is None for c in ai_caps)
 

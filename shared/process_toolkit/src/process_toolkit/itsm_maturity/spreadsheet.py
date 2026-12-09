@@ -353,7 +353,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
         "domain": "Service Strategy, Governance & Value",
         "items": [
             {
-                "id": "SG-01",
+                "id": "SG-14",
                 "practice": "Service Strategy & Portfolio Governance",
                 "topic": "Service Portfolio Lifecycle & Executive Alignment",
                 "question": "How formally are IT services governed across their full lifecycle (pipeline, active catalog, retirement) in alignment with business strategy?",
@@ -378,7 +378,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "IT Service Portfolio Register & Quarterly CIO Steering Pack",
             },
             {
-                "id": "SG-02",
+                "id": "SG-07",
                 "practice": "Service Catalog & Demand Management",
                 "topic": "Business Service Catalog Completeness (%)",
                 "question": "What percentage of active production IT services are published in an authoritative, business-facing service catalog with clear SLAs and request forms?",
@@ -391,7 +391,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM Service Portal Catalog Audit vs. Production Application List",
             },
             {
-                "id": "SG-03",
+                "id": "SG-08",
                 "practice": "Service Catalog & Demand Management",
                 "topic": "Named Business & Technical Service Owner Accountability",
                 "question": "Do all critical business services have named, accountable Service Owners responsible for end-to-end quality, cost, and roadmap?",
@@ -416,7 +416,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Ownership RACI & CMDB Business Service Table",
             },
             {
-                "id": "SG-04",
+                "id": "SG-10",
                 "practice": "Service Financial & Value Management",
                 "topic": "Service Unit Costing & Showback / Chargeback",
                 "question": "How transparently are total service delivery costs (infrastructure, labor, licensing, MSP) modeled and shown back to consuming business units?",
@@ -441,7 +441,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITFM / TBM Service Cost Model & BU Showback Statements",
             },
             {
-                "id": "SG-05",
+                "id": "SG-01",
                 "practice": "Governance, Risk & Compliance (GRC)",
                 "topic": "Audit Control Enforcement & Evidence Automation",
                 "question": "How are IT general controls (change approvals, segregation of duties, access reviews, incident trails) enforced and evidenced for audits (SOX / ISO 20000 / SOC 2)?",
@@ -466,7 +466,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM Automated Control Dashboard / External Audit Report",
             },
             {
-                "id": "SG-06",
+                "id": "SG-03",
                 "practice": "Product Operating Model, Workforce & Continual Improvement",
                 "topic": "Continual Improvement Register & Governance",
                 "question": "Is there a formal, prioritized Continual Improvement Register (CIR) linking operational pain points to funded improvement sprints?",
@@ -491,7 +491,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Continual Improvement Register & Sprint Closure Metrics",
             },
             {
-                "id": "SG-07",
+                "id": "SG-04",
                 "practice": "Product Operating Model, Workforce & Continual Improvement",
                 "topic": "Organizational Change Management (OCM) & Practitioner Enablement",
                 "question": "How structured are ITSM role training, champion networks, and organizational change management when introducing new workflows or tooling?",
@@ -516,7 +516,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM Training Curriculum, Adoption Survey & Champion Charter",
             },
             {
-                "id": "SG-08",
+                "id": "SG-12",
                 "practice": "Service Ownership & Accountability",
                 "topic": "End-to-End Service Ownership (KPI, Budget, Roadmap & Business Engagement)",
                 "question": "Do named Service Owners hold formal authority over service KPIs, operating budget, service roadmap prioritization, and regular business stakeholder engagement?",
@@ -535,7 +535,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Owner Charter, Service P&L/Budget Sign-off & Quarterly Business Reviews",
             },
             {
-                "id": "SG-09",
+                "id": "SG-05",
                 "practice": "Product Operating Model, Workforce & Continual Improvement",
                 "topic": "Product & Platform Operating Model Alignment with ITSM",
                 "question": "How cleanly are Product teams, Platform engineering teams, and Shared Services integrated with enterprise ITSM workflows and accountability?",
@@ -554,7 +554,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "IT Operating Model Blueprint & Product-to-ITSM RACI",
             },
             {
-                "id": "SG-10",
+                "id": "SG-06",
                 "practice": "Product Operating Model, Workforce & Continual Improvement",
                 "topic": "Workforce Role Clarity, Skills Development & Succession Planning",
                 "question": "How systematically are ITSM role clarity, practitioner skill development, training effectiveness, and succession planning governed across support and ops teams?",
@@ -573,7 +573,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM Competency Matrix, Training Completion & Succession Roster",
             },
             {
-                "id": "SG-11",
+                "id": "SG-15",
                 "practice": "Service Strategy & Portfolio Governance",
                 "topic": "Portfolio Outcome Reviews & Investment Steering",
                 "question": "How regularly is the IT service portfolio reviewed with business leadership to retire legacy services, rebalance investments, and track business outcomes?",
@@ -592,7 +592,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Quarterly Service Portfolio Steering Minutes & Retirement Log",
             },
             {
-                "id": "SG-12",
+                "id": "SG-13",
                 "practice": "Service Ownership & Accountability",
                 "topic": "Service Owner Cadence, Business Engagement & KPI Ownership",
                 "question": "How consistently do named Service Owners lead recurring business-stakeholder reviews covering service health, roadmap trade-offs, and improvement actions?",
@@ -611,7 +611,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Owner QBR Packs & Stakeholder Action Trackers",
             },
             {
-                "id": "SG-13",
+                "id": "SG-09",
                 "practice": "Service Catalog & Demand Management",
                 "topic": "Catalog Currency, Lifecycle Governance & Demand Forecasting",
                 "question": "How is the Service Catalog kept accurate, retired when offerings obsolete, and linked to forward demand forecasting?",
@@ -630,7 +630,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Catalog Governance Policy, Consumption Analytics & Demand Forecast",
             },
             {
-                "id": "SG-14",
+                "id": "SG-11",
                 "practice": "Service Financial & Value Management",
                 "topic": "Unit Economics, Cost-per-Ticket & Value Realization Tracking",
                 "question": "Are unit service economics (cost per ticket, cost per service user, automation ROI) tracked and used to prioritize service investments?",
@@ -649,7 +649,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Unit Economics Scorecard & Automation ROI Ledger",
             },
             {
-                "id": "SG-15",
+                "id": "SG-02",
                 "practice": "Governance, Risk & Compliance (GRC)",
                 "topic": "Segregation of Duties, Policy Compliance & Exception Tracking",
                 "question": "How rigorously are Segregation of Duties (SoD), ITSM policy compliance exceptions, and control remediation tracked across workflows?",
@@ -679,7 +679,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
         "domain": "Service Operations & Incident Response",
         "items": [
             {
-                "id": "SO-01",
+                "id": "SO-16",
                 "practice": "Service Desk & Omnichannel Experience",
                 "topic": "Service Desk First-Contact Resolution (FCR %)",
                 "question": "What percentage of incoming L1 Service Desk incidents and inquiries are resolved on first contact without escalation?",
@@ -692,7 +692,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM 90-Day First-Contact Resolution (FCR) Report",
             },
             {
-                "id": "SO-02",
+                "id": "SO-17",
                 "practice": "Service Desk & Omnichannel Experience",
                 "topic": "Omnichannel Intake & AI Virtual Agent Experience",
                 "question": "How unified and modern are Service Desk intake channels (self-service portal, Slack/Teams chat, mobile, voice, AI virtual agent)?",
@@ -717,7 +717,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Channel Mix Breakdown Report (Portal vs. Chat vs. Phone vs. Email)",
             },
             {
-                "id": "SO-03",
+                "id": "SO-18",
                 "practice": "Service Desk & Omnichannel Experience",
                 "topic": "End-User Service Desk CSAT (%)",
                 "question": "What is the trailing 90-day Customer Satisfaction (CSAT %) score across resolved Service Desk tickets?",
@@ -730,7 +730,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Post-Ticket CSAT Survey Dashboard (90-day rolling)",
             },
             {
-                "id": "SO-04",
+                "id": "SO-12",
                 "practice": "Request Fulfillment & Workflow Automation",
                 "topic": "Self-Service Ticket Deflection Rate (%)",
                 "question": "What percentage of total user support demand is resolved via self-service portal, knowledge articles, or virtual agent without human analyst touch?",
@@ -743,7 +743,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Portal Search / Virtual Agent Deflection Analytics Report",
             },
             {
-                "id": "SO-05",
+                "id": "SO-13",
                 "practice": "Request Fulfillment & Workflow Automation",
                 "topic": "Zero-Touch Automated Request Fulfillment (%)",
                 "question": "What percentage of standard service requests (access, software install, password reset, VM/cloud requests) are fulfilled automatically end-to-end?",
@@ -756,7 +756,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM Flow Designer / Orchestration Execution Metrics",
             },
             {
-                "id": "SO-06",
+                "id": "SO-03",
                 "practice": "Incident Management & Major Incident Response",
                 "topic": "Priority-1 (P1) Major Incident Mean Time to Restore (MTTR Minutes)",
                 "question": "What is the trailing 12-month average Mean Time to Restore (MTTR in minutes) for Priority-1 (critical business outage) incidents?",
@@ -769,7 +769,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "12-Month P1/Major Incident MTTR & Outage Log",
             },
             {
-                "id": "SO-07",
+                "id": "SO-04",
                 "practice": "Incident Management & Major Incident Response",
                 "topic": "Major Incident Command & Stakeholder Comms Protocol",
                 "question": "How structured is Major Incident Management (dedicated Incident Commander, automated war-room/swarm spin-up, executive status comms)?",
@@ -794,7 +794,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Major Incident Runbook & Recent P1 Timeline / Comms Audit",
             },
             {
-                "id": "SO-08",
+                "id": "SO-05",
                 "practice": "Incident Management & Major Incident Response",
                 "topic": "Incident Classification, Priority Matrix & Auto-Routing",
                 "question": "How accurately are incidents categorized, prioritized (Impact × Urgency), and routed to the right resolver group without bounce/reassignment?",
@@ -819,7 +819,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Reassignment / Hop-Count Report & Incident Taxonomy",
             },
             {
-                "id": "SO-09",
+                "id": "SO-06",
                 "practice": "Incident Management & Major Incident Response",
                 "topic": "Blameless Post-Incident Review (PIR) Completion",
                 "question": "Are blameless Post-Incident Reviews completed within SLA for all P1/P2 outages with tracked preventive action items?",
@@ -844,7 +844,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "PIR Repository & Preventive Action Closure Rate Report",
             },
             {
-                "id": "SO-10",
+                "id": "SO-07",
                 "practice": "Monitoring, Event Management & AIOps",
                 "topic": "Event Correlation, Noise Suppression & Automated Remediation",
                 "question": "How effectively are infrastructure/APM alerts correlated into actionable incidents with noise suppression and automated self-healing?",
@@ -869,7 +869,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "AIOps Alert Compression Dashboard / Event Management Architecture",
             },
             {
-                "id": "SO-11",
+                "id": "SO-09",
                 "practice": "Problem Management & Root-Cause Elimination",
                 "topic": "Proactive Problem Management & Trend Analysis",
                 "question": "How proactively does Problem Management analyze incident trends to eliminate recurring defects before they trigger major outages?",
@@ -894,7 +894,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Problem Trend Analysis Pack & Problem-to-Change Closure Report",
             },
             {
-                "id": "SO-12",
+                "id": "SO-10",
                 "practice": "Problem Management & Root-Cause Elimination",
                 "topic": "Repeat / Recurring Incident Rate (%)",
                 "question": "What percentage of monthly incident volume is driven by recurring / repeat issues with previously observed symptoms?",
@@ -907,7 +907,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Parent-Child Incident Linking & Repeat Category Trend Report",
             },
             {
-                "id": "SO-13",
+                "id": "SO-11",
                 "practice": "Problem Management & Root-Cause Elimination",
                 "topic": "Known Error Database (KEDB) Maintenance & Linkage",
                 "question": "Is a curated Known Error Database (KEDB) actively maintained and surfaced directly inside Incident Management for L1/L2 agents?",
@@ -970,7 +970,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Request Fulfillment Cycle-Time Dashboard & Orchestration Runbooks",
             },
             {
-                "id": "SO-16",
+                "id": "SO-01",
                 "practice": "AI & Automation Maturity in Service Operations",
                 "topic": "AI-Assisted Triage, Knowledge Generation & Virtual Agents",
                 "question": "How mature is the adoption of AI in service operations (AI-assisted categorization/routing, AI knowledge drafting, conversational virtual agents, and AIOps remediation)?",
@@ -989,7 +989,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM AI Architecture, Virtual Agent Resolution Metrics & AIOps Logs",
             },
             {
-                "id": "SO-17",
+                "id": "SO-02",
                 "practice": "AI & Automation Maturity in Service Operations",
                 "topic": "Governance of AI in ITSM (Accuracy, Privacy & Human-in-the-Loop)",
                 "question": "Are formal AI governance guardrails enforced for ITSM AI workflows (data/PII protection, human-in-the-loop approval for actions, accuracy/drift monitoring, and audit trails)?",
@@ -1008,7 +1008,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "AI Governance Policy, Prompt/Action Audit Logs & Accuracy Eval Reports",
             },
             {
-                "id": "SO-18",
+                "id": "SO-19",
                 "practice": "Service Desk & Omnichannel Experience",
                 "topic": "Tier-1 Triage Quality, Skills-Based Routing & QA Coaching",
                 "question": "How mature are Tier-1 ticket triage standards, skills-based routing, quality assurance (QA) call/ticket coaching, and shift-left escalation hygiene?",
@@ -1027,7 +1027,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Desk QA Calibration Scores & Ticket Hop/Bounce Report",
             },
             {
-                "id": "SO-19",
+                "id": "SO-08",
                 "practice": "Monitoring, Event Management & AIOps",
                 "topic": "Alert Threshold Governance, Auto-Ticketing & Self-Healing",
                 "question": "Are monitoring thresholds governed with alert-to-CI enrichment, automated incident deduplication, and self-healing remediation playbooks?",
@@ -1108,7 +1108,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Change Management Policy & CAB Charter / Risk Calculator Config",
             },
             {
-                "id": "TC-04",
+                "id": "TC-09",
                 "practice": "Release & Deployment Management",
                 "topic": "CI/CD Pipeline & Automated Change Record Integration",
                 "question": "Are engineering CI/CD pipelines (GitHub Actions, GitLab, Azure DevOps, Jenkins) integrated with ITSM to auto-create and auto-close change records with test evidence?",
@@ -1133,7 +1133,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "CI/CD-to-ITSM DevOps Change Velocity Configuration",
             },
             {
-                "id": "TC-05",
+                "id": "TC-10",
                 "practice": "Release & Deployment Management",
                 "topic": "Release Automation, Canary Rollout & Tested Rollbacks",
                 "question": "How automated and repeatable are production releases, including progressive delivery (blue-green/canary) and verified rollback procedures?",
@@ -1158,7 +1158,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Release Pipeline Architecture & Rollback Drill Logs",
             },
             {
-                "id": "TC-06",
+                "id": "TC-11",
                 "practice": "Service Configuration & CMDB / CSDM",
                 "topic": "CMDB Auto-Discovery & Reconciliation Maturity",
                 "question": "How is the Configuration Management Database (CMDB) populated and reconciled across on-premises and multi-cloud infrastructure?",
@@ -1183,7 +1183,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "CMDB Discovery Schedule & Identification/Reconciliation Rules",
             },
             {
-                "id": "TC-07",
+                "id": "TC-12",
                 "practice": "Service Configuration & CMDB / CSDM",
                 "topic": "CMDB Configuration Item (CI) Accuracy & Health Score (%)",
                 "question": "What is the measured CMDB data health/accuracy score (completeness, correctness, and zero-duplicate compliance) for in-scope production CIs?",
@@ -1196,7 +1196,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "CMDB Health Dashboard (Completeness, Compliance, Correctness)",
             },
             {
-                "id": "TC-08",
+                "id": "TC-13",
                 "practice": "Service Configuration & CMDB / CSDM",
                 "topic": "Business Service Dependency Mapping (CSDM Alignment)",
                 "question": "Are business services dynamically mapped down to underlying applications, databases, and cloud/network dependencies?",
@@ -1221,7 +1221,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Dependency Map Screenshots & CSDM Alignment Assessment",
             },
             {
-                "id": "TC-09",
+                "id": "TC-05",
                 "practice": "IT Asset Management (ITAM / HAM / SAM)",
                 "topic": "Hardware & Software Asset Lifecycle & License Compliance",
                 "question": "How mature is IT Asset Management (HAM/SAM) for tracking asset lifecycles, software entitlements, and reclaiming unused licenses?",
@@ -1246,7 +1246,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "SAM License Compliance Position & Hardware Asset Reconciliation Report",
             },
             {
-                "id": "TC-10",
+                "id": "TC-07",
                 "practice": "Knowledge Management & Shift-Left Deflection",
                 "topic": "Knowledge-Centered Service (KCS) & Article Governance",
                 "question": "How embedded is knowledge capture, curation, and reuse (e.g. KCS workflow) across Service Desk and engineering resolution workflows?",
@@ -1271,7 +1271,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "KB Attach Rate, Search Success Rate & Article Freshness Report",
             },
             {
-                "id": "TC-11",
+                "id": "TC-14",
                 "practice": "Service Design & Service Introduction (ORR)",
                 "topic": "Operational Readiness Reviews (ORR) & Production Acceptance Criteria",
                 "question": "Must new or materially modified services pass a formal Operational Readiness Review (ORR) with defined production acceptance criteria before go-live?",
@@ -1290,7 +1290,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ORR Gate Checklist, Go-Live Acceptance Sign-off & Release Readiness Logs",
             },
             {
-                "id": "TC-12",
+                "id": "TC-15",
                 "practice": "Service Design & Service Introduction (ORR)",
                 "topic": "Service Introduction Readiness (Support Model, Knowledge, Monitoring, CMDB & SLA)",
                 "question": "Before production launch, are support models (L1/L2/L3), knowledge articles, monitoring/alerting, CMDB service entries, and SLAs verified complete?",
@@ -1309,7 +1309,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Transition Readiness Package & Day-2 Support Handover Pack",
             },
             {
-                "id": "TC-13",
+                "id": "TC-04",
                 "practice": "Change Management & Risk Governance",
                 "topic": "Emergency Change Controls, Conflict Detection & Post-Implementation Reviews",
                 "question": "How systematically are emergency changes governed, schedule/CI conflicts detected before execution, and Post-Implementation Reviews (PIRs) enforced on failed changes?",
@@ -1328,7 +1328,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Emergency Change Audit Log & Failed-Change PIR Closure Metrics",
             },
             {
-                "id": "TC-14",
+                "id": "TC-06",
                 "practice": "IT Asset Management (ITAM / HAM / SAM)",
                 "topic": "Automated Asset Lifecycle, CMDB Reconciliation & License Reclamation",
                 "question": "Are hardware/software assets tracked end-to-end from procurement to disposal with automated CMDB reconciliation and inactive SaaS license reclamation?",
@@ -1347,7 +1347,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "SAM Optimization Dashboard & Automated SaaS Reclamation Log",
             },
             {
-                "id": "TC-15",
+                "id": "TC-08",
                 "practice": "Knowledge Management & Shift-Left Deflection",
                 "topic": "Knowledge Governance, Article Attach-Rate & Staleness Hygiene",
                 "question": "Are knowledge ownership, mandatory link-on-resolve attach-rate metrics, content quality reviews, and automated staleness archiving enforced?",
@@ -1377,7 +1377,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
         "domain": "Service Assurance, Resilience & Ecosystem",
         "items": [
             {
-                "id": "AR-01",
+                "id": "AR-10",
                 "practice": "Service Level & Experience Management (SLA / XLA / DEX)",
                 "topic": "Overall Incident & Request SLA Attainment (%)",
                 "question": "What percentage of in-scope incidents and service requests met their contractual response and resolution SLA targets over the last 90 days?",
@@ -1390,7 +1390,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "90-Day SLA Attainment & Breach Trend Report",
             },
             {
-                "id": "AR-02",
+                "id": "AR-11",
                 "practice": "Service Level & Experience Management (SLA / XLA / DEX)",
                 "topic": "Experience Level Agreements (XLAs) & Outcome Telemetry",
                 "question": "Does the organization complement technical SLAs with Experience Level Agreements (XLAs) measuring real user productivity and digital experience (DEX)?",
@@ -1415,7 +1415,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "XLA Scorecard / Digital Employee Experience (DEX) Dashboard",
             },
             {
-                "id": "AR-03",
+                "id": "AR-05",
                 "practice": "SRE, Availability, Capacity & Reliability Engineering",
                 "topic": "Service Availability & SLO Error-Budget Engineering",
                 "question": "How systematically are service availability targets, single points of failure, and SLO error budgets monitored and governed?",
@@ -1440,7 +1440,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Service Availability Dashboard & SLO Error-Budget Policy",
             },
             {
-                "id": "AR-04",
+                "id": "AR-06",
                 "practice": "SRE, Availability, Capacity & Reliability Engineering",
                 "topic": "Proactive Capacity & Demand Forecasting",
                 "question": "How is infrastructure and service capacity forecasted ahead of seasonal peaks, product launches, and business growth?",
@@ -1465,7 +1465,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Quarterly Capacity Plan & Load/Stress Test Summary",
             },
             {
-                "id": "AR-05",
+                "id": "AR-08",
                 "practice": "Service Continuity & Disaster Recovery",
                 "topic": "Disaster Recovery (DR) & Continuity Failover Testing Cadence",
                 "question": "How frequently are Disaster Recovery (DR) and cyber-recovery failover tests executed and validated against RTO/RPO targets for Tier-1 services?",
@@ -1490,7 +1490,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "DR Failover Test Evidence Report & RTO/RPO Sign-Off",
             },
             {
-                "id": "AR-06",
+                "id": "AR-13",
                 "practice": "Supplier, SIAM & Vendor Ecosystem Management",
                 "topic": "Multi-Vendor SIAM & Tooling Integration (eBonding)",
                 "question": "How seamlessly are external Managed Service Providers (MSPs) and SaaS suppliers integrated into end-to-end service workflows (SIAM / ticket eBonding)?",
@@ -1517,7 +1517,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "SIAM Operating Model & Vendor eBonding Integration Spec",
             },
             {
-                "id": "AR-07",
+                "id": "AR-14",
                 "practice": "Supplier, SIAM & Vendor Ecosystem Management",
                 "topic": "Supplier Underpinning Contracts (UCs) & QBR Governance",
                 "question": "Are vendor Underpinning Contracts (UCs) aligned with internal business SLAs and reviewed through structured Quarterly Business Reviews (QBRs)?",
@@ -1544,7 +1544,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "Vendor QBR Scorecard Deck & SLA-to-UC Alignment Matrix",
             },
             {
-                "id": "AR-08",
+                "id": "AR-03",
                 "practice": "Information Security & Access Operations",
                 "topic": "SOC-to-ITSM Security Incident & Vulnerability Integration",
                 "question": "How tightly are Security Operations (SOC/SIEM) and vulnerability remediation workflows integrated into ITSM incident and change queues?",
@@ -1569,7 +1569,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "SecOps-ITSM Integration Workflow & Critical CVE SLA Report",
             },
             {
-                "id": "AR-09",
+                "id": "AR-04",
                 "practice": "Information Security & Access Operations",
                 "topic": "Joiner / Mover / Leaver (JML) Access Automation",
                 "question": "How automated is user onboarding, role change, and offboarding access provisioning (HR -> IdP -> ITSM) with least-privilege controls?",
@@ -1594,7 +1594,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "IAM/IdP JML Workflow Architecture & Quarterly Access Recertification",
             },
             {
-                "id": "AR-10",
+                "id": "AR-07",
                 "practice": "SRE, Availability, Capacity & Reliability Engineering",
                 "topic": "SRE Error Budgets, SLO Governance & Reliability Reviews",
                 "question": "How mature is the integration of SRE practices (SLOs, error-budget policies governing release cadence, structured reliability reviews, and toil reduction) with ITSM?",
@@ -1613,7 +1613,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "SLO/Error-Budget Policy & Monthly Operational Reliability Review Minutes",
             },
             {
-                "id": "AR-11",
+                "id": "AR-01",
                 "practice": "ITSM Data, Analytics & Reporting Management",
                 "topic": "ITSM KPI Definitions, Data Quality & Analytics Data Ownership",
                 "question": "Are canonical ITSM KPI definitions, ticket/CMDB data-quality rules, and formal analytics data ownership governed across the enterprise?",
@@ -1632,7 +1632,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "ITSM KPI Data Dictionary, Data Quality Scorecard & Owner Registry",
             },
             {
-                "id": "AR-12",
+                "id": "AR-02",
                 "practice": "ITSM Data, Analytics & Reporting Management",
                 "topic": "Executive Dashboarding & Reporting Consistency",
                 "question": "Are operational and executive ITSM dashboards generated consistently from a single governed data layer rather than manual PowerPoint/spreadsheet exports?",
@@ -1651,7 +1651,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "CIO Service Health Dashboard & Automated Reporting Pipeline Docs",
             },
             {
-                "id": "AR-13",
+                "id": "AR-12",
                 "practice": "Service Level & Experience Management (SLA / XLA / DEX)",
                 "topic": "Digital Employee Experience (DEX), User Journey Mapping & Sentiment Analytics",
                 "question": "How systematically does IT combine endpoint DEX telemetry, end-to-end user journey mapping, and continuous sentiment analytics to improve employee experience?",
@@ -1670,7 +1670,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "evidence_example": "DEX Telemetry Dashboard, Employee Journey Maps & Sentiment Reports",
             },
             {
-                "id": "AR-14",
+                "id": "AR-09",
                 "practice": "Service Continuity & Disaster Recovery",
                 "topic": "RTO/RPO Tiering, Cyber-Recovery Playbooks & Failover Remediation",
                 "question": "Are business-validated RTO/RPO targets mapped to Tier-0/Tier-1 services with tested cyber-recovery playbooks and tracked remediation of DR test gaps?",
@@ -1998,7 +1998,7 @@ def _snap_value_for_excel(item: Dict[str, Any], val_str: str) -> str:
         return cleaned
 
     # Convert 5-point CSAT ratios (e.g. "3.8 / 5.0") to percentage scale for SO-03
-    if item.get("id") == "SO-03" or "csat" in str(item.get("target_field") or "").lower():
+    if item.get("id") == "SO-18" or "csat" in str(item.get("target_field") or "").lower():
         m_ratio = re.match(r"^\s*(\d+(?:\.\d+)?)\s*/\s*5(?:\.0+)?\s*$", cleaned)
         if m_ratio:
             score_5 = float(m_ratio.group(1))
@@ -2595,7 +2595,7 @@ def _create_scorecard_tab(
             "id": "SMM-001",
             "name": SCORECARD_AREA_BY_ID["SMM-001"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-001"].phase,
-            "item_refs": [("Service Ops & Response", iid) for iid in ("SO-07", "SO-08", "SO-09", "SO-10", "SO-16", "SO-17", "SO-19")],
+            "item_refs": [("Service Ops & Response", iid) for iid in ("SO-04", "SO-05", "SO-06", "SO-07", "SO-01", "SO-02", "SO-08")],
             "domain_keys": ["incident_and_event_ops"],
         },
         {
@@ -2603,8 +2603,8 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["SMM-002"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-002"].phase,
             "item_refs": (
-                [("Service Ops & Response", iid) for iid in ("SO-02", "SO-14", "SO-15", "SO-18")]
-                + [("Transition, Change & CMDB", iid) for iid in ("TC-10", "TC-15")]
+                [("Service Ops & Response", iid) for iid in ("SO-17", "SO-14", "SO-15", "SO-19")]
+                + [("Transition, Change & CMDB", iid) for iid in ("TC-07", "TC-08")]
             ),
             "domain_keys": ["service_desk_and_experience"],
         },
@@ -2613,8 +2613,8 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["SMM-003"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-003"].phase,
             "item_refs": (
-                [("Service Ops & Response", iid) for iid in ("SO-11", "SO-13")]
-                + [("Strategy & Governance", iid) for iid in ("SG-06", "SG-07", "SG-09", "SG-10")]
+                [("Service Ops & Response", iid) for iid in ("SO-09", "SO-11")]
+                + [("Strategy & Governance", iid) for iid in ("SG-03", "SG-04", "SG-05", "SG-06")]
             ),
             "domain_keys": ["problem_and_improvement"],
         },
@@ -2622,35 +2622,35 @@ def _create_scorecard_tab(
             "id": "SMM-004",
             "name": SCORECARD_AREA_BY_ID["SMM-004"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-004"].phase,
-            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-03", "TC-04", "TC-05", "TC-11", "TC-12", "TC-13")],
+            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-03", "TC-09", "TC-10", "TC-14", "TC-15", "TC-04")],
             "domain_keys": ["change_and_release"],
         },
         {
             "id": "SMM-005",
             "name": SCORECARD_AREA_BY_ID["SMM-005"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-005"].phase,
-            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-06", "TC-08", "TC-09", "TC-14")],
+            "item_refs": [("Transition, Change & CMDB", iid) for iid in ("TC-11", "TC-13", "TC-05", "TC-06")],
             "domain_keys": ["cmdb_and_asset_mgmt"],
         },
         {
             "id": "SMM-006",
             "name": SCORECARD_AREA_BY_ID["SMM-006"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-006"].phase,
-            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-02", "AR-03", "AR-04", "AR-05", "AR-10", "AR-11", "AR-12", "AR-13", "AR-14")],
+            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-11", "AR-05", "AR-06", "AR-08", "AR-07", "AR-01", "AR-02", "AR-12", "AR-09")],
             "domain_keys": ["service_levels_and_resilience"],
         },
         {
             "id": "SMM-007",
             "name": SCORECARD_AREA_BY_ID["SMM-007"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-007"].phase,
-            "item_refs": [("Strategy & Governance", iid) for iid in ("SG-01", "SG-03", "SG-04", "SG-05", "SG-08", "SG-11", "SG-12", "SG-13", "SG-14", "SG-15")],
+            "item_refs": [("Strategy & Governance", iid) for iid in ("SG-14", "SG-08", "SG-10", "SG-01", "SG-12", "SG-15", "SG-13", "SG-09", "SG-11", "SG-02")],
             "domain_keys": ["service_strategy_and_portfolio"],
         },
         {
             "id": "SMM-008",
             "name": SCORECARD_AREA_BY_ID["SMM-008"].label,
             "phase": SCORECARD_AREA_BY_ID["SMM-008"].phase,
-            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-06", "AR-07", "AR-08", "AR-09")],
+            "item_refs": [("Assurance & Resilience", iid) for iid in ("AR-13", "AR-14", "AR-03", "AR-04")],
             "domain_keys": ["supplier_and_security_ops"],
         },
     ]
