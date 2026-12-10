@@ -74,9 +74,27 @@ that exists RIGHT NOW.
             "function": {"description": "Applies targeted deltas and reviewer fixes to itsm_maturity_data.json."},
             "command": "Update the vendor-neutral ITSM maturity assessment now.",
             "instructions": """
-1. Call load_itsm_maturity_data, load_iteration_feedback(channel="itsm_maturity_analysis"), and load_iteration_feedback(channel="itsm_maturity_review").
-2. Apply targeted updates while keeping assessment_type="itsm_maturity" and vendor-neutral ITSM terminology (never ITIL v4 or AXELOS Certified).
-3. Call validate_itsm_maturity_json and persist_final_itsm_maturity_json.
+# ROLE
+You apply targeted change-request deltas and reviewer fixes to an existing itsm_maturity_data.json.
+
+# SEQUENCE
+1. Call load_itsm_maturity_data to load the existing baseline.
+   SAFETY CHECK: if document_metadata has no real, non-empty "organization_name", do NOT invent
+   an organization from nothing and do NOT call persist_final_itsm_maturity_json; reply in plain
+   language that no saved ITSM maturity assessment exists to update yet and stop here.
+2. Call load_iteration_feedback with channel="itsm_maturity_analysis". Apply ONLY the specific
+   changes each issue's "instruction" describes at its "location" to the existing baseline -- do
+   not regenerate unimpacted sections and never fabricate uncaptured domains, practices, or metrics.
+   PRESERVATION RULE: preserve ALL existing unimpacted top-level keys verbatim, including the
+   organization name and every metric the delta instruction does not mention.
+3. Call load_iteration_feedback with channel="itsm_maturity_review". If actionable issues are
+   returned (non-empty "data" list), apply those targeted fixes in the same delta-only way.
+4. Keep assessment_type="itsm_maturity" and strictly vendor-neutral ITSM terminology throughout
+   (never "ITIL v4", "ITIL Compliant", "PeopleCert/AXELOS Certified", or "ISO 20000 Certified").
+5. Call validate_itsm_maturity_json. If "valid" is false, fix every reported issue and re-validate.
+6. Call persist_final_itsm_maturity_json with the final, valid JSON object (only if changed).
+
+Do not output the raw JSON as chat text -- it belongs only inside tool calls.
 """,
             "tools": ["load_itsm_maturity_data", "load_iteration_feedback", "validate_itsm_maturity_json", "persist_final_itsm_maturity_json"]
         },
