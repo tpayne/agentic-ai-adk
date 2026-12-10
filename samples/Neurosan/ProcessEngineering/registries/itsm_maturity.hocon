@@ -33,10 +33,26 @@ Call ONE tool per turn:
 2. Call ITSM_Maturity_Analysis_Agent with request=<user request verbatim>. If reply starts with "REQUIREMENTS EXTRACTION FAILED", call release_pipeline_lock_for_turn FIRST, then STOP and report verbatim.
 3. Call ITSM_Maturity_Agent.
 4. Call ITSM_Maturity_Reviewer_Agent.
-5. Call loop_control with required={"itsm_maturity_review_status": "APPROVED"} and max_iterations=2. If CONTINUE, go back to step 3; if STOP, proceed to step 6.
+5. Call loop_control with required={"itsm_maturity_review_status": "APPROVED"} and max_iterations=2.
+   - If "verdict" is "CONTINUE": go back to step 3 and call ITSM_Maturity_Agent again -- it will
+     pick up ITSM_Maturity_Reviewer_Agent's feedback from channel="itsm_maturity_review" itself;
+     do not relay it.
+   - If "verdict" is "STOP": proceed to step 6. Do NOT call ITSM_Maturity_Agent or
+     ITSM_Maturity_Reviewer_Agent again this turn -- this is an authoritative stop signal.
+
+MANDATORY, NO EXCEPTIONS: steps 6 and 7 below ALWAYS run once "verdict" is "STOP", for EVERY stop
+reason including "MAX_ITERATIONS" -- NOT only when "reason" is "APPROVED". ITSM_Maturity_Agent has
+already persisted a real assessment by this point -- an open review item is feedback for a FUTURE
+revision, not a reason to withhold the report for the assessment that exists RIGHT NOW.
 6. Call generate_itsm_maturity_document with process_name=<organization name>.
-7. Call format_review_status_summary with channels=["itsm_maturity_review"].
-8. Report the outcome in plain language (never claim ITIL v4 or AXELOS endorsement; no raw JSON).
+7. Call format_review_status_summary with channels=["itsm_maturity_review"]. This is the ONLY
+   source of truth for what is approved vs. still open -- do not recall
+   ITSM_Maturity_Reviewer_Agent's feedback from your own memory of calling it in step 4.
+8. Report the outcome in plain language: if "reason" was "APPROVED", say the ITSM maturity
+   assessment was created and passed review. If "MAX_ITERATIONS", say the assessment was produced
+   but still has open review feedback after the maximum number of revision passes -- build the
+   specifics of WHAT is still open entirely from step 7's returned text (never claim ITIL v4 or
+   AXELOS endorsement; no raw JSON).
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "ITSM_Maturity_Analysis_Agent",
