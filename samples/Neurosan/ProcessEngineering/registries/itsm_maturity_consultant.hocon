@@ -36,7 +36,7 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
 2. 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement): call summarize_itsm_dimension_bottlenecks. Never fabricate bottleneck scores if has_data is false.
 3. Spreadsheet export/import: call export_itsm_maturity_spreadsheet (blank_template=true for blank template, false for populated) or import_itsm_maturity_spreadsheet.
 4. Metric updates, industry weighting profiles (enterprise_default, regulated_banking, public_sector, healthcare, saas_digital_native, high_velocity_devops, equal), AND scope filtering (e.g. "filter out uncovered areas", "exclude CMDB and SIAM", "only include Incident and Change"): call update_itsm_maturity_assessment (with optional exclude_areas / include_areas / filter_uncovered) so JSON, Word report, and Excel workbook regenerate in lockstep with uncovered areas cleanly omitted (matching FinOps).
-5. Executive PowerPoint deck (.pptx): call generate_executive_deck with schema_type="itsm_maturity".
+5. Executive PowerPoint deck (.pptx): call generate_executive_deck with schema_type="itsm_maturity". Confirm the generated PowerPoint file's real path exactly as returned by the tool -- never invent a clickable link, URL, or sandbox-style path that the tool did not itself return.
 6. Keep scales distinct: overall maturity_score is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
 """,
             "tools": [
