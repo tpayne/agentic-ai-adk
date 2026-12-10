@@ -105,23 +105,54 @@ def _clip(obj: Any, limit: int = MAX_TOOL_DATA_CHARS) -> Any:
     return {"truncated": True, "preview": s[: min(limit, 2000)] + "…", "size_chars": len(s)}
 
 
-def _friendly_error(exc: BaseException) -> Dict[str, str]:
-    name = type(exc).__name__
-    msg = str(exc)
-    code = getattr(exc, "code", None)
+# Client-facing error messages are FIXED strings per category. Exception text
+# and provider error bodies can contain stack details, request ids, key
+# fragments or internal paths, so they are only written to the server log,
+# tagged with a short reference id that the client can quote.
+_PUBLIC_ERRORS: Dict[str, str] = {
+    "llm_call_limit": (f"This request needed more than {MAX_LLM_CALLS} model calls and was stopped. "
+                       "Try a narrower question (fewer symbols or a single metric)."),
+    "rate_limited": ("The model provider's rate limit or quota was hit (retries were exhausted). "
+                     "Wait a minute and try again, use a paid key, or set FINANCE_MODEL to another model."),
+    "auth": ("The model provider rejected the server's credentials. Check GOOGLE_API_KEY "
+             "(or the provider key for FINANCE_MODEL) on the server."),
+    "timeout": f"The request exceeded {REQUEST_TIMEOUT_SECONDS}s.",
+    "model_error": "The model returned an error for this request. Please try again.",
+    "internal": "An internal error occurred while processing this request.",
+}
+
+
+def _classify_error(name: str, msg: str, code: Any) -> str:
     if name == "LlmCallsLimitExceededError":
-        return {"code": "llm_call_limit",
-                "message": f"This request needed more than {MAX_LLM_CALLS} model calls and was stopped. "
-                           "Try a narrower question (fewer symbols or a single metric)."}
-    if code == 429 or "RESOURCE_EXHAUSTED" in msg or "429" in msg or "RateLimit" in name:
-        return {"code": "rate_limited",
-                "message": "The model provider's rate limit or quota was hit (retries were exhausted). "
-                           "Wait a minute and try again, use a paid key, or set FINANCE_MODEL to another model."}
-    if code in (401, 403) or "API key" in msg or "PERMISSION_DENIED" in msg:
-        return {"code": "auth", "message": f"Model authentication failed: {msg[:300]}"}
+        return "llm_call_limit"
+    scode = str(code or "")
+    if scode == "429" or "RESOURCE_EXHAUSTED" in msg or "RESOURCE_EXHAUSTED" in scode \
+            or "429" in msg or "RateLimit" in name:
+        return "rate_limited"
+    if scode in ("401", "403") or "API key" in msg or "PERMISSION_DENIED" in msg \
+            or "PERMISSION_DENIED" in scode or "UNAUTHENTICATED" in scode:
+        return "auth"
+    if name == "TimeoutError":
+        return "timeout"
+    return "internal"
+
+
+def _public_error(category: str) -> Dict[str, str]:
+    """Build the client payload: category, fixed message and a log reference id."""
+    ref = uuid.uuid4().hex[:8]
+    return {"code": category, "message": f"{_PUBLIC_ERRORS[category]} (ref {ref})", "ref": ref}
+
+
+def _friendly_error(exc: BaseException) -> Dict[str, str]:
+    """Map an exception to a safe client payload and log the details server-side."""
     if isinstance(exc, asyncio.TimeoutError):
-        return {"code": "timeout", "message": f"The request exceeded {REQUEST_TIMEOUT_SECONDS}s."}
-    return {"code": "internal", "message": f"{name}: {msg[:500]}"}
+        category = "timeout"
+    else:
+        category = _classify_error(type(exc).__name__, str(exc), getattr(exc, "code", None))
+    payload = _public_error(category)
+    logger.error("Request failed [ref %s, %s]: %s: %s", payload["ref"], category,
+                 type(exc).__name__, exc, exc_info=exc)
+    return payload
 
 
 class TurnTranslator:
@@ -147,8 +178,12 @@ class TurnTranslator:
             # Held back: ADK usually raises right after an error event, and the
             # raised exception gives a friendlier message. Flushed by run_turn
             # only if no exception follows.
-            self.pending_error = {"code": str(event.error_code),
-                                  "message": event.error_message or str(event.error_code)}
+            category = _classify_error("", event.error_message or "", event.error_code)
+            if category == "internal":
+                category = "model_error"
+            self.pending_error = _public_error(category)
+            logger.error("Model error event [ref %s]: %s: %s", self.pending_error["ref"],
+                         event.error_code, event.error_message)
             return out
 
         parts = (event.content.parts if event.content and event.content.parts else [])
@@ -278,8 +313,7 @@ def create_app(agent: Optional[BaseAgent] = None,
                             yield item
                 if tr.pending_error:
                     yield ("error", tr.pending_error)
-            except Exception as e:  # surfaced to the client, logged server-side
-                logger.exception("Turn failed (session=%s)", session_id)
+            except Exception as e:  # logged server-side with a ref; client gets a fixed message
                 yield ("error", _friendly_error(e))
             yield ("done", {"elapsed_ms": int((time.monotonic() - started) * 1000),
                             "llm_calls": tr.llm_calls, "tokens": tr.tokens,

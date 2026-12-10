@@ -64,9 +64,18 @@ def test_tool_result_variants():
 
 def test_error_event_is_held_back_for_friendly_message():
     tr = server.TurnTranslator()
-    ev = Event(author="Finance_Router_Agent", invocation_id="i", error_code="429", error_message="quota")
+    ev = Event(author="Finance_Router_Agent", invocation_id="i", error_code="429",
+               error_message="quota for project secret-proj-123")
     assert tr.translate(ev) == [("agent", {"name": "Finance_Router_Agent"})]
-    assert tr.pending_error == {"code": "429", "message": "quota"}
+    assert tr.pending_error["code"] == "rate_limited"
+    assert "secret-proj-123" not in tr.pending_error["message"]
+
+
+def test_unknown_model_error_event_is_generic():
+    tr = server.TurnTranslator()
+    tr.translate(Event(author="A", invocation_id="i", error_code="SAFETY", error_message="internal detail"))
+    assert tr.pending_error["code"] == "model_error"
+    assert "internal detail" not in tr.pending_error["message"]
 
 
 def test_clip_large_payloads():
@@ -93,6 +102,17 @@ class _Coded(Exception):
 ])
 def test_friendly_error_mapping(exc, code):
     assert server._friendly_error(exc)["code"] == code
+
+
+def test_exception_text_never_reaches_the_client(caplog):
+    secret = "Traceback /srv/app/x.py line 3 key=AIzaSECRET"
+    for exc in (ValueError(secret), _Coded(f"API key not valid {secret}", 400), _Coded(f"429 {secret}", 429)):
+        with caplog.at_level(logging.ERROR, logger="finance_api"):
+            payload = server._friendly_error(exc)
+        assert secret not in payload["message"] and "AIza" not in payload["message"]
+        assert payload["ref"] in payload["message"]
+        # ...but the details are logged server-side under the same reference
+        assert any(payload["ref"] in r.getMessage() and secret in r.getMessage() for r in caplog.records)
 
 
 def test_sse_framing():
