@@ -733,8 +733,11 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
                 conf_tag = f" [{c_ch}!]" if p.get("low_confidence_flag") else f" [{c_ch}]"
             pill_w = 6.4 if "±" in badge_txt else 4.2
             label_avail_w = col_w - pill_w - 1.4
-            label_txt = _fit_label_to_width(ax, f"{p['id']} {p['short_name']}{conf_tag}", label_avail_w, fontsize=7.0)
-            ax.text(cx + 0.7, py + box_h * 0.55, label_txt, ha="left", va="center", fontsize=7.0, fontweight="bold", color=_NAVY)
+            # Wrap to 2 lines (each tile has the vertical room) instead of a
+            # mid-phrase single-line ellipsis cut -- a wrapped full name reads
+            # as a clean summary rather than an awkward "...Portfolio…" cutoff.
+            label_txt = _fit_label_to_lines(ax, f"{p['id']} {p['short_name']}{conf_tag}", label_avail_w, fontsize=7.0, max_lines=3)
+            ax.text(cx + 0.7, py + box_h * 0.55, label_txt, ha="left", va="center", fontsize=7.0, fontweight="bold", color=_NAVY, linespacing=1.05)
             pill = patches.FancyBboxPatch((cx + col_w - pill_w - 0.6, py + box_h * 0.22), pill_w, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
             ax.add_patch(pill)
             ax.text(cx + col_w - pill_w / 2 - 0.6, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.0 if "±" in badge_txt else 7.5, fontweight="bold", color="white")
@@ -1069,10 +1072,16 @@ def _draw_gauge(ax: Any, score: float, benchmark: Optional[float], title: str, a
     active = patches.Wedge((0, 0), 1.0, fill_end, 180, width=0.22, facecolor=accent, edgecolor="none")
     ax.add_patch(active)
 
-    # Needle
+    # Pointer: a rim-side tick (like the benchmark tick below) rather than a
+    # full center-to-rim needle. CONFIRMED AS A REAL BUG: a full-radius needle
+    # crosses directly through the big score number for any near-vertical
+    # angle (i.e. any score near the middle of the scale), since the number is
+    # drawn at (0, 0.28) directly along that radius.
     ang = math.radians(fill_end)
-    ax.plot([0, 0.72 * math.cos(ang)], [0, 0.72 * math.sin(ang)], color=_NAVY, linewidth=2.6)
-    ax.add_patch(patches.Circle((0, 0), 0.06, facecolor=_NAVY))
+    ax.plot(
+        [0.80 * math.cos(ang), 1.08 * math.cos(ang)], [0.80 * math.sin(ang), 1.08 * math.sin(ang)],
+        color=_NAVY, linewidth=3.2, solid_capstyle="round", zorder=6,
+    )
 
     if benchmark is not None:
         b_ang = math.radians(180 - max(0.0, min(1.0, benchmark / MATURITY_SCORE_MAX)) * 180)
@@ -1109,7 +1118,12 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
 
     ax = fig.add_subplot(gs[2])
     assessed_doms = [d for d in profile["domains"] if d["assessed"] and d["current_score"] is not None]
-    labels = [f"{d['short_name']}\n({d['weight_pct']:.0f}%)" for d in assessed_doms]
+    # CONFIRMED AS A REAL BUG: a single-line domain name (e.g. "Transition &
+    # Design") rendered wider than the actual margin between this axis and the
+    # gauge subplots to its left, so the tick label bled back into the gauge's
+    # arc. Wrapping the name across two lines keeps each line short enough to
+    # fit the available margin.
+    labels = [f"{textwrap.fill(d['short_name'], width=14)}\n({d['weight_pct']:.0f}%)" for d in assessed_doms]
     y = np.arange(len(assessed_doms))
     c_vals = [d["current_score"] for d in assessed_doms]
     # CONFIRMED AS A REAL BUG: `d["target_score"] or 4.0` / `d["benchmark_score"]

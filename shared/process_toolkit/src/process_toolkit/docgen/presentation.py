@@ -163,6 +163,35 @@ def _truncate_word_boundary(text: Any, limit: int = 26) -> str:
     return (cut if len(cut) >= max(8, limit // 2) else s[: limit - 1].rstrip()) + "…"
 
 
+def _summarize_list_like_text(text: Any, max_chars: int = 110) -> str:
+    """Shortens a long, comma-separated, list-like field (e.g. a free-text "scope" description
+    naming several in-scope areas) by keeping whole items and noting how many were omitted,
+    instead of a mid-item ellipsis cut. Falls back to _truncate_word_boundary for text with no
+    comma structure to cut along.
+
+    CONFIRMED AS A REAL BUG this fixes: a long scope string truncated via raw character-count +
+    ellipsis landed mid-item (e.g. "...Service Design/ORR, Change/Rel…"), which reads as cut off
+    rather than summarized."""
+    s = str(text or "").strip()
+    if not s:
+        return "—"
+    if len(s) <= max_chars:
+        return s
+    parts = [p.strip() for p in s.split(",") if p.strip()]
+    if len(parts) < 2:
+        return _truncate_word_boundary(s, max_chars)
+    kept: List[str] = []
+    running = ""
+    for part in parts:
+        candidate = f"{running}, {part}" if running else part
+        if len(candidate) > max_chars and kept:
+            break
+        running = candidate
+        kept.append(part)
+    remaining = len(parts) - len(kept)
+    return f"{running}, +{remaining} more area{'s' if remaining != 1 else ''}" if remaining > 0 else running
+
+
 def _autofit_single_line_pt(
     text: str,
     avail_w_pt: float,
@@ -1799,7 +1828,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             metadata_cards.append(("Date", str(date_val)))
         scope_val = meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope")
         if has_captured_value(scope_val):
-            metadata_cards.append(("Cloud Scope", str(scope_val)))
+            metadata_cards.append(("Cloud Scope", _summarize_list_like_text(scope_val, max_chars=100)))
 
         badge: Optional[str] = None
         if overall_mat and mat_score:
@@ -4428,7 +4457,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         metadata_cards.append(("Date", str(date_val)))
     scope_val = meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope")
     if has_captured_value(scope_val):
-        metadata_cards.append(("Assessment Scope", str(scope_val)))
+        metadata_cards.append(("Assessment Scope", _summarize_list_like_text(scope_val, max_chars=100)))
 
     badge: Optional[str] = None
     if overall_mat and mat_score:
@@ -4674,7 +4703,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     if include_lifecycle:
         slide, x, y, w, h = _add_content_slide(
             prs,
-            "Service Lifecycle Coverage: Strategize → Design → Transition → Operate → Assure → Improve",
+            "Service Lifecycle Coverage",
             "LIFECYCLE COVERAGE",
             _next_slide_num(),
         )
@@ -5007,19 +5036,72 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             "metrics": "Metrics & Continual Improvement",
         }
         dim_avgs = {}
+        dim_tgt_avgs = {}
         for dk in dim_labels:
             vals = [float(p["current"][dk]) for p in parsed_dims if p["current"].get(dk) is not None]
             dim_avgs[dk] = round(sum(vals) / len(vals), 1) if vals else 0.0
+            tvals = [float(p["target"][dk]) for p in parsed_dims if p["target"].get(dk) is not None]
+            dim_tgt_avgs[dk] = round(sum(tvals) / len(tvals), 1) if tvals else None
         strongest_dk = max(dim_avgs, key=lambda k: dim_avgs[k])
         weakest_dk = min(dim_avgs, key=lambda k: dim_avgs[k])
-        pic = _add_contained_picture(slide, chart_bundle["dimension_radar"], x, y - Inches(0.02), w, Inches(4.36))
+        chart_h_16 = Inches(4.36)
+
+        # A centered circular radar chart leaves large empty margins on both
+        # sides of a wide slide. Shift it right and balance the layout with a
+        # diagnostics panel on the left, mirroring the side-box pattern used
+        # on the preceding 5-Dimension bar chart slide.
+        side_w_16 = Inches(3.05)
+        side_box_16 = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, side_w_16, chart_h_16)
+        side_box_16.fill.solid()
+        side_box_16.fill.fore_color.rgb = COLOR_CARD_BG
+        side_box_16.line.color.rgb = COLOR_CARD_BORDER
+        tf_16 = side_box_16.text_frame
+        tf_16.word_wrap = True
+        tf_16.vertical_anchor = MSO_ANCHOR.TOP
+        tf_16.margin_left = Inches(0.16)
+        tf_16.margin_right = Inches(0.16)
+        tf_16.margin_top = Inches(0.16)
+        tf_16.margin_bottom = Inches(0.12)
+        p_16t = tf_16.paragraphs[0]
+        p_16t.text = "5-DIMENSION RADAR DIAGNOSTICS"
+        p_16t.font.bold = True
+        p_16t.font.size = Pt(11)
+        p_16t.font.color.rgb = COLOR_ROYAL_BLUE
+
+        gap_clause = (
+            f"{dim_tgt_avgs[weakest_dk] - dim_avgs[weakest_dk]:.1f}-point gap to its {dim_tgt_avgs[weakest_dk]}/4.0 target."
+            if dim_tgt_avgs[weakest_dk] is not None
+            else "No captured target for this dimension yet."
+        )
+        for p_title, p_desc in (
+            (f"{dim_labels[strongest_dk]} leads ({dim_avgs[strongest_dk]}/4.0)", "Strongest orthogonal dimension across all assessed practices."),
+            (f"{dim_labels[weakest_dk]} lags ({dim_avgs[weakest_dk]}/4.0)", f"Systemic bottleneck — {gap_clause}"),
+            ("5 Orthogonal Dimensions", "Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement (0-4 each)."),
+            ("Reading the Radar", "Current (solid) vs. Target (dashed) shape per dimension — the widest gaps mark the fastest levers for maturity gain."),
+        ):
+            p1 = tf_16.add_paragraph()
+            p1.text = f"• {p_title}"
+            p1.font.bold = True
+            p1.font.size = Pt(9.5)
+            p1.font.color.rgb = COLOR_DARK_NAVY
+            p1.space_before = Pt(8)
+            p2 = tf_16.add_paragraph()
+            p2.text = f"  {p_desc}"
+            p2.font.size = Pt(8.5)
+            p2.font.color.rgb = COLOR_TEXT_MUTED
+            p2.space_before = Pt(2)
+        _autofit_card_group([side_box_16], min_body_pt=8.0, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.84)
+
+        pic_x_16 = x + side_w_16 + Inches(0.3)
+        pic_w_16 = w - side_w_16 - Inches(0.3)
+        pic = _add_contained_picture(slide, chart_bundle["dimension_radar"], pic_x_16, y - Inches(0.02), pic_w_16, chart_h_16, center_y=True)
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.42), w, Inches(1.02),
             f"STRATEGIC IMPLICATION: On the 0–4 Dimension scale, {dim_labels[strongest_dk]} leads ({dim_avgs[strongest_dk]}/4.0), "
             f"while {dim_labels[weakest_dk]} ({dim_avgs[weakest_dk]}/4.0) is the systemic bottleneck.",
             f"Targeted investment in {dim_labels[weakest_dk]} across priority practices will unlock the fastest jump in service reliability.",
         )
-        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+        _add_dissolve_animations(slide, [([side_box_16, pic], 1500)], click_steps=[[callout]])
 
     # SLIDE: TOP 5 OPERATIONAL RISKS (Item 13)
     if include_top_risks:
@@ -5223,7 +5305,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             tf_card.margin_right = Inches(0.18)
             tf_card.margin_bottom = Inches(0.14)
             for a_idx, (a_name, a_desc) in enumerate(p_actions):
+                # CONFIRMED AS A REAL BUG: paragraphs[0] is the ROUNDED_RECTANGLE
+                # shape's pre-existing paragraph, which inherits the autoshape's
+                # center-aligned default -- unlike add_paragraph()'s fresh (left)
+                # default used for every later bullet. Set alignment explicitly
+                # so the first bullet matches the rest.
                 p_a1 = tf_card.paragraphs[0] if a_idx == 0 else tf_card.add_paragraph()
+                p_a1.alignment = PP_ALIGN.LEFT
                 if a_desc and a_desc.startswith(a_name):
                     p_a1.text = f"▶  {a_desc}"
                     p_a1.font.size = Pt(8.8)
@@ -5347,7 +5435,30 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
                     p2.space_before = Pt(2)
             gov_cards.append(box_r)
         if gov_cards:
+            # CONFIRMED AS A REAL BUG: both boxes used a fixed 5.15in height
+            # regardless of how much captured content they actually held, so a
+            # box with only 2-3 points left most of its height as dead blank
+            # space. _autofit_card_group picks the best-fitting font scale
+            # first (unchanged, at the original generous height, so its own
+            # search -- including its truncation-avoidance fallback -- is
+            # never put under artificial pressure); only afterwards do we
+            # measure the REAL resulting content height at the scale it
+            # actually chose (_apply_scale_to_shape already wrote those final
+            # sizes onto the paragraphs, so this must measure at scale=1.0 to
+            # avoid double-scaling) and shrink both boxes down to match,
+            # still kept equal to each other and capped at the original height.
             _autofit_card_group(gov_cards, min_body_pt=10.0, max_body_pt=12.5, max_header_pt=15.0, max_fill=0.86)
+            content_h_pt = []
+            for box in gov_cards:
+                est_h, _ = _estimate_shape_text_height_pt(box, scale=1.0)
+                tf_box = box.text_frame
+                m_top_pt = (tf_box.margin_top if tf_box.margin_top is not None else 45720) / _EMU_PER_PT
+                m_bot_pt = (tf_box.margin_bottom if tf_box.margin_bottom is not None else 45720) / _EMU_PER_PT
+                content_h_pt.append(est_h + m_top_pt + m_bot_pt)
+            fitted_h = int(max(content_h_pt) * 1.05 * _EMU_PER_PT)
+            fitted_h = max(int(Inches(2.5)), min(int(c_box_h), fitted_h))
+            for box in gov_cards:
+                box.height = fitted_h
 
     # FINAL SLIDE: SUMMARY & Q&A
     headline_parts = [org_name]
