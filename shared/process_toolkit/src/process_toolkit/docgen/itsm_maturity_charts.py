@@ -547,6 +547,62 @@ def _save_chart(fig: Any, out_path: str, dpi: int = 220) -> None:
     plt.close(fig)
 
 
+def _chars_per_axis_unit(ax: Any, fontsize: float, bold: bool = True) -> float:
+    """Character-count calibration shared by _fit_label_to_width/_fit_label_to_lines/
+    _axis_text_width: estimated axis units (of `ax`'s own coordinate system) occupied by one
+    average character at `fontsize`, given the actual physical width `ax` occupies in its
+    figure. Consistent with this module's existing textwrap-based long-text handling
+    elsewhere (e.g. _add_chart_footer) -- a character-count heuristic, not pixel-perfect text
+    measurement, deliberately conservative (slightly UNDER-fills the available width) rather
+    than risking a residual overlap."""
+    pos = ax.get_position()
+    ax_width_in = max(0.1, pos.width * ax.figure.get_figwidth())
+    xlim = ax.get_xlim()
+    axis_span = abs(xlim[1] - xlim[0]) or 100.0
+    char_w_pt = fontsize * (0.62 if bold else 0.56)
+    return (char_w_pt / 72.0) * (axis_span / ax_width_in)
+
+
+def _fit_label_to_width(ax: Any, text: str, max_width_axis_units: float, fontsize: float, bold: bool = True) -> str:
+    """Shortens a single-line label (word-boundary truncation + ellipsis via textwrap.shorten)
+    so it fits within `max_width_axis_units` of `ax`'s own coordinate system.
+
+    CONFIRMED AS A REAL BUG this fixes: long practice/capability names (e.g. "1.6 Product Model
+    & Continual Improvement") drawn with no width awareness at all, so they either overlapped a
+    score badge drawn at a fixed position, or spilled straight past their own card's border."""
+    if not text:
+        return text
+    max_chars = max(3, int(max_width_axis_units / _chars_per_axis_unit(ax, fontsize, bold)))
+    return textwrap.shorten(text, width=max_chars, placeholder="…")
+
+
+def _fit_label_to_lines(
+    ax: Any, text: str, max_width_axis_units: float, fontsize: float, max_lines: int = 2, bold: bool = True,
+) -> str:
+    """Wraps a label to at most `max_lines` lines (word-boundary wrap via textwrap.wrap) so it
+    fits within `max_width_axis_units`, appending an ellipsis to the last line if content still
+    had to be cut. Use when the shape has vertical room for more than one line -- prefer
+    _fit_label_to_width for single-line-height containers.
+
+    CONFIRMED AS A REAL BUG this fixes: long bullet text (e.g. "Embed Continual Improvement
+    backlog into quarterly IT OKRs") drawn as a single unwrapped line, spilling past its stage
+    card's right border."""
+    if not text:
+        return text
+    max_chars = max(3, int(max_width_axis_units / _chars_per_axis_unit(ax, fontsize, bold)))
+    lines = textwrap.wrap(text, width=max_chars)[:max_lines]
+    if lines and len(" ".join(lines)) < len(text):
+        lines[-1] = lines[-1].rstrip(".,; ") + "…"
+    return "\n".join(lines) if lines else text
+
+
+def _axis_text_width(ax: Any, text: str, fontsize: float, bold: bool = True) -> float:
+    """Inverse of _fit_label_to_width's own calibration: estimates how many of `ax`'s own
+    axis units `text` will occupy at `fontsize`, so a sibling label can reserve exactly that
+    much space rather than risk a fixed-offset collision with it."""
+    return len(text) * _chars_per_axis_unit(ax, fontsize, bold)
+
+
 def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> Optional[str]:
     """Renders the Domain x Practice Architecture Map, strictly filtering to
     assessed domains & practices when running on a partial assessment (mirrors FinOps)."""
@@ -675,8 +731,10 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
             if p.get("confidence"):
                 c_ch = p["confidence"][0].upper()
                 conf_tag = f" [{c_ch}!]" if p.get("low_confidence_flag") else f" [{c_ch}]"
-            ax.text(cx + 0.7, py + box_h * 0.55, f"{p['id']} {p['short_name']}{conf_tag}", ha="left", va="center", fontsize=7.0, fontweight="bold", color=_NAVY)
             pill_w = 6.4 if "±" in badge_txt else 4.2
+            label_avail_w = col_w - pill_w - 1.4
+            label_txt = _fit_label_to_width(ax, f"{p['id']} {p['short_name']}{conf_tag}", label_avail_w, fontsize=7.0)
+            ax.text(cx + 0.7, py + box_h * 0.55, label_txt, ha="left", va="center", fontsize=7.0, fontweight="bold", color=_NAVY)
             pill = patches.FancyBboxPatch((cx + col_w - pill_w - 0.6, py + box_h * 0.22), pill_w, box_h * 0.56, boxstyle="round,pad=0.2", facecolor=badge_col, edgecolor="none")
             ax.add_patch(pill)
             ax.text(cx + col_w - pill_w / 2 - 0.6, py + box_h * 0.50, badge_txt, ha="center", va="center", fontsize=7.0 if "±" in badge_txt else 7.5, fontweight="bold", color="white")
@@ -736,7 +794,8 @@ def render_lifecycle_coverage_chart(profile: Dict[str, Any], out_path: str) -> O
             py = 70.5 - (p_i + 1) * step + 0.8
             card = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.3", facecolor="#EFF6FF" if is_design else "#F8FAFC", edgecolor=col, linewidth=1.0)
             ax.add_patch(card)
-            ax.text(cx + 0.7, py + box_h / 2, p_lbl, ha="left", va="center", fontsize=7.3, fontweight="bold", color=_NAVY)
+            p_lbl_fit = _fit_label_to_width(ax, p_lbl, col_w - 1.4, fontsize=7.3)
+            ax.text(cx + 0.7, py + box_h / 2, p_lbl_fit, ha="left", va="center", fontsize=7.3, fontweight="bold", color=_NAVY)
 
     _add_chart_footer(fig)
     plt.tight_layout(rect=[0, 0.05, 1, 1])
@@ -888,14 +947,19 @@ def render_confidence_summary_chart(
                 boxstyle="round,pad=0.2,rounding_size=1.2",
                 facecolor="#FFFFFF", edgecolor="#F59E0B", linewidth=0.8, zorder=2,
             ))
+            score_disp = f"{lp['score_display']}"
+            score_w = _axis_text_width(ax_w, score_disp, fontsize=7.4)
+            label_disp = _fit_label_to_width(
+                ax_w, f"{lp['id']} {lp['short_name']}", (93 - 7) - score_w - 2.5, fontsize=7.4,
+            )
             ax_w.text(
                 7, cy_bot + (step - 2.2) * 0.67,
-                f"{lp['id']} {lp['short_name']}",
+                label_disp,
                 ha="left", va="center", fontsize=7.4, fontweight="bold", color=_NAVY, zorder=3,
             )
             ax_w.text(
                 93, cy_bot + (step - 2.2) * 0.67,
-                f"{lp['score_display']}",
+                score_disp,
                 ha="right", va="center", fontsize=7.4, fontweight="bold", color="#B45309", zorder=3,
             )
             ax_w.text(
@@ -1187,7 +1251,14 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> Op
         ax.barh(y - 0.17, t_v, height=0.30, color="#94A3B8", alpha=0.75, label="Target")
         ax.scatter(b_v, y + 0.17, color=_AMBER, s=28, marker="D", zorder=5, label="Benchmark")
         for j, (cv, tv) in enumerate(zip(c_v, t_v)):
-            ax.text(cv + 0.07, j + 0.17, f"{cv:.1f}", va="center", fontsize=7.5, fontweight="bold", color=_NAVY)
+            # CONFIRMED AS A REAL BUG: a fixed `cv + 0.07` offset put the value label directly
+            # under the benchmark diamond whenever the benchmark sat close to (or past) the
+            # current score. Anchor past whichever of the two is further right instead, so the
+            # label never collides with the marker.
+            bv_j = b_v[j]
+            bv_safe = bv_j if isinstance(bv_j, (int, float)) and math.isfinite(bv_j) else cv
+            label_x = max(cv, bv_safe) + 0.10
+            ax.text(label_x, j + 0.17, f"{cv:.1f}", va="center", fontsize=7.5, fontweight="bold", color=_NAVY)
         ax.set_yticks(y)
         ax.set_yticklabels([f"{p['id']} {p['short_name']}" for p in pracs], fontsize=8)
         ax.invert_yaxis()
@@ -1562,7 +1633,8 @@ def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
         ax.add_patch(hdr)
         ax.text(x_pos + 14, 73.5, title, ha="center", va="center", fontsize=8.8, fontweight="bold", color="white")
         for b_i, b_txt in enumerate(bullets):
-            ax.text(x_pos + 1.2, 57 - b_i * 12, b_txt, ha="left", va="center", fontsize=8.0, color=_NAVY)
+            b_txt_fit = _fit_label_to_lines(ax, b_txt, 28 - 1.2 - 1.0, fontsize=8.0, max_lines=2, bold=False)
+            ax.text(x_pos + 1.2, 57 - b_i * 12, b_txt_fit, ha="left", va="center", fontsize=8.0, color=_NAVY, linespacing=1.15)
 
     ax.text(50, 12, "OCM Adoption Curve:  Awareness  →  Acceptance  →  Standard Adoption  →  Embedded Advocacy",
             ha="center", va="center", fontsize=9.0, fontweight="bold", color=_SLATE)

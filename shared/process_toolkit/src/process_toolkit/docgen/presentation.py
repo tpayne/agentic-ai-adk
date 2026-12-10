@@ -149,6 +149,20 @@ def _count_wrapped_lines(text: str, avail_w_pt: float, font_pt: float, bold: boo
     return max(1, total_lines)
 
 
+def _truncate_word_boundary(text: Any, limit: int = 26) -> str:
+    """Shortens `text` to at most `limit` characters at a word boundary, with a trailing
+    ellipsis -- shared by the FinOps and ITSM Maturity deck generators for any field (e.g. a
+    recommendation title dropped into a fixed-height table cell) whose length is not otherwise
+    bounded by a font-size autofit pass."""
+    s = str(text or "").strip()
+    if not s:
+        return "—"
+    if len(s) <= limit:
+        return s
+    cut = s[:limit].rsplit(" ", 1)[0].rstrip(",;:-/& ")
+    return (cut if len(cut) >= max(8, limit // 2) else s[: limit - 1].rstrip()) + "…"
+
+
 def _autofit_single_line_pt(
     text: str,
     avail_w_pt: float,
@@ -464,6 +478,23 @@ def _autofit_card_group(
         if fits_all:
             chosen_scale = cand
             break
+    else:
+        # Nothing in the caller's own [min_scale, max_scale] readability range fit cleanly.
+        # CONFIRMED AS A REAL BUG: jumping straight to truncation here cut real content (e.g.
+        # a finding bullet mid-sentence) even though the FULL text would have fit fine at a
+        # smaller-than-"ideal" font size -- shrinking further is strictly better than losing
+        # information, so only truncate (below) if even an absolute legibility floor can't fit.
+        absolute_floor = 0.55
+        if min_scale > absolute_floor:
+            extra_steps = max(1, int(round((min_scale - absolute_floor) / 0.025)))
+            for i in range(extra_steps, -1, -1):
+                cand = absolute_floor + i * ((min_scale - absolute_floor) / extra_steps)
+                if all(
+                    _estimate_shape_text_height_pt(s, scale=cand)[0] <= _estimate_shape_text_height_pt(s, scale=cand)[1] * max_fill
+                    for s in valid
+                ):
+                    chosen_scale = cand
+                    break
 
     # If cards still have significant unused vertical space even at max_scale, gently open paragraph spacing
     spacing_boost = 1.0
@@ -484,7 +515,57 @@ def _autofit_card_group(
 
     for s in valid:
         _apply_scale_to_shape(s, chosen_scale, spacing_boost=spacing_boost)
+
+    # Last-resort fallback: a card whose content is still too long to fit within max_fill
+    # even at the smallest readable scale (CONFIRMED to happen for a long free-text value,
+    # e.g. a verbose cover-slide "Assessment Scope") must never be left to silently overflow
+    # past its own border -- truncate its longest (body) paragraph with a trailing ellipsis
+    # instead. Measured at scale=1.0: _apply_scale_to_shape above already wrote the final,
+    # scaled font sizes onto each paragraph, so re-reading them through another `chosen_scale`
+    # multiplier here would double-apply it (CONFIRMED AS A REAL BUG: inflated a 1-line,
+    # comfortably-fitting 12pt headline into an estimated 15pt-equivalent height, triggering
+    # truncation down to a few characters for content that was never actually overflowing).
+    for s in valid:
+        est_h, avail_h = _estimate_shape_text_height_pt(s, scale=1.0, spacing_boost=spacing_boost)
+        if est_h <= avail_h * max_fill:
+            continue
+        _truncate_overflowing_paragraph(s, 1.0, spacing_boost, avail_h, max_fill)
+
     return chosen_scale
+
+
+def _truncate_overflowing_paragraph(
+    shape: Any, scale: float, spacing_boost: float, avail_h_pt: float, max_fill: float,
+) -> None:
+    """Trims the longest (most-wrapped-lines) paragraph in `shape` word-by-word, appending an
+    ellipsis, until its estimated text height fits within `avail_h_pt * max_fill` at `scale`.
+    Called only when _autofit_card_group's font-scaling pass alone couldn't make content fit."""
+    tf = shape.text_frame
+    m_left = (tf.margin_left if tf.margin_left is not None else 91440) / _EMU_PER_PT
+    m_right = (tf.margin_right if tf.margin_right is not None else 91440) / _EMU_PER_PT
+    avail_w = max(24.0, shape.width / _EMU_PER_PT - m_left - m_right)
+
+    paras = [p for p in tf.paragraphs if (p.text or "").strip()]
+    if not paras:
+        return
+
+    def _lines_for(p: Any) -> int:
+        txt, fs, is_bold, _, _ = _extract_paragraph_spec(p)
+        scaled_fs = max(7.0, round(fs * scale * 2.0) / 2.0)
+        return _count_wrapped_lines(txt, avail_w, scaled_fs, is_bold)
+
+    target = max(paras, key=_lines_for)
+    words = target.text.split()
+    while len(words) > 1:
+        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost)
+        if est_h <= avail_h_pt * max_fill:
+            break
+        words.pop()
+        target.text = " ".join(words) + "…"
+    if len(words) == 1:
+        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost)
+        if est_h > avail_h_pt * max_fill and len(words[0]) > 1:
+            target.text = words[0][: max(1, len(words[0]) - 1)] + "…"
 
 
 def _autofit_table_fonts(
@@ -1471,7 +1552,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # Build captured Domain Evaluations rows ONLY for domains present in data["domains"]
         def _domain_action_hint(dom_dict: Dict[str, Any], keywords: Tuple[str, ...]) -> str:
             if has_captured_value(dom_dict.get("recommendations")):
-                return str(dom_dict["recommendations"]).strip()[:110]
+                return _truncate_word_boundary(str(dom_dict["recommendations"]).strip(), 110)
             def _matches_kw(text: str) -> bool:
                 for kw in keywords:
                     # Use word boundary for short tokens like "ai" so they never match inside "Raise"
@@ -1487,13 +1568,13 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 if _matches_kw(r_cap_title):
                     t = str(r.get("title") or "").strip()
                     if t:
-                        return t[:110]
+                        return _truncate_word_boundary(t, 110)
             for r in recs_all:
                 r_dom = str(r.get("domain") or "").lower()
                 if _matches_kw(r_dom):
                     t = str(r.get("title") or "").strip()
                     if t:
-                        return t[:110]
+                        return _truncate_word_boundary(t, 110)
             return "—"
 
         from process_toolkit.finops.taxonomy import legacy_domain_effective_weight
@@ -4114,7 +4195,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
 
     def _domain_action_hint(dom_dict: Dict[str, Any], keywords: Tuple[str, ...]) -> str:
         if has_captured_value(dom_dict.get("recommendations")):
-            return str(dom_dict["recommendations"]).strip()[:110]
+            return _truncate_word_boundary(str(dom_dict["recommendations"]).strip(), 110)
         def _matches_kw(text: str) -> bool:
             for kw in keywords:
                 if len(kw) <= 3:
@@ -4128,23 +4209,14 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             if _matches_kw(r_prac_title):
                 t = str(r.get("title") or "").strip()
                 if t:
-                    return t[:110]
+                    return _truncate_word_boundary(t, 110)
         for r in recs_all:
             r_dom = str(r.get("domain") or "").lower()
             if _matches_kw(r_dom):
                 t = str(r.get("title") or "").strip()
                 if t:
-                    return t[:110]
+                    return _truncate_word_boundary(t, 110)
         return "—"
-
-    def _truncate_word_boundary(text: Any, limit: int = 26) -> str:
-        s = str(text or "").strip()
-        if not s:
-            return "—"
-        if len(s) <= limit:
-            return s
-        cut = s[:limit].rsplit(" ", 1)[0].rstrip(",;:-/& ")
-        return (cut if len(cut) >= max(8, limit // 2) else s[: limit - 1].rstrip()) + "…"
 
     def _short_cohort_label(group_str: str) -> str:
         raw = str(group_str or "").strip()
