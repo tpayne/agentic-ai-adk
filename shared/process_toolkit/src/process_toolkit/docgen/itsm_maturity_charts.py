@@ -770,6 +770,7 @@ def render_lifecycle_coverage_chart(profile: Dict[str, Any], out_path: str) -> O
     max_span = 96.0 if n >= 4 else (78.0 if n == 3 else 56.0)
     col_w = (max_span - gap * (n - 1)) / n
     x0 = (100.0 - max_span) / 2.0
+    min_card_bottom = 100.0
 
     for idx, st in enumerate(stages):
         cx = x0 + idx * (col_w + gap)
@@ -795,10 +796,23 @@ def render_lifecycle_coverage_chart(profile: Dict[str, Any], out_path: str) -> O
         box_h = max(6.8, step - 1.4)
         for p_i, p_lbl in enumerate(pracs):
             py = 70.5 - (p_i + 1) * step + 0.8
+            min_card_bottom = min(min_card_bottom, py)
             card = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.3", facecolor="#EFF6FF" if is_design else "#F8FAFC", edgecolor=col, linewidth=1.0)
             ax.add_patch(card)
-            p_lbl_fit = _fit_label_to_width(ax, p_lbl, col_w - 1.4, fontsize=7.3)
-            ax.text(cx + 0.7, py + box_h / 2, p_lbl_fit, ha="left", va="center", fontsize=7.3, fontweight="bold", color=_NAVY)
+            # Wrap to 3 lines instead of a single-line ellipsis cut -- with 6
+            # lifecycle columns most practice names (e.g. "1.1 Strategy &
+            # Portfolio") don't fit col_w on one line, and truncating them all
+            # to "X.X Name &…" makes distinct practices read as identical.
+            p_lbl_fit = _fit_label_to_lines(ax, p_lbl, col_w - 1.4, fontsize=7.0, max_lines=3)
+            ax.text(cx + 0.7, py + box_h / 2, p_lbl_fit, ha="left", va="center", fontsize=7.0, fontweight="bold", color=_NAVY, linespacing=1.0)
+
+    # CONFIRMED AS A REAL BUG: a fixed ylim(0, 100) left a large dead strip
+    # below the shortest-column cards baked permanently into the saved PNG
+    # (bbox_inches="tight" can't remove it -- the full-bleed axes patch
+    # spans the entire figure regardless of how little of it has content).
+    # Tightening ylim to just clear the lowest card lets the populated
+    # region fill the whole canvas instead.
+    ax.set_ylim(max(0.0, min_card_bottom - 4.0), 100)
 
     _add_chart_footer(fig)
     plt.tight_layout(rect=[0, 0.05, 1, 1])

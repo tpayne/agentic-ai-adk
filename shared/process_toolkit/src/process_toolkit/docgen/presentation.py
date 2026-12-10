@@ -4721,8 +4721,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             if (design_st and assure_st)
             else "LIFECYCLE BALANCE: Practices mapped across Strategize, Design, Transition, Operate, Assure, and Improve."
         )
+        # CONFIRMED AS A REAL BUG: the callout sat at a fixed offset (y+4.58in)
+        # regardless of the picture's actual rendered height. This chart's own
+        # aspect ratio renders well under the 4.55in cap, so the fixed offset
+        # left a large dead gap between the chart and the callout. Anchor to
+        # the picture's real bottom edge instead.
         callout = _add_executive_callout_banner(
-            slide, x, y + Inches(4.58), w, Inches(0.86),
+            slide, x, pic.top + pic.height + Inches(0.12), w, Inches(0.86),
             lc_head,
             "Placement Rationale: SRE, DR/Continuity & SLA/XLA sit in Assure (continuous live verification) distinct from Design/ORR and Operate. N/A practices auto-normalize to 100%.",
         )
@@ -5455,7 +5460,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
                 m_top_pt = (tf_box.margin_top if tf_box.margin_top is not None else 45720) / _EMU_PER_PT
                 m_bot_pt = (tf_box.margin_bottom if tf_box.margin_bottom is not None else 45720) / _EMU_PER_PT
                 content_h_pt.append(est_h + m_top_pt + m_bot_pt)
-            fitted_h = int(max(content_h_pt) * 1.05 * _EMU_PER_PT)
+            # _estimate_shape_text_height_pt is deliberately conservative (see
+            # its own docstring note on _chars_per_axis_unit) -- measured
+            # against the actual rendered PDF, its raw estimate overshot real
+            # content height by roughly 30%. Apply that correction with a
+            # modest fixed buffer rather than passing the raw estimate straight
+            # through, which left most of the box as dead space.
+            fitted_h = int((max(content_h_pt) * 0.80 + 10.0) * _EMU_PER_PT)
             fitted_h = max(int(Inches(2.5)), min(int(c_box_h), fitted_h))
             for box in gov_cards:
                 box.height = fitted_h
