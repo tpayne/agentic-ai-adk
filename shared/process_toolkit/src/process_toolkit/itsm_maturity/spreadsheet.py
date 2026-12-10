@@ -3338,13 +3338,22 @@ def export_itsm_maturity_spreadsheet(
     if blank_template or any(has_captured_value(_get_nested_val(data or {}, fp)) for fp in cover_page_fields):
         _create_cover_page_tab(wb, data, blank_template=blank_template)
 
-    navy = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
-    hdr_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    # Styling matches the FinOps questionnaire tabs exactly (shared visual identity
+    # across both assessment spreadsheets) -- see export_finops_assessment_spreadsheet.
+    hdr_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
     input_fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
-    thin = Side(style="thin", color="CBD5E1")
+    thin = Side(style="thin", color="D1D5DB")
     med_blue = Side(style="medium", color="3B82F6")
     cell_border = Border(left=thin, right=thin, top=thin, bottom=thin)
     input_border = Border(left=med_blue, right=med_blue, top=thin, bottom=thin)
+
+    font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
+    font_subbanner = Font(name="Arial", size=9, italic=True, color="E0E6ED")
+    font_header = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+    font_bold = Font(name="Arial", size=9, bold=True)
+    font_data = Font(name="Arial", size=9)
+    font_guidance = Font(name="Arial", size=8, italic=True, color="4B5563")
+    font_input = Font(name="Arial", size=9, bold=True, color="1E3A8A")
 
     captured_cell_map: Dict[Tuple[str, str], str] = {}
 
@@ -3371,6 +3380,7 @@ def export_itsm_maturity_spreadsheet(
         ws = wb.create_sheet(title=tab_def["title"])
         ws.views.sheetView[0].showGridLines = True
         ws.sheet_properties.tabColor = tab_def["tab_color"]
+        banner_fill = PatternFill(start_color=tab_def["tab_color"], end_color=tab_def["tab_color"], fill_type="solid")
 
         if has_prac:
             headers = [
@@ -3402,8 +3412,8 @@ def export_itsm_maturity_spreadsheet(
 
         ws.merge_cells(f"A1:{last_col}1")
         ws["A1"] = tab_def["banner"]
-        ws["A1"].font = Font(name="Arial", size=12, bold=True, color="FFFFFF")
-        ws["A1"].fill = navy
+        ws["A1"].font = font_banner
+        ws["A1"].fill = banner_fill
         ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[1].height = 28
 
@@ -3412,15 +3422,15 @@ def export_itsm_maturity_spreadsheet(
             f"Fill yellow Column {val_col_let} ('Client Metric / Value'); read Column {desc_col_let} "
             f"('Question Description & Intent') for context; Column {mat_col_let} ('Current Maturity') auto-calculates."
         )
-        ws["A2"].font = Font(name="Arial", size=8, italic=True, color="CBD5E1")
-        ws["A2"].fill = navy
+        ws["A2"].font = font_subbanner
+        ws["A2"].fill = banner_fill
         ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[2].height = 18
 
         ws.row_dimensions[4].height = 26
         for c_i, (h, w) in enumerate(headers, start=1):
             c = ws.cell(row=4, column=c_i, value=h)
-            c.font = Font(name="Arial", size=9, bold=True, color="FFFFFF")
+            c.font = font_header
             c.fill = hdr_fill
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c.border = cell_border
@@ -3432,22 +3442,22 @@ def export_itsm_maturity_spreadsheet(
             ws.row_dimensions[r].height = 42
 
             c_id = ws.cell(row=r, column=1, value=item["id"])
-            c_id.font = Font(name="Arial", size=9, bold=True)
-            c_id.alignment = Alignment(horizontal="center", vertical="center")
+            c_id.font = font_bold
+            c_id.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_id.border = cell_border
 
             off = 1 if has_prac else 0
             if has_prac:
                 c_p = ws.cell(row=r, column=2, value=item["practice"])
-                c_p.font = Font(name="Arial", size=9, bold=True, color="1E3A8A")
+                c_p.font = font_input
                 c_p.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
                 c_p.border = cell_border
 
-            ws.cell(row=r, column=2 + off, value=item["topic"]).font = Font(name="Arial", size=9, bold=True)
-            ws.cell(row=r, column=3 + off, value=item["question"]).font = Font(name="Arial", size=9)
-            ws.cell(row=r, column=4 + off, value=item["description"]).font = Font(name="Arial", size=8, color="334155")
-            ws.cell(row=r, column=5 + off, value=item["metric_type"]).font = Font(name="Arial", size=8, color="334155")
-            ws.cell(row=r, column=6 + off, value=item["guidance"]).font = Font(name="Arial", size=8, color="334155")
+            ws.cell(row=r, column=2 + off, value=item["topic"]).font = font_bold
+            ws.cell(row=r, column=3 + off, value=item["question"]).font = font_data
+            ws.cell(row=r, column=4 + off, value=item["description"]).font = font_guidance
+            ws.cell(row=r, column=5 + off, value=item["metric_type"]).font = font_guidance
+            ws.cell(row=r, column=6 + off, value=item["guidance"]).font = font_guidance
             for tc in range(2 + off, 7 + off):
                 ws.cell(row=r, column=tc).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
                 ws.cell(row=r, column=tc).border = cell_border
@@ -3456,7 +3466,7 @@ def export_itsm_maturity_spreadsheet(
             c_v = ws.cell(row=r, column=col_val, value=existing_val or None)
             c_v.fill = input_fill
             c_v.border = input_border
-            c_v.font = Font(name="Arial", size=9, bold=True, color="1E3A8A")
+            c_v.font = font_input
             c_v.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
             choices = item.get("choices") or []
@@ -3473,7 +3483,7 @@ def export_itsm_maturity_spreadsheet(
                 is_pct = "%" in str(item.get("metric_type") or "")
                 norm_f = _normalized_formula(r, value_col=val_col_let, is_percent=is_pct)
             c_n = ws.cell(row=r, column=col_norm, value=norm_f)
-            c_n.font = Font(name="Arial", size=9)
+            c_n.font = font_data
             c_n.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_n.border = cell_border
 
@@ -3485,8 +3495,8 @@ def export_itsm_maturity_spreadsheet(
             else:
                 mat_val = mat_tmpl
             c_m = ws.cell(row=r, column=col_mat, value=mat_val)
-            c_m.font = Font(name="Arial", size=9, bold=True)
-            c_m.alignment = Alignment(horizontal="center", vertical="center")
+            c_m.font = font_input
+            c_m.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_m.border = cell_border
 
             # Evidence / Evidence Quality / Data Confidence (strict zero-fabrication: mirrors FinOps)
@@ -3510,22 +3520,22 @@ def export_itsm_maturity_spreadsheet(
                 conf_val = str(qr_meta.get("confidence") or area_conf.get("confidence") or "").strip()
 
             c_e = ws.cell(row=r, column=col_ev, value=ev_val)
-            c_e.font = Font(name="Arial", size=8, color="475569")
+            c_e.font = font_guidance
             c_e.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_e.border = cell_border
 
             c_evq = ws.cell(row=r, column=col_evq, value=evq_val)
-            c_evq.font = Font(name="Arial", size=8.5)
+            c_evq.font = font_data
             c_evq.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_evq.border = cell_border
 
             c_cf = ws.cell(row=r, column=col_conf, value=conf_val)
-            c_cf.font = Font(name="Arial", size=9)
-            c_cf.alignment = Alignment(horizontal="center", vertical="center")
+            c_cf.font = font_data
+            c_cf.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_cf.border = cell_border
 
             c_sc = ws.cell(row=r, column=col_scope, value=item.get("scope", "ITSM"))
-            c_sc.font = Font(name="Arial", size=8)
+            c_sc.font = font_data
             c_sc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
             c_sc.border = cell_border
 
@@ -3544,6 +3554,7 @@ def export_itsm_maturity_spreadsheet(
         ws.merge_cells(f"A{fn_row}:{last_col}{fn_row}")
         ws[f"A{fn_row}"] = TRADEMARK_NOTICE_FULL
         ws[f"A{fn_row}"].font = Font(name="Arial", size=8, italic=True, color="475569")
+        ws[f"A{fn_row}"].fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
         ws[f"A{fn_row}"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         ws.row_dimensions[fn_row].height = 24
 
@@ -3572,9 +3583,19 @@ def export_itsm_maturity_spreadsheet(
     if default_sheet in wb.worksheets and len(wb.worksheets) > 1:
         wb.remove(default_sheet)
 
+    # Ensure word wrap is applied across all worksheets (matches FinOps's own export)
     for sheet in wb.worksheets:
         sheet.oddFooter.left.text = TRADEMARK_NOTICE_FOOTER
         sheet.oddFooter.left.size = 7
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.alignment:
+                    cell.alignment = Alignment(
+                        horizontal=cell.alignment.horizontal,
+                        vertical=cell.alignment.vertical,
+                        indent=cell.alignment.indent,
+                        wrap_text=True,
+                    )
 
     wb.save(output_path)
     logger.info("Exported ITSM Maturity Assessment workbook to %s", output_path)

@@ -4187,6 +4187,7 @@ def export_finops_assessment_spreadsheet(
     font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
     font_subbanner = Font(name="Arial", size=9, italic=True, color="E0E6ED")
     font_header = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+    font_bold = Font(name="Arial", size=9, bold=True)
     font_data = Font(name="Arial", size=9)
     font_guidance = Font(name="Arial", size=8, italic=True, color="4B5563")
     font_input = Font(name="Arial", size=9, bold=True, color="1E3A8A")
@@ -4347,9 +4348,11 @@ def export_finops_assessment_spreadsheet(
             )
             ws.row_dimensions[idx].height = max(42, min(96, int(est_lines * 14) + 12))
 
-            # Col A (1): ID
+            # Col A (1): ID -- plain bold text (not font_header's white, which has no
+            # dark fill on a data row and would render invisible; matches the Scorecard
+            # tab's own CAP-00X id-cell convention below).
             c_a = ws.cell(row=idx, column=1, value=item["id"])
-            c_a.font = font_header
+            c_a.font = font_bold
             c_a.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_a.border = cell_border
 
