@@ -1,0 +1,3 @@
+# Local dev TLS material (scripts/make_dev_cert.sh)
+certs/
+*.pem

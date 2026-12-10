@@ -49,7 +49,32 @@ jobs:
             build_context: samples/GCP/FinanceADK
             tag: adkfinance:latest
             test_cmd: |
-              docker run --rm "$IMAGE_TAG"
+              # The image now runs the REST + SSE API server (it used to run
+              # `python -m finance_agents.agent`, which only imported the
+              # module and exited, so the old `docker run --rm` proved
+              # nothing). Start it detached and exercise it over HTTP. There
+              # is no LLM key in CI, so a dummy key is supplied: the streamed
+              # chat turn is expected to end in an `error` event (model auth),
+              # but it must still open the stream and terminate with `done`,
+              # which proves the SSE plumbing end-to-end. The functional gate
+              # (routing, streaming, portfolio logic) is the finance_adk_tests
+              # job below.
+              docker run --rm -d -p 8080:8080 -e GOOGLE_API_KEY=ci-dummy-key --name finance_adk_ci "$IMAGE_TAG"
+              READY=""
+              for _ in $(seq 1 60); do
+                if curl -fsS http://localhost:8080/api/health; then READY=1; break; fi
+                sleep 1
+              done
+              test -n "$READY" || { echo "server never became healthy"; docker logs finance_adk_ci; exit 1; }
+              curl -fsS http://localhost:8080/api/info | grep -q '"Finance_Router_Agent"'
+              curl -fsS http://localhost:8080/ | grep -q '<title>Finance Agent</title>'
+              curl -fsS http://localhost:8080/static/app.js > /dev/null
+              curl -sS -N --max-time 90 -X POST http://localhost:8080/api/chat/stream \
+                -H "Content-Type: application/json" \
+                -d '{"message":"What is the price of MSFT?"}' > /tmp/finance_sse.txt || true
+              cat /tmp/finance_sse.txt
+              grep -q '^event: session' /tmp/finance_sse.txt
+              grep -q '^event: done' /tmp/finance_sse.txt || { docker logs finance_adk_ci; exit 1; }
 
           - name: process_adk
             context: samples/GCP/ProcessEngineering
@@ -224,6 +249,33 @@ jobs:
 
       - name: Run pytest suite
         run: uv run pytest tests/ -q
+
+  # The Docker matrix's finance_adk entry can only prove the server starts and
+  # streams (no LLM key in CI). This suite drives the real agent tree with a
+  # scripted fake LLM: router hand-offs, per-turn re-routing (no "sticky"
+  # specialist), the SSE event stream, non-streaming chat, history, API-key
+  # auth, plus offline tests for index-symbol parsing (Wikipedia HTML
+  # fixtures + fallback), unit handling and portfolio selection/review.
+  # No network or API key needed.
+  finance_adk_tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: samples/GCP/FinanceADK
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install dependencies (including test)
+        run: |
+          uv venv -p 3.12 .venv
+          uv pip install -p .venv -r requirements-dev.txt
+
+      - name: Run pytest suite
+        run: .venv/bin/python -m pytest tests/ -q
 
   # Same reasoning as neurosan_processengineering_tests above: the Docker
   # matrix's process_toolkit_mcp entry only proves the image builds and the
