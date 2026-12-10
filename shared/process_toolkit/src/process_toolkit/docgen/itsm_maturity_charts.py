@@ -990,32 +990,40 @@ def render_confidence_summary_chart(
         ax_w.text(50, 85.5, "Verify via platform telemetry before Phase 2 spend", ha="center", va="center", fontsize=6.6, style="italic", color="#78350F")
 
         shown = low_pracs[:5]
-        step = min(15.5, 74.0 / max(1, len(shown)))
+        # CONFIRMED AS A REAL BUG: the card height cap (15.5) was tuned for
+        # the worst case of 5 watchlist items, but when fewer than that are
+        # shown (the common case) that same cramped cap was still applied
+        # even though plenty of vertical room was unused below -- leaving no
+        # room for a wrapped 2-line practice name and forcing a mid-phrase
+        # ellipsis cut instead (e.g. "1.6 Product Model & Continual…").
+        step = min(25.0, 74.0 / max(1, len(shown)))
         for idx_l, lp in enumerate(shown):
             cy_top = 79.0 - idx_l * step
             cy_bot = cy_top - (step - 2.2)
+            card_h = step - 2.2
             ax_w.add_patch(patches.FancyBboxPatch(
-                (4, cy_bot), 92, step - 2.2,
+                (4, cy_bot), 92, card_h,
                 boxstyle="round,pad=0.2,rounding_size=1.2",
                 facecolor="#FFFFFF", edgecolor="#F59E0B", linewidth=0.8, zorder=2,
             ))
             score_disp = f"{lp['score_display']}"
             score_w = _axis_text_width(ax_w, score_disp, fontsize=7.4)
-            label_disp = _fit_label_to_width(
+            label_disp = _fit_label_to_lines(
                 ax_w, f"{lp['id']} {lp['short_name']}", (93 - 7) - score_w - 2.5, fontsize=7.4,
+                max_lines=2,
             )
             ax_w.text(
-                7, cy_bot + (step - 2.2) * 0.67,
+                7, cy_bot + card_h * 0.70,
                 label_disp,
-                ha="left", va="center", fontsize=7.4, fontweight="bold", color=_NAVY, zorder=3,
+                ha="left", va="center", fontsize=7.4, fontweight="bold", color=_NAVY, zorder=3, linespacing=1.05,
             )
             ax_w.text(
-                93, cy_bot + (step - 2.2) * 0.67,
+                93, cy_bot + card_h * 0.78,
                 score_disp,
                 ha="right", va="center", fontsize=7.4, fontweight="bold", color="#B45309", zorder=3,
             )
             ax_w.text(
-                7, cy_bot + (step - 2.2) * 0.25,
+                7, cy_bot + card_h * 0.16,
                 f"{lp['confidence']} ({lp['confidence_pct']:.0f}%) · {lp['evidence_quality']}",
                 ha="left", va="center", fontsize=6.4, color=_SLATE, zorder=3,
             )

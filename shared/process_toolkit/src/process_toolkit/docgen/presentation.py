@@ -4922,17 +4922,25 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         rx = x + left_w + Inches(0.25)
         rw = w - left_w - Inches(0.25)
         if corrs:
+            # CONFIRMED AS A REAL BUG: both fields were pre-truncated to a raw
+            # character count (24 / 14) before ever reaching the table, even
+            # though this table's cells already word-wrap cleanly (every other
+            # column in this same table already renders 2 wrapped lines). Full
+            # practice names here (e.g. "Incident Management & Major Incident
+            # Response") were cut to a generic shared prefix like "Service
+            # Desk…", making two different KPI rows for the same practice
+            # look identical and unreadable. Let the cell wrap instead.
             c_hdrs = ["Practice", "Maturity", "KPI Observed", "Status"]
             c_rows = [
                 [
-                    _truncate_word_boundary(cr["practice"], 24),
+                    cr["practice"],
                     f"{cr['capability_maturity']} ({cr['capability_score']:.1f})" if cr["capability_score"] is not None else cr["capability_maturity"],
-                    f"{cr['kpi_observed']} ({_truncate_word_boundary(cr['kpi_label'].split('(')[0], 14)})",
+                    f"{cr['kpi_observed']} ({cr['kpi_label'].split('(')[0].strip()})",
                     cr["correlation_status"],
                 ]
                 for cr in corrs[:6]
             ]
-            c_widths = [Inches(1.65), Inches(1.15), Inches(1.45), rw - Inches(4.25)]
+            c_widths = [Inches(1.85), Inches(1.0), Inches(1.45), rw - Inches(4.30)]
             _add_styled_table(slide, rx, y + Inches(0.05), rw, Inches(4.25), c_hdrs, c_rows, c_widths)
         heroics = detect_fragile_heroics(data)
         low_conf_areas = [ca["area"] for ca in (conf_info.get("by_area") or []) if ca.get("confidence") in ("Low", "Assumed")]
