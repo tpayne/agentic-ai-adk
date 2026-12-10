@@ -211,11 +211,11 @@ class TestPartialSingleDomainGeneration:
         assert ws_ov.cell(row=5, column=7).value == "PartialCloud Ltd"
         assert ws_ov.cell(row=6, column=1).value is None
 
-        # Optimize - Rates & Commit tab has ONLY OPT-RATE-01. This tab carries a leading
+        # Optimize - Rates & Commit tab has ONLY OPT-RATE-04. This tab carries a leading
         # Capability column, so Description/Value/Evidence/Confidence are one column
         # right of their position on the 12-column tabs (e.g. Overview & Scope above).
         ws_ro = wb["Optimize - Rates & Commit"]
-        assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-01"
+        assert ws_ro.cell(row=5, column=1).value == "OPT-RATE-04"
         assert ws_ro.cell(row=5, column=2).value == "Rate Optimization"
         assert ws_ro.cell(row=5, column=5).value
         assert ws_ro.cell(row=5, column=8).value == "68%"

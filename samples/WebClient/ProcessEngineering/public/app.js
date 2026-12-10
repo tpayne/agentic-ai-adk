@@ -2626,6 +2626,7 @@
       "portfolio_backlog",
       "enterprise_architecture",
       "itsm",
+      "itsm_maturity",
       "finops",
     ].includes(artifact) ? artifact : "process";
     buildTreeRow(rootLabel, raw, "$", 0, el.artifactTree);
@@ -2826,16 +2827,30 @@
 
   // ---------------------------------------------------------------
   // Generated documents download popover -- GET /artifacts/documents
-  // lists every .docx currently in output/ (there's no fixed filename
-  // for these: each one is named after whatever process/design was
-  // actually generated, see cli.py's own _list_output_documents), and
-  // each row's download button fetches the real bytes via GET
-  // /artifacts/documents/<filename>/download and hands them to
-  // saveFile -- a plain <a download> wouldn't carry the Authorization/
-  // X-API-Key header a configured backend requires, so the bytes have
-  // to come through fetch() like every other authenticated call this
-  // page makes, not a direct browser navigation.
+  // lists every .docx/.pptx/.xlsx currently in output/ (there's no fixed
+  // filename for these: each one is named after whatever process/design/
+  // FinOps/ITSM Maturity artifact was actually generated, see cli.py's
+  // own _list_output_documents), and each row's download button fetches
+  // the real bytes via GET /artifacts/documents/<filename>/download and
+  // hands them to saveFile -- a plain <a download> wouldn't carry the
+  // Authorization/X-API-Key header a configured backend requires, so the
+  // bytes have to come through fetch() like every other authenticated
+  // call this page makes, not a direct browser navigation.
   // ---------------------------------------------------------------
+  const DOCUMENT_MIME_BY_EXT = {
+    ".docx": {
+      description: "Word document",
+      mimetype: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    },
+    ".pptx": {
+      description: "PowerPoint presentation",
+      mimetype: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    },
+    ".xlsx": {
+      description: "Excel workbook",
+      mimetype: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    },
+  };
   function formatBytes(bytes) {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -2880,9 +2895,11 @@
   async function downloadDocument(filename) {
     const blob = await fetchArtifactBlob(`/artifacts/documents/${encodeURIComponent(filename)}/download`);
     if (!blob) return;
+    const ext = filename.slice(filename.lastIndexOf(".")).toLowerCase();
+    const meta = DOCUMENT_MIME_BY_EXT[ext] || DOCUMENT_MIME_BY_EXT[".docx"];
     const result = await saveFile(blob, filename, {
-      description: "Word document",
-      accept: { "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"] },
+      description: meta.description,
+      accept: { [meta.mimetype]: [ext] },
     });
     if (result === "picker") toast("Document saved.");
     else if (result === "download") toast("Document downloaded.");

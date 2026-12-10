@@ -2808,6 +2808,9 @@ def build_web_app(agent_name: str, https: bool = True):
             "ea": "ea_data.json",
             "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
+            "itsm_maturity": "itsm_maturity_data.json",
+            "smm": "itsm_maturity_data.json",
+            "itsm_assessment": "itsm_maturity_data.json",
             "finops": "finops_data.json",
             **raw_xml_names,
             **graph_names,
@@ -2820,7 +2823,7 @@ def build_web_app(agent_name: str, https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "'itsm', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
+                    "'itsm', 'itsm_maturity', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
                     "'cloudarch_vsdx', 'portfolio_backlog_project_plan', or "
                     "'proposal_response_project_plan'. The PERT/CPM diagrams "
                     "('portfolio_backlog_pert_cpm'/'proposal_response_pert_cpm') are images -- "
@@ -2851,6 +2854,9 @@ def build_web_app(agent_name: str, https: bool = True):
                     "ea": "run the Enterprise Architecture pipeline at least once.",
                     "togaf": "run the Enterprise Architecture pipeline at least once.",
                     "itsm": "run the ITSM pipeline at least once.",
+                    "itsm_maturity": "run the ITSM maturity assessment pipeline at least once.",
+                    "smm": "run the ITSM maturity assessment pipeline at least once.",
+                    "itsm_assessment": "run the ITSM maturity assessment pipeline at least once.",
                     "finops": "run the FinOps assessment pipeline at least once.",
                 }
                 hint = missing_guidance.get(name, f"run the {name} pipeline at least once, then try again.")
@@ -2884,29 +2890,40 @@ def build_web_app(agent_name: str, https: bool = True):
     @web_app.route("/artifacts/documents", methods=["GET"])
     def list_documents():
         """
-        Every generated .docx currently in this web session's own
-        output/<session_id>/ (or flat output/ for a caller with no
-        session id), for the web client's own download picker -- see
-        list_output_documents's own docstring for why this has to be a
-        directory listing rather than a fixed, known filename the way
-        process/design/cloudarch above are.
+        Every generated .docx, .pptx, or .xlsx currently in this web
+        session's own output/<session_id>/ (or flat output/ for a caller
+        with no session id) -- e.g. a FinOps/ITSM Maturity questionnaire
+        workbook or executive deck, not just a Word document -- combined
+        into one chronological list (most recently modified first) for
+        the web client's own download picker. See list_output_documents/
+        list_output_presentations/list_output_spreadsheets's own
+        docstrings for why this has to be a directory listing rather than
+        a fixed, known filename the way process/design/cloudarch above
+        are.
         """
         with paths.use_session(_web_session_id_for_get_request()):
-            documents = list_output_documents()
+            documents = list_output_documents() + list_output_presentations() + list_output_spreadsheets()
+        documents.sort(key=lambda d: d["modified"], reverse=True)
         return jsonify({"status": "ok", "documents": documents})
 
     @web_app.route("/artifacts/documents/<filename>/download", methods=["GET"])
     def download_document(filename):
-        """Downloads one generated .docx by its own filename (exactly as
-        returned by GET /artifacts/documents) as a real file attachment,
-        for the web client's download button -- see safe_output_file_path
-        for how `filename` is kept from escaping output/. `path` is
-        resolved to a concrete absolute string up front, so send_file's
-        own (possibly deferred) streaming below doesn't depend on the
-        session context still being active."""
+        """Downloads one generated .docx/.pptx/.xlsx by its own filename
+        (exactly as returned by GET /artifacts/documents) as a real file
+        attachment, for the web client's download button -- see
+        safe_output_file_path for how `filename` is kept from escaping
+        output/. `path` is resolved to a concrete absolute string up
+        front, so send_file's own (possibly deferred) streaming below
+        doesn't depend on the session context still being active."""
+        mimetypes_by_ext = {
+            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }
+        ext = os.path.splitext(filename.lower())[1]
         with paths.use_session(_web_session_id_for_get_request()):
             path = safe_output_file_path(filename)
-        if path is None or not filename.lower().endswith(".docx"):
+        if path is None or ext not in mimetypes_by_ext:
             return jsonify({
                 "status": "error",
                 "error": f"No generated document named '{filename}' in output/.",
@@ -2915,7 +2932,7 @@ def build_web_app(agent_name: str, https: bool = True):
             path,
             as_attachment=True,
             download_name=os.path.basename(path),
-            mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            mimetype=mimetypes_by_ext[ext],
         )
 
     @web_app.route("/artifacts/cloudarch/download", methods=["GET"])
@@ -3168,6 +3185,9 @@ def build_web_app(agent_name: str, https: bool = True):
             "ea": "ea_data.json",
             "togaf": "ea_data.json",
             "itsm": "itsm_data.json",
+            "itsm_maturity": "itsm_maturity_data.json",
+            "smm": "itsm_maturity_data.json",
+            "itsm_assessment": "itsm_maturity_data.json",
             "finops": "finops_data.json",
         }
         filename = filenames.get(name)
@@ -3177,7 +3197,7 @@ def build_web_app(agent_name: str, https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "'itsm', or 'finops'."
+                    "'itsm', 'itsm_maturity', or 'finops'."
                 ),
             }), 400
         session_id = _web_session_id_for_get_request()

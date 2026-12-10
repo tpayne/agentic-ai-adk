@@ -22,6 +22,6 @@ Sample code for ADK
 
 This repository is an independent, MIT-licensed open-source project. Where Enterprise Architecture workflows reference general Architecture Development Method (ADM) Phase A–G concepts, they are original schemas and document-generation utilities — they do not bundle, reproduce, or distribute official Open Group specifications or templates, and generated outputs are not certified or compliant with any proprietary standard.
 
-`TOGAF`® is a registered trademark of The Open Group. This project is not affiliated with, endorsed by, sponsored by, or certified by The Open Group. All other framework names and trademarks mentioned in sample workflows (such as ITIL®, SAFe®, FinOps Foundation®, ISO/IEC, Yahoo Finance®) remain the property of their respective owners.
+`TOGAF`® is a registered trademark of The Open Group; `ITIL`® is a registered trademark of PeopleCert / AXELOS Limited; `ISO`® is a registered trademark of the International Organization for Standardization. This project is not affiliated with, endorsed by, sponsored by, or certified by The Open Group, PeopleCert, AXELOS Limited, or ISO. All other framework names and trademarks mentioned in sample workflows (such as SAFe®, FinOps Foundation®, Yahoo Finance®) remain the property of their respective owners.
 
 For complete Creative Commons Attribution 4.0 (CC BY 4.0) credits, third-party trademark disclaimers, and open-source dependency licensing notes, see **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)**.

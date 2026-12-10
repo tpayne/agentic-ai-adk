@@ -11,6 +11,7 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 | Sample File | Domain / Scope | Slides | Native Charts | Structured Tables | Source Example Data |
 |---|---|:---:|:---:|:---:|---|
 | **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 17 | 1 (+7 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
+| **[`itsm_maturity_assessment_executive_deck.pptx`](itsm_maturity_assessment_executive_deck.pptx)** | Vendor-Neutral Enterprise ITSM Maturity Assessment v2.0 (4 Domains × 24 Practices + Heatmap + Maturity Journey + Confidence/KPI Correlation + Top 5 Risks; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO) | 21 | 1 (+10 Dashboard Graphics) | 4 | [`examples/ITSM_Maturity/itsm_maturity_data.json`](../ITSM_Maturity/itsm_maturity_data.json) |
 | **[`architecture_hld_executive_deck.pptx`](architecture_hld_executive_deck.pptx)** | System Architecture & High-Level Design (HLD) | 10 | 1 | 2 | [`examples/HAMSAMHLD/design_data.json`](../HAMSAMHLD/design_data.json) |
 | **[`process_engineering_executive_deck.pptx`](process_engineering_executive_deck.pptx)** | Business Process Engineering & Optimization | 9 | 1 | 2 | [`examples/HAMCM/process_data.json`](../HAMCM/process_data.json) |
 | **[`enterprise_architecture_executive_deck.pptx`](enterprise_architecture_executive_deck.pptx)** | Enterprise Architecture (ADM Phase A–F) | 9 | 1 | 1 | [`examples/EnterpriseArchitecture/BackUpAWS/ea_data.json`](../EnterpriseArchitecture/BackUpAWS/ea_data.json) |
@@ -38,6 +39,13 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 - **Slide 15**: FinOps 3-Stage Adoption Playbook & Organizational Change Management (OCM) Curve
 - **Slide 16**: FinOps Governance Operating Cadence & Immediate 14-Day Sprint Plan
 - **Slide 17**: Summary, Conclusion & Q&A
+
+### 1b. `itsm_maturity_assessment_executive_deck.pptx`
+> *Framework & Trademark Notice: Vendor-neutral Enterprise ITSM Maturity Assessment informed by general service-management and ISO/IEC 20000-1 principles. ITIL® is a registered trademark of PeopleCert / AXELOS Limited; ISO® is a registered trademark of ISO. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, or ISO.*
+- **Slides 1–2**: Executive Cover (with Maturity Badge and Trademark & Non-Endorsement Footnote) & Dynamic Agenda
+- **Slides 3–7**: Service Operations KPI Scorecard, ITSM Maturity Overview vs. Peer Benchmark, Practice Weighting Model (4 Domains × 20 Practices), Full 20-Practice Dashboard, and Operational Efficiency & Cost Avoidance Waterfall Bridge
+- **Slides 8–10**: Service Management Domain Evaluations Matrix, 5-Dimension Capability Maturity Native Chart (0–20 pts), and 5-Dimension Radar & Bottleneck Dashboard
+- **Slides 11–17**: Critical Operational Gaps, Impact vs. Effort Matrix, Prioritized Modernization Backlog, 180-Day Phased Roadmap, 3-Stage ITSM Adoption Playbook & OCM, Governance & Immediate Next Steps, and Summary & Q&A
 
 ### 2. `architecture_hld_executive_deck.pptx`
 - **Slide 1**: Cover with Architecture Style Kicker, Lead Architect, and ARB Approval Badge

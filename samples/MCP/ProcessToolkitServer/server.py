@@ -90,6 +90,26 @@ from process_toolkit.finops.spreadsheet import (
 from process_toolkit.finops.update import (
     update_finops_assessment as _update_finops_assessment,
 )
+from process_toolkit.schema.itsm_maturity_json import (
+    diagnose_itsm_maturity_missing_fields as _diagnose_itsm_maturity_missing_fields,
+)
+from process_toolkit.itsm_maturity.etl import (
+    etl_merge_itsm_maturity_extractions as _etl_merge_itsm_maturity_extractions,
+    inspect_itsm_maturity_directory_assets as _inspect_itsm_maturity_directory_assets,
+)
+from process_toolkit.itsm_maturity.validation import (
+    summarize_itsm_dimension_bottlenecks as _summarize_itsm_dimension_bottlenecks,
+)
+from process_toolkit.itsm_maturity.simulation import (
+    simulate_itsm_maturity_impact as _simulate_itsm_maturity_impact,
+)
+from process_toolkit.itsm_maturity.spreadsheet import (
+    export_itsm_maturity_spreadsheet as _export_itsm_maturity_spreadsheet,
+    import_itsm_maturity_spreadsheet as _import_itsm_maturity_spreadsheet,
+)
+from process_toolkit.itsm_maturity.update import (
+    update_itsm_maturity_assessment as _update_itsm_maturity_assessment,
+)
 from process_toolkit.drawio.persistence import load_drawio_xml as _load_drawio_xml, reset_drawio_xml as _reset_drawio_xml
 from process_toolkit.cloudarch.simulation import simulate_cloudarch_architecture as _simulate_cloudarch_architecture
 from process_toolkit.cloudarch.attack_simulation import simulate_cloudarch_attack as _simulate_cloudarch_attack
@@ -867,6 +887,158 @@ def update_finops_assessment(
             regenerate_report=regenerate_report,
             regenerate_spreadsheet=regenerate_spreadsheet,
             spreadsheet_output_path=spreadsheet_output_path,
+        )
+
+
+@mcp.tool
+def diagnose_itsm_maturity_missing_fields(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Diagnoses missing or incomplete domains and fields in a Vendor-Neutral ITSM
+    Maturity assessment JSON object and returns completion percentage and guided
+    discovery interview questions. Evaluates the session's saved itsm_maturity_data.json
+    when `data` is omitted."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["itsm_maturity"].load_context()
+        return _diagnose_itsm_maturity_missing_fields(data)
+
+
+@mcp.tool
+def summarize_itsm_dimension_bottlenecks(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Computes real per-dimension (Governance & Policy, Process & Workflow,
+    People & Culture, Technology & Automation, Metrics & Continual Improvement)
+    current vs. target averages from captured dimension_assessments, identifying
+    the lowest-scoring bottleneck dimension and strongest dimension."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["itsm_maturity"].load_context()
+        return _summarize_itsm_dimension_bottlenecks(data)
+
+
+@mcp.tool
+def simulate_itsm_maturity(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Runs a 12-month ITSM operational efficiency simulation over the session's
+    saved ITSM maturity baseline (or provided `data`), modeling Self-Service
+    Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, and
+    Change Failure Rate Reduction strictly from captured baseline metrics."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["itsm_maturity"].load_context()
+        return _simulate_itsm_maturity_impact(data)
+
+
+@mcp.tool
+def export_itsm_maturity_spreadsheet(
+    output_path: Optional[str] = None,
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+    blank_template: bool = False,
+) -> str:
+    """Exports a bidirectional 12-tab Vendor-Neutral ITSM Maturity Questionnaire
+    spreadsheet (.xlsx). Emits the blank template when `blank_template=True`
+    (or when no baseline exists), otherwise validates critical data and exports
+    captured sections."""
+    with _session(session_id):
+        return _export_itsm_maturity_spreadsheet(
+            output_path, data or None, blank_template=blank_template
+        )
+
+
+@mcp.tool
+def import_itsm_maturity_spreadsheet(
+    file_path: Optional[str] = None,
+    persist: bool = True,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Imports a completed Vendor-Neutral ITSM Maturity Questionnaire workbook (.xlsx)
+    and updates or populates the session's itsm_maturity_data.json state."""
+    with _session(session_id):
+        return _import_itsm_maturity_spreadsheet(file_path, persist=persist)
+
+
+@mcp.tool
+def inspect_itsm_maturity_directory_assets(
+    directory: str,
+    max_chars: int = 150000,
+    chunk_max_tokens: int = 30000,
+    chunk_overlap_tokens: int = 200,
+    max_chunks: int = 20,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Scans a directory of heterogeneous ITSM source assets (.txt, .md, .csv,
+    .docx, .pptx, .pdf, .xls, .xlsx, .json, etc.), pre-parses populated ITSM
+    maturity workbooks, extracts deterministic ticket/change telemetry CSV hints
+    (FCR, MTTR, CFR, SLA compliance, repeat rate), and returns token-budgeted
+    chunks for multi-asset ETL import."""
+    with _session(session_id):
+        return _inspect_itsm_maturity_directory_assets(
+            directory=directory,
+            max_chars=max_chars,
+            chunk_max_tokens=chunk_max_tokens,
+            chunk_overlap_tokens=chunk_overlap_tokens,
+            max_chunks=max_chunks,
+        )
+
+
+@mcp.tool
+def etl_merge_itsm_maturity_extractions(
+    extractions: list[dict],
+    source_directory: str = "",
+    source_files: Optional[list[str]] = None,
+    base_data: Optional[dict] = None,
+    persist: bool = True,
+    expected_chunk_count: Optional[int] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Deterministically ETL-merges 1..N partial ITSM maturity JSON extractions
+    into one schema-validated itsm_maturity_data.json with deduplication,
+    conflict reporting, provenance, and zero fabricated uncaptured domains."""
+    with _session(session_id):
+        return _etl_merge_itsm_maturity_extractions(
+            extractions=extractions,
+            source_directory=source_directory,
+            source_files=source_files,
+            base_data=base_data,
+            persist=persist,
+            expected_chunk_count=expected_chunk_count,
+        )
+
+
+@mcp.tool
+def update_itsm_maturity_assessment(
+    update_request: str,
+    field_updates: Optional[dict] = None,
+    regenerate_report: bool = True,
+    regenerate_spreadsheet: bool = True,
+    spreadsheet_output_path: Optional[str] = None,
+    exclude_areas: Optional[list[str]] = None,
+    include_areas: Optional[list[str]] = None,
+    filter_uncovered: bool = False,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Updates the session's existing ITSM maturity assessment baseline based on a
+    natural-language request and/or explicit field_updates — including percentage-
+    normalized practice/domain/scorecard weight changes or presets
+    (enterprise_default, regulated_banking, public_sector, healthcare,
+    saas_digital_native, high_velocity_devops, equal) AND optional scope filtering
+    to exclude uncovered/unassessed areas or specific domains/practices.
+    Re-evaluates domain maturities and composite score, and regenerates the Word
+    report and Excel questionnaire in lockstep."""
+    with _session(session_id):
+        return _update_itsm_maturity_assessment(
+            update_request=update_request,
+            field_updates=field_updates,
+            regenerate_report=regenerate_report,
+            regenerate_spreadsheet=regenerate_spreadsheet,
+            spreadsheet_output_path=spreadsheet_output_path,
+            exclude_areas=exclude_areas,
+            include_areas=include_areas,
+            filter_uncovered=filter_uncovered,
         )
 
 

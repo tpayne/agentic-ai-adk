@@ -33,6 +33,7 @@ from process_toolkit.schema.design_json import DESIGN_TEMPLATE
 from process_toolkit.schema.ea_json import EA_JSON_FILENAME, LEGACY_EA_JSON_FILENAME
 from process_toolkit.schema.itsm_json import ITSM_JSON_FILENAME
 from process_toolkit.schema.finops_json import FINOPS_JSON_FILENAME
+from process_toolkit.schema.itsm_maturity_json import ITSM_MATURITY_JSON_FILENAME
 from process_toolkit.docgen.themes import apply_theme
 from process_toolkit.docgen.structure import (
     _add_version_history_table,
@@ -164,6 +165,11 @@ from process_toolkit.docgen.finops_sections import (
 )
 from process_toolkit.docgen.finops_charts import generate_finops_chart_bundle
 from process_toolkit.finops.validation import FinOpsMissingCriticalDataError
+from process_toolkit.docgen.itsm_maturity_sections import build_itsm_maturity_document
+from process_toolkit.itsm_maturity.validation import (
+    ItsmMaturityMissingCriticalDataError,
+    get_captured_organization_name as get_captured_itsm_maturity_org_name,
+)
 from process_toolkit.docgen.proposal_response_sections import (
     _add_executive_summary_section,
     _add_win_themes_section,
@@ -300,6 +306,8 @@ def create_standard_doc_from_file(
         resolved_type = schema_type or detect_schema_type_from_disk()
         if resolved_type in ("ea", "togaf"):
             resolved_type = "enterprise_architecture"
+        elif resolved_type in ("smm", "itsm_assessment"):
+            resolved_type = "itsm_maturity"
 
         if resolved_type == "requirements":
             data_filename = REQUIREMENTS_SUMMARY_FILENAME
@@ -313,6 +321,8 @@ def create_standard_doc_from_file(
             data_filename = EA_JSON_FILENAME
         elif resolved_type == "itsm":
             data_filename = ITSM_JSON_FILENAME
+        elif resolved_type == "itsm_maturity":
+            data_filename = ITSM_MATURITY_JSON_FILENAME
         elif resolved_type == "finops":
             data_filename = FINOPS_JSON_FILENAME
         elif resolved_type == "process":
@@ -320,7 +330,8 @@ def create_standard_doc_from_file(
         else:
             return (
                 f"ERROR: Unrecognized schema_type '{schema_type}' -- expected 'process', 'design', "
-                f"'requirements', 'proposal_response', 'test_specification', 'enterprise_architecture', 'itsm', or 'finops'."
+                f"'requirements', 'proposal_response', 'test_specification', 'enterprise_architecture', "
+                f"'itsm', 'itsm_maturity', or 'finops'."
             )
 
         data_path = paths.output_path(data_filename)
@@ -354,6 +365,10 @@ def create_standard_doc_from_file(
             out_path = _build_test_specification_document(doc, data, process_name)
         elif resolved_type == "itsm":
             out_path = _build_itsm_document(doc, data, process_name)
+        elif resolved_type == "itsm_maturity":
+            org_name = get_captured_itsm_maturity_org_name(data) or process_name
+            out_path = paths.output_path(f"{safe_filename_component(org_name)}_ITSM_Maturity_Assessment.docx")
+            out_path = build_itsm_maturity_document(doc, data, process_name, output_path=out_path)
         elif resolved_type == "finops":
             out_path = _build_finops_document(doc, data, process_name)
         else:
@@ -361,8 +376,8 @@ def create_standard_doc_from_file(
 
         return f"SUCCESS: Professional document saved at {out_path}"
 
-    except FinOpsMissingCriticalDataError as e:
-        logger.warning("FinOps document generation blocked: %s", e)
+    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
+        logger.warning("Assessment document generation blocked: %s", e)
         return f"ERROR: {e}"
     except Exception as e:
         traceback.print_exc()

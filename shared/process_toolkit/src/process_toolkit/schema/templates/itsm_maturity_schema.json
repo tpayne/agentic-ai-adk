@@ -1,0 +1,212 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Vendor-Neutral Enterprise IT Service Management (ITSM) Maturity Assessment Schema",
+  "description": "Independent MIT-licensed JSON Schema (v2.0) for vendor-neutral IT Service Management maturity assessments across 4 domains, 24 practices, 5 orthogonal diagnostic dimensions, separated operational KPIs, evidence/confidence model, benchmark attribution, stakeholder interviews, and benefit ranges. ITIL(R) is a registered trademark of PeopleCert / AXELOS Limited; ISO(R) is a registered trademark of the International Organization for Standardization. This schema and its outputs are independent and are not affiliated with, endorsed by, sponsored by, or certified by PeopleCert, AXELOS Limited, or ISO.",
+  "type": "object",
+  "required": [
+    "document_metadata"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "assessment_type": { "type": "string", "enum": ["itsm_maturity"] },
+    "framework_version": { "type": "string" },
+    "standard_reference": { "type": "string" },
+    "benchmark_metadata": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string" },
+        "date": { "type": "string" },
+        "population": { "type": "string" },
+        "is_external_sourced": { "type": "boolean" },
+        "disclaimer": { "type": "string" }
+      }
+    },
+    "operational_kpis": { "type": "object" },
+    "assessment_confidence": {
+      "type": "object",
+      "properties": {
+        "overall_confidence_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "overall_confidence_label": { "type": "string" },
+        "by_area": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "stakeholder_interviews": { "type": "array", "items": { "type": "object" } },
+    "top_risks": { "type": "array", "items": { "type": "object" } },
+    "questionnaire_responses": { "type": "array", "items": { "type": "object" } },
+    "assessment_metadata": {
+      "type": "object",
+      "properties": {
+        "assessor": { "type": "string" },
+        "assessment_date": { "type": "string" },
+        "scope": { "type": "string" },
+        "tool_version": { "type": "string" }
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "practice_weights": {
+      "type": "object",
+      "properties": {
+        "weighting_method": { "type": "string" },
+        "preset": { "type": "string" },
+        "is_custom": { "type": "boolean" },
+        "rationale": { "type": "string" },
+        "domain_weights": { "type": "object" },
+        "practice_weights": { "type": "object" },
+        "scorecard_area_weights": { "type": "object" }
+      }
+    },
+    "practice_assessments": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "dimension_assessments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "date": { "type": "string" },
+          "target_group": { "type": "string" },
+          "practice": { "type": "string" },
+          "governance_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "process_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "people_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "automation_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "metrics_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "governance_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "process_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "people_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "automation_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "metrics_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "current_dimensions": { "type": "object" },
+          "target_dimensions": { "type": "object" },
+          "notes": { "type": "string" },
+          "comments": { "type": "string" }
+        }
+      }
+    },
+    "document_metadata": {
+      "type": "object",
+      "required": ["organization_name"],
+      "properties": {
+        "document_id": { "type": "string" },
+        "title": { "type": "string" },
+        "organization_name": { "type": "string" },
+        "version": { "type": "string" },
+        "status": { "type": "string" },
+        "assessor": { "type": "string" },
+        "assessment_date": { "type": "string" },
+        "recipient_name": { "type": "string" },
+        "recipient_title": { "type": "string" },
+        "industry_sector": { "type": "string" },
+        "itsm_platforms": { "type": "array", "items": { "type": "string" } },
+        "scope": { "type": "string" }
+      }
+    },
+    "executive_summary": {
+      "type": "object",
+      "properties": {
+        "overall_maturity": {
+          "type": ["string", "null"],
+          "enum": ["Initial", "Developing", "Defined", "Managed", "Optimizing", "", null]
+        },
+        "maturity_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
+        "target_maturity_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
+        "future_maturity_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
+        "industry_benchmark_score": { "type": ["number", "null"], "minimum": 0.0, "maximum": 5.0 },
+        "overall_confidence_pct": { "type": ["number", "null"], "minimum": 0.0, "maximum": 100.0 },
+        "annual_ticket_volume": { "type": "string" },
+        "annual_ticket_volume_count": { "type": ["integer", "number", "null"], "minimum": 0 },
+        "annual_it_ops_spend_estimate": { "type": "string" },
+        "annual_it_ops_spend_usd": { "type": ["number", "null"], "minimum": 0 },
+        "currency": { "type": ["string", "null"] },
+        "avg_cost_per_ticket": { "type": "string" },
+        "avg_cost_per_ticket_usd": { "type": ["number", "null"], "minimum": 0 },
+        "estimated_efficiency_gain_percentage": { "type": "string" },
+        "estimated_efficiency_pct_min": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "estimated_efficiency_pct_max": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "estimated_annual_savings_usd_min": { "type": ["number", "null"], "minimum": 0 },
+        "estimated_annual_savings_usd_expected": { "type": ["number", "null"], "minimum": 0 },
+        "estimated_annual_savings_usd_max": { "type": ["number", "null"], "minimum": 0 },
+        "service_desk_fte_count": { "type": "string" },
+        "primary_itsm_platform": { "type": "string" },
+        "key_strengths": { "type": "array", "items": { "type": "string" } },
+        "critical_gaps": { "type": "array", "items": { "type": "string" } },
+        "executive_takeaway": { "type": "string" },
+        "top_10_priority_actions": { "type": "array" }
+      }
+    },
+    "service_management_domains": {
+      "type": "object",
+      "properties": {
+        "service_strategy_and_portfolio": { "type": "object" },
+        "service_desk_and_experience": { "type": "object" },
+        "incident_and_event_ops": { "type": "object" },
+        "problem_and_improvement": { "type": "object" },
+        "change_and_release": { "type": "object" },
+        "cmdb_and_asset_mgmt": { "type": "object" },
+        "service_levels_and_resilience": { "type": "object" },
+        "supplier_and_security_ops": { "type": "object" }
+      }
+    },
+    "maturity_matrix": { "type": "array", "items": { "type": "object" } },
+    "observations_and_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "finding_id": { "type": "string" },
+          "domain": { "type": "string" },
+          "practice_id": { "type": ["string", "null"] },
+          "practice": { "type": ["string", "null"] },
+          "severity": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "business_impact": { "type": "string" }
+        }
+      }
+    },
+    "actionable_recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "recommendation_id": { "type": "string" },
+          "priority": { "type": "string" },
+          "domain": { "type": "string" },
+          "practice_id": { "type": ["string", "null"] },
+          "practice": { "type": ["string", "null"] },
+          "finding_id": { "type": ["string", "null"] },
+          "title": { "type": "string" },
+          "effort": { "type": "string" },
+          "operational_impact": { "type": "string" },
+          "financial_impact": { "type": "string" },
+          "benefit_low_usd": { "type": ["number", "null"], "minimum": 0 },
+          "benefit_expected_usd": { "type": ["number", "null"], "minimum": 0 },
+          "benefit_high_usd": { "type": ["number", "null"], "minimum": 0 },
+          "horizon": { "type": "string" },
+          "action_plan": {
+            "oneOf": [
+              { "type": "array", "items": { "oneOf": [{ "type": "string" }, { "type": "object" }] } },
+              { "type": ["string", "null"] }
+            ]
+          }
+        }
+      }
+    },
+    "roadmap": {
+      "type": "object",
+      "properties": {
+        "phase_1_quick_wins": { "type": "array", "items": { "type": "string" } },
+        "phase_2_foundations": { "type": "array", "items": { "type": "string" } },
+        "phase_3_scale_and_culture": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "adoption_playbook": { "type": "object" },
+    "glossary_and_references": { "type": "array", "items": { "type": "object" } }
+  }
+}

@@ -1,0 +1,508 @@
+"""Lockstep Deterministic Update & Recalculation Engine for Vendor-Neutral
+IT Service Management (ITSM) Maturity Assessments.
+
+Mirrors `finops/update.py`:
+- Applies natural-language metric/weight updates and structured `field_updates`.
+- Evaluates EVERY scored choice + numeric question across all 8 domains using
+  the exact Excel formula evaluators from `spreadsheet.py` (preserving observed-vs-claimed
+  discrepancy parsing).
+- Keeps typed `executive_summary` numeric fields synchronized with display strings.
+- Regenerates Word report and Excel workbook in lockstep when requested.
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+import re
+from typing import Any, Dict, List, Optional
+
+from process_toolkit.schema.itsm_maturity_json import (
+    load_master_itsm_maturity_json,
+    persist_final_itsm_maturity_json,
+)
+
+from .spreadsheet import (
+    ID_TO_ITEM,
+    ID_TO_TARGET_FIELD,
+    _eval_choice_maturity_formula,
+    _eval_numeric_maturity_formula,
+    _extract_clean_number,
+    _get_nested_val,
+    _set_nested_val,
+    export_itsm_maturity_spreadsheet,
+    parse_money_to_usd,
+    parse_pct_range,
+    parse_ticket_count,
+)
+from .taxonomy import (
+    DOMAIN_DISPLAY_NAMES,
+    MATURITY_SCORE_MAP,
+    PRACTICE_ALIASES,
+    domain_effective_weight,
+    score_to_maturity_level,
+)
+from .validation import get_captured_organization_name, prune_uncovered_itsm_maturity_areas
+from .weights import (
+    DEFAULT_PRACTICE_WEIGHTS,
+    DEFAULT_SCORECARD_AREA_WEIGHTS,
+    apply_weight_updates,
+    compute_weighted_average,
+    format_domain_weights_note,
+    resolve_weights,
+)
+
+logger = logging.getLogger("ProcessArchitect.ItsmMaturityUpdate")
+
+
+def _extract_observed_metric_number(val: Any) -> Optional[float]:
+    """Prefers observed/empirical telemetry figures in strings like
+    '75% (Claimed) vs 61.5% (Observed in Ticket CSV)'."""
+    if isinstance(val, str):
+        text = val.strip()
+        if re.search(r"\b(?:observed|actual|telemetry|csv|empirical)\b", text, re.IGNORECASE):
+            m_before = re.search(
+                r"(\d+(?:\.\d+)?)\s*%?\s*\(\s*(?:observed|actual|telemetry|csv|empirical)",
+                text,
+                re.IGNORECASE,
+            )
+            if m_before:
+                return float(m_before.group(1))
+            m_after = re.search(
+                r"\b(?:observed|actual|telemetry|csv|empirical)[^0-9]{0,20}(\d+(?:\.\d+)?)",
+                text,
+                re.IGNORECASE,
+            )
+            if m_after:
+                return float(m_after.group(1))
+    return _extract_clean_number(val)
+
+
+def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
+    """Scores Capability Maturity questions mapped to `service_management_domains.<domain_key>`
+    strictly separating Capability Maturity (choice/practice governance questions) from
+    Operational Performance KPIs (numeric outcomes like FCR, MTTR, CFR, SLA)."""
+    prefix = f"service_management_domains.{domain_key}."
+    seen_ids: set = set()
+    cap_scores: List[float] = []
+    for item in ID_TO_ITEM.values():
+        iid = item.get("id")
+        if iid in seen_ids:
+            continue
+        seen_ids.add(iid)
+        target = item.get("target_field", "")
+        if not target.startswith(prefix):
+            continue
+        # Only Capability Maturity items drive Capability Maturity scores (Item 1 separation)
+        if item.get("measurement_class") == "operational_kpi":
+            continue
+        answer = _get_nested_val(data, target)
+        if answer is None or not str(answer).strip():
+            continue
+        ans_str = str(answer).strip()
+        mat: Optional[str] = None
+        if item.get("choices"):
+            mat = _eval_choice_maturity_formula(item, ans_str)
+        elif "{row}" in str(item.get("maturity_formula") or ""):
+            num = _extract_observed_metric_number(ans_str)
+            mat = _eval_numeric_maturity_formula(item, num)
+        if mat in MATURITY_SCORE_MAP:
+            cap_scores.append(MATURITY_SCORE_MAP[mat])
+    return cap_scores
+
+
+def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
+    """Recalculates all 8 domain maturities via multi-question averaging and
+    updates `executive_summary.maturity_score` and `overall_maturity` using
+    continuous domain averages (matching Excel Scorecard K10:K17 exactly)."""
+    domains = data.setdefault("service_management_domains", {})
+    continuous_domain_scores: Dict[str, float] = {}
+    for d_key, d_val in domains.items():
+        if isinstance(d_val, dict):
+            scores = _domain_field_scores(data, d_key)
+            if scores:
+                mean_score = sum(scores) / len(scores)
+                continuous_domain_scores[d_key] = mean_score
+                d_val["maturity"] = score_to_maturity_level(mean_score)
+
+    resolved_w = resolve_weights(data)
+    sc_weights = resolved_w["scorecard_area_weights"]
+    weighted_pairs: List[tuple] = []
+    for d_key, d_val in domains.items():
+        if isinstance(d_val, dict):
+            if d_key in continuous_domain_scores:
+                weighted_pairs.append((continuous_domain_scores[d_key], domain_effective_weight(d_key, sc_weights)))
+            else:
+                mat = d_val.get("maturity")
+                if mat in MATURITY_SCORE_MAP:
+                    weighted_pairs.append((MATURITY_SCORE_MAP[mat], domain_effective_weight(d_key, sc_weights)))
+
+    exec_sum = data.setdefault("executive_summary", {})
+    avg_score: Optional[float] = None
+    # Single-source alignment: when practice_assessments or dimension_assessments exist,
+    # synchronize executive_summary directly from resolve_itsm_maturity_profile (mirrors FinOps).
+    if data.get("practice_assessments") or data.get("dimension_assessments"):
+        try:
+            from .validation import synchronize_itsm_maturity_derived_scores
+            prof = synchronize_itsm_maturity_derived_scores(data)
+            if isinstance(prof.get("overall_current"), (int, float)):
+                avg_score = float(prof["overall_current"])
+        except Exception:
+            avg_score = None
+    if avg_score is None:
+        avg_score = compute_weighted_average(weighted_pairs)
+        if avg_score is not None:
+            exec_sum["maturity_score"] = avg_score
+            exec_sum["overall_maturity"] = score_to_maturity_level(avg_score)
+
+
+def _parse_weight_updates_from_text(text: str) -> Dict[str, Any]:
+    result: Dict[str, Any] = {
+        "preset": None,
+        "domain_updates": {},
+        "practice_updates": {},
+        "scorecard_updates": {},
+    }
+    if not text or not re.search(r"weight|preset|equal|unweighted", text, re.IGNORECASE):
+        return result
+
+    tl = text.lower()
+    if re.search(r"regulated\s+bank|banking\s+weight|financial\s+services\s+weight", tl):
+        result["preset"] = "regulated_banking"
+    elif re.search(r"public\s+sector|government\s+weight", tl):
+        result["preset"] = "public_sector"
+    elif re.search(r"healthcare|clinical\s+weight|hospital\s+weight", tl):
+        result["preset"] = "healthcare"
+    elif re.search(r"saas|digital[\s-]native", tl):
+        result["preset"] = "saas_digital_native"
+    elif re.search(r"high[\s-]velocity|devops\s+weight|sre\s+weight", tl):
+        result["preset"] = "high_velocity_devops"
+    elif re.search(r"equal\s+weight|unweighted", tl):
+        result["preset"] = "equal"
+    elif re.search(r"default\s+weight|reset\s+.*weight", tl):
+        result["preset"] = "enterprise_default"
+
+    for dom_key, disp in DOMAIN_DISPLAY_NAMES.items():
+        pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(disp)}[\s\w]*?(?:weight|at|to|=|:)\s*(?:to\s+|at\s+)?(\d+(?:\.\d+)?)\s*%"
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            result["domain_updates"][dom_key] = float(m.group(1))
+
+    for p_name in DEFAULT_PRACTICE_WEIGHTS:
+        pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(p_name)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            result["practice_updates"][p_name] = float(m.group(1))
+
+    for alias, canon in PRACTICE_ALIASES.items():
+        if canon in result["practice_updates"]:
+            continue
+        pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(alias)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            result["practice_updates"][canon] = float(m.group(1))
+
+    for smm_id in DEFAULT_SCORECARD_AREA_WEIGHTS:
+        pat = rf"{re.escape(smm_id)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+        m = re.search(pat, text, re.IGNORECASE)
+        if m:
+            result["scorecard_updates"][smm_id] = float(m.group(1))
+
+    return result
+
+
+def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
+    inferred: Dict[str, Any] = {}
+    if not text:
+        return inferred
+
+    clauses = re.split(r"[.,;\n]+|\b(?:and|then)\b", text, flags=re.IGNORECASE)
+    metric_text = "; ".join(
+        c.strip() for c in clauses
+        if c.strip() and not re.search(r"\bweight(?:s|ed|ing)?\b", c, re.IGNORECASE)
+    )
+
+    m = re.search(r"(?:fcr|first[\s-]contact\s+resolution)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.service_desk_and_experience.first_contact_resolution_percentage"] = f"{m.group(1)}%"
+
+    m = re.search(r"(?:deflection|self[\s-]service\s+deflection)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.service_desk_and_experience.self_service_deflection_percentage"] = f"{m.group(1)}%"
+
+    m = re.search(r"(?:p1\s+mttr|major\s+incident\s+mttr|mttr)[\s\w]*?(\d+(?:\.\d+)?)\s*(?:min|minutes?|m\b)", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.incident_and_event_ops.p1_mttr_minutes"] = m.group(1)
+
+    m = re.search(r"(?:cfr|change\s+failure\s+rate)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.change_and_release.change_failure_rate_percentage"] = f"{m.group(1)}%"
+
+    m = re.search(r"(?:standard\s+(?:automated\s+)?change)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.change_and_release.standard_automated_change_percentage"] = f"{m.group(1)}%"
+
+    m = re.search(r"(?:cmdb\s+(?:accuracy|health))[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.cmdb_and_asset_mgmt.cmdb_accuracy_percentage"] = f"{m.group(1)}%"
+
+    m = re.search(r"(?:sla\s+attainment|sla\s+compliance)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.service_levels_and_resilience.sla_attainment_percentage"] = f"{m.group(1)}%"
+
+    m = re.search(r"(?:repeat\s+incident)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
+    if m:
+        inferred["service_management_domains.problem_and_improvement.repeat_incident_rate_percentage"] = f"{m.group(1)}%"
+
+    m = re.search(r"(?:annual\s+(?:it\s+)?ops\s+spend|it\s+operations\s+spend|annual\s+spend)[\s\w:]*?(\$[\d,]+(?:\.\d+)?(?:k|m|b)?)", metric_text, re.IGNORECASE)
+    if m:
+        inferred["executive_summary.annual_it_ops_spend_estimate"] = m.group(1)
+
+    m = re.search(r"(?:organization name|company name|legal name)[\s:to]+([A-Za-z0-9\s,\.\-&]+?)(?:\.|$|\n|,)", text, re.IGNORECASE)
+    if m:
+        org = m.group(1).strip()
+        if len(org) > 2:
+            inferred["document_metadata.organization_name"] = org
+
+    return inferred
+
+
+def _parse_scope_filters_from_text(text: str) -> Dict[str, Any]:
+    """Detects natural-language requests to filter out uncovered/unassessed areas,
+    exclude specific domains/practices, or scope the assessment to specific areas."""
+    out: Dict[str, Any] = {
+        "filter_uncovered": False,
+        "exclude_areas": [],
+        "include_areas": [],
+    }
+    if not text:
+        return out
+
+    tl = text.lower()
+    if re.search(
+        r"\b(?:filter\s+out|remove|omit|drop|exclude|hide|prune|strip)\b[^.\n]{0,40}\b(?:uncovered|unassessed|missing|empty|not\s+assessed|not\s+covered|blank)\b"
+        r"|\bonly\s+(?:include|show|keep)\s+(?:covered|assessed|captured)\b",
+        tl,
+    ):
+        out["filter_uncovered"] = True
+
+    def _split_terms(raw_clause: str) -> List[str]:
+        # Strip trailing filler like "from the report/assessment/assets/deliverables"
+        cleaned = re.sub(
+            r"\b(?:from|in|of)\s+(?:the\s+)?(?:generated\s+)?(?:report|spreadsheet|workbook|deck|presentation|assets?|deliverables?|assessment|outputs?).*$",
+            "",
+            raw_clause,
+            flags=re.IGNORECASE,
+        ).strip(" .;,")
+        parts = re.split(r"\s*(?:,|/|&|\band\b|\bplus\b)\s*", cleaned, flags=re.IGNORECASE)
+        skip_generic = {
+            "uncovered", "unassessed", "missing", "empty", "blank", "areas", "domains",
+            "practices", "items", "sections", "uncovered areas", "unassessed areas",
+            "missing areas", "missing items", "not covered", "not assessed",
+        }
+        terms = []
+        for p in parts:
+            t = p.strip(" .;,\"'")
+            if t and len(t) >= 2 and t.lower() not in skip_generic:
+                terms.append(t)
+        return terms
+
+    # Explicit exclusions: "exclude CMDB and SIAM", "filter out Problem Management, Asset Management"
+    for m in re.finditer(
+        r"\b(?:exclude|omit|remove|drop|filter\s+out|hide)\s+([^.;\n]+)",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        out["exclude_areas"].extend(_split_terms(m.group(1)))
+
+    # Explicit inclusions: "only include Incident and Change", "scope to Service Desk and Change only"
+    for m in re.finditer(
+        r"\b(?:only\s+(?:include|keep|show)|scope\s+(?:only\s+)?to|limit\s+(?:the\s+assessment\s+)?to)\s+([^.;\n]+)",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        clause = re.sub(r"\bonly\b", "", m.group(1), flags=re.IGNORECASE)
+        out["include_areas"].extend(_split_terms(clause))
+
+    return out
+
+
+def update_itsm_maturity_assessment(
+    update_request: str,
+    field_updates: Optional[Dict[str, Any]] = None,
+    regenerate_report: bool = True,
+    regenerate_spreadsheet: bool = True,
+    spreadsheet_output_path: Optional[str] = None,
+    exclude_areas: Optional[List[str]] = None,
+    include_areas: Optional[List[str]] = None,
+    filter_uncovered: bool = False,
+) -> Dict[str, Any]:
+    """Updates the saved `itsm_maturity_data.json` baseline, optionally filters out
+    uncovered/unassessed or excluded areas, recalculates domain maturities and composite
+    score, and regenerates the Word report & Excel workbook."""
+    data = load_master_itsm_maturity_json()
+    all_updates: Dict[str, Any] = {}
+    weight_preset: Optional[str] = None
+    weight_practice: Dict[str, float] = {}
+    weight_domain: Dict[str, float] = {}
+    weight_sc: Dict[str, float] = {}
+    weight_rationale: Optional[str] = None
+
+    if field_updates and isinstance(field_updates, dict):
+        for k, v in field_updates.items():
+            if k == "practice_weights.preset":
+                weight_preset = str(v)
+            elif k == "practice_weights.rationale":
+                weight_rationale = str(v)
+            elif k.startswith("practice_weights.practice_weights."):
+                weight_practice[k[len("practice_weights.practice_weights."):]] = float(_extract_clean_number(v) or 0.0)
+            elif k.startswith("practice_weights.domain_weights."):
+                weight_domain[k[len("practice_weights.domain_weights."):]] = float(_extract_clean_number(v) or 0.0)
+            elif k.startswith("practice_weights.scorecard_area_weights."):
+                weight_sc[k[len("practice_weights.scorecard_area_weights."):]] = float(_extract_clean_number(v) or 0.0)
+            else:
+                all_updates[k] = v
+
+    nl_w = _parse_weight_updates_from_text(update_request)
+    if nl_w["preset"] and not weight_preset:
+        weight_preset = nl_w["preset"]
+    for dk, dv in nl_w["domain_updates"].items():
+        weight_domain.setdefault(dk, dv)
+    for pk, pv in nl_w["practice_updates"].items():
+        weight_practice.setdefault(pk, pv)
+    for sk, sv in nl_w["scorecard_updates"].items():
+        weight_sc.setdefault(sk, sv)
+
+    for k, v in _parse_metrics_from_text(update_request).items():
+        all_updates.setdefault(k, v)
+
+    nl_scope = _parse_scope_filters_from_text(update_request)
+    eff_filter_uncovered = bool(filter_uncovered or nl_scope["filter_uncovered"])
+    eff_exclude = list(exclude_areas or []) + [x for x in nl_scope["exclude_areas"] if x not in (exclude_areas or [])]
+    eff_include = list(include_areas or []) + [x for x in nl_scope["include_areas"] if x not in (include_areas or [])]
+    has_scope_filter = bool(eff_filter_uncovered or eff_exclude or eff_include)
+
+    has_weight_changes = bool(weight_preset or weight_practice or weight_domain or weight_sc or weight_rationale)
+    if not all_updates and not has_weight_changes and not has_scope_filter:
+        return {
+            "status": "NOOP",
+            "message": "No ITSM maturity updates specified or detected.",
+            "updated_fields": [],
+            "json_updated": False,
+        }
+
+    # Check if we have an organization name either in baseline or in incoming updates
+    if not get_captured_organization_name(data) and "document_metadata.organization_name" not in all_updates:
+        return {
+            "status": "ERROR",
+            "message": "Cannot update uninitialized ITSM maturity assessment: document_metadata.organization_name must be provided first.",
+            "updated_fields": [],
+            "json_updated": False,
+        }
+
+    applied_keys: List[str] = []
+    for path, val in all_updates.items():
+        resolved_path = ID_TO_TARGET_FIELD.get(path, path)
+        _set_nested_val(data, resolved_path, val)
+        applied_keys.append(resolved_path)
+
+    # Mirror updated structured KPIs between `service_management_domains.<dom>.<kpi>` and `operational_kpis.<kpi>`
+    from .taxonomy import OPERATIONAL_KPI_BENCHMARKS
+    kpis_blk = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else None
+    doms_blk = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else None
+    for ap in list(applied_keys):
+        if ap.startswith("service_management_domains.") and ap.count(".") == 2:
+            _, d_k, f_k = ap.split(".")
+            if f_k in OPERATIONAL_KPI_BENCHMARKS and isinstance(kpis_blk, dict):
+                kpis_blk[f_k] = (doms_blk or {}).get(d_k, {}).get(f_k)
+        elif ap.startswith("operational_kpis.") and ap.count(".") == 1:
+            _, f_k = ap.split(".")
+            spec = OPERATIONAL_KPI_BENCHMARKS.get(f_k)
+            if spec and isinstance(doms_blk, dict) and isinstance(doms_blk.get(spec["domain_data_key"]), dict):
+                doms_blk[spec["domain_data_key"]][f_k] = (kpis_blk or {}).get(f_k)
+
+    scope_filter_summary: Optional[Dict[str, Any]] = None
+    if has_scope_filter:
+        data, scope_filter_summary = prune_uncovered_itsm_maturity_areas(
+            data,
+            exclude_areas=eff_exclude or None,
+            include_areas=eff_include or None,
+            drop_unassessed_practices=True,
+        )
+        applied_keys.append("scope_filter")
+
+    # Sync typed executive_summary fields
+    es = data.setdefault("executive_summary", {})
+    if "executive_summary.annual_it_ops_spend_estimate" in applied_keys and "executive_summary.annual_it_ops_spend_usd" not in applied_keys:
+        es["annual_it_ops_spend_usd"] = parse_money_to_usd(es.get("annual_it_ops_spend_estimate"))
+        if es["annual_it_ops_spend_usd"] is not None and not es.get("currency"):
+            es["currency"] = "USD"
+    if "executive_summary.annual_ticket_volume" in applied_keys and "executive_summary.annual_ticket_volume_count" not in applied_keys:
+        es["annual_ticket_volume_count"] = parse_ticket_count(es.get("annual_ticket_volume"))
+    if "executive_summary.avg_cost_per_ticket" in applied_keys and "executive_summary.avg_cost_per_ticket_usd" not in applied_keys:
+        es["avg_cost_per_ticket_usd"] = parse_money_to_usd(es.get("avg_cost_per_ticket"))
+    if "executive_summary.estimated_efficiency_gain_percentage" in applied_keys:
+        p_min, p_max = parse_pct_range(es.get("estimated_efficiency_gain_percentage"))
+        if "executive_summary.estimated_efficiency_pct_min" not in applied_keys:
+            es["estimated_efficiency_pct_min"] = p_min
+        if "executive_summary.estimated_efficiency_pct_max" not in applied_keys:
+            es["estimated_efficiency_pct_max"] = p_max
+
+    if has_weight_changes:
+        apply_weight_updates(
+            data,
+            preset=weight_preset,
+            practice_updates=weight_practice or None,
+            domain_updates=weight_domain or None,
+            scorecard_updates=weight_sc or None,
+            rationale=weight_rationale,
+        )
+        applied_keys.append("practice_weights")
+
+    _recalculate_maturities_and_score(data)
+    resolved_w = resolve_weights(data)
+
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    data.setdefault("document_metadata", {}).setdefault("revisions", []).append({
+        "timestamp": now_iso,
+        "request": update_request,
+        "updated_fields": applied_keys,
+    })
+
+    persist_msg = persist_final_itsm_maturity_json(data)
+    if persist_msg.startswith("ERROR:"):
+        return {
+            "status": "ERROR",
+            "message": persist_msg,
+            "updated_fields": applied_keys,
+            "json_updated": False,
+        }
+
+    report_msg = None
+    if regenerate_report:
+        try:
+            from process_toolkit.docgen.generation import create_standard_doc_from_file
+
+            org = get_captured_organization_name(data) or "ITSM_Maturity"
+            report_msg = create_standard_doc_from_file(process_name=org, schema_type="itsm_maturity")
+        except Exception as e:
+            report_msg = f"ERROR: Report regeneration failed: {e}"
+
+    xlsx_path = None
+    if regenerate_spreadsheet:
+        try:
+            xlsx_path = export_itsm_maturity_spreadsheet(output_path=spreadsheet_output_path, data=data)
+        except Exception as e:
+            logger.warning("Spreadsheet regeneration failed: %s", e)
+
+    return {
+        "status": "SUCCESS",
+        "json_updated": True,
+        "updated_fields": applied_keys,
+        "overall_maturity": data.get("executive_summary", {}).get("overall_maturity"),
+        "maturity_score": data.get("executive_summary", {}).get("maturity_score"),
+        "weights_note": format_domain_weights_note(resolved_w),
+        "scope_filter_summary": scope_filter_summary,
+        "report_result": report_msg,
+        "spreadsheet_path": xlsx_path,
+    }

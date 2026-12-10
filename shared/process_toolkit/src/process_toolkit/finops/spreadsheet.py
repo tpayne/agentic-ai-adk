@@ -398,7 +398,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Root management group diagram / AWS Organizations hierarchy export",
             },
             {
-                "id": "UUC-07",
+                "id": "UUC-13",
                 "capability": "Data Ingestion",
                 "aliases": ["CA-07"],
                 "topic": "FOCUS 1.1 Standard Billing Data Format",
@@ -415,7 +415,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Data warehouse schema or native cloud billing export matching FOCUS 1.1 columns",
             },
             {
-                "id": "UUC-08",
+                "id": "UUC-07",
                 "capability": "Allocation",
                 "aliases": ["CA-08"],
                 "topic": "Shared Container / K8s Cluster Allocation",
@@ -432,9 +432,8 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Kubecost deployment manifest / OpenCost Prometheus metric pipeline",
             },
             {
-                "id": "UUC-10A",
+                "id": "UUC-08",
                 "capability": "Allocation",
-                "aliases": ["UUC-10"],
                 "topic": "Tagging Standards & Business / Ops / Security Categories",
                 "question": "Are cloud tagging standards formally defined and grouped into clear Business (e.g. CostCenter, Product), Operations (e.g. Environment, Owner), and Security (e.g. DataClassification) categories?",
                 "description": "Checks whether your organization has a clear, documented tagging policy organized by practical business, operational, and security purposes (aligned with corporate cost centers/TBM) rather than ad-hoc or inconsistent tags.",
@@ -449,9 +448,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Cloud Tagging Standard document showing Business, Operations, and Security tag categories and owners",
             },
             {
-                "id": "UUC-10B",
+                "id": "UUC-09",
                 "capability": "Allocation",
-                "aliases": ["UUC-10B"],
+                "aliases": ["UUC-09"],
                 "topic": "Handling Non-Taggable & Shared Cloud Services",
                 "question": "Do you have defined allocation rules for cloud costs that cannot be tagged directly (such as enterprise support fees, shared networking, data transfer, containers, or serverless overhead)?",
                 "description": "Because not every cloud line item supports resource tags, this question checks whether non-taggable and shared charges are allocated transparently using documented rules instead of remaining unallocated.",
@@ -466,9 +465,8 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Shared cost allocation policy & FinOps tool allocation rules for support, network, and platform fees",
             },
             {
-                "id": "UUC-11A",
+                "id": "UUC-14",
                 "capability": "Data Ingestion",
-                "aliases": ["UUC-11"],
                 "topic": "Direct Cloud Billing Account Access",
                 "question": "Does your organization have direct access to cloud provider billing consoles and automated billing data exports?",
                 "description": "Determines whether internal FinOps and finance staff can directly access native cloud billing portals and raw export pipelines without relying on manual handoffs.",
@@ -483,9 +481,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Cloud billing IAM permissions / automated CUR, Azure Cost Export, or GCP BigQuery Billing export config",
             },
             {
-                "id": "UUC-11B",
+                "id": "UUC-15",
                 "capability": "Data Ingestion",
-                "aliases": ["UUC-11B"],
+                "aliases": ["UUC-15"],
                 "topic": "Billing Data Granularity (Resource-Level vs. Aggregated)",
                 "question": "Is your available cloud billing data detailed at the individual resource and hourly/daily usage-line level, or only provided as aggregated monthly summaries?",
                 "description": "Checks whether your billing data contains enough detail (resource IDs, tags, usage types) to pinpoint specific wasteful workloads and attribute costs accurately, versus high-level invoice totals.",
@@ -500,9 +498,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Sample billing export schema confirming ResourceId, Tags/Labels, and hourly/daily UsageQuantity columns",
             },
             {
-                "id": "UUC-11C",
+                "id": "UUC-16",
                 "capability": "Data Ingestion",
-                "aliases": ["UUC-11C"],
+                "aliases": ["UUC-16"],
                 "topic": "Reseller / Managed Service Provider (CMSP) Billing Control",
                 "question": "Does a cloud reseller or Managed Service Provider (CMSP) control access to your billing accounts or restrict visibility into raw cloud provider cost data?",
                 "description": "Identifies whether third-party procurement or managed service contracts hide raw discounts, restrict native billing tools, or require clear RACI agreements before FinOps optimization can happen.",
@@ -517,9 +515,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Cloud Reseller / EA / MCA / CMSP contract addendum documenting billing data access rights",
             },
             {
-                "id": "UUC-11D",
+                "id": "UUC-17",
                 "capability": "Data Ingestion",
-                "aliases": ["UUC-11D"],
+                "aliases": ["UUC-17"],
                 "topic": "Billing Data Availability & Latency",
                 "question": "How quickly does updated cloud billing and usage data become available to FinOps and engineering teams?",
                 "description": "Measures the lag between when cloud resources are consumed and when teams can see those costs—faster visibility enables rapid anomaly detection and prevents end-of-month bill shock.",
@@ -534,7 +532,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Data pipeline schedule or FinOps platform last-refresh timestamp log",
             },
             {
-                "id": "OPT-TECH-03",
+                "id": "UUC-10",
                 "capability": "Allocation",
                 "aliases": ["AI-01"],
                 "topic": "AI / GenAI & GPU Spend Tracking",
@@ -557,9 +555,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "OpenAI / Bedrock / Vertex AI project telemetry logs with application tagging",
             },
             {
-                "id": "UUC-12",
+                "id": "UUC-18",
                 "capability": "Reporting & Analytics",
-                "aliases": ["UUC-12"],
+                "aliases": ["UUC-18"],
                 "topic": "TBM, Application Portfolio & Product P&L Cost Mapping",
                 "question": "Are cloud costs mapped to an enterprise application portfolio, business capabilities, or product P&L (such as a TBM taxonomy)?",
                 "description": "Assesses whether cloud spend is translated beyond raw technical accounts and tags into business-level reporting (Technology Business Management / TBM taxonomy, application portfolio, or product P&L) so CIO/CFO and product owners see true total cost of ownership.",
@@ -579,7 +577,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Apptio / TBM taxonomy mapping, CMDB application portfolio IDs, or Product P&L FinOps BI report",
             },
             {
-                "id": "QBV-07",
+                "id": "UUC-11",
                 "capability": "Anomaly Management",
                 "aliases": ["BF-05"],
                 "topic": "Budget Alerting & Anomaly Detection",
@@ -596,7 +594,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Cost Anomaly Detection SNS topic / Azure Cost Alerts webhook / GCP Pub/Sub subscriber",
             },
             {
-                "id": "QBV-08",
+                "id": "UUC-12",
                 "capability": "Anomaly Management",
                 "aliases": ["BF-07"],
                 "topic": "Anomaly Resolution SLA",
@@ -624,7 +622,7 @@ QUESTIONNAIRE_TABS = [
         "domain": "Quantify Business Value",
         "items": [
             {
-                "id": "QBV-01",
+                "id": "QBV-08",
                 "capability": "Unit Economics",
                 "aliases": ["UE-01"],
                 "topic": "Primary Cloud Unit Metric Definition",
@@ -640,9 +638,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Product KPI catalog or BI Executive dashboard",
             },
             {
-                "id": "QBV-01B",
+                "id": "QBV-09",
                 "capability": "Unit Economics",
-                "aliases": ["QBV-01B"],
+                "aliases": ["QBV-09"],
                 "topic": "Additional Unit & Cloud Cost Metrics Tracked",
                 "question": "What other cloud unit or efficiency cost metrics does the organization track (e.g. Cost per Customer, Cost per Transaction, Cost per Workload, Cost per API Call)? List all that apply.",
                 "description": "Captures secondary and workload-specific cost metrics used alongside your primary unit KPI so multiple product lines, APIs, and environments are evaluated accurately.",
@@ -656,7 +654,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "FinOps KPI catalog, product margin dashboards, or engineering cost scorecards",
             },
             {
-                "id": "QBV-02",
+                "id": "QBV-10",
                 "capability": "Unit Economics",
                 "aliases": ["UE-02"],
                 "topic": "Unit Cost Tracking Maturity",
@@ -673,9 +671,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Looker / PowerBI / Tableau scheduled pipeline joining cloud cost with transactional DB",
             },
             {
-                "id": "QBV-02B",
+                "id": "QBV-06",
                 "capability": "KPIs & Benchmarking",
-                "aliases": ["QBV-02B"],
+                "aliases": ["QBV-06"],
                 "topic": "Active Monitoring, Decision Influence & Management Reporting of Cost Metrics",
                 "question": "Across your tracked cloud cost metrics, which ones are actively monitored, used to influence engineering/product decisions, and reported to senior management?",
                 "description": "Evaluates whether your tracked cost metrics are genuinely actionable—actively watched, influencing architecture/pricing decisions, and shared with leadership—rather than passive reference numbers.",
@@ -695,7 +693,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Monthly executive business review packs, product pricing models, and sprint prioritization logs",
             },
             {
-                "id": "QBV-03",
+                "id": "QBV-11",
                 "capability": "Unit Economics",
                 "aliases": ["UE-03"],
                 "topic": "Unit Cost Trend Over Defined Reporting Period",
@@ -719,7 +717,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "3-, 6-, or 12-month unit cost and gross margin trend report",
             },
             {
-                "id": "QBV-04",
+                "id": "QBV-02",
                 "capability": "Forecasting",
                 "aliases": ["BF-01"],
                 "topic": "Forecast Update Cadence",
@@ -736,9 +734,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Finance planning calendar / Anaplan or Adaptive Insights model cadence",
             },
             {
-                "id": "QBV-04B",
+                "id": "QBV-03",
                 "capability": "Forecasting",
-                "aliases": ["QBV-04B"],
+                "aliases": ["QBV-03"],
                 "topic": "Data Inputs Driving Forecast Updates",
                 "question": "What data inputs are used to update cloud cost forecasts (e.g. Historical Spend, Business Forecasts, Project Plans, Application Growth, Seasonal Factors, Capacity Planning)?",
                 "description": "Evaluates whether forecasts are merely simple extrapolations of past cloud bills or driver-based models incorporating business demand, new projects, seasonality, and engineering capacity plans.",
@@ -758,7 +756,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Cloud forecast model inputs documentation / FP&A driver-based assumptions sheet",
             },
             {
-                "id": "QBV-05",
+                "id": "QBV-04",
                 "capability": "Forecasting",
                 "aliases": ["BF-02"],
                 "topic": "Forecast Planning Horizon",
@@ -775,7 +773,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Rolling FP&A budget spreadsheet or financial forecasting system",
             },
             {
-                "id": "QBV-06",
+                "id": "QBV-05",
                 "capability": "Forecasting",
                 "aliases": ["BF-03"],
                 "topic": "Forecast-to-Actual Variance Rate (%)",
@@ -791,9 +789,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Monthly variance analysis deck presented to Finance Committee",
             },
             {
-                "id": "QBV-09",
+                "id": "QBV-01",
                 "capability": "Budgeting",
-                "aliases": ["QBV-09"],
+                "aliases": ["QBV-01"],
                 "topic": "Cloud Provider Budget Controls (Alerting vs. Enforcement)",
                 "question": "Are cloud provider budget mechanisms (e.g. AWS Budgets, Azure Budgets, GCP Billing Budgets) used to control spending, and are they enforced or alert-only?",
                 "description": "Determines whether native cloud budgets actively prevent overspend through approvals or automated enforcement actions (such as stopping sandbox resources or restricting provisioning) rather than only sending informational alerts.",
@@ -813,7 +811,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Budgets Actions / Azure Budget Action Groups / GCP Billing Budget Pub/Sub automation config",
             },
             {
-                "id": "MGT-05",
+                "id": "QBV-07",
                 "capability": "Planning & Estimating",
                 "aliases": ["GC-05"],
                 "topic": "IaC Pre-Deployment Cost Estimation in CI/CD",
@@ -830,7 +828,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "GitHub Actions / GitLab CI pipeline yaml showing Infracost step",
             },
             {
-                "id": "OPT-TECH-04",
+                "id": "QBV-12",
                 "capability": "Unit Economics",
                 "aliases": ["AI-02"],
                 "topic": "AI Unit Cost Metric (Cost per 1k Tokens or Query)",
@@ -864,7 +862,7 @@ QUESTIONNAIRE_TABS = [
         "domain": "Manage the FinOps Practice",
         "items": [
             {
-                "id": "MGT-01",
+                "id": "MGT-05",
                 "capability": "FinOps Practice Operations",
                 "aliases": ["GC-01"],
                 "topic": "FinOps Operating Model Structure",
@@ -881,9 +879,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "FinOps Team Charter / Corporate Org Chart",
             },
             {
-                "id": "MGT-01B",
+                "id": "MGT-06",
                 "capability": "FinOps Practice Operations",
-                "aliases": ["MGT-01B"],
+                "aliases": ["MGT-06"],
                 "topic": "Dedicated FinOps Function Ownership",
                 "question": "Do you have a dedicated FinOps function to keep track of cloud spend, costing, and ongoing optimization?",
                 "description": "Directly assesses whether there is a formally chartered, dedicated FinOps function accountable for continuous cloud spend tracking, cost allocation, and optimization rather than relying on informal side-of-desk effort.",
@@ -903,7 +901,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "FinOps Function Mandate, Role Descriptions, and Governance Charter",
             },
             {
-                "id": "MGT-02",
+                "id": "MGT-07",
                 "capability": "FinOps Practice Operations",
                 "aliases": ["GC-02"],
                 "topic": "Dedicated FinOps Headcount (FTEs)",
@@ -952,9 +950,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "L&D workshop attendance log and slide deck repository",
             },
             {
-                "id": "MGT-05B",
+                "id": "MGT-08",
                 "capability": "Governance, Policy & Risk",
-                "aliases": ["MGT-05B"],
+                "aliases": ["MGT-08"],
                 "topic": "Pre-Deployment Cloud Cost Approval Model",
                 "question": "Do deployments of cloud services require cost approval prior to deployment, or do they draw from a pre-allocated budget with spending controls?",
                 "description": "Evaluates how financial authorization works before cloud infrastructure is provisioned—comparing automated pre-allocated budget guardrails, manual pre-deployment approvals, and uncontrolled self-service.",
@@ -974,7 +972,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Cloud service intake / FinOps approval workflow policy or CI/CD budget-gate configuration",
             },
             {
-                "id": "MGT-06",
+                "id": "MGT-09",
                 "capability": "Governance, Policy & Risk",
                 "aliases": ["GC-07"],
                 "topic": "Cloud Policy Enforcement Guardrails (SKU & Sizing)",
@@ -991,9 +989,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Organizations SCP JSON or Azure Policy Definition denying disallowed instance types",
             },
             {
-                "id": "MGT-06B",
+                "id": "MGT-10",
                 "capability": "Governance, Policy & Risk",
-                "aliases": ["MGT-06B"],
+                "aliases": ["MGT-10"],
                 "topic": "Control Plane Service Allowlist / Denylist Guardrails",
                 "question": "Do control plane guardrails (allowlists/denylists via AWS SCPs, Azure Policy, or GCP Org Policies) automatically control what types of cloud services and resources can be deployed?",
                 "description": "Evaluates preventative platform governance—whether automated allowlists/denylists restrict deployment strictly to approved cloud services, regions, and resource types across accounts.",
@@ -1013,7 +1011,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Organizations SCPs, Azure Policy Allowed Resource Types, or GCP Organization Policy constraints",
             },
             {
-                "id": "MGT-07",
+                "id": "MGT-02",
                 "capability": "Executive Strategy Alignment",
                 "aliases": ["GC-08"],
                 "topic": "Executive FinOps Review & KPI Dashboard Cadence",
@@ -1030,9 +1028,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Executive Monthly FinOps Steering Committee Agenda & Minutes",
             },
             {
-                "id": "MGT-09",
+                "id": "MGT-01",
                 "capability": "Automation, Tools & Services",
-                "aliases": ["MGT-09"],
+                "aliases": ["MGT-01"],
                 "topic": "Security Review, Data Classification & FinOps Tool Approval",
                 "question": "Has your security team reviewed the data classification of your cloud billing data and formally approved which cloud-native or third-party FinOps tools can be used?",
                 "description": "Checks whether Information Security has classified cloud billing exports and completed security reviews to approve native billing tools and any third-party FinOps platforms before onboarding them.",
@@ -1052,9 +1050,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Information Security tool approval record, data classification assessment, or vendor security review sign-off",
             },
             {
-                "id": "MGT-10",
+                "id": "MGT-11",
                 "capability": "Intersecting Disciplines",
-                "aliases": ["MGT-10"],
+                "aliases": ["MGT-11"],
                 "topic": "Organizational Change Management (OCM) & Federated BU Pacing",
                 "question": "How is FinOps socialized and paced across federated business units, CMSPs, and stakeholder personas (Awareness -> Acceptance -> Adoption -> Advocacy)?",
                 "description": "Evaluates how FinOps culture and practices are rolled out across decentralized business units—supporting teams at differing maturity levels rather than issuing top-down mandates.",
@@ -1069,9 +1067,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "FinOps Change Network Map, CMSP RACI, and Early-Adopter Pilot Rollout Plan",
             },
             {
-                "id": "UUC-09",
+                "id": "MGT-12",
                 "capability": "Invoicing & Chargeback",
-                "aliases": ["UUC-09"],
+                "aliases": ["MGT-12"],
                 "topic": "Invoice Reconciliation, Discounts & Amortized Cost Automation",
                 "question": "How automated is your process for reconciling monthly cloud invoices, applying enterprise discounts and credits, and spreading upfront commitment purchases across usage periods (amortized cost)?",
                 "description": "Evaluates whether monthly cloud invoices are automatically reconciled with usage reports—correctly reflecting negotiated enterprise discounts, credits, and amortized commitment costs (e.g. spreading a 1-year upfront Reserved Instance across 12 months)—rather than manual spreadsheet checks.",
@@ -1097,7 +1095,7 @@ QUESTIONNAIRE_TABS = [
         "domain": "Optimize Usage & Cost",
         "items": [
             {
-                "id": "OPT-RATE-01",
+                "id": "OPT-RATE-04",
                 "capability": "Rate Optimization",
                 "aliases": ["RO-01"],
                 "topic": "Current Compute Commitment Coverage (%)",
@@ -1113,7 +1111,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Cost Explorer Savings Plans Coverage report / Azure Advisor / GCP CUD console",
             },
             {
-                "id": "OPT-RATE-02",
+                "id": "OPT-RATE-05",
                 "capability": "Rate Optimization",
                 "aliases": ["RO-03"],
                 "topic": "Reserved Instance / Savings Plan Utilization Rate (%)",
@@ -1129,7 +1127,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Savings Plans & RI Utilization report / Azure Reservation Utilization / GCP CUD consumption report",
             },
             {
-                "id": "OPT-RATE-03",
+                "id": "OPT-RATE-06",
                 "capability": "Rate Optimization",
                 "aliases": ["RO-04"],
                 "topic": "Commitment Types, Duration & Flexibility Mix",
@@ -1146,7 +1144,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Active Reservations / Savings Plans / CUD inventory table showing term length and coverage mix",
             },
             {
-                "id": "OPT-RATE-04",
+                "id": "OPT-RATE-07",
                 "capability": "Rate Optimization",
                 "aliases": ["RO-09"],
                 "topic": "Staggered Commitment Renewal & Expiration Schedule",
@@ -1163,7 +1161,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Commitment expiration calendar and staggered renewal purchase schedule",
             },
             {
-                "id": "OPT-RATE-05",
+                "id": "OPT-RATE-01",
                 "capability": "Licensing & SaaS",
                 "aliases": ["RO-06"],
                 "topic": "Bring Your Own License (BYOL) & Hybrid Benefit Usage",
@@ -1180,7 +1178,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Microsoft EA Software Assurance audit / Azure Hybrid Benefit or AWS BYOL VM inventory",
             },
             {
-                "id": "OPT-RATE-06",
+                "id": "OPT-RATE-08",
                 "capability": "Rate Optimization",
                 "aliases": ["RO-07"],
                 "topic": "Preemptible / Spot Instance Adoption (%)",
@@ -1196,9 +1194,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "EKS/GKE Spot node pool configuration / AWS Spot instance pricing dashboard",
             },
             {
-                "id": "OPT-RATE-07",
+                "id": "OPT-RATE-09",
                 "capability": "Rate Optimization",
-                "aliases": ["OPT-RATE-07"],
+                "aliases": ["OPT-RATE-09"],
                 "topic": "Commitment Purchasing Governance & Approval Controls",
                 "question": "Are clear purchasing policies, approval controls, and renewal governance processes in place for buying 1-year and 3-year cloud commitments?",
                 "description": "Evaluates whether commitment purchases follow defined approval limits, clear ownership between Finance and Cloud/FinOps teams, and scheduled renewal reviews rather than uncoordinated ad-hoc buying.",
@@ -1218,9 +1216,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Cloud commitment purchasing policy, approval workflow RACI, and Finance/Procurement sign-off records",
             },
             {
-                "id": "OPT-RATE-08",
+                "id": "OPT-RATE-02",
                 "capability": "Licensing & SaaS",
-                "aliases": ["OPT-RATE-08"],
+                "aliases": ["OPT-RATE-02"],
                 "topic": "SaaS Spend Visibility & Business Unit Allocation",
                 "question": "How are major enterprise SaaS platform costs (e.g. M365, Salesforce, ServiceNow, Atlassian, GitHub, Snowflake, Databricks) tracked and allocated to consuming business units?",
                 "description": "Evaluates whether SaaS subscriptions—a rapidly growing share of cloud-adjacent IT spend under FinOps Cloud+—are ingested into cost visibility and allocated to consuming departments rather than sitting in opaque central IT overhead.",
@@ -1240,9 +1238,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "SaaS management platform (Zylo/Productiv/Torii) or FOCUS SaaS spend allocation dashboard",
             },
             {
-                "id": "OPT-RATE-09",
+                "id": "OPT-RATE-03",
                 "capability": "Licensing & SaaS",
-                "aliases": ["OPT-RATE-09"],
+                "aliases": ["OPT-RATE-03"],
                 "topic": "SaaS Active Seat Utilization & Inactive License Reclamation",
                 "question": "How frequently is SaaS active-user license utilization reviewed and are inactive or over-tiered seats reclaimed?",
                 "description": "Measures active license governance across enterprise SaaS tools—comparing monthly active users against paid seats and automatically reclaiming dormant licenses or downgrading unused premium tiers.",
@@ -1341,7 +1339,7 @@ QUESTIONNAIRE_TABS = [
         "domain": "Optimize Usage & Cost",
         "items": [
             {
-                "id": "OPT-WORK-01",
+                "id": "OPT-WORK-02",
                 "capability": "Usage Optimization",
                 "aliases": ["WO-02"],
                 "topic": "Compute Rightsizing Evaluation Cadence",
@@ -1358,7 +1356,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Jira FinOps sprint board / AWS Compute Optimizer / Azure Advisor / GCP Recommender dashboard",
             },
             {
-                "id": "OPT-WORK-02",
+                "id": "OPT-WORK-03",
                 "capability": "Usage Optimization",
                 "aliases": ["WO-01"],
                 "topic": "Production General-Purpose Average CPU Utilization (%)",
@@ -1374,7 +1372,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "CloudWatch / Azure Monitor / Datadog 90-day CPU aggregate metric for general-purpose compute",
             },
             {
-                "id": "OPT-WORK-03",
+                "id": "OPT-WORK-04",
                 "capability": "Usage Optimization",
                 "aliases": ["WO-06"],
                 "topic": "Idle & Orphaned Volume / Snapshot Cleanup Policy",
@@ -1391,7 +1389,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Lambda / Azure Automation / Cloud Function runbook scheduled for orphaned resource cleanup",
             },
             {
-                "id": "OPT-WORK-04",
+                "id": "OPT-WORK-05",
                 "capability": "Usage Optimization",
                 "aliases": ["WO-05"],
                 "topic": "Unattached Block Storage Volumes Count",
@@ -1407,7 +1405,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS CLI `describe-volumes --filters Name=status,Values=available` / Azure Resource Graph export",
             },
             {
-                "id": "OPT-WORK-05",
+                "id": "OPT-WORK-06",
                 "capability": "Usage Optimization",
                 "aliases": ["WO-08"],
                 "topic": "Non-Production Scheduled Shutdown Automation",
@@ -1423,7 +1421,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Instance Scheduler / Azure Start/Stop VMs v2 / GCP Instance Schedules configuration",
             },
             {
-                "id": "OPT-WORK-06",
+                "id": "OPT-WORK-07",
                 "capability": "Usage Optimization",
                 "aliases": ["WO-07"],
                 "topic": "EBS gp2 to gp3 / Premium SSD v2 Modernization Rate (%)",
@@ -1439,9 +1437,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS CUR / Azure Disk SKU distribution query",
             },
             {
-                "id": "OPT-WORK-07",
+                "id": "OPT-WORK-08",
                 "capability": "Usage Optimization",
-                "aliases": ["OPT-WORK-07"],
+                "aliases": ["OPT-WORK-08"],
                 "topic": "Cost-to-Optimize vs. Realized Savings ROI Discipline",
                 "question": "Does the organization evaluate engineering effort ('cost to optimize') against projected savings before investing in custom rightsizing or automation?",
                 "description": "Checks whether optimization work is prioritized by net return on investment (projected savings minus engineering time) so teams focus on high-value savings rather than low-impact micro-tuning.",
@@ -1456,9 +1454,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "FinOps optimization backlog ranked by Net ROI (Annual Savings minus Engineering Effort)",
             },
             {
-                "id": "OPT-WORK-08",
+                "id": "OPT-WORK-09",
                 "capability": "Usage Optimization",
-                "aliases": ["OPT-WORK-08"],
+                "aliases": ["OPT-WORK-09"],
                 "topic": "Intelligent Storage & Data Lifecycle Management",
                 "question": "Do you use intelligent or automated data lifecycle management rules to archive or delete data that is not regularly accessed?",
                 "description": "Evaluates whether object storage, logs, and backups automatically transition to cheaper cold/archive tiers or expire after retention periods (e.g. AWS S3 Intelligent-Tiering, Azure Blob Lifecycle, GCS Autoclass) instead of staying on expensive hot storage indefinitely.",
@@ -1478,9 +1476,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "S3 Lifecycle / Intelligent-Tiering rules, Azure Blob lifecycle policy JSON, or GCS Autoclass config",
             },
             {
-                "id": "OPT-WORK-09",
+                "id": "OPT-WORK-10",
                 "capability": "Usage Optimization",
-                "aliases": ["OPT-WORK-09"],
+                "aliases": ["OPT-WORK-10"],
                 "topic": "Compute Auto Scaling Policies",
                 "question": "Do you use auto scaling policies to automatically scale compute assets up and down in response to usage trends?",
                 "description": "Assesses whether compute capacity (VMs, Kubernetes nodes/pods, serverless) dynamically scales down during low demand and scales up during peaks rather than running statically sized for peak load 24/7.",
@@ -1500,7 +1498,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "AWS Auto Scaling / Karpenter / Azure VMSS Autoscale / GKE Autopilot or HPA/VPA configuration",
             },
             {
-                "id": "OPT-TECH-05",
+                "id": "OPT-WORK-11",
                 "capability": "Usage Optimization",
                 "aliases": ["DATA-01"],
                 "topic": "Data Warehouse & Lakehouse Autoscaling Governance",
@@ -1517,9 +1515,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "BigQuery Reservations / Snowflake Resource Monitor configuration DDL",
             },
             {
-                "id": "OPT-WORK-10",
+                "id": "OPT-WORK-12",
                 "capability": "Usage Optimization",
-                "aliases": ["OPT-WORK-10"],
+                "aliases": ["OPT-WORK-12"],
                 "topic": "GPU & AI Accelerator Utilization & Idle Governance",
                 "question": "How is GPU / AI accelerator utilization (for model training, fine-tuning, and inference) monitored and are idle or underutilized GPU instances automatically scaled down or reclaimed?",
                 "description": "Measures operational efficiency of high-cost GPU and AI accelerator fleets (e.g. NVIDIA H100/A100, AWS Trainium/Inferentia, GCP TPUs), where even small pockets of idle capacity can dominate monthly cloud bills.",
@@ -1540,7 +1538,7 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "NVIDIA DCGM / Prometheus GPU utilization dashboard and Kubernetes GPU autoscaler / MIG policy",
             },
             {
-                "id": "MGT-08",
+                "id": "OPT-WORK-01",
                 "capability": "Sustainability",
                 "aliases": ["SUST-01"],
                 "topic": "Sustainability & Carbon Emissions Tracking",
@@ -1601,9 +1599,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Terraform VPC module inspecting aws_vpc_endpoint / azurerm_private_endpoint",
             },
             {
-                "id": "OPT-TECH-06",
+                "id": "OPT-TECH-03",
                 "capability": "Architecting & Workload Placement",
-                "aliases": ["OPT-TECH-06"],
+                "aliases": ["OPT-TECH-03"],
                 "topic": "Cloud Managed vs. Self-Hosted Data Services",
                 "question": "Are data services such as databases, caches, and queues implemented using cloud-managed services (PaaS) or self-hosted on virtual machines/compute?",
                 "description": "Compares usage of cloud-managed PaaS data services (e.g. RDS, Cloud SQL, Azure SQL, Managed Redis) versus self-hosted databases on VMs, assessing operational overhead, licensing efficiency, and scaling flexibility.",
@@ -1623,9 +1621,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Cloud database & data service inventory comparing PaaS vs. IaaS VM-hosted instances",
             },
             {
-                "id": "OPT-TECH-07",
+                "id": "OPT-TECH-04",
                 "capability": "Architecting & Workload Placement",
-                "aliases": ["OPT-TECH-07"],
+                "aliases": ["OPT-TECH-04"],
                 "topic": "Cost-Driven Managed vs. Compute-Hosted Decision Governance",
                 "question": "Is cost a key decision point when determining whether to use a cloud-managed service or a self-hosted compute service?",
                 "description": "Evaluates whether architecture teams perform structured Total Cost of Ownership (TCO) comparisons—factoring in cloud spend, software licensing, and operational effort—before choosing managed vs. self-hosted services, and revisit those choices as workloads scale.",
@@ -1645,9 +1643,9 @@ QUESTIONNAIRE_TABS = [
                 "evidence_example": "Architecture Decision Records (ADRs) / TCO comparison models for managed vs. self-hosted services",
             },
             {
-                "id": "OPT-TECH-08",
+                "id": "OPT-TECH-05",
                 "capability": "Architecting & Workload Placement",
-                "aliases": ["OPT-TECH-08"],
+                "aliases": ["OPT-TECH-05"],
                 "topic": "LLM Model Selection, Cost-Aware Routing & Token Efficiency",
                 "question": "Are AI/LLM workloads governed for cost-performance trade-offs—such as routing simpler tasks to smaller/cheaper models, enforcing prompt/context token efficiency, and using response/prompt caching?",
                 "description": "Evaluates architectural cost control for Generative AI applications—avoiding defaulting every request to frontier models when lightweight model routing, prompt optimization, semantic caching, and token rate limits can cut AI inference spend by 40%-80%.",
@@ -2494,7 +2492,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-001"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-001"].phase,
             "tab": "Understand Usage & Cost",
-            "item_ids": ["UUC-01", "UUC-02", "UUC-04", "UUC-06", "UUC-08", "UUC-10A", "UUC-10B", "UUC-12", "OPT-TECH-03"],
+            "item_ids": ["UUC-01", "UUC-02", "UUC-04", "UUC-06", "UUC-07", "UUC-08", "UUC-09", "UUC-18", "UUC-10"],
             "domain_keys": ["cost_allocation_and_metadata", "ai_and_data_platforms"],
         },
         {
@@ -2502,7 +2500,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-002"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-002"].phase,
             "tab": "Understand Usage & Cost",
-            "item_ids": ["UUC-07", "UUC-11A", "UUC-11B", "UUC-11C", "UUC-11D", "QBV-07", "QBV-08"],
+            "item_ids": ["UUC-13", "UUC-14", "UUC-15", "UUC-16", "UUC-17", "UUC-11", "UUC-12"],
             "domain_keys": ["cost_allocation_and_metadata"],
         },
         {
@@ -2510,7 +2508,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-003"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-003"].phase,
             "tab": "Quantify Business Value",
-            "item_ids": ["QBV-04", "QBV-04B", "QBV-05", "QBV-06", "QBV-09", "MGT-05"],
+            "item_ids": ["QBV-02", "QBV-03", "QBV-04", "QBV-05", "QBV-01", "QBV-07"],
             "domain_keys": ["budgeting_and_forecasting"],
         },
         {
@@ -2518,7 +2516,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-004"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-004"].phase,
             "tab": "Quantify Business Value",
-            "item_ids": ["QBV-02", "QBV-02B", "QBV-03", "OPT-TECH-04"],
+            "item_ids": ["QBV-10", "QBV-06", "QBV-11", "QBV-12"],
             "domain_keys": ["unit_economics_and_kpis"],
         },
         {
@@ -2527,9 +2525,9 @@ def _create_scorecard_tab(
             "phase": SCORECARD_AREA_BY_ID["CAP-005"].phase,
             "tab": "Optimize - Rates & Commit",
             "item_ids": [
-                "OPT-RATE-01", "OPT-RATE-02", "OPT-RATE-03", "OPT-RATE-04",
-                "OPT-RATE-05", "OPT-RATE-06", "OPT-RATE-07", "OPT-RATE-08",
-                "OPT-RATE-09", "OPT-RATE-10", "OPT-RATE-11", "OPT-RATE-12",
+                "OPT-RATE-04", "OPT-RATE-05", "OPT-RATE-06", "OPT-RATE-07",
+                "OPT-RATE-01", "OPT-RATE-08", "OPT-RATE-09", "OPT-RATE-02",
+                "OPT-RATE-03", "OPT-RATE-10", "OPT-RATE-11", "OPT-RATE-12",
             ],
             "domain_keys": ["rate_optimization"],
         },
@@ -2539,9 +2537,9 @@ def _create_scorecard_tab(
             "phase": SCORECARD_AREA_BY_ID["CAP-006"].phase,
             "tab": "Optimize - Workload & Waste",
             "item_ids": [
-                "OPT-WORK-01", "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04",
-                "OPT-WORK-05", "OPT-WORK-06", "OPT-WORK-07", "OPT-WORK-08",
-                "OPT-WORK-09", "OPT-WORK-10", "OPT-TECH-05", "MGT-08",
+                "OPT-WORK-02", "OPT-WORK-03", "OPT-WORK-04", "OPT-WORK-05",
+                "OPT-WORK-06", "OPT-WORK-07", "OPT-WORK-08", "OPT-WORK-09",
+                "OPT-WORK-10", "OPT-WORK-12", "OPT-WORK-11", "OPT-WORK-01",
             ],
             "domain_keys": ["workload_optimization", "sustainability"],
         },
@@ -2550,7 +2548,7 @@ def _create_scorecard_tab(
             "name": SCORECARD_AREA_BY_ID["CAP-007"].label,
             "phase": SCORECARD_AREA_BY_ID["CAP-007"].phase,
             "tab": "Optimize - Network, Data, AI",
-            "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-06", "OPT-TECH-07", "OPT-TECH-08"],
+            "item_ids": ["OPT-TECH-01", "OPT-TECH-02", "OPT-TECH-03", "OPT-TECH-04", "OPT-TECH-05"],
             "domain_keys": ["network_and_data_transfer"],
         },
         {
@@ -2559,8 +2557,8 @@ def _create_scorecard_tab(
             "phase": SCORECARD_AREA_BY_ID["CAP-008"].phase,
             "tab": "Manage FinOps Practice",
             "item_ids": [
-                "MGT-01", "MGT-01B", "MGT-02", "MGT-03", "MGT-04",
-                "MGT-05B", "MGT-06", "MGT-06B", "MGT-07", "MGT-09", "MGT-10", "UUC-09",
+                "MGT-05", "MGT-06", "MGT-07", "MGT-03", "MGT-04",
+                "MGT-08", "MGT-09", "MGT-10", "MGT-02", "MGT-01", "MGT-11", "MGT-12",
             ],
             "domain_keys": ["organizational_governance_and_culture"],
         },
@@ -4189,6 +4187,7 @@ def export_finops_assessment_spreadsheet(
     font_banner = Font(name="Arial", size=13, bold=True, color="FFFFFF")
     font_subbanner = Font(name="Arial", size=9, italic=True, color="E0E6ED")
     font_header = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+    font_bold = Font(name="Arial", size=9, bold=True)
     font_data = Font(name="Arial", size=9)
     font_guidance = Font(name="Arial", size=8, italic=True, color="4B5563")
     font_input = Font(name="Arial", size=9, bold=True, color="1E3A8A")
@@ -4349,9 +4348,11 @@ def export_finops_assessment_spreadsheet(
             )
             ws.row_dimensions[idx].height = max(42, min(96, int(est_lines * 14) + 12))
 
-            # Col A (1): ID
+            # Col A (1): ID -- plain bold text (not font_header's white, which has no
+            # dark fill on a data row and would render invisible; matches the Scorecard
+            # tab's own CAP-00X id-cell convention below).
             c_a = ws.cell(row=idx, column=1, value=item["id"])
-            c_a.font = font_header
+            c_a.font = font_bold
             c_a.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_a.border = cell_border
 
@@ -5272,7 +5273,7 @@ def import_finops_assessment_spreadsheet(
     # Enrich recommendations with metadata if present
     for rec in current_data.get("actionable_recommendations", []):
         if not rec.get("capability_id"):
-            rec["capability_id"] = "OPT-RATE-01" if "Rate" in rec.get("domain", "") else "OPT-WORK-01"
+            rec["capability_id"] = "OPT-RATE-04" if "Rate" in rec.get("domain", "") else "OPT-WORK-02"
         if not rec.get("implementation_effort"):
             rec["implementation_effort"] = rec.get("effort", "Medium")
         if not rec.get("horizon"):

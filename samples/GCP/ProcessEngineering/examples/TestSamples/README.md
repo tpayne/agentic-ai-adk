@@ -68,3 +68,17 @@ questionnaire pre-ETL, and partial-data reporting:
 Example import request from the ProcessEngineering project directory:
 
 > Import the FinOps baseline assessment assets in `./examples/TestSamples/FinOps/Northwind_Cloud_Baseline` into `finops_data.json`. Highlight any discrepancies between the self-assessment and the FOCUS billing export, and leave unassessed domains empty.
+
+## Vendor-Neutral ITSM Maturity Multi-Asset Assessment Import
+
+`ITSM_Maturity/Apex_ServiceDesk_Baseline/` is a fictional multi-asset Vendor-Neutral ITSM Maturity discovery package containing 5 distinct file formats to exercise multi-asset directory import, deterministic CSV ticket/change telemetry extraction, cross-file conflict detection, questionnaire pre-ETL, and partial-data reporting (independent utility; ITIL® is a registered trademark of PeopleCert / AXELOS Limited; ISO® is a registered trademark of ISO; not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, or ISO):
+
+- `01_service_desk_self_assessment.docx` — Management self-assessment claiming 71% FCR and 8% Change Failure Rate, with 5-Dimension ratings showing cohort divergence between Service Desk Leadership and Platform Engineering, while explicitly excluding Continual Improvement & Culture.
+- `02_itsm_ticket_and_change_export.csv` — ServiceNow-style ticket & change telemetry export whose empirical metrics deliberately conflict with the management narrative (actual FCR 52.0%, actual Change Failure Rate 20.0%, P1 MTTR 95m, SLA attainment 84.0%, repeat incident rate 24.0%).
+- `03_executive_ops_review.pptx` — Executive Q3 operations deck covering \$8.4M annual IT Ops budget, 88,000 tickets/yr, 61% CMDB accuracy, and 19% self-service deflection.
+- `04_cab_and_cmdb_notes.md` — Engineering/SRE retrospective notes detailing manual CAB delays and CMDB staleness.
+- `05_partial_questionnaire.xlsx` — Partially populated 7-tab ITSM Maturity workbook (subset of the full 12-tab template) covering Service Desk, Incident, Change, and CMDB baselines.
+
+Example import request from the ProcessEngineering project directory:
+
+> Import the ITSM maturity baseline assets in `./examples/TestSamples/ITSM_Maturity/Apex_ServiceDesk_Baseline` into `itsm_maturity_data.json`. Highlight any discrepancies between the self-assessment narrative and the ticket/change CSV telemetry export, and do not fabricate unassessed domains.

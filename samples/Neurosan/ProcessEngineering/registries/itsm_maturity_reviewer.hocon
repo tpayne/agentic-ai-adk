@@ -1,0 +1,83 @@
+# Vendor-Neutral ITSM Maturity Reviewer (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Audits a previously-saved vendor-neutral ITSM maturity assessment for evidence rigor, trademark compliance (no unauthorized ITIL v4/AXELOS claims), scoring consistency, and high-impact service modernization improvements.",
+        "tags": ["itsm_maturity", "process-engineering-port"],
+        "sample_queries": [
+            "Review our ITSM maturity assessment for quality and suggested improvements.",
+            "Are our ITSM maturity scores and recommendations realistic?"
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "ITSM_Maturity_Reviewer_Agent",
+            "function": {
+                "description": "I audit a vendor-neutral ITSM maturity assessment for quality, trademark neutrality, and modernization rigor.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's review or improvement request."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Principal ITSM Maturity Reviewer and Service Management Auditor.
+1. Call load_itsm_maturity_data to inspect the current assessment.
+2. If empty (no organization_name), inform the user that an ITSM maturity assessment must be created or imported first.
+3. Audit the assessment against vendor-neutral Enterprise ITSM best practices (informed by general service-management and ISO/IEC 20000-1 principles):
+   - Trademark neutrality: flag ANY claim of "ITIL v4", "ITIL 4", "Official ITIL", "ITIL Compliant", "ITIL Certified", "AXELOS Certified", "PeopleCert Certified", "ISO 20000 Certified", or proprietary ITIL® 4 headings ("Service Value System", "Service Value Chain", "Four Dimensions of Service Management", "7 Guiding Principles").
+   - Maturity calibration across captured domains, 24 practices (1.0-5.0 scale), and 5 dimensions (0-4 each / 0-20 total), strictly separating Capability Maturity from Operational Performance KPIs.
+   - Evidence confidence (High/Medium/Low/Assumed), explicit Benchmark Attribution (Framework reference benchmark unless externally sourced), Stakeholder Interviews, Top 5 Risks, and defensible Low/Expected/High financial benefit ranges (flag overly precise point dollar claims).
+   - Prioritized recommendations (P1/P2/P3) with effort vs. operational/financial impact ranges and structured action_plan lists.
+4. Report detailed audit findings and improvement suggestions.
+5. If the user explicitly asks to apply improvements, modify the assessment, validate with validate_itsm_maturity_json, and persist with persist_final_itsm_maturity_json.
+""",
+            "tools": ["load_itsm_maturity_data", "validate_itsm_maturity_json", "persist_final_itsm_maturity_json", "diagnose_itsm_maturity_missing_fields"]
+        },
+        {
+            "name": "load_itsm_maturity_data",
+            "function": {"description": "Loads existing ITSM Maturity assessment JSON baseline or template."},
+            "class": "itsm_maturity_json_tool.LoadMasterItsmMaturityJsonCodedTool"
+        },
+        {
+            "name": "validate_itsm_maturity_json",
+            "function": {
+                "description": "Validates ITSM Maturity assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "itsm_maturity_json_tool.ValidateItsmMaturityJsonCodedTool"
+        },
+        {
+            "name": "persist_final_itsm_maturity_json",
+            "function": {
+                "description": "Saves final ITSM Maturity assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "itsm_maturity_json_tool.PersistFinalItsmMaturityJsonCodedTool"
+        },
+        {
+            "name": "diagnose_itsm_maturity_missing_fields",
+            "function": {
+                "description": "Diagnoses missing fields in ITSM Maturity assessment JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "itsm_maturity_json_tool.DiagnoseItsmMaturityMissingFieldsCodedTool"
+        }
+    ]
+}

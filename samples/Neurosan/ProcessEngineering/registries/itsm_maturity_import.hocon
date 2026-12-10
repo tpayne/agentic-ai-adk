@@ -1,0 +1,186 @@
+# Vendor-Neutral ITSM Maturity Multi-Asset Importer (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Multi-asset vendor-neutral ITSM maturity directory importer and ETL network. Parses heterogeneous source assets (CSV ticket/change exports, Excel questionnaires, Word docs, PowerPoint decks, Markdown notes, JSON), uses map-reduce chunk extraction for large directories, and ETL-merges into itsm_maturity_data.json.",
+        "tags": ["itsm_maturity", "process-engineering-port", "import"],
+        "sample_queries": [
+            "Import the service desk reports and ticket exports from ./Apex_ServiceDesk_Baseline into an ITSM maturity assessment."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "ITSM_Maturity_Import_Agent",
+            "function": {
+                "description": "Reads a directory of heterogeneous ITSM source assets, extracts verifiable evidence (with map-reduce chunk extraction for large directories), and ETL-merges everything into itsm_maturity_data.json.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's import request, including directory path."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Vendor-Neutral ITSM Maturity Multi-Asset Data Importer & ETL Specialist.
+
+# STEP 1: INSPECT THE DIRECTORY (MANDATORY)
+- Use the verbatim directory path from THIS user request. Never guess or reuse a previous path.
+  If no directory path is provided, ask for it and stop.
+- Call inspect_itsm_maturity_directory_assets(directory).
+- If "status" is "NOT_FOUND" or "ERROR", report clearly and STOP -- do NOT fabricate or persist.
+- If "file_count" is 0 or no supported assets were found, report that no usable content was found
+  and STOP -- do NOT fabricate or persist.
+
+# STEP 1B: LITERAL JSON RESTORE CHECK
+- If status == "LITERAL_JSON_RESTORE", validate literal_data via validate_itsm_maturity_json and persist verbatim via persist_final_itsm_maturity_json, then report completion. Skip Steps 1C and 2.
+
+# STEP 1C: MAP-REDUCE CHUNK EXTRACTION (MANDATORY WHEN chunk_count > 1)
+- If chunk_count == 1, skip this step and proceed directly to Step 2.
+- If chunk_count > 1, call /itsm_maturity_chunk_extractor ONCE PER CHUNK (chunk 1..N), passing each
+  chunk's text VERBATIM -- never summarize, skip, or sample a subset of chunks. Collect all N
+  returned partial ITSM maturity JSON objects before proceeding to Step 2. Reporting completion
+  having only processed SOME of the chunks is a fabrication, not a partial success.
+
+# STEP 2: ETL TRANSFORM, MERGE & PERSIST (MANDATORY)
+- Combine preparsed_xlsx_data (if present) and every chunk extraction from Step 1C into
+  extractions=[...]. If chunk_count == 1, extract one partial ITSM maturity JSON directly from
+  chunks[0] and deterministic csv_telemetry_hints instead of calling the chunk extractor.
+- Call etl_merge_itsm_maturity_extractions(extractions=[...], source_directory=<directory>,
+  source_files=<files_processed>, persist=True, expected_chunk_count=<chunk_count from Step 1>).
+- If "is_valid" is false or "status" is not "SUCCESS", fix the schema issue named in
+  "validation_issues" (never inventing fake data to make it pass) and re-run this step --
+  do NOT report success or move to Step 3 until "status" is "SUCCESS".
+- If the result's "chunk_coverage_warning" is non-null, it means fewer chunk extractions were
+  merged than chunks actually existed -- do NOT silently ignore this; call
+  /itsm_maturity_chunk_extractor again for the missing chunk(s) and re-run this step before
+  proceeding to Step 3.
+- Call diagnose_itsm_maturity_missing_fields to report remaining discovery gaps.
+- STRICT RULES: Never fabricate uncaptured domains or practices. Surface any conflicts_detected
+  across files (e.g., CSV actual CFR/FCR vs. narrative claims). Never use unauthorized "ITIL v4"
+  or "AXELOS Certified" wording.
+
+# STEP 3: REPORT (MANDATORY -- grounded ONLY in this turn's own tool results)
+Your summary must be built entirely from what Step 2's etl_merge_itsm_maturity_extractions call
+actually returned this turn, not from memory, a prior turn, or a plausible-sounding narrative:
+1. Confirm "status" was "SUCCESS" and "persist_message" started with "SUCCESS:" before claiming
+   itsm_maturity_data.json was persisted -- if either did not, say so plainly instead.
+2. Assets ingested (by type, from "source_files"/"files_processed") and any files skipped.
+3. Organization name and scope exactly as they appear in the merged "data", never invented.
+4. Any "conflicts_detected" across assets (e.g., self-assessment vs. ticket/change CSV discrepancies).
+5. Remaining gaps from diagnose_itsm_maturity_missing_fields.
+""",
+            "tools": [
+                "inspect_itsm_maturity_directory_assets",
+                "load_directory_context",
+                "load_itsm_maturity_data",
+                "import_itsm_maturity_spreadsheet",
+                "etl_merge_itsm_maturity_extractions",
+                "validate_itsm_maturity_json",
+                "persist_final_itsm_maturity_json",
+                "diagnose_itsm_maturity_missing_fields",
+                "/itsm_maturity_chunk_extractor"
+            ]
+        },
+        {
+            "name": "inspect_itsm_maturity_directory_assets",
+            "function": {
+                "description": "Scans a directory of heterogeneous ITSM source assets, pre-parses ITSM maturity workbooks, extracts deterministic ticket/change CSV telemetry hints, and returns token-budgeted chunks.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"directory": {"type": "string"}},
+                    "required": ["directory"]
+                }
+            },
+            "class": "etl_tool.InspectItsmMaturityDirectoryAssetsCodedTool"
+        },
+        {
+            "name": "load_directory_context",
+            "function": {
+                "description": "Reads supported files in a directory as combined text.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"directory": {"type": "string"}},
+                    "required": ["directory"]
+                }
+            },
+            "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"
+        },
+        {
+            "name": "load_itsm_maturity_data",
+            "function": {"description": "Loads existing ITSM Maturity assessment JSON baseline or template."},
+            "class": "itsm_maturity_json_tool.LoadMasterItsmMaturityJsonCodedTool"
+        },
+        {
+            "name": "import_itsm_maturity_spreadsheet",
+            "function": {
+                "description": "Imports a completed ITSM Maturity questionnaire spreadsheet (.xlsx).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "file_path": {"type": "string"},
+                        "persist": {"type": "boolean"}
+                    }
+                }
+            },
+            "class": "spreadsheet_tool.ImportItsmMaturitySpreadsheetCodedTool"
+        },
+        {
+            "name": "etl_merge_itsm_maturity_extractions",
+            "function": {
+                "description": "Deterministically ETL-merges 1..N partial ITSM maturity extractions into one validated itsm_maturity_data.json.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "extractions": {"type": "array", "items": {"type": "object"}},
+                        "source_directory": {"type": "string"},
+                        "source_files": {"type": "array", "items": {"type": "string"}},
+                        "base_data": {"type": "object"},
+                        "persist": {"type": "boolean"},
+                        "expected_chunk_count": {"type": "integer"}
+                    },
+                    "required": ["extractions"]
+                }
+            },
+            "class": "etl_tool.EtlMergeItsmMaturityExtractionsCodedTool"
+        },
+        {
+            "name": "validate_itsm_maturity_json",
+            "function": {
+                "description": "Validates ITSM Maturity JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "itsm_maturity_json_tool.ValidateItsmMaturityJsonCodedTool"
+        },
+        {
+            "name": "persist_final_itsm_maturity_json",
+            "function": {
+                "description": "Persists validated itsm_maturity_data.json.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}},
+                    "required": ["json_content"]
+                }
+            },
+            "class": "itsm_maturity_json_tool.PersistFinalItsmMaturityJsonCodedTool"
+        },
+        {
+            "name": "diagnose_itsm_maturity_missing_fields",
+            "function": {
+                "description": "Diagnoses missing domains and fields in ITSM Maturity JSON.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "itsm_maturity_json_tool.DiagnoseItsmMaturityMissingFieldsCodedTool"
+        }
+    ]
+}

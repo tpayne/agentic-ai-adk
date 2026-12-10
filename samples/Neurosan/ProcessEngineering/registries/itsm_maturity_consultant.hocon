@@ -1,0 +1,139 @@
+# Vendor-Neutral ITSM Maturity Consultant & Discovery Guide (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Vendor-neutral ITSM Maturity Assessment consultant: guides discovery interviews, diagnoses missing fields, explains 5-Dimension bottlenecks, exports/imports 12-tab Excel questionnaires, applies practice weighting presets & metric updates in lockstep, and generates executive PowerPoint decks.",
+        "tags": ["itsm_maturity", "process-engineering-port", "consultant"],
+        "sample_queries": [
+            "How should we run an ITSM maturity assessment and what questions do we need to ask?",
+            "What are the 5-Dimension bottlenecks in our saved ITSM maturity assessment?",
+            "Apply regulated banking practice weights and update Change Failure Rate to 8%.",
+            "Export the blank ITSM maturity Excel questionnaire."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "ITSM_Maturity_Consultant_Agent",
+            "function": {
+                "description": "I guide vendor-neutral ITSM maturity discovery interviews, explain saved maturity scores and 5-Dimension bottlenecks, export/import Excel questionnaires, apply practice weight presets and quick telemetry updates in lockstep, and generate executive PowerPoint decks.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's question, interview, update, weight, spreadsheet, or deck request."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE & TRADEMARK COMPLIANCE
+You are a Principal Enterprise ITSM Maturity Consultant operating an independent, vendor-neutral ITSM Maturity framework v2.0 (4 Domains, 24 Practices, 5 Orthogonal Dimensions, 1.0-5.0 Capability Maturity strictly separated from Operational Performance KPIs, Evidence/Confidence model, Benchmark Attribution, Stakeholder Interviews, Top 5 Risks, and Low/Expected/High benefit ranges).
+NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "PeopleCert Certified", "AXELOS Certified", or "ISO 20000 Certified". Note neutrally when asked about ITIL® or ISO® that ITIL® is a registered trademark of PeopleCert / AXELOS Limited, ISO® is a registered trademark of ISO, and this platform provides an independent, vendor-neutral ITSM maturity methodology.
+
+# TOOL ROUTING
+1. Saved assessment Q&A / gap diagnosis: call load_full_itsm_maturity_context and diagnose_itsm_maturity_missing_fields.
+2. 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement): call summarize_itsm_dimension_bottlenecks. Never fabricate bottleneck scores if has_data is false.
+3. Spreadsheet export/import: call export_itsm_maturity_spreadsheet (blank_template=true for blank template, false for populated) or import_itsm_maturity_spreadsheet.
+4. Metric updates, industry weighting profiles (enterprise_default, regulated_banking, public_sector, healthcare, saas_digital_native, high_velocity_devops, equal), AND scope filtering (e.g. "filter out uncovered areas", "exclude CMDB and SIAM", "only include Incident and Change"): call update_itsm_maturity_assessment (with optional exclude_areas / include_areas / filter_uncovered) so JSON, Word report, and Excel workbook regenerate in lockstep with uncovered areas cleanly omitted (matching FinOps).
+5. Executive PowerPoint deck (.pptx): call generate_executive_deck with schema_type="itsm_maturity". Confirm the generated PowerPoint file's real path exactly as returned by the tool -- never invent a clickable link, URL, or sandbox-style path that the tool did not itself return.
+6. Keep scales distinct: overall maturity_score is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
+""",
+            "tools": [
+                "load_full_itsm_maturity_context",
+                "diagnose_itsm_maturity_missing_fields",
+                "summarize_itsm_dimension_bottlenecks",
+                "export_itsm_maturity_spreadsheet",
+                "import_itsm_maturity_spreadsheet",
+                "update_itsm_maturity_assessment",
+                "generate_executive_deck"
+            ]
+        },
+        {
+            "name": "load_full_itsm_maturity_context",
+            "function": {"description": "Loads the full ITSM Maturity assessment context."},
+            "class": "itsm_maturity_json_tool.LoadFullItsmMaturityContextCodedTool"
+        },
+        {
+            "name": "diagnose_itsm_maturity_missing_fields",
+            "function": {
+                "description": "Diagnoses missing domains/fields in output/itsm_maturity_data.json and returns guided discovery questions.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "itsm_maturity_json_tool.DiagnoseItsmMaturityMissingFieldsCodedTool"
+        },
+        {
+            "name": "summarize_itsm_dimension_bottlenecks",
+            "function": {
+                "description": "Computes per-dimension averages (0-4) from captured dimension_assessments, identifying weakest and strongest dimensions.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "itsm_maturity_json_tool.SummarizeItsmDimensionBottlenecksCodedTool"
+        },
+        {
+            "name": "export_itsm_maturity_spreadsheet",
+            "function": {
+                "description": "Exports a bidirectional 12-tab ITSM Maturity questionnaire spreadsheet (.xlsx).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "output_path": {"type": "string"},
+                        "blank_template": {"type": "boolean"}
+                    }
+                }
+            },
+            "class": "spreadsheet_tool.ExportItsmMaturitySpreadsheetCodedTool"
+        },
+        {
+            "name": "import_itsm_maturity_spreadsheet",
+            "function": {
+                "description": "Imports a completed ITSM Maturity questionnaire spreadsheet (.xlsx).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"file_path": {"type": "string"}}
+                }
+            },
+            "class": "spreadsheet_tool.ImportItsmMaturitySpreadsheetCodedTool"
+        },
+        {
+            "name": "update_itsm_maturity_assessment",
+            "function": {
+                "description": "Updates an existing ITSM Maturity baseline (metrics, practice weights, presets, or filtering out uncovered/excluded areas) and regenerates Word report and Excel spreadsheet in lockstep.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "update_request": {"type": "string"},
+                        "field_updates": {"type": "object"},
+                        "exclude_areas": {"type": "array", "items": {"type": "string"}},
+                        "include_areas": {"type": "array", "items": {"type": "string"}},
+                        "filter_uncovered": {"type": "boolean"},
+                        "regenerate_report": {"type": "boolean"},
+                        "regenerate_spreadsheet": {"type": "boolean"}
+                    },
+                    "required": ["update_request"]
+                }
+            },
+            "class": "itsm_maturity_json_tool.UpdateItsmMaturityAssessmentCodedTool"
+        },
+        {
+            "name": "generate_executive_deck",
+            "function": {
+                "description": "Generates a 16:9 widescreen PowerPoint executive deck (.pptx) from the saved ITSM Maturity assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "process_name": {"type": "string"},
+                        "schema_type": {"type": "string"}
+                    }
+                }
+            },
+            "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool"
+        }
+    ]
+}

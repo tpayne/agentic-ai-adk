@@ -1,0 +1,52 @@
+# Vendor-Neutral ITSM Maturity Operational Efficiency Simulator (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Simulates 12-month IT Service Management operational efficiency trajectories (Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, and Change Failure Rate reduction) over a saved ITSM maturity assessment.",
+        "tags": ["itsm_maturity", "process-engineering-port", "simulation"],
+        "sample_queries": [
+            "Simulate the 12-month efficiency and cost avoidance trajectory for our ITSM maturity assessment.",
+            "Run an ITSM maturity operational simulation on our saved baseline."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "ITSM_Maturity_Simulation_Query_Agent",
+            "function": {
+                "description": "I simulate and explain 12-month IT Service Management operational efficiency scenarios, shift-left deflection, problem reduction, and change failure cost avoidance.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's simulation question."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a Vendor-Neutral ITSM Operational Efficiency & Service Reliability Modeler.
+1. Call simulate_itsm_maturity to run the deterministic 12-month operational efficiency model.
+2. If needed to inspect specific assessment details, call load_full_itsm_maturity_context.
+3. If status is INSUFFICIENT_DATA, state plainly which baseline metrics (annual IT Ops spend or ticket volume) are missing — NEVER fabricate synthetic numbers.
+4. Present clear results:
+   - BASELINE: Annual IT Ops spend, annual ticket volume, FCR, repeat incident rate, CFR, deflection.
+   - 4 EFFICIENCY LEVERS: Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Elimination, Change Failure Rate Reduction.
+   - 12-MONTH TRAJECTORY: Monthly run-rate cost avoidance and cumulative first-year value.
+   - Use strictly vendor-neutral ITSM terminology (never claim ITIL v4 or AXELOS endorsement).
+""",
+            "tools": ["simulate_itsm_maturity", "load_full_itsm_maturity_context"]
+        },
+        {
+            "name": "simulate_itsm_maturity",
+            "function": {"description": "Runs the quantitative 12-month ITSM operational efficiency simulation over the current assessment baseline."},
+            "class": "simulation_tool.SimulateItsmMaturityCodedTool"
+        },
+        {
+            "name": "load_full_itsm_maturity_context",
+            "function": {"description": "Loads the full ITSM Maturity assessment context."},
+            "class": "itsm_maturity_json_tool.LoadFullItsmMaturityContextCodedTool"
+        }
+    ]
+}

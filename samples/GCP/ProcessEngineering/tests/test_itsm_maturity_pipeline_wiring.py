@@ -1,0 +1,72 @@
+"""Wiring & isolation tests for the GCP ADK Vendor-Neutral ITSM Maturity pipeline."""
+
+from pathlib import Path
+import re
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+GCP_ROOT = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering"
+
+
+def test_gcp_itsm_maturity_files_and_instructions_exist():
+    agent_files = [
+        "__init__.py",
+        "analysis_agent.py",
+        "itsm_maturity_agent.py",
+        "reviewer_agent.py",
+        "create_itsm_maturity_agent.py",
+        "update_itsm_maturity_agent.py",
+        "chunk_extractor_agent.py",
+        "import_agent.py",
+        "consultant_agent.py",
+        "simulation_agent.py",
+    ]
+    for fn in agent_files:
+        p = GCP_ROOT / "process_agents" / "itsm_maturity" / fn
+        assert p.is_file(), f"Missing GCP agent file: {p}"
+        src = p.read_text(encoding="utf-8")
+        assert "import process_toolkit" not in src and "from process_toolkit" not in src, (
+            f"{p} must import via process_interface, not process_toolkit directly"
+        )
+
+    instr_files = [
+        "analysis_agent.txt",
+        "itsm_maturity_agent.txt",
+        "reviewer_agent.txt",
+        "update_analysis_agent.txt",
+        "chunk_extractor_agent.txt",
+        "import_agent.txt",
+        "consultant_agent.txt",
+        "simulation_query_agent.txt",
+    ]
+    for fn in instr_files:
+        p = GCP_ROOT / "instructions" / "itsm_maturity" / fn
+        assert p.is_file(), f"Missing GCP instruction file: {p}"
+        txt = p.read_text(encoding="utf-8")
+        assert len(txt.strip()) > 100
+
+
+def test_gcp_common_wiring_references_itsm_maturity():
+    agent_py = (GCP_ROOT / "process_agents" / "common" / "agent.py").read_text(encoding="utf-8")
+    for sym in (
+        "full_itsm_maturity_pipeline",
+        "update_itsm_maturity_pipeline",
+        "itsm_maturity_import_agent",
+        "itsm_maturity_consultant_agent",
+        "itsm_maturity_reviewer_agent",
+        "itsm_maturity_simulation_query_agent",
+        '"itsm_maturity": "itsm_maturity_data.json"',
+    ):
+        assert sym in agent_py, f"Missing {sym} in GCP agent.py"
+
+    utils_py = (GCP_ROOT / "process_agents" / "common" / "utils.py").read_text(encoding="utf-8")
+    assert '"itsm_maturity": ("itsm_maturity_data.json"' in utils_py
+    assert 'data.get("assessment_type") == "itsm_maturity"' in utils_py
+
+    utils_agent_py = (GCP_ROOT / "process_agents" / "common" / "utils_agent.py").read_text(encoding="utf-8")
+    assert "itsm_maturity_stop_if_ready" in utils_agent_py
+
+    router_txt = (GCP_ROOT / "instructions" / "common" / "agent.txt").read_text(encoding="utf-8")
+    assert "Full_ITSM_Maturity_Pipeline" in router_txt
+    assert "ITSM_Maturity_Consultant_Agent" in router_txt
+    assert "ITSM_Maturity_Import_Agent" in router_txt
+    assert not re.search(r"\bOfficial\s+ITIL\b|\bAXELOS\s+Certified\b", router_txt, re.IGNORECASE)

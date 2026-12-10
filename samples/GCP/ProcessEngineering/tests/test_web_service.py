@@ -1448,6 +1448,33 @@ class WebServiceDocumentDownloadRouteTest(unittest.TestCase):
         self.assertEqual([d["filename"] for d in docs], ["Vendor_Onboarding.docx"])
         self.assertEqual(docs[0]["size_bytes"], len(b"fake docx"))
 
+    def test_list_documents_also_returns_pptx_and_xlsx_sorted_by_recency(self):
+        # .pptx (executive decks) and .xlsx (e.g. FinOps/ITSM Maturity
+        # questionnaire workbooks) are real pipeline deliverables, not
+        # just .docx -- they must show up in the same combined list,
+        # most-recently-modified first, with non-document files (.json/
+        # .xml) still excluded.
+        self._write("process_data.json", "{}")
+        self._write("cloudarch_drawio.xml", "<mxfile></mxfile>")
+        self._write("Oldest.docx", b"old")
+        oldest_path = os.path.join(self.output_dir, "Oldest.docx")
+        os.utime(oldest_path, (1_700_000_000, 1_700_000_000))
+        self._write("Middle_Deck.pptx", b"deck bytes")
+        middle_path = os.path.join(self.output_dir, "Middle_Deck.pptx")
+        os.utime(middle_path, (1_700_000_100, 1_700_000_100))
+        self._write("Newest_Questionnaire.xlsx", b"workbook bytes")
+        newest_path = os.path.join(self.output_dir, "Newest_Questionnaire.xlsx")
+        os.utime(newest_path, (1_700_000_200, 1_700_000_200))
+
+        response = self.client.get("/artifacts/documents", headers=self._authorized_headers())
+
+        self.assertEqual(response.status_code, 200)
+        docs = response.get_json()["documents"]
+        self.assertEqual(
+            [d["filename"] for d in docs],
+            ["Newest_Questionnaire.xlsx", "Middle_Deck.pptx", "Oldest.docx"],
+        )
+
     def test_list_documents_is_empty_list_not_error_when_none_exist(self):
         response = self.client.get("/artifacts/documents", headers=self._authorized_headers())
         self.assertEqual(response.status_code, 200)
@@ -1487,6 +1514,30 @@ class WebServiceDocumentDownloadRouteTest(unittest.TestCase):
             "/artifacts/documents/process_data.json/download", headers=self._authorized_headers()
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_download_document_returns_pptx_and_xlsx_with_correct_mimetype(self):
+        self._write("FinOps_Deck.pptx", b"fake pptx bytes")
+        self._write("FinOps_Questionnaire.xlsx", b"fake xlsx bytes")
+
+        pptx_response = self.client.get(
+            "/artifacts/documents/FinOps_Deck.pptx/download", headers=self._authorized_headers()
+        )
+        self.assertEqual(pptx_response.status_code, 200)
+        self.assertEqual(pptx_response.data, b"fake pptx bytes")
+        self.assertEqual(
+            pptx_response.content_type,
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )
+
+        xlsx_response = self.client.get(
+            "/artifacts/documents/FinOps_Questionnaire.xlsx/download", headers=self._authorized_headers()
+        )
+        self.assertEqual(xlsx_response.status_code, 200)
+        self.assertEqual(xlsx_response.data, b"fake xlsx bytes")
+        self.assertEqual(
+            xlsx_response.content_type,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
 
     def test_download_cloudarch_returns_the_real_xml_bytes(self):
         self._write("cloudarch_drawio.xml", "<mxfile>hi</mxfile>")

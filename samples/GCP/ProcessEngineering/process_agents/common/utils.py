@@ -433,6 +433,8 @@ def _detect_schema_type(data: Any) -> str:
     payload clearly indicates otherwise.
     """
     if isinstance(data, dict):
+        if data.get("assessment_type") == "itsm_maturity" or "service_management_domains" in data:
+            return "itsm_maturity"
         if "domains" in data or "maturity_matrix" in data:
             return "finops"
         if "document_metadata" in data:
@@ -543,12 +545,25 @@ def _validate_finops_json(data: dict):
     return res.get("issues", [])
 
 
+def _validate_itsm_maturity_json(data: dict):
+    """Validates a Vendor-Neutral ITSM Maturity JSON payload against the
+    structural rules of itsm_maturity_schema.json."""
+    if not isinstance(data, dict):
+        logger.error("ITSM Maturity JSON does not contain a JSON object.")
+        return None
+    from process_interface.schema.itsm_maturity_json import validate_itsm_maturity_json
+    res = validate_itsm_maturity_json(data)
+    return res.get("issues", [])
+
+
 def _validator_for_schema(schema_type: str):
     """Resolves which private validator a given schema_type dispatches to."""
     if schema_type == "design":
         return _validate_design_json
     if schema_type == "finops":
         return _validate_finops_json
+    if schema_type in ("itsm_maturity", "smm", "itsm_assessment"):
+        return _validate_itsm_maturity_json
     return _validate_process_json
 
 
@@ -571,6 +586,9 @@ def _paths_for_schema(schema_type: str) -> dict:
     schema_map = {
         "design": ("design_data.json", ".design_data.lock", "design_document_template.json", "design_data_raw.json"),
         "finops": ("finops_data.json", ".finops_data.lock", "finops_assessment_template.json", "finops_data_raw.json"),
+        "itsm_maturity": ("itsm_maturity_data.json", ".itsm_maturity_data.lock", "itsm_maturity_template.json", "itsm_maturity_data_raw.json"),
+        "smm": ("itsm_maturity_data.json", ".itsm_maturity_data.lock", "itsm_maturity_template.json", "itsm_maturity_data_raw.json"),
+        "itsm_assessment": ("itsm_maturity_data.json", ".itsm_maturity_data.lock", "itsm_maturity_template.json", "itsm_maturity_data_raw.json"),
         "itsm": ("itsm_data.json", ".itsm_data.lock", "itsm_template.json", "itsm_data_raw.json"),
         "enterprise_architecture": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
         "ea": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
@@ -615,6 +633,9 @@ def _detect_schema_type_from_disk() -> str:
     process_path = _paths_for_schema("process")["data_file"]
     design_path = _paths_for_schema("design")["data_file"]
     finops_path = _paths_for_schema("finops")["data_file"]
+    itsm_mat_path = _paths_for_schema("itsm_maturity")["data_file"]
+    if os.path.exists(itsm_mat_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
+        return "itsm_maturity"
     if os.path.exists(finops_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
         return "finops"
     if os.path.exists(design_path) and not os.path.exists(process_path):
@@ -3150,6 +3171,56 @@ def export_finops_assessment_spreadsheet(
         return f"ERROR: {e}"
 
 
+# Vendor-Neutral ITSM Maturity assessment persistence & helpers
+from process_interface.schema.itsm_maturity_json import (  # noqa: E402,F401
+    load_itsm_maturity_template,
+    load_master_itsm_maturity_json,
+    load_full_itsm_maturity_context,
+    validate_itsm_maturity_json,
+    diagnose_itsm_maturity_missing_fields,
+    persist_final_itsm_maturity_json,
+)
+from process_interface.itsm_maturity.etl import (  # noqa: E402,F401
+    inspect_itsm_maturity_directory_assets as _shared_inspect_itsm_maturity_directory_assets,
+    etl_merge_itsm_maturity_extractions,
+)
+from process_interface.itsm_maturity.simulation import (  # noqa: E402,F401
+    simulate_itsm_maturity_impact,
+)
+from process_interface.itsm_maturity.spreadsheet import (  # noqa: E402,F401
+    export_itsm_maturity_spreadsheet as _shared_export_itsm_maturity_spreadsheet,
+    import_itsm_maturity_spreadsheet,
+)
+from process_interface.itsm_maturity.update import (  # noqa: E402,F401
+    update_itsm_maturity_assessment,
+)
+from process_interface.itsm_maturity.validation import (  # noqa: E402
+    ItsmMaturityMissingCriticalDataError,
+    summarize_itsm_dimension_bottlenecks,
+)
+
+
+def inspect_itsm_maturity_directory_assets(directory: str) -> dict:
+    """Reads and classifies all supported ITSM maturity source assets in `directory`
+    for multi-asset import ETL, respecting directoryContextMaxChars."""
+    _log_agent_activity(f"Inspecting ITSM maturity directory assets from {directory}...")
+    _safe_sleep_from_property("modelSleep", default=0.25)
+    max_chars = int(getProperty("directoryContextMaxChars", default=150000))
+    return _shared_inspect_itsm_maturity_directory_assets(directory, max_chars=max_chars)
+
+
+def export_itsm_maturity_spreadsheet(
+    output_path: Optional[str] = None,
+    data: Optional[dict] = None,
+    blank_template: bool = False,
+) -> str:
+    """Catches ItsmMaturityMissingCriticalDataError and returns a clean 'ERROR: ...' string."""
+    try:
+        return _shared_export_itsm_maturity_spreadsheet(output_path, data, blank_template=blank_template)
+    except ItsmMaturityMissingCriticalDataError as e:
+        return f"ERROR: {e}"
+
+
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:
     """
     Loads a JSON template from the templates directory. Returns the parsed
@@ -3698,9 +3769,13 @@ def create_executive_deck(
 ) -> str:
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
     with native charts, KPI metric cards, and structured summary tables
-    from the current session's analysis data (FinOps, Design, Process, Enterprise Architecture, ITSM, etc.).
-    Returns the path to the generated .pptx presentation file.
+    from the current session's analysis data (FinOps, ITSM Maturity, Design, Process, Enterprise Architecture, ITSM, etc.).
+    Returns the path to the generated .pptx presentation file, or a clean 'ERROR: ...'
+    string if required assessment fields are missing.
     """
     from process_interface.docgen.presentation import create_executive_deck as _gen
-    return _gen(process_name=process_name, schema_type=schema_type)
+    try:
+        return _gen(process_name=process_name, schema_type=schema_type)
+    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
+        return f"ERROR: {e}"
 

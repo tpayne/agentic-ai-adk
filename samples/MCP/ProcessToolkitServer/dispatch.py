@@ -66,6 +66,12 @@ from process_toolkit.schema.finops_json import (
     persist_final_finops_json,
     validate_finops_json,
 )
+from process_toolkit.schema.itsm_maturity_json import (
+    load_itsm_maturity_template,
+    load_full_itsm_maturity_context,
+    persist_final_itsm_maturity_json,
+    validate_itsm_maturity_json,
+)
 from process_toolkit.test_specification.test_specification import (
     load_test_specification,
     save_test_specification,
@@ -120,6 +126,15 @@ DOMAINS: dict[str, DomainOps] = {
         doc_variant_kwarg=None,
         has_diagram=False,  # FinOps report has structured data tables, matrix, roadmap
     ),
+    "itsm_maturity": DomainOps(
+        load_template=load_itsm_maturity_template,
+        load_context=load_full_itsm_maturity_context,
+        validate=validate_itsm_maturity_json,
+        persist=persist_final_itsm_maturity_json,
+        persist_is_native=True,
+        doc_variant_kwarg=None,
+        has_diagram=False,  # ITSM maturity report renders maturity charts and dashboards inline
+    ),
     "process": DomainOps(
         load_template=load_process_template,
         load_context=load_full_process_context,
@@ -172,6 +187,8 @@ DOMAINS: dict[str, DomainOps] = {
 SCHEMA_TYPE_ALIASES: dict[str, str] = {
     "ea": "enterprise_architecture",
     "togaf": "enterprise_architecture",
+    "smm": "itsm_maturity",
+    "itsm_assessment": "itsm_maturity",
 }
 
 
