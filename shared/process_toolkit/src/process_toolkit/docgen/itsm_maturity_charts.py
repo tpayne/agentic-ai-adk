@@ -576,13 +576,27 @@ def _fit_label_to_width(ax: Any, text: str, max_width_axis_units: float, fontsiz
     return textwrap.shorten(text, width=max_chars, placeholder="…")
 
 
+_LABEL_NUMERIC_PREFIX_RE = re.compile(r"^(\d+(?:\.\d+)*\s+)")
+
+
 def _fit_label_to_lines(
     ax: Any, text: str, max_width_axis_units: float, fontsize: float, max_lines: int = 2, bold: bool = True,
+    single_line_leeway: float = 1.0,
 ) -> str:
     """Wraps a label to at most `max_lines` lines (word-boundary wrap via textwrap.wrap) so it
     fits within `max_width_axis_units`, appending an ellipsis to the last line if content still
     had to be cut. Use when the shape has vertical room for more than one line -- prefer
     _fit_label_to_width for single-line-height containers.
+
+    `single_line_leeway` > 1.0 gives the (deliberately conservative, see
+    _chars_per_axis_unit) single-line fit check some extra benefit of the doubt before
+    committing to a wrap -- useful in narrow columns where the baseline conservatism was
+    folding labels that would actually have fit on one line.
+
+    Wrapped continuation lines get a hanging indent matching a leading "N.N " numeric
+    prefix (e.g. "1.1 Strategy & Portfolio" wraps as "1.1 Strategy &" / "    Portfolio"
+    instead of flush-left), so the label reads as one wrapped phrase rather than a prefix
+    stacked over an unrelated second line.
 
     CONFIRMED AS A REAL BUG this fixes: long bullet text (e.g. "Embed Continual Improvement
     backlog into quarterly IT OKRs") drawn as a single unwrapped line, spilling past its stage
@@ -590,8 +604,12 @@ def _fit_label_to_lines(
     if not text:
         return text
     max_chars = max(3, int(max_width_axis_units / _chars_per_axis_unit(ax, fontsize, bold)))
-    lines = textwrap.wrap(text, width=max_chars)[:max_lines]
-    if lines and len(" ".join(lines)) < len(text):
+    if len(text) <= max_chars * single_line_leeway:
+        return text
+    prefix_m = _LABEL_NUMERIC_PREFIX_RE.match(text)
+    indent = " " * len(prefix_m.group(1)) if prefix_m else ""
+    lines = textwrap.wrap(text, width=max_chars, subsequent_indent=indent)[:max_lines]
+    if lines and len(" ".join(l.strip() for l in lines)) < len(text):
         lines[-1] = lines[-1].rstrip(".,; ") + "…"
     return "\n".join(lines) if lines else text
 
@@ -687,15 +705,29 @@ def render_maturity_heatmap(profile: Dict[str, Any], out_path: str) -> Optional[
         ("#DCFCE7", "#047857", "Green (>= 3.0): Defined / Managed+"),
         ("#F1F5F9", "#475569", "[H/M/L!]: Evidence Confidence (! = Low)"),
     ]
-    lx = 3.5
-    for bg_c, bd_c, lbl in leg_items:
-        sw_w = 22.8 if "Confidence" in lbl else 22.2
+    # CONFIRMED AS A REAL BUG: pill width was a hardcoded constant (22.2/22.8)
+    # with no relation to each label's actual rendered width, so longer
+    # labels (e.g. "Amber (2.3-2.9): Developing / Defined") sat flush against
+    # the pill edge and the longest one ("...Evidence Confidence (! = Low)")
+    # spilled past its own pill boundary. Size each pill to its own text.
+    leg_fontsize = 7.2
+    text_start_offset = 2.8
+    leg_gap = 1.3
+    pill_widths = [text_start_offset + _axis_text_width(ax, lbl, leg_fontsize, bold=True) + 1.3 for _, _, lbl in leg_items]
+    avail_w = 95.0
+    total_w = sum(pill_widths) + leg_gap * (len(leg_items) - 1)
+    if total_w > avail_w:
+        shrink = avail_w / total_w
+        pill_widths = [pw * shrink for pw in pill_widths]
+        total_w = avail_w
+    lx = (100.0 - total_w) / 2.0
+    for (bg_c, bd_c, lbl), sw_w in zip(leg_items, pill_widths):
         pill_bg = patches.FancyBboxPatch((lx, 88.8), sw_w, 4.4, boxstyle="round,pad=0.25", facecolor=bg_c, edgecolor=bd_c, linewidth=0.9)
         ax.add_patch(pill_bg)
         dot = patches.FancyBboxPatch((lx + 0.6, 89.8), 1.6, 2.4, boxstyle="round,pad=0.1", facecolor=bd_c, edgecolor="none")
         ax.add_patch(dot)
-        ax.text(lx + 2.8, 91.0, lbl, ha="left", va="center", fontsize=7.2, fontweight="bold", color=_NAVY)
-        lx += sw_w + 1.3
+        ax.text(lx + text_start_offset, 91.0, lbl, ha="left", va="center", fontsize=leg_fontsize, fontweight="bold", color=_NAVY)
+        lx += sw_w + leg_gap
 
     n_cols = len(assessed_doms)
     gap = 2.0 if n_cols <= 2 else 1.5
@@ -803,7 +835,10 @@ def render_lifecycle_coverage_chart(profile: Dict[str, Any], out_path: str) -> O
             # lifecycle columns most practice names (e.g. "1.1 Strategy &
             # Portfolio") don't fit col_w on one line, and truncating them all
             # to "X.X Name &…" makes distinct practices read as identical.
-            p_lbl_fit = _fit_label_to_lines(ax, p_lbl, col_w - 1.4, fontsize=7.0, max_lines=3)
+            # single_line_leeway gives the conservative width estimate some
+            # benefit of the doubt so short-ish labels that do fit in this
+            # narrow a column aren't folded onto 2 lines unnecessarily.
+            p_lbl_fit = _fit_label_to_lines(ax, p_lbl, col_w - 1.4, fontsize=7.0, max_lines=3, single_line_leeway=1.22)
             ax.text(cx + 0.7, py + box_h / 2, p_lbl_fit, ha="left", va="center", fontsize=7.0, fontweight="bold", color=_NAVY, linespacing=1.0)
 
     # CONFIRMED AS A REAL BUG: a fixed ylim(0, 100) left a large dead strip
