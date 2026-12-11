@@ -13,7 +13,7 @@ Endpoints (all JSON unless noted)
   GET    /api/markets/options               trend frequencies/indicators/trackers, indices, risk levels
   POST   /api/trends                        indicator trend report (no LLM involved)
   POST   /api/portfolio/recommend           risk-profile portfolio for an index (no LLM involved)
-  GET    /                                  bundled web client (../webclient)
+  GET    /                                  service description (the web client is a separate app: ../webclient)
 
 SSE event types (``event:`` line, JSON ``data:``)
   session      {session_id, user_id}
@@ -41,13 +41,11 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from google.adk.agents import BaseAgent
 from google.adk.agents.run_config import RunConfig, StreamingMode, ToolThreadPoolConfig
 from google.adk.runners import Runner
@@ -68,7 +66,9 @@ PING_SECONDS = env_int("PING_SECONDS", 15)
 MAX_MESSAGE_CHARS = env_int("MAX_MESSAGE_CHARS", 4000)
 MAX_TOOL_DATA_CHARS = env_int("MAX_TOOL_DATA_CHARS", 60_000)
 REQUEST_TIMEOUT_SECONDS = env_int("REQUEST_TIMEOUT_SECONDS", 600)
-WEBCLIENT_DIR = Path(os.getenv("WEBCLIENT_DIR", Path(__file__).resolve().parent.parent / "webclient"))
+# Browsers on these origins may call the API when CORS_ORIGINS is not set: the web client
+# run locally (any port on localhost / 127.0.0.1 / [::1]). Set CORS_ORIGINS for hosted clients.
+LOCAL_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 
 SAMPLE_PROMPTS = [
     "What can you do?",
@@ -302,10 +302,19 @@ def create_app(agent: Optional[BaseAgent] = None,
 
     app = FastAPI(title="Finance ADK API", version="2.0.0", lifespan=lifespan)
     app.state.session_locks = session_locks  # exposed for tests/diagnostics
+    # The web client is a separate app on its own origin, so the API must allow CORS.
+    # CORS_ORIGINS: comma-separated origins (or "*"); unset = local clients only.
     origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
-    if origins:
-        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"],
-                           allow_headers=["*"], allow_credentials=False)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_origin_regex=None if origins else LOCAL_ORIGIN_REGEX,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-API-Key", "Authorization"],
+        expose_headers=["Content-Disposition"],      # lets the client name the PowerPoint download
+        allow_credentials=False,                      # auth is a header, never cookies
+        max_age=600,
+    )
 
     api_key = os.getenv("FINANCE_API_KEY")
 
@@ -573,13 +582,14 @@ def create_app(agent: Optional[BaseAgent] = None,
             "Content-Disposition": f'attachment; filename="{report_pptx.report_filename(res)}"',
             "Cache-Control": "no-store"})
 
-    # ------------------------------------------------------------ web client
-    if WEBCLIENT_DIR.is_dir():
-        app.mount("/static", StaticFiles(directory=WEBCLIENT_DIR), name="static")
-
-        @app.get("/", include_in_schema=False)
-        async def index():
-            return FileResponse(WEBCLIENT_DIR / "index.html")
+    # ------------------------------------------------------------ service description
+    @app.get("/", include_in_schema=False)
+    async def index():
+        """API only: the web client is a separate static app (webclient/) that calls these endpoints."""
+        return {"service": "Finance ADK API", "version": app.version, "health": "/api/health",
+                "openapi": "/openapi.json", "docs": "/docs",
+                "web_client": "Separate app in webclient/ - serve it with any static web server and "
+                              "point it at this API (see README)."}
 
     return app
 

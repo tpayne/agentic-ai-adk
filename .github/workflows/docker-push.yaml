@@ -33,6 +33,11 @@ jobs:
             file: samples/GCP/FinanceADK/Dockerfile
             image: adkfinance
 
+          - name: FinancialADKWeb
+            context: samples/GCP/FinanceADK/webclient/
+            file: samples/GCP/FinanceADK/webclient/Dockerfile
+            image: adkfinance-web
+
           - name: ProcessEngineering
             context: .
             file: samples/GCP/ProcessEngineering/Dockerfile

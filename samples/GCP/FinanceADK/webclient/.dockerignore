@@ -1,0 +1,5 @@
+.DS_Store
+*.md
+# Build files are not part of the site (COPY skips these; nginx.conf and write-config.sh are removed in the image).
+Dockerfile
+.dockerignore

@@ -12,8 +12,22 @@ const store = {
   set(k, v) { try { v ? localStorage.setItem(`finance.${k}`, v) : localStorage.removeItem(`finance.${k}`); } catch { /* private mode */ } },
 };
 
+/**
+ * Where the Finance API lives. The client is a separate static web app, so this is always
+ * an absolute URL. Precedence: ?api=<url> in the page link (remembered) > the value saved in
+ * Connection settings > config.js > the local default.
+ */
+function resolveApiBase() {
+  const clean = (u) => (u || "").trim().replace(/\/+$/, "");
+  try {
+    const fromLink = new URLSearchParams(location.search).get("api");
+    if (fromLink && /^https?:\/\//i.test(fromLink)) { store.set("base", clean(fromLink)); return clean(fromLink); }
+  } catch { /* no location */ }
+  return clean(store.get("base")) || clean(window.FINANCE_CONFIG?.apiBase) || "http://127.0.0.1:8080";
+}
+
 const state = {
-  base: store.get("base").replace(/\/+$/, ""),
+  base: resolveApiBase(),
   key: store.get("key"),
   userId: store.get("user") || (() => { const u = "web_" + Math.random().toString(36).slice(2, 10); store.set("user", u); return u; })(),
   sessionId: store.get("session"),
@@ -370,8 +384,11 @@ async function connect() {
     await loadHistory();
   } catch (e) {
     $("model-label").textContent = "offline";
-    setStatus("err", e.status === 401 ? "API key required — open Connection settings" : `Cannot reach API (${e.message})`);
-    if (e.status === 401) document.querySelector(".settings").open = true;
+    const unreachable = !e.status;   // network/CORS failure: fetch() threw
+    setStatus("err", e.status === 401 ? "API key required — open Connection settings"
+      : unreachable ? `Cannot reach the API at ${state.base} — is the server running? (Connection settings)`
+        : `API error (${e.message})`);
+    if (e.status === 401 || unreachable) document.querySelector(".settings").open = true;
   }
 }
 
@@ -451,9 +468,10 @@ $("toggle-sidebar").addEventListener("click", () => $("sidebar").classList.toggl
 $("cfg-base").value = state.base;
 $("cfg-key").value = state.key;
 $("cfg-save").addEventListener("click", () => {
-  state.base = $("cfg-base").value.trim().replace(/\/+$/, "");
+  store.set("base", $("cfg-base").value.trim());   // empty = use config.js again
+  state.base = resolveApiBase();
+  $("cfg-base").value = state.base;
   state.key = $("cfg-key").value.trim();
-  store.set("base", state.base);
   store.set("key", state.key);
   connect();
 });

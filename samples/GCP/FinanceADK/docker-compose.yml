@@ -1,0 +1,26 @@
+# Runs the Finance API and the separate web client together:
+#   GOOGLE_API_KEY=<key> docker compose up --build
+# then open http://localhost:8081 (web client), which calls the API at http://localhost:8080.
+services:
+  api:
+    build: .
+    image: adkfinance
+    ports:
+      - "8080:8080"
+    environment:
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      FINANCE_MODEL: ${FINANCE_MODEL:-gemini-2.5-flash}
+      FINANCE_API_KEY: ${FINANCE_API_KEY:-}
+      # The browser loads the client from :8081, so that origin must be allowed.
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081,http://127.0.0.1:8081}
+
+  web:
+    build: ./webclient
+    image: adkfinance-web
+    ports:
+      - "8081:8080"
+    environment:
+      # The API address as the BROWSER sees it (not the container network name).
+      FINANCE_API_URL: ${FINANCE_API_URL:-http://localhost:8080}
+    depends_on:
+      - api

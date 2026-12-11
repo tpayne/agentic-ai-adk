@@ -12,7 +12,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY finance_agents ./finance_agents
 COPY finance_api ./finance_api
-COPY webclient ./webclient
 
 ARG account=yahoo_finance_user
 RUN addgroup --system ${account} && adduser --system ${account}
@@ -20,7 +19,8 @@ RUN adduser ${account} ${account}
 
 USER ${account}
 
-# REST + SSE API and the bundled web client (http://localhost:8080/).
+# REST + SSE API only. The web client is a separate image (webclient/Dockerfile) that
+# calls this API from the browser; see docker-compose.yml to run both.
 # Bind to all interfaces inside the container; Cloud Run sets PORT itself.
 # For HTTPS without a proxy, mount a cert/key and set SSL_CERTFILE/SSL_KEYFILE.
 ENV HOST=0.0.0.0 \
