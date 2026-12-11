@@ -10,6 +10,9 @@ Endpoints (all JSON unless noted)
   DELETE /api/sessions/{id}?user_id=…       delete a session
   POST   /api/chat                          run one turn, return the final answer
   POST   /api/chat/stream                   run one turn, stream events (text/event-stream)
+  GET    /api/markets/options               trend frequencies/indicators/trackers, indices, risk levels
+  POST   /api/trends                        indicator trend report (no LLM involved)
+  POST   /api/portfolio/recommend           risk-profile portfolio for an index (no LLM involved)
   GET    /                                  bundled web client (../webclient)
 
 SSE event types (``event:`` line, JSON ``data:``)
@@ -17,7 +20,7 @@ SSE event types (``event:`` line, JSON ``data:``)
   agent        {name}                              active agent changed
   transfer     {from, to}                          router hand-off
   tool_call    {id, name, args, agent}
-  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?}
+  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?, risk_portfolio?}
   text_delta   {agent, text}                       streamed token chunk
   message      {agent, text}                       complete text of one model message
   error        {message, code}
@@ -36,13 +39,14 @@ import json
 import os
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from google.adk.agents import BaseAgent
 from google.adk.agents.run_config import RunConfig, StreamingMode, ToolThreadPoolConfig
@@ -51,7 +55,11 @@ from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from finance_agents import report_pptx, trends
 from finance_agents.config import MAX_LLM_CALLS, env_int, get_logger, model_name
+from finance_agents.index_symbols import INDEXES
+from finance_agents.market_data import json_safe
+from finance_agents.portfolio_agent import RISK_PROFILES, recommend_portfolio
 
 logger = get_logger("finance_api")
 
@@ -75,6 +83,8 @@ SAMPLE_PROMPTS = [
     "List the constituents of the Dow Jones",
     "Build me a diversified portfolio from the FTSE 100",
     "Recommend a portfolio from the NASDAQ-100 using 3 years of data",
+    "Suggest a low-risk, stable portfolio from the FTSE 100",
+    "Show monthly RSI and MACD trends for AAPL, MSFT and the S&P 500 (^GSPC)",
 ]
 
 
@@ -85,6 +95,24 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     session_id: Optional[str] = None
     user_id: str = Field(default="web_user", max_length=128)
+
+
+class TrendRequest(BaseModel):
+    symbols: List[str] = Field(..., min_length=1, max_length=8)
+    frequency: str = Field(default="monthly", max_length=20)
+    indicators: Optional[List[str]] = Field(default=None, max_length=20)
+    periods: Optional[int] = Field(default=None, ge=2, le=250)
+    benchmark: Optional[str] = Field(default=None, max_length=16)
+
+
+class PortfolioRequest(BaseModel):
+    index: str = Field(..., max_length=40)
+    risk_level: str = Field(default="medium", max_length=20)
+    period: str = Field(default="2y", max_length=8)
+    holdings: int = Field(default=12, ge=5, le=25)
+    include_fundamentals: bool = True
+    # Percent, e.g. 4.5. Lets a chat result (where the user named a rate) be rebuilt identically.
+    risk_free_rate_percent: Optional[float] = Field(default=None, ge=-5, le=25)
 
 
 class SessionCreate(BaseModel):
@@ -221,6 +249,8 @@ class TurnTranslator:
                                     "symbol": resp.get("symbol"), "points": resp["data_points"]}
             elif fr.name == "build_index_portfolio" and isinstance(resp, dict) and resp.get("portfolio"):
                 payload["portfolio"] = resp
+            elif fr.name == "recommend_portfolio" and isinstance(resp, dict) and resp.get("holdings"):
+                payload["risk_portfolio"] = resp
             else:
                 payload["data"] = _clip(resp)
             out.append(("tool_result", payload))
@@ -260,6 +290,9 @@ def create_app(agent: Optional[BaseAgent] = None,
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         yield
+        pool = getattr(_app.state, "data_pool", None)
+        if pool is not None:   # don't let a hung market-data call block shutdown
+            pool.shutdown(wait=False, cancel_futures=True)
         close = getattr(runner, "close", None)
         if close:
             try:
@@ -441,6 +474,104 @@ def create_app(agent: Optional[BaseAgent] = None,
             "X-Accel-Buffering": "no",  # disable nginx buffering
             "Connection": "keep-alive",
         })
+
+    # ------------------------------------------------------------ market data (no LLM)
+    # These run the same Python the agents use, directly: instant, deterministic
+    # and they cost no model quota. Blocking work goes to a worker thread.
+    # A dedicated, bounded pool: on timeout the await is cancelled but the thread
+    # cannot be, so the pool size (not a semaphore) is what caps running jobs.
+    data_pool = ThreadPoolExecutor(max_workers=env_int("MAX_CONCURRENT_DATA_JOBS", 4),
+                                   thread_name_prefix="finance-data")
+    app.state.data_pool = data_pool
+    portfolio_cache: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
+    portfolio_inflight: Dict[tuple, asyncio.Future] = {}
+    portfolio_ttl = env_int("PORTFOLIO_CACHE_SECONDS", 900)
+
+    async def _data_job(fn, *args):
+        loop = asyncio.get_running_loop()
+        try:
+            return await asyncio.wait_for(loop.run_in_executor(data_pool, fn, *args), REQUEST_TIMEOUT_SECONDS)
+        except trends.NoDataError:
+            raise
+        except Exception as e:  # logged with a ref; the client gets a fixed message
+            err = _friendly_error(e)
+            raise HTTPException(status_code=502, detail=err["message"]) from e
+
+    async def _portfolio(body: "PortfolioRequest") -> Dict[str, Any]:
+        """Cached, de-duplicated risk-portfolio build (shared by the JSON and PowerPoint endpoints)."""
+        key = (body.index.strip().lower(), body.risk_level.strip().lower(), body.period.strip().lower(),
+               body.holdings, body.include_fundamentals, body.risk_free_rate_percent)
+        hit = portfolio_cache.get(key)
+        if hit and time.monotonic() - hit[0] < portfolio_ttl:
+            return {**hit[1], "cached": True}
+
+        async def build() -> Dict[str, Any]:
+            # Call the unguarded function: tool_guard turns exceptions into an error
+            # string (fine for the model) that must not be echoed to HTTP clients.
+            res = json_safe(await _data_job(recommend_portfolio.__wrapped__, body.index, body.risk_level,
+                                            body.period, body.holdings, body.include_fundamentals,
+                                            body.risk_free_rate_percent, 260))
+            if "error" not in res:   # cached by the build itself, even if every caller has gone
+                now = time.monotonic()
+                for k in [k for k, (t, _) in portfolio_cache.items() if now - t >= portfolio_ttl]:
+                    portfolio_cache.pop(k, None)
+                portfolio_cache[key] = (now, res)
+            return res
+
+        def _done(f: asyncio.Future, k=key) -> None:
+            portfolio_inflight.pop(k, None)
+            if not f.cancelled():
+                f.exception()        # mark retrieved: callers that went away don't log noise
+
+        fut = portfolio_inflight.get(key)
+        if fut is None:  # identical concurrent requests share one build
+            fut = asyncio.ensure_future(build())
+            portfolio_inflight[key] = fut
+            fut.add_done_callback(_done)
+        res = await asyncio.shield(fut)   # one client disconnecting doesn't cancel the others
+        if "error" in res:
+            raise HTTPException(status_code=400, detail=res["error"])
+        return res
+
+    @app.get("/api/markets/options", dependencies=[Depends(require_key)])
+    async def market_options():
+        return {**trends.options(),
+                "indices": [{"key": k, "label": v.display_name} for k, v in INDEXES.items()],
+                "risk_levels": [{"key": p.key, "label": p.label, "description": p.summary}
+                                for p in RISK_PROFILES.values()],
+                "portfolio_periods": ["1y", "2y", "3y", "5y"]}
+
+    @app.post("/api/trends", dependencies=[Depends(require_key)])
+    async def trend_report(body: TrendRequest):
+        # Validate up front so only OUR messages become 400s; any exception from
+        # the data/indicator code later is an internal error (generic 502).
+        try:
+            trends.validate_request(body.symbols, body.frequency, body.indicators, body.periods)
+            if body.benchmark:
+                trends.validate_benchmark(body.benchmark)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        try:
+            return await _data_job(trends.trend_report, body.symbols, body.frequency, body.indicators,
+                                   body.periods, body.benchmark)
+        except trends.NoDataError as e:
+            raise HTTPException(status_code=404, detail=str(e)) from e
+
+    @app.post("/api/portfolio/recommend", dependencies=[Depends(require_key)])
+    async def portfolio_recommend(body: PortfolioRequest):
+        return await _portfolio(body)
+
+    PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+    @app.post("/api/portfolio/report.pptx", dependencies=[Depends(require_key)],
+              response_class=Response, responses={200: {"content": {PPTX_TYPE: {}}}})
+    async def portfolio_report(body: PortfolioRequest):
+        """Executive-summary PowerPoint for the same (cached) recommendation."""
+        res = await _portfolio(body)
+        deck = await _data_job(report_pptx.build_executive_summary, res)
+        return Response(deck, media_type=PPTX_TYPE, headers={
+            "Content-Disposition": f'attachment; filename="{report_pptx.report_filename(res)}"',
+            "Cache-Control": "no-store"})
 
     # ------------------------------------------------------------ web client
     if WEBCLIENT_DIR.is_dir():

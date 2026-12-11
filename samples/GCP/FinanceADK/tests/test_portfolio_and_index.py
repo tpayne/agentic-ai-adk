@@ -90,7 +90,7 @@ def test_short_history_symbols_are_skipped(universe, monkeypatch):
 def test_portfolio_agent_tools():
     agent = pa.make_portfolio_agent("P_test")
     names = {t.__name__ for t in agent.tools}
-    assert names == {"build_index_portfolio", "review_portfolio_recommendation"}
+    assert names == {"build_index_portfolio", "recommend_portfolio", "review_portfolio_recommendation"}
 
 
 # ---------------------------------------------------------------- index scraper internals
@@ -191,3 +191,120 @@ def test_failed_scrape_serves_snapshot_from_cache(monkeypatch):
     monkeypatch.setattr(ix, "FAILURE_CACHE_TTL_SECONDS", 0)
     ix.get_index_constituents("DOWJONES")
     assert len(calls) > n   # ...and retried once that short TTL expires
+
+
+# ---------------------------------------------------------------- recommend_portfolio (risk levels)
+R_HIGH = [f"RH{i}" for i in range(6)]
+R_MID = [f"RM{i}" for i in range(6)]
+R_LOW = [f"RL{i}" for i in range(6)]
+R_LOSERS = ["RNEG1", "RNEG2"]
+
+
+@pytest.fixture()
+def risk_universe(monkeypatch):
+    specs = {"^GSPC": SymbolSpec(), "^IRX": SymbolSpec(constant=4.0)}
+    specs.update({s: SymbolSpec(beta=1.5 + i * 0.1, drift=0.005, noise=0.006) for i, s in enumerate(R_HIGH)})
+    specs.update({s: SymbolSpec(beta=0.9 + i * 0.05, drift=0.004, noise=0.006) for i, s in enumerate(R_MID)})
+    # Low-beta names with increasing idiosyncratic noise -> inverse-vol weights should fall.
+    specs.update({s: SymbolSpec(beta=0.3 + i * 0.08, drift=0.003, noise=0.004 + i * 0.001) for i, s in enumerate(R_LOW)})
+    specs.update({s: SymbolSpec(beta=0.5, drift=-0.003, noise=0.004) for s in R_LOSERS})
+    m = FakeMarket(specs, market_symbol="^GSPC")
+    monkeypatch.setattr(md.yf, "download", m)
+    monkeypatch.setattr(md.time, "sleep", lambda s: None)
+    monkeypatch.setattr(md.yf, "Ticker", FakeTicker)
+    monkeypatch.setattr(pa, "get_index_constituents", lambda key: {
+        "index_name": "SP500", "benchmark_symbol": "^GSPC", "symbols": R_HIGH + R_MID + R_LOW + R_LOSERS,
+        "source": "test"})
+    monkeypatch.setattr(pa, "_fundamentals", lambda s: {"pe_ratio": 15.0, "piotroski_f_score": 7})
+    monkeypatch.setenv("PORTFOLIO_MIN_OBSERVATIONS", "100")
+    monkeypatch.setenv("MAX_AVG_CORR", "0.99")       # the fake market is highly correlated by design
+    monkeypatch.delenv("RISK_FREE_RATE_OVERRIDE", raising=False)
+    return m
+
+
+@pytest.mark.parametrize("level, band, pool", [
+    ("low", (0, 0.9), R_LOW), ("medium", (0.8, 1.2), R_MID), ("high", (1.2, 9), R_HIGH)])
+def test_risk_levels_pick_from_the_right_beta_band(risk_universe, level, band, pool):
+    r = pa.recommend_portfolio("S&P 500", level, "2y", 5, include_fundamentals=False)
+    assert "error" not in r, r
+    syms = [h["symbol"] for h in r["holdings"]]
+    assert len(syms) == 5 and set(syms) <= set(pool) and not set(syms) & set(R_LOSERS)
+    assert all(band[0] <= h["beta"] <= band[1] for h in r["holdings"])
+    assert sum(h["weight"] for h in r["holdings"]) == pytest.approx(1.0, abs=1e-3)
+    lo, hi = pa.RISK_PROFILES[level].target_beta
+    assert lo <= r["portfolio_stats"]["beta"] <= hi
+    assert r["review"]["review_status"] == "Accepted", r["review"]
+    assert r["risk_level"] == level and r["benchmark_stats"]["beta"] == pytest.approx(1.0)
+
+
+def test_risk_levels_are_ordered_by_risk(risk_universe):
+    stats = {lvl: pa.recommend_portfolio("SP500", lvl, "2y", 5, include_fundamentals=False)["portfolio_stats"]
+             for lvl in ("low", "medium", "high")}
+    assert stats["low"]["beta"] < stats["medium"]["beta"] < stats["high"]["beta"]
+    assert stats["low"]["annualized_volatility"] < stats["high"]["annualized_volatility"]
+
+
+def test_low_risk_is_inverse_volatility_weighted(risk_universe):
+    r = pa.recommend_portfolio("SP500", "low", "2y", 5, include_fundamentals=False)
+    by_vol = sorted(r["holdings"], key=lambda h: h["annualized_volatility"])
+    weights = [h["weight"] for h in by_vol]
+    assert weights == sorted(weights, reverse=True)       # least volatile gets the most weight
+    assert r["weighting"] == "inverse_volatility"
+
+
+def test_too_few_candidates_is_a_warning_with_relaxed_cap(risk_universe):
+    r = pa.recommend_portfolio("SP500", "high", "2y", 10, include_fundamentals=False)
+    n = len(r["holdings"])
+    assert n == r["coverage"]["eligible"] < 10 and r["review"]["review_status"] == "Warning"
+    assert all(h["beta"] >= 1.2 for h in r["holdings"])
+    assert any(f"Only {n} of the requested 10" in o for o in r["review"]["observations"])
+    assert max(h["weight"] for h in r["holdings"]) <= 1.5 / n + 1e-6
+
+
+def test_backtest_curve_and_notes(risk_universe):
+    r = pa.recommend_portfolio("SP500", "medium", "2y", 5, include_fundamentals=False, curve_points=30)
+    curve = r["equity_curve"]
+    assert 2 < len(curve) <= 30 and curve[0]["portfolio"] == pytest.approx(100, abs=3)
+    assert any("in-sample" in n for n in r["notes"])
+    assert len(json.dumps(r)) < 12_000
+
+
+def test_fundamentals_only_for_the_shortlist(risk_universe, monkeypatch):
+    seen = []
+    monkeypatch.setattr(pa, "_fundamentals", lambda s: seen.append(s) or {"pe_ratio": 12.0, "piotroski_f_score": 8})
+    r = pa.recommend_portfolio("SP500", "low", "2y", 5)
+    assert set(seen) <= set(R_LOW) and r["coverage"]["fundamentals_checked"] == len(seen) > 0
+    assert all(h["piotroski_f_score"] == 8 for h in r["holdings"])
+
+
+def test_recommend_portfolio_errors(risk_universe):
+    assert "risk_level" in pa.recommend_portfolio("SP500", "yolo")["error"]
+    assert "between 5 and 25" in pa.recommend_portfolio("SP500", "low", holdings=3)["error"]
+    assert "whole number" in pa.recommend_portfolio("SP500", "low", holdings="many")["error"]
+    assert "Unsupported index" in pa.recommend_portfolio("Nikkei", "low")["error"]
+
+
+def test_risk_level_aliases():
+    assert pa.resolve_risk_level("Conservative") == "low"
+    assert pa.resolve_risk_level("balanced") == "medium"
+    assert pa.resolve_risk_level("AGGRESSIVE") == "high"
+    assert pa.resolve_risk_level("") is None
+
+
+def test_cap_weights():
+    import pandas as pd
+    w = pa._cap_weights(pd.Series([10.0, 1, 1, 1, 1, 1, 1, 1, 1, 1]), 0.15)
+    assert w.sum() == pytest.approx(1) and w.max() <= 0.15 + 1e-9
+    assert w.iloc[1:].nunique() == 1                       # excess spread pro-rata
+    tiny = pa._cap_weights(pd.Series([5.0, 1.0]), 0.15)    # infeasible cap: just normalised
+    assert tiny.sum() == pytest.approx(1)
+
+
+def test_fundamentals_are_a_preference_not_a_filter():
+    import pandas as pd
+    metrics = {s: {"beta": 0.5, "annualized_return": 0.1, "annualized_volatility": 0.1,
+                   "sharpe_ratio": 1.0, "sortino_ratio": 2.0 - i / 10, "pe_ratio": 15.0,
+                   "piotroski_f_score": 2 if s == "BEST" else 7}
+               for i, s in enumerate(["BEST", "A", "B", "C"])}
+    sel = pa.select_risk_portfolio(metrics, {}, pa.RISK_PROFILES["low"], 4)
+    assert sel["chosen"][-1] == "BEST" and len(sel["chosen"]) == 4   # weak F-Score ranked last, still eligible

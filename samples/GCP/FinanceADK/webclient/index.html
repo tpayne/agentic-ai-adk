@@ -6,6 +6,10 @@
   <title>Finance Agent</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Cpath d='M7 22l6-7 5 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="static/styles.css">
+  <script>
+    // Apply a saved light/dark choice before first paint (no flash). "auto" = follow the OS.
+    try { const t = localStorage.getItem("finance.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
 </head>
 <body>
   <div class="app">
@@ -46,10 +50,17 @@
     <main class="main">
       <header class="topbar">
         <button class="icon-btn" id="toggle-sidebar" type="button" aria-label="Toggle sidebar">☰</button>
+        <nav class="tabs" aria-label="Views">
+          <a href="#chat" id="tab-chat">Chat</a>
+          <a href="#trends" id="tab-trends">Trends</a>
+          <a href="#portfolio" id="tab-portfolio">Portfolio</a>
+        </nav>
         <div class="status" id="status"><span class="dot"></span><span id="status-text">Connecting</span></div>
+        <button class="theme-btn" id="theme" type="button"></button>
         <div class="session" id="session-label"></div>
       </header>
 
+      <section class="view view-chat" id="view-chat" aria-label="Chat">
       <div class="transcript" id="transcript" aria-live="polite">
         <div class="empty" id="empty">
           <h1>Ask about stocks, indices and portfolios</h1>
@@ -63,6 +74,68 @@
         <button class="btn btn-primary" id="send" type="submit">Send</button>
         <button class="btn btn-stop" id="stop" type="button" hidden>Stop</button>
       </form>
+      </section>
+
+      <section class="view" id="view-trends" aria-label="Trends" hidden>
+        <div class="page">
+          <header class="page-head">
+            <h1>Trend reports</h1>
+            <p class="muted">How indicators have moved, period by period, for up to 8 stocks or trackers. Computed directly from market data — no AI model involved.</p>
+          </header>
+          <form class="card controls" id="trend-form">
+            <div class="field wide">
+              <span class="flabel">Symbols &amp; trackers</span>
+              <div class="chips" id="trend-chips"><input id="trend-symbol" autocomplete="off" spellcheck="false" aria-label="Add a ticker"></div>
+              <div class="quick" id="trend-trackers" aria-label="Quick-add trackers"></div>
+            </div>
+            <div class="row">
+              <div class="field">
+                <span class="flabel" id="trend-freq-l">Report every</span>
+                <div class="seg" id="trend-freq" role="radiogroup" aria-labelledby="trend-freq-l"></div>
+              </div>
+              <div class="field narrow">
+                <label class="flabel" for="trend-periods">Periods <small id="trend-periods-hint"></small></label>
+                <input type="number" id="trend-periods" min="2" step="1">
+              </div>
+            </div>
+            <div class="field wide">
+              <span class="flabel">Indicators</span>
+              <div class="pills" id="trend-indicators"></div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary" id="trend-run" type="submit">Run report</button>
+              <span class="hint" id="trend-status" role="status"></span>
+            </div>
+          </form>
+          <div id="trend-results" class="results"></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-portfolio" aria-label="Portfolio" hidden>
+        <div class="page">
+          <header class="page-head">
+            <h1>Portfolio recommendation</h1>
+            <p class="muted">Pick an index and a risk appetite. Every constituent is scored on beta, return, volatility, Sharpe/Sortino and (optionally) fundamentals, then a diversified, weighted portfolio is built and back-tested.</p>
+          </header>
+          <form class="card controls" id="pf-form">
+            <div class="row">
+              <div class="field"><label class="flabel" for="pf-index">Index</label><select id="pf-index"></select></div>
+              <div class="field"><label class="flabel" for="pf-period">Look-back</label><select id="pf-period"></select></div>
+              <div class="field narrow"><label class="flabel" for="pf-holdings">Holdings</label><input type="number" id="pf-holdings" min="5" max="25" value="12"></div>
+            </div>
+            <div class="field wide">
+              <span class="flabel" id="pf-risk-l">Risk appetite</span>
+              <div class="risk-options" id="pf-risk" role="radiogroup" aria-labelledby="pf-risk-l"></div>
+            </div>
+            <label class="check"><input type="checkbox" id="pf-fund" checked> Check fundamentals (P/E, Piotroski F-Score) for the short-list — slower but prefers healthier companies</label>
+            <div class="actions">
+              <button class="btn btn-primary" id="pf-run" type="submit">Recommend portfolio</button>
+              <span class="hint" id="pf-status" role="status"></span>
+            </div>
+          </form>
+          <div id="pf-results" class="results"></div>
+        </div>
+      </section>
     </main>
   </div>
 

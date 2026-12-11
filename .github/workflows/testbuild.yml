@@ -69,6 +69,15 @@ jobs:
               curl -fsS http://localhost:8080/api/info | grep -q '"Finance_Router_Agent"'
               curl -fsS http://localhost:8080/ | grep -q '<title>Finance Agent</title>'
               curl -fsS http://localhost:8080/static/app.js > /dev/null
+              curl -fsS http://localhost:8080/static/trends.js > /dev/null
+              curl -fsS http://localhost:8080/static/portfolio.js > /dev/null
+              curl -fsS http://localhost:8080/api/markets/options | grep -q '"risk_levels"'
+              # Validation runs before any market-data call, so this needs no network.
+              test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/trends \
+                -H 'Content-Type: application/json' -d '{"symbols":["AAPL"],"frequency":"hourly"}')" = 400
+              # Executive-summary endpoint is registered (body validation, no network needed).
+              test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/portfolio/report.pptx \
+                -H 'Content-Type: application/json' -d '{"index":"SP500","holdings":3}')" = 422
               curl -sS -N --max-time 90 -X POST http://localhost:8080/api/chat/stream \
                 -H "Content-Type: application/json" \
                 -d '{"message":"What is the price of MSFT?"}' > /tmp/finance_sse.txt || true

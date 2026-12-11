@@ -70,7 +70,10 @@ def tool_guard(fn: Callable[..., Dict[str, Any]]) -> Callable[..., Dict[str, Any
             return json_safe(fn(*args, **kwargs))
         except Exception as e:  # pragma: no cover - defensive
             logger.exception("Tool %s failed", fn.__name__)
-            return {"error": f"{fn.__name__} failed: {type(e).__name__}: {e}"}
+            # The message is relayed to HTTP clients (SSE tool_result), so it must
+            # not include exception text; the full traceback is in the server log.
+            return {"error": f"{fn.__name__} failed because of an internal error ({type(e).__name__}). "
+                             "Try again or rephrase."}
 
     return wrapper
 

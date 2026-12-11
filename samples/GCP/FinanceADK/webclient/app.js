@@ -3,6 +3,8 @@
 // is read with fetch() + ReadableStream (EventSource cannot POST).
 import { renderMarkdown } from "./markdown.js";
 import { lineChart, portfolioCard } from "./charts.js";
+import { initTrends } from "./trends.js";
+import { initPortfolio, renderRiskPortfolio } from "./portfolio.js";
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -32,6 +34,7 @@ const TOOL_LABELS = {
   calculate_ebitda: "EBITDA", get_pe_ratio: "P/E ratio", calculate_piotroski_f_score: "Piotroski F-Score",
   calculate_peg_ratio: "PEG ratio", get_daily_returns: "Daily returns",
   build_index_portfolio: "Build & review portfolio", review_portfolio_recommendation: "Portfolio QA review",
+  recommend_portfolio: "Risk-level portfolio", get_trend_report: "Trend report",
 };
 const prettyAgent = (n) => (n || "").replace(/_/g, " ").replace(/ Agent$/, "");
 
@@ -47,11 +50,35 @@ async function api(path, opts = {}) {
   if (!r.ok) {
     let detail = r.statusText;
     try { detail = (await r.json()).detail || detail; } catch { /* not json */ }
+    if (Array.isArray(detail)) {   // FastAPI/pydantic validation errors: [{loc, msg}, ...]
+      detail = detail.map((d) => `${(d.loc || []).filter((x) => x !== "body").join(".")}: ${d.msg}`).join("; ");
+    }
     const err = new Error(`${r.status} ${detail}`);
     err.status = r.status;
     throw err;
   }
   return r.json();
+}
+
+/** Download the executive-summary PowerPoint for a recommend_portfolio result. */
+async function downloadReport(r) {
+  const p = r.parameters || { index: r.index, risk_level: r.risk_level, period: r.period,
+    holdings: Math.min(25, Math.max(5, r.holdings.length)), include_fundamentals: true };
+  const res = await fetch(state.base + "/api/portfolio/report.pptx", {
+    method: "POST", headers: headers(true), body: JSON.stringify(p),
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { detail = (await res.json()).detail || detail; } catch { /* not json */ }
+    throw new Error(`${res.status} ${detail}`);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || "portfolio.pptx";
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /** POST and parse a Server-Sent Events stream; calls onEvent(name, data). */
@@ -198,10 +225,11 @@ function newTurn() {
       li.className = `step ${d.ok ? "done" : "fail"}`;
       const det = document.createElement("details");
       det.innerHTML = `<summary>${d.ok ? "result" : "error: " + esc(d.error || "failed").slice(0, 160)}</summary><pre class="md"><code></code></pre>`;
-      det.querySelector("code").textContent = JSON.stringify(d.data ?? d.portfolio ?? d.chart ?? { error: d.error }, null, 2);
+      det.querySelector("code").textContent = JSON.stringify(d.data ?? d.portfolio ?? d.risk_portfolio ?? d.chart ?? { error: d.error }, null, 2);
       li.querySelector("div").append(det);
       if (d.chart?.points?.length) body.append(lineChart(d.chart));
       if (d.portfolio) body.append(portfolioCard(d.portfolio));
+      if (d.risk_portfolio) body.append(renderRiskPortfolio(d.risk_portfolio, { compact: true, download: downloadReport }));
       scroll();
     },
     delta(agent, text) {
@@ -338,6 +366,7 @@ async function connect() {
       $("samples").append(li);
     }
     setStatus("ok", "Ready");
+    loadMarketOptions();
     await loadHistory();
   } catch (e) {
     $("model-label").textContent = "offline";
@@ -345,6 +374,62 @@ async function connect() {
     if (e.status === 401) document.querySelector(".settings").open = true;
   }
 }
+
+// ---------------------------------------------------------------- views
+const trends = initTrends({ api, store });
+const portfolio = initPortfolio({ api, store, download: downloadReport, discuss: (prompt) => {
+  location.hash = "#chat";
+  input.value = prompt;
+  autosize();
+  input.focus();
+} });
+let optionsLoaded = false;
+async function loadMarketOptions() {
+  if (optionsLoaded) return;
+  try {
+    const o = await api("/api/markets/options");
+    trends.setOptions(o);
+    portfolio.setOptions(o);
+    optionsLoaded = true;
+  } catch (e) { console.warn("market options unavailable", e); }
+}
+// ---------------------------------------------------------------- theme
+// auto (follow the OS) -> light -> dark -> auto. Stored per browser.
+const THEME_ICONS = {
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>',
+  light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+};
+function applyTheme(mode) {
+  if (mode === "light" || mode === "dark") document.documentElement.dataset.theme = mode;
+  else delete document.documentElement.dataset.theme;
+  const label = { auto: "Auto", light: "Light", dark: "Dark" }[mode];
+  $("theme").innerHTML = `${THEME_ICONS[mode]}<span>${label}</span>`;
+  const desc = `Theme: ${label}${mode === "auto" ? " (follows your system setting)" : ""}. Click to change`;
+  $("theme").title = desc;
+  $("theme").setAttribute("aria-label", desc);   // announces the current mode
+}
+let theme = ["light", "dark"].includes(store.get("theme")) ? store.get("theme") : "auto";
+applyTheme(theme);
+$("theme").addEventListener("click", () => {
+  theme = { auto: "light", light: "dark", dark: "auto" }[theme];
+  store.set("theme", theme === "auto" ? "" : theme);
+  applyTheme(theme);
+});
+
+const VIEWS = ["chat", "trends", "portfolio"];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "chat";
+  for (const name of VIEWS) {
+    $(`view-${name}`).hidden = name !== v;
+    if (name === v) $(`tab-${name}`).setAttribute("aria-current", "page");
+    else $(`tab-${name}`).removeAttribute("aria-current");
+  }
+  document.body.dataset.view = v;
+  $("sidebar").classList.remove("open");
+}
+window.addEventListener("hashchange", route);
+route();
 
 // ---------------------------------------------------------------- wiring
 const input = $("input");

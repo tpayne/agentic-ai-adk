@@ -15,5 +15,8 @@ pandas>=2.2.0
 numpy>=1.26.0
 lxml>=4.9.0
 requests>=2.31.0
+
+# Executive-summary PowerPoint for portfolio recommendations
+python-pptx>=1.0.2
 # Explicit override to resolve CVE-2025-62727
 starlette>=0.49.1

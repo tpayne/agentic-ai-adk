@@ -13,11 +13,26 @@ backed by `yfinance`. It runs three ways:
   - `Financial_Calculation_Agent` — prices, history, charts, index constituents, beta/CAPM,
     Sharpe/Sortino/Treynor/Jensen's alpha, correlation, RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score.
   - `Portfolio_Agent` — builds and QA-reviews a 20-stock diversified portfolio from the
-    S&P 500, NASDAQ-100, FTSE 100 or Dow Jones in **one server-side tool call**.
+    S&P 500, NASDAQ-100, FTSE 100 or Dow Jones in **one server-side tool call**, or a single
+    weighted portfolio for a chosen **risk level** (low / medium / high).
+- **Trend reports** — any of 13 indicators (price, returns, volatility, RSI, MACD, moving-average
+  gaps, Bollinger %B, drawdown, rolling beta and Sharpe, volume) for up to 8 stocks or trackers
+  (indices such as `^GSPC`, ETFs such as `SPY`), reported **daily, weekly, monthly, every 3 months
+  or every 6 months**.
+- **Risk-based portfolio recommendations** — pick an index and a risk appetite; every constituent is
+  scored, a diversified weighted portfolio is built, QA-checked and back-tested against the index.
+  Each recommendation explains **why** (portfolio-level reasons and a reason for every holding), rates
+  its **risk** (volatility, beta, drawdown, Value-at-Risk, concentration, sector mix, stress tests) and
+  **projects** a range of outcomes over 1, 3 and 5 years.
+- **Executive-summary PowerPoint** — one click turns a recommendation into a 10-slide deck (native,
+  editable charts and speaker notes): the recommendation at a glance, why, holdings, allocation, track
+  record, risk assessment, projections, key risks and next steps.
 - **REST API with streaming over HTTP(S)** using Server-Sent Events: token-by-token text,
   agent hand-offs, tool calls and tool results as they happen.
-- **Web client** (vanilla HTML/JS, no build step): streaming chat, live agent/tool activity,
-  inline price charts, portfolio beta-vs-return scatter, Markdown tables, light/dark, mobile layout.
+- **Web client** (vanilla HTML/JS, no build step) with three views — **Chat** (streaming answers,
+  live agent/tool activity, inline charts), **Trends** and **Portfolio** — plus a day/night theme
+  (follows the system setting, or pick Light/Dark) and a mobile layout. Trends and Portfolio call the
+  Python analytics directly, so they are instant-ish, deterministic and use **no model quota**.
 - **Rate-limit resilience**: automatic retry with exponential backoff on 429/5xx, a per-request
   LLM-call budget, capped tool outputs, and friendly error events instead of failed runs.
 - **Reliable index constituents** from Wikipedia with ticker normalisation, caching and a dated fallback snapshot.
@@ -40,7 +55,10 @@ backed by `yfinance`. It runs three ways:
 ├── finance_agents/                 # ADK agents (adk web loads finance_agents.agent.root_agent)
 │   ├── agent.py                    # root router agent
 │   ├── calculation_agent.py        # market-data / metrics tools + specialist agent
-│   ├── portfolio_agent.py          # build_index_portfolio + portfolio specialist agent
+│   ├── portfolio_agent.py          # build_index_portfolio, recommend_portfolio (risk levels) + agent
+│   ├── trends.py                   # trend-report engine (indicators per day/week/month/quarter/half-year)
+│   ├── portfolio_insights.py       # why / risk assessment / projections for a recommendation
+│   ├── report_pptx.py              # executive-summary PowerPoint (python-pptx, native charts)
 │   ├── review_agent.py             # deterministic portfolio QA review
 │   ├── index_symbols.py            # S&P 500 / NASDAQ-100 / FTSE 100 / Dow constituents
 │   ├── market_data.py              # yfinance helpers, unit handling, JSON safety
@@ -48,10 +66,12 @@ backed by `yfinance`. It runs three ways:
 ├── finance_api/                    # REST + SSE server (python -m finance_api)
 │   └── server.py
 ├── webclient/                      # static web client served at /
-│   ├── index.html, styles.css, app.js, markdown.js, charts.js
+│   ├── index.html, styles.css, app.js     # shell, tabs, chat view, theme
+│   ├── trends.js, portfolio.js            # Trends and Portfolio views
+│   └── charts.js, markdown.js             # inline-SVG charts, safe Markdown renderer
 ├── scripts/make_dev_cert.sh        # self-signed cert for local HTTPS
 ├── tests/                          # pytest suite (no network / API key needed)
-└── Images/
+└── Images/                         # README screenshots
 ```
 
 ---
@@ -90,19 +110,121 @@ terminate TLS at a load balancer / Cloud Run and leave `SSL_*` unset. The stream
 adk web                                  # from this directory; pick "finance_agents"
 ```
 
-Sample runs in ADK
-![Sample run](Images/sample001.png)
+---
 
-Sample flow
-![Sample run](Images/sample002.png)
+## Using the web client
 
-Sample CAPM flow calculation
-![Sample run](Images/sample003.png)
+The header has three tabs — **Chat**, **Trends**, **Portfolio** — and a theme button that cycles
+**Auto** (follow the operating system's light/dark setting) → **Light** → **Dark**. The choice is
+remembered in the browser. Each tab has its own URL (`/#chat`, `/#trends`, `/#portfolio`).
 
-Sample Stock Recommendation
-![Sample run](Images/sample004.png)
+### Trends
 
-![Sample run](Images/sample005.png)
+Add up to 8 tickers (`AAPL`, `BP.L`, …) or click a tracker (S&P 500, FTSE 100, SPY, QQQ, sector ETFs,
+gold…), choose how often to report — **Daily, Weekly, Monthly, 3 months or 6 months** — how many
+periods, and which indicators. The report shows each symbol's latest value, its change over the
+report, the trend direction (▲ ▼ ▬) and a plain-English signal (e.g. RSI *overbought*), then one
+chart per indicator and a full table per symbol. **Download CSV** exports every row.
+
+![Trends: controls and summary](Images/webui_trends_report.jpg)
+
+One chart per indicator; prices are rebased to 100 so different price levels compare. Hovering a
+chart shows every symbol's value for that period.
+
+![Trends: indicator charts](Images/webui_trends_charts.jpg)
+
+![Trends: hover read-out](Images/webui_trends_hover.jpg)
+
+Trackers work the same way — here a weekly report of the S&P 500, FTSE 100, QQQ and gold with
+volatility, rolling beta and rolling Sharpe:
+
+![Trends: weekly tracker report](Images/webui_trends_trackers.jpg)
+
+How each indicator is computed: level indicators (price, RSI, MACD, %B, distance from the 50/200-day
+averages, drawdown from the 52-week high, rolling 63-day beta and Sharpe) are taken on the last
+trading day of each period; **period return** is close-to-close from the previous period's end;
+**volatility** is the annualised standard deviation of the daily returns inside the period (trailing
+21 days for daily reports); **volume** is the period's average. The latest period is flagged as in
+progress until it closes. Beta is measured against the S&P 500, or the FTSE 100 for `.L` listings.
+
+### Portfolio
+
+Choose an index, a look-back (1–5 years), the number of holdings (5–25) and a risk appetite:
+
+| Risk level | Who it is for | Selection | Weighting |
+| :-- | :-- | :-- | :-- |
+| **Low** — stable return | Capital preservation | beta ≤ 0.9, volatility below the index median, ranked by Sortino then lowest volatility | Inverse volatility |
+| **Medium** — higher return | Market-like risk | 0.8 ≤ beta ≤ 1.2, ranked by Sharpe | Equal |
+| **High** — greater return | Growth, accepts larger swings | beta ≥ 1.2, ranked by return then Sortino | Towards higher Sharpe |
+
+All levels require positive return and Sharpe, prefer healthy fundamentals (P/E 0–35 and Piotroski
+F-Score ≥ 5, when "Check fundamentals" is ticked), skip stocks that are highly correlated with ones
+already chosen, and cap any one holding at 15% (1.5× equal weight when only a few stocks qualify).
+The result shows:
+
+- **Why this portfolio** — a headline and the reasons behind it (fit with the risk appetite, return per
+  unit of risk, downside, diversification, financial health, and the selection funnel from every
+  constituent down to the chosen few). Every holding has its own one-line reason too (its beta and
+  volatility against the index median, its rank among eligible stocks, P/E and F-Score, low correlation
+  and why it got its weight). All of it is generated from the numbers the selection used — no LLM.
+- The portfolio against the index (return, volatility, Sharpe, beta, max drawdown), a back-test chart,
+  and the weighted holdings with sectors.
+- **Risk assessment** — each measure rated Low / Moderate / High: volatility, beta, maximum drawdown,
+  1-day historical VaR (95%), 1-month VaR, worst month, the weight in the 3 largest positions, the
+  effective number of holdings, the largest sector, plus beta-implied stress tests (index −10/−20/−30%)
+  and the key risks in plain words.
+- **Projections** — what 10,000 (in the index currency) could become after 1, 3 and 5 years: the median
+  and the 5th–95th percentile range and the chance of a loss, against the index. The expected return
+  comes from CAPM (risk-free rate + beta × an equity risk premium, `EQUITY_RISK_PREMIUM`, default 5%) —
+  deliberately *not* from the in-sample back-test — and the range assumes log-normal returns with the
+  portfolio's historical volatility. Illustrative, not a forecast.
+- QA checks. A *Warning* explains anything that fell short — for example too few stocks in the beta band.
+
+**Download executive summary (PowerPoint)** builds a deck from the same (cached) result:
+
+| Slide | Content |
+| :-- | :-- |
+| 1 | Title, headline, QA status and overall risk rating |
+| 2 | At a glance: expected return, volatility, beta, worst fall vs the index, and the bottom line |
+| 3 | Why this portfolio, with the selection funnel chart |
+| 4 | Holdings with weight, beta, return, volatility, Sharpe and the reason for each (continues if long) |
+| 5 | Weight by holding and sector mix charts |
+| 6 | Back-test chart against the index, with total return, Sharpe and worst fall |
+| 7 | Risk assessment table and a stress-test chart |
+| 8 | Projection fan chart and table (1, 3, 5 years) with the method |
+| 9 | Key risks and how the analysis was done |
+| 10 | Suggested next steps |
+
+![Executive summary PowerPoint (selected slides)](Images/pptx_executive_summary.jpg)
+
+![Portfolio: choosing a risk level](Images/webui_portfolio_form.jpg)
+
+![Portfolio: low-risk FTSE 100 result — why, stats and back-test](Images/webui_portfolio_result.jpg)
+
+![Portfolio: holdings with sectors and the reason for each](Images/webui_portfolio_holdings.jpg)
+
+![Portfolio: risk assessment](Images/webui_portfolio_risk.jpg)
+
+![Portfolio: projected outcomes](Images/webui_portfolio_projections.jpg)
+
+![Portfolio: high-risk NASDAQ-100 result](Images/webui_portfolio_high_risk.jpg)
+
+> The back-test is **in-sample**: the holdings were chosen using the same period, so it flatters the
+> portfolio. Educational demo — not financial advice.
+
+The same features are available in **Chat** ("Show monthly RSI and MACD trends for AAPL, MSFT and
+^GSPC", "Suggest a low-risk portfolio from the FTSE 100"); the agents call the same functions
+(`get_trend_report`, `recommend_portfolio`), and a risk portfolio is drawn inline in the conversation.
+
+### Dark theme and phones
+
+![Dark theme](Images/webui_trends_dark.jpg)
+
+<p>
+  <img src="Images/webui_mobile_trends.jpg" alt="Trends on a phone" width="280">
+  &nbsp;
+  <img src="Images/webui_mobile_portfolio.jpg" alt="Portfolio on a phone" width="280">
+</p>
 
 ### Run the tests
 
@@ -116,7 +238,11 @@ No API key or network is needed — CI runs the same command in the `finance_adk
 | File | Covers |
 | :-- | :-- |
 | `tests/test_calculation_tools.py` | Every calculation tool against a fake yfinance (`tests/fakes.py`) that returns the same MultiIndex shape as real yfinance and synthetic prices with known betas: beta/CAPM/Sharpe/Sortino/Treynor/Jensen maths, unit handling, custom periods, rate-limit retry, technicals, fundamentals (Piotroski, EBITDA, P/E, PEG), output caps |
-| `tests/test_portfolio_and_index.py` | `build_index_portfolio` end-to-end on a synthetic index (bucket selection, single batched download, QA review, compact output, errors) and the Wikipedia scraper (retry, source fallback, caching, header/ticker parsing) |
+| `tests/test_portfolio_and_index.py` | `build_index_portfolio` and `recommend_portfolio` end-to-end on synthetic indices (beta bands per risk level, risk ordering, inverse-volatility weights, weight cap, shortfall warnings, back-test, fundamentals short-list, errors) and the Wikipedia scraper (retry, source fallback, caching, header/ticker parsing) |
+| `tests/test_trends.py` | Trend engine on fake data: every frequency returns the requested periods with enough warm-up history, one batched download, returns consistent with prices, beta recovery, scale-free MACD, constant-price edge cases, partial periods, missing symbols, trend/signal rules, validation |
+| `tests/test_api_markets.py` | `/api/markets/options`, `/api/trends`, `/api/portfolio/recommend`, `/api/portfolio/report.pptx`: success, validation (400/422), no-data 404, caching, de-duplication of identical concurrent requests, API-key auth, and that internal error text never reaches the client (including tool errors in the chat stream) |
+| `tests/test_portfolio_insights.py` | The "why" (grounded in the numbers, one reason per holding), risk assessment (VaR, concentration, effective holdings, sector weights, stress tests, ratings), CAPM/log-normal projections, and the PowerPoint (10 slides, native charts, notes on every slide, nothing off-slide, long holding lists paged, missing sectors) |
+| `tests/test_webclient_trends.py` | The Trends view's period alignment under Node: symbols on different trading calendars share one axis and are rebased at a common period |
 | `tests/test_tools_offline.py` | Ticker normalisation, index aliases, snapshot fallback, portfolio selection and review rules |
 | `tests/test_server_units.py` | ADK event → SSE translation, error mapping, SSE framing, model factory and config helpers |
 | `tests/test_webclient_markdown.py` | The web client's Markdown renderer under Node (skipped without Node): injection payloads, links vs emphasis, tables |
@@ -135,6 +261,24 @@ No API key or network is needed — CI runs the same command in the `finance_adk
 | `DELETE` | `/api/sessions/{id}?user_id=` | Delete a session |
 | `POST` | `/api/chat` | `{message, session_id?, user_id?}` → `{reply, agent, tool_calls, errors, stats}` |
 | `POST` | `/api/chat/stream` | Same body; responds `text/event-stream` |
+| `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices and risk levels |
+| `POST` | `/api/trends` | `{symbols[1-8], frequency, indicators?, periods?, benchmark?}` → trend report (no LLM) |
+| `POST` | `/api/portfolio/recommend` | `{index, risk_level, period?, holdings?, include_fundamentals?, risk_free_rate_percent?}` → weighted portfolio with `why`, stats, back-test, `risk_assessment`, `projections`, checks (no LLM; cached 15 min; identical concurrent requests share one build) |
+| `POST` | `/api/portfolio/report.pptx` | Same body → executive-summary PowerPoint (`application/vnd.openxmlformats-officedocument.presentationml.presentation`), built from the cached recommendation |
+
+Executive summary example:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/portfolio/report.pptx -H 'Content-Type: application/json' \
+  -d '{"index": "FTSE100", "risk_level": "low"}' -o ftse100_low.pptx
+```
+
+Trend report example:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/trends -H 'Content-Type: application/json' \
+  -d '{"symbols": ["AAPL", "^GSPC"], "frequency": "quarterly", "indicators": ["return", "rsi", "beta"]}'
+```
 
 Streaming example:
 
@@ -152,7 +296,7 @@ SSE events (each `data:` is JSON):
 | `agent` | `{name}` | The active agent changed |
 | `transfer` | `{from, to}` | Router handed the turn to a specialist |
 | `tool_call` | `{id, name, args, agent}` | A tool started |
-| `tool_result` | `{id, name, ok, error?, data? \| chart? \| portfolio?}` | A tool finished (chart/portfolio payloads are structured for rendering) |
+| `tool_result` | `{id, name, ok, error?, data? \| chart? \| portfolio? \| risk_portfolio?}` | A tool finished (chart/portfolio payloads are structured for rendering) |
 | `text_delta` | `{agent, text}` | Streamed text chunk |
 | `message` | `{agent, text}` | Complete text of a model message (replaces the deltas) |
 | `error` | `{code, message}` | `rate_limited`, `llm_call_limit`, `auth`, `timeout`, `busy`, `internal` |
@@ -180,6 +324,11 @@ should swap in a persistent ADK session service or restart periodically.
 | `PORTFOLIO_BUCKET_SIZE` | `10` | Holdings per risk bucket |
 | `BETA_HIGH_MIN` / `BETA_LOW_MAX` / `MAX_AVG_CORR` | `1.2` / `1.0` / `0.4` | Portfolio selection thresholds |
 | `PORTFOLIO_FUNDAMENTALS_SHORTLIST` | `20` | Symbols for which P/E and F-Score are fetched |
+| `PORTFOLIO_MAX_WEIGHT` | `0.15` | Per-holding cap for risk-level portfolios |
+| `PORTFOLIO_CACHE_SECONDS` | `900` | How long `/api/portfolio/recommend` results are reused |
+| `TRENDS_MAX_SYMBOLS` | `8` | Symbols per trend report (8 is the maximum: one chart colour each) |
+| `MAX_CONCURRENT_DATA_JOBS` | `4` | Worker threads for trend/portfolio/PowerPoint jobs (a timed-out job keeps its thread until it finishes, so this caps the real load) |
+| `EQUITY_RISK_PREMIUM` | `0.05` | Equity risk premium (decimal) used for CAPM projections |
 | `RISK_FREE_RATE_OVERRIDE` | — | Fixed risk-free rate as a decimal, e.g. `0.045` (tool parameters take percent: `risk_free_rate_percent=4.5`) |
 | `INDEX_CACHE_TTL_SECONDS` | `43200` | Cache for scraped index constituents |
 | `INDEX_FAILURE_CACHE_TTL_SECONDS` | `900` | After a failed scrape, serve the snapshot this long before retrying |
@@ -277,6 +426,11 @@ The financial analytical methods used fall into two main categories:
 - "What is the Piotroski F-Score for Exxon Mobil (XOM)?"
 - "What is the correlation matrix for the daily returns of Microsoft (MSFT), Exxon Mobil (XOM), and Visa (V) over the past 5 years?"
 - "What is the current On-Balance Volume (OBV) reading for Amazon (AMZN) using the last 2 years of trading data?"
+- "Suggest a low-risk, stable portfolio of 10 stocks from the FTSE 100"
+- "Build an aggressive (high-risk) portfolio from the NASDAQ-100 using 3 years of data"
+- "Recommend a medium-risk portfolio from the S&P 500 — why these stocks, what are the main risks, and what could $10,000 become in 5 years?"
+- "Show monthly RSI and MACD trends for AAPL, MSFT and the S&P 500 (^GSPC)"
+- "How has volatility trended every 3 months for SPY, QQQ and GLD?"
 
 --- 
 
