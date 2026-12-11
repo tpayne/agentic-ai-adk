@@ -71,6 +71,7 @@ backed by `yfinance`. It runs three ways:
 │   └── charts.js, markdown.js             # inline-SVG charts, safe Markdown renderer
 ├── scripts/make_dev_cert.sh        # self-signed cert for local HTTPS
 ├── tests/                          # pytest suite (no network / API key needed)
+├── examples/                       # example executive-summary PowerPoint
 └── Images/                         # README screenshots
 ```
 
@@ -196,6 +197,10 @@ The result shows:
 | 10 | Suggested next steps |
 
 ![Executive summary PowerPoint (selected slides)](Images/pptx_executive_summary.jpg)
+
+An example deck — a low-risk FTSE 100 portfolio generated from live market data on 11 December 2026 — is in
+[`examples/portfolio_ftse100_low_example.pptx`](examples/portfolio_ftse100_low_example.pptx). Its figures are a
+snapshot of that day; generate a fresh one from the Portfolio view or the API.
 
 ![Portfolio: choosing a risk level](Images/webui_portfolio_form.jpg)
 
