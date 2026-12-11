@@ -163,6 +163,13 @@ The header has three tabs — **Chat**, **Trends**, **Portfolio** — and a them
 remembered in the browser. Each tab has its own URL (`/#chat`, `/#trends`, `/#portfolio`). If the
 API can't be reached, the header says so and opens **Connection settings**.
 
+**Recent conversations** in the sidebar lists your last 10 chats (newest first) so you can go back
+to one; **+ New conversation** keeps the previous one in the list, and × removes one. The list and a
+copy of each conversation's messages are kept in the browser (localStorage, per Finance server).
+Conversations themselves live in the server's memory, so after a server restart an old one is shown
+from the browser's copy, with a note that the agents no longer remember it and your next message
+starts a new conversation.
+
 ### Trends
 
 Add up to 8 tickers (`AAPL`, `BP.L`, …) or click a tracker (S&P 500, FTSE 100, SPY, QQQ, sector ETFs,

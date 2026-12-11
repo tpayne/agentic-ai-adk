@@ -317,7 +317,7 @@ async function send(text) {
   setStatus("busy", "Thinking");
   const turn = newTurn();
   state.abort = new AbortController();
-  let finished = false;
+  let finished = false, lastReply = null;
   try {
     const session_id = await ensureSession();
     const body = { message: text, session_id, user_id: state.userId };
@@ -326,15 +326,20 @@ async function send(text) {
       switch (name) {
         case "session":
           if (d.session_id !== state.sessionId) { state.sessionId = d.session_id; store.set("session", d.session_id); setSessionLabel(); }
+          recent.record(d.session_id, { role: "user", text });
           break;
         case "agent": turn.agent(d.name); break;
         case "transfer": turn.transfer(d.from, d.to); break;
         case "tool_call": turn.toolCall(d); break;
         case "tool_result": turn.toolResult(d); break;
         case "text_delta": turn.delta(d.agent, d.text); break;
-        case "message": turn.message(d.agent, d.text); break;
+        case "message": turn.message(d.agent, d.text); lastReply = { agent: d.agent, text: d.text }; break;
         case "error": turn.error(d.message || "Unknown error"); break;
-        case "done": finished = true; turn.done(d); break;
+        case "done":
+          finished = true; turn.done(d);
+          if (d.final_text || lastReply) recent.record(state.sessionId, { role: "assistant",
+            agent: d.final_agent || lastReply?.agent, text: d.final_text || lastReply.text });
+          break;
       }
     }, state.abort.signal);
     if (!finished) turn.done(null);
@@ -353,19 +358,136 @@ async function send(text) {
   }
 }
 
-async function loadHistory() {
-  if (!state.sessionId) return;
-  try {
-    const h = await api(`/api/sessions/${encodeURIComponent(state.sessionId)}?user_id=${encodeURIComponent(state.userId)}`);
-    for (const m of h.messages) {
-      if (m.role === "user") addUser(m.text);
-      else { const t = newTurn(); t.agent(m.agent); t.message(m.agent, m.text); t.done(null); }
-    }
-    scroll(true);
-  } catch (e) {
-    if (e.status === 404) { state.sessionId = ""; store.set("session", ""); } // server restarted (in-memory sessions)
+function renderMessages(messages) {
+  for (const m of messages) {
+    if (m.role === "user") addUser(m.text);
+    else { const t = newTurn(); t.agent(m.agent); t.message(m.agent, m.text); t.done(null); }
   }
-  setSessionLabel();
+  setActiveAgent("");      // history is not a live run: no agent is working
+  scroll(true);
+}
+
+/** Show the current conversation: the server's copy, or this browser's copy if the server no
+ *  longer has it (sessions live in the server's memory, so a restart loses them). */
+async function loadHistory() {
+  if (!state.sessionId) { renderRecent(); return; }
+  const id = state.sessionId;
+  try {
+    const h = await api(`/api/sessions/${encodeURIComponent(id)}?user_id=${encodeURIComponent(state.userId)}`);
+    transcript.innerHTML = "";
+    if (h.messages.length) renderMessages(h.messages); else emptyState();
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    state.sessionId = ""; store.set("session", "");          // the next message starts a new conversation
+    const saved = recent.get(id);
+    transcript.innerHTML = "";
+    if (saved?.messages.length) {
+      renderMessages(saved.messages);
+      const note = document.createElement("div");
+      note.className = "history-note";
+      note.textContent = "The server no longer has this conversation (it was restarted), so this is the copy saved " +
+        "in your browser. The agents won't remember it: your next message starts a new conversation.";
+      transcript.append(note);
+      scroll(true);
+    } else emptyState();
+  } finally {
+    setSessionLabel();
+    renderRecent();
+  }
+}
+
+function emptyState(title = "Ask about stocks, indices and portfolios") {
+  transcript.innerHTML = `<div class="empty" id="empty"><h1></h1><p>Prices, CAPM &amp; beta, Sharpe/Sortino, RSI/MACD, fundamentals, and diversified portfolios from the S&amp;P 500, NASDAQ-100, FTSE 100 and Dow Jones.</p></div>`;
+  transcript.querySelector("h1").textContent = title;
+}
+
+async function openConversation(id) {
+  if (state.busy) state.abort?.abort();
+  location.hash = "#chat";
+  route();
+  $("sidebar").classList.remove("open");
+  state.sessionId = id;
+  store.set("session", id);
+  try { await loadHistory(); } catch (e) { transcript.innerHTML = ""; emptyState("Could not load that conversation"); }
+}
+
+// ---------------------------------------------------------------- recent conversations
+// The last 10 conversations, kept in this browser (localStorage) per Finance server, with a
+// copy of their messages so they can still be read after the server restarts.
+const RECENT_MAX = 10, RECENT_MESSAGES = 40, RECENT_TEXT = 4000;
+const serverKey = () => state.base || location.origin;
+const recent = {
+  all() {
+    try { const v = JSON.parse(store.get("recent", "[]")); return Array.isArray(v) ? v : []; } catch { return []; }
+  },
+  mine() { return this.all().filter((c) => c.base === serverKey()).sort((a, b) => b.updated - a.updated); },
+  get(id) { return this.all().find((c) => c.id === id && c.base === serverKey()); },
+  save(list) {
+    list.sort((a, b) => b.updated - a.updated);
+    list = list.slice(0, RECENT_MAX);
+    // Stay inside the browser's storage quota: drop the oldest conversations until it fits.
+    for (;;) {
+      try { localStorage.setItem("finance.recent", JSON.stringify(list)); return; }
+      catch { if (list.length <= 1) return; list = list.slice(0, -1); }
+    }
+  },
+  record(id, msg) {
+    if (!id || !msg?.text) return;
+    const list = this.all();
+    let c = list.find((x) => x.id === id && x.base === serverKey());
+    if (!c) { c = { id, base: serverKey(), title: "", updated: 0, messages: [] }; list.push(c); }
+    if (!c.title && msg.role === "user") c.title = msg.text.replace(/\s+/g, " ").trim().slice(0, 90);
+    c.messages.push({ role: msg.role, agent: msg.agent || "", text: String(msg.text).slice(0, RECENT_TEXT) });
+    c.messages = c.messages.slice(-RECENT_MESSAGES);
+    c.updated = Date.now();
+    this.save(list);
+    renderRecent();
+  },
+  remove(id) {
+    this.save(this.all().filter((c) => !(c.id === id && c.base === serverKey())));
+    renderRecent();
+  },
+};
+
+const ago = (t) => {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "yesterday" : d < 7 ? `${d} days ago` : new Date(t).toLocaleDateString();
+};
+
+function renderRecent() {
+  const list = recent.mine().slice(0, RECENT_MAX);
+  const ul = $("recent-list");
+  ul.innerHTML = "";
+  $("recent").hidden = !list.length;
+  for (const c of list) {
+    const li = document.createElement("li");
+    if (c.id === state.sessionId) li.setAttribute("aria-current", "true");
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "recent-open";
+    open.innerHTML = `<span class="recent-title"></span><span class="recent-meta"></span>`;
+    open.querySelector(".recent-title").textContent = c.title || "Untitled conversation";
+    const turns = c.messages.filter((m) => m.role === "user").length;
+    open.querySelector(".recent-meta").textContent = `${ago(c.updated)} · ${turns} question${turns === 1 ? "" : "s"}`;
+    open.title = c.title;
+    open.addEventListener("click", () => openConversation(c.id));
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "recent-del";
+    del.textContent = "×";
+    del.setAttribute("aria-label", `Remove "${c.title || "Untitled conversation"}" from recent conversations`);
+    del.title = "Remove from this list";
+    del.addEventListener("click", () => {
+      recent.remove(c.id);
+      if (c.id === state.sessionId) newConversation();
+    });
+    li.append(open, del);
+    ul.append(li);
+  }
 }
 
 function newConversation() {
@@ -374,6 +496,7 @@ function newConversation() {
   store.set("session", "");
   transcript.innerHTML = `<div class="empty" id="empty"><h1>New conversation</h1><p>Pick a sample on the left or ask anything about markets.</p></div>`;
   setSessionLabel();
+  renderRecent();          // the previous conversation stays in Recent conversations
   $("input").focus();
 }
 

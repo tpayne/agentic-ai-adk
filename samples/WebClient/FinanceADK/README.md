@@ -7,6 +7,7 @@ server-side code of its own: plain HTML, CSS and JavaScript modules in `public/`
 It has three views:
 
 - **Chat**: talk to the agents, with streamed answers, agent and tool activity, and charts.
+  **Recent conversations** in the sidebar keeps your last 10 chats (in this browser) to reopen.
 - **Trends**: indicator trend reports for stocks and trackers. These use no model.
 - **Portfolio**: risk-level portfolio recommendations with the reasoning behind them, a risk
   assessment, projections and a PowerPoint executive summary. These use no model.
