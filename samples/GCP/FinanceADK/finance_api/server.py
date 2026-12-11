@@ -10,14 +10,23 @@ Endpoints (all JSON unless noted)
   DELETE /api/sessions/{id}?user_id=…       delete a session
   POST   /api/chat                          run one turn, return the final answer
   POST   /api/chat/stream                   run one turn, stream events (text/event-stream)
-  GET    /                                  bundled web client (../webclient)
+  GET    /api/markets/options               trend frequencies/indicators/trackers, indices, risk levels
+  POST   /api/trends                        indicator trend report (no LLM involved)
+  GET    /api/symbols/search?q=…            tickers matching a symbol or company name (autocomplete)
+  GET    /api/symbols/validate?symbols=A,B  is each symbol real, and the company's name
+  POST   /api/portfolio/recommend           risk-profile portfolio for an index (no LLM involved)
+  GET    /                                  the web client (static files from ../webclient), hosted
+                                            by this server; --no-webclient serves the API only
+
+Run:  python -m finance_api [--host HOST] [--port PORT] [--certfile F --keyfile F] ...
+      (python -m finance_api --help lists every option)
 
 SSE event types (``event:`` line, JSON ``data:``)
   session      {session_id, user_id}
   agent        {name}                              active agent changed
   transfer     {from, to}                          router hand-off
   tool_call    {id, name, args, agent}
-  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?}
+  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?, risk_portfolio?}
   text_delta   {agent, text}                       streamed token chunk
   message      {agent, text}                       complete text of one model message
   error        {message, code}
@@ -34,15 +43,16 @@ import asyncio
 import hmac
 import json
 import os
+from pathlib import Path
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from google.adk.agents import BaseAgent
 from google.adk.agents.run_config import RunConfig, StreamingMode, ToolThreadPoolConfig
@@ -51,7 +61,11 @@ from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from finance_agents.config import MAX_LLM_CALLS, env_int, get_logger, model_name
+from finance_agents import report_pptx, symbol_search, trends
+from finance_agents.config import MAX_LLM_CALLS, available_models, env_int, get_logger, is_litellm, model_name
+from finance_agents.index_symbols import INDEXES
+from finance_agents.market_data import json_safe
+from finance_agents.portfolio_agent import RISK_PROFILES, recommend_portfolio
 
 logger = get_logger("finance_api")
 
@@ -60,7 +74,20 @@ PING_SECONDS = env_int("PING_SECONDS", 15)
 MAX_MESSAGE_CHARS = env_int("MAX_MESSAGE_CHARS", 4000)
 MAX_TOOL_DATA_CHARS = env_int("MAX_TOOL_DATA_CHARS", 60_000)
 REQUEST_TIMEOUT_SECONDS = env_int("REQUEST_TIMEOUT_SECONDS", 600)
-WEBCLIENT_DIR = Path(os.getenv("WEBCLIENT_DIR", Path(__file__).resolve().parent.parent / "webclient"))
+# The web client this server hosts: samples/WebClient/FinanceADK/public (index.html + JS/CSS),
+# the same layout as samples/WebClient/ProcessEngineering. WEBCLIENT_DIR / --webclient-dir override it.
+def _default_webclient_dir() -> Path:
+    """samples/WebClient/FinanceADK/public in a repo checkout. Outside one (e.g. the Docker image,
+    where this file is /app/finance_api/server.py) there is no such folder; WEBCLIENT_DIR says where."""
+    parents = Path(__file__).resolve().parents
+    return (parents[3] if len(parents) > 3 else parents[-1]) / "WebClient" / "FinanceADK" / "public"
+
+
+DEFAULT_WEBCLIENT_DIR = _default_webclient_dir()
+# Pages on these origins may call the API when CORS_ORIGINS is not set: a copy of the web
+# client served locally from another port (e.g. python3 -m http.server 5500). No cookies
+# are involved (allow_credentials=False); FINANCE_API_KEY still gates every call.
+LOCAL_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 
 SAMPLE_PROMPTS = [
     "What can you do?",
@@ -75,6 +102,8 @@ SAMPLE_PROMPTS = [
     "List the constituents of the Dow Jones",
     "Build me a diversified portfolio from the FTSE 100",
     "Recommend a portfolio from the NASDAQ-100 using 3 years of data",
+    "Suggest a low-risk, stable portfolio from the FTSE 100",
+    "Show monthly RSI and MACD trends for AAPL, MSFT and the S&P 500 (^GSPC)",
 ]
 
 
@@ -85,6 +114,27 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     session_id: Optional[str] = None
     user_id: str = Field(default="web_user", max_length=128)
+    # One of /api/info "models" (FINANCE_MODELS): every agent then uses it. Omitted, or the
+    # default model's name, = the configured per-agent models (FINANCE_MODEL_<ROLE>).
+    model: Optional[str] = Field(default=None, max_length=200)
+
+
+class TrendRequest(BaseModel):
+    symbols: List[str] = Field(..., min_length=1, max_length=8)
+    frequency: str = Field(default="monthly", max_length=20)
+    indicators: Optional[List[str]] = Field(default=None, max_length=20)
+    periods: Optional[int] = Field(default=None, ge=2, le=250)
+    benchmark: Optional[str] = Field(default=None, max_length=16)
+
+
+class PortfolioRequest(BaseModel):
+    index: str = Field(..., max_length=40)
+    risk_level: str = Field(default="medium", max_length=20)
+    period: str = Field(default="2y", max_length=8)
+    holdings: int = Field(default=12, ge=5, le=25)
+    include_fundamentals: bool = True
+    # Percent, e.g. 4.5. Lets a chat result (where the user named a rate) be rebuilt identically.
+    risk_free_rate_percent: Optional[float] = Field(default=None, ge=-5, le=25)
 
 
 class SessionCreate(BaseModel):
@@ -115,8 +165,12 @@ _PUBLIC_ERRORS: Dict[str, str] = {
                        "Try a narrower question (fewer symbols or a single metric)."),
     "rate_limited": ("The model provider's rate limit or quota was hit (retries were exhausted). "
                      "Wait a minute and try again, use a paid key, or set FINANCE_MODEL to another model."),
-    "auth": ("The model provider rejected the server's credentials. Check GOOGLE_API_KEY "
-             "(or the provider key for FINANCE_MODEL) on the server."),
+    "auth": ("The model provider rejected or is missing the server's credentials. Check the "
+             "provider's key on the server: GOOGLE_API_KEY for Gemini, or e.g. ANTHROPIC_API_KEY / "
+             "OPENAI_API_KEY for LiteLLM models."),
+    "model_unavailable": ("The configured model isn't available from its provider (retired, renamed or not "
+                          "enabled for this key). Set FINANCE_MODEL (or the FINANCE_MODEL_<AGENT> override) on "
+                          "the server to a current model and restart it."),
     "timeout": f"The request exceeded {REQUEST_TIMEOUT_SECONDS}s.",
     "model_error": "The model returned an error for this request. Please try again.",
     "internal": "An internal error occurred while processing this request.",
@@ -130,9 +184,19 @@ def _classify_error(name: str, msg: str, code: Any) -> str:
     if scode == "429" or "RESOURCE_EXHAUSTED" in msg or "RESOURCE_EXHAUSTED" in scode \
             or "429" in msg or "RateLimit" in name:
         return "rate_limited"
-    if scode in ("401", "403") or "API key" in msg or "PERMISSION_DENIED" in msg \
-            or "PERMISSION_DENIED" in scode or "UNAUTHENTICATED" in scode:
+    low = msg.lower()
+    if scode in ("401", "403") or "PERMISSION_DENIED" in msg or "PERMISSION_DENIED" in scode \
+            or "UNAUTHENTICATED" in scode or "Authentication" in name \
+            or any(k in low for k in ("api key", "api_key", "missing credentials", "invalid x-api-key",
+                                      "unauthorized", "incorrect api key")):
+        # Gemini ("API key not valid") and LiteLLM providers ("Missing credentials …
+        # OPENAI_API_KEY", AuthenticationError, 401) all land here.
         return "auth"
+    if scode == "404" or "NOT_FOUND" in msg or "NOT_FOUND" in scode or "NotFoundError" in name \
+            or ("model" in low and any(k in low for k in ("not found", "no longer available",
+                                                          "does not exist", "is not supported"))):
+        # Gemini: 404 NOT_FOUND "models/<x> is no longer available"; LiteLLM: NotFoundError.
+        return "model_unavailable"
     if name == "TimeoutError":
         return "timeout"
     return "internal"
@@ -149,7 +213,8 @@ def _friendly_error(exc: BaseException) -> Dict[str, str]:
     if isinstance(exc, asyncio.TimeoutError):
         category = "timeout"
     else:
-        category = _classify_error(type(exc).__name__, str(exc), getattr(exc, "code", None))
+        code = getattr(exc, "code", None) or getattr(exc, "status_code", None)   # Gemini / LiteLLM
+        category = _classify_error(type(exc).__name__, str(exc), code)
     payload = _public_error(category)
     logger.error("Request failed [ref %s, %s]: %s: %s", payload["ref"], category,
                  type(exc).__name__, exc, exc_info=exc)
@@ -221,6 +286,8 @@ class TurnTranslator:
                                     "symbol": resp.get("symbol"), "points": resp["data_points"]}
             elif fr.name == "build_index_portfolio" and isinstance(resp, dict) and resp.get("portfolio"):
                 payload["portfolio"] = resp
+            elif fr.name == "recommend_portfolio" and isinstance(resp, dict) and resp.get("holdings"):
+                payload["risk_portfolio"] = resp
             else:
                 payload["data"] = _clip(resp)
             out.append(("tool_result", payload))
@@ -241,12 +308,51 @@ def sse(event: str, data: Dict[str, Any]) -> bytes:
 # -----------------------------------------------------------------------------
 # App factory
 # -----------------------------------------------------------------------------
+class _NoCacheStaticFiles(StaticFiles):
+    """The web client's files with ``Cache-Control: no-cache``.
+
+    Without it browsers (Safari especially) may reuse a stale styles.css / *.js after an
+    update while fetching the new index.html, which mixes old and new client code. no-cache
+    still lets them keep a copy; they just revalidate it (ETag -> 304) on every load."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 def create_app(agent: Optional[BaseAgent] = None,
-               session_service: Optional[BaseSessionService] = None) -> FastAPI:
+               session_service: Optional[BaseSessionService] = None,
+               agent_factory: Optional[Callable[[str], BaseAgent]] = None,
+               webclient_dir: Optional[str | Path] = None) -> FastAPI:
+    """
+    ``webclient_dir``: folder of the web client this server hosts at ``/`` (default
+    WEBCLIENT_DIR or ../webclient). Pass "" to serve the API only.
+
+    ``agent`` serves the default model. Every other model in FINANCE_MODELS gets its own
+    agent tree from ``agent_factory`` (default: finance_agents.agent.build_agent_tree),
+    built on first use. All runners share one session service and app name, so a
+    conversation keeps its history if the client switches model, and conversations on
+    different models run at the same time.
+    """
     if agent is None:
         from finance_agents.agent import root_agent as agent  # noqa: N813
+    if agent_factory is None:
+        from finance_agents.agent import build_agent_tree as agent_factory  # noqa: N813
     session_service = session_service or InMemorySessionService()
+    default_model = model_name()
+    models = available_models()
     runner = Runner(app_name=APP_NAME, agent=agent, session_service=session_service)
+    runners: Dict[str, Runner] = {default_model: runner}
+
+    def runner_for(model: Optional[str]) -> Runner:
+        name = (model or "").strip() or default_model
+        if name not in models:
+            raise HTTPException(status_code=400, detail=f"Unknown model. Available: {', '.join(models)}.")
+        if name not in runners:   # first use: build that model's agent tree
+            runners[name] = Runner(app_name=APP_NAME, agent=agent_factory(name), session_service=session_service)
+            logger.info("Built agent tree for model %s", name)
+        return runners[name]
     # Keyed by (user_id, session_id); entries are removed when a turn ends so the
     # map cannot grow without bound.
     session_locks: Dict[tuple[str, str], asyncio.Lock] = {}
@@ -260,19 +366,33 @@ def create_app(agent: Optional[BaseAgent] = None,
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         yield
-        close = getattr(runner, "close", None)
-        if close:
-            try:
-                await close()
-            except Exception:  # pragma: no cover
-                pass
+        pool = getattr(_app.state, "data_pool", None)
+        if pool is not None:   # don't let a hung market-data call block shutdown
+            pool.shutdown(wait=False, cancel_futures=True)
+        for r in list(runners.values()):
+            close = getattr(r, "close", None)
+            if close:
+                try:
+                    await close()
+                except Exception:  # pragma: no cover
+                    pass
 
     app = FastAPI(title="Finance ADK API", version="2.0.0", lifespan=lifespan)
     app.state.session_locks = session_locks  # exposed for tests/diagnostics
+    # The web client hosted at / is same-origin and needs no CORS. A copy of it served
+    # from somewhere else (samples/WebClient/FinanceADK/public on any static server) does:
+    # local origins are allowed by default, others via CORS_ORIGINS (comma-separated, or "*").
     origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
-    if origins:
-        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"],
-                           allow_headers=["*"], allow_credentials=False)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_origin_regex=None if origins else LOCAL_ORIGIN_REGEX,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-API-Key", "Authorization"],
+        expose_headers=["Content-Disposition"],      # lets the client name the PowerPoint download
+        allow_credentials=False,                      # auth is a header, never cookies
+        max_age=600,
+    )
 
     api_key = os.getenv("FINANCE_API_KEY")
 
@@ -303,7 +423,8 @@ def create_app(agent: Optional[BaseAgent] = None,
             raise HTTPException(status_code=413, detail=f"Message longer than {MAX_MESSAGE_CHARS} characters")
         return msg
 
-    async def run_turn(user_id: str, session_id: str, message: str) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
+    async def run_turn(user_id: str, session_id: str, message: str, run: Optional[Runner] = None,
+                       model: Optional[str] = None) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
         """Run one user turn and yield translated events. Serialised per session."""
         key = (user_id, session_id)
         lock = session_locks.setdefault(key, asyncio.Lock())
@@ -311,7 +432,8 @@ def create_app(agent: Optional[BaseAgent] = None,
             yield ("error", {"code": "busy", "message": "This session is already processing a message."})
             return
         try:
-            async for item in _run_locked(lock, user_id, session_id, message):
+            async for item in _run_locked(lock, user_id, session_id, message, run or runner,
+                                          model or default_model):
                 yield item
         finally:
             # Busy requests return immediately rather than waiting, so once the
@@ -319,8 +441,8 @@ def create_app(agent: Optional[BaseAgent] = None,
             if not lock.locked() and session_locks.get(key) is lock:
                 session_locks.pop(key, None)
 
-    async def _run_locked(lock: asyncio.Lock, user_id: str, session_id: str, message: str
-                          ) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
+    async def _run_locked(lock: asyncio.Lock, user_id: str, session_id: str, message: str,
+                          run: Runner, model: str) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
         async with lock, run_slots:
             tr = TurnTranslator()
             started = time.monotonic()
@@ -329,7 +451,7 @@ def create_app(agent: Optional[BaseAgent] = None,
             content = types.Content(role="user", parts=[types.Part(text=message)])
             try:
                 async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
-                    async for ev in runner.run_async(user_id=user_id, session_id=session_id,
+                    async for ev in run.run_async(user_id=user_id, session_id=session_id,
                                                      new_message=content, run_config=run_config):
                         for item in tr.translate(ev):
                             yield item
@@ -337,7 +459,7 @@ def create_app(agent: Optional[BaseAgent] = None,
                     yield ("error", tr.pending_error)
             except Exception as e:  # logged server-side with a ref; client gets a fixed message
                 yield ("error", _friendly_error(e))
-            yield ("done", {"elapsed_ms": int((time.monotonic() - started) * 1000),
+            yield ("done", {"model": model, "elapsed_ms": int((time.monotonic() - started) * 1000),
                             "llm_calls": tr.llm_calls, "tokens": tr.tokens,
                             "final_agent": tr.final_agent, "final_text": "\n\n".join(tr.final_text)})
 
@@ -348,7 +470,13 @@ def create_app(agent: Optional[BaseAgent] = None,
 
     @app.get("/api/info", dependencies=[Depends(require_key)])
     async def info():
-        return {"model": model_name(), "root_agent": agent.name,
+        from finance_agents.agent import agent_models
+        return {"model": default_model, "root_agent": agent.name,
+                # Models a conversation may use (FINANCE_MODELS); "agents" maps each
+                # agent to its model when the default is used (FINANCE_MODEL_<ROLE>).
+                "models": [{"name": m, "default": m == default_model,
+                            "provider": m.split("/", 1)[0] if is_litellm(m) else "gemini"} for m in models],
+                "agent_models": agent_models(agent),
                 "agents": [{"name": a.name, "description": a.description} for a in [agent, *agent.sub_agents]],
                 "sample_prompts": SAMPLE_PROMPTS, "max_llm_calls": MAX_LLM_CALLS,
                 "auth_required": bool(api_key)}
@@ -383,11 +511,12 @@ def create_app(agent: Optional[BaseAgent] = None,
     @app.post("/api/chat", dependencies=[Depends(require_key)])
     async def chat(req: ChatRequest):
         msg = _validate(req)
+        run = runner_for(req.model)
         sid = await _ensure_session(req.user_id, req.session_id)
         tools: List[Dict[str, Any]] = []
         errors: List[Dict[str, Any]] = []
         done: Dict[str, Any] = {}
-        async for kind, data in run_turn(req.user_id, sid, msg):
+        async for kind, data in run_turn(req.user_id, sid, msg, run, req.model):
             if kind == "tool_call":
                 tools.append({"name": data["name"], "args": data["args"], "agent": data["agent"]})
             elif kind == "error":
@@ -399,22 +528,24 @@ def create_app(agent: Optional[BaseAgent] = None,
             status = 429 if errors[0]["code"] == "rate_limited" else (409 if errors[0]["code"] == "busy" else 502)
         return JSONResponse(status_code=status, content={
             "session_id": sid, "user_id": req.user_id, "reply": done.get("final_text", ""),
-            "agent": done.get("final_agent"), "tool_calls": tools, "errors": errors,
+            "agent": done.get("final_agent"), "model": done.get("model"), "tool_calls": tools, "errors": errors,
             "stats": {k: done.get(k) for k in ("elapsed_ms", "llm_calls", "tokens")},
         })
 
     @app.post("/api/chat/stream", dependencies=[Depends(require_key)])
     async def chat_stream(req: ChatRequest, request: Request):
         msg = _validate(req)
+        run = runner_for(req.model)
         sid = await _ensure_session(req.user_id, req.session_id)
 
         async def gen() -> AsyncIterator[bytes]:
-            yield sse("session", {"session_id": sid, "user_id": req.user_id})
+            yield sse("session", {"session_id": sid, "user_id": req.user_id,
+                                  "model": (req.model or "").strip() or default_model})
             queue: asyncio.Queue = asyncio.Queue()
 
             async def produce():
                 try:
-                    async for item in run_turn(req.user_id, sid, msg):
+                    async for item in run_turn(req.user_id, sid, msg, run, req.model):
                         await queue.put(item)
                 finally:
                     await queue.put(None)
@@ -442,30 +573,198 @@ def create_app(agent: Optional[BaseAgent] = None,
             "Connection": "keep-alive",
         })
 
-    # ------------------------------------------------------------ web client
-    if WEBCLIENT_DIR.is_dir():
-        app.mount("/static", StaticFiles(directory=WEBCLIENT_DIR), name="static")
+    # ------------------------------------------------------------ market data (no LLM)
+    # These run the same Python the agents use, directly: instant, deterministic
+    # and they cost no model quota. Blocking work goes to a worker thread.
+    # A dedicated, bounded pool: on timeout the await is cancelled but the thread
+    # cannot be, so the pool size (not a semaphore) is what caps running jobs.
+    data_pool = ThreadPoolExecutor(max_workers=env_int("MAX_CONCURRENT_DATA_JOBS", 4),
+                                   thread_name_prefix="finance-data")
+    app.state.data_pool = data_pool
+    portfolio_cache: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
+    portfolio_inflight: Dict[tuple, asyncio.Future] = {}
+    portfolio_ttl = env_int("PORTFOLIO_CACHE_SECONDS", 900)
 
+    async def _data_job(fn, *args):
+        loop = asyncio.get_running_loop()
+        try:
+            return await asyncio.wait_for(loop.run_in_executor(data_pool, fn, *args), REQUEST_TIMEOUT_SECONDS)
+        except (trends.NoDataError, symbol_search.LookupUnavailable):
+            raise
+        except Exception as e:  # logged with a ref; the client gets a fixed message
+            err = _friendly_error(e)
+            raise HTTPException(status_code=502, detail=err["message"]) from e
+
+    async def _portfolio(body: "PortfolioRequest") -> Dict[str, Any]:
+        """Cached, de-duplicated risk-portfolio build (shared by the JSON and PowerPoint endpoints)."""
+        key = (body.index.strip().lower(), body.risk_level.strip().lower(), body.period.strip().lower(),
+               body.holdings, body.include_fundamentals, body.risk_free_rate_percent)
+        hit = portfolio_cache.get(key)
+        if hit and time.monotonic() - hit[0] < portfolio_ttl:
+            return {**hit[1], "cached": True}
+
+        async def build() -> Dict[str, Any]:
+            # Call the unguarded function: tool_guard turns exceptions into an error
+            # string (fine for the model) that must not be echoed to HTTP clients.
+            res = json_safe(await _data_job(recommend_portfolio.__wrapped__, body.index, body.risk_level,
+                                            body.period, body.holdings, body.include_fundamentals,
+                                            body.risk_free_rate_percent, 260))
+            if "error" not in res:   # cached by the build itself, even if every caller has gone
+                now = time.monotonic()
+                for k in [k for k, (t, _) in portfolio_cache.items() if now - t >= portfolio_ttl]:
+                    portfolio_cache.pop(k, None)
+                portfolio_cache[key] = (now, res)
+            return res
+
+        def _done(f: asyncio.Future, k=key) -> None:
+            portfolio_inflight.pop(k, None)
+            if not f.cancelled():
+                f.exception()        # mark retrieved: callers that went away don't log noise
+
+        fut = portfolio_inflight.get(key)
+        if fut is None:  # identical concurrent requests share one build
+            fut = asyncio.ensure_future(build())
+            portfolio_inflight[key] = fut
+            fut.add_done_callback(_done)
+        res = await asyncio.shield(fut)   # one client disconnecting doesn't cancel the others
+        if "error" in res:
+            raise HTTPException(status_code=400, detail=res["error"])
+        return res
+
+    @app.get("/api/markets/options", dependencies=[Depends(require_key)])
+    async def market_options():
+        return {**trends.options(),
+                "indices": [{"key": k, "label": v.display_name} for k, v in INDEXES.items()],
+                "risk_levels": [{"key": p.key, "label": p.label, "description": p.summary}
+                                for p in RISK_PROFILES.values()],
+                "portfolio_periods": ["1y", "2y", "3y", "5y"]}
+
+    @app.post("/api/trends", dependencies=[Depends(require_key)])
+    async def trend_report(body: TrendRequest):
+        # Validate up front so only OUR messages become 400s; any exception from
+        # the data/indicator code later is an internal error (generic 502).
+        try:
+            trends.validate_request(body.symbols, body.frequency, body.indicators, body.periods)
+            if body.benchmark:
+                trends.validate_benchmark(body.benchmark)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        try:
+            return await _data_job(trends.trend_report, body.symbols, body.frequency, body.indicators,
+                                   body.periods, body.benchmark)
+        except trends.NoDataError as e:
+            raise HTTPException(status_code=404, detail=str(e)) from e
+
+    @app.get("/api/symbols/search", dependencies=[Depends(require_key)])
+    async def symbols_search(q: str = Query(..., max_length=symbol_search.MAX_QUERY_LEN),
+                             limit: int = Query(8, ge=1, le=symbol_search.MAX_RESULTS)):
+        """Autocomplete for the symbol box: match a ticker or company name to Yahoo symbols."""
+        try:
+            symbol_search.clean_query(q)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        try:
+            return await _data_job(symbol_search.search, q, limit)
+        except symbol_search.LookupUnavailable as e:
+            logger.warning("Symbol search failed: %s", e.__cause__ or e)
+            raise HTTPException(status_code=503, detail="Symbol lookup is unavailable right now.") from e
+
+    @app.get("/api/symbols/validate", dependencies=[Depends(require_key)])
+    async def symbols_validate(symbols: str = Query(..., max_length=200)):
+        """{"results": {SYMBOL: {"valid", "name", "exchange", "type"}}} for up to 8 symbols."""
+        syms = [x for x in (p.strip() for p in symbols.split(",")) if x]
+        if not syms:
+            raise HTTPException(status_code=400, detail="Give one or more comma-separated symbols.")
+        if len(syms) > symbol_search.MAX_VALIDATE:
+            raise HTTPException(status_code=400,
+                                detail=f"Validate at most {symbol_search.MAX_VALIDATE} symbols at a time.")
+        try:
+            return {"results": await _data_job(symbol_search.validate, syms)}
+        except symbol_search.LookupUnavailable as e:
+            logger.warning("Symbol validation failed: %s", e.__cause__ or e)
+            raise HTTPException(status_code=503, detail="Symbol lookup is unavailable right now.") from e
+
+    @app.post("/api/portfolio/recommend", dependencies=[Depends(require_key)])
+    async def portfolio_recommend(body: PortfolioRequest):
+        return await _portfolio(body)
+
+    PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+    @app.post("/api/portfolio/report.pptx", dependencies=[Depends(require_key)],
+              response_class=Response, responses={200: {"content": {PPTX_TYPE: {}}}})
+    async def portfolio_report(body: PortfolioRequest):
+        """Executive-summary PowerPoint for the same (cached) recommendation."""
+        res = await _portfolio(body)
+        deck = await _data_job(report_pptx.build_executive_summary, res)
+        return Response(deck, media_type=PPTX_TYPE, headers={
+            "Content-Disposition": f'attachment; filename="{report_pptx.report_filename(res)}"',
+            "Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ hosted web client
+    # Mounted last so every /api route above takes precedence. The client is static
+    # files that call the API above from the browser on the same origin.
+    web = Path(os.getenv("WEBCLIENT_DIR", str(DEFAULT_WEBCLIENT_DIR))) if webclient_dir is None \
+        else (Path(webclient_dir) if str(webclient_dir) else None)
+    if web is not None:
+        if not (web / "index.html").is_file():
+            raise RuntimeError(f"Web client not found: {web}/index.html (use --no-webclient for API only)")
+        app.mount("/", _NoCacheStaticFiles(directory=web, html=True), name="webclient")
+        logger.info("Hosting the web client from %s", web)
+    else:
         @app.get("/", include_in_schema=False)
         async def index():
-            return FileResponse(WEBCLIENT_DIR / "index.html")
+            return {"service": "Finance ADK API", "version": app.version, "health": "/api/health",
+                    "docs": "/docs", "web_client": None}
 
     return app
 
 
-def main() -> None:  # pragma: no cover
+def parse_args(argv: Optional[List[str]] = None):
+    """Command-line options; each defaults to its environment variable."""
+    import argparse
+
+    p = argparse.ArgumentParser(
+        prog="python -m finance_api",
+        description="Finance ADK server: the REST/SSE API plus the web client it hosts at /.")
+    p.add_argument("-s", "--server", "--host", dest="host", default=os.getenv("HOST", "127.0.0.1"),
+                   help="address to listen on, e.g. 0.0.0.0 for all interfaces (env HOST; default 127.0.0.1)")
+    p.add_argument("-p", "--port", type=int, default=int(os.getenv("PORT", "8080")),
+                   help="TCP port to listen on (env PORT; default 8080)")
+    p.add_argument("--uds", default=os.getenv("UNIX_SOCKET"), metavar="PATH",
+                   help="listen on this Unix domain socket instead of host/port (env UNIX_SOCKET)")
+    p.add_argument("--certfile", default=os.getenv("SSL_CERTFILE"),
+                   help="TLS certificate (PEM) to serve HTTPS (env SSL_CERTFILE)")
+    p.add_argument("--keyfile", default=os.getenv("SSL_KEYFILE"),
+                   help="TLS private key (PEM) to serve HTTPS (env SSL_KEYFILE)")
+    p.add_argument("--webclient-dir", default=os.getenv("WEBCLIENT_DIR", str(DEFAULT_WEBCLIENT_DIR)),
+                   metavar="DIR", help="web client folder to host at / (env WEBCLIENT_DIR; default ./webclient)")
+    p.add_argument("--no-webclient", action="store_true",
+                   help="serve the API only, without the web client")
+    p.add_argument("--log-level", default=os.getenv("UVICORN_LOG_LEVEL", "info"),
+                   choices=["critical", "error", "warning", "info", "debug", "trace"])
+    a = p.parse_args(argv)
+    if bool(a.certfile) != bool(a.keyfile):
+        p.error("--certfile and --keyfile must be given together")
+    if not 0 < a.port < 65536:
+        p.error("--port must be 1-65535")
+    return a
+
+
+def main(argv: Optional[List[str]] = None) -> None:  # pragma: no cover
     import uvicorn
 
-    host = os.getenv("HOST", "127.0.0.1")
-    port = int(os.getenv("PORT", "8080"))
-    certfile, keyfile = os.getenv("SSL_CERTFILE"), os.getenv("SSL_KEYFILE")
-    scheme = "https" if certfile and keyfile else "http"
-    print(f"Finance ADK API on {scheme}://{host}:{port}  (model: {model_name()})")
-    if host not in ("127.0.0.1", "localhost", "::1") and not os.getenv("FINANCE_API_KEY"):
+    a = parse_args(argv)
+    scheme = "https" if a.certfile else "http"
+    where = f"unix:{a.uds}" if a.uds else f"{scheme}://{a.host}:{a.port}"
+    print(f"Finance ADK on {where}  (model: {model_name()})")
+    if not a.no_webclient and not a.uds:
+        print(f"  web client: {where}/     API: {where}/api/   docs: {where}/docs")
+    if not a.uds and a.host not in ("127.0.0.1", "localhost", "::1") and not os.getenv("FINANCE_API_KEY"):
         print("WARNING: listening on a non-loopback address without FINANCE_API_KEY. Anyone who can reach "
               "this port can use your model quota. Set FINANCE_API_KEY (or put an authenticating proxy in front).")
-    uvicorn.run(create_app(), host=host, port=port, ssl_certfile=certfile, ssl_keyfile=keyfile,
-                log_level=os.getenv("UVICORN_LOG_LEVEL", "info"), timeout_keep_alive=75)
+    app = create_app(webclient_dir="" if a.no_webclient else a.webclient_dir)
+    uvicorn.run(app, host=a.host, port=a.port, uds=a.uds, ssl_certfile=a.certfile, ssl_keyfile=a.keyfile,
+                log_level=a.log_level, timeout_keep_alive=75)
 
 
 if __name__ == "__main__":  # pragma: no cover

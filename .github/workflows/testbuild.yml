@@ -46,7 +46,10 @@ jobs:
 
           - name: finance_adk
             context: samples/GCP/FinanceADK
-            build_context: samples/GCP/FinanceADK
+            # Build context is the repo root, not this directory: the image also
+            # includes the web client from samples/WebClient/FinanceADK/public,
+            # which the server hosts at / -- see the Dockerfile's own comments.
+            build_context: .
             tag: adkfinance:latest
             test_cmd: |
               # The image now runs the REST + SSE API server (it used to run
@@ -67,14 +70,38 @@ jobs:
               done
               test -n "$READY" || { echo "server never became healthy"; docker logs finance_adk_ci; exit 1; }
               curl -fsS http://localhost:8080/api/info | grep -q '"Finance_Router_Agent"'
+              # The same server hosts the web client at / (static files) next to the API.
               curl -fsS http://localhost:8080/ | grep -q '<title>Finance Agent</title>'
-              curl -fsS http://localhost:8080/static/app.js > /dev/null
+              for f in app.js charts.js markdown.js trends.js portfolio.js styles.css; do
+                curl -fsS "http://localhost:8080/$f" > /dev/null
+              done
+              curl -fsS http://localhost:8080/api/markets/options | grep -q '"risk_levels"'
+              # Validation runs before any market-data call, so this needs no network.
+              test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/trends \
+                -H 'Content-Type: application/json' -d '{"symbols":["AAPL"],"frequency":"hourly"}')" = 400
+              # Symbol lookup endpoints are registered (query validation, no network needed).
+              test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/symbols/search?q=%3Cb%3E')" = 400
+              test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/symbols/validate?symbols=,')" = 400
+              # Executive-summary endpoint is registered (body validation, no network needed).
+              test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/portfolio/report.pptx \
+                -H 'Content-Type: application/json' -d '{"index":"SP500","holdings":3}')" = 422
               curl -sS -N --max-time 90 -X POST http://localhost:8080/api/chat/stream \
                 -H "Content-Type: application/json" \
                 -d '{"message":"What is the price of MSFT?"}' > /tmp/finance_sse.txt || true
               cat /tmp/finance_sse.txt
               grep -q '^event: session' /tmp/finance_sse.txt
               grep -q '^event: done' /tmp/finance_sse.txt || { docker logs finance_adk_ci; exit 1; }
+              # Command-line options reach the server: listen on another port, API only.
+              docker run --rm -d -p 9090:9090 -e PORT=9090 -e GOOGLE_API_KEY=ci-dummy-key \
+                --name finance_adk_ci2 "$IMAGE_TAG" --no-webclient
+              READY=""
+              for _ in $(seq 1 60); do
+                if curl -fsS http://localhost:9090/api/health; then READY=1; break; fi
+                sleep 1
+              done
+              test -n "$READY" || { docker logs finance_adk_ci2; exit 1; }
+              curl -fsS http://localhost:9090/ | grep -q '"web_client":null'
+              docker stop finance_adk_ci2
 
           - name: process_adk
             context: samples/GCP/ProcessEngineering
@@ -269,13 +296,11 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Install dependencies (including test)
-        run: |
-          uv venv -p 3.12 .venv
-          uv pip install -p .venv -r requirements-dev.txt
+      - name: Install dependencies (including dev/test)
+        run: uv sync --locked
 
       - name: Run pytest suite
-        run: .venv/bin/python -m pytest tests/ -q
+        run: uv run --locked pytest tests/ -q
 
   # Same reasoning as neurosan_processengineering_tests above: the Docker
   # matrix's process_toolkit_mcp entry only proves the image builds and the

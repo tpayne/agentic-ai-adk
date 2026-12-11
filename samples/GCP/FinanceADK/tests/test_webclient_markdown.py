@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-MD = Path(__file__).resolve().parent.parent / "webclient" / "markdown.js"
+MD = Path(__file__).resolve().parents[3] / "WebClient" / "FinanceADK" / "public" / "markdown.js"
 node = shutil.which("node")
 pytestmark = pytest.mark.skipif(node is None, reason="node not installed")
 

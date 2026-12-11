@@ -29,8 +29,9 @@ import yfinance as yf
 
 from google.adk.agents import LlmAgent
 
-from .config import build_model, generate_content_config, get_logger
+from .config import agent_model_name, build_model, generate_content_config, get_logger
 from .index_symbols import get_index_constituents
+from .trends import get_trend_report
 from .market_data import (
     MAX_CHART_POINTS, MAX_COMPARE_SYMBOLS, MAX_OHLCV_ROWS, TRADING_DAYS,
     annualised_stats, check_period, close_frame, close_series, downsample,
@@ -553,6 +554,7 @@ def get_daily_returns(symbols: List[str], period: str = "1y", max_points: int = 
 # Agent
 # -----------------------------------------------------------------------------
 CALCULATION_TOOLS = [
+    get_trend_report,
     get_last_stock_price, get_aggregated_stock_data, get_major_index_symbols,
     get_risk_free_rate, get_historical_market_return,
     calculate_beta_and_volatility, calculate_capm_expected_return, compare_key_metrics,
@@ -578,6 +580,8 @@ Units
 - Risk-free rates are passed in PERCENT via risk_free_rate_percent (4.5 means 4.5%, 0.5 means
   0.5%). annualized_return / market_return arguments are DECIMALS, as the tools return them.
 - If no risk-free rate is given, call get_risk_free_rate first and pass its rate_percent_annual.
+- For how indicators have trended over days/weeks/months/quarters/half-years for one or more
+  symbols or trackers (^GSPC, SPY…), call get_trend_report once with all the symbols.
 - For CAPM questions prefer calculate_capm_expected_return (one call).
 
 Efficiency (rate limits matter)
@@ -594,11 +598,15 @@ Answer format
 """.strip()
 
 
-def make_calculation_agent(name: str = "Financial_Calculation_Agent", **kw) -> LlmAgent:
-    """Factory so several parents can each own a fresh instance (ADK allows one parent per agent)."""
+def make_calculation_agent(name: str = "Financial_Calculation_Agent", model: str | None = None,
+                           **kw) -> LlmAgent:
+    """
+    Factory so several parents can each own a fresh instance (ADK allows one parent per agent).
+    ``model`` overrides the configured model (FINANCE_MODEL_CALCULATION / FINANCE_MODEL).
+    """
     return LlmAgent(
         name=name,
-        model=build_model(),
+        model=build_model(agent_model_name("calculation", model)),
         description=("Single-stock and small-basket analysis: prices, history, charts, index "
                      "constituents, beta/CAPM, Sharpe/Sortino/Treynor/Jensen, correlation, "
                      "RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score."),

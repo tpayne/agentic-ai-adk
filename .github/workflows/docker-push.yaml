@@ -29,7 +29,8 @@ jobs:
       matrix:
         service:
           - name: FinancialADK
-            context: samples/GCP/FinanceADK/
+            # Repo-root context: the image includes samples/WebClient/FinanceADK.
+            context: .
             file: samples/GCP/FinanceADK/Dockerfile
             image: adkfinance
 

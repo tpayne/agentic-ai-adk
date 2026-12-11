@@ -69,9 +69,10 @@ def test_tool_guard_turns_exceptions_into_errors():
     @md.tool_guard
     def boom(x: int):
         """doc"""
-        raise ValueError("bad")
+        raise ValueError("secret detail /srv/key")
     r = boom(1)
-    assert r["error"].startswith("boom failed: ValueError")
+    assert r["error"].startswith("boom failed") and "ValueError" in r["error"]
+    assert "secret" not in r["error"]   # relayed to HTTP clients via SSE: no exception text
     assert boom.__doc__ == "doc"  # signature/docstring preserved for ADK schema generation
 
 
