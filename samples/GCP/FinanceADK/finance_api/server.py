@@ -95,7 +95,8 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     session_id: Optional[str] = None
     user_id: str = Field(default="web_user", max_length=128)
-    # One of /api/info "models" (FINANCE_MODELS); omitted = the configured default.
+    # One of /api/info "models" (FINANCE_MODELS): every agent then uses it. Omitted, or the
+    # default model's name, = the configured per-agent models (FINANCE_MODEL_<ROLE>).
     model: Optional[str] = Field(default=None, max_length=200)
 
 

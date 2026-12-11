@@ -12,23 +12,35 @@ const store = {
   set(k, v) { try { v ? localStorage.setItem(`finance.${k}`, v) : localStorage.removeItem(`finance.${k}`); } catch { /* private mode */ } },
 };
 
-/**
- * Where the Finance API lives. The client is a separate static web app, so this is always
- * an absolute URL. Precedence: ?api=<url> in the page link (remembered) > the value saved in
- * Connection settings > config.js > the local default.
- */
-function resolveApiBase() {
-  const clean = (u) => (u || "").trim().replace(/\/+$/, "");
+const cleanBase = (u) => (u || "").trim().replace(/\/+$/, "");
+const defaultBase = () => cleanBase(window.FINANCE_CONFIG?.apiBase) || "http://127.0.0.1:8080";
+
+/** ?api=<url> from the page link: used for this visit only, never saved (a link must not
+ *  be able to repoint the client permanently). Save it in Connection settings to keep it. */
+function linkApiBase() {
   try {
-    const fromLink = new URLSearchParams(location.search).get("api");
-    if (fromLink && /^https?:\/\//i.test(fromLink)) { store.set("base", clean(fromLink)); return clean(fromLink); }
-  } catch { /* no location */ }
-  return clean(store.get("base")) || clean(window.FINANCE_CONFIG?.apiBase) || "http://127.0.0.1:8080";
+    const u = new URLSearchParams(location.search).get("api");
+    return u && /^https?:\/\//i.test(u) ? cleanBase(u) : "";
+  } catch { return ""; }
+}
+
+/** Where the Finance API lives: ?api= link > Connection settings > config.js > local default. */
+function resolveApiBase() {
+  return linkApiBase() || cleanBase(store.get("base")) || defaultBase();
+}
+
+/** API keys are stored per API address, so a key is only ever sent to the API it was saved for. */
+const keyFor = (base) => store.get(`key@${base}`);
+
+// One-time migration: a key saved before keys were per-address belongs to the saved address.
+if (store.get("key")) {
+  if (!keyFor(cleanBase(store.get("base")) || defaultBase())) store.set(`key@${cleanBase(store.get("base")) || defaultBase()}`, store.get("key"));
+  store.set("key", "");
 }
 
 const state = {
   base: resolveApiBase(),
-  key: store.get("key"),
+  key: "",                       // set just below, for this API address only
   userId: store.get("user") || (() => { const u = "web_" + Math.random().toString(36).slice(2, 10); store.set("user", u); return u; })(),
   sessionId: store.get("session"),
   model: store.get("model"),     // chosen model ("" = the server's default)
@@ -52,6 +64,8 @@ const TOOL_LABELS = {
   build_index_portfolio: "Build & review portfolio", review_portfolio_recommendation: "Portfolio QA review",
   recommend_portfolio: "Risk-level portfolio", get_trend_report: "Trend report",
 };
+state.key = keyFor(state.base);
+
 const prettyAgent = (n) => (n || "").replace(/_/g, " ").replace(/ Agent$/, "");
 
 // ---------------------------------------------------------------- HTTP
@@ -363,7 +377,8 @@ function newConversation() {
 /** Model picker: shown when the API offers more than one model (FINANCE_MODELS). */
 function renderModels(info) {
   const models = info.models || [{ name: info.model, default: true }];
-  if (!models.some((m) => m.name === state.model)) { state.model = ""; store.set("model", ""); }
+  // "" means the default; a saved name that is now the default (or no longer offered) resets to it.
+  if (!models.some((m) => m.name === state.model && !m.default)) { state.model = ""; store.set("model", ""); }
   const sel = $("model-select");
   sel.innerHTML = "";
   for (const m of models) {
@@ -515,11 +530,18 @@ $("toggle-sidebar").addEventListener("click", () => $("sidebar").classList.toggl
 $("cfg-base").value = state.base;
 $("cfg-key").value = state.key;
 $("cfg-save").addEventListener("click", () => {
-  store.set("base", $("cfg-base").value.trim());   // empty = use config.js again
-  state.base = resolveApiBase();
-  $("cfg-base").value = state.base;
+  const typed = cleanBase($("cfg-base").value);
+  store.set("base", typed);                                  // empty = use config.js again
+  state.base = typed || defaultBase();
   state.key = $("cfg-key").value.trim();
-  store.set("key", state.key);
+  store.set(`key@${state.base}`, state.key);
+  // The typed address wins over a ?api= link: drop it from the address bar.
+  if (linkApiBase()) {
+    const u = new URL(location.href);
+    u.searchParams.delete("api");
+    history.replaceState(null, "", u);
+  }
+  $("cfg-base").value = state.base;
   connect();
 });
 

@@ -114,7 +114,9 @@ cd webclient && python3 -m http.server 8081
 Open <http://localhost:8081/>. The client calls the API at the address in
 [`webclient/config.js`](webclient/config.js), which defaults to `http://127.0.0.1:8080`. To use
 another API, change that file, enter it under **Connection settings** in the sidebar (saved in the
-browser), or open the page with it in the link: `http://localhost:8081/?api=https://finance-api.example.com`.
+browser), or open the page with it in the link: `http://localhost:8081/?api=https://finance-api.example.com`
+(that visit only; save it in Connection settings to keep it). An API key entered in Connection
+settings is stored for that API address only and is never sent to a different one.
 
 The API allows cross-origin calls from clients on `localhost` / `127.0.0.1` (any port) by default.
 When the client is hosted anywhere else, list its address in `CORS_ORIGINS` on the API, for
@@ -374,8 +376,9 @@ Several models can be used **at the same time**, in two ways that combine:
   ```
 
 - **A model per conversation.** `FINANCE_MODELS` lists extra models users may choose. The web
-  client then shows a **Model** picker in the sidebar; the choice applies to every agent in
-  that conversation and can be changed mid-conversation (the history carries over).
+  client then shows a **Model** picker in the sidebar. Choosing one of the extra models runs
+  every agent in that conversation on it; the default option keeps the per-agent settings above.
+  The choice can be changed mid-conversation (the history carries over).
   Conversations on different models run side by side. Each model's agents are built the first
   time it is used.
 

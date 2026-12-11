@@ -1,8 +1,8 @@
 # Dependencies come from pyproject.toml + uv.lock (the same lock used locally and in CI).
-ARG pythonVersion=3.12
-FROM python:${pythonVersion}-slim
+# Python 3.12 matches .python-version; uv is pinned so a new uv release can't change the build.
+FROM python:3.12-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \

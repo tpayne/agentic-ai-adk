@@ -107,10 +107,24 @@ jobs:
                 curl -fsS "http://localhost:8081/$f" > /dev/null
               done
               curl -fsS http://localhost:8081/config.js | grep -q 'apiBase: "https://api.example.test"'
-              # Build files are not published (unknown paths fall back to index.html).
-              ! curl -fsS http://localhost:8081/Dockerfile | grep -q 'nginx-unprivileged'
-              ! curl -fsS http://localhost:8081/write-config.sh | grep -q 'FINANCE_API_URL'
+              # Build files are not published: unknown paths fall back to index.html.
+              # (Explicit if/exit: a `! cmd` line never fails a bash -e step.)
+              for f in Dockerfile write-config.sh nginx.conf; do
+                curl -fsS "http://localhost:8081/$f" | grep -q '<title>Finance Agent</title>' \
+                  || { echo "build file $f is published"; exit 1; }
+              done
               docker stop finance_web_ci
+              # Runs with a read-only root filesystem (config.js is generated under /tmp).
+              docker run --rm -d --read-only --tmpfs /tmp -p 8082:8080 \
+                -e FINANCE_API_URL=https://ro.example.test --name finance_web_ro "$IMAGE_TAG"
+              READY=""
+              for _ in $(seq 1 30); do
+                if curl -fsS http://localhost:8082/healthz; then READY=1; break; fi
+                sleep 1
+              done
+              test -n "$READY" || { docker logs finance_web_ro; exit 1; }
+              curl -fsS http://localhost:8082/config.js | grep -q 'apiBase: "https://ro.example.test"'
+              docker stop finance_web_ro
               # A non-http(s) URL is refused at start-up.
               ! docker run --rm -e FINANCE_API_URL='javascript:alert(1)' "$IMAGE_TAG" nginx -t
 
