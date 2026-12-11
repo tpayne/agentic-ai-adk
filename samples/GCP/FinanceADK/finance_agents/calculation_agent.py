@@ -1,720 +1,613 @@
-# calculation_agent.py — MERGED VERSION
-# DATE: 2025-12-07
+# calculation_agent.py
 """
-Calculation Agent with robust market-data access, risk/return metrics, fundamentals, and utilities.
-Merged highlights:
-- Stability: guarded logging, request caching, User-Agent headers, NaN/zero guards, adjusted-price handling.
-- Functionality: decimal units for returns/volatility (with percent mirrors where useful),
-  risk-free override, aligned daily returns utility, full metrics toolset.
+Financial Calculation Agent — market data, risk/return metrics and fundamentals.
+
+Changes vs the previous version (see README "What was fixed"):
+* All tools go through ``market_data`` helpers that flatten yfinance's
+  MultiIndex columns (technical indicators, OBV, chart data and Sharpe were
+  crashing or silently returning wrong values on yfinance >= 0.2.48).
+* Index constituents come from ``index_symbols`` (working Wikipedia scraper
+  with ticker normalisation, caching and a dated fallback snapshot).
+* Risk-free rate parameters are explicitly in PERCENT (``risk_free_rate_percent``);
+  results are decimals. The old tools mixed units without saying so.
+* Piotroski F-Score / EBITDA use the current yfinance statement row names
+  ('Operating Cash Flow', 'EBIT', 'Ordinary Shares Number'); the old names
+  no longer exist so two of nine Piotroski checks always failed.
+* Large outputs are capped (chart points, OHLCV rows, daily returns, compare
+  symbols) to keep tool responses inside model context/token limits.
+* Every tool returns JSON-safe data (no NaN) and never raises.
+* The global ``requests_cache.install_cache`` monkey-patch was removed: it
+  patched *every* ``requests`` call in the process (including the server).
 """
-from google.adk.agents import LlmAgent
-from typing import Dict, List, Any
-import yfinance as yf
-import requests_cache
-import logging
-import pandas as pd
-import requests
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
 import numpy as np
-import os
+import pandas as pd
+import yfinance as yf
+
+from google.adk.agents import LlmAgent
+
+from .config import build_model, generate_content_config, get_logger
+from .index_symbols import get_index_constituents
+from .market_data import (
+    MAX_CHART_POINTS, MAX_COMPARE_SYMBOLS, MAX_OHLCV_ROWS, TRADING_DAYS,
+    annualised_stats, check_period, close_frame, close_series, downsample,
+    norm_symbol, ohlcv_frame, percent_to_decimal, ticker_info, tool_guard,
+)
+
+logger = get_logger("calculation_agent")
+
 
 # -----------------------------------------------------------------------------
-# Logging (guarded); honors LOGLEVEL
+# Market data
 # -----------------------------------------------------------------------------
-def get_logger(name: str) -> logging.Logger:
-    logger = logging.getLogger(name)
-    level = os.getenv('LOGLEVEL', 'WARNING').upper()
-    if level not in {'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'}:
-        level = 'WARNING'
-    logger.setLevel(level)
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
-        logger.addHandler(handler)
-    return logger
-
-logger = get_logger('calculation_agent')
-
-# Short-lived HTTP cache to reduce load and improve resilience
-requests_cache.install_cache(backend='memory', expire_after=60)
-
-# Standard UA to reduce 403 from Wikipedia et al.
-HEADERS = {
-    'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                   'AppleWebKit/537.36 (KHTML, like Gecko) '
-                   'Chrome/91.0.4472.124 Safari/537.36')
-}
-
-# -----------------------------------------------------------------------------
-# Index constituent scrapers (robust columns, UA headers)
-# -----------------------------------------------------------------------------
-
-# Static fallback so a Wikipedia scrape failure (structure change, 403/429,
-# network block) doesn't hard-block portfolio generation. This is a point-in-
-# time snapshot and WILL drift from live index membership over time — treat
-# it as a degraded-mode safety net, not a source of truth, and refresh it
-# periodically (e.g. from an official Nasdaq/NASDAQ-100 constituents file).
-_NASDAQ100_FALLBACK_SYMBOLS: List[str] = [
-    'AAPL','ABNB','ADBE','ADI','ADP','ADSK','AEP','AMAT','AMD','AMGN','AMZN',
-    'ANSS','APP','ARM','ASML','AVGO','AXON','AZN','BIIB','BKNG','BKR','CCEP',
-    'CDNS','CDW','CEG','CHTR','CMCSA','COST','CPRT','CRWD','CSCO','CSGP',
-    'CSX','CTAS','CTSH','DASH','DDOG','DXCM','EA','EXC','FANG','FAST','FTNT',
-    'GEHC','GFS','GILD','GOOG','GOOGL','HON','IDXX','ILMN','INTC','INTU',
-    'ISRG','KDP','KHC','KLAC','LIN','LRCX','LULU','MAR','MCHP','MDLZ','MELI',
-    'META','MNST','MRVL','MSFT','MU','NFLX','NVDA','NXPI','ODFL','ON',
-    'ORLY','PANW','PAYX','PCAR','PDD','PEP','PLTR','PYPL','QCOM','REGN',
-    'ROP','ROST','SBUX','SNPS','TEAM','TMUS','TTD','TTWO','TXN','VRSK',
-    'VRTX','WBD','WDAY','XEL','ZS',
-]
-
-
-def _select_best_table(
-    tables: List[pd.DataFrame], columns: List[str]
-) -> "tuple[pd.DataFrame, str] | None":
-    """
-    Among all tables parsed from a page, return the (table, column) pair for
-    the LARGEST table that contains one of the candidate columns.
-
-    Wikipedia index pages often have several tables (the constituent list,
-    plus smaller 'recent additions/removals' tables) that can share column
-    names like 'Ticker'. Picking the first match risks grabbing a small
-    changes table instead of the full ~100/500-row constituent list; picking
-    the largest match is a simple, effective heuristic to avoid that.
-    """
-    best = None
-    best_len = -1
-    for tbl in tables:
-        for col in columns:
-            if col in tbl.columns and len(tbl) > best_len:
-                best = (tbl, col)
-                best_len = len(tbl)
-                break
-    return best
-
-
-def _get_sp500_symbols() -> List[str]:
-    url = 'https://en.wikipedia.org/wiki/List_of_S%26P_500_companies'
-    try:
-        r = requests.get(url, headers=HEADERS, timeout=10)
-        r.raise_for_status()
-        tables = pd.read_html(r.text)
-        for tbl in tables:
-            for col in ['Symbol', 'Ticker', 'Security']:
-                if col in tbl.columns:
-                    return tbl[col].astype(str).tolist()
-        logger.warning('S&P500 symbols: expected column not found.')
-        return []
-    except Exception as e:
-        logger.error(f'S&P500 scrape failed: {e}', exc_info=True)
-        return []
-
-def _get_nasdaq100_symbols() -> List[str]:
-    url = 'https://en.wikipedia.org/wiki/Nasdaq-100'
-    try:
-        r = requests.get(url, headers=HEADERS, timeout=10)
-        r.raise_for_status()
-        tables = pd.read_html(r.text)
-        best = _select_best_table(tables, ['Ticker', 'Symbol', 'Security'])
-        if best is not None:
-            tbl, col = best
-            syms = [s.strip() for s in tbl[col].astype(str).tolist() if s.strip()]
-            # Sanity check: the real constituent list should be ~100 rows.
-            # A much smaller match likely means we picked up a "recent
-            # changes" table instead of the full list.
-            if len(syms) >= 90:
-                return syms
-            logger.warning(
-                f'NASDAQ100 table found but only {len(syms)} rows (expected '
-                '~100); falling back to static list.'
-            )
-        else:
-            logger.warning('NASDAQ100 symbols: expected column not found in any table.')
-    except Exception as e:
-        logger.error(f'NASDAQ100 scrape failed: {e}', exc_info=True)
-    logger.warning('Using static NASDAQ100 fallback list (snapshot — may drift from live index membership).')
-    return list(_NASDAQ100_FALLBACK_SYMBOLS)
-
-def _get_ftse100_symbols() -> List[str]:
-    url = 'https://en.wikipedia.org/wiki/FTSE_100_Index'
-    try:
-        r = requests.get(url, headers=HEADERS, timeout=10)
-        r.raise_for_status()
-        tables = pd.read_html(r.text)
-        for tbl in tables:
-            for col in ['Ticker', 'TIDM', 'Code']:
-                if col in tbl.columns:
-                    return [f"{t}.L" for t in tbl[col].astype(str).tolist()]
-        logger.warning('FTSE100 symbols: expected column not found.')
-        return []
-    except Exception as e:
-        logger.error(f'FTSE100 scrape failed: {e}', exc_info=True)
-        return []
-
-# -----------------------------------------------------------------------------
-# Tools — market data, metrics, fundamentals
-# -----------------------------------------------------------------------------
+@tool_guard
 def get_last_stock_price(symbol: str) -> Dict[str, Any]:
-    """Return the latest price and timestamp (Unix seconds) or error."""
-    try:
-        info = yf.Ticker(symbol).info
-        price = info.get('regularMarketPrice') or info.get('currentPrice')
-        ts = info.get('regularMarketTime') or 0
-        if price is None:
-            raise ValueError('No price field available')
-        return {'symbol': symbol, 'price': float(price), 'timestamp': int(ts)}
-    except Exception as e:
-        return {'error': f'Failed to fetch last price for {symbol}: {e}'}
+    """Return the latest price, currency and timestamp (Unix seconds) for a Yahoo symbol (e.g. 'AAPL', 'BP.L', '^FTSE')."""
+    sym = norm_symbol(symbol)
+    info = ticker_info(sym)
+    price = info.get("regularMarketPrice") or info.get("currentPrice")
+    ts = info.get("regularMarketTime") or 0
+    if price is None:
+        px = close_series(sym, "5d")
+        if px.empty:
+            return {"symbol": sym, "error": f"No price available for {sym}. Check the symbol (London listings need '.L')."}
+        return {"symbol": sym, "price": float(px.iloc[-1]), "as_of": str(px.index[-1].date()),
+                "currency": info.get("currency"), "source": "last_close"}
+    return {"symbol": sym, "price": float(price), "timestamp": int(ts),
+            "currency": info.get("currency"), "name": info.get("shortName")}
 
+
+@tool_guard
 def get_aggregated_stock_data(symbol: str, interval: str, start_date: str, end_date: str) -> Dict[str, Any]:
-    """Return OHLCV records for a given period/interval or error."""
-    try:
-        hist = yf.Ticker(symbol).history(start=start_date, end=end_date, interval=interval)
-        data = [{
-            'date': idx.strftime('%Y-%m-%d %H:%M:%S'),
-            'open': round(row['Open'], 4),
-            'high': round(row['High'], 4),
-            'low': round(row['Low'], 4),
-            'close': round(row['Close'], 4),
-            'volume': int(row['Volume'])
-        } for idx, row in hist.iterrows()]
-        return {'symbol': symbol, 'interval': interval, 'data': data}
-    except Exception as e:
-        return {'error': f'Failed to fetch aggregated data for {symbol}: {e}'}
+    """
+    Return OHLCV records between start_date and end_date (YYYY-MM-DD) at the given
+    interval ('1d', '1wk', '1mo'). Long ranges are thinned to keep output small.
+    """
+    sym = norm_symbol(symbol)
+    hist = yf.Ticker(sym).history(start=start_date, end=end_date, interval=interval)
+    if hist is None or hist.empty:
+        return {"symbol": sym, "error": "No data for that range/interval."}
+    rows = [{
+        "date": idx.strftime("%Y-%m-%d %H:%M"),
+        "open": round(float(r["Open"]), 4), "high": round(float(r["High"]), 4),
+        "low": round(float(r["Low"]), 4), "close": round(float(r["Close"]), 4),
+        "volume": int(r["Volume"]) if pd.notna(r["Volume"]) else None,
+    } for idx, r in hist.iterrows()]
+    thinned = downsample(rows, MAX_OHLCV_ROWS)
+    out = {"symbol": sym, "interval": interval, "rows": len(rows), "data": thinned}
+    if len(thinned) < len(rows):
+        out["note"] = f"{len(rows)} rows thinned to {len(thinned)}; use a coarser interval for full detail."
+    return out
 
+
+@tool_guard
 def get_major_index_symbols(index_name: str) -> Dict[str, Any]:
     """
-    Retrieve constituents for a supported index.
-    Supported keys: SP500, NASDAQ100, FTSE100, DOWJONES.
+    Retrieve the constituent symbols (Yahoo format) of a major index.
+    Supported: SP500 (S&P 500), NASDAQ100, FTSE100 (symbols end in '.L'), DOWJONES (DJIA).
+    Also returns 'benchmark_symbol' to use as the market index for beta/CAPM.
     """
-    idx = index_name.upper().replace(' ', '').replace('-', '').replace('_', '')
-    m = {
-        'SP500': _get_sp500_symbols,
-        'NASDAQ100': _get_nasdaq100_symbols,
-        'FTSE100': _get_ftse100_symbols,
-        'DOWJONES': lambda: ['AAPL','AMGN','AXP','BA','CAT','CRM','CSCO','CVX','DIS','GS','HD',
-                             'HON','IBM','INTC','JNJ','JPM','KO','MCD','MMM','MRK','MSFT','NKE',
-                             'PG','TRV','UNH','V','VZ','WBA','WMT','DOW']
-    }
-    if idx in m:
-        try:
-            syms = m[idx]()  # Invoke the mapped function for this index
-        except Exception as e:
-            return {'index_name': idx, 'symbols': [], 'error': f'Failed to fetch list for {idx}: {e}'}
-        if syms:
-            return {'index_name': idx, 'symbols': syms, 'count': len(syms), 'source': 'Wikipedia via pandas_read_html'}
-        return {'index_name': idx, 'symbols': [], 'error': f'Failed to scrape symbols for {idx}.'}
-    return {'index_name': 'Unknown', 'symbols': [], 'error': f"Index '{index_name}' not recognized. Supported: {', '.join(m.keys())}"}
+    return get_index_constituents(index_name)
 
+
+@tool_guard
 def get_risk_free_rate(exchange_or_country: str) -> Dict[str, Any]:
-    """Return annualized risk-free rate (decimal). Uses ^TNX by default; override via env."""
-    override = os.getenv('RISK_FREE_RATE_OVERRIDE')
-    if override is not None:
-        try:
-            return {'rate_decimal_annual': round(float(override), 6),
-                    'rate_symbol': 'override',
-                    'note': 'Provided via env override.'}
-        except Exception:
-            pass
-    proxy_map = {'US':'^TNX','USA':'^TNX','NASDAQ':'^TNX','NYSE':'^TNX',
-                 'UK':'^TNX','LSE':'^TNX','JAPAN':'^TNX','TOKYO':'^TNX'}
-    tick = proxy_map.get(exchange_or_country.upper().strip(), '^TNX')
-    try:
-        info = yf.Ticker(tick).info
-        y = info.get('regularMarketPrice') or info.get('currentPrice')
-        if y is None:
-            raise ValueError('yield not available')
-        return {'rate_decimal_annual': round(float(y) / 100.0, 6),
-                'rate_symbol': tick,
-                'note': '10Y yield proxy; use override for non-US.'}
-    except Exception as e:
-        return {'error': f'Failed to fetch risk-free proxy ({tick}) for {exchange_or_country}: {e}'}
+    """
+    Return the annualised risk-free rate as a decimal ('rate_decimal_annual', 0.042) and
+    as a percent ('rate_percent_annual', 4.2 — pass this to *_percent parameters).
+    US uses the 13-week T-bill (^IRX) with the 10-year (^TNX) as a fallback.
+    For non-US markets there is no reliable free Yahoo proxy; the US rate is
+    returned with a note — set RISK_FREE_RATE_OVERRIDE (a decimal, e.g. 0.045) to override.
+    """
+    import os
 
+    override = os.getenv("RISK_FREE_RATE_OVERRIDE")
+    if override:
+        rf = float(override)
+        return {"rate_decimal_annual": round(rf, 6), "rate_percent_annual": round(rf * 100, 4),
+                "rate_symbol": "override", "note": "Provided via RISK_FREE_RATE_OVERRIDE."}
+    region = (exchange_or_country or "US").upper().strip()
+    us = region in {"US", "USA", "NASDAQ", "NYSE", "SP500", "DOW", "DOWJONES", "NASDAQ100", "UNITED STATES"}
+    for sym in ("^IRX", "^TNX"):
+        px = close_series(sym, "1mo")
+        if not px.empty:
+            out = {"rate_decimal_annual": round(float(px.iloc[-1]) / 100.0, 6),
+                   "rate_percent_annual": round(float(px.iloc[-1]), 4), "rate_symbol": sym,
+                   "as_of": str(px.index[-1].date())}
+            if not us:
+                out["note"] = (f"US Treasury proxy used for '{exchange_or_country}'. "
+                               "Supply a local rate (e.g. UK Bank Rate) if precision matters.")
+            return out
+    return {"error": "Could not fetch a Treasury yield proxy (^IRX/^TNX)."}
+
+
+@tool_guard
 def get_historical_market_return(index_symbol: str, period: str) -> Dict[str, Any]:
-    """Return historical annualized market nominal return (decimal)."""
-    try:
-        s = yf.download(index_symbol, period=period, interval='1d', progress=False)['Close']
-        s = s.iloc[:, 0] if isinstance(s, pd.DataFrame) else s
-        s = s.dropna()
-        if len(s) < 20:
-            return {'error': f'Insufficient data for {index_symbol} over {period}.'}
-        tr = (s.iloc[-1] / s.iloc[0]) - 1
-        years = len(s) / 252.0
-        ann = ((1 + tr) ** (1 / years)) - 1 if years > 0 else 0.0
-        return {'index_symbol': index_symbol,
-                'period': period,
-                'annualized_market_return_decimal': round(float(ann), 6),
-                'note': 'Nominal return; subtract expected inflation for real return.'}
-    except Exception as e:
-        return {'error': f'Failed to calculate market return for {index_symbol}: {e}'}
+    """Return the annualised (CAGR) nominal return of an index/symbol over period, as a DECIMAL."""
+    if (err := check_period(period)):
+        return {"error": err}
+    px = close_series(index_symbol, period)
+    if len(px) < 20:
+        return {"error": f"Insufficient data for {index_symbol} over {period}."}
+    st = annualised_stats(px)
+    return {"index_symbol": norm_symbol(index_symbol), "period": period,
+            "annualized_market_return_decimal": round(st["annualized_return"], 6),
+            "annualized_volatility_decimal": round(st["annualized_volatility"], 6),
+            "note": "Nominal CAGR; subtract expected inflation for a real return."}
 
+
+# -----------------------------------------------------------------------------
+# Risk / return
+# -----------------------------------------------------------------------------
+@tool_guard
 def calculate_beta_and_volatility(stock_symbol: str, market_index_symbol: str, period: str) -> Dict[str, Any]:
     """
-    Compute CAPM Beta and annualized volatilities (decimal) using daily log returns (OLS fit).
-    Also returns percent mirrors for backward compatibility.
+    CAPM beta of stock vs market index (e.g. '^GSPC', '^FTSE', '^NDX') from aligned daily
+    log returns, plus annualised return (CAGR) and volatility for both. All DECIMALS.
     """
-    try:
-        data = yf.download([stock_symbol, market_index_symbol], period=period, interval='1d', progress=False)['Close'].dropna()
-        if data.empty or len(data) < 20:
-            return {'error': f'Insufficient data for {stock_symbol}/{market_index_symbol} over {period}.'}
-        rs = np.log(data[stock_symbol] / data[stock_symbol].shift(1)).dropna()
-        rm = np.log(data[market_index_symbol] / data[market_index_symbol].shift(1)).dropna()
-        n = min(len(rs), len(rm))
-        rs, rm = rs[-n:], rm[-n:]
-        if n < 20:
-            return {'error': f'Insufficient aligned data ({n} days).'}
-        beta, _ = np.polyfit(rm, rs, 1)
-        af = np.sqrt(252)
-        sv = rs.std(ddof=1) * af
-        mv = rm.std(ddof=1) * af
-        tr = (data[stock_symbol].iloc[-1] / data[stock_symbol].iloc[0]) - 1
-        years = len(data) / 252.0
-        ar = ((1 + tr) ** (1 / years)) - 1 if years > 0 else 0.0
-        result = {
-            'stock_symbol': stock_symbol,
-            'market_index_symbol': market_index_symbol,
-            'period': period,
-            'beta': round(float(beta), 4),
-            'stock_annualized_return': round(float(ar), 6),
-            'stock_annualized_volatility': round(float(sv), 6),
-            'market_annualized_volatility': round(float(mv), 6),
-            'note': 'Decimals returned; percent mirrors provided for compatibility.',
-        }
-        result.update({
-            'stock_annualized_return_percent': round(float(ar) * 100, 2),
-            'stock_annualized_volatility_percent': round(float(sv) * 100, 2),
-            'market_annualized_volatility_percent': round(float(mv) * 100, 2),
-        })
-        return result
-    except Exception as e:
-        return {'error': f'Financial calculation failed: {e}'}
+    if (err := check_period(period)):
+        return {"error": err}
+    s, m = norm_symbol(stock_symbol), norm_symbol(market_index_symbol)
+    data = close_frame([s, m], period).dropna()
+    if s not in data.columns or m not in data.columns or len(data) < 20:
+        return {"error": f"Insufficient overlapping data for {s}/{m} over {period}."}
+    rs = np.log(data[s] / data[s].shift(1)).dropna()
+    rm = np.log(data[m] / data[m].shift(1)).dropna()
+    cov = np.cov(rs, rm, ddof=1)
+    beta = cov[0, 1] / cov[1, 1]
+    corr = float(np.corrcoef(rs, rm)[0, 1])
+    ss, ms = annualised_stats(data[s]), annualised_stats(data[m])
+    return {
+        "stock_symbol": s, "market_index_symbol": m, "period": period, "observations": len(rs),
+        "beta": round(float(beta), 4), "correlation_with_market": round(corr, 4),
+        "stock_annualized_return": round(ss["annualized_return"], 6),
+        "stock_annualized_volatility": round(ss["annualized_volatility"], 6),
+        "market_annualized_return": round(ms["annualized_return"], 6),
+        "market_annualized_volatility": round(ms["annualized_volatility"], 6),
+        "units": "decimals (0.12 = 12%)",
+    }
 
+
+@tool_guard
 def compare_key_metrics(symbols: List[str], period: str) -> Dict[str, Any]:
-    """Compare performance metrics across symbols; returns metrics in percent."""
-    out = {}
-    try:
-        data = yf.download(symbols, period=period, interval='1d', progress=False)['Close']
-        if isinstance(data, pd.Series):
-            data = data.to_frame()
-        data = data.dropna(axis=1, how='all')
-        if data.empty:
-            return {'error': f'No sufficient data over {period}.'}
-        for sym in symbols:
-            if sym not in data.columns:
-                out[sym] = {'error': 'No data'}
-                continue
-            px = data[sym].dropna()
-            if len(px) < 20:
-                out[sym] = {'error': f'Only {len(px)} days'}
-                continue
-            r = np.log(px / px.shift(1)).dropna()
-            tr = (px.iloc[-1] / px.iloc[0]) - 1
-            ann_vol = r.std(ddof=1) * np.sqrt(252)
-            years = len(px) / 252.0
-            ann = ((1 + tr) ** (1 / years)) - 1 if years > 0 else 0.0
-            out[sym] = {
-                'total_return_percent': round(tr * 100, 2),
-                'annualized_return_percent': round(ann * 100, 2),
-                'annualized_volatility_percent': round(ann_vol * 100, 2),
-            }
-        return {'comparison_period': period, 'results': out}
-    except Exception as e:
-        return {'error': f'Comparison failed: {e}'}
+    """Compare total return, annualised return and volatility (PERCENT) across up to 25 symbols."""
+    if (err := check_period(period)):
+        return {"error": err}
+    syms = [norm_symbol(s) for s in symbols][:MAX_COMPARE_SYMBOLS]
+    data = close_frame(syms, period)
+    if data.empty:
+        return {"error": f"No data over {period}."}
+    out: Dict[str, Any] = {}
+    for sym in syms:
+        if sym not in data.columns:
+            out[sym] = {"error": "No data"}
+            continue
+        px = data[sym].dropna()
+        if len(px) < 20:
+            out[sym] = {"error": f"Only {len(px)} days"}
+            continue
+        st = annualised_stats(px)
+        out[sym] = {"total_return_percent": round(st["total_return"] * 100, 2),
+                    "annualized_return_percent": round(st["annualized_return"] * 100, 2),
+                    "annualized_volatility_percent": round(st["annualized_volatility"] * 100, 2),
+                    "return_to_volatility": round(st["annualized_return"] / st["annualized_volatility"], 3)
+                    if st["annualized_volatility"] else None}
+    res = {"comparison_period": period, "results": out}
+    if len(symbols) > MAX_COMPARE_SYMBOLS:
+        res["note"] = f"Only the first {MAX_COMPARE_SYMBOLS} symbols were compared."
+    return res
 
+
+# Return periods per year for each supported sampling interval (for annualising).
+PERIODS_PER_YEAR = {"1d": TRADING_DAYS, "5d": 52, "1wk": 52, "1mo": 12, "3mo": 4}
+
+
+@tool_guard
+def calculate_sharpe_ratio(symbol: str, risk_free_rate_percent: float, period: str = "5y",
+                           interval: str = "1d") -> Dict[str, Any]:
+    """
+    Annualised Sharpe = (annualised mean log return - Rf) / annualised std dev.
+    risk_free_rate_percent is in percent (4.5 = 4.5%). interval: '1d' (default), '1wk' or '1mo';
+    returns are annualised with the matching number of periods per year.
+    """
+    if (err := check_period(period)):
+        return {"error": err}
+    if interval not in PERIODS_PER_YEAR:
+        return {"error": f"Unsupported interval '{interval}'. Use one of: {', '.join(PERIODS_PER_YEAR)}."}
+    trading_days = PERIODS_PER_YEAR[interval]
+    rf = percent_to_decimal(risk_free_rate_percent)
+    px = close_series(symbol, period, interval)
+    if px.size < 20:
+        return {"symbol": norm_symbol(symbol), "error": "Insufficient prices"}
+    r = np.log(px / px.shift(1)).dropna()
+    mu = float(r.mean()) * trading_days
+    sigma = float(r.std(ddof=1)) * np.sqrt(trading_days)
+    if not sigma or np.isnan(sigma):
+        return {"symbol": norm_symbol(symbol), "error": "Zero/NaN volatility"}
+    return {"symbol": norm_symbol(symbol), "period": period, "interval": interval,
+            "risk_free_rate_decimal": rf, "sharpe_ratio": round((mu - rf) / sigma, 4),
+            "annualized_return": round(mu, 6), "annualized_volatility": round(sigma, 6)}
+
+
+@tool_guard
+def calculate_sortino_ratio(symbol: str, risk_free_rate_percent: float, period: str = "5y") -> Dict[str, Any]:
+    """
+    Annualised Sortino = (annualised mean return - Rf) / annualised downside deviation.
+    risk_free_rate_percent is in percent (4.2 = 4.2%).
+    """
+    if (err := check_period(period)):
+        return {"error": err}
+    rf = percent_to_decimal(risk_free_rate_percent)
+    px = close_series(symbol, period)
+    if px.size < 20:
+        return {"symbol": norm_symbol(symbol), "error": "Insufficient prices"}
+    r = px.pct_change().dropna()
+    mar_d = (1 + rf) ** (1 / TRADING_DAYS) - 1
+    dd = np.minimum(0.0, r - mar_d)
+    dd_var = float(np.mean(np.square(dd)))
+    if dd_var <= 0:
+        return {"symbol": norm_symbol(symbol), "error": "No downside variance"}
+    dstd = np.sqrt(dd_var) * np.sqrt(TRADING_DAYS)
+    mean_ann = float(r.mean()) * TRADING_DAYS
+    return {"symbol": norm_symbol(symbol), "period": period, "risk_free_rate_decimal": rf,
+            "sortino_ratio": round((mean_ann - rf) / dstd, 4),
+            "annualized_return": round(mean_ann, 6), "annualized_downside_volatility": round(float(dstd), 6)}
+
+
+@tool_guard
+def calculate_correlation_matrix(symbols: List[str], period: str = "5y") -> Dict[str, Any]:
+    """Correlation matrix of daily log returns across 2–25 symbols."""
+    if (err := check_period(period)):
+        return {"error": err}
+    syms = [norm_symbol(s) for s in symbols][:MAX_COMPARE_SYMBOLS]
+    if len(syms) < 2:
+        return {"error": "Requires at least two symbols"}
+    data = close_frame(syms, period)
+    if data.shape[1] < 2:
+        return {"error": "Less than two symbols with data"}
+    lr = np.log(data / data.shift(1)).dropna(how="all")
+    cm = lr.corr().round(4)
+    return {"period": period, "symbols": list(cm.columns),
+            "correlation_matrix": {r: cm.loc[r].to_dict() for r in cm.index}}
+
+
+@tool_guard
+def calculate_treynor_ratio(symbol: str, risk_free_rate_percent: float, annualized_return: float, beta: float) -> Dict[str, Any]:
+    """
+    Treynor = (annualized_return - Rf) / beta.
+    annualized_return is a DECIMAL (0.22 = 22%); risk_free_rate_percent is in percent (4.0 = 4%).
+    """
+    rf = percent_to_decimal(risk_free_rate_percent)
+    ar, b = float(annualized_return), float(beta)
+    if abs(b) < 1e-9:
+        return {"symbol": symbol, "error": "Beta too close to zero"}
+    return {"symbol": norm_symbol(symbol), "treynor_ratio": round((ar - rf) / b, 6),
+            "annualized_return": ar, "beta": b, "risk_free_rate_decimal": rf}
+
+
+@tool_guard
+def calculate_jensens_alpha(symbol: str, risk_free_rate_percent: float, annualized_return: float,
+                            beta: float, market_return: float) -> Dict[str, Any]:
+    """
+    Jensen's alpha = actual return - [Rf + beta * (market_return - Rf)].
+    annualized_return and market_return are DECIMALS; risk_free_rate_percent is in percent.
+    """
+    rf = percent_to_decimal(risk_free_rate_percent)
+    ar, mr, b = float(annualized_return), float(market_return), float(beta)
+    exp = rf + b * (mr - rf)
+    return {"symbol": norm_symbol(symbol), "jensens_alpha": round(ar - exp, 6),
+            "expected_return_capm": round(exp, 6),
+            "inputs": {"risk_free_rate_decimal": rf, "annualized_return": ar, "beta": b, "market_return": mr}}
+
+
+@tool_guard
+def calculate_capm_expected_return(stock_symbol: str, market_index_symbol: str, period: str = "5y",
+                                   risk_free_rate_percent: Optional[float] = None) -> Dict[str, Any]:
+    """
+    One-shot CAPM: beta (vs market_index_symbol), market CAGR and risk-free rate →
+    E(R) = Rf + beta * (Rm - Rf), plus Jensen's alpha vs the stock's actual CAGR.
+    risk_free_rate_percent optional (4.5 = 4.5%); fetched automatically if omitted.
+    """
+    b = calculate_beta_and_volatility(stock_symbol, market_index_symbol, period)
+    if "error" in b:
+        return b
+    if risk_free_rate_percent is None:
+        rfr = get_risk_free_rate("US" if not market_index_symbol.upper().endswith(("FTSE", ".L")) else "UK")
+        if "error" in rfr:
+            return rfr
+        rf, rf_src = rfr["rate_decimal_annual"], rfr.get("rate_symbol")
+    else:
+        rf, rf_src = percent_to_decimal(risk_free_rate_percent), "user"
+    rm, beta = b["market_annualized_return"], b["beta"]
+    exp = rf + beta * (rm - rf)
+    return {"stock_symbol": b["stock_symbol"], "market_index_symbol": b["market_index_symbol"], "period": period,
+            "beta": beta, "risk_free_rate_decimal": rf, "risk_free_source": rf_src,
+            "market_return_decimal": rm, "market_risk_premium": round(rm - rf, 6),
+            "capm_expected_return": round(exp, 6),
+            "actual_annualized_return": b["stock_annualized_return"],
+            "jensens_alpha": round(b["stock_annualized_return"] - exp, 6),
+            "units": "decimals (0.12 = 12%)"}
+
+
+# -----------------------------------------------------------------------------
+# Technicals
+# -----------------------------------------------------------------------------
+@tool_guard
 def generate_time_series_chart_data(symbol: str, period: str, metric: str) -> Dict[str, Any]:
-    """Prepare time-series points for charting a single metric (Close/Open/High/Low/Volume)."""
-    if metric not in ['Close', 'Open', 'High', 'Low', 'Volume']:
-        return {'error': f"Invalid metric '{metric}'."}
-    try:
-        df = yf.download(symbol, period=period, interval='1d', progress=False)
-        if df.empty or metric not in df.columns:
-            return {'error': f'No {metric} data for {symbol} over {period}'}
-        pts = []
-        for idx, row in df.iterrows():
-            val = int(row[metric]) if metric == 'Volume' else round(float(row[metric]), 4)
-            pts.append({'date': idx.strftime('%Y-%m-%d'), 'value': val})
-        return {'symbol': symbol, 'metric': metric, 'period': period,
-                'title': f'{symbol} {metric} over {period}', 'data_points': pts}
-    except Exception as e:
-        return {'error': f'Chart data failed: {e}'}
+    """Time-series points for charting one metric (Close/Open/High/Low/Volume). Thinned to ~260 points."""
+    metric = metric.capitalize()
+    if metric not in ["Close", "Open", "High", "Low", "Volume"]:
+        return {"error": f"Invalid metric '{metric}'."}
+    if (err := check_period(period)):
+        return {"error": err}
+    df = ohlcv_frame(symbol, period)
+    if df.empty or metric not in df.columns:
+        return {"error": f"No {metric} data for {symbol} over {period}"}
+    s = df[metric].dropna()
+    pts = [{"date": idx.strftime("%Y-%m-%d"), "value": int(v) if metric == "Volume" else round(float(v), 4)}
+           for idx, v in s.items()]
+    return {"symbol": norm_symbol(symbol), "metric": metric, "period": period,
+            "title": f"{norm_symbol(symbol)} {metric} over {period}",
+            "data_points": downsample(pts, MAX_CHART_POINTS), "total_points": len(pts)}
 
-def get_technical_indicators(symbol: str, period: str,
-                             short_window: int = 12, long_window: int = 26,
+
+@tool_guard
+def get_technical_indicators(symbol: str, period: str, short_window: int = 12, long_window: int = 26,
                              signal_window: int = 9, ma_window: int = 20) -> Dict[str, Any]:
-    """Compute SMA, MACD line/signal/histogram, and RSI; return latest values or error."""
-    try:
-        df = yf.download(symbol, period=period, interval='1d', progress=False)
-        if df.empty:
-            return {'error': f'No data for {symbol} over {period}'}
-        df['Close'] = df['Close'].ffill()
-        # SMA
-        df['SMA'] = df['Close'].rolling(window=ma_window).mean()
-        # MACD
-        df['EMA_Short'] = df['Close'].ewm(span=short_window, adjust=False).mean()
-        df['EMA_Long'] = df['Close'].ewm(span=long_window, adjust=False).mean()
-        df['MACD_Line'] = df['EMA_Short'] - df['EMA_Long']
-        df['Signal_Line'] = df['MACD_Line'].ewm(span=signal_window, adjust=False).mean()
-        df['MACD_Histogram'] = df['MACD_Line'] - df['Signal_Line']
-        # RSI
-        delta = df['Close'].diff(1)
-        gain = delta.where(delta > 0, 0)
-        loss = -delta.where(delta < 0, 0)
-        avg_gain = gain.ewm(com=13, adjust=False).mean()
-        avg_loss = loss.ewm(com=13, adjust=False).mean()
-        rs = avg_gain / avg_loss
-        df['RSI'] = 100 - (100 / (1 + rs))
-        df.dropna(inplace=True)
-        last = df.iloc[-1]
-        return {
-            'symbol': symbol.upper(),
-            'period': period,
-            'latest_close_price': round(float(last['Close']), 2),
-            'latest_sma': round(float(last['SMA']), 2),
-            'latest_rsi': round(float(last['RSI']), 2),
-            'latest_macd_line': round(float(last['MACD_Line']), 4),
-            'latest_macd_signal': round(float(last['Signal_Line']), 4),
-            'latest_macd_histogram': round(float(last['MACD_Histogram']), 4),
-            'note': 'RSI>70 overbought, <30 oversold.'
-        }
-    except Exception as e:
-        return {'error': f'Indicators failed: {e}'}
+    """Latest SMA(ma_window), MACD line/signal/histogram and RSI(14, Wilder) for a symbol."""
+    if (err := check_period(period)):
+        return {"error": err}
+    close = close_series(symbol, period).ffill()
+    if len(close) < max(long_window + signal_window, ma_window, 15):
+        return {"error": f"Not enough data for {symbol} over {period} (need a longer period)."}
+    sma = close.rolling(ma_window).mean()
+    ema_s = close.ewm(span=short_window, adjust=False).mean()
+    ema_l = close.ewm(span=long_window, adjust=False).mean()
+    macd = ema_s - ema_l
+    signal = macd.ewm(span=signal_window, adjust=False).mean()
+    delta = close.diff()
+    gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+    loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+    rsi = 100 - 100 / (1 + gain / loss.replace(0, np.nan))
+    last_rsi = float(rsi.iloc[-1]) if pd.notna(rsi.iloc[-1]) else 100.0
+    return {
+        "symbol": norm_symbol(symbol), "period": period, "as_of": str(close.index[-1].date()),
+        "latest_close_price": round(float(close.iloc[-1]), 2),
+        f"latest_sma_{ma_window}": round(float(sma.iloc[-1]), 2),
+        "price_vs_sma": "above" if close.iloc[-1] > sma.iloc[-1] else "below",
+        "latest_rsi_14": round(last_rsi, 2),
+        "latest_macd_line": round(float(macd.iloc[-1]), 4),
+        "latest_macd_signal": round(float(signal.iloc[-1]), 4),
+        "latest_macd_histogram": round(float(macd.iloc[-1] - signal.iloc[-1]), 4),
+        "note": "RSI>70 overbought, <30 oversold; positive MACD histogram = bullish momentum.",
+    }
 
+
+@tool_guard
 def get_on_balance_volume(symbol: str, period: str) -> Dict[str, Any]:
-    """Calculate OBV (cumulative signed volume); return latest value or error."""
-    try:
-        df = yf.download(symbol, period=period, interval='1d', progress=False)[['Close', 'Volume']].dropna()
-        if df.empty or len(df) < 2:
-            return {'error': f'Insufficient data for OBV ({symbol})'}
-        direction = np.sign(df['Close'].diff()).fillna(0)
-        df['OBV'] = (df['Volume'].astype(np.int64) * direction).cumsum()
-        last = df['OBV'].iloc[-1]
-        if pd.isna(last):
-            return {'error': 'OBV NaN'}
-        return {'symbol': symbol.upper(), 'period': period, 'latest_on_balance_volume': int(last)}
-    except Exception as e:
-        return {'error': f'OBV failed: {e}'}
+    """On-Balance Volume: latest value plus its 20-day trend vs price trend."""
+    if (err := check_period(period)):
+        return {"error": err}
+    df = ohlcv_frame(symbol, period)[["Close", "Volume"]].dropna()
+    if len(df) < 2:
+        return {"error": f"Insufficient data for OBV ({symbol})"}
+    direction = np.sign(df["Close"].diff()).fillna(0)
+    obv = (df["Volume"].astype(np.int64) * direction).cumsum()
+    lb = min(20, len(df) - 1)
+    return {"symbol": norm_symbol(symbol), "period": period, "as_of": str(df.index[-1].date()),
+            "latest_on_balance_volume": int(obv.iloc[-1]),
+            "obv_change_last_20d": int(obv.iloc[-1] - obv.iloc[-1 - lb]),
+            "price_change_last_20d_percent": round(float(df["Close"].iloc[-1] / df["Close"].iloc[-1 - lb] - 1) * 100, 2),
+            "note": "Rising price with falling OBV suggests weak conviction (divergence)."}
 
+
+# -----------------------------------------------------------------------------
+# Fundamentals
+# -----------------------------------------------------------------------------
+def _row(df: Optional[pd.DataFrame], names: List[str], col: int) -> float:
+    """First available statement row among `names` for column `col` (NaN if absent)."""
+    if df is None or df.empty or col >= df.shape[1]:
+        return np.nan
+    for n in names:
+        if n in df.index:
+            v = df.iloc[df.index.get_loc(n), col]
+            if isinstance(v, pd.Series):
+                v = v.iloc[0]
+            if pd.notna(v):
+                return float(v)
+    return np.nan
+
+
+@tool_guard
 def calculate_ebitda(symbol: str) -> Dict[str, Any]:
-    """
-    Calculate EBITDA using best available path:
-      1) Prefer explicit 'ebitda' from .info
-      2) Fallback: EBIT + D&A
-      3) Fallback: Net Income + Interest Expense + Tax Provision + D&A
-    """
-    try:
-        t = yf.Ticker(symbol)
-        info = t.info
-        e = info.get('ebitda')
-        if e:
-            return {'symbol': symbol.upper(), 'ebitda': float(e), 'source': 'info'}
-        fin = t.financials
-        if fin.empty:
-            return {'error': f'No financials for {symbol}'}
-        latest = fin.iloc[:, 0]
-        ebit = latest.get('Ebit') or latest.get('Operating Income')
-        da = latest.get('Depreciation And Amortization')
-        if ebit is not None and da is not None:
-            return {'symbol': symbol.upper(), 'ebitda': float(ebit + da), 'source': 'ebit_plus_da'}
-        ni = latest.get('Net Income')
-        ie = latest.get('Interest Expense') or latest.get('Interest Expense Non Operating') or 0
-        tax = latest.get('Tax Provision')
-        if ni is None or tax is None or da is None:
-            return {'error': 'Missing components for EBITDA add-back'}
-        return {'symbol': symbol.upper(), 'ebitda': float(ni + ie + tax + da), 'source': 'net_income_addback'}
-    except Exception as e:
-        logger.error(f'EBITDA failed: {e}')
-        return {'error': f'EBITDA failed: {e}'}
+    """EBITDA: Yahoo 'ebitda' field, else statement EBITDA, else EBIT + D&A, else NI + interest + tax + D&A."""
+    t = yf.Ticker(norm_symbol(symbol))
+    e = (t.info or {}).get("ebitda")
+    if e:
+        return {"symbol": norm_symbol(symbol), "ebitda": float(e), "source": "info"}
+    fin = t.financials
+    if fin is None or fin.empty:
+        return {"error": f"No financials for {symbol}"}
+    v = _row(fin, ["EBITDA", "Normalized EBITDA"], 0)
+    if pd.notna(v):
+        return {"symbol": norm_symbol(symbol), "ebitda": v, "source": "income_statement"}
+    ebit = _row(fin, ["EBIT", "Operating Income"], 0)
+    da = _row(fin, ["Reconciled Depreciation", "Depreciation And Amortization"], 0)
+    if pd.notna(ebit) and pd.notna(da):
+        return {"symbol": norm_symbol(symbol), "ebitda": ebit + da, "source": "ebit_plus_da"}
+    ni, ie = _row(fin, ["Net Income"], 0), _row(fin, ["Interest Expense"], 0)
+    tax = _row(fin, ["Tax Provision"], 0)
+    if any(pd.isna(x) for x in (ni, tax, da)):
+        return {"error": "Missing components for EBITDA add-back"}
+    return {"symbol": norm_symbol(symbol), "ebitda": ni + (0 if pd.isna(ie) else ie) + tax + da,
+            "source": "net_income_addback"}
 
+
+@tool_guard
 def get_pe_ratio(symbol: str) -> Dict[str, Any]:
-    """Retrieve trailing P/E ratio if positive; error otherwise."""
-    try:
-        pe = yf.Ticker(symbol).info.get('trailingPE')
-        if pe and pe > 0:
-            return {'symbol': symbol, 'price_to_earnings_ratio': float(pe), 'note': 'Trailing P/E'}
-        return {'symbol': symbol, 'error': 'P/E missing or non-positive'}
-    except Exception as e:
-        return {'error': f'PE failed: {e}'}
+    """Trailing (and forward, if available) P/E ratio."""
+    info = ticker_info(symbol)
+    pe, fpe = info.get("trailingPE"), info.get("forwardPE")
+    if pe and pe > 0:
+        return {"symbol": norm_symbol(symbol), "price_to_earnings_ratio": float(pe),
+                "forward_pe": float(fpe) if fpe else None, "note": "Trailing P/E"}
+    return {"symbol": norm_symbol(symbol), "error": "P/E missing or non-positive (loss-making?)",
+            "forward_pe": float(fpe) if fpe else None}
 
-def calculate_sharpe_ratio(symbol: str, risk_free_rate: float,
-                            period: str = '5y', interval: str = '1d',
-                            trading_days: int = 252, auto_adjust: bool = True) -> Dict[str, Any]:
-    """Annualized Sharpe = (annualized mean log return - Rf_decimal) / annualized std dev."""
-    try:
-        rf = float(risk_free_rate) / 100.0
-        df = yf.download(symbol, period=period, interval=interval, progress=False, auto_adjust=auto_adjust)
-        if df is None or df.empty:
-            return {'symbol': symbol, 'error': 'No data'}
-        col = 'Close' if auto_adjust else ('Adj Close' if 'Adj Close' in df.columns else 'Close')
-        px = df[col].astype(float).dropna()
-        if px.size < 2:
-            return {'symbol': symbol, 'error': 'Insufficient prices'}
-        r = np.log(px / px.shift(1)).dropna()
-        mu = float(r.mean().item()) * trading_days
-        sigma = float(r.std(ddof=1).item()) * np.sqrt(trading_days)
-        if sigma <= 1e-12 or np.isnan(sigma):
-            return {'symbol': symbol, 'error': 'Zero/NaN volatility'}
-        sr = (mu - rf) / sigma
-        return {'symbol': symbol, 'period': period,
-                'risk_free_rate_percent': float(risk_free_rate),
-                'sharpe_ratio': round(sr, 6),
-                'annualized_return': round(mu, 6),
-                'annualized_volatility': round(sigma, 6)}
-    except Exception as e:
-        return {'symbol': symbol, 'error': f'Internal error: {e}'}
 
-def calculate_sortino_ratio(symbol: str, risk_free_rate: float, period: str = '5y') -> Dict[str, Any]:
-    """Annualized Sortino = (annualized mean arithmetic return - Rf_decimal) / annualized downside std dev."""
-    try:
-        rf = float(risk_free_rate) / 100.0
-        df = yf.download(symbol, period=period, interval='1d', progress=False, auto_adjust=True)
-        if df is None or df.empty:
-            return {'symbol': symbol, 'error': 'No data'}
-        px = df['Close'].astype(float).dropna()
-        if px.size < 2:
-            return {'symbol': symbol, 'error': 'Insufficient prices'}
-        r = px.pct_change().dropna()
-        td = 252
-        mar_d = (1 + rf) ** (1 / td) - 1
-        dd = np.minimum(0.0, r - mar_d)
-        dd_var = np.nanmean(np.square(dd))
-        if np.isnan(dd_var) or dd_var <= 0.0:
-            return {'symbol': symbol, 'error': 'No downside variance'}
-        dstd = np.sqrt(dd_var) * np.sqrt(td)
-        mean_ann = float(r.mean().item()) * td
-        srt = (mean_ann - rf) / dstd
-        return {'symbol': symbol, 'period': period,
-                'risk_free_rate_percent': float(risk_free_rate),
-                'sortino_ratio': round(srt, 6),
-                'annualized_return': round(mean_ann, 6),
-                'annualized_downside_volatility': round(dstd, 6)}
-    except Exception as e:
-        return {'symbol': symbol, 'error': f'Sortino failed: {e}'}
-
-def calculate_correlation_matrix(symbols: List[str], period: str = '5y') -> Dict[str, Any]:
-    """Compute correlation matrix (JSON) of log returns across symbols; return error if insufficient."""
-    if len(symbols) < 2:
-        return {'error': 'Requires at least two symbols'}
-    try:
-        raw = yf.download(symbols, period=period, interval='1d', progress=False, auto_adjust=True)
-        if raw is None or raw.empty:
-            return {'error': 'No data'}
-        if isinstance(raw, pd.DataFrame) and 'Close' in raw.columns and raw.columns.nlevels == 2:
-            data = raw['Close'].copy()
-        elif isinstance(raw, pd.DataFrame) and 'Close' in raw.columns and raw.columns.nlevels == 1:
-            data = raw[['Close']].copy() if len(symbols) == 1 else raw['Close'] if 'Close' in raw else raw
-            if isinstance(data, pd.Series):
-                data = data.to_frame(name=symbols[0])
-        else:
-            data = raw['Adj Close'].copy() if 'Adj Close' in raw.columns else raw.copy()
-            if isinstance(data, pd.Series):
-                data = data.to_frame(name=symbols[0])
-        data.dropna(axis=1, how='all', inplace=True)
-        if data.shape[1] < 2:
-            return {'error': 'Less than two valid symbols'}
-        lr = np.log(data / data.shift(1)).dropna(how='all')
-        if lr.empty or lr.shape[1] < 2:
-            return {'error': 'Insufficient common return data'}
-        cm = lr.corr()
-        return {'period': period, 'symbols': list(cm.columns), 'correlation_matrix_json': cm.to_json(orient='index')}
-    except Exception as e:
-        return {'error': f'Correlation failed: {e}'}
-
-def calculate_treynor_ratio(symbol: str, risk_free_rate: float, annualized_return: float, beta: float) -> Dict[str, Any]:
-    """Treynor Ratio = (Annualized Return - Rf_decimal) / Beta; returns decimals."""
-    try:
-        rf = float(risk_free_rate) / 100.0
-        ar = float(annualized_return)
-        b = float(beta)
-        if abs(b) < 1e-12:
-            return {'symbol': symbol,
-                    'treynor_ratio': None,
-                    'annualized_return': ar,
-                    'beta': b,
-                    'risk_free_rate_percent': float(risk_free_rate),
-                    'error': 'Beta too close to zero'}
-        tr = (ar - rf) / b
-        return {'symbol': symbol,
-                'treynor_ratio': float(tr),
-                'annualized_return': float(ar),
-                'beta': float(b),
-                'risk_free_rate_percent': float(risk_free_rate)}
-    except Exception as e:
-        logger.error(f'Treynor failed: {e}')
-        return {'symbol': symbol, 'error': f'Treynor failed: {e}'}
-
+@tool_guard
 def calculate_piotroski_f_score(symbol: str) -> Dict[str, Any]:
-    """Compute Piotroski F-Score (0–9) using latest two annual columns across statements."""
-    def safe_get(df, row, col_idx):
-        try:
-            if df is None or df.empty or col_idx < 0 or col_idx >= df.shape[1]:
-                return np.nan
-            col = df.columns[col_idx]
-            val = df.at[row, col] if row in df.index else np.nan
-            return float(val) if pd.notna(val) else np.nan
-        except Exception:
-            return np.nan
-    f = 0
-    details = {}
-    try:
-        t = yf.Ticker(symbol)
-        inc, bs, cf = getattr(t, 'financials', None), getattr(t, 'balance_sheet', None), getattr(t, 'cashflow', None)
-        if inc is None or bs is None or cf is None or inc.shape[1] < 2 or bs.shape[1] < 2 or cf.shape[1] < 2:
-            return {'symbol': symbol, 'piotroski_f_score': np.nan, 'error': 'Missing/insufficient financial tables'}
-        T, Tm1 = 0, 1
-        # Profitability
-        niT = safe_get(inc, 'Net Income', T); taT = safe_get(bs, 'Total Assets', T)
-        niTm1 = safe_get(inc, 'Net Income', Tm1); taTm1 = safe_get(bs, 'Total Assets', Tm1)
-        roaT = niT / taT if pd.notna(niT) and pd.notna(taT) and taT != 0 else np.nan
-        roaTm1 = niTm1 / taTm1 if pd.notna(niTm1) and pd.notna(taTm1) and taTm1 != 0 else np.nan
-        details['P1_ROA_Positive'] = pd.notna(roaT) and roaT > 0; f += int(details['P1_ROA_Positive'])
-        cfoT = safe_get(cf, 'Total Cash From Operating Activities', T)
-        details['P2_CFO_Positive'] = pd.notna(cfoT) and cfoT > 0; f += int(details['P2_CFO_Positive'])
-        details['P3_ROA_Improvement'] = pd.notna(roaT) and pd.notna(roaTm1) and roaT > roaTm1; f += int(details['P3_ROA_Improvement'])
-        details['P4_CFO_vs_NetIncome'] = pd.notna(cfoT) and pd.notna(niT) and cfoT > niT; f += int(details['P4_CFO_vs_NetIncome'])
-        # Leverage/Liquidity
-        ltdT = safe_get(bs, 'Long Term Debt', T); ltdTm1 = safe_get(bs, 'Long Term Debt', Tm1)
-        details['L1_Debt_Decrease'] = pd.notna(ltdT) and pd.notna(ltdTm1) and ltdT <= ltdTm1; f += int(details['L1_Debt_Decrease'])
-        caT = safe_get(bs, 'Current Assets', T); clT = safe_get(bs, 'Current Liabilities', T)
-        caTm1 = safe_get(bs, 'Current Assets', Tm1); clTm1 = safe_get(bs, 'Current Liabilities', Tm1)
-        crT = caT / clT if pd.notna(caT) and pd.notna(clT) and clT != 0 else np.nan
-        crTm1 = caTm1 / clTm1 if pd.notna(caTm1) and pd.notna(clTm1) and clTm1 != 0 else np.nan
-        details['L2_Current_Ratio_Improvement'] = pd.notna(crT) and pd.notna(crTm1) and crT > crTm1; f += int(details['L2_Current_Ratio_Improvement'])
-        csT = safe_get(bs, 'Common Stock', T); csTm1 = safe_get(bs, 'Common Stock', Tm1)
-        details['L3_No_New_Shares'] = pd.notna(csT) and pd.notna(csTm1) and csT <= csTm1; f += int(details['L3_No_New_Shares'])
-        # Operating Efficiency
-        gpT = safe_get(inc, 'Gross Profit', T); revT = safe_get(inc, 'Total Revenue', T)
-        gpTm1 = safe_get(inc, 'Gross Profit', Tm1); revTm1 = safe_get(inc, 'Total Revenue', Tm1)
-        gmT = gpT / revT if pd.notna(gpT) and pd.notna(revT) and revT != 0 else np.nan
-        gmTm1 = gpTm1 / revTm1 if pd.notna(gpTm1) and pd.notna(revTm1) and revTm1 != 0 else np.nan
-        details['O1_Gross_Margin_Improvement'] = pd.notna(gmT) and pd.notna(gmTm1) and gmT > gmTm1; f += int(details['O1_Gross_Margin_Improvement'])
-        atT = revT / taT if pd.notna(revT) and pd.notna(taT) and taT != 0 else np.nan
-        atTm1 = revTm1 / taTm1 if pd.notna(revTm1) and pd.notna(taTm1) and taTm1 != 0 else np.nan
-        details['O2_Asset_Turnover_Improvement'] = pd.notna(atT) and pd.notna(atTm1) and atT > atTm1; f += int(details['O2_Asset_Turnover_Improvement'])
-        if any(pd.isna(x) for x in [roaT, roaTm1, cfoT, crT, crTm1, gmT, gmTm1, atT, atTm1]):
-            return {'symbol': symbol, 'piotroski_f_score': int(f), 'breakdown': details,
-                    'warning': 'Partial input (NaN) encountered.'}
-        return {'symbol': symbol, 'piotroski_f_score': int(f), 'breakdown': details}
-    except Exception as e:
-        logger.error(f'Piotroski failed: {e}')
-        return {'symbol': symbol, 'piotroski_f_score': np.nan, 'error': f'Piotroski failed: {e}'}
+    """Piotroski F-Score (0–9) from the latest two annual statements, with per-criterion breakdown."""
+    t = yf.Ticker(norm_symbol(symbol))
+    inc, bs, cf = t.financials, t.balance_sheet, t.cashflow
+    if any(x is None or x.empty or x.shape[1] < 2 for x in (inc, bs, cf)):
+        return {"symbol": norm_symbol(symbol), "error": "Missing/insufficient annual statements"}
 
-def calculate_jensens_alpha(symbol: str, risk_free_rate: float, annualized_return: float,
-                             beta: float, market_return: float) -> Dict[str, Any]:
-    """Jensen's Alpha = actual annualized return - CAPM expected return; returns decimals."""
-    try:
-        rf = float(risk_free_rate) / 100.0
-        ar = float(annualized_return)
-        mr = float(market_return)
-        b = float(beta)
-        exp = rf + b * (mr - rf)
-        alpha = ar - exp
-        return {'symbol': symbol,
-                'jensens_alpha': float(alpha),
-                'expected_return_capm': float(exp),
-                'inputs': {'risk_free_rate_percent': float(risk_free_rate),
-                           'annualized_return': ar,
-                           'beta': b,
-                           'market_return': mr}}
-    except Exception as e:
-        logger.error(f"Jensen's alpha failed: {e}")
-        return {'symbol': symbol, 'error': f"Jensen's alpha failed: {e}"}
+    def g(df, names, c):
+        return _row(df, names, c)
 
+    ni = [g(inc, ["Net Income", "Net Income Common Stockholders"], c) for c in (0, 1)]
+    ta = [g(bs, ["Total Assets"], c) for c in (0, 1)]
+    cfo = g(cf, ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities",
+                 "Total Cash From Operating Activities"], 0)
+    ltd = [g(bs, ["Long Term Debt", "Long Term Debt And Capital Lease Obligation"], c) for c in (0, 1)]
+    ca = [g(bs, ["Current Assets", "Total Current Assets"], c) for c in (0, 1)]
+    cl = [g(bs, ["Current Liabilities", "Total Current Liabilities"], c) for c in (0, 1)]
+    sh = [g(bs, ["Ordinary Shares Number", "Share Issued"], c) for c in (0, 1)]
+    gp = [g(inc, ["Gross Profit"], c) for c in (0, 1)]
+    rev = [g(inc, ["Total Revenue", "Operating Revenue"], c) for c in (0, 1)]
+
+    def div(a, b):
+        return a / b if pd.notna(a) and pd.notna(b) and b != 0 else np.nan
+
+    roa = [div(ni[i], ta[i]) for i in (0, 1)]
+    cr = [div(ca[i], cl[i]) for i in (0, 1)]
+    gm = [div(gp[i], rev[i]) for i in (0, 1)]
+    at = [div(rev[i], ta[i]) for i in (0, 1)]
+
+    def ok(cond, *vals):
+        return bool(all(pd.notna(v) for v in vals) and cond())
+
+    d = {
+        "P1_ROA_Positive": ok(lambda: roa[0] > 0, roa[0]),
+        "P2_CFO_Positive": ok(lambda: cfo > 0, cfo),
+        "P3_ROA_Improvement": ok(lambda: roa[0] > roa[1], *roa),
+        "P4_Accruals_CFO_gt_NetIncome": ok(lambda: cfo > ni[0], cfo, ni[0]),
+        # No long-term debt in either year counts as "not increased"
+        "L1_Leverage_Not_Increased": ok(lambda: ltd[0] <= ltd[1], *ltd) or (pd.isna(ltd[0]) and pd.isna(ltd[1])),
+        "L2_Current_Ratio_Improvement": ok(lambda: cr[0] > cr[1], *cr),
+        "L3_No_New_Shares": ok(lambda: sh[0] <= sh[1], *sh),
+        "O1_Gross_Margin_Improvement": ok(lambda: gm[0] > gm[1], *gm),
+        "O2_Asset_Turnover_Improvement": ok(lambda: at[0] > at[1], *at),
+    }
+    missing = [k for k, v in {"ROA": roa[0], "CFO": cfo, "current_ratio": cr[0], "gross_margin": gm[0],
+                              "shares": sh[0]}.items() if pd.isna(v)]
+    out = {"symbol": norm_symbol(symbol), "piotroski_f_score": int(sum(d.values())), "breakdown": d,
+           "fiscal_years": [str(c.date()) if hasattr(c, "date") else str(c) for c in inc.columns[:2]]}
+    if missing:
+        out["warning"] = f"Inputs unavailable (scored as fail): {', '.join(missing)}"
+    return out
+
+
+@tool_guard
 def calculate_peg_ratio(symbol: str) -> Dict[str, Any]:
-    """
-    PEG ratio — return BOTH common variants to remove unit ambiguity:
-      - growth_decimal: e.g., 0.15
-      - growth_percent: 15.0
-      Returned:
-        peg_ratio_decimal_denominator = PE / growth_decimal
-        peg_ratio_percent_denominator = PE / growth_percent
-    """
-    try:
-        info = getattr(yf.Ticker(symbol), 'info', {}) or {}
-        pe = info.get('trailingPE') or info.get('peRatio') or info.get('trailing_pe')
-        try:
-            pe = float(pe) if pe is not None else None
-        except Exception:
-            pe = None
-        growth = None
-        for k in ['earningsGrowth', 'forwardEpsGrowth', 'earningsQuarterlyGrowth']:
-            v = info.get(k)
-            if v is None:
-                continue
-            try:
-                growth = float(v)  # expected decimal
-                break
-            except Exception:
-                continue
-        if pe is None or growth is None or growth <= 0 or growth > 2.0:
-            return {'symbol': symbol,
-                    'peg_ratio_decimal_denominator': np.nan,
-                    'peg_ratio_percent_denominator': np.nan,
-                    'error': 'Missing/implausible inputs (PE or growth).'}
-        growth_decimal = float(growth)
-        growth_percent = growth_decimal * 100.0
-        peg_dec = float(pe) / growth_decimal
-        peg_pct = float(pe) / growth_percent
-        return {
-            'symbol': symbol,
-            'peg_ratio_decimal_denominator': float(peg_dec),
-            'peg_ratio_percent_denominator': float(peg_pct),
-            'pe_ratio': float(pe),
-            'annual_eps_growth_decimal': float(growth_decimal),
-            'annual_eps_growth_percent': float(growth_percent),
-            'note': 'Both decimal- and percent-denominator PEGs returned for clarity.'
-        }
-    except Exception as e:
-        logger.error(f'PEG failed: {e}')
-        return {'symbol': symbol,
-                'peg_ratio_decimal_denominator': np.nan,
-                'peg_ratio_percent_denominator': np.nan,
-                'error': f'PEG failed: {e}'}
+    """PEG = P/E ÷ EPS growth (%). Uses Yahoo 'trailingPegRatio' when present, else computes it."""
+    info = ticker_info(symbol)
+    pe = info.get("trailingPE")
+    yahoo_peg = info.get("trailingPegRatio") or info.get("pegRatio")
+    growth = next((float(info[k]) for k in ("earningsGrowth", "earningsQuarterlyGrowth")
+                   if info.get(k) is not None), None)
+    out: Dict[str, Any] = {"symbol": norm_symbol(symbol), "pe_ratio": pe,
+                           "yahoo_peg_ratio": float(yahoo_peg) if yahoo_peg else None}
+    if pe and growth and 0 < growth <= 3.0:
+        out.update({"annual_eps_growth_percent": round(growth * 100, 2),
+                    "peg_ratio": round(float(pe) / (growth * 100), 4),
+                    "note": "PEG ≈ 1 fairly valued; < 1 potentially undervalued relative to growth."})
+    elif not yahoo_peg:
+        out["error"] = "Missing/implausible inputs (P/E or positive EPS growth)."
+    return out
 
-# Utility: aligned arithmetic daily returns
-def get_daily_returns(symbols: List[str], period: str = '5y') -> Dict[str, Any]:
+
+@tool_guard
+def get_daily_returns(symbols: List[str], period: str = "1y", max_points: int = 60) -> Dict[str, Any]:
     """
-    Compute aligned arithmetic daily returns for a list of symbols.
-    Returns: {'period': str, 'daily_returns': {symbol: [r1, r2, ...], ...}} or {'error': ...}
-    Note: returns are DECIMALS (e.g., 0.01 = 1%).
+    Aligned daily arithmetic returns (DECIMALS) for symbols, limited to the most recent
+    max_points days (default 60) to stay within token limits. For portfolio
+    construction use build_index_portfolio instead, which keeps the data server-side.
     """
-    try:
-        close = yf.download(symbols, period=period, interval='1d', progress=False, auto_adjust=True)['Close']
-        if isinstance(close, pd.Series):
-            close = close.to_frame(symbols[0])
-        close = close.dropna(how='all')
-        if close.shape[1] < 1 or close.shape[0] < 2:
-            return {'error': 'Insufficient price data to compute returns.'}
-        ret = close.pct_change().dropna()
-        return {'period': period, 'daily_returns': {c: ret[c].astype(float).tolist() for c in ret.columns}}
-    except Exception as e:
-        return {'error': f'Daily returns failed: {e}'}
+    if (err := check_period(period)):
+        return {"error": err}
+    syms = [norm_symbol(s) for s in symbols][:MAX_COMPARE_SYMBOLS]
+    close = close_frame(syms, period)
+    if close.empty or len(close) < 2:
+        return {"error": "Insufficient price data to compute returns."}
+    ret = close.pct_change().dropna(how="all").tail(max(2, min(int(max_points), 260)))
+    return {"period": period, "days": len(ret),
+            "daily_returns": {c: [round(float(x), 6) for x in ret[c].fillna(0.0)] for c in ret.columns}}
+
 
 # -----------------------------------------------------------------------------
-# ADK Agent Definition — public name & tools (includes new utility)
+# Agent
 # -----------------------------------------------------------------------------
-calculation_agent = LlmAgent(
-    name='Financial_Calculation_Agent',
-    model='gemini-2.5-flash',
-    description='Specialist financial assistant with market data & calculation tools.',
-    instruction='Use the tools to fetch data and compute requested financial metrics. Prefer decimal units for returns/volatility.',
-    tools=[
-        calculate_beta_and_volatility,
-        calculate_correlation_matrix,
-        calculate_ebitda,
-        calculate_jensens_alpha,
-        calculate_peg_ratio,
-        calculate_piotroski_f_score,
-        calculate_sharpe_ratio,
-        calculate_sortino_ratio,
-        calculate_treynor_ratio,
-        compare_key_metrics,
-        generate_time_series_chart_data,
-        get_aggregated_stock_data,
-        get_historical_market_return,
-        get_last_stock_price,
-        get_major_index_symbols,
-        get_on_balance_volume,
-        get_pe_ratio,
-        get_risk_free_rate,
-        get_technical_indicators,
-        get_daily_returns,
-    ],
-)
+CALCULATION_TOOLS = [
+    get_last_stock_price, get_aggregated_stock_data, get_major_index_symbols,
+    get_risk_free_rate, get_historical_market_return,
+    calculate_beta_and_volatility, calculate_capm_expected_return, compare_key_metrics,
+    calculate_sharpe_ratio, calculate_sortino_ratio, calculate_treynor_ratio,
+    calculate_jensens_alpha, calculate_correlation_matrix,
+    generate_time_series_chart_data, get_technical_indicators, get_on_balance_volume,
+    calculate_ebitda, get_pe_ratio, calculate_piotroski_f_score, calculate_peg_ratio,
+    get_daily_returns,
+]
+
+CALCULATION_INSTRUCTION = """
+You are a specialist financial analyst. Answer questions about individual stocks,
+indices and small sets of symbols using ONLY the tools provided — never invent numbers.
+
+Symbols & indices
+- Use Yahoo Finance symbols. London listings end in '.L' (BP -> 'BP.L', Barclays -> 'BARC.L').
+- Market index symbols: S&P 500 '^GSPC', NASDAQ-100 '^NDX', FTSE 100 '^FTSE', Dow '^DJI'.
+- If the user names a company, map it to its ticker yourself; if genuinely ambiguous, ask.
+- get_major_index_symbols returns constituents and the benchmark symbol for an index.
+
+Units
+- Tools return returns/volatility as DECIMALS (0.12 = 12%) unless the key says _percent.
+- Risk-free rates are passed in PERCENT via risk_free_rate_percent (4.5 means 4.5%, 0.5 means
+  0.5%). annualized_return / market_return arguments are DECIMALS, as the tools return them.
+- If no risk-free rate is given, call get_risk_free_rate first and pass its rate_percent_annual.
+- For CAPM questions prefer calculate_capm_expected_return (one call).
+
+Efficiency (rate limits matter)
+- Call independent tools in parallel in a single step where possible.
+- Do not call the same tool twice with identical arguments.
+- For more than 25 symbols, or "build/recommend a portfolio", say that the Portfolio
+  specialist handles it — do not attempt it yourself.
+
+Answer format
+- Lead with the direct answer, then a compact markdown table of the key figures,
+  then 1–3 bullets of interpretation. Show percentages to 2 dp.
+- When a tool returns an error, say so plainly and suggest a fix (e.g. a different period).
+- End with: "_Educational demo — not financial advice._"
+""".strip()
+
+
+def make_calculation_agent(name: str = "Financial_Calculation_Agent", **kw) -> LlmAgent:
+    """Factory so several parents can each own a fresh instance (ADK allows one parent per agent)."""
+    return LlmAgent(
+        name=name,
+        model=build_model(),
+        description=("Single-stock and small-basket analysis: prices, history, charts, index "
+                     "constituents, beta/CAPM, Sharpe/Sortino/Treynor/Jensen, correlation, "
+                     "RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score."),
+        instruction=CALCULATION_INSTRUCTION,
+        tools=list(CALCULATION_TOOLS),
+        generate_content_config=generate_content_config(),
+        **kw,
+    )
+
+
+# Back-compat module-level instance (unparented; the router builds its own).
+calculation_agent = make_calculation_agent()

@@ -8,9 +8,11 @@ RUN apk add --no-cache --repository=http://dl-cdn.alpinelinux.org/alpine/edge/ma
 WORKDIR /app
 
 COPY requirements.txt .
-COPY finance_agents ./finance_agents
+RUN pip install --no-cache-dir -r requirements.txt
 
-RUN pip install -r requirements.txt
+COPY finance_agents ./finance_agents
+COPY finance_api ./finance_api
+COPY webclient ./webclient
 
 ARG account=yahoo_finance_user
 RUN addgroup --system ${account} && adduser --system ${account}
@@ -18,6 +20,18 @@ RUN adduser ${account} ${account}
 
 USER ${account}
 
-# Run the adk.agent module as the container entrypoint so CLI flags are forwarded.
-ENTRYPOINT ["python3", "-m", "finance_agents.agent"]
+# REST + SSE API and the bundled web client (http://localhost:8080/).
+# Bind to all interfaces inside the container; Cloud Run sets PORT itself.
+# For HTTPS without a proxy, mount a cert/key and set SSL_CERTFILE/SSL_KEYFILE.
+ENV HOST=0.0.0.0 \
+    PORT=8080 \
+    PYTHONUNBUFFERED=1
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python3 -c "import os,ssl,urllib.request as u; s='https' if os.getenv('SSL_CERTFILE') else 'http'; u.urlopen(f'{s}://127.0.0.1:{os.getenv(\"PORT\",\"8080\")}/api/health', timeout=4, context=ssl._create_unverified_context())" || exit 1
+
+# Arguments are not used by the server; configure it with environment variables
+# (GOOGLE_API_KEY, FINANCE_MODEL, FINANCE_API_KEY, ... — see README).
+ENTRYPOINT ["python3", "-m", "finance_api"]
 CMD []
