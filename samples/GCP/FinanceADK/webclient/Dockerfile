@@ -4,10 +4,13 @@
 # FINANCE_API_URL is the API address as seen from the user's BROWSER (not from this container).
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 
-COPY --chown=101:101 . /usr/share/nginx/html/
+# Only the site itself is published (not the build files). The image runs as the
+# unprivileged nginx user (uid 101), which owns config.js so the start-up hook
+# below can rewrite it from FINANCE_API_URL.
+COPY --chown=101:101 index.html styles.css config.js app.js charts.js markdown.js trends.js portfolio.js \
+     /usr/share/nginx/html/
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --chmod=755 write-config.sh /docker-entrypoint.d/40-finance-config.sh
-RUN rm -f /usr/share/nginx/html/Dockerfile /usr/share/nginx/html/nginx.conf /usr/share/nginx/html/write-config.sh
 
 ENV FINANCE_API_URL=http://127.0.0.1:8080
 EXPOSE 8080

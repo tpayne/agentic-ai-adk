@@ -48,3 +48,13 @@ def test_quotes_cannot_break_out_of_the_string(tmp_path):
         r = subprocess.run([node, "-e", f"globalThis.window={{}};{js};console.log(window.FINANCE_CONFIG.apiBase)"],
                            capture_output=True, text=True)
         assert r.stdout.strip() == 'http://x/";alert(1);"'
+
+
+def test_docker_image_copies_every_site_file():
+    """The nginx image copies an explicit file list: a new .js/.css/.html must be added to it."""
+    web = SCRIPT.parent
+    copy = " ".join(line for line in (web / "Dockerfile").read_text().replace("\\\n", " ").splitlines()
+                    if line.startswith("COPY") and "/usr/share/nginx/html" in line)
+    site = sorted(p.name for p in web.iterdir() if p.suffix in (".js", ".css", ".html"))
+    missing = [f for f in site if f not in copy.split()]
+    assert site and not missing, f"add {missing} to the COPY line in webclient/Dockerfile"
