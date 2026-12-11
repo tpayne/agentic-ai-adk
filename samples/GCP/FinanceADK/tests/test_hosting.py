@@ -25,6 +25,13 @@ def test_default_web_client_is_the_shared_webclient_folder():
     assert d.parts[-3:] == ("WebClient", "FinanceADK", "public") and (d / "index.html").is_file()
 
 
+def test_default_web_client_dir_survives_a_shallow_install(monkeypatch):
+    # In the Docker image the server is /app/finance_api/server.py: too shallow for the
+    # repo-relative default. Importing must not crash (WEBCLIENT_DIR points at the real folder).
+    monkeypatch.setattr(server, "__file__", "/app/finance_api/server.py")
+    assert isinstance(server._default_webclient_dir(), server.Path)
+
+
 def test_serves_the_web_client_and_its_files(monkeypatch):
     with _client(monkeypatch) as c:
         page = c.get("/")

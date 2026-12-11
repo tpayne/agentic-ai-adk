@@ -74,7 +74,14 @@ MAX_TOOL_DATA_CHARS = env_int("MAX_TOOL_DATA_CHARS", 60_000)
 REQUEST_TIMEOUT_SECONDS = env_int("REQUEST_TIMEOUT_SECONDS", 600)
 # The web client this server hosts: samples/WebClient/FinanceADK/public (index.html + JS/CSS),
 # the same layout as samples/WebClient/ProcessEngineering. WEBCLIENT_DIR / --webclient-dir override it.
-DEFAULT_WEBCLIENT_DIR = Path(__file__).resolve().parents[3] / "WebClient" / "FinanceADK" / "public"
+def _default_webclient_dir() -> Path:
+    """samples/WebClient/FinanceADK/public in a repo checkout. Outside one (e.g. the Docker image,
+    where this file is /app/finance_api/server.py) there is no such folder; WEBCLIENT_DIR says where."""
+    parents = Path(__file__).resolve().parents
+    return (parents[3] if len(parents) > 3 else parents[-1]) / "WebClient" / "FinanceADK" / "public"
+
+
+DEFAULT_WEBCLIENT_DIR = _default_webclient_dir()
 # Pages on these origins may call the API when CORS_ORIGINS is not set: a copy of the web
 # client served locally from another port (e.g. python3 -m http.server 5500). No cookies
 # are involved (allow_credentials=False); FINANCE_API_KEY still gates every call.

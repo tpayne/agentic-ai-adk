@@ -411,6 +411,10 @@ function renderAgentModels() {
   }
 }
 
+// "Try asking" starts collapsed; remember if the user opens it.
+$("try-asking").open = store.get("try-open") === "1";
+$("try-asking").addEventListener("toggle", () => store.set("try-open", $("try-asking").open ? "1" : ""));
+
 $("model-select").addEventListener("change", (e) => {
   state.model = e.target.value;
   store.set("model", state.model);
