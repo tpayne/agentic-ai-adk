@@ -166,6 +166,9 @@ _PUBLIC_ERRORS: Dict[str, str] = {
     "auth": ("The model provider rejected or is missing the server's credentials. Check the "
              "provider's key on the server: GOOGLE_API_KEY for Gemini, or e.g. ANTHROPIC_API_KEY / "
              "OPENAI_API_KEY for LiteLLM models."),
+    "model_unavailable": ("The configured model isn't available from its provider (retired, renamed or not "
+                          "enabled for this key). Set FINANCE_MODEL (or the FINANCE_MODEL_<AGENT> override) on "
+                          "the server to a current model and restart it."),
     "timeout": f"The request exceeded {REQUEST_TIMEOUT_SECONDS}s.",
     "model_error": "The model returned an error for this request. Please try again.",
     "internal": "An internal error occurred while processing this request.",
@@ -187,6 +190,11 @@ def _classify_error(name: str, msg: str, code: Any) -> str:
         # Gemini ("API key not valid") and LiteLLM providers ("Missing credentials …
         # OPENAI_API_KEY", AuthenticationError, 401) all land here.
         return "auth"
+    if scode == "404" or "NOT_FOUND" in msg or "NOT_FOUND" in scode or "NotFoundError" in name \
+            or ("model" in low and any(k in low for k in ("not found", "no longer available",
+                                                          "does not exist", "is not supported"))):
+        # Gemini: 404 NOT_FOUND "models/<x> is no longer available"; LiteLLM: NotFoundError.
+        return "model_unavailable"
     if name == "TimeoutError":
         return "timeout"
     return "internal"
@@ -298,6 +306,19 @@ def sse(event: str, data: Dict[str, Any]) -> bytes:
 # -----------------------------------------------------------------------------
 # App factory
 # -----------------------------------------------------------------------------
+class _NoCacheStaticFiles(StaticFiles):
+    """The web client's files with ``Cache-Control: no-cache``.
+
+    Without it browsers (Safari especially) may reuse a stale styles.css / *.js after an
+    update while fetching the new index.html, which mixes old and new client code. no-cache
+    still lets them keep a copy; they just revalidate it (ETag -> 304) on every load."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 def create_app(agent: Optional[BaseAgent] = None,
                session_service: Optional[BaseSessionService] = None,
                agent_factory: Optional[Callable[[str], BaseAgent]] = None,
@@ -656,7 +677,7 @@ def create_app(agent: Optional[BaseAgent] = None,
     if web is not None:
         if not (web / "index.html").is_file():
             raise RuntimeError(f"Web client not found: {web}/index.html (use --no-webclient for API only)")
-        app.mount("/", StaticFiles(directory=web, html=True), name="webclient")
+        app.mount("/", _NoCacheStaticFiles(directory=web, html=True), name="webclient")
         logger.info("Hosting the web client from %s", web)
     else:
         @app.get("/", include_in_schema=False)

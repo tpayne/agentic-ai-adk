@@ -30,8 +30,8 @@ def _env(monkeypatch):
 
 # ------------------------------------------------------------------ configuration
 def test_defaults_to_one_gemini_model():
-    assert config.available_models() == ["gemini-2.5-flash"]
-    assert {config.agent_model_name(r) for r in config.AGENT_ROLES} == {"gemini-2.5-flash"}
+    assert config.available_models() == [config.DEFAULT_MODEL]
+    assert {config.agent_model_name(r) for r in config.AGENT_ROLES} == {config.DEFAULT_MODEL}
 
 
 def test_per_agent_models_mix_providers(monkeypatch):
@@ -55,9 +55,9 @@ def test_conversation_model_overrides_every_agent(monkeypatch):
 
 
 def test_available_models_lists_default_first_without_duplicates(monkeypatch):
-    monkeypatch.setenv("FINANCE_MODEL", "gemini-2.5-flash")
-    monkeypatch.setenv("FINANCE_MODELS", " anthropic/claude-sonnet-5-5, gemini-2.5-flash,,openai/gpt-5 ")
-    assert config.available_models() == ["gemini-2.5-flash", "anthropic/claude-sonnet-5-5", "openai/gpt-5"]
+    monkeypatch.setenv("FINANCE_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("FINANCE_MODELS", " anthropic/claude-sonnet-5-5, gemini-3.5-flash-lite,,openai/gpt-5 ")
+    assert config.available_models() == ["gemini-3.5-flash-lite", "anthropic/claude-sonnet-5-5", "openai/gpt-5"]
 
 
 def test_unknown_role_is_an_error():
@@ -100,7 +100,7 @@ def multi(monkeypatch):
         return _tree(model)
 
     TaggedLlm.seen = []
-    app = create_app(agent=_tree("gemini-2.5-flash"), agent_factory=factory)
+    app = create_app(agent=_tree("gemini-3.5-flash-lite"), agent_factory=factory)
     return app, built
 
 
@@ -108,10 +108,10 @@ def test_info_lists_models_and_agent_models(multi):
     app, built = multi
     with TestClient(app) as c:
         info = c.get("/api/info").json()
-    assert [m["name"] for m in info["models"]] == ["gemini-2.5-flash", "anthropic/claude-sonnet-5-5", "openai/gpt-5"]
+    assert [m["name"] for m in info["models"]] == ["gemini-3.5-flash-lite", "anthropic/claude-sonnet-5-5", "openai/gpt-5"]
     assert [m["provider"] for m in info["models"]] == ["gemini", "anthropic", "openai"]
     assert [m["default"] for m in info["models"]] == [True, False, False]
-    assert info["agent_models"]["Finance_Router_Agent"] == "gemini-2.5-flash"
+    assert info["agent_models"]["Finance_Router_Agent"] == "gemini-3.5-flash-lite"
     assert built == []                       # other trees are built only when first used
 
 
@@ -122,7 +122,7 @@ def test_chat_uses_the_requested_model_and_builds_each_tree_once(multi):
         assert r["reply"].startswith("answered by anthropic/claude-sonnet-5-5") and r["model"] == "anthropic/claude-sonnet-5-5"
         c.post("/api/chat", json={"message": "again", "model": "anthropic/claude-sonnet-5-5"})
         d = c.post("/api/chat", json={"message": "hi"}).json()
-        assert d["reply"].startswith("answered by gemini-2.5-flash") and d["model"] == "gemini-2.5-flash"
+        assert d["reply"].startswith("answered by gemini-3.5-flash-lite") and d["model"] == "gemini-3.5-flash-lite"
     assert built == ["anthropic/claude-sonnet-5-5"]
 
 
@@ -140,7 +140,7 @@ def test_unlisted_model_is_refused_before_anything_runs(multi):
     with TestClient(app) as c:
         for path in ("/api/chat", "/api/chat/stream"):
             r = c.post(path, json={"message": "hi", "model": "openai/o-expensive"})
-            assert r.status_code == 400 and "gemini-2.5-flash" in r.json()["detail"]
+            assert r.status_code == 400 and "gemini-3.5-flash-lite" in r.json()["detail"]
         assert c.get("/api/sessions", params={"user_id": "web_user"}).json().get("sessions", []) == []
     assert built == [] and TaggedLlm.seen == []
 
@@ -159,7 +159,7 @@ def test_conversations_on_different_models_run_at_the_same_time(multi):
     async def go():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
-            models = ["gemini-2.5-flash", "anthropic/claude-sonnet-5-5", "openai/gpt-5"]
+            models = ["gemini-3.5-flash-lite", "anthropic/claude-sonnet-5-5", "openai/gpt-5"]
             res = await asyncio.gather(*[c.post("/api/chat", json={"message": "hi", "model": m, "user_id": f"u{i}"})
                                          for i, m in enumerate(models)])
             return models, [r.json() for r in res]

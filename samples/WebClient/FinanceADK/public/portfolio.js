@@ -7,6 +7,16 @@ const $ = (id) => document.getElementById(id);
 const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
 const num = (v, dp = 2) => (v == null ? "—" : v.toFixed(dp));
 
+/** Chat prompt about THIS portfolio (its holdings and numbers), not a request to build a new one. */
+export function discussPrompt(r) {
+  const p = r.portfolio_stats || {};
+  const holdings = r.holdings.map((h) => `${h.symbol} ${(h.weight * 100).toFixed(1)}%`).join(", ");
+  const stats = [p.beta != null && `beta ${p.beta.toFixed(2)}`, p.annualized_volatility != null && `volatility ${pct(p.annualized_volatility)}`,
+    p.sharpe_ratio != null && `Sharpe ${p.sharpe_ratio.toFixed(2)}`].filter(Boolean).join(", ");
+  return `I have this ${r.risk_level}-risk ${r.display_name} portfolio (${r.period} look-back${stats ? `; ${stats}` : ""}): ` +
+    `${holdings}. What are its main risks, and which holdings contribute most to them?`;
+}
+
 /** Full result card (header, stat tiles, back-test chart, holdings, checks). */
 export function renderRiskPortfolio(r, { compact = false, download = null } = {}) {
   const root = document.createElement("div");
@@ -126,7 +136,8 @@ export function renderRiskPortfolio(r, { compact = false, download = null } = {}
       wr.className = "why-row";
       const w = wr.insertCell();
       w.colSpan = cols.length;
-      w.textContent = h.why;
+      w.innerHTML = `<span class="why-text"></span>`;
+      w.firstChild.textContent = h.why;
     }
   }
   root.append(card);
@@ -275,10 +286,10 @@ export function initPortfolio({ api, store, discuss, download }) {
       const ask = document.createElement("button");
       ask.type = "button"; ask.className = "btn discuss";
       ask.textContent = "Discuss this portfolio in chat";
-      ask.addEventListener("click", () => discuss(
-        `Recommend a ${r.risk_level}-risk portfolio from the ${r.display_name} using ${r.period} of data, ` +
-        `and explain the main risks of holdings such as ${r.holdings.slice(0, 3).map((h) => h.symbol).join(", ")}.`));
-      out.append(ask);
+      ask.addEventListener("click", () => discuss(discussPrompt(r)));
+      // Next to the PowerPoint download at the top (where the eye is), not at the foot of a long report.
+      const actions = out.querySelector(".card.why .btn.download");
+      if (actions) { actions.after(ask); ask.classList.add("inline"); } else out.append(ask);
       status.textContent = `Built in ${((Date.now() - started) / 1000).toFixed(0)}s${r.cached ? " (cached)" : ""}.`;
     } catch (err) {
       status.textContent = `Could not build the portfolio: ${err.message}`;

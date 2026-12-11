@@ -66,7 +66,7 @@ export function initTrends({ api, store }) {
       chips.insertBefore(c, input);
     });
     input.disabled = st.symbols.length >= max();
-    input.placeholder = input.disabled ? `Maximum ${max()} symbols` : "Add a ticker (AAPL, BP.L, ^GSPC) and press Enter";
+    input.placeholder = input.disabled ? `Maximum ${max()} symbols` : "Add a ticker, e.g. BP.L ↵";
     document.querySelectorAll("#trend-trackers button").forEach((b) => {
       b.classList.toggle("on", st.symbols.includes(b.dataset.symbol));
     });

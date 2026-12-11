@@ -36,13 +36,13 @@
       </section>
 
       <div class="grow">
-        <details class="try" id="try-asking">
-          <summary><h2>Try asking</h2></summary>
+        <details class="try disclosure" id="try-asking">
+          <summary>Try asking</summary>
           <ul class="samples" id="samples"></ul>
         </details>
       </div>
 
-      <details class="settings">
+      <details class="settings disclosure">
         <summary>Connection settings</summary>
         <label>API base URL
           <input id="cfg-base" type="url" placeholder="(this server)" autocomplete="off">
@@ -64,8 +64,8 @@
           <a href="#portfolio" id="tab-portfolio">Portfolio</a>
         </nav>
         <div class="status" id="status"><span class="dot"></span><span id="status-text">Connecting</span></div>
+        <div class="session" id="session-label" title="Conversation id"></div>
         <button class="theme-btn" id="theme" type="button"></button>
-        <div class="session" id="session-label"></div>
       </header>
 
       <section class="view view-chat" id="view-chat" aria-label="Chat">

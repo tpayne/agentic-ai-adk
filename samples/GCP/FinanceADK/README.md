@@ -365,7 +365,7 @@ should swap in a persistent ADK session service or restart periodically.
 
 ## Models (Gemini and LiteLLM)
 
-Each agent's model is set by name. Plain names (`gemini-2.5-flash`) use Gemini directly;
+Each agent's model is set by name. Plain names (`gemini-3.5-flash-lite`) use Gemini directly;
 provider-prefixed names go through [LiteLLM](https://docs.litellm.ai/docs/providers), so any
 provider it supports works — `anthropic/…`, `openai/…`, `vertex_ai/…`, `bedrock/…`,
 `azure/…`, or a local model with `ollama_chat/…`. Set the provider's usual key
@@ -378,7 +378,7 @@ Several models can be used **at the same time**, in two ways that combine:
   example, a small, fast model for routing and a stronger one for the analysis:
 
   ```bash
-  FINANCE_MODEL=gemini-2.5-flash \
+  FINANCE_MODEL=gemini-3.5-flash-lite \
   FINANCE_MODEL_ROUTER=anthropic/claude-haiku-5-5 \
   FINANCE_MODEL_PORTFOLIO=openai/gpt-5 \
   ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GOOGLE_API_KEY=… \
@@ -409,7 +409,7 @@ reliably than Gemini, Claude or GPT models. Trends and Portfolio never use a mod
 | Variable | Default | Purpose |
 | :-- | :-- | :-- |
 | `GOOGLE_API_KEY` | — | Gemini API key (or use Vertex AI via `GOOGLE_GENAI_USE_VERTEXAI=TRUE` + project/location) |
-| `FINANCE_MODEL` | `gemini-2.5-flash` | Default model for every agent. Provider-prefixed names (e.g. `anthropic/<model>`) go through LiteLLM — see [Models](#models-gemini-and-litellm) |
+| `FINANCE_MODEL` | `gemini-3.5-flash-lite` | Default model for every agent. Provider-prefixed names (e.g. `anthropic/<model>`) go through LiteLLM — see [Models](#models-gemini-and-litellm) |
 | `FINANCE_MODEL_ROUTER` / `FINANCE_MODEL_CALCULATION` / `FINANCE_MODEL_PORTFOLIO` | `FINANCE_MODEL` | A different model for one agent |
 | `FINANCE_MODELS` | — | Comma-separated extra models the web client can pick per conversation |
 | `LLM_RETRY_ATTEMPTS` / `LLM_RETRY_INITIAL_DELAY` / `LLM_RETRY_MAX_DELAY` | `5` / `2` / `60` | Backoff on 408/429/5xx |

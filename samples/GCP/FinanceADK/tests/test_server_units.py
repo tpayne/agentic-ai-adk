@@ -102,6 +102,11 @@ class _Coded(Exception):
     (type("AuthenticationError", (Exception,), {})("AnthropicException - invalid x-api-key"), "auth"),
     (type("APIError", (Exception,), {"status_code": 401})("Unauthorized"), "auth"),
     (type("RateLimitError", (Exception,), {})("anthropic overloaded"), "rate_limited"),
+    # Retired / unknown model (Gemini 404 NOT_FOUND, LiteLLM NotFoundError)
+    (_Coded("404 Not Found. models/gemini-2.5-flash is no longer available to new users", 404),
+     "model_unavailable"),
+    (_Coded("{'status': 'NOT_FOUND'}"), "model_unavailable"),
+    (type("NotFoundError", (Exception,), {})("model: claude-x"), "model_unavailable"),
     (asyncio.TimeoutError(), "timeout"),
     (type("LlmCallsLimitExceededError", (Exception,), {})("too many"), "llm_call_limit"),
     (ValueError("boom"), "internal"),

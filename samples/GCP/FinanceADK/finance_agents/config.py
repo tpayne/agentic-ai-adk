@@ -12,7 +12,7 @@ agent module:
                           a different model for one agent (any mix of providers);
                         * FINANCE_MODELS — comma-separated models a client may pick
                           per conversation (each gets its own agent tree).
-                        Plain names (e.g. ``gemini-2.5-flash``) use Gemini;
+                        Plain names (e.g. ``gemini-3.5-flash-lite``) use Gemini;
                         provider-prefixed names (``anthropic/…``, ``openai/…``,
                         ``ollama_chat/…``, ``vertex_ai/…``) go through LiteLLM.
 3. Rate-limit safety  — Gemini calls get automatic retry with exponential
@@ -65,7 +65,7 @@ def env_float(name: str, default: float) -> float:
 # -----------------------------------------------------------------------------
 # Model factory
 # -----------------------------------------------------------------------------
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
 AGENT_ROLES = ("router", "calculation", "portfolio")

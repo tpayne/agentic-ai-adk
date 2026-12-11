@@ -481,9 +481,12 @@ async function connect() {
 const trends = initTrends({ api, store });
 const portfolio = initPortfolio({ api, store, download: downloadReport, discuss: (prompt) => {
   location.hash = "#chat";
+  route();                       // show the Chat view now, so the box can be measured
   input.value = prompt;
   autosize();
   input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  input.scrollTop = input.scrollHeight;
 } });
 let optionsLoaded = false;
 async function loadMarketOptions() {
@@ -529,13 +532,20 @@ function route() {
   }
   document.body.dataset.view = v;
   $("sidebar").classList.remove("open");
+  if (v === "chat") autosize();
 }
 window.addEventListener("hashchange", route);
 route();
 
 // ---------------------------------------------------------------- wiring
 const input = $("input");
-const autosize = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; };
+// Grow the box with its text. A hidden textarea measures 0, so only size it while visible
+// (route() re-runs this when the Chat view is shown).
+function autosize() {
+  const box = $("input");
+  box.style.height = "auto";
+  if (box.offsetParent !== null && box.scrollHeight) box.style.height = Math.min(box.scrollHeight + 2, 200) + "px";
+}
 input.addEventListener("input", autosize);
 input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }

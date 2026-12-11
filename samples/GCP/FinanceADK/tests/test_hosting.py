@@ -32,6 +32,15 @@ def test_default_web_client_dir_survives_a_shallow_install(monkeypatch):
     assert isinstance(server._default_webclient_dir(), server.Path)
 
 
+def test_web_client_files_are_revalidated_not_cached_stale(monkeypatch):
+    # A stale styles.css next to a fresh index.html broke the layout in Safari.
+    with _client(monkeypatch) as c:
+        for path in ("/", "/styles.css", "/app.js"):
+            r = c.get(path)
+            assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+            assert c.get(path, headers={"If-None-Match": r.headers["etag"]}).status_code == 304
+
+
 def test_serves_the_web_client_and_its_files(monkeypatch):
     with _client(monkeypatch) as c:
         page = c.get("/")

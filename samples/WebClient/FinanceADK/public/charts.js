@@ -164,8 +164,12 @@ export function multiLineChart(spec) {
   card.querySelector(".sub").textContent = spec.subtitle || "";
 
   const direct = series.length >= 2 && series.length <= 4;
-  // Wide charts get a wider viewBox so text keeps the same on-screen size.
-  const W = spec.wide ? 1080 : 720, H = spec.wide ? 300 : 250, L = 56, R = direct ? 100 : 16, T = 12, B = 28;
+  // The chart is drawn at its box's real pixel width (redrawn when that changes), so text and
+  // line weights stay the same on-screen size at any window width instead of being scaled down.
+  let W = spec.wide ? 1080 : 720;
+  // Right margin fits the longest line-end label (≈7px per character at 11px text).
+  const longest = Math.max(0, ...series.map((s) => String(s.name).length));
+  const H = spec.wide ? 300 : 250, L = 56, R = direct ? Math.min(170, 26 + longest * 7) : 16, T = 12, B = 28;
   const all = series.flatMap((s) => s.values).filter((v) => v != null);
   if (!all.length) { card.append(Object.assign(document.createElement("p"), { className: "muted", textContent: "No data for this indicator." })); return card; }
   let min = Math.min(...all, ...refs.map((r) => r.value)), max = Math.max(...all, ...refs.map((r) => r.value));
@@ -175,97 +179,109 @@ export function multiLineChart(spec) {
   const x = (i) => L + (n === 1 ? 0.5 : i / (n - 1)) * (W - L - R);
   const y = (v) => T + (1 - (v - min) / (max - min)) * (H - T - B);
 
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${spec.title}: ${series.map((s) => s.name).join(", ")}` });
-  for (const t of niceTicks(min, max)) {
-    svg.append(el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 ? "axis zero" : "axis" }));
-    svg.append(el("text", { x: L - 6, y: y(t) + 4, "text-anchor": "end", class: "lbl" }, fmtUnit(t, unit === "percent" || unit === "pct" ? "pct-tick" : unit)));
-  }
-  for (const r of refs) {
-    svg.append(el("line", { x1: L, x2: W - R, y1: y(r.value), y2: y(r.value), class: "ref" }));
-    svg.append(el("text", { x: W - R - 4, y: y(r.value) - 4, "text-anchor": "end", class: "lbl" }, r.label));
-  }
-  const xt = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : [...Array(n).keys()];
-  xt.forEach((i, k) => svg.append(el("text", {
-    x: x(i), y: H - 8, "text-anchor": n === 1 ? "middle" : k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle", class: "lbl",
-  }, labels[i])));
-
-  // Lines (gaps where a value is missing)
-  for (const s of series) {
-    let d = "", pen = false;
-    s.values.forEach((v, i) => {
-      if (v == null) { pen = false; return; }
-      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-      pen = true;
-    });
-    svg.append(el("path", { d, class: "mline", stroke: s.color, ...(s.dash ? { "stroke-dasharray": "6 4" } : {}) }));
-    if (n <= 1 || s.values.filter((v) => v != null).length === 1) {
-      s.values.forEach((v, i) => v != null && svg.append(el("circle", { cx: x(i), cy: y(v), r: 4, fill: s.color })));
-    }
-  }
-
-  // Direct end labels (<= 4 series), nudged apart so they never overlap.
-  if (direct) {
-    const ends = series.map((s) => {
-      let i = s.values.length - 1;
-      while (i >= 0 && s.values[i] == null) i--;
-      return i < 0 ? null : { s, i, y: y(s.values[i]) };
-    }).filter(Boolean).sort((a, b) => a.y - b.y);
-    for (let k = 1; k < ends.length; k++) ends[k].y = Math.max(ends[k].y, ends[k - 1].y + 14);
-    for (const e of ends) {
-      svg.append(el("circle", { cx: W - R + 8, cy: e.y, r: 4, fill: e.s.color }));
-      svg.append(el("text", { x: W - R + 16, y: e.y + 4, class: "lbl end" }, e.s.name));
-    }
-  }
-
-  // Hover layer
-  const hl = el("line", { y1: T, y2: H - B, class: "hover-line", visibility: "hidden" });
-  svg.append(hl);
-  const dots = series.map((s) => { const c = el("circle", { r: 4.5, fill: s.color, class: "hdot", visibility: "hidden" }); svg.append(c); return c; });
-  const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" });
-  svg.append(hit);
   const wrap = document.createElement("div");
   wrap.className = "plot";
   const tip = document.createElement("div");
   tip.className = "tt";
   tip.hidden = true;
-  wrap.append(svg, tip);
+  wrap.append(tip);
   card.append(wrap);
-
-  const show = (i) => {
-    hl.setAttribute("x1", x(i)); hl.setAttribute("x2", x(i)); hl.setAttribute("visibility", "visible");
-    const rows = series.map((s, k) => {
-      const v = s.values[i];
-      dots[k].setAttribute("visibility", v == null ? "hidden" : "visible");
-      if (v != null) { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); }
-      return { s, v };
-    }).sort((a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity));
-    tip.innerHTML = "";
-    const h = document.createElement("div");
-    h.className = "tt-h";
-    h.textContent = labels[i] + (spec.partialLast && i === n - 1 ? " (in progress)" : "");
-    tip.append(h);
-    for (const { s, v } of rows) {
-      const r = document.createElement("div");
-      r.className = "tt-r";
-      r.innerHTML = `<i></i><span></span><b></b>`;
-      r.querySelector("i").style.background = s.color;
-      r.querySelector("span").textContent = s.name;
-      r.querySelector("b").textContent = fmtUnit(v, unit);
-      tip.append(r);
+  let current = null;
+  const draw = () => {
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${spec.title}: ${series.map((s) => s.name).join(", ")}` });
+    for (const t of niceTicks(min, max)) {
+      svg.append(el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 ? "axis zero" : "axis" }));
+      svg.append(el("text", { x: L - 6, y: y(t) + 4, "text-anchor": "end", class: "lbl" }, fmtUnit(t, unit === "percent" || unit === "pct" ? "pct-tick" : unit)));
     }
-    tip.hidden = false;
-    const box = svg.getBoundingClientRect(), px = (x(i) / W) * box.width;
-    const left = px > box.width / 2;
-    tip.style.left = left ? "" : `${px + 12}px`;
-    tip.style.right = left ? `${box.width - px + 12}px` : "";
+    for (const r of refs) {
+      svg.append(el("line", { x1: L, x2: W - R, y1: y(r.value), y2: y(r.value), class: "ref" }));
+      svg.append(el("text", { x: W - R - 4, y: y(r.value) - 4, "text-anchor": "end", class: "lbl" }, r.label));
+    }
+    const xt = n > 2 ? [0, Math.floor((n - 1) / 2), n - 1] : [...Array(n).keys()];
+    xt.forEach((i, k) => svg.append(el("text", {
+      x: x(i), y: H - 8, "text-anchor": n === 1 ? "middle" : k === 0 ? "start" : k === xt.length - 1 ? "end" : "middle", class: "lbl",
+    }, labels[i])));
+
+    // Lines (gaps where a value is missing)
+    for (const s of series) {
+      let d = "", pen = false;
+      s.values.forEach((v, i) => {
+        if (v == null) { pen = false; return; }
+        d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+        pen = true;
+      });
+      svg.append(el("path", { d, class: "mline", stroke: s.color, ...(s.dash ? { "stroke-dasharray": "6 4" } : {}) }));
+      if (n <= 1 || s.values.filter((v) => v != null).length === 1) {
+        s.values.forEach((v, i) => v != null && svg.append(el("circle", { cx: x(i), cy: y(v), r: 4, fill: s.color })));
+      }
+    }
+
+    // Direct end labels (<= 4 series), nudged apart so they never overlap.
+    if (direct) {
+      const ends = series.map((s) => {
+        let i = s.values.length - 1;
+        while (i >= 0 && s.values[i] == null) i--;
+        return i < 0 ? null : { s, i, y: y(s.values[i]) };
+      }).filter(Boolean).sort((a, b) => a.y - b.y);
+      for (let k = 1; k < ends.length; k++) ends[k].y = Math.max(ends[k].y, ends[k - 1].y + 14);
+      for (const e of ends) {
+        svg.append(el("circle", { cx: W - R + 8, cy: e.y, r: 4, fill: e.s.color }));
+        svg.append(el("text", { x: W - R + 16, y: e.y + 4, class: "lbl end" }, e.s.name));
+      }
+    }
+
+    // Hover layer
+    const hl = el("line", { y1: T, y2: H - B, class: "hover-line", visibility: "hidden" });
+    svg.append(hl);
+    const dots = series.map((s) => { const c = el("circle", { r: 4.5, fill: s.color, class: "hdot", visibility: "hidden" }); svg.append(c); return c; });
+    const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" });
+    svg.append(hit);
+    if (current) current.replaceWith(svg); else wrap.prepend(svg);
+    current = svg;
+
+    const show = (i) => {
+      hl.setAttribute("x1", x(i)); hl.setAttribute("x2", x(i)); hl.setAttribute("visibility", "visible");
+      const rows = series.map((s, k) => {
+        const v = s.values[i];
+        dots[k].setAttribute("visibility", v == null ? "hidden" : "visible");
+        if (v != null) { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); }
+        return { s, v };
+      }).sort((a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity));
+      tip.innerHTML = "";
+      const h = document.createElement("div");
+      h.className = "tt-h";
+      h.textContent = labels[i] + (spec.partialLast && i === n - 1 ? " (in progress)" : "");
+      tip.append(h);
+      for (const { s, v } of rows) {
+        const r = document.createElement("div");
+        r.className = "tt-r";
+        r.innerHTML = `<i></i><span></span><b></b>`;
+        r.querySelector("i").style.background = s.color;
+        r.querySelector("span").textContent = s.name;
+        r.querySelector("b").textContent = fmtUnit(v, unit);
+        tip.append(r);
+      }
+      tip.hidden = false;
+      const box = svg.getBoundingClientRect(), px = (x(i) / W) * box.width;
+      const left = px > box.width / 2;
+      tip.style.left = left ? "" : `${px + 12}px`;
+      tip.style.right = left ? `${box.width - px + 12}px` : "";
+    };
+    const hide = () => { hl.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); tip.hidden = true; };
+    svg.addEventListener("pointermove", (e) => {
+      const r = svg.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / r.width) * W;
+      show(Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1)))));
+    });
+    svg.addEventListener("pointerleave", hide);
   };
-  const hide = () => { hl.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); tip.hidden = true; };
-  svg.addEventListener("pointermove", (e) => {
-    const r = svg.getBoundingClientRect();
-    const px = ((e.clientX - r.left) / r.width) * W;
-    show(Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1)))));
-  });
-  svg.addEventListener("pointerleave", hide);
+  draw();
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      const w = Math.round(wrap.clientWidth);
+      if (w >= 240 && Math.abs(w - W) > 2) { W = w; tip.hidden = true; draw(); }
+    }).observe(wrap);
+  }
 
   if (series.length >= 2) {
     const lg = document.createElement("div");
@@ -273,7 +289,9 @@ export function multiLineChart(spec) {
     for (const s of series) {
       const sp = document.createElement("span");
       sp.innerHTML = `<i></i>`;
-      sp.querySelector("i").style.background = s.color;
+      const sw = sp.querySelector("i");
+      if (s.dash) { sw.className = "dash"; sw.style.borderTopColor = s.color; }   // dashed series: a dashed swatch
+      else sw.style.background = s.color;
       sp.append(document.createTextNode(s.name));
       lg.append(sp);
     }
