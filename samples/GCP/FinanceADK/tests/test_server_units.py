@@ -96,6 +96,12 @@ class _Coded(Exception):
     (_Coded("quota hit 429"), "rate_limited"),
     (_Coded("API key not valid", 400), "auth"),
     (_Coded("denied", 403), "auth"),
+    # LiteLLM providers (Anthropic, OpenAI, …)
+    (type("InternalServerError", (Exception,), {})(
+        "OpenAIException - Missing credentials. Please pass an `api_key` or set OPENAI_API_KEY"), "auth"),
+    (type("AuthenticationError", (Exception,), {})("AnthropicException - invalid x-api-key"), "auth"),
+    (type("APIError", (Exception,), {"status_code": 401})("Unauthorized"), "auth"),
+    (type("RateLimitError", (Exception,), {})("anthropic overloaded"), "rate_limited"),
     (asyncio.TimeoutError(), "timeout"),
     (type("LlmCallsLimitExceededError", (Exception,), {})("too many"), "llm_call_limit"),
     (ValueError("boom"), "internal"),

@@ -41,7 +41,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -54,7 +54,7 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from finance_agents import report_pptx, trends
-from finance_agents.config import MAX_LLM_CALLS, env_int, get_logger, model_name
+from finance_agents.config import MAX_LLM_CALLS, available_models, env_int, get_logger, is_litellm, model_name
 from finance_agents.index_symbols import INDEXES
 from finance_agents.market_data import json_safe
 from finance_agents.portfolio_agent import RISK_PROFILES, recommend_portfolio
@@ -95,6 +95,8 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     session_id: Optional[str] = None
     user_id: str = Field(default="web_user", max_length=128)
+    # One of /api/info "models" (FINANCE_MODELS); omitted = the configured default.
+    model: Optional[str] = Field(default=None, max_length=200)
 
 
 class TrendRequest(BaseModel):
@@ -143,8 +145,9 @@ _PUBLIC_ERRORS: Dict[str, str] = {
                        "Try a narrower question (fewer symbols or a single metric)."),
     "rate_limited": ("The model provider's rate limit or quota was hit (retries were exhausted). "
                      "Wait a minute and try again, use a paid key, or set FINANCE_MODEL to another model."),
-    "auth": ("The model provider rejected the server's credentials. Check GOOGLE_API_KEY "
-             "(or the provider key for FINANCE_MODEL) on the server."),
+    "auth": ("The model provider rejected or is missing the server's credentials. Check the "
+             "provider's key on the server: GOOGLE_API_KEY for Gemini, or e.g. ANTHROPIC_API_KEY / "
+             "OPENAI_API_KEY for LiteLLM models."),
     "timeout": f"The request exceeded {REQUEST_TIMEOUT_SECONDS}s.",
     "model_error": "The model returned an error for this request. Please try again.",
     "internal": "An internal error occurred while processing this request.",
@@ -158,8 +161,13 @@ def _classify_error(name: str, msg: str, code: Any) -> str:
     if scode == "429" or "RESOURCE_EXHAUSTED" in msg or "RESOURCE_EXHAUSTED" in scode \
             or "429" in msg or "RateLimit" in name:
         return "rate_limited"
-    if scode in ("401", "403") or "API key" in msg or "PERMISSION_DENIED" in msg \
-            or "PERMISSION_DENIED" in scode or "UNAUTHENTICATED" in scode:
+    low = msg.lower()
+    if scode in ("401", "403") or "PERMISSION_DENIED" in msg or "PERMISSION_DENIED" in scode \
+            or "UNAUTHENTICATED" in scode or "Authentication" in name \
+            or any(k in low for k in ("api key", "api_key", "missing credentials", "invalid x-api-key",
+                                      "unauthorized", "incorrect api key")):
+        # Gemini ("API key not valid") and LiteLLM providers ("Missing credentials …
+        # OPENAI_API_KEY", AuthenticationError, 401) all land here.
         return "auth"
     if name == "TimeoutError":
         return "timeout"
@@ -177,7 +185,8 @@ def _friendly_error(exc: BaseException) -> Dict[str, str]:
     if isinstance(exc, asyncio.TimeoutError):
         category = "timeout"
     else:
-        category = _classify_error(type(exc).__name__, str(exc), getattr(exc, "code", None))
+        code = getattr(exc, "code", None) or getattr(exc, "status_code", None)   # Gemini / LiteLLM
+        category = _classify_error(type(exc).__name__, str(exc), code)
     payload = _public_error(category)
     logger.error("Request failed [ref %s, %s]: %s: %s", payload["ref"], category,
                  type(exc).__name__, exc, exc_info=exc)
@@ -272,11 +281,33 @@ def sse(event: str, data: Dict[str, Any]) -> bytes:
 # App factory
 # -----------------------------------------------------------------------------
 def create_app(agent: Optional[BaseAgent] = None,
-               session_service: Optional[BaseSessionService] = None) -> FastAPI:
+               session_service: Optional[BaseSessionService] = None,
+               agent_factory: Optional[Callable[[str], BaseAgent]] = None) -> FastAPI:
+    """
+    ``agent`` serves the default model. Every other model in FINANCE_MODELS gets its own
+    agent tree from ``agent_factory`` (default: finance_agents.agent.build_agent_tree),
+    built on first use. All runners share one session service and app name, so a
+    conversation keeps its history if the client switches model, and conversations on
+    different models run at the same time.
+    """
     if agent is None:
         from finance_agents.agent import root_agent as agent  # noqa: N813
+    if agent_factory is None:
+        from finance_agents.agent import build_agent_tree as agent_factory  # noqa: N813
     session_service = session_service or InMemorySessionService()
+    default_model = model_name()
+    models = available_models()
     runner = Runner(app_name=APP_NAME, agent=agent, session_service=session_service)
+    runners: Dict[str, Runner] = {default_model: runner}
+
+    def runner_for(model: Optional[str]) -> Runner:
+        name = (model or "").strip() or default_model
+        if name not in models:
+            raise HTTPException(status_code=400, detail=f"Unknown model. Available: {', '.join(models)}.")
+        if name not in runners:   # first use: build that model's agent tree
+            runners[name] = Runner(app_name=APP_NAME, agent=agent_factory(name), session_service=session_service)
+            logger.info("Built agent tree for model %s", name)
+        return runners[name]
     # Keyed by (user_id, session_id); entries are removed when a turn ends so the
     # map cannot grow without bound.
     session_locks: Dict[tuple[str, str], asyncio.Lock] = {}
@@ -293,12 +324,13 @@ def create_app(agent: Optional[BaseAgent] = None,
         pool = getattr(_app.state, "data_pool", None)
         if pool is not None:   # don't let a hung market-data call block shutdown
             pool.shutdown(wait=False, cancel_futures=True)
-        close = getattr(runner, "close", None)
-        if close:
-            try:
-                await close()
-            except Exception:  # pragma: no cover
-                pass
+        for r in list(runners.values()):
+            close = getattr(r, "close", None)
+            if close:
+                try:
+                    await close()
+                except Exception:  # pragma: no cover
+                    pass
 
     app = FastAPI(title="Finance ADK API", version="2.0.0", lifespan=lifespan)
     app.state.session_locks = session_locks  # exposed for tests/diagnostics
@@ -345,7 +377,8 @@ def create_app(agent: Optional[BaseAgent] = None,
             raise HTTPException(status_code=413, detail=f"Message longer than {MAX_MESSAGE_CHARS} characters")
         return msg
 
-    async def run_turn(user_id: str, session_id: str, message: str) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
+    async def run_turn(user_id: str, session_id: str, message: str, run: Optional[Runner] = None,
+                       model: Optional[str] = None) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
         """Run one user turn and yield translated events. Serialised per session."""
         key = (user_id, session_id)
         lock = session_locks.setdefault(key, asyncio.Lock())
@@ -353,7 +386,8 @@ def create_app(agent: Optional[BaseAgent] = None,
             yield ("error", {"code": "busy", "message": "This session is already processing a message."})
             return
         try:
-            async for item in _run_locked(lock, user_id, session_id, message):
+            async for item in _run_locked(lock, user_id, session_id, message, run or runner,
+                                          model or default_model):
                 yield item
         finally:
             # Busy requests return immediately rather than waiting, so once the
@@ -361,8 +395,8 @@ def create_app(agent: Optional[BaseAgent] = None,
             if not lock.locked() and session_locks.get(key) is lock:
                 session_locks.pop(key, None)
 
-    async def _run_locked(lock: asyncio.Lock, user_id: str, session_id: str, message: str
-                          ) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
+    async def _run_locked(lock: asyncio.Lock, user_id: str, session_id: str, message: str,
+                          run: Runner, model: str) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
         async with lock, run_slots:
             tr = TurnTranslator()
             started = time.monotonic()
@@ -371,7 +405,7 @@ def create_app(agent: Optional[BaseAgent] = None,
             content = types.Content(role="user", parts=[types.Part(text=message)])
             try:
                 async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
-                    async for ev in runner.run_async(user_id=user_id, session_id=session_id,
+                    async for ev in run.run_async(user_id=user_id, session_id=session_id,
                                                      new_message=content, run_config=run_config):
                         for item in tr.translate(ev):
                             yield item
@@ -379,7 +413,7 @@ def create_app(agent: Optional[BaseAgent] = None,
                     yield ("error", tr.pending_error)
             except Exception as e:  # logged server-side with a ref; client gets a fixed message
                 yield ("error", _friendly_error(e))
-            yield ("done", {"elapsed_ms": int((time.monotonic() - started) * 1000),
+            yield ("done", {"model": model, "elapsed_ms": int((time.monotonic() - started) * 1000),
                             "llm_calls": tr.llm_calls, "tokens": tr.tokens,
                             "final_agent": tr.final_agent, "final_text": "\n\n".join(tr.final_text)})
 
@@ -390,7 +424,13 @@ def create_app(agent: Optional[BaseAgent] = None,
 
     @app.get("/api/info", dependencies=[Depends(require_key)])
     async def info():
-        return {"model": model_name(), "root_agent": agent.name,
+        from finance_agents.agent import agent_models
+        return {"model": default_model, "root_agent": agent.name,
+                # Models a conversation may use (FINANCE_MODELS); "agents" maps each
+                # agent to its model when the default is used (FINANCE_MODEL_<ROLE>).
+                "models": [{"name": m, "default": m == default_model,
+                            "provider": m.split("/", 1)[0] if is_litellm(m) else "gemini"} for m in models],
+                "agent_models": agent_models(agent),
                 "agents": [{"name": a.name, "description": a.description} for a in [agent, *agent.sub_agents]],
                 "sample_prompts": SAMPLE_PROMPTS, "max_llm_calls": MAX_LLM_CALLS,
                 "auth_required": bool(api_key)}
@@ -425,11 +465,12 @@ def create_app(agent: Optional[BaseAgent] = None,
     @app.post("/api/chat", dependencies=[Depends(require_key)])
     async def chat(req: ChatRequest):
         msg = _validate(req)
+        run = runner_for(req.model)
         sid = await _ensure_session(req.user_id, req.session_id)
         tools: List[Dict[str, Any]] = []
         errors: List[Dict[str, Any]] = []
         done: Dict[str, Any] = {}
-        async for kind, data in run_turn(req.user_id, sid, msg):
+        async for kind, data in run_turn(req.user_id, sid, msg, run, req.model):
             if kind == "tool_call":
                 tools.append({"name": data["name"], "args": data["args"], "agent": data["agent"]})
             elif kind == "error":
@@ -441,22 +482,24 @@ def create_app(agent: Optional[BaseAgent] = None,
             status = 429 if errors[0]["code"] == "rate_limited" else (409 if errors[0]["code"] == "busy" else 502)
         return JSONResponse(status_code=status, content={
             "session_id": sid, "user_id": req.user_id, "reply": done.get("final_text", ""),
-            "agent": done.get("final_agent"), "tool_calls": tools, "errors": errors,
+            "agent": done.get("final_agent"), "model": done.get("model"), "tool_calls": tools, "errors": errors,
             "stats": {k: done.get(k) for k in ("elapsed_ms", "llm_calls", "tokens")},
         })
 
     @app.post("/api/chat/stream", dependencies=[Depends(require_key)])
     async def chat_stream(req: ChatRequest, request: Request):
         msg = _validate(req)
+        run = runner_for(req.model)
         sid = await _ensure_session(req.user_id, req.session_id)
 
         async def gen() -> AsyncIterator[bytes]:
-            yield sse("session", {"session_id": sid, "user_id": req.user_id})
+            yield sse("session", {"session_id": sid, "user_id": req.user_id,
+                                  "model": (req.model or "").strip() or default_model})
             queue: asyncio.Queue = asyncio.Queue()
 
             async def produce():
                 try:
-                    async for item in run_turn(req.user_id, sid, msg):
+                    async for item in run_turn(req.user_id, sid, msg, run, req.model):
                         await queue.put(item)
                 finally:
                     await queue.put(None)

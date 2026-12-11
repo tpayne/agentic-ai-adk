@@ -6,10 +6,15 @@ Centralises three things that were previously duplicated (or missing) in each
 agent module:
 
 1. Logging            — one guarded logger factory honouring LOGLEVEL.
-2. Model selection    — FINANCE_MODEL env var picks the LLM for every agent.
+2. Model selection    — several models can be used at the same time:
+                        * FINANCE_MODEL — the default model for every agent;
+                        * FINANCE_MODEL_ROUTER / _CALCULATION / _PORTFOLIO —
+                          a different model for one agent (any mix of providers);
+                        * FINANCE_MODELS — comma-separated models a client may pick
+                          per conversation (each gets its own agent tree).
                         Plain names (e.g. ``gemini-2.5-flash``) use Gemini;
-                        provider-prefixed names (e.g. ``anthropic/claude-sonnet-4-5``)
-                        go through LiteLLM.
+                        provider-prefixed names (``anthropic/…``, ``openai/…``,
+                        ``ollama_chat/…``, ``vertex_ai/…``) go through LiteLLM.
 3. Rate-limit safety  — Gemini calls get automatic retry with exponential
                         backoff on 429/5xx (the free tier's RPM limit was the
                         main cause of the "resource exhausted" failures), and
@@ -63,8 +68,43 @@ def env_float(name: str, default: float) -> float:
 DEFAULT_MODEL = "gemini-2.5-flash"
 
 
+AGENT_ROLES = ("router", "calculation", "portfolio")
+
+
 def model_name() -> str:
+    """The default model (FINANCE_MODEL)."""
     return os.getenv("FINANCE_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+
+
+def is_litellm(name: str) -> bool:
+    """Provider-prefixed names (``anthropic/…``) go through LiteLLM; plain names are Gemini."""
+    return "/" in name
+
+
+def agent_model_name(role: str, model: str | None = None) -> str:
+    """
+    The model for one agent role.
+
+    ``model`` is the model chosen for a conversation; when it is given every agent
+    uses it. Otherwise FINANCE_MODEL_<ROLE> (e.g. FINANCE_MODEL_ROUTER) lets one
+    agent use a different model from the FINANCE_MODEL default.
+    """
+    if model:
+        return model
+    if role not in AGENT_ROLES:
+        raise ValueError(f"unknown agent role {role!r}")
+    return os.getenv(f"FINANCE_MODEL_{role.upper()}", "").strip() or model_name()
+
+
+def available_models() -> list[str]:
+    """
+    Models a client may choose per conversation: FINANCE_MODELS (comma-separated),
+    always including the default first. Only listed models can be requested, so a
+    caller cannot run up costs on an arbitrary model.
+    """
+    default = model_name()
+    extra = [m.strip() for m in os.getenv("FINANCE_MODELS", "").split(",") if m.strip()]
+    return list(dict.fromkeys([default, *extra]))
 
 
 def build_model(name: str | None = None) -> Any:
@@ -78,7 +118,7 @@ def build_model(name: str | None = None) -> Any:
       ``vertex_ai/…``) are routed through LiteLLM.
     """
     name = name or model_name()
-    if "/" in name:
+    if is_litellm(name):
         from google.adk.models.lite_llm import LiteLlm
 
         return LiteLlm(model=name, num_retries=env_int("LLM_RETRY_ATTEMPTS", 5))

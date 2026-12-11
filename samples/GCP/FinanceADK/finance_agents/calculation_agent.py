@@ -29,7 +29,7 @@ import yfinance as yf
 
 from google.adk.agents import LlmAgent
 
-from .config import build_model, generate_content_config, get_logger
+from .config import agent_model_name, build_model, generate_content_config, get_logger
 from .index_symbols import get_index_constituents
 from .trends import get_trend_report
 from .market_data import (
@@ -598,11 +598,15 @@ Answer format
 """.strip()
 
 
-def make_calculation_agent(name: str = "Financial_Calculation_Agent", **kw) -> LlmAgent:
-    """Factory so several parents can each own a fresh instance (ADK allows one parent per agent)."""
+def make_calculation_agent(name: str = "Financial_Calculation_Agent", model: str | None = None,
+                           **kw) -> LlmAgent:
+    """
+    Factory so several parents can each own a fresh instance (ADK allows one parent per agent).
+    ``model`` overrides the configured model (FINANCE_MODEL_CALCULATION / FINANCE_MODEL).
+    """
     return LlmAgent(
         name=name,
-        model=build_model(),
+        model=build_model(agent_model_name("calculation", model)),
         description=("Single-stock and small-basket analysis: prices, history, charts, index "
                      "constituents, beta/CAPM, Sharpe/Sortino/Treynor/Jensen, correlation, "
                      "RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score."),

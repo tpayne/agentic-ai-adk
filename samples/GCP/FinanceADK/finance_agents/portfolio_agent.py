@@ -26,7 +26,7 @@ import pandas as pd
 
 from google.adk.agents import LlmAgent
 
-from .config import build_model, env_float, env_int, generate_content_config, get_logger
+from .config import agent_model_name, build_model, env_float, env_int, generate_content_config, get_logger
 from .index_symbols import INDEXES, get_index_constituents, resolve_index_key
 from .market_data import (TRADING_DAYS, check_period, close_frame, downsample, json_safe, tool_guard)
 from . import portfolio_insights as insights
@@ -618,10 +618,11 @@ a portfolio JSON to check. Never invent metrics.
 """.strip()
 
 
-def make_portfolio_agent(name: str = "Portfolio_Agent", **kw) -> LlmAgent:
+def make_portfolio_agent(name: str = "Portfolio_Agent", model: str | None = None, **kw) -> LlmAgent:
+    """``model`` overrides the configured model (FINANCE_MODEL_PORTFOLIO / FINANCE_MODEL)."""
     return LlmAgent(
         name=name,
-        model=build_model(),
+        model=build_model(agent_model_name("portfolio", model)),
         description=("Builds and QA-reviews diversified portfolios / stock recommendations "
                      "from an index (S&P 500, NASDAQ-100, FTSE 100, Dow Jones)."),
         instruction=PORTFOLIO_INSTRUCTION,

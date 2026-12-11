@@ -307,13 +307,11 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Install dependencies (including test)
-        run: |
-          uv venv -p 3.12 .venv
-          uv pip install -p .venv -r requirements-dev.txt
+      - name: Install dependencies (including dev/test)
+        run: uv sync --locked
 
       - name: Run pytest suite
-        run: .venv/bin/python -m pytest tests/ -q
+        run: uv run --locked pytest tests/ -q
 
   # Same reasoning as neurosan_processengineering_tests above: the Docker
   # matrix's process_toolkit_mcp entry only proves the image builds and the

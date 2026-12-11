@@ -34,6 +34,8 @@ backed by `yfinance`. It runs three ways:
   live agent/tool activity, inline charts), **Trends** and **Portfolio** — plus a day/night theme
   (follows the system setting, or pick Light/Dark) and a mobile layout. Trends and Portfolio call the
   Python analytics directly, so they are instant-ish, deterministic and use **no model quota**.
+- **Several models at once**: Gemini or any LiteLLM provider (Anthropic, OpenAI, Vertex AI,
+  Bedrock, Ollama…), a different model per agent, and a model picker per conversation.
 - **Rate-limit resilience**: automatic retry with exponential backoff on 429/5xx, a per-request
   LLM-call budget, capped tool outputs, and friendly error events instead of failed runs.
 - **Reliable index constituents** from Wikipedia with ticker normalisation, caching and a dated fallback snapshot.
@@ -52,7 +54,7 @@ backed by `yfinance`. It runs three ways:
 
 ```
 ├── Dockerfile
-├── requirements.txt / requirements-dev.txt
+├── pyproject.toml / uv.lock        # dependencies (uv); .python-version pins 3.12
 ├── finance_agents/                 # ADK agents (adk web loads finance_agents.agent.root_agent)
 │   ├── agent.py                    # root router agent
 │   ├── calculation_agent.py        # market-data / metrics tools + specialist agent
@@ -83,17 +85,20 @@ backed by `yfinance`. It runs three ways:
 
 ## Setup
 
+The sample uses [uv](https://docs.astral.sh/uv/) (install it with `brew install uv` or
+`curl -LsSf https://astral.sh/uv/install.sh | sh`). From this directory:
+
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt          # or requirements-dev.txt to run the tests
-export GOOGLE_API_KEY=<YourKey>
+uv sync                                  # creates .venv from uv.lock (Python 3.12, dev/test tools included)
+export GOOGLE_API_KEY=<YourKey>          # only needed for Chat; Trends and Portfolio need no model
 ```
+
+`uv run <command>` runs anything inside that environment, so there is no virtualenv to activate.
 
 ### Run the API server
 
 ```bash
-python -m finance_api                    # API on http://127.0.0.1:8080 (JSON only; /docs for OpenAPI)
+uv run python -m finance_api             # API on http://127.0.0.1:8080 (JSON only; /docs for OpenAPI)
 ```
 
 ### Run the web client
@@ -122,7 +127,7 @@ example `CORS_ORIGINS=https://finance.example.com`.
 
 ```bash
 ./scripts/make_dev_cert.sh               # writes certs/dev-cert.pem + certs/dev-key.pem (git-ignored)
-SSL_CERTFILE=certs/dev-cert.pem SSL_KEYFILE=certs/dev-key.pem python -m finance_api
+SSL_CERTFILE=certs/dev-cert.pem SSL_KEYFILE=certs/dev-key.pem uv run python -m finance_api
 ```
 
 Open <https://127.0.0.1:8080/api/health> once and accept the self-signed-certificate warning, then
@@ -133,7 +138,7 @@ terminate TLS at a load balancer / Cloud Run and leave `SSL_*` unset. The stream
 ### Run in the ADK dev UI (unchanged)
 
 ```bash
-adk web                                  # from this directory; pick "finance_agents"
+uv run adk web                           # from this directory; pick "finance_agents"
 ```
 
 ---
@@ -260,11 +265,15 @@ The same features are available in **Chat** ("Show monthly RSI and MACD trends f
 ### Run the tests
 
 ```bash
-pip install -r requirements-dev.txt
-python -m pytest tests/ -q
+uv run pytest
 ```
 
-No API key or network is needed — CI runs the same command in the `finance_adk_tests` job.
+No API key or network is needed — CI runs the same thing (`uv sync --locked` then
+`uv run --locked pytest tests/ -q`) in the `finance_adk_tests` job. Node.js is used for the
+web client tests when it is installed; they are skipped otherwise.
+
+To add or upgrade a dependency, use `uv add <package>` or `uv lock --upgrade-package <package>`
+and commit both `pyproject.toml` and `uv.lock`.
 
 | File | Covers |
 | :-- | :-- |
@@ -273,6 +282,7 @@ No API key or network is needed — CI runs the same command in the `finance_adk
 | `tests/test_trends.py` | Trend engine on fake data: every frequency returns the requested periods with enough warm-up history, one batched download, returns consistent with prices, beta recovery, scale-free MACD, constant-price edge cases, partial periods, missing symbols, trend/signal rules, validation |
 | `tests/test_api_markets.py` | `/api/markets/options`, `/api/trends`, `/api/portfolio/recommend`, `/api/portfolio/report.pptx`: success, validation (400/422), no-data 404, caching, de-duplication of identical concurrent requests, API-key auth, and that internal error text never reaches the client (including tool errors in the chat stream) |
 | `tests/test_portfolio_insights.py` | The "why" (grounded in the numbers, one reason per holding), risk assessment (VaR, concentration, effective holdings, sector weights, stress tests, ratings), CAPM/log-normal projections, and the PowerPoint (10 slides, native charts, notes on every slide, nothing off-slide, long holding lists paged, missing sectors) |
+| `tests/test_multi_model.py` | Per-agent models across providers, per-conversation model choice, unlisted models refused, history kept when switching, conversations on different models running concurrently |
 | `tests/test_api_cors.py` | The API is API-only (no web page) and allows CORS for local clients by default, or for the origins in `CORS_ORIGINS` |
 | `tests/test_webclient_config.py` | The web client image's start-up hook writes `config.js` from `FINANCE_API_URL` and refuses unsafe values |
 | `tests/test_webclient_trends.py` | The Trends view's period alignment under Node: symbols on different trading calendars share one axis and are rebased at a common period |
@@ -341,12 +351,54 @@ should swap in a persistent ADK session service or restart periodically.
 
 ---
 
+## Models (Gemini and LiteLLM)
+
+Each agent's model is set by name. Plain names (`gemini-2.5-flash`) use Gemini directly;
+provider-prefixed names go through [LiteLLM](https://docs.litellm.ai/docs/providers), so any
+provider it supports works — `anthropic/…`, `openai/…`, `vertex_ai/…`, `bedrock/…`,
+`azure/…`, or a local model with `ollama_chat/…`. Set the provider's usual key
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OLLAMA_API_BASE`, …) alongside.
+
+Several models can be used **at the same time**, in two ways that combine:
+
+- **A model per agent.** `FINANCE_MODEL` is the default; `FINANCE_MODEL_ROUTER`,
+  `FINANCE_MODEL_CALCULATION` and `FINANCE_MODEL_PORTFOLIO` override it for one agent. For
+  example, a small, fast model for routing and a stronger one for the analysis:
+
+  ```bash
+  FINANCE_MODEL=gemini-2.5-flash \
+  FINANCE_MODEL_ROUTER=anthropic/claude-haiku-5-5 \
+  FINANCE_MODEL_PORTFOLIO=openai/gpt-5 \
+  ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GOOGLE_API_KEY=… \
+  uv run python -m finance_api
+  ```
+
+- **A model per conversation.** `FINANCE_MODELS` lists extra models users may choose. The web
+  client then shows a **Model** picker in the sidebar; the choice applies to every agent in
+  that conversation and can be changed mid-conversation (the history carries over).
+  Conversations on different models run side by side. Each model's agents are built the first
+  time it is used.
+
+  ```bash
+  FINANCE_MODELS=anthropic/claude-sonnet-5-5,openai/gpt-5,ollama_chat/llama3.2 \
+  uv run python -m finance_api
+  ```
+
+  Over REST, pass `"model": "<name>"` in `/api/chat` or `/api/chat/stream`; `/api/info` lists
+  the models and each agent's model. Only listed models are accepted (400 otherwise), so
+  callers can't run up costs on an arbitrary model.
+
+Tool-calling quality varies between models; small local models may route or call tools less
+reliably than Gemini, Claude or GPT models. Trends and Portfolio never use a model.
+
 ## Configuration
 
 | Variable | Default | Purpose |
 | :-- | :-- | :-- |
 | `GOOGLE_API_KEY` | — | Gemini API key (or use Vertex AI via `GOOGLE_GENAI_USE_VERTEXAI=TRUE` + project/location) |
-| `FINANCE_MODEL` | `gemini-2.5-flash` | Model for all agents. Provider-prefixed names (e.g. `anthropic/<model>`) go through LiteLLM |
+| `FINANCE_MODEL` | `gemini-2.5-flash` | Default model for every agent. Provider-prefixed names (e.g. `anthropic/<model>`) go through LiteLLM — see [Models](#models-gemini-and-litellm) |
+| `FINANCE_MODEL_ROUTER` / `FINANCE_MODEL_CALCULATION` / `FINANCE_MODEL_PORTFOLIO` | `FINANCE_MODEL` | A different model for one agent |
+| `FINANCE_MODELS` | — | Comma-separated extra models the web client can pick per conversation |
 | `LLM_RETRY_ATTEMPTS` / `LLM_RETRY_INITIAL_DELAY` / `LLM_RETRY_MAX_DELAY` | `5` / `2` / `60` | Backoff on 408/429/5xx |
 | `MAX_LLM_CALLS` | `40` | Per-request cap on model calls |
 | `HOST` / `PORT` | `127.0.0.1` / `8080` | Bind address (the Docker image uses `0.0.0.0`) |
@@ -376,7 +428,7 @@ should swap in a persistent ADK session service or restart periodically.
 | Area | Problem | Fix |
 | :-- | :-- | :-- |
 | Index symbols | `pd.read_html(r.text)` treats literal HTML as a **file path** in pandas 3 (`File name too long`), so S&P 500 / FTSE scrapes always failed | Parse via `io.StringIO` |
-| Index symbols | Nasdaq-100 and Dow constituents moved to `List_of_…_companies` pages; footnoted headers (`ISIN[35]`); `BRK.B`, `BT.A` not valid Yahoo tickers; spoofed browser User-Agent | Ordered source pages, normalised column matching, Yahoo ticker normalisation, row-count validation, descriptive UA, 12 h cache, dated fallback snapshot (`python -m finance_agents.index_symbols --refresh`) |
+| Index symbols | Nasdaq-100 and Dow constituents moved to `List_of_…_companies` pages; footnoted headers (`ISIN[35]`); `BRK.B`, `BT.A` not valid Yahoo tickers; spoofed browser User-Agent | Ordered source pages, normalised column matching, Yahoo ticker normalisation, row-count validation, descriptive UA, 12 h cache, dated fallback snapshot (`uv run python -m finance_agents.index_symbols --refresh`) |
 | Routing | Root agent treated every request as a portfolio job and told the LLM to transfer to `Calculation_Agent` — a name that didn't exist | New `Finance_Router_Agent` with exact specialist names |
 | Routing | "Sticky" turns: ADK resumes the next turn with whichever sub-agent replied last, so follow-ups stayed with the wrong specialist | Specialists set `disallow_transfer_to_parent/peers`, so each turn starts at the router (covered by a test) |
 | Limits | Portfolio flow made the LLM pass every stock's daily returns as tool arguments (hundreds of KB) and bounce JSON between three agents | `build_index_portfolio` does it server-side; ~6 KB to the model |
@@ -483,7 +535,7 @@ The financial analytical methods used fall into two main categories:
 
 ## Issues to keep in mind
 
-- The Gemini free tier has low requests-per-minute limits. Calls are retried with backoff, and the portfolio flow now needs only a few model calls, but bursts of questions can still exhaust the quota; the API then returns a `rate_limited` error event. Use a paid key or another `FINANCE_MODEL` for heavier use.
+- The Gemini free tier has low requests-per-minute limits. Calls are retried with backoff, and the portfolio flow now needs only a few model calls, but bursts of questions can still exhaust the quota; the API then returns a `rate_limited` error event. Use a paid key, or spread the load across providers with the [model settings](#models-gemini-and-litellm).
 - Yahoo Finance throttles heavy use. Building an S&P 500 portfolio downloads ~500 price histories in one batch plus fundamentals for a short-list; expect 30–90 s.
 - The risk-free rate uses US Treasury yields (`^IRX`, falling back to `^TNX`). For FTSE analysis set `RISK_FREE_RATE_OVERRIDE` to a UK rate if precision matters.
 - As this sample code is presented for demo purposes only, NO WARRANTY OR OTHER GUARANTEES OF FUNCTIONALITY ARE PROVIDED. See [LICENSE](../../../LICENSE) and [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md) for more details.

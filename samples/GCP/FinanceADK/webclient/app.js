@@ -31,6 +31,8 @@ const state = {
   key: store.get("key"),
   userId: store.get("user") || (() => { const u = "web_" + Math.random().toString(36).slice(2, 10); store.set("user", u); return u; })(),
   sessionId: store.get("session"),
+  model: store.get("model"),     // chosen model ("" = the server's default)
+  info: null,
   busy: false,
   abort: null,
   agentDescriptions: {},
@@ -271,7 +273,8 @@ function newTurn() {
       if (d) {
         const s = document.createElement("div");
         s.className = "stats";
-        s.textContent = `${(d.elapsed_ms / 1000).toFixed(1)}s · ${d.llm_calls} model call${d.llm_calls === 1 ? "" : "s"}` +
+        s.textContent = (d.model ? `${d.model} · ` : "") +
+          `${(d.elapsed_ms / 1000).toFixed(1)}s · ${d.llm_calls} model call${d.llm_calls === 1 ? "" : "s"}` +
           (d.tokens ? ` · ${d.tokens.toLocaleString()} tokens` : "");
         root.append(s);
       }
@@ -300,7 +303,9 @@ async function send(text) {
   let finished = false;
   try {
     const session_id = await ensureSession();
-    await streamChat({ message: text, session_id, user_id: state.userId }, (name, d) => {
+    const body = { message: text, session_id, user_id: state.userId };
+    if (state.model) body.model = state.model;
+    await streamChat(body, (name, d) => {
       switch (name) {
         case "session":
           if (d.session_id !== state.sessionId) { state.sessionId = d.session_id; store.set("session", d.session_id); setSessionLabel(); }
@@ -355,20 +360,62 @@ function newConversation() {
   $("input").focus();
 }
 
+/** Model picker: shown when the API offers more than one model (FINANCE_MODELS). */
+function renderModels(info) {
+  const models = info.models || [{ name: info.model, default: true }];
+  if (!models.some((m) => m.name === state.model)) { state.model = ""; store.set("model", ""); }
+  const sel = $("model-select");
+  sel.innerHTML = "";
+  for (const m of models) {
+    const o = document.createElement("option");
+    o.value = m.default ? "" : m.name;
+    o.textContent = m.default ? `${m.name} (default)` : m.name;
+    sel.append(o);
+  }
+  sel.value = state.model;
+  $("model-pick").hidden = models.length < 2;
+  $("model-label").textContent = currentModel();
+}
+
+function currentModel() {
+  return state.model || state.info?.model || "";
+}
+
+/** Each agent's model: the chosen model for all, or the server's per-agent defaults. */
+function renderAgentModels() {
+  const perAgent = state.info?.agent_models || {};
+  const mixed = new Set(Object.values(perAgent)).size > 1;
+  for (const li of $("agents").children) {
+    const m = state.model || perAgent[li.dataset.name] || "";
+    const code = li.querySelector(".agent-model");
+    code.textContent = m;
+    code.hidden = !(mixed || state.model) || !m;   // only worth showing when models differ
+  }
+}
+
+$("model-select").addEventListener("change", (e) => {
+  state.model = e.target.value;
+  store.set("model", state.model);
+  $("model-label").textContent = currentModel();
+  renderAgentModels();
+});
+
 async function connect() {
   setStatus("", "Connecting");
   try {
     const info = await api("/api/info");
-    $("model-label").textContent = info.model;
+    state.info = info;
+    renderModels(info);
     $("agents").innerHTML = "";
     for (const a of info.agents) {
       const li = document.createElement("li");
       li.dataset.name = a.name;
-      li.innerHTML = `<span class="pip"></span><div><div></div><small></small></div>`;
+      li.innerHTML = `<span class="pip"></span><div><div></div><small></small><code class="agent-model"></code></div>`;
       li.querySelector("div > div").textContent = prettyAgent(a.name);
       li.querySelector("small").textContent = (a.description || "").split(/[:.]/)[0];
       $("agents").append(li);
     }
+    renderAgentModels();
     $("samples").innerHTML = "";
     for (const p of info.sample_prompts) {
       const li = document.createElement("li");

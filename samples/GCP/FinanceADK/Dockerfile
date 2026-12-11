@@ -1,21 +1,23 @@
-ARG pythonVersion=3.12.9
-FROM python:${pythonVersion}-alpine AS builder
+# Dependencies come from pyproject.toml + uv.lock (the same lock used locally and in CI).
+ARG pythonVersion=3.12
+FROM python:${pythonVersion}-slim
 
-RUN apk add --no-cache --repository=http://dl-cdn.alpinelinux.org/alpine/edge/main \
-    && apk -U upgrade \
-    && apk add --no-cache curl cargo
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install dependencies first (cached layer), then the app code.
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --locked --no-dev
 
 COPY finance_agents ./finance_agents
 COPY finance_api ./finance_api
 
 ARG account=yahoo_finance_user
-RUN addgroup --system ${account} && adduser --system ${account}
-RUN adduser ${account} ${account}
+RUN useradd --system --create-home --shell /usr/sbin/nologin ${account}
 
 USER ${account}
 
@@ -23,7 +25,8 @@ USER ${account}
 # calls this API from the browser; see docker-compose.yml to run both.
 # Bind to all interfaces inside the container; Cloud Run sets PORT itself.
 # For HTTPS without a proxy, mount a cert/key and set SSL_CERTFILE/SSL_KEYFILE.
-ENV HOST=0.0.0.0 \
+ENV PATH="/app/.venv/bin:$PATH" \
+    HOST=0.0.0.0 \
     PORT=8080 \
     PYTHONUNBUFFERED=1
 EXPOSE 8080

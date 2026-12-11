@@ -1,0 +1,39 @@
+[project]
+name = "finance-adk"
+version = "2.0.0"
+description = "Google ADK multi-agent stock-market analysis sample: REST/SSE API (finance_api) with a separate static web client (webclient/)."
+requires-python = ">=3.12"
+dependencies = [
+    # ADK runtime
+    "google-adk>=2.16.0",
+    "google-auth>=2.17.3",
+    # REST + SSE API server (finance_api)
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    # Explicit override to resolve CVE-2025-62727
+    "starlette>=0.49.1",
+    # Non-Gemini models via LiteLLM: set FINANCE_MODEL=anthropic/<model> (+ ANTHROPIC_API_KEY)
+    "litellm>=1.55.0",
+    # Yahoo Finance tooling, Wikipedia index scraping and data handling
+    "yfinance>=0.2.54",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+    "lxml>=4.9.0",
+    "requests>=2.31.0",
+    # Executive-summary PowerPoint for portfolio recommendations
+    "python-pptx>=1.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27",
+]
+
+[tool.uv]
+# An application, not a library: uv installs the dependencies and runs the
+# packages (finance_agents, finance_api) from this directory.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

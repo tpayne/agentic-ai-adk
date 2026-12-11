@@ -10,6 +10,15 @@ services:
     environment:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       FINANCE_MODEL: ${FINANCE_MODEL:-gemini-2.5-flash}
+      # Several models at once (see README "Models"): per agent, and a per-conversation picker.
+      FINANCE_MODEL_ROUTER: ${FINANCE_MODEL_ROUTER:-}
+      FINANCE_MODEL_CALCULATION: ${FINANCE_MODEL_CALCULATION:-}
+      FINANCE_MODEL_PORTFOLIO: ${FINANCE_MODEL_PORTFOLIO:-}
+      FINANCE_MODELS: ${FINANCE_MODELS:-}
+      # Keys for LiteLLM providers, if used.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-}
       FINANCE_API_KEY: ${FINANCE_API_KEY:-}
       # The browser loads the client from :8081, so that origin must be allowed.
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081,http://127.0.0.1:8081}
