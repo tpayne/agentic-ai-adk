@@ -337,6 +337,54 @@ export function initTrends({ api, store }) {
   }
   $("trend-form").addEventListener("submit", run);
 
+  /** One compact Buy / Hold / Avoid card per symbol: the call, a one-line headline and the key
+   *  points (▲ for, ▼ against). Status colours always come with an icon and a word. */
+  function renderVerdicts(syms, colorOf, rules) {
+    const sec = document.createElement("section");
+    sec.className = "verdicts";
+    sec.setAttribute("aria-label", "Buy, hold or avoid");
+    sec.innerHTML = `<h3>Buy, hold or avoid?</h3><div class="verdict-grid"></div>
+      <p class="muted small">Rule-based technical signals from the latest prices — not financial advice. <span class="rules"></span></p>`;
+    sec.querySelector(".rules").textContent = rules || "";
+    const grid = sec.querySelector(".verdict-grid");
+    const ICON = { buy: "▲", hold: "▬", avoid: "▼", insufficient: "·" };
+    for (const s of syms) {
+      const v = s.verdict;
+      if (!v) continue;
+      const c = document.createElement("article");
+      c.className = `card verdict ${v.call}`;
+      c.innerHTML = `<header><span class="sym"><i></i><b></b></span><span class="badge"><span aria-hidden="true"></span> </span></header>
+        <small class="nm"></small><p class="vh"></p><ul></ul>`;
+      c.querySelector("i").style.background = colorOf(s.symbol);
+      c.querySelector(".sym b").textContent = s.symbol;
+      c.querySelector(".nm").textContent = s.name || info.get(s.symbol)?.name || "";
+      const badge = c.querySelector(".badge");
+      badge.querySelector("span").textContent = ICON[v.call] || "";
+      badge.append(v.label);
+      if (v.score != null) badge.title = `Score ${v.score > 0 ? "+" : ""}${v.score} from ${v.signals} signals`;
+      c.querySelector(".vh").textContent = v.headline;
+      const ul = c.querySelector("ul");
+      for (const p of v.points) {
+        const li = document.createElement("li");
+        li.className = p.effect > 0 ? "pro" : p.effect < 0 ? "con" : "neutral";
+        li.innerHTML = `<span aria-hidden="true"></span><span class="sr-only"></span>`;
+        li.firstChild.textContent = p.effect > 0 ? "▲" : p.effect < 0 ? "▼" : "•";
+        li.lastChild.textContent = p.effect > 0 ? "For: " : p.effect < 0 ? "Against: " : "";
+        li.append(p.text);
+        ul.append(li);
+      }
+      for (const cv of v.caveats || []) {
+        const li = document.createElement("li");
+        li.className = "caveat";
+        li.innerHTML = `<span aria-hidden="true">!</span>`;
+        li.append(cv);
+        ul.append(li);
+      }
+      grid.append(c);
+    }
+    return sec;
+  }
+
   function renderReport(r) {
     const out = $("trend-results");
     out.innerHTML = "";
@@ -353,6 +401,7 @@ export function initTrends({ api, store }) {
       (partial ? " · latest period still in progress" : "") + " · percent values in %";
     head.querySelector("button").addEventListener("click", () => downloadCsv(r, syms));
     out.append(head);
+    if (syms.some((x) => x.verdict)) out.append(renderVerdicts(syms, colorOf, r.verdict_rules));
 
     // Summary table: latest value, change over the report, trend and signal.
     const wrap = document.createElement("div");

@@ -299,6 +299,106 @@ def _signal(ind: str, last: Optional[float]) -> Optional[str]:
     return None
 
 
+# -----------------------------------------------------------------------------
+# Buy / Hold / Avoid verdict — rule-based, from the latest daily data (not the AI model)
+# -----------------------------------------------------------------------------
+VERDICT_RULES = (
+    "Seven signals, each +1 / 0 / −1, from the latest daily data: long-term trend (vs 200-day "
+    "average), medium-term trend (vs 50-day average), momentum (MACD), RSI (overbought counts "
+    "against), 6-month return vs the benchmark, 3-month risk-adjusted return (Sharpe) and distance "
+    "from the 52-week high. Score ≥ +3 → Buy, ≤ −2 → Avoid, otherwise Hold.")
+RELATIVE_DAYS = 126   # ~6 months for relative strength
+
+
+def _last(series: pd.Series) -> Optional[float]:
+    s = series.dropna()
+    return float(s.iloc[-1]) if len(s) else None
+
+
+def verdict(panel: pd.DataFrame, bench_close: Optional[pd.Series], bench_symbol: Optional[str],
+            *, is_index: bool = False) -> Dict[str, Any]:
+    """A short, data-driven Buy / Hold / Avoid call for one symbol, with its key reasons.
+
+    Uses the latest values of the daily panel (independent of which indicators the report shows),
+    so the call is the same whatever the frequency. Each reason carries its effect (+1/0/−1).
+    """
+    pts: List[Dict[str, Any]] = []
+
+    def add(effect: int, text: str) -> None:
+        pts.append({"effect": effect, "text": text})
+
+    sma200, sma50 = _last(panel["price_vs_sma200"]), _last(panel["price_vs_sma50"])
+    if sma200 is not None:
+        add(1 if sma200 > 0 else -1,
+            f"{'Above' if sma200 > 0 else 'Below'} its 200-day average ({sma200:+.1f}%): "
+            f"long-term trend {'up' if sma200 > 0 else 'down'}")
+    if sma50 is not None:
+        add(1 if sma50 > 0 else -1,
+            f"{'Above' if sma50 > 0 else 'Below'} its 50-day average ({sma50:+.1f}%)")
+    macd = _last(panel["macd_histogram"])
+    if macd is not None:
+        add(1 if macd > 0 else -1, f"Momentum (MACD) {'positive' if macd > 0 else 'negative'}")
+    rsi = _last(panel["rsi"])
+    if rsi is not None:
+        if rsi > 70:
+            add(-1, f"RSI {rsi:.0f}: overbought — risk of a pull-back")
+        elif rsi < 30:
+            add(0, f"RSI {rsi:.0f}: oversold — may rebound, but often for a reason")
+        else:
+            add(0, f"RSI {rsi:.0f}: neither overbought nor oversold")
+    price = panel["price"].dropna()
+    rel = None
+    if bench_close is not None and bench_symbol and len(price) > RELATIVE_DAYS:
+        b = bench_close.reindex(price.index).ffill().dropna()
+        if len(b) > RELATIVE_DAYS:
+            own = float(price.iloc[-1] / price.iloc[-1 - RELATIVE_DAYS] - 1) * 100
+            mkt = float(b.iloc[-1] / b.iloc[-1 - RELATIVE_DAYS] - 1) * 100
+            rel = own - mkt
+            if abs(rel) < 2:
+                add(0, f"6-month return {own:+.1f}%, in line with {bench_symbol} ({mkt:+.1f}%)")
+            else:
+                add(1 if rel > 0 else -1,
+                    f"6-month return {own:+.1f}% vs {bench_symbol} {mkt:+.1f}%: "
+                    f"{'beating' if rel > 0 else 'lagging'} the market")
+    sharpe = _last(panel["sharpe"])
+    if sharpe is not None:
+        add(1 if sharpe > 1 else -1 if sharpe < 0 else 0,
+            f"3-month Sharpe {sharpe:.2f}: "
+            + ("strong return for its risk" if sharpe > 1 else
+               "losing money after risk-free rate" if sharpe < 0 else "modest return for its risk"))
+    dd = _last(panel["drawdown"])
+    if dd is not None and dd <= -20:
+        add(-1, f"{dd:.0f}% below its 52-week high: bear-market territory")
+
+    caveats: List[str] = []
+    vol = _last(panel["_vol21"])
+    if vol is not None and vol > 40:
+        caveats.append(f"Very volatile ({vol:.0f}% a year): expect large swings either way.")
+    if is_index:
+        caveats.append("An index can't be bought directly — use a tracker fund that follows it.")
+    if len(pts) < 4:
+        return {"call": "insufficient", "label": "Not enough data", "score": None, "signals": len(pts),
+                "headline": "Too little price history for a reliable call.",
+                "points": pts, "caveats": caveats}
+
+    score = sum(p["effect"] for p in pts)
+    call = "buy" if score >= 3 else "avoid" if score <= -2 else "hold"
+    label = {"buy": "Buy", "hold": "Hold", "avoid": "Avoid"}[call]
+    pos = sum(p["effect"] > 0 for p in pts)
+    neg = sum(p["effect"] < 0 for p in pts)
+    headline = {
+        "buy": f"{pos} of {len(pts)} signals positive: trend, momentum and returns point up.",
+        "hold": f"Mixed: {pos} positive and {neg} negative signals — no clear edge either way.",
+        "avoid": f"{neg} of {len(pts)} signals negative: the trend is against it for now.",
+    }[call]
+    # Key points only: the strongest evidence for the call first, at most four.
+    sign = 1 if call == "buy" else -1 if call == "avoid" else 0
+    ordered = sorted(pts, key=lambda p: (0 if (sign and p["effect"] == sign) else
+                                         1 if p["effect"] != 0 else 2))
+    return {"call": call, "label": label, "score": score, "signals": len(pts),
+            "headline": headline, "points": ordered[:4], "caveats": caveats}
+
+
 def _clean(v: Any, nd: int = 4) -> Optional[float]:
     try:
         f = float(v)
@@ -342,6 +442,8 @@ def trend_report(symbols: List[str], frequency: str = "monthly", indicators: Opt
                             close[b] if b in close.columns and b != s else
                             (close[s] if b == s else None), rf_daily)
         agg = aggregate(panel, fk, n)
+        call = verdict(panel, close[b] if b in close.columns and b != s else None,
+                       b if b != s else None, is_index=s.startswith("^"))
         rows = []
         for label, row in agg.iterrows():
             rec = {"period": label, "end_date": row["end_date"],
@@ -361,7 +463,7 @@ def trend_report(symbols: List[str], frequency: str = "monthly", indicators: Opt
                 "trend": _trend(vals), "signal": _signal(ind, last),
             }
         results.append({"symbol": s, "name": TRACKER_NAMES.get(s), "benchmark": b, "rows": rows,
-                        "summary": summary})
+                        "summary": summary, "verdict": call})
     if not results:
         raise NoDataError("No price data was returned for the requested symbols.")
     as_of = max(r["rows"][-1]["end_date"] for r in results)
@@ -370,8 +472,9 @@ def trend_report(symbols: List[str], frequency: str = "monthly", indicators: Opt
         "risk_free_rate_decimal": round(rf, 6),
         "indicators": [{"key": k, "label": INDICATORS[k][0], "unit": INDICATORS[k][1],
                         "description": INDICATORS[k][2]} for k in inds],
-        "symbols": results, "missing": missing,
+        "symbols": results, "missing": missing, "verdict_rules": VERDICT_RULES,
         "notes": ["Percent-unit values are in percent (3.2 = 3.2%).",
+                  "Verdicts are rule-based technical signals for education, not financial advice.",
                   "The latest period may be incomplete (partial=true) until it closes; a daily "
                   "row for today may be an intraday price while the market is open."],
     })

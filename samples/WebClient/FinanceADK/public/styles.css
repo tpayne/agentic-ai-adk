@@ -466,3 +466,28 @@ table.data tr.why-row td { white-space: normal; color: var(--muted); font-size: 
 .suggest li.taken { opacity: .55; }
 @media (max-width: 560px) { .suggest li { grid-template-columns: auto 1fr; } .suggest li small { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---- trend verdicts (Buy / Hold / Avoid) ---- */
+.verdicts { margin: 4px 0 18px; }
+.verdicts > h3 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 10px; }
+.verdicts > p.small { font-size: 12px; margin: 10px 0 0; line-height: 1.45; }
+.verdict-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.card.verdict { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.card.verdict header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card.verdict .sym { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; }
+.card.verdict .sym i { width: 10px; height: 10px; border-radius: 50%; }
+.card.verdict .nm { color: var(--muted); font-size: 12.5px; min-height: 1em; }
+.card.verdict .badge { display: inline-flex; align-items: center; gap: 5px; font-family: inherit; font-weight: 700; font-size: 13px; line-height: 1.3;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid; }
+.card.verdict.buy .badge { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); }
+.card.verdict.hold .badge { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: color-mix(in srgb, var(--warn) 12%, var(--panel)); }
+.card.verdict.avoid .badge { color: var(--err); border-color: color-mix(in srgb, var(--err) 50%, transparent); background: color-mix(in srgb, var(--err) 12%, var(--panel)); }
+.card.verdict.insufficient .badge { color: var(--muted); border-color: var(--border); }
+.card.verdict .vh { font-weight: 600; font-size: 13.5px; line-height: 1.45; margin: 6px 0 4px; }
+.card.verdict ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.card.verdict li { display: grid; grid-template-columns: 14px 1fr; gap: 6px; }
+.card.verdict li > span[aria-hidden] { font-size: 10px; line-height: 1.75; text-align: center; }
+.card.verdict li.pro > span[aria-hidden] { color: var(--ok); }
+.card.verdict li.con > span[aria-hidden] { color: var(--err); }
+.card.verdict li.caveat { color: var(--text); }
+.card.verdict li.caveat > span[aria-hidden] { color: var(--warn); font-weight: 700; font-size: 12px; line-height: 1.4; }

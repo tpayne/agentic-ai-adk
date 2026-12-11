@@ -194,3 +194,58 @@ def test_options_shape():
     assert [f["key"] for f in o["frequencies"]] == ["daily", "weekly", "monthly", "quarterly", "semiannual"]
     assert {"price", "rsi", "beta"} <= {i["key"] for i in o["indicators"]}
     assert o["max_symbols"] == 8 and any(t["symbol"] == "^GSPC" for t in o["trackers"])
+
+
+# ---------------------------------------------------------------- Buy / Hold / Avoid verdict
+def _series(daily_drift, n=400, wiggle=0.004, start=100.0):
+    idx = pd.bdate_range("2024-01-01", periods=n)
+    i = np.arange(n)
+    return pd.Series(start * np.exp(daily_drift * i) * (1 + wiggle * np.sin(i / 3)), index=idx)
+
+
+def _panel(close, bench=None):
+    return tr.daily_panel(close, None, bench, (1.04) ** (1 / 252) - 1)
+
+
+def test_verdict_buy_for_steady_outperformer():
+    mkt = _series(0.0002)
+    v = tr.verdict(_panel(_series(0.002), mkt), mkt, "^GSPC")
+    assert v["call"] == "buy" and v["label"] == "Buy" and v["score"] >= 3
+    assert v["points"] and all(p["effect"] >= 0 for p in v["points"][:2])     # evidence for the call first
+    assert any("beating the market" in p["text"] for p in v["points"])
+
+
+def test_verdict_avoid_for_steady_decliner():
+    mkt = _series(0.0005)
+    v = tr.verdict(_panel(_series(-0.002), mkt), mkt, "^GSPC")
+    assert v["call"] == "avoid" and v["score"] <= -2
+    assert v["points"][0]["effect"] == -1
+    assert any("bear-market" in p["text"] for p in v["points"]) or v["score"] <= -4
+
+
+def test_verdict_hold_when_signals_are_mixed():
+    # long uptrend, then a recent dip: above the 200-day, below the 50-day, momentum negative
+    up = _series(0.0015, n=360)
+    dip = up.iloc[-1] * np.exp(-0.004 * np.arange(1, 16))
+    close = pd.concat([up, pd.Series(dip, index=pd.bdate_range(up.index[-1] + pd.offsets.BDay(), periods=15))])
+    v = tr.verdict(_panel(close, close * 0 + 100), close * 0 + 100, "^GSPC")
+    assert v["call"] == "hold" and {p["effect"] for p in v["points"]} >= {1, -1}
+
+
+def test_verdict_needs_enough_history_and_flags_indices_and_volatility():
+    short = tr.verdict(_panel(_series(0.001, n=30)), None, None)
+    assert short["call"] == "insufficient" and short["score"] is None
+    idx = pd.bdate_range("2024-01-01", periods=400)
+    zigzag = pd.Series(100 * (1 + 0.05 * np.sin(np.arange(400))), index=idx)     # ~80% a year
+    noisy = tr.verdict(_panel(zigzag), None, None, is_index=True)
+    assert any("volatile" in c for c in noisy["caveats"]) and any("tracker fund" in c for c in noisy["caveats"])
+    assert len(noisy["points"]) <= 4
+
+
+def test_report_carries_verdict_whatever_indicators_are_chosen(market):
+    r = tr.trend_report(["HIBETA", "^GSPC"], "weekly", ["price"], 4)
+    for s in r["symbols"]:
+        assert s["verdict"]["call"] in {"buy", "hold", "avoid", "insufficient"}
+    assert "Avoid" in r["verdict_rules"] and any("not financial advice" in n for n in r["notes"])
+    idx = next(s for s in r["symbols"] if s["symbol"] == "^GSPC")["verdict"]
+    assert any("tracker fund" in c for c in idx["caveats"])

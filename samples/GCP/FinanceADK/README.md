@@ -187,6 +187,18 @@ chart per indicator and a full table per symbol. **Download CSV** exports every 
 
 ![Trends: controls and summary](Images/webui_trends_report.jpg)
 
+**Buy, hold or avoid?** Every report opens with one card per symbol giving a **Buy**, **Hold** or
+**Avoid** call, a one-line reason and the key points for (▲) and against (▼) — the same
+"why" style as the portfolio recommendation, but only the essentials. The call is rule-based
+(not the AI model) and uses the latest daily data whatever indicators or frequency you chose:
+seven signals each score +1 / 0 / −1 — long-term trend (vs the 200-day average), medium-term trend
+(vs the 50-day average), MACD momentum, RSI (overbought counts against), 6-month return vs the
+benchmark, 3-month Sharpe ratio and distance from the 52-week high. A total of +3 or more is Buy,
+−2 or less is Avoid, anything between is Hold. Cards also flag very volatile stocks and remind you
+that an index has to be bought through a tracker fund. Educational signals, not financial advice.
+
+![Trends: buy, hold or avoid](Images/webui_trends_verdict.jpg)
+
 One chart per indicator; prices are rebased to 100 so different price levels compare. Hovering a
 chart shows every symbol's value for that period.
 
@@ -332,7 +344,7 @@ and commit both `pyproject.toml` and `uv.lock`.
 | `POST` | `/api/chat` | `{message, session_id?, user_id?}` → `{reply, agent, tool_calls, errors, stats}` |
 | `POST` | `/api/chat/stream` | Same body; responds `text/event-stream` |
 | `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices and risk levels |
-| `POST` | `/api/trends` | `{symbols[1-8], frequency, indicators?, periods?, benchmark?}` → trend report (no LLM) |
+| `POST` | `/api/trends` | `{symbols[1-8], frequency, indicators?, periods?, benchmark?}` → trend report (no LLM), including a Buy / Hold / Avoid `verdict` per symbol |
 | `GET` | `/api/symbols/search?q=…&limit=8` | Tickers matching a ticker or company name, best first, with name, type and exchange; `exact` when `q` is itself a ticker. 503 if Yahoo's lookup is unreachable |
 | `GET` | `/api/symbols/validate?symbols=A,B` | Up to 8 symbols → `{valid, name, exchange, type}` each. 503 if the lookup is unreachable (never reported as "not found") |
 | `POST` | `/api/portfolio/recommend` | `{index, risk_level, period?, holdings?, include_fundamentals?, risk_free_rate_percent?}` → weighted portfolio with `why`, stats, back-test, `risk_assessment`, `projections`, checks (no LLM; cached 15 min; identical concurrent requests share one build) |
