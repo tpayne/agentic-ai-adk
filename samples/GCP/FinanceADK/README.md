@@ -3,10 +3,13 @@
 A multi-agent [Google ADK](https://google.github.io/adk-docs/) application for stock-market analysis,
 backed by `yfinance`. It runs three ways:
 
-1. **REST/SSE API server** (`finance_api/`) plus a **separate web client** (`webclient/`) — a static
-   web page that does everything through REST calls to the API. Run them on different ports or hosts.
+1. **Finance server** (`python -m finance_api`) — the REST/SSE API plus the web client it hosts at
+   `/`. The client is a static page kept separately in
+   [`samples/WebClient/FinanceADK/public`](../../WebClient/FinanceADK/public) (the same layout as
+   `samples/WebClient/ProcessEngineering`), so it can also be served by any static web server and
+   pointed at a Finance server.
 2. **ADK dev UI** (`adk web`) — unchanged; it loads `finance_agents.agent.root_agent`.
-3. **Docker / Cloud Run** — two images, `adkfinance` (the API) and `adkfinance-web` (the web client).
+3. **Docker / Cloud Run** — one image, `adkfinance`, running the server (API + hosted web client).
 
 ## Features
 
@@ -41,9 +44,10 @@ backed by `yfinance`. It runs three ways:
 - **Reliable index constituents** from Wikipedia with ticker normalisation, caching and a dated fallback snapshot.
 
 ```
-  webclient/ (static page,          ┌──────────────────────────────┐
-  any web server) ──REST + SSE──▶ │ finance_api (FastAPI/uvicorn)│── ADK Runner ──▶ Finance_Router_Agent
-                                  └──────────────────────────────┘                    ├─▶ Financial_Calculation_Agent ─▶ yfinance tools
+                                  ┌──────────────────────────────┐
+  browser ── GET / (web client) ─▶│ finance_api (FastAPI/uvicorn)│── ADK Runner ──▶ Finance_Router_Agent
+          ── /api/* REST + SSE ──▶│  hosts WebClient/FinanceADK  │                    ├─▶ Financial_Calculation_Agent ─▶ yfinance tools
+                                  └──────────────────────────────┘
                                                                      └─▶ Portfolio_Agent ─▶ build_index_portfolio
                                                                                              (Wikipedia + yfinance + QA review)
 ```
@@ -66,19 +70,17 @@ backed by `yfinance`. It runs three ways:
 │   ├── index_symbols.py            # S&P 500 / NASDAQ-100 / FTSE 100 / Dow constituents
 │   ├── market_data.py              # yfinance helpers, unit handling, JSON safety
 │   └── config.py                   # model factory (Gemini/LiteLLM), retries, limits, logging
-├── finance_api/                    # REST + SSE server (python -m finance_api)
-│   └── server.py
-├── docker-compose.yml              # runs the API and the web client together
-├── webclient/                      # separate static web client (calls the API over REST)
-│   ├── index.html, styles.css, app.js     # shell, tabs, chat view, theme
-│   ├── config.js                          # API address (FINANCE_CONFIG.apiBase)
-│   ├── Dockerfile, nginx.conf, write-config.sh   # its own nginx image
-│   ├── trends.js, portfolio.js            # Trends and Portfolio views
-│   └── charts.js, markdown.js             # inline-SVG charts, safe Markdown renderer
+├── finance_api/                    # the server: REST + SSE API, hosts the web client at /
+│   └── server.py                   #   python -m finance_api --help
 ├── scripts/make_dev_cert.sh        # self-signed cert for local HTTPS
 ├── tests/                          # pytest suite (no network / API key needed)
 ├── examples/                       # example executive-summary PowerPoint
 └── Images/                         # README screenshots
+
+samples/WebClient/FinanceADK/public/  # the web client (static files, no build step)
+├── index.html, styles.css, app.js    # shell, tabs, chat view, theme, connection settings
+├── trends.js, portfolio.js           # Trends and Portfolio views
+└── charts.js, markdown.js            # inline-SVG charts, safe Markdown renderer
 ```
 
 ---
@@ -95,45 +97,54 @@ export GOOGLE_API_KEY=<YourKey>          # only needed for Chat; Trends and Port
 
 `uv run <command>` runs anything inside that environment, so there is no virtualenv to activate.
 
-### Run the API server
+### Run the server (API + web client)
 
 ```bash
-uv run python -m finance_api             # API on http://127.0.0.1:8080 (JSON only; /docs for OpenAPI)
+uv run python -m finance_api                          # http://127.0.0.1:8080/
+uv run python -m finance_api -s 0.0.0.0 -p 9000       # listen on another address / port
+uv run python -m finance_api --help                   # every option
 ```
 
-### Run the web client
+Open <http://127.0.0.1:8080/>: the server hosts the web client at `/` and the API under `/api/`
+(OpenAPI docs at `/docs`). The listening socket is set on the command line, the same flags as the
+ProcessEngineering backend:
 
-The web client is a separate static web page with no build step. It does everything — chat,
-trend reports, portfolios, the PowerPoint download — by calling the API's REST endpoints from
-the browser. In a second terminal, serve the folder with any web server:
+| Option | Env default | Purpose |
+| :-- | :-- | :-- |
+| `-s` / `--server` / `--host HOST` | `HOST`, `127.0.0.1` | Address to listen on (`0.0.0.0` = all interfaces) |
+| `-p` / `--port PORT` | `PORT`, `8080` | TCP port |
+| `--uds PATH` | `UNIX_SOCKET` | Listen on a Unix domain socket instead of host/port |
+| `--certfile F --keyfile F` | `SSL_CERTFILE`, `SSL_KEYFILE` | Serve HTTPS |
+| `--webclient-dir DIR` | `WEBCLIENT_DIR` | Web client folder to host (default `samples/WebClient/FinanceADK/public`) |
+| `--no-webclient` | — | API only |
+
+### Serve the web client from somewhere else (optional)
+
+The client is plain static files, so any web server can serve a copy — exactly like
+`samples/WebClient/ProcessEngineering`:
 
 ```bash
-cd webclient && python3 -m http.server 8081
+cd ../../WebClient/FinanceADK/public && python3 -m http.server 5500
 ```
 
-Open <http://localhost:8081/>. The client calls the API at the address in
-[`webclient/config.js`](webclient/config.js), which defaults to `http://127.0.0.1:8080`. To use
-another API, change that file, enter it under **Connection settings** in the sidebar (saved in the
-browser), or open the page with it in the link: `http://localhost:8081/?api=https://finance-api.example.com`
-(that visit only; save it in Connection settings to keep it). An API key entered in Connection
-settings is stored for that API address only and is never sent to a different one.
+Open <http://localhost:5500/>. A client page that wasn't loaded from a Finance server uses the
+default server address, `http://127.0.0.1:8080`; to use another, enter it under **Connection
+settings** in the sidebar (saved in this browser). An API key entered there is stored for that
+server address only and never sent to a different one. The server accepts these cross-origin
+calls from `localhost` / `127.0.0.1` pages by default; for a client hosted anywhere else, start
+the server with `CORS_ORIGINS=<that page's origin>`.
 
-The API allows cross-origin calls from clients on `localhost` / `127.0.0.1` (any port) by default.
-When the client is hosted anywhere else, list its address in `CORS_ORIGINS` on the API, for
-example `CORS_ORIGINS=https://finance.example.com`.
-
-> Opening `index.html` straight from disk (`file://`) does not work: browsers block JavaScript
-> modules there. Serve the folder over HTTP as above.
+> Serve the folder over HTTP: opening `index.html` straight from disk (`file://`) does not work,
+> because browsers block JavaScript modules there.
 
 ### Run over HTTPS
 
 ```bash
 ./scripts/make_dev_cert.sh               # writes certs/dev-cert.pem + certs/dev-key.pem (git-ignored)
-SSL_CERTFILE=certs/dev-cert.pem SSL_KEYFILE=certs/dev-key.pem uv run python -m finance_api
+uv run python -m finance_api --certfile certs/dev-cert.pem --keyfile certs/dev-key.pem
 ```
 
-Open <https://127.0.0.1:8080/api/health> once and accept the self-signed-certificate warning, then
-set the client's API address to `https://127.0.0.1:8080`. In production,
+Open <https://127.0.0.1:8080/> and accept the self-signed-certificate warning. In production,
 terminate TLS at a load balancer / Cloud Run and leave `SSL_*` unset. The stream sends a
 `: ping` comment every 15 s so proxies don't drop long-running requests (portfolio builds take 30–60 s).
 
@@ -285,8 +296,7 @@ and commit both `pyproject.toml` and `uv.lock`.
 | `tests/test_api_markets.py` | `/api/markets/options`, `/api/trends`, `/api/portfolio/recommend`, `/api/portfolio/report.pptx`: success, validation (400/422), no-data 404, caching, de-duplication of identical concurrent requests, API-key auth, and that internal error text never reaches the client (including tool errors in the chat stream) |
 | `tests/test_portfolio_insights.py` | The "why" (grounded in the numbers, one reason per holding), risk assessment (VaR, concentration, effective holdings, sector weights, stress tests, ratings), CAPM/log-normal projections, and the PowerPoint (10 slides, native charts, notes on every slide, nothing off-slide, long holding lists paged, missing sectors) |
 | `tests/test_multi_model.py` | Per-agent models across providers, per-conversation model choice, unlisted models refused, history kept when switching, conversations on different models running concurrently |
-| `tests/test_api_cors.py` | The API is API-only (no web page) and allows CORS for local clients by default, or for the origins in `CORS_ORIGINS` |
-| `tests/test_webclient_config.py` | The web client image's start-up hook writes `config.js` from `FINANCE_API_URL` and refuses unsafe values |
+| `tests/test_hosting.py` | The server hosts the web client at `/` (API routes first, nothing outside the client folder), API-only mode, CORS for locally served client copies or `CORS_ORIGINS`, and the `-s`/`-p`/`--uds`/TLS command-line options |
 | `tests/test_webclient_trends.py` | The Trends view's period alignment under Node: symbols on different trading calendars share one axis and are rebased at a common period |
 | `tests/test_tools_offline.py` | Ticker normalisation, index aliases, snapshot fallback, portfolio selection and review rules |
 | `tests/test_server_units.py` | ADK event → SSE translation, error mapping, SSE framing, model factory and config helpers |
@@ -404,11 +414,11 @@ reliably than Gemini, Claude or GPT models. Trends and Portfolio never use a mod
 | `FINANCE_MODELS` | — | Comma-separated extra models the web client can pick per conversation |
 | `LLM_RETRY_ATTEMPTS` / `LLM_RETRY_INITIAL_DELAY` / `LLM_RETRY_MAX_DELAY` | `5` / `2` / `60` | Backoff on 408/429/5xx |
 | `MAX_LLM_CALLS` | `40` | Per-request cap on model calls |
-| `HOST` / `PORT` | `127.0.0.1` / `8080` | Bind address (the Docker image uses `0.0.0.0`) |
-| `SSL_CERTFILE` / `SSL_KEYFILE` | — | Serve HTTPS directly |
+| `HOST` / `PORT` / `UNIX_SOCKET` | `127.0.0.1` / `8080` / — | Listening socket, if not given as `-s` / `-p` / `--uds` (the Docker image uses `0.0.0.0`) |
+| `SSL_CERTFILE` / `SSL_KEYFILE` | — | Serve HTTPS directly (or `--certfile` / `--keyfile`) |
+| `WEBCLIENT_DIR` | `samples/WebClient/FinanceADK/public` | Web client folder the server hosts at `/` (or `--webclient-dir`; `--no-webclient` = API only) |
 | `FINANCE_API_KEY` | — | If set, `/api/*` (except health) requires `X-API-Key` or `Authorization: Bearer`. **Set it whenever the server is reachable by others** (the server warns at start-up when bound to a non-loopback address without it) |
-| `CORS_ORIGINS` | local origins | Comma-separated origins allowed to call the API from a browser (or `*`). Unset = any port on `localhost` / `127.0.0.1` / `[::1]` |
-| `FINANCE_API_URL` | `http://127.0.0.1:8080` | **Web client image only**: the API address as the user's browser sees it; written into `config.js` at start-up |
+| `CORS_ORIGINS` | local origins | Origins of client pages served elsewhere that may call the API (comma-separated, or `*`). Unset = any port on `localhost` / `127.0.0.1` / `[::1]`. Not needed for the client the server hosts itself |
 | `MAX_CONCURRENT_RUNS` / `REQUEST_TIMEOUT_SECONDS` | `8` / `600` | Server-side limits |
 | `PORTFOLIO_BUCKET_SIZE` | `10` | Holdings per risk bucket |
 | `BETA_HIGH_MIN` / `BETA_LOW_MAX` / `MAX_AVG_CORR` | `1.2` / `1.0` / `0.4` | Portfolio selection thresholds |
@@ -447,29 +457,16 @@ reliably than Gemini, Claude or GPT models. Trends and Portfolio never use a mod
 
 ## Docker Usage
 
-The API and the web client are separate images.
-
-**Both together** (API on <http://localhost:8080>, web client on <http://localhost:8081>):
-
-```bash
-GOOGLE_API_KEY=<YourKey> docker compose up --build
-```
-
-**API image:**
+The image runs the server: the API plus the web client at `/`. Build it from the **repo root**
+(like `samples/GCP/ProcessEngineering`), because it includes `samples/WebClient/FinanceADK`:
 
 ```bash
-docker build . -t adkfinance
-docker run --rm -p 8080:8080 -e GOOGLE_API_KEY=<YourKey> \
-  -e CORS_ORIGINS=http://localhost:8081 adkfinance
+docker build -f samples/GCP/FinanceADK/Dockerfile -t adkfinance .
+docker run --rm -p 8080:8080 -e GOOGLE_API_KEY=<YourKey> adkfinance
 ```
 
-**Web client image** (nginx, unprivileged, ~50 MB). `FINANCE_API_URL` is the API address as the
-user's browser sees it, not the container network:
-
-```bash
-docker build webclient -t adkfinance-web
-docker run --rm -p 8081:8080 -e FINANCE_API_URL=http://localhost:8080 adkfinance-web
-```
+Open <http://localhost:8080/>. Server options go after the image name (e.g. `adkfinance --no-webclient`);
+set the port with `-e PORT=...` rather than `-p`/`--port` so the container health check follows it.
 
 **Run with HTTPS** (mount a cert and key):
 
@@ -480,8 +477,7 @@ docker run --rm -p 8443:8443 -e PORT=8443 -e GOOGLE_API_KEY=<YourKey> \
 
 **Notes:**
 
-- The API image's ENTRYPOINT is `python3 -m finance_api`. Configure it with environment variables (see Configuration).
-- When the two are on different hosts, set the API's `CORS_ORIGINS` to the web client's address.
+- The image's ENTRYPOINT is `python3 -m finance_api`. Configure it with arguments or environment variables (see Configuration).
 - On Cloud Run, `PORT` is injected automatically and TLS is terminated by the platform.
 
 ---

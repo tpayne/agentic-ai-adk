@@ -46,7 +46,10 @@ jobs:
 
           - name: finance_adk
             context: samples/GCP/FinanceADK
-            build_context: samples/GCP/FinanceADK
+            # Build context is the repo root, not this directory: the image also
+            # includes the web client from samples/WebClient/FinanceADK/public,
+            # which the server hosts at / -- see the Dockerfile's own comments.
+            build_context: .
             tag: adkfinance:latest
             test_cmd: |
               # The image now runs the REST + SSE API server (it used to run
@@ -67,12 +70,11 @@ jobs:
               done
               test -n "$READY" || { echo "server never became healthy"; docker logs finance_adk_ci; exit 1; }
               curl -fsS http://localhost:8080/api/info | grep -q '"Finance_Router_Agent"'
-              # API only: the web client is its own image (finance_adk_web below).
-              curl -fsS http://localhost:8080/ | grep -q '"Finance ADK API"'
-              test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/static/app.js)" = 404
-              # CORS lets a locally served client call the API.
-              curl -fsS -D - -o /dev/null -H 'Origin: http://localhost:8081' http://localhost:8080/api/health \
-                | grep -qi '^access-control-allow-origin: http://localhost:8081'
+              # The same server hosts the web client at / (static files) next to the API.
+              curl -fsS http://localhost:8080/ | grep -q '<title>Finance Agent</title>'
+              for f in app.js charts.js markdown.js trends.js portfolio.js styles.css; do
+                curl -fsS "http://localhost:8080/$f" > /dev/null
+              done
               curl -fsS http://localhost:8080/api/markets/options | grep -q '"risk_levels"'
               # Validation runs before any market-data call, so this needs no network.
               test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/trends \
@@ -86,47 +88,17 @@ jobs:
               cat /tmp/finance_sse.txt
               grep -q '^event: session' /tmp/finance_sse.txt
               grep -q '^event: done' /tmp/finance_sse.txt || { docker logs finance_adk_ci; exit 1; }
-
-          - name: finance_adk_web
-            context: samples/GCP/FinanceADK/webclient
-            build_context: samples/GCP/FinanceADK/webclient
-            tag: adkfinance-web:latest
-            test_cmd: |
-              # The web client is a static app served by nginx; it calls the API over REST.
-              # Start it pointed at an API URL and check the page, its scripts and the
-              # generated config.js (no API is needed for this check).
-              docker run --rm -d -p 8081:8080 -e FINANCE_API_URL=https://api.example.test --name finance_web_ci "$IMAGE_TAG"
+              # Command-line options reach the server: listen on another port, API only.
+              docker run --rm -d -p 9090:9090 -e PORT=9090 -e GOOGLE_API_KEY=ci-dummy-key \
+                --name finance_adk_ci2 "$IMAGE_TAG" --no-webclient
               READY=""
-              for _ in $(seq 1 30); do
-                if curl -fsS http://localhost:8081/healthz; then READY=1; break; fi
+              for _ in $(seq 1 60); do
+                if curl -fsS http://localhost:9090/api/health; then READY=1; break; fi
                 sleep 1
               done
-              test -n "$READY" || { docker logs finance_web_ci; exit 1; }
-              curl -fsS http://localhost:8081/ | grep -q '<title>Finance Agent</title>'
-              for f in app.js charts.js markdown.js trends.js portfolio.js styles.css; do
-                curl -fsS "http://localhost:8081/$f" > /dev/null
-              done
-              curl -fsS http://localhost:8081/config.js | grep -q 'apiBase: "https://api.example.test"'
-              # Build files are not published: unknown paths fall back to index.html.
-              # (Explicit if/exit: a `! cmd` line never fails a bash -e step.)
-              for f in Dockerfile write-config.sh nginx.conf; do
-                curl -fsS "http://localhost:8081/$f" | grep -q '<title>Finance Agent</title>' \
-                  || { echo "build file $f is published"; exit 1; }
-              done
-              docker stop finance_web_ci
-              # Runs with a read-only root filesystem (config.js is generated under /tmp).
-              docker run --rm -d --read-only --tmpfs /tmp -p 8082:8080 \
-                -e FINANCE_API_URL=https://ro.example.test --name finance_web_ro "$IMAGE_TAG"
-              READY=""
-              for _ in $(seq 1 30); do
-                if curl -fsS http://localhost:8082/healthz; then READY=1; break; fi
-                sleep 1
-              done
-              test -n "$READY" || { docker logs finance_web_ro; exit 1; }
-              curl -fsS http://localhost:8082/config.js | grep -q 'apiBase: "https://ro.example.test"'
-              docker stop finance_web_ro
-              # A non-http(s) URL is refused at start-up.
-              ! docker run --rm -e FINANCE_API_URL='javascript:alert(1)' "$IMAGE_TAG" nginx -t
+              test -n "$READY" || { docker logs finance_adk_ci2; exit 1; }
+              curl -fsS http://localhost:9090/ | grep -q '"web_client":null'
+              docker stop finance_adk_ci2
 
           - name: process_adk
             context: samples/GCP/ProcessEngineering

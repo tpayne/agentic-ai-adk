@@ -1,4 +1,4 @@
-"""Runs the web client's trend-report alignment (webclient/trends.js) under Node; skipped without Node."""
+"""Runs the web client's trend-report alignment (samples/WebClient/FinanceADK/public/trends.js) under Node; skipped without Node."""
 import json
 import shutil
 import subprocess
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-JS = Path(__file__).resolve().parent.parent / "webclient" / "trends.js"
+JS = Path(__file__).resolve().parents[3] / "WebClient" / "FinanceADK" / "public" / "trends.js"
 node = shutil.which("node")
 pytestmark = pytest.mark.skipif(node is None, reason="node not installed")
 

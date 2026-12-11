@@ -13,28 +13,31 @@ const store = {
 };
 
 const cleanBase = (u) => (u || "").trim().replace(/\/+$/, "");
-const defaultBase = () => cleanBase(window.FINANCE_CONFIG?.apiBase) || "http://127.0.0.1:8080";
 
-/** ?api=<url> from the page link: used for this visit only, never saved (a link must not
- *  be able to repoint the client permanently). Save it in Connection settings to keep it. */
-function linkApiBase() {
-  try {
-    const u = new URLSearchParams(location.search).get("api");
-    return u && /^https?:\/\//i.test(u) ? cleanBase(u) : "";
-  } catch { return ""; }
-}
+/** The Finance server's default address (python -m finance_api). */
+const DEFAULT_SERVER = "http://127.0.0.1:8080";
 
-/** Where the Finance API lives: ?api= link > Connection settings > config.js > local default. */
+/**
+ * Where the Finance API lives (same idea as samples/WebClient/ProcessEngineering):
+ * - a server saved in Connection settings, if any;
+ * - otherwise "" = the server this page was loaded from (the Finance server hosts this
+ *   client at /). If that turns out not to be a Finance server (the page was served by
+ *   e.g. python3 -m http.server), connect() falls back to DEFAULT_SERVER.
+ */
 function resolveApiBase() {
-  return linkApiBase() || cleanBase(store.get("base")) || defaultBase();
+  return cleanBase(store.get("base"));
 }
+
+/** Where requests go, for messages: the chosen server, or this page's own server. */
+const apiLabel = () => state.base || location.origin;
 
 /** API keys are stored per API address, so a key is only ever sent to the API it was saved for. */
 const keyFor = (base) => store.get(`key@${base}`);
 
 // One-time migration: a key saved before keys were per-address belongs to the saved address.
 if (store.get("key")) {
-  if (!keyFor(cleanBase(store.get("base")) || defaultBase())) store.set(`key@${cleanBase(store.get("base")) || defaultBase()}`, store.get("key"));
+  const b = cleanBase(store.get("base"));
+  if (!keyFor(b)) store.set(`key@${b}`, store.get("key"));
   store.set("key", "");
 }
 
@@ -415,10 +418,26 @@ $("model-select").addEventListener("change", (e) => {
   renderAgentModels();
 });
 
+/** /api/info from the chosen server, or (nothing saved) from this page's server, then the default one. */
+async function fetchInfo() {
+  if (state.base) return api("/api/info");
+  try {
+    return await api("/api/info");      // the server that hosted this page
+  } catch (e) {
+    // Not a Finance server (static host: 404/HTML) or unreachable: try the default address.
+    if (e.status === 401 || location.origin === DEFAULT_SERVER) throw e;
+    state.base = DEFAULT_SERVER;
+    state.key = keyFor(state.base);
+    $("cfg-base").value = state.base;
+    return api("/api/info");
+  }
+}
+
 async function connect() {
   setStatus("", "Connecting");
+  if (!cleanBase(store.get("base"))) { state.base = ""; state.key = keyFor(""); }   // re-detect each time
   try {
-    const info = await api("/api/info");
+    const info = await fetchInfo();
     state.info = info;
     renderModels(info);
     $("agents").innerHTML = "";
@@ -448,7 +467,7 @@ async function connect() {
     $("model-label").textContent = "offline";
     const unreachable = !e.status;   // network/CORS failure: fetch() threw
     setStatus("err", e.status === 401 ? "API key required — open Connection settings"
-      : unreachable ? `Cannot reach the API at ${state.base} — is the server running? (Connection settings)`
+      : unreachable ? `Cannot reach the Finance server at ${apiLabel()} — is it running? (Connection settings)`
         : `API error (${e.message})`);
     if (e.status === 401 || unreachable) document.querySelector(".settings").open = true;
   }
@@ -530,17 +549,10 @@ $("toggle-sidebar").addEventListener("click", () => $("sidebar").classList.toggl
 $("cfg-base").value = state.base;
 $("cfg-key").value = state.key;
 $("cfg-save").addEventListener("click", () => {
-  const typed = cleanBase($("cfg-base").value);
-  store.set("base", typed);                                  // empty = use config.js again
-  state.base = typed || defaultBase();
+  state.base = cleanBase($("cfg-base").value);              // empty = this page's own server
+  store.set("base", state.base);
   state.key = $("cfg-key").value.trim();
   store.set(`key@${state.base}`, state.key);
-  // The typed address wins over a ?api= link: drop it from the address bar.
-  if (linkApiBase()) {
-    const u = new URL(location.href);
-    u.searchParams.delete("api");
-    history.replaceState(null, "", u);
-  }
   $("cfg-base").value = state.base;
   connect();
 });

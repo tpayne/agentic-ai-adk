@@ -13,7 +13,11 @@ Endpoints (all JSON unless noted)
   GET    /api/markets/options               trend frequencies/indicators/trackers, indices, risk levels
   POST   /api/trends                        indicator trend report (no LLM involved)
   POST   /api/portfolio/recommend           risk-profile portfolio for an index (no LLM involved)
-  GET    /                                  service description (the web client is a separate app: ../webclient)
+  GET    /                                  the web client (static files from ../webclient), hosted
+                                            by this server; --no-webclient serves the API only
+
+Run:  python -m finance_api [--host HOST] [--port PORT] [--certfile F --keyfile F] ...
+      (python -m finance_api --help lists every option)
 
 SSE event types (``event:`` line, JSON ``data:``)
   session      {session_id, user_id}
@@ -37,6 +41,7 @@ import asyncio
 import hmac
 import json
 import os
+from pathlib import Path
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +51,7 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from google.adk.agents import BaseAgent
 from google.adk.agents.run_config import RunConfig, StreamingMode, ToolThreadPoolConfig
 from google.adk.runners import Runner
@@ -66,8 +72,12 @@ PING_SECONDS = env_int("PING_SECONDS", 15)
 MAX_MESSAGE_CHARS = env_int("MAX_MESSAGE_CHARS", 4000)
 MAX_TOOL_DATA_CHARS = env_int("MAX_TOOL_DATA_CHARS", 60_000)
 REQUEST_TIMEOUT_SECONDS = env_int("REQUEST_TIMEOUT_SECONDS", 600)
-# Browsers on these origins may call the API when CORS_ORIGINS is not set: the web client
-# run locally (any port on localhost / 127.0.0.1 / [::1]). Set CORS_ORIGINS for hosted clients.
+# The web client this server hosts: samples/WebClient/FinanceADK/public (index.html + JS/CSS),
+# the same layout as samples/WebClient/ProcessEngineering. WEBCLIENT_DIR / --webclient-dir override it.
+DEFAULT_WEBCLIENT_DIR = Path(__file__).resolve().parents[3] / "WebClient" / "FinanceADK" / "public"
+# Pages on these origins may call the API when CORS_ORIGINS is not set: a copy of the web
+# client served locally from another port (e.g. python3 -m http.server 5500). No cookies
+# are involved (allow_credentials=False); FINANCE_API_KEY still gates every call.
 LOCAL_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 
 SAMPLE_PROMPTS = [
@@ -283,8 +293,12 @@ def sse(event: str, data: Dict[str, Any]) -> bytes:
 # -----------------------------------------------------------------------------
 def create_app(agent: Optional[BaseAgent] = None,
                session_service: Optional[BaseSessionService] = None,
-               agent_factory: Optional[Callable[[str], BaseAgent]] = None) -> FastAPI:
+               agent_factory: Optional[Callable[[str], BaseAgent]] = None,
+               webclient_dir: Optional[str | Path] = None) -> FastAPI:
     """
+    ``webclient_dir``: folder of the web client this server hosts at ``/`` (default
+    WEBCLIENT_DIR or ../webclient). Pass "" to serve the API only.
+
     ``agent`` serves the default model. Every other model in FINANCE_MODELS gets its own
     agent tree from ``agent_factory`` (default: finance_agents.agent.build_agent_tree),
     built on first use. All runners share one session service and app name, so a
@@ -335,8 +349,9 @@ def create_app(agent: Optional[BaseAgent] = None,
 
     app = FastAPI(title="Finance ADK API", version="2.0.0", lifespan=lifespan)
     app.state.session_locks = session_locks  # exposed for tests/diagnostics
-    # The web client is a separate app on its own origin, so the API must allow CORS.
-    # CORS_ORIGINS: comma-separated origins (or "*"); unset = local clients only.
+    # The web client hosted at / is same-origin and needs no CORS. A copy of it served
+    # from somewhere else (samples/WebClient/FinanceADK/public on any static server) does:
+    # local origins are allowed by default, others via CORS_ORIGINS (comma-separated, or "*").
     origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
@@ -626,31 +641,71 @@ def create_app(agent: Optional[BaseAgent] = None,
             "Content-Disposition": f'attachment; filename="{report_pptx.report_filename(res)}"',
             "Cache-Control": "no-store"})
 
-    # ------------------------------------------------------------ service description
-    @app.get("/", include_in_schema=False)
-    async def index():
-        """API only: the web client is a separate static app (webclient/) that calls these endpoints."""
-        return {"service": "Finance ADK API", "version": app.version, "health": "/api/health",
-                "openapi": "/openapi.json", "docs": "/docs",
-                "web_client": "Separate app in webclient/ - serve it with any static web server and "
-                              "point it at this API (see README)."}
+    # ------------------------------------------------------------ hosted web client
+    # Mounted last so every /api route above takes precedence. The client is static
+    # files that call the API above from the browser on the same origin.
+    web = Path(os.getenv("WEBCLIENT_DIR", str(DEFAULT_WEBCLIENT_DIR))) if webclient_dir is None \
+        else (Path(webclient_dir) if str(webclient_dir) else None)
+    if web is not None:
+        if not (web / "index.html").is_file():
+            raise RuntimeError(f"Web client not found: {web}/index.html (use --no-webclient for API only)")
+        app.mount("/", StaticFiles(directory=web, html=True), name="webclient")
+        logger.info("Hosting the web client from %s", web)
+    else:
+        @app.get("/", include_in_schema=False)
+        async def index():
+            return {"service": "Finance ADK API", "version": app.version, "health": "/api/health",
+                    "docs": "/docs", "web_client": None}
 
     return app
 
 
-def main() -> None:  # pragma: no cover
+def parse_args(argv: Optional[List[str]] = None):
+    """Command-line options; each defaults to its environment variable."""
+    import argparse
+
+    p = argparse.ArgumentParser(
+        prog="python -m finance_api",
+        description="Finance ADK server: the REST/SSE API plus the web client it hosts at /.")
+    p.add_argument("-s", "--server", "--host", dest="host", default=os.getenv("HOST", "127.0.0.1"),
+                   help="address to listen on, e.g. 0.0.0.0 for all interfaces (env HOST; default 127.0.0.1)")
+    p.add_argument("-p", "--port", type=int, default=int(os.getenv("PORT", "8080")),
+                   help="TCP port to listen on (env PORT; default 8080)")
+    p.add_argument("--uds", default=os.getenv("UNIX_SOCKET"), metavar="PATH",
+                   help="listen on this Unix domain socket instead of host/port (env UNIX_SOCKET)")
+    p.add_argument("--certfile", default=os.getenv("SSL_CERTFILE"),
+                   help="TLS certificate (PEM) to serve HTTPS (env SSL_CERTFILE)")
+    p.add_argument("--keyfile", default=os.getenv("SSL_KEYFILE"),
+                   help="TLS private key (PEM) to serve HTTPS (env SSL_KEYFILE)")
+    p.add_argument("--webclient-dir", default=os.getenv("WEBCLIENT_DIR", str(DEFAULT_WEBCLIENT_DIR)),
+                   metavar="DIR", help="web client folder to host at / (env WEBCLIENT_DIR; default ./webclient)")
+    p.add_argument("--no-webclient", action="store_true",
+                   help="serve the API only, without the web client")
+    p.add_argument("--log-level", default=os.getenv("UVICORN_LOG_LEVEL", "info"),
+                   choices=["critical", "error", "warning", "info", "debug", "trace"])
+    a = p.parse_args(argv)
+    if bool(a.certfile) != bool(a.keyfile):
+        p.error("--certfile and --keyfile must be given together")
+    if not 0 < a.port < 65536:
+        p.error("--port must be 1-65535")
+    return a
+
+
+def main(argv: Optional[List[str]] = None) -> None:  # pragma: no cover
     import uvicorn
 
-    host = os.getenv("HOST", "127.0.0.1")
-    port = int(os.getenv("PORT", "8080"))
-    certfile, keyfile = os.getenv("SSL_CERTFILE"), os.getenv("SSL_KEYFILE")
-    scheme = "https" if certfile and keyfile else "http"
-    print(f"Finance ADK API on {scheme}://{host}:{port}  (model: {model_name()})")
-    if host not in ("127.0.0.1", "localhost", "::1") and not os.getenv("FINANCE_API_KEY"):
+    a = parse_args(argv)
+    scheme = "https" if a.certfile else "http"
+    where = f"unix:{a.uds}" if a.uds else f"{scheme}://{a.host}:{a.port}"
+    print(f"Finance ADK on {where}  (model: {model_name()})")
+    if not a.no_webclient and not a.uds:
+        print(f"  web client: {where}/     API: {where}/api/   docs: {where}/docs")
+    if not a.uds and a.host not in ("127.0.0.1", "localhost", "::1") and not os.getenv("FINANCE_API_KEY"):
         print("WARNING: listening on a non-loopback address without FINANCE_API_KEY. Anyone who can reach "
               "this port can use your model quota. Set FINANCE_API_KEY (or put an authenticating proxy in front).")
-    uvicorn.run(create_app(), host=host, port=port, ssl_certfile=certfile, ssl_keyfile=keyfile,
-                log_level=os.getenv("UVICORN_LOG_LEVEL", "info"), timeout_keep_alive=75)
+    app = create_app(webclient_dir="" if a.no_webclient else a.webclient_dir)
+    uvicorn.run(app, host=a.host, port=a.port, uds=a.uds, ssl_certfile=a.certfile, ssl_keyfile=a.keyfile,
+                log_level=a.log_level, timeout_keep_alive=75)
 
 
 if __name__ == "__main__":  # pragma: no cover

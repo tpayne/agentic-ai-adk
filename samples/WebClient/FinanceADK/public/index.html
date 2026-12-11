@@ -6,7 +6,6 @@
   <title>Finance Agent</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Cpath d='M7 22l6-7 5 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
-  <script src="config.js"></script>
   <script>
     // Apply a saved light/dark choice before first paint (no flash). "auto" = follow the OS.
     try { const t = localStorage.getItem("finance.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
@@ -44,7 +43,7 @@
       <details class="settings">
         <summary>Connection settings</summary>
         <label>API base URL
-          <input id="cfg-base" type="url" placeholder="http://127.0.0.1:8080" autocomplete="off">
+          <input id="cfg-base" type="url" placeholder="(this server)" autocomplete="off">
         </label>
         <label>API key
           <input id="cfg-key" type="password" placeholder="only if FINANCE_API_KEY is set" autocomplete="off">
