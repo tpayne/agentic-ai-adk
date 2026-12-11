@@ -68,6 +68,7 @@ backed by `yfinance`. It runs three ways:
 │   ├── report_pptx.py              # executive-summary PowerPoint (python-pptx, native charts)
 │   ├── review_agent.py             # deterministic portfolio QA review
 │   ├── index_symbols.py            # S&P 500 / NASDAQ-100 / FTSE 100 / Dow constituents
+│   ├── symbol_search.py            # ticker / company-name lookup and validation (symbol box)
 │   ├── market_data.py              # yfinance helpers, unit handling, JSON safety
 │   └── config.py                   # model factory (Gemini/LiteLLM), retries, limits, logging
 ├── finance_api/                    # the server: REST + SSE API, hosts the web client at /
@@ -173,7 +174,13 @@ starts a new conversation.
 ### Trends
 
 Add up to 8 tickers (`AAPL`, `BP.L`, …) or click a tracker (S&P 500, FTSE 100, SPY, QQQ, sector ETFs,
-gold…), choose how often to report — **Daily, Weekly, Monthly, 3 months or 6 months** — how many
+gold…). The symbol box searches as you type, by ticker **or company name**: "Co" lists Costco,
+Coinbase, ConocoPhillips…, "coca" lists the Coca-Cola listings. **Enter** adds an exact ticker, turns
+a company name with a single match into its ticker, and keeps the list open to pick from when
+there are several. Typed text turns **green** when it is exactly a ticker and **red** when nothing
+matches; each symbol chip is checked too — **green ✓** (hover for the company name) or **red !**
+(not found; the report won't run until it's removed). If Yahoo's lookup is unreachable, chips stay
+neutral rather than being marked invalid. Then choose how often to report — **Daily, Weekly, Monthly, 3 months or 6 months** — how many
 periods, and which indicators. The report shows each symbol's latest value, its change over the
 report, the trend direction (▲ ▼ ▬) and a plain-English signal (e.g. RSI *overbought*), then one
 chart per indicator and a full table per symbol. **Download CSV** exports every row.
@@ -300,6 +307,7 @@ and commit both `pyproject.toml` and `uv.lock`.
 | `tests/test_calculation_tools.py` | Every calculation tool against a fake yfinance (`tests/fakes.py`) that returns the same MultiIndex shape as real yfinance and synthetic prices with known betas: beta/CAPM/Sharpe/Sortino/Treynor/Jensen maths, unit handling, custom periods, rate-limit retry, technicals, fundamentals (Piotroski, EBITDA, P/E, PEG), output caps |
 | `tests/test_portfolio_and_index.py` | `build_index_portfolio` and `recommend_portfolio` end-to-end on synthetic indices (beta bands per risk level, risk ordering, inverse-volatility weights, weight cap, shortfall warnings, back-test, fundamentals short-list, errors) and the Wikipedia scraper (retry, source fallback, caching, header/ticker parsing) |
 | `tests/test_trends.py` | Trend engine on fake data: every frequency returns the requested periods with enough warm-up history, one batched download, returns consistent with prices, beta recovery, scale-free MACD, constant-price edge cases, partial periods, missing symbols, trend/signal rules, validation |
+| `tests/test_symbol_search.py` | Symbol search ranking (index constituents by ticker/name prefix first, then Yahoo), futures filtered, exact-ticker handling, caching, validation, Yahoo outage → 503 (never "invalid"), directory parsing, and the `/api/symbols/*` endpoints |
 | `tests/test_api_markets.py` | `/api/markets/options`, `/api/trends`, `/api/portfolio/recommend`, `/api/portfolio/report.pptx`: success, validation (400/422), no-data 404, caching, de-duplication of identical concurrent requests, API-key auth, and that internal error text never reaches the client (including tool errors in the chat stream) |
 | `tests/test_portfolio_insights.py` | The "why" (grounded in the numbers, one reason per holding), risk assessment (VaR, concentration, effective holdings, sector weights, stress tests, ratings), CAPM/log-normal projections, and the PowerPoint (10 slides, native charts, notes on every slide, nothing off-slide, long holding lists paged, missing sectors) |
 | `tests/test_multi_model.py` | Per-agent models across providers, per-conversation model choice, unlisted models refused, history kept when switching, conversations on different models running concurrently |
@@ -325,6 +333,8 @@ and commit both `pyproject.toml` and `uv.lock`.
 | `POST` | `/api/chat/stream` | Same body; responds `text/event-stream` |
 | `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices and risk levels |
 | `POST` | `/api/trends` | `{symbols[1-8], frequency, indicators?, periods?, benchmark?}` → trend report (no LLM) |
+| `GET` | `/api/symbols/search?q=…&limit=8` | Tickers matching a ticker or company name, best first, with name, type and exchange; `exact` when `q` is itself a ticker. 503 if Yahoo's lookup is unreachable |
+| `GET` | `/api/symbols/validate?symbols=A,B` | Up to 8 symbols → `{valid, name, exchange, type}` each. 503 if the lookup is unreachable (never reported as "not found") |
 | `POST` | `/api/portfolio/recommend` | `{index, risk_level, period?, holdings?, include_fundamentals?, risk_free_rate_percent?}` → weighted portfolio with `why`, stats, back-test, `risk_assessment`, `projections`, checks (no LLM; cached 15 min; identical concurrent requests share one build) |
 | `POST` | `/api/portfolio/report.pptx` | Same body → executive-summary PowerPoint (`application/vnd.openxmlformats-officedocument.presentationml.presentation`), built from the cached recommendation |
 

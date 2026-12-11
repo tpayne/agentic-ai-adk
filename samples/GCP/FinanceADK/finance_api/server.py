@@ -12,6 +12,8 @@ Endpoints (all JSON unless noted)
   POST   /api/chat/stream                   run one turn, stream events (text/event-stream)
   GET    /api/markets/options               trend frequencies/indicators/trackers, indices, risk levels
   POST   /api/trends                        indicator trend report (no LLM involved)
+  GET    /api/symbols/search?q=…            tickers matching a symbol or company name (autocomplete)
+  GET    /api/symbols/validate?symbols=A,B  is each symbol real, and the company's name
   POST   /api/portfolio/recommend           risk-profile portfolio for an index (no LLM involved)
   GET    /                                  the web client (static files from ../webclient), hosted
                                             by this server; --no-webclient serves the API only
@@ -48,7 +50,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -59,7 +61,7 @@ from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from finance_agents import report_pptx, trends
+from finance_agents import report_pptx, symbol_search, trends
 from finance_agents.config import MAX_LLM_CALLS, available_models, env_int, get_logger, is_litellm, model_name
 from finance_agents.index_symbols import INDEXES
 from finance_agents.market_data import json_safe
@@ -587,7 +589,7 @@ def create_app(agent: Optional[BaseAgent] = None,
         loop = asyncio.get_running_loop()
         try:
             return await asyncio.wait_for(loop.run_in_executor(data_pool, fn, *args), REQUEST_TIMEOUT_SECONDS)
-        except trends.NoDataError:
+        except (trends.NoDataError, symbol_search.LookupUnavailable):
             raise
         except Exception as e:  # logged with a ref; the client gets a fixed message
             err = _friendly_error(e)
@@ -652,6 +654,35 @@ def create_app(agent: Optional[BaseAgent] = None,
                                    body.periods, body.benchmark)
         except trends.NoDataError as e:
             raise HTTPException(status_code=404, detail=str(e)) from e
+
+    @app.get("/api/symbols/search", dependencies=[Depends(require_key)])
+    async def symbols_search(q: str = Query(..., max_length=symbol_search.MAX_QUERY_LEN),
+                             limit: int = Query(8, ge=1, le=symbol_search.MAX_RESULTS)):
+        """Autocomplete for the symbol box: match a ticker or company name to Yahoo symbols."""
+        try:
+            symbol_search.clean_query(q)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        try:
+            return await _data_job(symbol_search.search, q, limit)
+        except symbol_search.LookupUnavailable as e:
+            logger.warning("Symbol search failed: %s", e.__cause__ or e)
+            raise HTTPException(status_code=503, detail="Symbol lookup is unavailable right now.") from e
+
+    @app.get("/api/symbols/validate", dependencies=[Depends(require_key)])
+    async def symbols_validate(symbols: str = Query(..., max_length=200)):
+        """{"results": {SYMBOL: {"valid", "name", "exchange", "type"}}} for up to 8 symbols."""
+        syms = [x for x in (p.strip() for p in symbols.split(",")) if x]
+        if not syms:
+            raise HTTPException(status_code=400, detail="Give one or more comma-separated symbols.")
+        if len(syms) > symbol_search.MAX_VALIDATE:
+            raise HTTPException(status_code=400,
+                                detail=f"Validate at most {symbol_search.MAX_VALIDATE} symbols at a time.")
+        try:
+            return {"results": await _data_job(symbol_search.validate, syms)}
+        except symbol_search.LookupUnavailable as e:
+            logger.warning("Symbol validation failed: %s", e.__cause__ or e)
+            raise HTTPException(status_code=503, detail="Symbol lookup is unavailable right now.") from e
 
     @app.post("/api/portfolio/recommend", dependencies=[Depends(require_key)])
     async def portfolio_recommend(body: PortfolioRequest):

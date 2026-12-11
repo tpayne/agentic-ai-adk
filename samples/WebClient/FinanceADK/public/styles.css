@@ -444,3 +444,25 @@ table.data tr.why-row td { white-space: normal; color: var(--muted); font-size: 
 .recent-open:focus-visible, .recent-del:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .history-note { margin: 8px auto 0; max-width: 760px; padding: 10px 14px; border-radius: 10px; font-size: 13px;
   color: var(--muted); background: var(--panel-2); border: 1px dashed var(--border); }
+
+/* ---- symbol box: autocomplete + validity ---- */
+.chips { position: relative; }
+.chip.valid { border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); background: color-mix(in srgb, var(--ok) 9%, var(--panel)); }
+.chip.invalid { border-color: var(--err); background: color-mix(in srgb, var(--err) 10%, var(--panel)); color: var(--err); }
+.chip.unchecked { border-style: dashed; }
+.chip .mark { font-size: 11px; font-weight: 700; margin-left: -2px; }
+.chip.valid .mark { color: var(--ok); }
+.chip.invalid .mark { color: var(--err); }
+.chips input.typing-valid { color: var(--ok); font-weight: 600; }
+.chips input.typing-invalid { color: var(--err); text-decoration: underline wavy color-mix(in srgb, var(--err) 60%, transparent); text-underline-offset: 3px; }
+.suggest { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+  max-height: 320px; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
+.suggest[hidden] { display: none; }
+.suggest li { display: grid; grid-template-columns: minmax(64px, auto) 1fr auto; align-items: baseline; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.suggest li b { font-family: var(--mono); font-size: 13px; }
+.suggest li .nm { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest li small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.suggest li[aria-selected="true"], .suggest li:hover { background: var(--accent-soft); }
+.suggest li.taken { opacity: .55; }
+@media (max-width: 560px) { .suggest li { grid-template-columns: auto 1fr; } .suggest li small { display: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

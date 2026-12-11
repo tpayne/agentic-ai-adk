@@ -98,7 +98,11 @@
           <form class="card controls" id="trend-form">
             <div class="field wide">
               <span class="flabel">Symbols &amp; trackers</span>
-              <div class="chips" id="trend-chips"><input id="trend-symbol" autocomplete="off" spellcheck="false" aria-label="Add a ticker"></div>
+              <div class="chips" id="trend-chips"><input id="trend-symbol" autocomplete="off" spellcheck="false"
+                aria-label="Add a ticker or company name" role="combobox" aria-autocomplete="list"
+                aria-expanded="false" aria-controls="trend-suggest"><ul class="suggest" id="trend-suggest"
+                role="listbox" aria-label="Matching symbols" hidden></ul></div>
+              <div class="sr-only" id="trend-suggest-status" role="status" aria-live="polite"></div>
               <div class="quick" id="trend-trackers" aria-label="Quick-add trackers"></div>
             </div>
             <div class="row">

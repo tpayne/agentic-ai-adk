@@ -63,6 +63,8 @@ it is never sent to a different server. No cookies are used.
 | `GET` / `DELETE` | `/api/sessions/{id}` | Conversation history / new conversation |
 | `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices, risk levels |
 | `POST` | `/api/trends` | Trend reports |
+| `GET` | `/api/symbols/search` | Symbol box: tickers matching a ticker or company name |
+| `GET` | `/api/symbols/validate` | Symbol box: green/red check and company name for each chip |
 | `POST` | `/api/portfolio/recommend` | Portfolio recommendations |
 | `POST` | `/api/portfolio/report.pptx` | The PowerPoint executive summary |
 

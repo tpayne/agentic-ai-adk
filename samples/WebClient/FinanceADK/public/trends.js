@@ -53,39 +53,207 @@ export function initTrends({ api, store }) {
   };
   const max = () => st.options?.max_symbols || 8;
 
+  // ------------------------------------------------------------ symbol box
+  // Typing searches tickers AND company names (GET /api/symbols/search); chips are checked
+  // with GET /api/symbols/validate: green = a real symbol (hover for the company name),
+  // red = not found. If the lookup itself is unavailable, chips stay neutral (never red).
+  const suggest = $("trend-suggest"), live = $("trend-suggest-status");
+  const info = new Map();   // SYMBOL -> {valid: true|false|null, name, exchange, type}
+  const box = { results: [], exact: null, active: -1, seq: 0, timer: 0, query: "" };
+  const TICKER_RE = /^\^?[A-Z0-9][A-Z0-9.\-=&]{0,19}$/;
+  const describe = (r) => [r.type, r.exchange || r.index].filter(Boolean).join(" · ");
+
+  function chipTitle(sym) {
+    const i = info.get(sym);
+    if (!i || i.valid === null) return `${sym} (not checked yet)`;
+    if (i.valid === false) return `${sym}: not found on Yahoo Finance — remove it or check the spelling`;
+    return [i.name, describe(i)].filter(Boolean).join(" — ");
+  }
+
   function renderChips() {
     chips.querySelectorAll(".chip").forEach((c) => c.remove());
     st.symbols.forEach((s, i) => {
       const c = document.createElement("span");
-      c.className = "chip";
-      c.innerHTML = `<i></i><span></span><button type="button" aria-label="Remove">×</button>`;
+      const v = info.get(s)?.valid;
+      c.className = `chip ${v === true ? "valid" : v === false ? "invalid" : "unchecked"}`;
+      c.innerHTML = `<i></i><span class="sym"></span><b class="mark" aria-hidden="true"></b><button type="button">×</button>`;
       c.querySelector("i").style.background = seriesColor(i);
-      const name = st.options?.trackers.find((t) => t.symbol === s)?.name;
-      c.querySelector("span").textContent = name ? `${s} · ${name}` : s;
+      const tracker = st.options?.trackers.find((t) => t.symbol === s)?.name;
+      c.querySelector(".sym").textContent = tracker ? `${s} · ${tracker}` : s;
+      c.querySelector(".mark").textContent = v === true ? "✓" : v === false ? "!" : "";
+      const title = chipTitle(s);
+      c.title = title;                                   // hover text: the company name
+      c.setAttribute("aria-label", title);
+      c.querySelector("button").setAttribute("aria-label", `Remove ${s}`);
       c.querySelector("button").addEventListener("click", () => { st.symbols.splice(i, 1); renderChips(); save(); });
       chips.insertBefore(c, input);
     });
     input.disabled = st.symbols.length >= max();
-    input.placeholder = input.disabled ? `Maximum ${max()} symbols` : "Add a ticker, e.g. BP.L ↵";
+    input.placeholder = input.disabled ? `Maximum ${max()} symbols` : "Ticker or company, e.g. BP.L or Coca";
     document.querySelectorAll("#trend-trackers button").forEach((b) => {
       b.classList.toggle("on", st.symbols.includes(b.dataset.symbol));
     });
   }
-  function addSymbol(raw) {
-    for (const part of raw.split(/[\s,;]+/)) {
-      const s = part.trim().toUpperCase();
-      if (!s || st.symbols.includes(s)) continue;
-      if (!/^\^?[A-Z0-9][A-Z0-9.\-=]{0,14}$/.test(s)) { status.textContent = `“${s}” is not a valid ticker.`; continue; }
-      if (st.symbols.length >= max()) { status.textContent = `At most ${max()} symbols per report.`; break; }
-      st.symbols.push(s);
+
+  /** Check chips whose validity isn't known yet (up to 8 per call). */
+  async function validateChips() {
+    const todo = st.symbols.filter((s) => !info.has(s));
+    if (!todo.length) return;
+    todo.forEach((s) => info.set(s, { valid: null }));
+    renderChips();
+    try {
+      const r = await api(`/api/symbols/validate?symbols=${encodeURIComponent(todo.join(","))}`);
+      for (const s of todo) {
+        const x = r.results?.[s];
+        info.set(s, x ? { valid: !!x.valid, name: x.name, exchange: x.exchange, type: x.type } : { valid: null });
+      }
+    } catch {
+      todo.forEach((s) => info.delete(s));   // lookup unavailable: neutral, re-checked later
     }
-    renderChips(); save();
+    renderChips();
   }
-  input.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === ",") && input.value.trim()) { e.preventDefault(); addSymbol(input.value); input.value = ""; }
-    else if (e.key === "Backspace" && !input.value && st.symbols.length) { st.symbols.pop(); renderChips(); save(); }
+
+  function addSymbol(sym, meta) {
+    const s = sym.trim().toUpperCase();
+    if (!s || st.symbols.includes(s)) return false;
+    if (st.symbols.length >= max()) { status.textContent = `At most ${max()} symbols per report.`; return false; }
+    if (meta) info.set(s, { valid: true, name: meta.name, exchange: meta.exchange, type: meta.type });
+    st.symbols.push(s);
+    status.textContent = "";
+    renderChips(); save();
+    validateChips();
+    return true;
+  }
+
+  // ---- dropdown
+  function closeSuggest() {
+    suggest.hidden = true;
+    suggest.innerHTML = "";
+    box.active = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+  function setActive(i) {
+    const items = suggest.querySelectorAll("li");
+    if (!items.length) return;
+    box.active = (i + items.length) % items.length;
+    items.forEach((li, k) => li.setAttribute("aria-selected", String(k === box.active)));
+    input.setAttribute("aria-activedescendant", items[box.active].id);
+    items[box.active].scrollIntoView({ block: "nearest" });
+  }
+  function openSuggest(results) {
+    suggest.innerHTML = "";
+    results.forEach((r, k) => {
+      const li = document.createElement("li");
+      li.id = `trend-opt-${k}`;
+      li.role = "option";
+      li.setAttribute("aria-selected", "false");
+      li.innerHTML = `<b></b><span class="nm"></span><small></small>`;
+      li.querySelector("b").textContent = r.symbol;
+      li.querySelector(".nm").textContent = r.name;
+      li.querySelector("small").textContent = describe(r);
+      if (st.symbols.includes(r.symbol)) { li.classList.add("taken"); li.title = "Already in this report"; }
+      // mousedown, not click: the input's blur would otherwise close the list first
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); pick(r); });
+      suggest.append(li);
+    });
+    suggest.hidden = !results.length;
+    input.setAttribute("aria-expanded", String(!!results.length));
+    if (results.length) setActive(0);
+  }
+  function pick(r) {
+    if (addSymbol(r.symbol, r)) { input.value = ""; setTyping(""); closeSuggest(); }
+    input.focus();
+  }
+
+  /** Colour the typed text: green = exactly a ticker, red = nothing matches. */
+  function setTyping(state) {
+    input.classList.toggle("typing-valid", state === "valid");
+    input.classList.toggle("typing-invalid", state === "invalid");
+  }
+
+  async function lookup(text) {
+    const seq = ++box.seq;
+    try {
+      const r = await api(`/api/symbols/search?q=${encodeURIComponent(text)}&limit=8`);
+      if (seq !== box.seq || input.value.trim() !== text) return null;   // a newer keystroke won
+      box.results = r.results || [];
+      box.exact = r.exact || null;
+      box.query = text;
+      setTyping(box.exact ? "valid" : box.results.length ? "" : "invalid");
+      openSuggest(box.results);
+      live.textContent = box.results.length
+        ? `${box.results.length} match${box.results.length === 1 ? "" : "es"}${box.exact ? `, ${box.exact.symbol} is ${box.exact.name}` : ""}`
+        : `No symbol or company matches “${text}”`;
+      return r;
+    } catch (err) {
+      if (seq !== box.seq) return null;
+      box.results = []; box.exact = null; box.query = "";
+      setTyping("");
+      closeSuggest();
+      if (err.status === 400) live.textContent = err.message;
+      return { unavailable: err.status !== 400, error: err };
+    }
+  }
+
+  input.addEventListener("input", () => {
+    clearTimeout(box.timer);
+    const text = input.value.trim();
+    box.seq++;                       // cancels any lookup still in flight
+    box.exact = null; box.results = []; box.query = "";
+    if (!text) { setTyping(""); closeSuggest(); live.textContent = ""; return; }
+    box.timer = setTimeout(() => lookup(text), 220);
   });
-  input.addEventListener("blur", () => { if (input.value.trim()) { addSymbol(input.value); input.value = ""; } });
+
+  /** Enter: the highlighted option; else an exact ticker; else a single match (a company name
+   *  becomes its ticker); several matches keep the list open to choose from. */
+  async function commit() {
+    const text = input.value.trim();
+    if (!text) return;
+    if (!suggest.hidden && box.active >= 0 && box.query === text) return pick(box.results[box.active]);
+    // Several tickers pasted at once ("AAPL, MSFT; BP.L"): check them together.
+    const parts = text.split(/[,;]+/).map((p) => p.trim().toUpperCase()).filter(Boolean);
+    if (parts.length > 1) {
+      if (!parts.every((p) => TICKER_RE.test(p))) { status.textContent = "Separate tickers with commas; type one company name at a time."; return; }
+      parts.forEach((p) => addSymbol(p));
+      input.value = ""; setTyping(""); closeSuggest();
+      return;
+    }
+    clearTimeout(box.timer);
+    const r = box.query === text ? { results: box.results, exact: box.exact } : await lookup(text);
+    if (!r) return;
+    if (r.unavailable) {             // lookup down: accept a ticker-shaped entry unchecked
+      if (TICKER_RE.test(text.toUpperCase())) { addSymbol(text); input.value = ""; setTyping(""); }
+      else status.textContent = "Symbol lookup is unavailable right now — type the ticker itself.";
+      return;
+    }
+    if (r.exact) return pick(r.exact);
+    if (r.results.length === 1) return pick(r.results[0]);
+    if (r.results.length > 1) {
+      openSuggest(r.results);
+      status.textContent = `Several matches for “${text}” — pick one from the list.`;
+      return;
+    }
+    status.textContent = `No symbol or company matches “${text}”.`;
+    setTyping("invalid");
+  }
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (suggest.hidden) { if (box.results.length) openSuggest(box.results); else return; }
+      e.preventDefault();
+      setActive(box.active + (e.key === "ArrowDown" ? 1 : -1));
+    } else if (e.key === "Enter") {
+      if (input.value.trim()) { e.preventDefault(); commit(); }
+    } else if (e.key === "Escape") {
+      if (!suggest.hidden) { e.preventDefault(); closeSuggest(); }
+    } else if (e.key === "Tab" && !suggest.hidden && box.active >= 0) {
+      e.preventDefault(); pick(box.results[box.active]);
+    } else if (e.key === "Backspace" && !input.value && st.symbols.length) {
+      st.symbols.pop(); renderChips(); save();
+    }
+  });
+  input.addEventListener("blur", () => setTimeout(closeSuggest, 120));
 
   function renderControls(o) {
     const tr = $("trend-trackers");
@@ -97,7 +265,7 @@ export function initTrends({ api, store }) {
       b.title = `${t.symbol} — ${t.name}`;
       b.addEventListener("click", () => {
         const i = st.symbols.indexOf(t.symbol);
-        if (i >= 0) st.symbols.splice(i, 1); else addSymbol(t.symbol);
+        if (i >= 0) st.symbols.splice(i, 1); else addSymbol(t.symbol, { name: t.name, type: "Tracker" });
         renderChips(); save();
       });
       tr.append(b);
@@ -129,7 +297,9 @@ export function initTrends({ api, store }) {
       l.querySelector("span").textContent = ind.label;
       pills.append(l);
     }
+    for (const t of o.trackers) info.set(t.symbol, { valid: true, name: t.name, type: "Tracker" });
     renderChips();
+    validateChips();
   }
   function syncFreq(resetPeriods) {
     const f = st.options.frequencies.find((x) => x.key === st.freq) || st.options.frequencies[2];
@@ -144,6 +314,8 @@ export function initTrends({ api, store }) {
   async function run(e) {
     e?.preventDefault();
     if (!st.symbols.length) { status.textContent = "Add at least one symbol or tracker."; return; }
+    const bad = st.symbols.filter((s) => info.get(s)?.valid === false);
+    if (bad.length) { status.textContent = `Not found on Yahoo Finance: ${bad.join(", ")} — remove the red symbols first.`; return; }
     if (!st.indicators?.length) { status.textContent = "Pick at least one indicator."; return; }
     const btn = $("trend-run");
     btn.disabled = true;
