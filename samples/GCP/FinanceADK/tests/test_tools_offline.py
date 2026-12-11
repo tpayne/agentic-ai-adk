@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from finance_agents import index_symbols as ix
-from finance_agents.market_data import downsample, json_safe, period_kwargs, rate_to_decimal
+from finance_agents.market_data import downsample, json_safe, percent_to_decimal, period_kwargs
 from finance_agents.portfolio_agent import generate_recommended_portfolio
 from finance_agents.review_agent import review_portfolio_recommendation
 
@@ -56,6 +56,7 @@ def test_unknown_index_returns_error():
 
 
 def test_scrape_failure_falls_back_to_snapshot(monkeypatch):
+    monkeypatch.setattr(ix, "_cache", {})
     monkeypatch.setattr(ix, "_fetch_html", lambda url: (_ for _ in ()).throw(RuntimeError("blocked")))
     r = ix.get_index_constituents("DOWJONES", use_cache=False)
     assert r["count"] == 30 and r["source"].startswith("static_snapshot")
@@ -68,9 +69,9 @@ def test_snapshot_sizes_are_sane():
     assert all(s.endswith(".L") for s in ix.FALLBACK_SYMBOLS["FTSE100"])
 
 
-def test_rate_to_decimal():
-    assert rate_to_decimal(4.5) == pytest.approx(0.045)
-    assert rate_to_decimal(0.045) == pytest.approx(0.045)
+def test_percent_to_decimal_handles_sub_one_percent_rates():
+    assert percent_to_decimal(4.5) == pytest.approx(0.045)
+    assert percent_to_decimal(0.5) == pytest.approx(0.005)  # was misread as 50% by the old heuristic
 
 
 def test_period_kwargs():

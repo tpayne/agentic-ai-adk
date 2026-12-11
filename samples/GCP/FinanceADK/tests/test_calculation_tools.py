@@ -121,6 +121,7 @@ def test_major_index_symbols_delegates(monkeypatch):
 def test_risk_free_rate_us_uses_irx(market):
     r = calc.get_risk_free_rate("US")
     assert r["rate_symbol"] == "^IRX" and r["rate_decimal_annual"] == pytest.approx(0.042)
+    assert r["rate_percent_annual"] == pytest.approx(4.2)
     assert "note" not in r
 
 
@@ -133,10 +134,10 @@ def test_risk_free_rate_falls_back_to_tnx(market):
     assert calc.get_risk_free_rate("US")["rate_symbol"] == "^TNX"
 
 
-@pytest.mark.parametrize("override", ["0.05", "5"])
-def test_risk_free_rate_override_either_unit(market, monkeypatch, override):
-    monkeypatch.setenv("RISK_FREE_RATE_OVERRIDE", override)
-    assert calc.get_risk_free_rate("US")["rate_decimal_annual"] == pytest.approx(0.05)
+def test_risk_free_rate_override_is_decimal(market, monkeypatch):
+    monkeypatch.setenv("RISK_FREE_RATE_OVERRIDE", "0.05")
+    r = calc.get_risk_free_rate("US")
+    assert r["rate_decimal_annual"] == pytest.approx(0.05) and r["rate_percent_annual"] == pytest.approx(5.0)
 
 
 def test_historical_market_return(market):
@@ -163,7 +164,7 @@ def test_beta_insufficient_data(market):
 
 
 def test_capm_formula_with_explicit_rate(market):
-    r = calc.calculate_capm_expected_return("HIBETA", "^GSPC", "5y", risk_free_rate=4.0)
+    r = calc.calculate_capm_expected_return("HIBETA", "^GSPC", "5y", risk_free_rate_percent=4.0)
     rf, b, rm = r["risk_free_rate_decimal"], r["beta"], r["market_return_decimal"]
     assert rf == pytest.approx(0.04) and r["risk_free_source"] == "user"
     assert r["capm_expected_return"] == pytest.approx(rf + b * (rm - rf), abs=1e-5)
@@ -174,10 +175,10 @@ def test_capm_fetches_rate_when_missing(market):
     assert calc.calculate_capm_expected_return("HIBETA", "^GSPC", "1y")["risk_free_source"] == "^IRX"
 
 
-def test_sharpe_same_for_percent_and_decimal(market):
+def test_sharpe_rate_is_percent_even_below_one(market):
+    low = calc.calculate_sharpe_ratio("HIBETA", risk_free_rate_percent=0.5, period="5y")
+    assert low["risk_free_rate_decimal"] == pytest.approx(0.005)
     a = calc.calculate_sharpe_ratio("HIBETA", 4.5, "5y")
-    b = calc.calculate_sharpe_ratio("HIBETA", 0.045, "5y")
-    assert a["sharpe_ratio"] == b["sharpe_ratio"]
     assert a["sharpe_ratio"] == pytest.approx((a["annualized_return"] - 0.045) / a["annualized_volatility"], abs=1e-3)
 
 
@@ -312,3 +313,12 @@ def test_factory_creates_independent_instances():
     b = calc.make_calculation_agent("B1", disallow_transfer_to_parent=True)
     assert a is not b and b.disallow_transfer_to_parent and not a.disallow_transfer_to_parent
     assert len(a.tools) == len(calc.CALCULATION_TOOLS)
+
+
+def test_sharpe_annualises_per_interval(market):
+    d = calc.calculate_sharpe_ratio("HIBETA", 4.0, "5y", interval="1d")
+    w = calc.calculate_sharpe_ratio("HIBETA", 4.0, "5y", interval="1wk")
+    # The fake market returns daily-spaced bars for any interval, so the per-bar
+    # statistics are identical: only the annualisation factor differs.
+    assert w["annualized_volatility"] == pytest.approx(d["annualized_volatility"] * (52 / 252) ** 0.5, rel=1e-4)
+    assert "Unsupported interval" in calc.calculate_sharpe_ratio("HIBETA", 4.0, "1y", interval="5m")["error"]

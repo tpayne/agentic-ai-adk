@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Union
 from google.adk.agents import LlmAgent
 
 from .config import build_model, env_float, env_int, generate_content_config, get_logger
+from .market_data import tool_guard
 
 logger = get_logger("review_agent")
 
@@ -39,9 +40,20 @@ def _validate_portfolio_shape(portfolio: Dict[str, Any]) -> List[str]:
             issues.append(f"Missing risk category: '{k}'.")
         elif not isinstance(rc.get(k), list):
             issues.append(f"Risk category '{k}' must be a list.")
+        elif not all(isinstance(it, dict) and it.get("symbol") for it in rc[k]):
+            issues.append(f"Every holding in '{k}' must be an object with a 'symbol'.")
     return issues
 
 
+def _beta(item: Dict[str, Any]):
+    """Beta as float, or None if missing/non-numeric (e.g. "n/a")."""
+    try:
+        return None if item.get("beta") is None else float(item["beta"])
+    except (TypeError, ValueError):
+        return None
+
+
+@tool_guard
 def review_portfolio_recommendation(portfolio_json: Union[str, Dict[str, Any]]) -> Dict[str, Any]:
     """
     Review a portfolio for schema correctness, expected count (2 x PORTFOLIO_BUCKET_SIZE,
@@ -75,12 +87,12 @@ def review_portfolio_recommendation(portfolio_json: Union[str, Dict[str, Any]]) 
 
     hi, lo = env_float("BETA_HIGH_MIN", 1.2), env_float("BETA_LOW_MAX", 1.0)
     for it in high:
-        b = it.get("beta")
+        b = _beta(it)
         if b is None or b <= hi:
             status = "Warning"
             obs.append(f"High-risk {it.get('symbol', '?')} beta {b} is not above {hi}.")
     for it in low:
-        b = it.get("beta")
+        b = _beta(it)
         if b is None or b >= lo:
             status = "Warning"
             obs.append(f"Low/mid-risk {it.get('symbol', '?')} beta {b} is not below {lo}.")

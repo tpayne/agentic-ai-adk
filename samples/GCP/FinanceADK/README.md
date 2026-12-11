@@ -119,7 +119,8 @@ No API key or network is needed — CI runs the same command in the `finance_adk
 | `tests/test_portfolio_and_index.py` | `build_index_portfolio` end-to-end on a synthetic index (bucket selection, single batched download, QA review, compact output, errors) and the Wikipedia scraper (retry, source fallback, caching, header/ticker parsing) |
 | `tests/test_tools_offline.py` | Ticker normalisation, index aliases, snapshot fallback, portfolio selection and review rules |
 | `tests/test_server_units.py` | ADK event → SSE translation, error mapping, SSE framing, model factory and config helpers |
-| `tests/test_api_streaming.py` | The real agent tree + API driven by a scripted fake LLM: routing, per-turn re-routing (no sticky specialist), SSE stream, non-streaming chat, history, rate-limit errors, API-key auth |
+| `tests/test_webclient_markdown.py` | The web client's Markdown renderer under Node (skipped without Node): injection payloads, links vs emphasis, tables |
+| `tests/test_api_streaming.py` | The real agent tree + API driven by a scripted fake LLM: routing, per-turn re-routing (no sticky specialist), SSE stream, non-streaming chat, history, rate-limit errors, API-key auth, tools running off the event loop, session-lock cleanup |
 
 ---
 
@@ -157,8 +158,9 @@ SSE events (each `data:` is JSON):
 | `error` | `{code, message}` | `rate_limited`, `llm_call_limit`, `auth`, `timeout`, `busy`, `internal` |
 | `done` | `{elapsed_ms, llm_calls, tokens, final_agent, final_text}` | Always last |
 
-Sessions are held in memory (`InMemorySessionService`); they are lost on restart, and the web
-client then starts a new one automatically.
+Sessions are held in memory (`InMemorySessionService`); they are lost on restart (the web client
+then starts a new one automatically) and are not expired, so a long-running public deployment
+should swap in a persistent ADK session service or restart periodically.
 
 ---
 
@@ -172,14 +174,16 @@ client then starts a new one automatically.
 | `MAX_LLM_CALLS` | `40` | Per-request cap on model calls |
 | `HOST` / `PORT` | `127.0.0.1` / `8080` | Bind address (the Docker image uses `0.0.0.0`) |
 | `SSL_CERTFILE` / `SSL_KEYFILE` | — | Serve HTTPS directly |
-| `FINANCE_API_KEY` | — | If set, `/api/*` (except health) requires `X-API-Key` or `Authorization: Bearer` |
+| `FINANCE_API_KEY` | — | If set, `/api/*` (except health) requires `X-API-Key` or `Authorization: Bearer`. **Set it whenever the server is reachable by others** (the server warns at start-up when bound to a non-loopback address without it) |
 | `CORS_ORIGINS` | — | Comma-separated origins, when the web client is hosted elsewhere |
 | `MAX_CONCURRENT_RUNS` / `REQUEST_TIMEOUT_SECONDS` | `8` / `600` | Server-side limits |
 | `PORTFOLIO_BUCKET_SIZE` | `10` | Holdings per risk bucket |
 | `BETA_HIGH_MIN` / `BETA_LOW_MAX` / `MAX_AVG_CORR` | `1.2` / `1.0` / `0.4` | Portfolio selection thresholds |
 | `PORTFOLIO_FUNDAMENTALS_SHORTLIST` | `20` | Symbols for which P/E and F-Score are fetched |
-| `RISK_FREE_RATE_OVERRIDE` | — | Fixed risk-free rate (decimal or percent) |
+| `RISK_FREE_RATE_OVERRIDE` | — | Fixed risk-free rate as a decimal, e.g. `0.045` (tool parameters take percent: `risk_free_rate_percent=4.5`) |
 | `INDEX_CACHE_TTL_SECONDS` | `43200` | Cache for scraped index constituents |
+| `INDEX_FAILURE_CACHE_TTL_SECONDS` | `900` | After a failed scrape, serve the snapshot this long before retrying |
+| `TOOL_THREAD_POOL_SIZE` | `8` | Worker threads for the (blocking) tools, so they never stall the event loop |
 | `LOGLEVEL` | `WARNING` | Python logging level |
 
 ---
@@ -196,7 +200,7 @@ client then starts a new one automatically.
 | Limits | No retry on Gemini 429/503; unbounded tool outputs (5 y OHLCV, chart points) | Backoff retry, `max_llm_calls`, output caps and downsampling |
 | Tools | yfinance ≥ 0.2.48 returns MultiIndex columns even for one symbol → technical indicators and chart data crashed | Flattening helpers used by every tool |
 | Tools | Piotroski/EBITDA used statement row names that no longer exist, so 2 of 9 checks always failed | Current row names with fallbacks |
-| Tools | Rates in mixed units (decimal vs percent); `period='3y'` rejected by Yahoo | Rates accepted in either unit; any `N d/wk/mo/y` period |
+| Tools | Rates in mixed, undocumented units; `period='3y'` rejected by Yahoo | Rate parameters are explicitly percent (`risk_free_rate_percent`); any `N d/wk/mo/y` period |
 | Tools | NaN in tool results broke the JSON round trip; one bad symbol could raise | `tool_guard`: JSON-safe output, errors returned as data |
 | Process | Global `requests_cache.install_cache` patched every `requests` call in the process | Removed |
 | Docker | Entrypoint `python -m finance_agents.agent` imported the module and exited | Image runs the API server with a health check |

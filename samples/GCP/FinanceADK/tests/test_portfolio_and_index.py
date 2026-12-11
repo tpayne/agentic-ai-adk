@@ -71,7 +71,7 @@ def test_one_batched_download_for_the_whole_universe(universe):
 
 
 def test_user_risk_free_rate_in_percent(universe):
-    r = pa.build_index_portfolio("DOWJONES", "1y", include_fundamentals=False, risk_free_rate=5)
+    r = pa.build_index_portfolio("DOWJONES", "1y", include_fundamentals=False, risk_free_rate_percent=5)
     assert r["risk_free_rate_decimal"] == pytest.approx(0.05) and r["risk_free_source"] == "user"
 
 
@@ -151,3 +151,43 @@ def test_multilevel_headers_and_invalid_tickers():
               <tr><td>A</td><td>AAA</td></tr><tr><td>B</td><td>not a ticker!</td></tr>
               <tr><td>C</td><td>CCC</td></tr></table>"""
     assert ix.extract_symbols_from_html(html, ix.INDEXES["DOWJONES"]) == ["AAA", "CCC"]
+
+
+def test_correlation_aligns_by_date_not_position():
+    import numpy as np
+    import pandas as pd
+    idx = pd.bdate_range("2024-01-01", periods=200)
+    a = pd.Series(np.random.default_rng(1).normal(0, 0.01, 200), index=idx)
+    b = a.drop(idx[100])  # same returns, but one suspended day mid-series
+    C = pa._correlation_matrix({"A": a, "B": b}, ["A", "B"], min_len=10)
+    assert C.loc["A", "B"] == pytest.approx(1.0)
+    # Positional alignment (the old behaviour) shifts half of B by a day.
+    legacy = pa._correlation_matrix({"A": a.tolist(), "B": b.tolist()}, ["A", "B"], min_len=10)
+    assert legacy.loc["A", "B"] < 0.8
+
+
+def test_fetch_does_not_retry_permanent_4xx(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ix._session, "get", lambda url, timeout: calls.append(url) or _Resp(404))
+    monkeypatch.setattr(ix.time, "sleep", lambda s: None)
+    with pytest.raises(RuntimeError, match="404"):
+        ix._fetch_html("u")
+    assert len(calls) == 1
+
+
+def test_failed_scrape_serves_snapshot_from_cache(monkeypatch):
+    calls = []
+
+    def fail(url):
+        calls.append(url)
+        raise RuntimeError("blocked")
+    monkeypatch.setattr(ix, "_fetch_html", fail)
+    monkeypatch.setattr(ix, "_cache", {})
+    a = ix.get_index_constituents("DOWJONES")
+    n = len(calls)
+    b = ix.get_index_constituents("DOWJONES")
+    assert a["source"].startswith("static_snapshot") and b["symbols"] == a["symbols"]
+    assert len(calls) == n  # second call served from the failure cache, no new fetches
+    monkeypatch.setattr(ix, "FAILURE_CACHE_TTL_SECONDS", 0)
+    ix.get_index_constituents("DOWJONES")
+    assert len(calls) > n   # ...and retried once that short TTL expires

@@ -31,6 +31,7 @@ behind a TLS-terminating proxy / Cloud Run. Optional API key: FINANCE_API_KEY.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import time
@@ -44,7 +45,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from google.adk.agents import BaseAgent
-from google.adk.agents.run_config import RunConfig, StreamingMode
+from google.adk.agents.run_config import RunConfig, StreamingMode, ToolThreadPoolConfig
 from google.adk.runners import Runner
 from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.genai import types
@@ -246,7 +247,14 @@ def create_app(agent: Optional[BaseAgent] = None,
         from finance_agents.agent import root_agent as agent  # noqa: N813
     session_service = session_service or InMemorySessionService()
     runner = Runner(app_name=APP_NAME, agent=agent, session_service=session_service)
-    session_locks: Dict[str, asyncio.Lock] = {}
+    # Keyed by (user_id, session_id); entries are removed when a turn ends so the
+    # map cannot grow without bound.
+    session_locks: Dict[tuple[str, str], asyncio.Lock] = {}
+    # All tools are synchronous (yfinance, Wikipedia, portfolio build). Without
+    # a pool ADK runs them ON the event loop, which froze every other stream,
+    # the keep-alive pings, /api/health and the request timeout while e.g. an
+    # S&P 500 portfolio was being built.
+    tool_pool = ToolThreadPoolConfig(max_workers=env_int("TOOL_THREAD_POOL_SIZE", 8))
     run_slots = asyncio.Semaphore(env_int("MAX_CONCURRENT_RUNS", 8))
 
     @asynccontextmanager
@@ -260,6 +268,7 @@ def create_app(agent: Optional[BaseAgent] = None,
                 pass
 
     app = FastAPI(title="Finance ADK API", version="2.0.0", lifespan=lifespan)
+    app.state.session_locks = session_locks  # exposed for tests/diagnostics
     origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
     if origins:
         app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"],
@@ -274,7 +283,7 @@ def create_app(agent: Optional[BaseAgent] = None,
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
             supplied = supplied or auth[7:]
-        if supplied != api_key:
+        if not hmac.compare_digest(supplied.encode(), api_key.encode()):
             raise HTTPException(status_code=401, detail="Missing or invalid API key")
 
     async def _ensure_session(user_id: str, session_id: Optional[str]) -> str:
@@ -296,14 +305,27 @@ def create_app(agent: Optional[BaseAgent] = None,
 
     async def run_turn(user_id: str, session_id: str, message: str) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
         """Run one user turn and yield translated events. Serialised per session."""
-        lock = session_locks.setdefault(session_id, asyncio.Lock())
+        key = (user_id, session_id)
+        lock = session_locks.setdefault(key, asyncio.Lock())
         if lock.locked():
             yield ("error", {"code": "busy", "message": "This session is already processing a message."})
             return
+        try:
+            async for item in _run_locked(lock, user_id, session_id, message):
+                yield item
+        finally:
+            # Busy requests return immediately rather than waiting, so once the
+            # owner releases the lock nobody else holds a reference to it.
+            if not lock.locked() and session_locks.get(key) is lock:
+                session_locks.pop(key, None)
+
+    async def _run_locked(lock: asyncio.Lock, user_id: str, session_id: str, message: str
+                          ) -> AsyncIterator[tuple[str, Dict[str, Any]]]:
         async with lock, run_slots:
             tr = TurnTranslator()
             started = time.monotonic()
-            run_config = RunConfig(streaming_mode=StreamingMode.SSE, max_llm_calls=MAX_LLM_CALLS)
+            run_config = RunConfig(streaming_mode=StreamingMode.SSE, max_llm_calls=MAX_LLM_CALLS,
+                                   tool_thread_pool_config=tool_pool)
             content = types.Content(role="user", parts=[types.Part(text=message)])
             try:
                 async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
@@ -354,7 +376,8 @@ def create_app(agent: Optional[BaseAgent] = None,
     @app.delete("/api/sessions/{session_id}", dependencies=[Depends(require_key)])
     async def delete_session(session_id: str, user_id: str = "web_user"):
         await session_service.delete_session(app_name=APP_NAME, user_id=user_id, session_id=session_id)
-        session_locks.pop(session_id, None)
+        # The lock entry (if a turn is in flight) is left alone; run_turn
+        # removes it when that turn finishes.
         return {"deleted": session_id}
 
     @app.post("/api/chat", dependencies=[Depends(require_key)])
@@ -438,6 +461,9 @@ def main() -> None:  # pragma: no cover
     certfile, keyfile = os.getenv("SSL_CERTFILE"), os.getenv("SSL_KEYFILE")
     scheme = "https" if certfile and keyfile else "http"
     print(f"Finance ADK API on {scheme}://{host}:{port}  (model: {model_name()})")
+    if host not in ("127.0.0.1", "localhost", "::1") and not os.getenv("FINANCE_API_KEY"):
+        print("WARNING: listening on a non-loopback address without FINANCE_API_KEY. Anyone who can reach "
+              "this port can use your model quota. Set FINANCE_API_KEY (or put an authenticating proxy in front).")
     uvicorn.run(create_app(), host=host, port=port, ssl_certfile=certfile, ssl_keyfile=keyfile,
                 log_level=os.getenv("UVICORN_LOG_LEVEL", "info"), timeout_keep_alive=75)
 

@@ -200,3 +200,28 @@ def test_rate_limit_surfaces_one_friendly_error_then_done(client):
     assert ev[-1][0] == "done"
     r = client.post("/api/chat", json={"message": "price of BP"})
     assert r.status_code == 429
+
+
+def test_sync_tools_run_off_the_event_loop(client, monkeypatch):
+    """Blocking tools must not freeze other requests / pings / health checks."""
+    import asyncio
+    import importlib
+    seen = {}
+
+    def ticker_info(symbol):
+        try:
+            asyncio.get_running_loop()
+            seen["on_loop"] = True
+        except RuntimeError:
+            seen["on_loop"] = False
+        return {"regularMarketPrice": 1.0, "regularMarketTime": 1}
+
+    monkeypatch.setattr(importlib.import_module("finance_agents.calculation_agent"), "ticker_info", ticker_info)
+    stream(client, "price of BP")
+    assert seen == {"on_loop": False}
+
+
+def test_session_locks_do_not_accumulate(client):
+    for _ in range(3):
+        stream(client, "price of BP")  # a new session each time
+    assert client.app.state.session_locks == {}

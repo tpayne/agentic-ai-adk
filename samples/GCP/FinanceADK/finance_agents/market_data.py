@@ -78,16 +78,15 @@ def tool_guard(fn: Callable[..., Dict[str, Any]]) -> Callable[..., Dict[str, Any
 # -----------------------------------------------------------------------------
 # Units
 # -----------------------------------------------------------------------------
-def rate_to_decimal(rate: float) -> float:
+def percent_to_decimal(rate_percent: float) -> float:
     """
-    Accept a rate as either a decimal (0.045) or a percent (4.5) and return the
-    decimal. The original tools mixed conventions (get_risk_free_rate returned
-    decimals, Sharpe/Sortino expected percent), which made the LLM pass 0.045
-    where 4.5 was expected and produce nonsense ratios. Any |rate| >= 1 is
-    treated as a percent — a 100%+ annual risk-free/market rate is not plausible.
+    Convert a rate given in PERCENT (4.5 = 4.5%, 0.5 = 0.5%) to a decimal.
+
+    Tool parameters that take a rate are named ``*_percent`` so the unit is part
+    of the contract the model sees. (An earlier version guessed the unit from
+    the magnitude, which misread any rate below 1% — e.g. 0.5% became 50%.)
     """
-    r = float(rate)
-    return r / 100.0 if abs(r) >= 1.0 else r
+    return float(rate_percent) / 100.0
 
 
 def norm_symbol(symbol: str) -> str:

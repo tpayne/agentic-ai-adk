@@ -8,7 +8,8 @@ Changes vs the previous version (see README "What was fixed"):
   crashing or silently returning wrong values on yfinance >= 0.2.48).
 * Index constituents come from ``index_symbols`` (working Wikipedia scraper
   with ticker normalisation, caching and a dated fallback snapshot).
-* Risk-free rates accepted as decimal OR percent everywhere (``rate_to_decimal``).
+* Risk-free rate parameters are explicitly in PERCENT (``risk_free_rate_percent``);
+  results are decimals. The old tools mixed units without saying so.
 * Piotroski F-Score / EBITDA use the current yfinance statement row names
   ('Operating Cash Flow', 'EBIT', 'Ordinary Shares Number'); the old names
   no longer exist so two of nine Piotroski checks always failed.
@@ -33,7 +34,7 @@ from .index_symbols import get_index_constituents
 from .market_data import (
     MAX_CHART_POINTS, MAX_COMPARE_SYMBOLS, MAX_OHLCV_ROWS, TRADING_DAYS,
     annualised_stats, check_period, close_frame, close_series, downsample,
-    norm_symbol, ohlcv_frame, rate_to_decimal, ticker_info, tool_guard,
+    norm_symbol, ohlcv_frame, percent_to_decimal, ticker_info, tool_guard,
 )
 
 logger = get_logger("calculation_agent")
@@ -95,23 +96,26 @@ def get_major_index_symbols(index_name: str) -> Dict[str, Any]:
 @tool_guard
 def get_risk_free_rate(exchange_or_country: str) -> Dict[str, Any]:
     """
-    Return the annualised risk-free rate as a DECIMAL (0.042 = 4.2%).
+    Return the annualised risk-free rate as a decimal ('rate_decimal_annual', 0.042) and
+    as a percent ('rate_percent_annual', 4.2 — pass this to *_percent parameters).
     US uses the 13-week T-bill (^IRX) with the 10-year (^TNX) as a fallback.
     For non-US markets there is no reliable free Yahoo proxy; the US rate is
-    returned with a note — set RISK_FREE_RATE_OVERRIDE (decimal) to override.
+    returned with a note — set RISK_FREE_RATE_OVERRIDE (a decimal, e.g. 0.045) to override.
     """
     import os
 
     override = os.getenv("RISK_FREE_RATE_OVERRIDE")
     if override:
-        return {"rate_decimal_annual": round(rate_to_decimal(float(override)), 6),
+        rf = float(override)
+        return {"rate_decimal_annual": round(rf, 6), "rate_percent_annual": round(rf * 100, 4),
                 "rate_symbol": "override", "note": "Provided via RISK_FREE_RATE_OVERRIDE."}
     region = (exchange_or_country or "US").upper().strip()
     us = region in {"US", "USA", "NASDAQ", "NYSE", "SP500", "DOW", "DOWJONES", "NASDAQ100", "UNITED STATES"}
     for sym in ("^IRX", "^TNX"):
         px = close_series(sym, "1mo")
         if not px.empty:
-            out = {"rate_decimal_annual": round(float(px.iloc[-1]) / 100.0, 6), "rate_symbol": sym,
+            out = {"rate_decimal_annual": round(float(px.iloc[-1]) / 100.0, 6),
+                   "rate_percent_annual": round(float(px.iloc[-1]), 4), "rate_symbol": sym,
                    "as_of": str(px.index[-1].date())}
             if not us:
                 out["note"] = (f"US Treasury proxy used for '{exchange_or_country}'. "
@@ -197,17 +201,24 @@ def compare_key_metrics(symbols: List[str], period: str) -> Dict[str, Any]:
     return res
 
 
+# Return periods per year for each supported sampling interval (for annualising).
+PERIODS_PER_YEAR = {"1d": TRADING_DAYS, "5d": 52, "1wk": 52, "1mo": 12, "3mo": 4}
+
+
 @tool_guard
-def calculate_sharpe_ratio(symbol: str, risk_free_rate: float, period: str = "5y",
-                           interval: str = "1d", trading_days: int = 252,
-                           auto_adjust: bool = True) -> Dict[str, Any]:
+def calculate_sharpe_ratio(symbol: str, risk_free_rate_percent: float, period: str = "5y",
+                           interval: str = "1d") -> Dict[str, Any]:
     """
     Annualised Sharpe = (annualised mean log return - Rf) / annualised std dev.
-    risk_free_rate may be a decimal (0.045) or percent (4.5).
+    risk_free_rate_percent is in percent (4.5 = 4.5%). interval: '1d' (default), '1wk' or '1mo';
+    returns are annualised with the matching number of periods per year.
     """
     if (err := check_period(period)):
         return {"error": err}
-    rf = rate_to_decimal(risk_free_rate)
+    if interval not in PERIODS_PER_YEAR:
+        return {"error": f"Unsupported interval '{interval}'. Use one of: {', '.join(PERIODS_PER_YEAR)}."}
+    trading_days = PERIODS_PER_YEAR[interval]
+    rf = percent_to_decimal(risk_free_rate_percent)
     px = close_series(symbol, period, interval)
     if px.size < 20:
         return {"symbol": norm_symbol(symbol), "error": "Insufficient prices"}
@@ -216,20 +227,20 @@ def calculate_sharpe_ratio(symbol: str, risk_free_rate: float, period: str = "5y
     sigma = float(r.std(ddof=1)) * np.sqrt(trading_days)
     if not sigma or np.isnan(sigma):
         return {"symbol": norm_symbol(symbol), "error": "Zero/NaN volatility"}
-    return {"symbol": norm_symbol(symbol), "period": period, "risk_free_rate_decimal": rf,
-            "sharpe_ratio": round((mu - rf) / sigma, 4),
+    return {"symbol": norm_symbol(symbol), "period": period, "interval": interval,
+            "risk_free_rate_decimal": rf, "sharpe_ratio": round((mu - rf) / sigma, 4),
             "annualized_return": round(mu, 6), "annualized_volatility": round(sigma, 6)}
 
 
 @tool_guard
-def calculate_sortino_ratio(symbol: str, risk_free_rate: float, period: str = "5y") -> Dict[str, Any]:
+def calculate_sortino_ratio(symbol: str, risk_free_rate_percent: float, period: str = "5y") -> Dict[str, Any]:
     """
     Annualised Sortino = (annualised mean return - Rf) / annualised downside deviation.
-    risk_free_rate may be a decimal (0.042) or percent (4.2).
+    risk_free_rate_percent is in percent (4.2 = 4.2%).
     """
     if (err := check_period(period)):
         return {"error": err}
-    rf = rate_to_decimal(risk_free_rate)
+    rf = percent_to_decimal(risk_free_rate_percent)
     px = close_series(symbol, period)
     if px.size < 20:
         return {"symbol": norm_symbol(symbol), "error": "Insufficient prices"}
@@ -264,12 +275,12 @@ def calculate_correlation_matrix(symbols: List[str], period: str = "5y") -> Dict
 
 
 @tool_guard
-def calculate_treynor_ratio(symbol: str, risk_free_rate: float, annualized_return: float, beta: float) -> Dict[str, Any]:
+def calculate_treynor_ratio(symbol: str, risk_free_rate_percent: float, annualized_return: float, beta: float) -> Dict[str, Any]:
     """
     Treynor = (annualized_return - Rf) / beta.
-    annualized_return is a DECIMAL (0.22 = 22%); risk_free_rate decimal or percent.
+    annualized_return is a DECIMAL (0.22 = 22%); risk_free_rate_percent is in percent (4.0 = 4%).
     """
-    rf = rate_to_decimal(risk_free_rate)
+    rf = percent_to_decimal(risk_free_rate_percent)
     ar, b = float(annualized_return), float(beta)
     if abs(b) < 1e-9:
         return {"symbol": symbol, "error": "Beta too close to zero"}
@@ -278,13 +289,13 @@ def calculate_treynor_ratio(symbol: str, risk_free_rate: float, annualized_retur
 
 
 @tool_guard
-def calculate_jensens_alpha(symbol: str, risk_free_rate: float, annualized_return: float,
+def calculate_jensens_alpha(symbol: str, risk_free_rate_percent: float, annualized_return: float,
                             beta: float, market_return: float) -> Dict[str, Any]:
     """
     Jensen's alpha = actual return - [Rf + beta * (market_return - Rf)].
-    annualized_return and market_return are DECIMALS; risk_free_rate decimal or percent.
+    annualized_return and market_return are DECIMALS; risk_free_rate_percent is in percent.
     """
-    rf = rate_to_decimal(risk_free_rate)
+    rf = percent_to_decimal(risk_free_rate_percent)
     ar, mr, b = float(annualized_return), float(market_return), float(beta)
     exp = rf + b * (mr - rf)
     return {"symbol": norm_symbol(symbol), "jensens_alpha": round(ar - exp, 6),
@@ -294,22 +305,22 @@ def calculate_jensens_alpha(symbol: str, risk_free_rate: float, annualized_retur
 
 @tool_guard
 def calculate_capm_expected_return(stock_symbol: str, market_index_symbol: str, period: str = "5y",
-                                   risk_free_rate: Optional[float] = None) -> Dict[str, Any]:
+                                   risk_free_rate_percent: Optional[float] = None) -> Dict[str, Any]:
     """
     One-shot CAPM: beta (vs market_index_symbol), market CAGR and risk-free rate →
     E(R) = Rf + beta * (Rm - Rf), plus Jensen's alpha vs the stock's actual CAGR.
-    risk_free_rate optional (decimal or percent); fetched automatically if omitted.
+    risk_free_rate_percent optional (4.5 = 4.5%); fetched automatically if omitted.
     """
     b = calculate_beta_and_volatility(stock_symbol, market_index_symbol, period)
     if "error" in b:
         return b
-    if risk_free_rate is None:
+    if risk_free_rate_percent is None:
         rfr = get_risk_free_rate("US" if not market_index_symbol.upper().endswith(("FTSE", ".L")) else "UK")
         if "error" in rfr:
             return rfr
         rf, rf_src = rfr["rate_decimal_annual"], rfr.get("rate_symbol")
     else:
-        rf, rf_src = rate_to_decimal(risk_free_rate), "user"
+        rf, rf_src = percent_to_decimal(risk_free_rate_percent), "user"
     rm, beta = b["market_annualized_return"], b["beta"]
     exp = rf + beta * (rm - rf)
     return {"stock_symbol": b["stock_symbol"], "market_index_symbol": b["market_index_symbol"], "period": period,
@@ -564,8 +575,9 @@ Symbols & indices
 
 Units
 - Tools return returns/volatility as DECIMALS (0.12 = 12%) unless the key says _percent.
-- risk_free_rate arguments accept decimals or percents. annualized_return/market_return are decimals.
-- If no risk-free rate is given, call get_risk_free_rate first.
+- Risk-free rates are passed in PERCENT via risk_free_rate_percent (4.5 means 4.5%, 0.5 means
+  0.5%). annualized_return / market_return arguments are DECIMALS, as the tools return them.
+- If no risk-free rate is given, call get_risk_free_rate first and pass its rate_percent_annual.
 - For CAPM questions prefer calculate_capm_expected_return (one call).
 
 Efficiency (rate limits matter)

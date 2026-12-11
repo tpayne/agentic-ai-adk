@@ -51,6 +51,9 @@ USER_AGENT = os.getenv(
 )
 HTTP_TIMEOUT = float(os.getenv("WIKIPEDIA_TIMEOUT", "15"))
 CACHE_TTL_SECONDS = int(os.getenv("INDEX_CACHE_TTL_SECONDS", str(12 * 3600)))
+# After a failed scrape the snapshot is served for this long before retrying,
+# so an outage/block doesn't make every request wait out the retries again.
+FAILURE_CACHE_TTL_SECONDS = int(os.getenv("INDEX_FAILURE_CACHE_TTL_SECONDS", "900"))
 
 _TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9\-]{0,9}(\.L)?$")
 _FOOTNOTE_RE = re.compile(r"\[[^\]]*\]")
@@ -172,18 +175,26 @@ _session = requests.Session()
 _session.headers.update({"User-Agent": USER_AGENT, "Accept": "text/html"})
 
 
+class _PermanentHTTPError(Exception):
+    """A 4xx (other than 429) — retrying won't help."""
+
+
 def _fetch_html(url: str) -> str:
     last_exc: Exception | None = None
     for attempt in range(3):
         try:
             r = _session.get(url, timeout=HTTP_TIMEOUT)
-            if r.status_code in (429, 503):
+            if 400 <= r.status_code < 500 and r.status_code != 429:
+                raise _PermanentHTTPError(f"HTTP {r.status_code}")
+            if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"HTTP {r.status_code}", response=r)
-            r.raise_for_status()
             return r.text
-        except Exception as e:  # network blips / throttling
+        except _PermanentHTTPError as e:
+            raise RuntimeError(f"GET {url} failed: {e}") from e
+        except Exception as e:  # network blips / throttling / 5xx
             last_exc = e
-            time.sleep(1.5 * (attempt + 1))
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
     raise RuntimeError(f"GET {url} failed: {last_exc}")
 
 
@@ -247,7 +258,8 @@ def get_index_constituents(index_name: str, use_cache: bool = True) -> Dict[str,
     now = time.time()
     with _lock:
         hit = _cache.get(key)
-    if use_cache and hit and now - hit[0] < CACHE_TTL_SECONDS:
+    ttl = FAILURE_CACHE_TTL_SECONDS if hit and hit[2].startswith("static_snapshot") else CACHE_TTL_SECONDS
+    if use_cache and hit and now - hit[0] < ttl:
         syms, source = hit[1], hit[2]
     else:
         try:
@@ -259,6 +271,8 @@ def get_index_constituents(index_name: str, use_cache: bool = True) -> Dict[str,
             logger.warning("Live constituents for %s unavailable (%s); using snapshot.", key, e)
             syms = list(FALLBACK_SYMBOLS[key])
             source = f"static_snapshot:{FALLBACK_SNAPSHOT_DATE}"
+            with _lock:
+                _cache[key] = (now, syms, source)
     return {
         "index_name": key,
         "display_name": spec.display_name,

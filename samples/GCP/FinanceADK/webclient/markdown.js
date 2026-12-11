@@ -5,16 +5,25 @@
 
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+const emphasis = (s) => s
+  .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+  .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+  .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<em>$2</em>")
+  .replace(/(^|[^_\w])_([^_\s][^_]*?)_(?!\w)/g, "$1<em>$2</em>")
+  .replace(/~~([^~]+)~~/g, "<del>$1</del>");
+
 function inline(text) {
-  const codes = [];
-  let s = esc(text).replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
-  s = s
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
-    .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<em>$2</em>")
-    .replace(/(^|[^_\w])_([^_\s][^_]*?)_(?!\w)/g, "$1<em>$2</em>")
-    .replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  // Code spans and links are swapped out for placeholders BEFORE the emphasis
+  // rules run, so those rules never touch generated markup (e.g. the "_" in
+  // target="_blank" or a "**" inside a URL). Link text still gets emphasis.
+  const codes = [], links = [];
+  // Strip the placeholder control characters from the input so it can't forge one.
+  let s = esc(text.replace(/[\u0000\u0001]/g, "")).replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => `\u0001${links.push([t, u]) - 1}\u0001`);
+  s = emphasis(s).replace(/\u0001(\d+)\u0001/g, (_, i) => {
+    const [t, u] = links[+i];
+    return `<a href="${u}" target="_blank" rel="noopener noreferrer">${emphasis(t)}</a>`;
+  });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
 }
 

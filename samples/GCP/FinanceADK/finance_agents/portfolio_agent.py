@@ -18,7 +18,7 @@ did not exist (``Calculation_Agent``), so the flow rarely completed.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -43,10 +43,33 @@ def _bucket_size() -> int:
 # -----------------------------------------------------------------------------
 # Selection logic (pure function; unit-tested)
 # -----------------------------------------------------------------------------
+def _correlation_matrix(returns: Dict[str, Union[pd.Series, List[float]]], symbols: List[str],
+                        min_len: int) -> Optional[pd.DataFrame]:
+    """
+    Absolute return-correlation matrix for `symbols`, or None if there is too little data.
+
+    Date-indexed pd.Series (what build_index_portfolio passes) are aligned by
+    DATE, so a symbol with a trading gap (e.g. an LSE suspension) is not shifted
+    a day against the others. Plain lists (the legacy contract) can only be
+    aligned by position on their common trailing window.
+    """
+    if len(symbols) < 2:
+        return None
+    if all(isinstance(returns[s], pd.Series) for s in symbols):
+        R = pd.DataFrame({s: returns[s] for s in symbols})
+        if R.dropna().shape[0] <= min_len:
+            return None
+        return R.corr(min_periods=min_len + 1).abs()
+    n = min(len(returns[s]) for s in symbols)
+    if n <= min_len:
+        return None
+    return pd.DataFrame({s: list(returns[s])[-n:] for s in symbols}).corr().abs()
+
+
 def generate_recommended_portfolio(
     exchange_name: str,
     stock_data_results: Dict[str, Any],
-    stock_daily_returns: Dict[str, List[float]],
+    stock_daily_returns: Dict[str, Union[pd.Series, List[float]]],
 ) -> Dict[str, Any]:
     """
     Compile a portfolio split into two buckets (default 10 each, PORTFOLIO_BUCKET_SIZE):
@@ -108,13 +131,8 @@ def generate_recommended_portfolio(
 
     high_pool, low_pool = ordered(high_tiers, rank_hi), ordered(low_tiers, rank_lo)
 
-    # Correlation matrix over the candidate pool (aligned on the common window)
     cand = [s for s in high_pool[: 3 * k] + low_pool[: 3 * k] if s in stock_daily_returns]
-    C = None
-    if len(cand) > 1:
-        n = min(len(stock_daily_returns[s]) for s in cand)
-        if n > min_len:
-            C = pd.DataFrame({s: stock_daily_returns[s][-n:] for s in cand}).corr().abs()
+    C = _correlation_matrix(stock_daily_returns, cand, min_len)
 
     def pick(pool: List[str], existing: List[str]) -> List[str]:
         chosen: List[str] = []
@@ -167,12 +185,12 @@ def generate_recommended_portfolio(
 # -----------------------------------------------------------------------------
 # Metrics for a universe (batched)
 # -----------------------------------------------------------------------------
-def _universe_metrics(close: pd.DataFrame, bench: str, rf: float) -> tuple[Dict[str, Dict[str, float]], Dict[str, List[float]]]:
+def _universe_metrics(close: pd.DataFrame, bench: str, rf: float) -> tuple[Dict[str, Dict[str, float]], Dict[str, pd.Series]]:
     rets = close.pct_change()
     m = rets[bench]
     mu_d = (1 + rf) ** (1 / TRADING_DAYS) - 1
     metrics: Dict[str, Dict[str, float]] = {}
-    daily: Dict[str, List[float]] = {}
+    daily: Dict[str, pd.Series] = {}
     min_obs = env_int("PORTFOLIO_MIN_OBSERVATIONS", 120)
     for s in close.columns:
         if s == bench:
@@ -193,7 +211,7 @@ def _universe_metrics(close: pd.DataFrame, bench: str, rf: float) -> tuple[Dict[
         treynor = (cagr - rf) / beta if beta and beta > 0 else np.nan
         metrics[s] = {"beta": beta, "annualized_return": cagr, "annualized_volatility": vol,
                       "sharpe_ratio": sharpe, "sortino_ratio": sortino, "treynor_ratio": treynor}
-        daily[s] = r.tolist()
+        daily[s] = r  # keep the date index so correlations align by date
     return metrics, daily
 
 
@@ -208,7 +226,7 @@ def _fundamentals(symbol: str) -> Dict[str, Optional[float]]:
 
 @tool_guard
 def build_index_portfolio(index_name: str, period: str = "2y", include_fundamentals: bool = True,
-                          risk_free_rate: Optional[float] = None) -> Dict[str, Any]:
+                          risk_free_rate_percent: Optional[float] = None) -> Dict[str, Any]:
     """
     Build and QA-review a diversified 20-stock portfolio (10 high-beta high performers +
     10 low/mid-beta stable performers) from a major index, entirely server-side.
@@ -216,11 +234,11 @@ def build_index_portfolio(index_name: str, period: str = "2y", include_fundament
     index_name: SP500, NASDAQ100, FTSE100 or DOWJONES (free text like 'S&P 500' works).
     period: look-back for metrics, e.g. '1y', '2y' (default), '3y', '5y'.
     include_fundamentals: fetch P/E and Piotroski F-Score for the low-risk short-list (slower).
-    risk_free_rate: optional, decimal or percent; fetched automatically if omitted.
+    risk_free_rate_percent: optional, in percent (4.5 = 4.5%); fetched automatically if omitted.
     Returns the portfolio, the QA review result and data-coverage statistics.
     """
     from .calculation_agent import get_risk_free_rate
-    from .market_data import rate_to_decimal
+    from .market_data import percent_to_decimal
 
     if (err := check_period(period)):
         return {"error": err}
@@ -235,12 +253,12 @@ def build_index_portfolio(index_name: str, period: str = "2y", include_fundament
     universe = symbols[:limit]
     bench = cons["benchmark_symbol"]
 
-    if risk_free_rate is None:
+    if risk_free_rate_percent is None:
         rfr = get_risk_free_rate("UK" if key == "FTSE100" else "US")
         rf = float(rfr.get("rate_decimal_annual", 0.04))
         rf_source = rfr.get("rate_symbol", "default_0.04")
     else:
-        rf, rf_source = rate_to_decimal(risk_free_rate), "user"
+        rf, rf_source = percent_to_decimal(risk_free_rate_percent), "user"
 
     close = close_frame(universe + [bench], period)
     if bench not in close.columns:
