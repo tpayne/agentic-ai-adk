@@ -219,6 +219,7 @@
     artifactDownloadJsonBtn: document.getElementById("artifactDownloadJsonBtn"),
     artifactsStatus: document.getElementById("artifactsStatus"),
     artifactsEmpty: document.getElementById("artifactsEmpty"),
+    assessmentOverview: document.getElementById("assessmentOverview"),
     artifactTree: document.getElementById("artifactTree"),
     artifactDetail: document.getElementById("artifactDetail"),
     artifactDetailTitle: document.getElementById("artifactDetailTitle"),
@@ -2497,7 +2498,8 @@
   // Data explorer -- hierarchical viewer for the Artefact Browser tab's
   // GET /artifacts/<name> ("process", "design", "requirements",
   // "proposal_response", "test_specification", "portfolio_backlog",
-  // "enterprise_architecture", or "itsm", picked via the tab's own dropdown), a read-only
+  // "enterprise_architecture", "itsm", "finops", or "itsm_maturity",
+  // picked via the tab's own dropdown), a read-only
   // snapshot of this project's own output/process_data.json /
   // output/design_data.json / output/requirements_summary.json /
   // output/proposal_response.json / output/test_specification.json /
@@ -2593,6 +2595,7 @@
     const hasData = raw !== null && !loading && !error;
     el.artifactTree.hidden = !hasData;
     el.artifactsEmpty.style.display = hasData ? "none" : "";
+    el.assessmentOverview.hidden = !hasData || !["finops", "itsm_maturity"].includes(artifact);
 
     if (!hasData) {
       const heading = el.artifactsEmpty.querySelector("h2");
@@ -2611,7 +2614,174 @@
       return;
     }
 
+    renderAssessmentOverview(raw, artifact);
     renderArtifactTree();
+  }
+
+  function assessmentValue(value) {
+    if (value === null || value === undefined || value === "") return "";
+    if (typeof value === "number" && Number.isFinite(value)) return value.toLocaleString();
+    return typeof value === "string" ? value.trim() : "";
+  }
+
+  function assessmentPercent(value) {
+    const text = assessmentValue(value);
+    if (!text) return "";
+    if (text.endsWith("%") || !Number.isFinite(Number(text))) return text;
+    return `${text}%`;
+  }
+
+  function assessmentMoney(value, currency) {
+    const text = assessmentValue(value);
+    if (!text) return "";
+    if (typeof value === "number" || Number.isFinite(Number(text))) return `${currency} ${text}`;
+    return text;
+  }
+
+  function assessmentItemText(item) {
+    if (typeof item === "string") return item.trim();
+    if (!item || typeof item !== "object") return "";
+    for (const key of ["title", "action", "recommendation", "practice_name", "name"]) {
+      if (typeof item[key] === "string" && item[key].trim()) return item[key].trim();
+    }
+    return JSON.stringify(item);
+  }
+
+  function appendAssessmentMetric(container, label, value, prominent = false) {
+    const text = assessmentValue(value);
+    if (!text) return;
+    const card = document.createElement("div");
+    card.className = "assessment-metric" + (prominent ? " assessment-metric-primary" : "");
+    const valueNode = document.createElement("strong");
+    valueNode.textContent = text;
+    const labelNode = document.createElement("span");
+    labelNode.textContent = label;
+    card.append(valueNode, labelNode);
+    container.appendChild(card);
+  }
+
+  function appendAssessmentList(container, title, values) {
+    if (!Array.isArray(values) || values.length === 0) return;
+    const section = document.createElement("section");
+    section.className = "assessment-overview-section";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    section.appendChild(heading);
+    const list = document.createElement("ul");
+    for (const item of values) {
+      const text = assessmentItemText(item);
+      if (!text) continue;
+      const row = document.createElement("li");
+      row.textContent = text;
+      list.appendChild(row);
+    }
+    if (list.childElementCount === 0) return;
+    section.appendChild(list);
+    container.appendChild(section);
+  }
+
+  function renderAssessmentOverview(data, artifact) {
+    const overview = el.assessmentOverview;
+    overview.replaceChildren();
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+
+    const summary = data.executive_summary && typeof data.executive_summary === "object"
+      ? data.executive_summary : {};
+    const metadata = data.document_metadata && typeof data.document_metadata === "object"
+      ? data.document_metadata : {};
+    const isFinOps = artifact === "finops";
+    const title = document.createElement("h2");
+    title.textContent = isFinOps ? "FinOps assessment overview" : "ITSM maturity overview";
+    overview.appendChild(title);
+
+    if (assessmentValue(metadata.organization_name)) {
+      const organization = document.createElement("p");
+      organization.className = "assessment-overview-organization";
+      organization.textContent = metadata.organization_name;
+      overview.appendChild(organization);
+    }
+
+    const metrics = document.createElement("div");
+    metrics.className = "assessment-metrics";
+    appendAssessmentMetric(metrics, "Overall maturity", summary.overall_maturity, true);
+
+    const maturityScore = assessmentValue(summary.maturity_score);
+    if (maturityScore) {
+      const numericScore = Number(summary.maturity_score);
+      appendAssessmentMetric(
+        metrics,
+        "Maturity score",
+        Number.isFinite(numericScore) ? `${numericScore.toFixed(1)} / 5` : maturityScore,
+        true,
+      );
+    }
+    appendAssessmentMetric(metrics, "Target maturity", summary.target_maturity_score ?? summary.future_maturity_score);
+    appendAssessmentMetric(metrics, "Industry benchmark", summary.industry_benchmark_score);
+    appendAssessmentMetric(
+      metrics,
+      "Assessment confidence",
+      assessmentPercent(summary.overall_confidence_pct ?? data.assessment_confidence?.overall_confidence_pct),
+    );
+
+    const currency = assessmentValue(summary.currency) || "USD";
+    const spendLabel = isFinOps ? "Annual cloud spend" : "Annual IT operations spend";
+    const spendEstimate = isFinOps ? summary.annual_cloud_spend_estimate : summary.annual_it_ops_spend_estimate;
+    const spendAmount = isFinOps ? summary.annual_cloud_spend_usd : summary.annual_it_ops_spend_usd;
+    appendAssessmentMetric(
+      metrics,
+      spendLabel,
+      assessmentMoney(spendEstimate, currency) || assessmentMoney(spendAmount, currency),
+    );
+
+    const savingsPercent = isFinOps
+      ? summary.estimated_savings_percentage
+      : summary.estimated_efficiency_gain_percentage;
+    const savingsMin = isFinOps ? summary.estimated_savings_usd_min : summary.estimated_annual_savings_usd_min;
+    const savingsMax = isFinOps ? summary.estimated_savings_usd_max : summary.estimated_annual_savings_usd_max;
+    const savingsExpected = isFinOps ? null : summary.estimated_annual_savings_usd_expected;
+    const savingsRange = savingsMin != null && savingsMax != null
+      ? `${assessmentMoney(savingsMin, currency)}–${assessmentMoney(savingsMax, currency)}`
+      : assessmentMoney(savingsExpected, currency);
+    const savings = assessmentPercent(savingsPercent) || savingsRange;
+    appendAssessmentMetric(metrics, isFinOps ? "Estimated savings" : "Estimated annual savings", savings);
+    if (metrics.childElementCount > 0) overview.appendChild(metrics);
+
+    const domains = isFinOps ? data.domains : data.service_management_domains;
+    if (domains && typeof domains === "object" && !Array.isArray(domains)) {
+      const scoredDomains = Object.entries(domains)
+        .map(([name, details]) => ({
+          name: name.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+          maturity: details && typeof details === "object"
+            ? details.maturity ?? details.current_maturity ?? details.maturity_score : null,
+        }))
+        .filter((entry) => assessmentValue(entry.maturity));
+      if (scoredDomains.length > 0) {
+        const section = document.createElement("section");
+        section.className = "assessment-overview-section assessment-domain-scores";
+        const heading = document.createElement("h3");
+        heading.textContent = isFinOps ? "Domain maturity" : "Service management domain maturity";
+        section.appendChild(heading);
+        const list = document.createElement("ul");
+        for (const entry of scoredDomains) {
+          const row = document.createElement("li");
+          const name = document.createElement("span");
+          name.textContent = entry.name;
+          const score = document.createElement("strong");
+          score.textContent = assessmentValue(entry.maturity);
+          row.append(name, score);
+          list.appendChild(row);
+        }
+        section.appendChild(list);
+        overview.appendChild(section);
+      }
+    }
+
+    appendAssessmentList(overview, "Key strengths", summary.key_strengths);
+    appendAssessmentList(overview, "Critical gaps", summary.critical_gaps);
+    const priorityActions = Array.isArray(summary.top_10_priority_actions) && summary.top_10_priority_actions.length
+      ? summary.top_10_priority_actions : data.actionable_recommendations;
+    appendAssessmentList(overview, "Priority actions", priorityActions);
+    overview.hidden = overview.childElementCount === 1;
   }
 
   function renderArtifactTree() {

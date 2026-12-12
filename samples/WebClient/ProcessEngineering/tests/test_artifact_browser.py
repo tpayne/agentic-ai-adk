@@ -50,6 +50,16 @@ def test_artifact_browser_exposes_finops_and_itsm_maturity_json():
     assert '"finops",' in app  # rootLabel array entry in renderArtifactTree
 
 
+def test_assessment_artifacts_have_an_executive_overview():
+    html = (WEBCLIENT_ROOT / "public" / "index.html").read_text(encoding="utf-8")
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="assessmentOverview"' in html
+    assert "function renderAssessmentOverview(data, artifact)" in app
+    assert '["finops", "itsm_maturity"]' in app
+    assert '"Priority actions"' in app
+
+
 def test_documents_popover_supports_docx_pptx_and_xlsx():
     app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
 

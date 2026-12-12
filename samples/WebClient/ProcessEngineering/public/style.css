@@ -1393,6 +1393,107 @@ input[type="range"]:disabled {
   max-width: 460px;
 }
 
+.assessment-overview {
+  flex: 0 0 auto;
+  max-height: 42%;
+  overflow: auto;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.assessment-overview[hidden] { display: none; }
+
+.assessment-overview h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.assessment-overview-organization {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.assessment-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.assessment-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 112px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.assessment-metric strong {
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.assessment-metric span {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.assessment-metric-primary {
+  border-color: var(--accent);
+}
+
+.assessment-overview-section {
+  display: inline-block;
+  vertical-align: top;
+  width: min(100%, 340px);
+  margin: 12px 18px 0 0;
+}
+
+.assessment-overview-section h3 {
+  margin: 0 0 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.assessment-overview-section ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.assessment-overview-section li + li { margin-top: 3px; }
+
+.assessment-domain-scores ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 4px 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.assessment-domain-scores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.assessment-domain-scores li strong {
+  color: var(--text-muted);
+  text-align: right;
+}
+
 /* The tree itself -- one row per JSON key/index. Expand state is tracked
    in app.js by JSON path and re-rendered recursively; this stylesheet only
    draws each row's own toggle arrow and indentation, which app.js applies
