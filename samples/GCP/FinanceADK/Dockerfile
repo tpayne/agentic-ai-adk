@@ -3,7 +3,7 @@
 #   docker build -f samples/GCP/FinanceADK/Dockerfile -t adkfinance .
 # Dependencies come from pyproject.toml + uv.lock (the same lock used locally and in CI).
 # Python 3.12 matches .python-version; uv is pinned so a new uv release can't change the build.
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /usr/local/bin/
 
