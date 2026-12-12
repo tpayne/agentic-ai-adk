@@ -383,12 +383,30 @@ SSE events (each `data:` is JSON):
 | `tool_result` | `{id, name, ok, error?, data? \| chart? \| portfolio? \| risk_portfolio?}` | A tool finished (chart/portfolio payloads are structured for rendering) |
 | `text_delta` | `{agent, text}` | Streamed text chunk |
 | `message` | `{agent, text}` | Complete text of a model message (replaces the deltas) |
-| `error` | `{code, message}` | `rate_limited`, `llm_call_limit`, `auth`, `timeout`, `busy`, `internal` |
+| `error` | `{code, message}` | `rate_limited`, `llm_call_limit`, `auth`, `model_unavailable`, `timeout`, `busy`, `internal` |
 | `done` | `{elapsed_ms, llm_calls, tokens, final_agent, final_text}` | Always last |
 
-Sessions are held in memory (`InMemorySessionService`); they are lost on restart (the web client
-then starts a new one automatically) and are not expired, so a long-running public deployment
-should swap in a persistent ADK session service or restart periodically.
+Sessions are held in memory (`InMemorySessionService`): they are lost on restart (the web client
+then reopens its own copy of the conversation and starts a new session), are **not expired**, and are
+**not shared between processes** — run one server process, or put a persistent store behind it.
+`create_app()` takes any ADK session service, so swapping one in is a small wrapper script. For a
+database store, first add ADK's database extra and an async driver (`uv add "google-adk[db]" aiosqlite`):
+
+```python
+# serve.py — the Finance API with conversations kept in a database
+import uvicorn
+from google.adk.sessions import DatabaseSessionService
+from finance_api.server import create_app
+
+app = create_app(session_service=DatabaseSessionService(db_url="sqlite+aiosqlite:///./finance_sessions.db"))
+uvicorn.run(app, host="127.0.0.1", port=8080)
+```
+
+The URL must name an async driver: `sqlite+aiosqlite://`, `postgresql+asyncpg://` or
+`mysql+aiomysql://` (install the matching package). On Google Cloud,
+`VertexAiSessionService` keeps sessions in Vertex AI Agent Engine. The other in-process caches are
+bounded already: portfolio results expire after `PORTFOLIO_CACHE_SECONDS`, symbol lookups after 6
+hours (at most 2,000 entries) and index constituents after `INDEX_CACHE_TTL_SECONDS`.
 
 ---
 
@@ -450,7 +468,7 @@ reliably than Gemini, Claude or GPT models. Trends and Portfolio never use a mod
 | `CORS_ORIGINS` | local origins | Origins of client pages served elsewhere that may call the API (comma-separated, or `*`). Unset = any port on `localhost` / `127.0.0.1` / `[::1]`. Not needed for the client the server hosts itself |
 | `MAX_CONCURRENT_RUNS` / `REQUEST_TIMEOUT_SECONDS` | `8` / `600` | Server-side limits |
 | `PORTFOLIO_BUCKET_SIZE` | `10` | Holdings per risk bucket |
-| `BETA_HIGH_MIN` / `BETA_LOW_MAX` / `MAX_AVG_CORR` | `1.2` / `1.0` / `0.4` | Portfolio selection thresholds |
+| `BETA_HIGH_MIN` / `BETA_LOW_MAX` / `MAX_AVG_CORR` | `1.2` / `1.0` / `0.4` | Thresholds for the **chat** Portfolio agent's two buckets (`build_index_portfolio`): high-beta growth stocks have beta ≥ `BETA_HIGH_MIN`, stable performers beta < `BETA_LOW_MAX`, and picks keep average pairwise correlation below `MAX_AVG_CORR`. The **Portfolio tab**'s risk levels have their own fixed beta bands (Low ≤ 0.9, Medium 0.8–1.2, High ≥ 1.2 — see `RISK_PROFILES` in `portfolio_agent.py`) and ignore these settings |
 | `PORTFOLIO_FUNDAMENTALS_SHORTLIST` | `20` | Symbols for which P/E and F-Score are fetched |
 | `PORTFOLIO_MAX_WEIGHT` | `0.15` | Per-holding cap for risk-level portfolios |
 | `PORTFOLIO_CACHE_SECONDS` | `900` | How long `/api/portfolio/recommend` results are reused |
