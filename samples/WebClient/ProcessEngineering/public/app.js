@@ -2668,7 +2668,7 @@
     heading.textContent = title;
     section.appendChild(heading);
     const list = document.createElement("ul");
-    for (const item of values) {
+    for (const item of values.slice(0, 10)) {
       const text = assessmentItemText(item);
       if (!text) continue;
       const row = document.createElement("li");
@@ -2739,8 +2739,10 @@
     const savingsMin = isFinOps ? summary.estimated_savings_usd_min : summary.estimated_annual_savings_usd_min;
     const savingsMax = isFinOps ? summary.estimated_savings_usd_max : summary.estimated_annual_savings_usd_max;
     const savingsExpected = isFinOps ? null : summary.estimated_annual_savings_usd_expected;
-    const savingsRange = savingsMin != null && savingsMax != null
-      ? `${assessmentMoney(savingsMin, currency)}–${assessmentMoney(savingsMax, currency)}`
+    const savingsMinText = assessmentMoney(savingsMin, currency);
+    const savingsMaxText = assessmentMoney(savingsMax, currency);
+    const savingsRange = savingsMinText && savingsMaxText
+      ? `${savingsMinText}–${savingsMaxText}`
       : assessmentMoney(savingsExpected, currency);
     const savings = assessmentPercent(savingsPercent) || savingsRange;
     appendAssessmentMetric(metrics, isFinOps ? "Estimated savings" : "Estimated annual savings", savings);
