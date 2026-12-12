@@ -959,12 +959,34 @@
   // state.transcript) where syncing here would overwrite a real history
   // entry with an empty one. recordTranscript's own sync call (on every
   // finalized turn) is what actually keeps history current.
+  // Keeps the page's own URL in sync with the active session (a plain
+  // ?session=<id> query param, added/removed via replaceState so it never
+  // creates a back-button entry per turn) -- so the address bar is always
+  // a shareable/bookmarkable permalink back to this exact conversation,
+  // the same way most chat apps work. Session ids are plain strings,
+  // never secrets, so putting one in the URL carries no more exposure
+  // than the sessionIdLabel already shown in the sidebar.
+  function syncSessionIdToUrl(id) {
+    try {
+      const url = new URL(window.location.href);
+      if (id) {
+        url.searchParams.set("session", id);
+      } else {
+        url.searchParams.delete("session");
+      }
+      window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+    } catch {
+      // Ignore URL parsing errors (e.g. sandboxed/file:// contexts).
+    }
+  }
+
   function setSessionId(id) {
     state.sessionId = id || null;
     el.sessionIdLabel.textContent = id || "none";
     el.sessionIdLabel.title = id ? summarizeSessionForTooltip(state.transcript) : "";
     el.deleteSessionBtn.disabled = state.isSending || !state.sessionId;
     saveState({ sessionId: state.sessionId });
+    syncSessionIdToUrl(state.sessionId);
     if (typeof updateLogsSessionDisplay === "function") {
       updateLogsSessionDisplay();
     }
@@ -4660,6 +4682,29 @@
     syncCurrentSessionToHistory();
   }
 
+  // Attaches a small floating "Copy" button to every fenced code block
+  // rendered inside `bubble` -- the per-message Copy button (below) copies
+  // the WHOLE reply, so pulling just one snippet out of a long answer
+  // meant manually selecting it. Safe to call repeatedly on the same
+  // bubble (e.g. once per streamed delta) since it skips <pre> elements
+  // that already have one.
+  function addCodeBlockCopyButtons(bubble) {
+    bubble.querySelectorAll("pre").forEach((pre) => {
+      if (pre.querySelector(".code-block-copy-btn")) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "code-block-copy-btn";
+      btn.textContent = "Copy";
+      btn.title = "Copy code block";
+      btn.setAttribute("aria-label", "Copy code block");
+      btn.addEventListener("click", () => {
+        const code = pre.querySelector("code");
+        copyText((code || pre).textContent);
+      });
+      pre.appendChild(btn);
+    });
+  }
+
   // Copy + (if supported) Speak buttons for an agent message's meta row --
   // shared by addMessage and createLiveAgentMessage().finalize() below,
   // which previously built the Copy button twice, nearly identically.
@@ -4706,6 +4751,7 @@
     bubble.className = "bubble";
     if (isMarkdown) {
       bubble.innerHTML = renderMarkdownLite(text);
+      addCodeBlockCopyButtons(bubble);
     } else {
       bubble.textContent = text;
     }
@@ -4870,6 +4916,7 @@
         recordTranscript("agent", text);
         replaceProgressNoteWithThinking();
         bubble.innerHTML = renderMarkdownLite(text);
+        addCodeBlockCopyButtons(bubble);
         if (!metaAdded) {
           metaAdded = true;
           const meta = document.createElement("div");
@@ -4903,6 +4950,7 @@
         replaceProgressNoteWithThinking();
         row.classList.add("stopped");
         bubble.innerHTML = text ? renderMarkdownLite(text) : "";
+        if (text) addCodeBlockCopyButtons(bubble);
         if (!text) {
           const empty = document.createElement("p");
           empty.textContent = "(Stopped before generating a response.)";
@@ -6584,8 +6632,27 @@
     el.apiKeyInput.value = state.apiKey || "";
     setPreset(effectivePreset);
 
+    // A ?session=<id> in the URL (a permalink someone shared, or this same
+    // browser's own address bar surviving a reload some other way than the
+    // usual settings-blob restore above) resumes that session server-side
+    // even when this browser has no local transcript for it -- the local
+    // history list is just a client-side cache, the live conversation
+    // state itself lives server-side keyed by session id.
+    let urlSessionId = null;
+    try {
+      urlSessionId = new URLSearchParams(window.location.search).get("session") || null;
+    } catch {
+      // Ignore URL parsing errors.
+    }
+
     if (state.sessionId) {
       restoreSessionOnLoad(state.sessionId);
+    } else if (urlSessionId) {
+      const hasLocalHistory = loadSessionHistory().some((s) => s.sessionId === urlSessionId);
+      restoreSessionOnLoad(urlSessionId);
+      if (!hasLocalHistory) {
+        toast("Resuming a shared session — earlier messages aren't available in this browser.");
+      }
     } else {
       renderSessionHistoryList();
     }

@@ -755,7 +755,23 @@ def _add_executive_callout_banner(
         p2.alignment = PP_ALIGN.LEFT
 
     _autofit_card_group([box], min_body_pt=9.5, max_body_pt=11.5, max_header_pt=12.0, max_fill=0.86, allow_spacing_boost=False)
+    _append_speaker_note(slide, headline + (f"\n{detail}" if detail else ""))
     return box
+
+
+def _append_speaker_note(slide: Any, text: str) -> None:
+    """Appends `text` to `slide`'s speaker notes (creating the notes slide on
+    first use), separated by a blank line from whatever's already there.
+    Lets a presenter who didn't build the deck get the slide's key takeaway
+    without having to re-derive it from the visuals -- every content slide
+    gets at least its own title/category via _add_content_slide, and slides
+    with an executive callout banner (the large majority) get that banner's
+    headline/detail appended on top."""
+    if not text:
+        return
+    tf = slide.notes_slide.notes_text_frame
+    existing = tf.text.strip()
+    tf.text = f"{existing}\n\n{text}" if existing else text
 
 
 def _add_cover_slide(
@@ -895,6 +911,7 @@ def _add_cover_slide(
         p_fn.font.color.rgb = RGBColor(148, 163, 184)
         p_fn.alignment = PP_ALIGN.LEFT
 
+    _append_speaker_note(slide, f"{category_kicker}\n{title}\n{subtitle}" + (f"\n{badge_text}" if badge_text else ""))
     return slide
 
 
@@ -1119,6 +1136,8 @@ def _add_content_slide(
         p_num.font.bold = True
         p_num.alignment = PP_ALIGN.RIGHT
         p_num.font.color.rgb = COLOR_TEXT_MUTED
+
+    _append_speaker_note(slide, f"{category.upper()}: {title}")
 
     # Available Content Canvas: Left 0.8", Top 1.35", Width 11.7", Height 5.5"
     return slide, Inches(0.8), Inches(1.35), Inches(11.7), Inches(5.5)
@@ -1774,6 +1793,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         cap_grid_path = (chart_bundle or {}).get("capability_grid") or (chart_bundle or {}).get("full_dashboard")
         include_capability_grid = bool(cap_grid_path and os.path.isfile(cap_grid_path))
         include_waterfall = bool(bridge and chart_bundle and chart_bundle.get("savings_waterfall") and os.path.isfile(chart_bundle["savings_waterfall"]))
+        include_efficiency_scenario = bool(chart_bundle and chart_bundle.get("efficiency_scenario") and os.path.isfile(chart_bundle["efficiency_scenario"]))
         include_domain_eval = bool(domain_rows)
         include_5lens_bar = bool(lens_assessments)
         include_5lens_radar = bool(parsed_lenses and chart_bundle and chart_bundle.get("lens_radar") and os.path.isfile(chart_bundle["lens_radar"]))
@@ -1796,6 +1816,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             agenda_items.append("FinOps Capability Maturity Breakdown (Assessed Scope)")
         if include_waterfall:
             agenda_items.append("CFO Cloud Spend & Addressable Savings Waterfall Bridge")
+        if include_efficiency_scenario:
+            agenda_items.append("12-Month Modeled Efficiency Scenario")
         if include_domain_eval:
             agenda_items.append("FinOps Framework Domain Evaluations")
         if include_5lens_bar:
@@ -2176,6 +2198,30 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 )
             callout_s7 = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s7_headline, s7_body)
             _add_dissolve_animations(slide, [([pic_s7], 1500)], click_steps=[[callout_s7]])
+
+        # -------------------------------------------------------------------------
+        # 12-MONTH MODELED EFFICIENCY SCENARIO (independent what-if simulation,
+        # additive to -- never replacing -- the assessor-captured waterfall above)
+        # -------------------------------------------------------------------------
+        if include_efficiency_scenario:
+            from process_toolkit.finops.simulation import simulate_finops_savings_and_risk
+
+            slide, x, y, w, h = _add_content_slide(
+                prs, "12-Month Modeled Efficiency Scenario", "MODELED SCENARIO", _next_slide_num()
+            )
+            pic_sc = _add_contained_picture(slide, chart_bundle["efficiency_scenario"], x, y - Inches(0.02), w, Inches(4.44))
+            sim = simulate_finops_savings_and_risk(data)
+            sim_pct = sim.get("effective_savings_percentage", "")
+            sim_head = (
+                f"MODELED SCENARIO (Independent What-If Simulation): a phased rollout of the levers at right could reach "
+                f"${sim.get('projected_annual_savings', 0) / 1_000_000:.2f}M/yr ({sim_pct}) in modeled savings by Month 12."
+            )
+            sim_body = (
+                "Formula-driven simulation from captured commitment coverage/spend — illustrative, not a committed forecast, "
+                "and does not override the Executive Summary's own assessor-captured savings range shown earlier in this deck."
+            )
+            callout_sc = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), sim_head, sim_body)
+            _add_dissolve_animations(slide, [([pic_sc], 1500)], click_steps=[[callout_sc]])
 
         # -------------------------------------------------------------------------
         # FINOPS FRAMEWORK DOMAIN EVALUATIONS (CAPTURED DOMAINS ONLY)
@@ -4374,6 +4420,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     full_dash_path = (chart_bundle or {}).get("full_dashboard")
     include_practice_grid = bool(full_dash_path and os.path.isfile(full_dash_path))
     include_waterfall = bool(bridge and chart_bundle and chart_bundle.get("efficiency_waterfall") and os.path.isfile(chart_bundle["efficiency_waterfall"]))
+    include_efficiency_scenario = bool(chart_bundle and chart_bundle.get("efficiency_scenario") and os.path.isfile(chart_bundle["efficiency_scenario"]))
     include_domain_eval = bool(domain_rows)
     include_confidence_kpi = bool(
         (len(corrs) >= 2 or (isinstance(data.get("assessment_confidence"), dict) and data["assessment_confidence"].get("by_area")))
@@ -4423,6 +4470,8 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         agenda_items.append(grid_agenda)
     if include_waterfall:
         agenda_items.append("Operational Efficiency & Benefit Range Waterfall Bridge")
+    if include_efficiency_scenario:
+        agenda_items.append("12-Month Modeled Efficiency Scenario")
     if include_domain_eval:
         agenda_items.append("Service Management Domain Evaluations")
     if include_confidence_kpi:
@@ -4877,6 +4926,25 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             f"Self-service deflection and shift-left FCR/KCS drive {b_top2}% of modeled value, complemented by proactive Problem elimination and lower Change Failure Rate."
         )
         callout = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s_head, s_body)
+        _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: 12-MONTH MODELED EFFICIENCY SCENARIO (independent what-if simulation,
+    # additive to -- never replacing -- the assessor-captured waterfall above)
+    if include_efficiency_scenario:
+        from process_toolkit.itsm_maturity.simulation import simulate_itsm_maturity_impact
+
+        slide, x, y, w, h = _add_content_slide(prs, "12-Month Modeled Efficiency Scenario", "MODELED SCENARIO", _next_slide_num())
+        pic = _add_contained_picture(slide, chart_bundle["efficiency_scenario"], x, y - Inches(0.02), w, Inches(4.44))
+        sim = simulate_itsm_maturity_impact(data)
+        sim_head = (
+            f"MODELED SCENARIO (Independent What-If Simulation): a phased rollout of the levers at right could reach "
+            f"{sim.get('projected_savings_range_label', 'an illustrative range')} in year-one cash savings by Month 12."
+        )
+        sim_body = (
+            "Formula-driven simulation from captured baseline tickets/spend — illustrative, not a committed forecast, "
+            "and does not override the Executive Summary's own assessor-captured benefit range shown earlier in this deck."
+        )
+        callout = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), sim_head, sim_body)
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
     # SLIDE: DOMAIN EVALUATIONS TABLE

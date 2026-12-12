@@ -2595,6 +2595,125 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optio
     return out_path
 
 
+_FINOPS_SCENARIO_PHASE_COLORS = {
+    "Phase 1: Quick Wins": "#DCFCE7",
+    "Phase 2: Operational Foundations": "#DBEAFE",
+    "Phase 3: Scale & Continuous Governance": "#EDE9FE",
+}
+
+
+def render_efficiency_scenario_chart(data: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Renders simulate_finops_savings_and_risk's 12-month trajectory as its own
+    explicitly-labeled "modeled scenario" chart -- an independent, formula-driven
+    what-if simulation, additive to (never replacing) the assessor-captured
+    executive_summary savings figures shown elsewhere in the deck. Returns None
+    when the simulation has no usable baseline or produced zero recommendations,
+    matching this module's zero-fabrication convention of omitting slides with
+    no data."""
+    from process_toolkit.finops.simulation import simulate_finops_savings_and_risk
+
+    sim = simulate_finops_savings_and_risk(data)
+    # A recommendation can be included by simulate_finops_savings_and_risk even
+    # when its own projected savings rounds to $0 (e.g. commitment coverage is
+    # already past the 80% target) -- not useful to surface on a savings chart.
+    usable_recs = [r for r in (sim.get("simulated_recommendations") or []) if r.get("projected_annual_savings", 0) > 0]
+    if sim.get("status") == "ERROR" or not usable_recs:
+        return None
+
+    trajectory = sim["monthly_trajectory"]
+    months = [t["month"] for t in trajectory]
+    cum_k = [t["cumulative_savings"] / 1000.0 for t in trajectory]
+    phases = [t["phase"] for t in trajectory]
+
+    fig = plt.figure(figsize=(11.5, 4.8), dpi=220)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    ax_bg = fig.add_axes([0.01, 0.02, 0.98, 0.96])
+    ax_bg.set_xlim(0, 100)
+    ax_bg.set_ylim(0, 50)
+    ax_bg.axis("off")
+    ax_bg.add_patch(FancyBboxPatch(
+        (0.5, 0.5), 99, 49,
+        boxstyle="round,pad=0.3,rounding_size=1.4",
+        facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+    ))
+    ax_bg.text(2.5, 46.3, "12-Month Modeled Efficiency Scenario", fontsize=10.8, fontweight="bold", color=HEX_NAVY, va="center")
+    # CONFIRMED AS A REAL BUG: drawn with no width constraint at the figure's
+    # full 0-100 axis span, this disclaimer ran straight across the boundary
+    # with the right-hand recommendations panel and overlapped its heading.
+    # Wrap it to the left (chart) column's own width instead.
+    subtitle_lines = textwrap.wrap(
+        "ILLUSTRATIVE WHAT-IF MODEL — independent simulation from captured baseline spend; "
+        "does not override the Executive Summary's own captured savings range.",
+        width=74,
+    )
+    ax_bg.text(
+        2.5, 42.6, "\n".join(subtitle_lines),
+        fontsize=6.9, style="italic", color=HEX_MUTED, va="center", linespacing=1.3,
+    )
+
+    ax = fig.add_axes([0.07, 0.11, 0.56, 0.64])
+    ax.set_facecolor("#FFFFFF")
+    start_idx = 0
+    for i in range(1, len(months) + 1):
+        if i == len(months) or phases[i] != phases[start_idx]:
+            ax.axvspan(
+                months[start_idx] - 0.5, months[i - 1] + 0.5,
+                color=_FINOPS_SCENARIO_PHASE_COLORS.get(phases[start_idx], "#F1F5F9"), alpha=0.55, zorder=0,
+            )
+            start_idx = i
+    ax.plot(months, cum_k, color=HEX_CURRENT_BLUE, linewidth=2.6, marker="o", markersize=4, zorder=3)
+    ax.fill_between(months, 0, cum_k, color=HEX_CURRENT_BLUE, alpha=0.14, zorder=2)
+    ax.set_xlim(0.5, 12.5)
+    ax.set_xticks(months)
+    top_val = max(cum_k) if cum_k else 0.0
+    ax.set_ylim(0, top_val * 1.22 if top_val > 0 else 1.0)
+    ax.set_xlabel("Month", fontsize=8.4, color=HEX_MUTED)
+    ax.set_ylabel("Cumulative Modeled Savings ($K)", fontsize=8.4, color=HEX_MUTED)
+    ax.grid(axis="y", linestyle="--", linewidth=0.6, color="#E2E8F0", zorder=1)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color(HEX_BORDER)
+    ax.spines["bottom"].set_color(HEX_SLATE)
+    ax.tick_params(labelsize=7.6, colors=HEX_MUTED)
+    if cum_k:
+        ax.annotate(
+            f"${cum_k[-1]:,.0f}K by Month 12", xy=(months[-1], cum_k[-1]), xytext=(-6, 12),
+            textcoords="offset points", ha="right", fontsize=8.4, fontweight="bold", color=HEX_NAVY,
+        )
+    legend_handles = [
+        patches.Patch(facecolor=col, alpha=0.55, label=lbl.split(": ", 1)[1])
+        for lbl, col in _FINOPS_SCENARIO_PHASE_COLORS.items() if lbl in set(phases)
+    ]
+    if legend_handles:
+        ax.legend(handles=legend_handles, loc="upper left", fontsize=6.8, frameon=False)
+
+    ax2 = fig.add_axes([0.665, 0.07, 0.32, 0.80])
+    ax2.axis("off")
+    ax2.set_xlim(0, 100)
+    ax2.set_ylim(0, 100)
+    ax2.text(2, 97, "MODELED RECOMMENDATIONS", fontsize=9.0, fontweight="bold", color=HEX_NAVY, va="top")
+    y = 88
+    for rec in usable_recs[:4]:
+        lines = textwrap.wrap(rec["action"], width=42)[:2]
+        if lines and len(" ".join(lines)) < len(rec["action"]):
+            lines[-1] = lines[-1].rstrip(".,; ") + "…"
+        label = "\n".join(lines) if lines else rec["action"]
+        ax2.text(2, y, label, fontsize=7.3, fontweight="bold", color=HEX_SLATE, va="top", linespacing=1.15)
+        y -= 10.5 if "\n" in label else 6.5
+        sav_txt = f"${rec['projected_annual_savings']:,.0f}/yr".replace("$", r"\$")
+        ax2.text(2, y, sav_txt, fontsize=7.6, color="#047857", fontweight="bold", va="top")
+        y -= 10.5
+    ax2.axhline(y + 4, xmin=0.02, xmax=0.98, color=HEX_BORDER, linewidth=0.9)
+    total_txt = f"Total Modeled Annual Savings:\n${sim['projected_annual_savings']:,.0f}/yr ({sim['effective_savings_percentage']})".replace("$", r"\$")
+    ax2.text(2, max(3, y - 3), total_txt, fontsize=7.8, fontweight="bold", color=HEX_NAVY, va="top", linespacing=1.2)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    fig.savefig(out_path, dpi=220, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
+    plt.close(fig)
+    return out_path
+
+
 def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional[str]:
     """Renders a 2-panel 5-Lens Diagnostic Dashboard PNG:
     - Left: Polar Radar (Spider) Chart comparing Current vs. Target across the 5 FinOps Lenses (0-4)
@@ -3117,6 +3236,9 @@ def generate_finops_chart_bundle(
         if savings_bridge is not None
         else None
     )
+    efficiency_scenario = _safe_render(
+        "efficiency_scenario", render_efficiency_scenario_chart, data, os.path.join(target_dir, "finops_efficiency_scenario.png"),
+    )
     lens_radar = (
         _safe_render("lens_radar", render_5lens_radar_dashboard, data, os.path.join(target_dir, "finops_5lens_radar.png"))
         if has_captured_lens_assessments(data)
@@ -3151,6 +3273,7 @@ def generate_finops_chart_bundle(
         "capability_grid": capability_grid,
         "adoption_playbook": adoption_playbook,
         "savings_waterfall": savings_waterfall,
+        "efficiency_scenario": efficiency_scenario,
         "lens_radar": lens_radar,
         "roi_matrix": roi_matrix,
         "weighting_model": weighting_model,

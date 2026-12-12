@@ -1894,11 +1894,42 @@ input[type="range"]:disabled {
   border-radius: 5px;
 }
 .bubble pre {
+  position: relative;
   margin: 8px 0;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: rgba(127, 127, 127, 0.14);
   overflow-x: auto;
+}
+
+/* Per-code-block Copy button -- the message-level Copy button (.copy-btn)
+   copies the WHOLE reply, so pulling just one snippet out of a long answer
+   otherwise meant manually selecting it. Shown on hover of the code block
+   itself (not the whole message row) since a reply can contain several. */
+.code-block-copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-faint);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 7px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.bubble pre:hover .code-block-copy-btn,
+.code-block-copy-btn:focus-visible {
+  opacity: 1;
+}
+
+.code-block-copy-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .bubble pre code {
   background: none;
@@ -3203,6 +3234,63 @@ input[type="range"]:disabled {
   border-top: 1px solid var(--border);
   display: flex;
   justify-content: flex-end;
+}
+
+/* ------------------------------------------------------------------
+   Print stylesheet -- printing (or "Save as PDF" via the browser's own
+   print dialog) previously printed the full app chrome: sidebar, topbar,
+   tab bar, composer, popovers, and only whatever slice of the transcript
+   happened to be scrolled into view (.chat-scroll clips with
+   overflow-y: auto). This hides the chrome, lets the active tab's own
+   content grow to its full natural height instead of a scrolling
+   viewport, and drops interactive-only affordances (copy/speak buttons,
+   the jump-to-latest bubble) that mean nothing on paper.
+   ------------------------------------------------------------------ */
+@media print {
+  .sidebar,
+  .sidebar-scrim,
+  .topbar,
+  .tabbar,
+  .composer,
+  .jump-to-latest-btn,
+  .copy-btn,
+  .documents-popover,
+  .tab-visibility-dropdown,
+  .sso-user-dropdown,
+  #toast {
+    display: none !important;
+  }
+
+  html, body, .app, .main {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .tab-panel[hidden] {
+    display: none !important;
+  }
+
+  .chat-scroll-wrap,
+  .chat-scroll,
+  .tab-panel:not([hidden]) {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  .chat-container {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .message-row,
+  .bubble {
+    break-inside: avoid;
+  }
 }
 
 

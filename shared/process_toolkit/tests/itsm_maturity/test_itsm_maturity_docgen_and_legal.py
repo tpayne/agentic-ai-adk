@@ -357,3 +357,38 @@ class TestItsmMaturityDocgenAndLegalCompliance:
             assert "Low (!)" in pptx_txt
         finally:
             paths.OUTPUT_DIR = old_out
+
+    def test_modeled_efficiency_scenario_slide_is_additive_and_zero_fabrication(self):
+        """The "12-Month Modeled Efficiency Scenario" slide wires
+        simulate_itsm_maturity_impact into the deck as its own clearly-labeled,
+        additive slide -- it must never silently replace the Executive
+        Summary's own captured benefit range, and must be omitted entirely
+        (not rendered with zeros/placeholders) when the simulation has no
+        usable baseline."""
+        data = json.loads(CANONICAL_EXAMPLE_JSON.read_text(encoding="utf-8"))
+        deck_path = generate_itsm_maturity_deck(data, process_name="Meridian")
+        prs = pptx.Presentation(deck_path)
+
+        def _slide_text(slide):
+            return "\n".join(sh.text_frame.text for sh in slide.shapes if sh.has_text_frame)
+
+        all_text = "\n".join(_slide_text(s) for s in prs.slides)
+        assert "12-Month Modeled Efficiency Scenario" in all_text
+        scenario_slide = next(s for s in prs.slides if "Independent What-If Simulation" in _slide_text(s))
+        scenario_text = _slide_text(scenario_slide)
+        assert "does not override the Executive Summary" in scenario_text
+        assert "12-Month Modeled Efficiency Scenario" in _slide_text(list(prs.slides)[1])  # listed in Agenda
+
+        # Strip the baseline fields the simulation needs -- the slide (and
+        # its agenda entry) must disappear entirely rather than show a $0 scenario.
+        import copy
+
+        stripped = copy.deepcopy(data)
+        stripped["executive_summary"].pop("annual_it_ops_spend_usd", None)
+        stripped["executive_summary"].pop("annual_it_ops_spend_estimate", None)
+        stripped["executive_summary"].pop("annual_ticket_volume_count", None)
+        stripped["executive_summary"].pop("annual_ticket_volume", None)
+        deck_path2 = generate_itsm_maturity_deck(stripped, process_name="Meridian No Baseline")
+        prs2 = pptx.Presentation(deck_path2)
+        all_text2 = "\n".join(_slide_text(s) for s in prs2.slides)
+        assert "12-Month Modeled Efficiency Scenario" not in all_text2

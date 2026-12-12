@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from urllib.parse import urlparse
@@ -63,7 +64,7 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     deck_path = generate_finops_deck(data, process_name="TestCorp FinOps")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
-    assert len(prs.slides) == 17
+    assert len(prs.slides) == 18
     # Verify widescreen 16:9
     assert prs.slide_width > prs.slide_height
     _assert_has_agenda_and_summary_slides(prs)
@@ -82,6 +83,60 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     closing_text = _slide_text(prs.slides[-1])
     assert "CC BY 4.0" in closing_text
     assert "not FinOps Foundation-endorsed" in closing_text
+
+
+def test_decks_populate_speaker_notes_on_every_slide(clean_output_dir):
+    """Every slide across deck types should get non-empty speaker notes --
+    at minimum its own category/title (from _add_content_slide), and for
+    the large majority of content slides the executive callout banner's
+    headline/detail too (from _add_executive_callout_banner) -- so a
+    presenter who didn't build the deck isn't starting from a blank page."""
+    data = _load_canonical_finops_data()
+    deck_path = generate_finops_deck(data, process_name="TestCorp FinOps")
+    prs = pptx.Presentation(deck_path)
+    slides = list(prs.slides)
+    for slide in slides:
+        assert slide.has_notes_slide, "every slide should have a notes slide"
+        assert slide.notes_slide.notes_text_frame.text.strip(), "notes should not be empty"
+    # Cover slide's notes should carry its title/subtitle, not just a category.
+    assert "Acme HyperScale Cloud Corp" in slides[0].notes_slide.notes_text_frame.text
+    # A content slide with a callout banner should have the banner's
+    # headline appended on top of its baseline category/title note.
+    assert any(
+        "BENCHMARKING" in s.notes_slide.notes_text_frame.text
+        and "STRATEGIC IMPLICATION" in s.notes_slide.notes_text_frame.text
+        for s in slides
+    )
+
+
+def test_finops_deck_modeled_efficiency_scenario_slide_is_additive_and_zero_fabrication(clean_output_dir):
+    """The new "12-Month Modeled Efficiency Scenario" slide wires
+    simulate_finops_savings_and_risk into the deck as its own clearly-labeled,
+    additive slide -- it must never silently replace the Executive Summary's
+    own captured savings figures, and must be omitted entirely (not rendered
+    with zeros/placeholders) when the simulation has no usable baseline."""
+    data = _load_canonical_finops_data()
+    deck_path = generate_finops_deck(data, process_name="TestCorp FinOps")
+    prs = pptx.Presentation(deck_path)
+    all_text = "\n".join(_slide_text(s) for s in prs.slides)
+    assert "12-Month Modeled Efficiency Scenario" in all_text
+    assert "MODELED SCENARIO" in all_text
+    scenario_slide = next(s for s in prs.slides if "Independent What-If Simulation" in _slide_text(s))
+    scenario_text = _slide_text(scenario_slide)
+    assert "Independent What-If Simulation" in scenario_text
+    assert "does not override the Executive Summary" in scenario_text
+    assert "12-Month Modeled Efficiency Scenario" in _slide_text(prs.slides[1])  # listed in Agenda
+
+    # Strip the baseline fields the simulation needs -- the slide (and its
+    # agenda entry) must disappear entirely rather than show a $0 scenario.
+    stripped = json.loads(json.dumps(data))
+    stripped["executive_summary"].pop("annual_cloud_spend_usd", None)
+    stripped["executive_summary"].pop("annual_cloud_spend_estimate", None)
+    stripped["executive_summary"].pop("annual_cloud_spend", None)
+    deck_path2 = generate_finops_deck(stripped, process_name="TestCorp FinOps No Spend")
+    prs2 = pptx.Presentation(deck_path2)
+    all_text2 = "\n".join(_slide_text(s) for s in prs2.slides)
+    assert "12-Month Modeled Efficiency Scenario" not in all_text2
 
 
 def test_generate_design_deck_creates_valid_presentation(clean_output_dir):
@@ -169,8 +224,8 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
     assert body_card_sizes
     assert max(body_card_sizes) >= 11.5
 
-    # Verify Roadmap slide (Slide 14) has uniform left alignment & hanging indent on all bullets
-    roadmap_slide = prs.slides[13]
+    # Verify Roadmap slide (Slide 15) has uniform left alignment & hanging indent on all bullets
+    roadmap_slide = prs.slides[14]
     roadmap_cards = [
         sh for sh in roadmap_slide.shapes
         if sh.shape_type == 1 and sh.has_text_frame and "▶" in sh.text_frame.text
@@ -186,7 +241,7 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
     # Verify 1.5s dissolve-in animations (<p:timing>) exist on strategic FinOps slides
     # using cumulative Level-2 step delays (1500ms, 3850ms, 6200ms) with zero fragile evt="onEnd"
     ns_p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
-    animated_slides = (4, 5, 6, 7, 10, 12, 14, 15)
+    animated_slides = (4, 5, 6, 7, 8, 11, 13, 15, 16)
     for slide_num in animated_slides:
         sl = prs.slides[slide_num - 1]
         timing = sl._element.find(f"{ns_p}timing")
@@ -199,15 +254,18 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
         valid_spids = {str(sh.shape_id) for sh in sl.shapes}
         for bld in timing.findall(f".//{ns_p}bldP"):
             assert bld.get("spid") in valid_spids
-    # Roadmap slide (Slide 14) cascades all 3 phases at 1500ms, 3850ms, and 6200ms
-    s14_xml = prs.slides[13]._element.find(f"{ns_p}timing").xml
+    # Roadmap slide (Slide 15) cascades all 3 phases at 1500ms, 3850ms, and 6200ms
+    s14_xml = prs.slides[14]._element.find(f"{ns_p}timing").xml
     assert 'delay="1500"' in s14_xml
     assert 'delay="3850"' in s14_xml
     assert 'delay="6200"' in s14_xml
     # Verify context-matched executive callouts ('Key Takeaway', 'Strategic Implication', or 'Bottom-Line Impact')
     # appear and animate in ON KEY CLICK (clickEffect / indefinite) after the 1.5s diagram dissolve
+    # Slide 8 (Modeled Efficiency Scenario) deliberately uses its own "MODELED
+    # SCENARIO" label instead of these three -- it's an independent what-if
+    # simulation, not an assessor-captured takeaway, and should read as such.
     callout_labels = ("KEY TAKEAWAY", "STRATEGIC IMPLICATION", "BOTTOM-LINE IMPACT")
-    for s_num in (4, 5, 6, 7, 10, 12, 15):
+    for s_num in (4, 5, 6, 7, 11, 13, 16):
         sl = prs.slides[s_num - 1]
         sl_txt = _slide_text(sl)
         assert any(lbl in sl_txt for lbl in callout_labels), f"Slide {s_num} missing executive callout label"
