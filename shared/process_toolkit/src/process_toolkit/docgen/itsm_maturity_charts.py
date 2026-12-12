@@ -1461,6 +1461,104 @@ def render_efficiency_waterfall(bridge: Dict[str, Any], out_path: str) -> str:
     return out_path
 
 
+_SCENARIO_PHASE_COLORS = {
+    "Phase 1: Quick Wins": "#DCFCE7",
+    "Phase 2: Foundations": "#DBEAFE",
+    "Phase 3: Scale & Culture": "#EDE9FE",
+}
+
+
+def render_efficiency_scenario_chart(data: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Renders simulate_itsm_maturity_impact's 12-month trajectory as its own
+    explicitly-labeled "modeled scenario" chart -- an independent, formula-driven
+    what-if simulation, additive to (never replacing) the assessor-captured
+    executive_summary benefit range shown elsewhere in the deck. Returns None
+    when the simulation has no usable baseline or produced zero levers, matching
+    this module's zero-fabrication convention of omitting slides with no data."""
+    from process_toolkit.itsm_maturity.simulation import simulate_itsm_maturity_impact
+
+    sim = simulate_itsm_maturity_impact(data)
+    if sim.get("status") != "SUCCESS" or not sim.get("simulated_levers"):
+        return None
+
+    trajectory = sim["monthly_trajectory"]
+    months = [t["month"] for t in trajectory]
+    cum_k = [t["cumulative_savings"] / 1000.0 for t in trajectory]
+    phases = [t["phase"] for t in trajectory]
+
+    fig = plt.figure(figsize=(11.5, 4.8), dpi=180)
+    fig.patch.set_facecolor("white")
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.55, 1.0], wspace=0.30)
+
+    ax = fig.add_subplot(gs[0])
+    start_idx = 0
+    for i in range(1, len(months) + 1):
+        if i == len(months) or phases[i] != phases[start_idx]:
+            ax.axvspan(
+                months[start_idx] - 0.5, months[i - 1] + 0.5,
+                color=_SCENARIO_PHASE_COLORS.get(phases[start_idx], "#F1F5F9"), alpha=0.55, zorder=0,
+            )
+            start_idx = i
+    ax.plot(months, cum_k, color=_BLUE, linewidth=2.6, marker="o", markersize=4, zorder=3)
+    ax.fill_between(months, 0, cum_k, color=_BLUE, alpha=0.12, zorder=2)
+    ax.set_xlim(0.5, 12.5)
+    ax.set_xticks(months)
+    top_val = max(cum_k) if cum_k else 0.0
+    ax.set_ylim(0, top_val * 1.22 if top_val > 0 else 1.0)
+    ax.set_xlabel("Month", fontsize=8.6)
+    ax.set_ylabel("Cumulative Modeled Savings ($K)", fontsize=8.6)
+    ax.set_title("12-Month Modeled Efficiency Scenario", fontsize=11, fontweight="bold", color=_NAVY, pad=12)
+    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    if cum_k:
+        ax.annotate(
+            f"${cum_k[-1]:,.0f}K by Month 12", xy=(months[-1], cum_k[-1]), xytext=(-6, 12),
+            textcoords="offset points", ha="right", fontsize=8.6, fontweight="bold", color=_NAVY,
+        )
+    legend_handles = [
+        patches.Patch(facecolor=col, alpha=0.55, label=lbl.split(": ", 1)[1])
+        for lbl, col in _SCENARIO_PHASE_COLORS.items() if lbl in set(phases)
+    ]
+    if legend_handles:
+        ax.legend(handles=legend_handles, loc="upper left", fontsize=7.2, frameon=False)
+
+    ax2 = fig.add_subplot(gs[1])
+    ax2.axis("off")
+    ax2.set_xlim(0, 100)
+    ax2.set_ylim(0, 100)
+    ax2.text(2, 97, "MODELED LEVERS", fontsize=9.4, fontweight="bold", color=_NAVY, va="top")
+    y = 88
+    for lv in sim["simulated_levers"][:4]:
+        label = _fit_label_to_lines(ax2, lv["action"], 96, fontsize=7.4, max_lines=2)
+        ax2.text(2, y, label, fontsize=7.4, fontweight="bold", color=_NAVY, va="top", linespacing=1.15)
+        y -= 10.5 if "\n" in label else 6.5
+        # CONFIRMED AS A REAL BUG: a range label like "$390K - $720K/yr" has two
+        # literal "$" characters, which matplotlib's mathtext parser treats as a
+        # paired math-mode delimiter -- it silently rendered "390K -" in italic
+        # math typesetting instead of plain text. Escape every "$" so it's always
+        # drawn literally, regardless of how many appear in one string.
+        ax2.text(2, y, lv.get("benefit_range_label", "").replace("$", r"\$"), fontsize=7.6, color=_TEAL, fontweight="bold", va="top")
+        y -= 10.5
+    ax2.axhline(y + 4, xmin=0.02, xmax=0.98, color="#CBD5E1", linewidth=0.9)
+    total_range_escaped = sim.get("projected_savings_range_label", "").replace("$", r"\$")
+    ax2.text(
+        2, max(3, y - 3), f"Total Modeled Range:\n{total_range_escaped}",
+        fontsize=8.2, fontweight="bold", color=_NAVY, va="top", linespacing=1.2,
+    )
+
+    fig.text(
+        0.5, 0.965,
+        "ILLUSTRATIVE WHAT-IF MODEL — independent simulation derived from captured baseline metrics. "
+        "Not a committed forecast; does not override the Executive Summary's own captured benefit range.",
+        ha="center", va="top", fontsize=7.4, style="italic", color=_SLATE,
+    )
+    _add_chart_footer(fig)
+    fig.subplots_adjust(left=0.07, right=0.97, top=0.82, bottom=0.14, wspace=0.30)
+    _save_chart(fig, out_path)
+    return out_path
+
+
 def render_5dim_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional[str]:
     records = [r for r in (data.get("dimension_assessments") or []) if isinstance(r, dict) and has_captured_value(r)]
     if not records:
@@ -1808,6 +1906,9 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         if bridge
         else None
     )
+    efficiency_scenario = _safe_render(
+        "efficiency_scenario", render_efficiency_scenario_chart, data, os.path.join(out_dir, "itsm_mat_efficiency_scenario.png"),
+    )
     dim_radar = (
         _safe_render("dimension_radar", render_5dim_radar_dashboard, data, os.path.join(out_dir, "itsm_mat_5dim_radar.png"))
         if has_captured_dimension_assessments(data)
@@ -1846,6 +1947,7 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         "lifecycle_coverage": lifecycle_coverage,
         "confidence_summary": confidence_summary,
         "efficiency_waterfall": efficiency_waterfall,
+        "efficiency_scenario": efficiency_scenario,
         "dimension_radar": dim_radar,
         "roi_matrix": roi_matrix,
         "adoption_playbook": adoption_playbook,
