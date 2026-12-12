@@ -539,11 +539,11 @@ def _add_chart_footer(fig: Any) -> None:
     )
 
 
-def _save_chart(fig: Any, out_path: str, dpi: int = 220) -> None:
+def _save_chart(fig: Any, out_path: str, dpi: int = 220, pad_inches: float = 0.08) -> None:
     """Saves chart with tight bounding box and safe padding so legends, labels,
     titles, and trademark footers never clip at figure boundaries."""
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=dpi, bbox_inches="tight", pad_inches=0.08, facecolor="#FFFFFF")
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight", pad_inches=pad_inches, facecolor="#FFFFFF")
     plt.close(fig)
 
 
@@ -654,13 +654,22 @@ def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> Opti
 
     # Re-normalize domain weights across assessed domains when partial
     w_sum = sum(float(d.get("weight_pct") or 0.0) for d in assessed_doms) or 100.0
+    # CONFIRMED AS A REAL BUG: both the domain header ("D1: Strategy &
+    # Governance") and the per-practice name line (worst case "1.6  Product
+    # Model & Continual Improvement", more than 1.6x any other practice name)
+    # were drawn as unconstrained single-line ax.text calls with no width fit
+    # at all -- they rendered past their own box's right edge straight into
+    # the next column's box, producing garbled overlapping text. Wrap both to
+    # at most 2 lines within their own column width instead.
+    hdr_h = 11.5
     for d_idx, dom in enumerate(assessed_doms):
         cx = x0 + d_idx * (col_w + gap)
-        hdr = patches.FancyBboxPatch((cx, 78.0), col_w, 9.5, boxstyle="round,pad=0.5", facecolor=dom["color"], edgecolor="none")
+        hdr = patches.FancyBboxPatch((cx, 78.0), col_w, hdr_h, boxstyle="round,pad=0.5", facecolor=dom["color"], edgecolor="none")
         ax.add_patch(hdr)
-        ax.text(cx + col_w / 2, 84.3, f"D{dom['number']}: {dom['short_name']}", ha="center", va="center", fontsize=8.8, fontweight="bold", color="white")
+        hdr_txt = _fit_label_to_lines(ax, f"D{dom['number']}: {dom['short_name']}", col_w - 2.2, fontsize=8.8, max_lines=2)
+        ax.text(cx + col_w / 2, 78.0 + hdr_h - 1.6, hdr_txt, ha="center", va="top", fontsize=8.8, fontweight="bold", color="white", linespacing=1.05)
         eff_dom_w = (float(dom["weight_pct"]) / w_sum * 100.0) if is_partial else float(dom["weight_pct"])
-        ax.text(cx + col_w / 2, 80.2, f"Weight: {eff_dom_w:.0f}%", ha="center", va="center", fontsize=7.8, color="#E2E8F0")
+        ax.text(cx + col_w / 2, 78.0 + 1.3, f"Weight: {eff_dom_w:.0f}%", ha="center", va="bottom", fontsize=7.8, color="#E2E8F0")
 
         pracs = [p for p in dom["practices"] if p["assessed"] and p["current_score"] is not None]
         n_p = max(1, len(pracs))
@@ -670,9 +679,10 @@ def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> Opti
             py = 75.5 - (p_idx + 1) * step + 1.0
             box = patches.FancyBboxPatch((cx, py), col_w, box_h, boxstyle="round,pad=0.35", facecolor="#EFF6FF", edgecolor=dom["color"], linewidth=0.95)
             ax.add_patch(box)
-            ax.text(cx + 0.8, py + box_h * 0.68, f"{p['id']}  {p['short_name']}", ha="left", va="center", fontsize=7.6, fontweight="bold", color=_NAVY)
+            name_txt = _fit_label_to_lines(ax, f"{p['id']}  {p['short_name']}", col_w - 2.2, fontsize=7.6, max_lines=2)
+            ax.text(cx + 0.8, py + box_h - 0.9, name_txt, ha="left", va="top", fontsize=7.6, fontweight="bold", color=_NAVY, linespacing=1.05)
             score_txt = f"{p['current_score']:.1f}/5 ({p['current_maturity']})"
-            ax.text(cx + 0.8, py + box_h * 0.27, f"{score_txt}  |  {p['weight_pct']:.1f}%", ha="left", va="center", fontsize=6.9, color=_SLATE)
+            ax.text(cx + 0.8, py + 0.9, f"{score_txt}  |  {p['weight_pct']:.1f}%", ha="left", va="bottom", fontsize=6.9, color=_SLATE)
 
     _add_chart_footer(fig)
     plt.tight_layout(rect=[0, 0.05, 1, 1])
@@ -1479,7 +1489,13 @@ def render_5dim_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional
     ax.set_theta_offset(math.pi / 2)
     ax.set_theta_direction(-1)
     ax.set_xticks(angles[:-1])
-    ax.set_xticklabels([d.replace(" & ", "\n& ") for d in ITSM_DIMENSIONS], fontsize=8.5, fontweight="bold")
+    # CONFIRMED AS A REAL BUG: a single-newline replace left "Metrics & Continual
+    # Improvement"'s second line ("& Continual Improvement", 23 chars) far wider
+    # than the other 4 dimension labels. bbox_inches="tight" crops the saved PNG
+    # to its furthest-out artist, so that one long line sat almost flush against
+    # the saved image's own left edge (and hence the slide margin once placed).
+    # A width-balanced wrap keeps every label's widest line comparable.
+    ax.set_xticklabels([textwrap.fill(d, width=13) for d in ITSM_DIMENSIONS], fontsize=8.5, fontweight="bold")
     ax.tick_params(axis="x", pad=12)
     ax.set_ylim(0, 4.0)
     ax.set_yticks([1, 2, 3, 4])
@@ -1487,7 +1503,7 @@ def render_5dim_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.18), ncol=2, frameon=False, fontsize=8.6)
     _add_chart_footer(fig)
     fig.tight_layout(rect=[0.0, 0.08, 1.0, 0.97])
-    _save_chart(fig, out_path)
+    _save_chart(fig, out_path, pad_inches=0.22)
     return out_path
 
 
