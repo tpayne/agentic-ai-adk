@@ -205,7 +205,8 @@ body:not([data-view="chat"]) .session { visibility: hidden; }
 .md hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
 .table-wrap { overflow-x: auto; margin: .7em 0; border: 1px solid var(--border); border-radius: 8px; }
 .md table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; vertical-align: top; }
+.md td.wrap, .md th.wrap { white-space: normal; min-width: 240px; line-height: 1.45; }
 .md th { background: var(--panel-2); font-weight: 600; }
 .md tr:last-child td { border-bottom: 0; }
 .md td.num, .md th.num { text-align: right; }

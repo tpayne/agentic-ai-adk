@@ -41,8 +41,10 @@ function table(lines) {
   const aligns = splitRow(lines[1]).map((c) => (c.endsWith(":") ? (c.startsWith(":") ? "center" : "right") : ""));
   const rows = lines.slice(2).map(splitRow);
   const numericCol = head.map((_, i) => rows.length > 0 && rows.every((r) => !r[i] || NUMERIC.test(r[i].replace(/\*/g, ""))));
+  // Columns of sentences (e.g. a "Why" column) wrap; short values and numbers stay on one line.
+  const proseCol = head.map((_, i) => !numericCol[i] && rows.some((r) => (r[i] || "").length > 40));
   const cell = (tag, c, i) => {
-    const cls = numericCol[i] ? ' class="num"' : "";
+    const cls = numericCol[i] ? ' class="num"' : proseCol[i] ? ' class="wrap"' : "";
     const st = aligns[i] ? ` style="text-align:${aligns[i]}"` : "";
     return `<${tag}${cls}${st}>${inline(c || "")}</${tag}>`;
   };
@@ -55,7 +57,10 @@ export function renderMarkdown(src) {
   const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let i = 0;
-  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l || "");
+  // Header divider: cells of dashes with optional alignment colons. One dash per cell is enough
+  // (GFM allows "|-|", and models write it); a pipe or 2+ dashes keeps a lone "-" from counting.
+  const isTableSep = (l) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l || "")
+    && (l.includes("|") || /-{2,}/.test(l));
 
   while (i < lines.length) {
     const line = lines[i];

@@ -49,3 +49,21 @@ def test_tables_lists_and_code():
     (html,) = render("## T\n\n| Sym | Beta |\n|---|---:|\n| AAPL | 1.20 |\n\n- one\n- `two`\n\n```\nx < y\n```")
     assert "<h3>T</h3>" in html and '<td class="num" style="text-align:right">1.20</td>' in html
     assert "<li><code>two</code></li>" in html and "x &lt; y" in html
+
+
+def test_table_divider_cells_may_be_a_single_dash():
+    # A model's holdings table ended its divider row with "|-|", which GFM allows; it was shown as text.
+    md = ("| Symbol | Weight % | Why |\n|:---|---:|-|\n"
+          "| **NG.L** | 7.66% | Defensive beta 0.72 |\n| SHEL.L | 7.04% | Low correlation |")
+    single, bare = render(md, "| a | b |\n|-|:-:|\n| 1 | 2 |")
+    assert single.count("<tr>") == 3 and "<strong>NG.L</strong>" in single and "|-|" not in single
+    assert '<th class="num" style="text-align:right">Weight %</th>' in single
+    assert '<td class="wrap">Defensive beta 0.72</td>' not in single     # short text: no wrap class
+    (long,) = render("| S | Why |\n|---|-|\n| A | " + "a reason that is long enough to need wrapping in the bubble |")
+    assert '<td class="wrap">a reason' in long
+    assert bare.count("<td") == 2 and 'style="text-align:center"' in bare
+
+
+def test_a_lone_dash_after_a_pipe_line_is_not_a_table():
+    (out,) = render("a | b\n-\nnext")
+    assert "<table>" not in out
