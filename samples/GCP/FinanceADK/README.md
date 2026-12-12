@@ -171,6 +171,14 @@ Conversations themselves live in the server's memory, so after a server restart 
 from the browser's copy, with a note that the agents no longer remember it and your next message
 starts a new conversation.
 
+In the chat box, **↑ / ↓** step through the messages you've sent (the last 100, kept in the browser;
+↓ past the newest brings back what you were typing). As you type, a grey **suggestion** completes
+the sentence or word — from your own earlier questions first, then the sample prompts, common
+finance questions, terms like "Sharpe ratio" or "Bollinger Bands", and company names looked up as
+you type ("Coca" → "Coca-Cola"). **Tab** (or → at the end) accepts it; Esc dismisses it. Each reply
+has a **Copy** button (copies its Markdown text), and when you scroll up a round **↓** button jumps
+back to the latest message.
+
 ### Trends
 
 Add up to 8 tickers (`AAPL`, `BP.L`, …) or click a tracker (S&P 500, FTSE 100, SPY, QQQ, sector ETFs,

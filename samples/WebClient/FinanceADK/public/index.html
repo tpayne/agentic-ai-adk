@@ -86,7 +86,14 @@
       </button>
 
       <form class="composer" id="composer">
-        <textarea id="input" rows="1" placeholder="Ask about a stock, index or portfolio…" aria-label="Message (Enter to send, Shift+Enter for a new line)" title="Enter to send, Shift+Enter for a new line" maxlength="4000" required></textarea>
+        <div class="input-wrap">
+          <div class="ghost" id="input-ghost" aria-hidden="true"></div>
+          <textarea id="input" rows="1" placeholder="Ask about a stock, index or portfolio…"
+            aria-label="Message. Enter to send, Shift+Enter for a new line, Tab accepts the suggestion, Up and Down recall sent messages"
+            aria-describedby="input-hint" title="Enter to send · Shift+Enter new line · Tab accepts the suggestion · ↑ / ↓ sent messages"
+            maxlength="4000" required></textarea>
+        </div>
+        <span class="sr-only" id="input-hint" aria-live="polite"></span>
         <button class="btn btn-primary" id="send" type="submit">Send</button>
         <button class="btn btn-stop" id="stop" type="button" hidden>Stop</button>
       </form>

@@ -5,6 +5,7 @@ import { renderMarkdown } from "./markdown.js";
 import { lineChart, portfolioCard } from "./charts.js";
 import { initTrends } from "./trends.js";
 import { initPortfolio, renderRiskPortfolio } from "./portfolio.js";
+import { SentHistory, predict, shortName } from "./composer.js";
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -372,6 +373,8 @@ async function ensureSession() {
 async function send(text) {
   text = text.trim();
   if (!text || state.busy) return;
+  sent.add(text);
+  store.set("sent", JSON.stringify(sent.entries));
   addUser(text);
   setBusy(true);
   setStatus("busy", "Thinking");
@@ -730,8 +733,97 @@ function autosize() {
   if (box.offsetParent !== null && box.scrollHeight) box.style.height = Math.min(box.scrollHeight + 2, 200) + "px";
 }
 input.addEventListener("input", autosize);
+
+// ---- Up / Down: messages you've sent (kept in this browser, newest last)
+const sent = new SentHistory((() => {
+  try { const v = JSON.parse(store.get("sent", "[]")); return Array.isArray(v) ? v : []; } catch { return []; }
+})());
+let recalling = false;
+function setInput(text) {
+  recalling = true;
+  input.value = text;
+  input.setSelectionRange(text.length, text.length);
+  input.dispatchEvent(new Event("input"));    // autosize + clear the suggestion
+  recalling = false;
+}
+const onFirstLine = () => !input.value.slice(0, input.selectionStart).includes("\n");
+const onLastLine = () => !input.value.slice(input.selectionEnd).includes("\n");
+
+// ---- predictive text: a grey completion after the caret; Tab (or → at the end) accepts it
+const ghost = $("input-ghost");
+const names = new Set();                       // company names learnt from symbol lookups
+let suggestion = "", lookupTimer = 0, lookupSeq = 0;
+function showSuggestion() {
+  const atEnd = document.activeElement === input && input.selectionStart === input.value.length &&
+    input.selectionEnd === input.value.length;
+  suggestion = atEnd && !state.busy ? predict(input.value, {
+    history: sent.entries, samples: [...document.querySelectorAll("#samples button")].map((b) => b.textContent),
+    vocabulary: [...names],
+  }) : "";
+  ghost.replaceChildren();
+  if (suggestion) {
+    const typed = document.createElement("span");
+    typed.className = "typed";
+    typed.textContent = input.value;
+    const rest = document.createElement("span");
+    rest.className = "rest";
+    rest.textContent = suggestion;
+    const key = document.createElement("kbd");
+    key.textContent = "Tab";
+    ghost.append(typed, rest, key);
+    ghost.scrollTop = input.scrollTop;
+  }
+  $("input-hint").textContent = suggestion ? `Suggestion: ${input.value}${suggestion}. Press Tab to accept.` : "";
+  if (!suggestion) learnName();
+}
+/** If the last word looks like the start of a company name, look it up (debounced) so the
+ *  next keystroke can complete it — "Coca" -> "Coca-Cola". */
+function learnName() {
+  clearTimeout(lookupTimer);
+  const word = (input.value.match(/([\p{L}][\p{L}\p{N}&'.-]{2,})$/u) || [])[1];
+  if (!word || state.busy) return;
+  const seq = ++lookupSeq;
+  lookupTimer = setTimeout(async () => {
+    try {
+      const r = await api(`/api/symbols/search?q=${encodeURIComponent(word)}&limit=3`);
+      if (seq !== lookupSeq) return;
+      let added = false;
+      for (const x of r.results || []) {
+        const n = shortName(x.name);
+        if (n.toLowerCase().startsWith(word.toLowerCase()) && n.length > word.length && !names.has(n)) {
+          names.add(n); added = true;
+        }
+      }
+      if (added && input.value.endsWith(word)) showSuggestion();
+    } catch { /* lookup unavailable: no name suggestions */ }
+  }, 350);
+}
+function acceptSuggestion() {
+  if (!suggestion) return false;
+  setInput(input.value + suggestion);
+  return true;
+}
+input.addEventListener("input", () => { if (!recalling) sent.reset(); showSuggestion(); });
+input.addEventListener("focus", showSuggestion);
+input.addEventListener("blur", () => { suggestion = ""; ghost.replaceChildren(); });
+input.addEventListener("scroll", () => { ghost.scrollTop = input.scrollTop; });
+document.addEventListener("selectionchange", () => { if (document.activeElement === input) showSuggestion(); });
+
 input.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }
+  if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("composer").requestSubmit(); return; }
+  if ((e.key === "Tab" && !e.shiftKey) || (e.key === "ArrowRight" && suggestion)) {
+    if (acceptSuggestion()) e.preventDefault();          // no suggestion: Tab moves focus as usual
+    return;
+  }
+  if (e.key === "Escape" && suggestion) { e.preventDefault(); suggestion = ""; ghost.replaceChildren(); return; }
+  if (e.key === "ArrowUp" && !e.shiftKey && onFirstLine()) {
+    const t = sent.up(input.value);
+    if (t != null) { e.preventDefault(); setInput(t); }
+  } else if (e.key === "ArrowDown" && !e.shiftKey && onLastLine()) {
+    const t = sent.down();
+    if (t != null) { e.preventDefault(); setInput(t); }
+  }
 });
 $("composer").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -739,6 +831,7 @@ $("composer").addEventListener("submit", (e) => {
   input.value = "";
   autosize();
   send(t);
+  showSuggestion();
 });
 $("stop").addEventListener("click", () => state.abort?.abort());
 $("new-chat").addEventListener("click", newConversation);

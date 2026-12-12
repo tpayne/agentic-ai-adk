@@ -237,7 +237,8 @@ body:not([data-view="chat"]) .session { visibility: hidden; }
 
 /* composer */
 .composer { display: flex; gap: 10px; align-items: flex-end; padding: 12px clamp(16px, 4vw, 48px) 18px; max-width: 1016px; width: 100%; margin: 0 auto; }
-.composer textarea { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; background: var(--panel);
+.input-wrap { flex: 1; position: relative; min-width: 0; display: flex; border-radius: 12px; background: var(--panel); }
+.composer textarea { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; background: transparent; position: relative; z-index: 1;
   box-sizing: border-box; min-height: 46px; max-height: 200px; line-height: 1.45; box-shadow: var(--shadow); outline: none; }
 .composer textarea:focus { border-color: var(--accent); }
 
@@ -506,3 +507,11 @@ table.data tr.why-row td { white-space: normal; color: var(--muted); font-size: 
 .jump-latest:hover { filter: brightness(1.08); }
 .jump-latest:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .jump-latest[hidden] { display: none; }
+
+/* ---- chat box: predictive text ---- */
+.input-wrap .ghost { position: absolute; inset: 0; border: 1px solid transparent; padding: 11px 14px; line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; pointer-events: none; color: transparent; }
+.input-wrap .ghost .rest { color: var(--muted); opacity: .75; }
+.input-wrap .ghost kbd { margin-left: 8px; font: 10.5px var(--mono); color: var(--muted); border: 1px solid var(--border);
+  border-radius: 4px; padding: 0 4px; vertical-align: 1px; }
+@media (hover: none) { .input-wrap .ghost kbd { display: none; } }
