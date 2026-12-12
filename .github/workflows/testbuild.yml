@@ -72,7 +72,7 @@ jobs:
               curl -fsS http://localhost:8080/api/info | grep -q '"Finance_Router_Agent"'
               # The same server hosts the web client at / (static files) next to the API.
               curl -fsS http://localhost:8080/ | grep -q '<title>Finance Agent</title>'
-              for f in app.js charts.js markdown.js trends.js portfolio.js news.js composer.js company.js glossary.js watchlist.js styles.css; do
+              for f in app.js charts.js markdown.js trends.js portfolio.js news.js composer.js company.js glossary.js watchlist.js actions.js styles.css; do
                 curl -fsS "http://localhost:8080/$f" > /dev/null
               done
               curl -fsS http://localhost:8080/api/markets/options | grep -q '"risk_levels"'

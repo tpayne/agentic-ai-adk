@@ -69,7 +69,7 @@ it is never sent to a different server. No cookies are used.
 | `GET` | `/api/info` | Agents, models, sample prompts |
 | `POST` | `/api/sessions` | Starts a conversation before its first message |
 | `POST` | `/api/chat/stream` | A chat turn, streamed as Server-Sent Events |
-| `GET` / `DELETE` | `/api/sessions/{id}` | Conversation history / new conversation |
+| `GET` | `/api/sessions/{id}` | Reopening a recent conversation (its history) |
 | `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices, risk levels |
 | `POST` | `/api/trends` | Trend reports |
 | `GET` | `/api/symbols/search` | Symbol box: tickers matching a ticker or company name |
@@ -91,6 +91,7 @@ See the Finance sample's README for the full API, configuration and screenshots.
 | `public/trends.js`, `public/portfolio.js`, `public/watchlist.js` | Trends, Portfolio and Watchlist views |
 | `public/company.js`, `public/news.js` | Company snapshot and news cards (shared by the views and Chat) |
 | `public/glossary.js` | The ⓘ explanations of metrics |
+| `public/actions.js` | "+ Watchlist", "Trends" and "Ask in chat" buttons on cards |
 | `public/composer.js` | Chat box: sent-message history (↑ / ↓) and predictive text |
 | `public/charts.js`, `public/markdown.js` | Inline-SVG charts and a safe Markdown renderer |
 

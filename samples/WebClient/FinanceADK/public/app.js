@@ -9,6 +9,7 @@ import { SentHistory, predict, shortName } from "./composer.js";
 import { renderNews } from "./news.js";
 import { renderCompanies } from "./company.js";
 import { initWatchlist } from "./watchlist.js";
+import { setActions } from "./actions.js";
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -320,7 +321,7 @@ function newTurn() {
     },
     toolCall(d) {
       const args = Object.entries(d.args || {}).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ");
-      const li = addStep("pending", `<code>${esc(TOOL_LABELS[d.name] || d.name)}</code> <span class="args">${esc(args).slice(0, 300)}</span>`);
+      const li = addStep("pending", `<code>${esc(TOOL_LABELS[d.name] || d.name)}</code> <span class="args">${esc(args.slice(0, 300))}</span>`);
       toolSteps.set(d.id || d.name, li);
       summary(`Running ${TOOL_LABELS[d.name] || d.name}…`);
     },
@@ -328,14 +329,14 @@ function newTurn() {
       const li = toolSteps.get(d.id || d.name) || addStep("pending", `<code>${esc(d.name)}</code>`);
       li.className = `step ${d.ok ? "done" : "fail"}`;
       const det = document.createElement("details");
-      det.innerHTML = `<summary>${d.ok ? "result" : "error: " + esc(d.error || "failed").slice(0, 160)}</summary><pre class="md"><code></code></pre>`;
+      det.innerHTML = `<summary>${d.ok ? "result" : "error: " + esc((d.error || "failed").slice(0, 160))}</summary><pre class="md"><code></code></pre>`;
       det.querySelector("code").textContent = JSON.stringify(d.data ?? d.portfolio ?? d.risk_portfolio ?? d.chart ?? d.news ?? d.company ?? { error: d.error }, null, 2);
       li.querySelector("div").append(det);
       if (d.chart?.points?.length) body.append(lineChart(d.chart));
       if (d.portfolio) body.append(portfolioCard(d.portfolio));
       if (d.risk_portfolio) body.append(renderRiskPortfolio(d.risk_portfolio, { compact: true, download: downloadReport }));
       if (d.news) body.append(renderNews(d.news, { compact: true, perSymbol: 5, title: "Recent news" }));
-      if (d.company) body.append(renderCompanies(d.company, { compact: true }));
+      if (d.company) body.append(renderCompanies(d.company, { compact: true, actions: { ask: false } }));
       scroll();
     },
     delta(agent, text) {
@@ -686,7 +687,8 @@ async function connect() {
 
 // ---------------------------------------------------------------- views
 const trends = initTrends({ api, store });
-const portfolio = initPortfolio({ api, store, download: downloadReport, discuss: (prompt) => {
+/** Put a question in the chat box (not sent: the user can edit it first). */
+function toChat(prompt) {
   location.hash = "#chat";
   route();                       // show the Chat view now, so the box can be measured
   input.value = prompt;
@@ -694,12 +696,15 @@ const portfolio = initPortfolio({ api, store, download: downloadReport, discuss:
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
   input.scrollTop = input.scrollHeight;
-} });
-const watchlist = initWatchlist({ api, store, openTrends: (symbols) => {
+}
+function openTrends(symbols) {
   location.hash = "#trends";
   route();
   trends.show(symbols);
-} });
+}
+const portfolio = initPortfolio({ api, store, download: downloadReport, discuss: toChat });
+const watchlist = initWatchlist({ api, store, openTrends });
+setActions({ watch: (syms) => watchlist.add(syms), isWatched: (s) => watchlist.has(s), trends: openTrends, ask: toChat });
 let optionsLoaded = false;
 async function loadMarketOptions() {
   if (optionsLoaded) return;

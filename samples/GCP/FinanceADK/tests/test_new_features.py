@@ -165,3 +165,25 @@ def test_client_helpers():
     out = json.loads(p.stdout)
     assert out["list"] == ["AAPL", "BP.L"] and out["junk"] == [] and out["b"] == [8, 1]
     assert out["m"] == ["541.3p", "$338.65", "—", "$4.92T", "£83.00B"] and out["terms"]
+
+
+@pytest.mark.skipif(node is None, reason="node not installed")
+def test_watchlist_sorting_and_moves_since_last_visit():
+    script = f"""
+      import {{ sortList, sinceLastVisit }} from {json.dumps((PUBLIC / "watchlist.js").as_uri())};
+      const co = {{ A: {{ price: 10, pe_trailing: 30 }}, B: {{ price: 5, pe_trailing: null }}, C: {{ price: 20, pe_trailing: 12 }} }};
+      let v = sinceLastVisit(null, null, {{ A: 10, B: 5 }}, "2026-12-10");
+      const first = v.moves.length;
+      v = sinceLastVisit(v.seen, v.base, {{ A: 11, B: 4.5, C: 3 }}, "2026-12-11");
+      const again = sinceLastVisit(v.seen, v.base, {{ A: 12, B: 4.5, C: 3 }}, "2026-12-11");
+      console.log(JSON.stringify({{
+        pe: sortList(["A", "B", "C"], {{ key: "pe", dir: 1 }}, co), price: sortList(["A", "B", "C"], {{ key: "price", dir: -1 }}, co),
+        own: sortList(["B", "A"], null, co), first, moves: v.moves, again: again.moves.map((m) => m.symbol), base: again.base.day,
+      }}));"""
+    p = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr
+    out = json.loads(p.stdout)
+    assert out["pe"] == ["C", "A", "B"] and out["price"] == ["C", "A", "B"] and out["own"] == ["B", "A"]   # no data last
+    assert out["first"] == 0 and [m["symbol"] for m in out["moves"]] == ["A", "B"]     # first day: nothing to compare
+    assert out["moves"][0]["change"] == pytest.approx(0.1) and out["base"] == "2026-12-10"
+    assert out["again"] == ["A", "B"]          # same day: still compared with the previous day, not reset

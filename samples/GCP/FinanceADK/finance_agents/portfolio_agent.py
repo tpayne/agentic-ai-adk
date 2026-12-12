@@ -193,8 +193,28 @@ def generate_recommended_portfolio(
 # -----------------------------------------------------------------------------
 # Metrics for a universe (batched)
 # -----------------------------------------------------------------------------
+def daily_returns(close: pd.DataFrame) -> pd.DataFrame:
+    """Simple daily returns of a price frame that may mix exchange calendars.
+
+    A symbol has no price on its own market's holidays. Carrying the last price forward means the
+    move across the holiday lands on the next trading day instead of being lost: pandas 3's
+    pct_change no longer pads, so a single gap would otherwise wipe out the returns either side.
+    Before a symbol's first price its returns stay NaN.
+    """
+    return close.ffill().pct_change()
+
+
+def weighted_returns(R: pd.DataFrame, w: pd.Series) -> pd.Series:
+    """Daily return of fixed weights, rebalanced daily. On days when some holdings have no history
+    yet (listed later), the weights of those that do are scaled up to 100% rather than the missing
+    ones counting as cash."""
+    W = R.notna().mul(w.reindex(R.columns).values, axis=1)
+    total = W.sum(axis=1)
+    return (R.fillna(0.0) * W).sum(axis=1).div(total.where(total > 0)).dropna()
+
+
 def _universe_metrics(close: pd.DataFrame, bench: str, rf: float) -> tuple[Dict[str, Dict[str, float]], Dict[str, pd.Series]]:
-    rets = close.pct_change()
+    rets = daily_returns(close)
     m = rets[bench]
     mu_d = (1 + rf) ** (1 / TRADING_DAYS) - 1
     metrics: Dict[str, Dict[str, float]] = {}
@@ -273,7 +293,7 @@ def _load_universe(index_name: str, period: str, risk_free_rate_percent: Optiona
         return {"error": "No constituents had sufficient price history for the period."}
     return {"key": key, "symbols": symbols, "universe": universe, "bench": bench, "rf": rf,
             "rf_source": rf_source, "cons": cons, "metrics": metrics, "daily": daily,
-            "bench_returns": close[bench].pct_change().dropna()}
+            "bench_returns": daily_returns(close[[bench]])[bench].dropna()}
 
 
 @tool_guard
@@ -501,7 +521,7 @@ def recommend_portfolio(index_name: str, risk_level: str = "medium", period: str
                          f"over {period}. Try a longer period or another risk level."}
 
     R = pd.DataFrame({s: daily[s] for s in chosen}).sort_index()
-    port_r = (R.fillna(0.0) * w.reindex(R.columns).values).sum(axis=1)
+    port_r = weighted_returns(R, w)
     bench_r = u["bench_returns"].reindex(port_r.index)
     port_stats, bench_stats = _perf(port_r, bench_r, rf), _perf(bench_r, bench_r, rf)
     start = port_r.index[0] - pd.tseries.offsets.BDay(1)   # both curves begin at 100 the day before

@@ -1,5 +1,6 @@
 // company.js — company snapshot cards (Trends, Watchlist, Chat). Data: GET /api/company.
 import { term } from "./glossary.js";
+import { actionBar } from "./actions.js";
 
 const SYMBOL = { USD: "$", GBP: "£", EUR: "€", JPY: "¥", CHF: "CHF ", CAD: "C$", AUD: "A$" };
 
@@ -35,7 +36,7 @@ function fact(label, key, value) {
 }
 
 /** One company card. */
-export function companyCard(c) {
+export function companyCard(c, { actions = {} } = {}) {
   const card = document.createElement("article");
   card.className = "card company-card";
   if (c.error) {
@@ -102,18 +103,19 @@ export function companyCard(c) {
     det.querySelector("p").textContent = c.summary.length >= 600 ? `${c.summary.replace(/\s+\S*$/, "")}…` : c.summary;
     card.append(det);
   }
+  if (actions) card.append(actionBar([c.symbol], actions));   // actions: false for none
   return card;
 }
 
 /** Section of cards from an /api/company response. */
-export function renderCompanies(data, { order = null, title = "Company snapshot", compact = false } = {}) {
+export function renderCompanies(data, { order = null, title = "Company snapshot", compact = false, actions = {} } = {}) {
   const sec = document.createElement("section");
   sec.className = `companies${compact ? " compact" : ""}`;
   sec.setAttribute("aria-label", title);
   sec.innerHTML = `<h3></h3><div class="company-grid"></div><p class="muted small company-foot"></p>`;
   sec.querySelector("h3").textContent = title;
   const res = data?.results || {};
-  for (const s of (order || Object.keys(res)).filter((x) => res[x])) sec.querySelector(".company-grid").append(companyCard(res[s]));
+  for (const s of (order || Object.keys(res)).filter((x) => res[x])) sec.querySelector(".company-grid").append(companyCard(res[s], { actions }));
   sec.querySelector(".company-foot").textContent =
     "Yahoo Finance data. Analyst figures are the published consensus — a view, not advice." +
     (data?.unavailable?.length ? ` Unavailable: ${data.unavailable.join(", ")}.` : "");

@@ -23,18 +23,18 @@ Endpoints (all JSON unless noted)
                                             samples/WebClient/FinanceADK/public, or --webclient-dir),
                                             hosted by this server; --no-webclient serves the API only
 
-Run:  python -m finance_api [--host HOST] [--port PORT] [--certfile F --keyfile F] ...
-      (python -m finance_api --help lists every option)
+Run:  uv run python -m finance_api [--host HOST] [--port PORT] [--certfile F --keyfile F] ...
+      (uv run python -m finance_api --help lists every option)
 
 SSE event types (``event:`` line, JSON ``data:``)
-  session      {session_id, user_id}
+  session      {session_id, user_id, model}
   agent        {name}                              active agent changed
   transfer     {from, to}                          router hand-off
   tool_call    {id, name, args, agent}
   tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?, risk_portfolio?, news?, company?}
   text_delta   {agent, text}                       streamed token chunk
   message      {agent, text}                       complete text of one model message
-  error        {message, code}
+  error        {code, message, ref?}             ref matches the server log line
   done         {model, elapsed_ms, llm_calls, tokens, final_agent, final_text}
 A ``: ping`` comment is sent every PING_SECONDS so proxies (Cloud Run, nginx,
 corporate HTTPS proxies) keep the connection open during long tool calls.
@@ -54,7 +54,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Union
+from typing import Annotated, Any, AsyncIterator, Callable, Dict, List, Optional, Union
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -147,7 +147,10 @@ class PortfolioRequest(BaseModel):
 
 class AnalyseRequest(BaseModel):
     # "AAPL 40, MSFT 30, KO 30", {"AAPL": 40, ...} or [{"symbol": "AAPL", "weight": 40}, ...]
-    holdings: Union[str, Dict[str, float], List[Dict[str, Any]]]
+    # (also a list of bare symbols, for equal weights)
+    holdings: Union[Annotated[str, Field(max_length=2000)],
+                    Annotated[Dict[str, float], Field(max_length=30)],
+                    Annotated[List[Union[Dict[str, Any], str]], Field(max_length=30)]]
     benchmark: str = Field(default="auto", max_length=40)
     period: str = Field(default="2y", max_length=8)
 
@@ -347,7 +350,7 @@ def create_app(agent: Optional[BaseAgent] = None,
                webclient_dir: Optional[str | Path] = None) -> FastAPI:
     """
     ``webclient_dir``: folder of the web client this server hosts at ``/`` (default
-    WEBCLIENT_DIR or ../webclient). Pass "" to serve the API only.
+    WEBCLIENT_DIR or samples/WebClient/FinanceADK/public). Pass "" to serve the API only.
 
     ``agent`` serves the default model. Every other model in FINANCE_MODELS gets its own
     agent tree from ``agent_factory`` (default: finance_agents.agent.build_agent_tree),
@@ -420,7 +423,7 @@ def create_app(agent: Optional[BaseAgent] = None,
     # LAN address for a phone, or "*"); on Cloud Run (K_SERVICE set) any host is accepted.
     hosts = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "").split(",") if h.strip()]
     if not hosts and not api_key and not os.getenv("K_SERVICE"):
-        hosts = ["localhost", "127.0.0.1", "[::1]", "::1", "*.localhost", "testserver"]
+        hosts = ["localhost", "127.0.0.1", "[::1]", "::1", "*.localhost"]
     if hosts and "*" not in hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
@@ -435,7 +438,7 @@ def create_app(agent: Optional[BaseAgent] = None,
             raise HTTPException(status_code=401, detail="Missing or invalid API key")
 
     # In-memory sessions keep every event, so cap how many are kept: the least recently used
-    # are dropped beyond MAX_SESSIONS. A persistent store (SESSION_DB_URL) is left alone.
+    # are dropped beyond MAX_SESSIONS. Any other session service is left alone.
     max_sessions = env_int("MAX_SESSIONS", 200)
     recent: "OrderedDict[tuple, None]" = OrderedDict()
     app.state.recent_sessions = recent
@@ -445,10 +448,15 @@ def create_app(agent: Optional[BaseAgent] = None,
             return
         recent[(user_id, sid)] = None
         recent.move_to_end((user_id, sid))
-        while len(recent) > max_sessions:
-            (old_user, old_sid), _ = recent.popitem(last=False)
-            if session_locks.get((old_user, old_sid)):
-                continue                        # mid-turn: leave it (it is re-added when touched)
+        excess = len(recent) - max_sessions
+        if excess <= 0:
+            return
+        # Oldest first, skipping sessions mid-turn (they stay tracked and go on a later call) and
+        # the one just used.
+        victims = [k for k in recent if k != (user_id, sid)
+                   and not ((lk := session_locks.get(k)) and lk.locked())][:excess]
+        for old_user, old_sid in victims:
+            recent.pop((old_user, old_sid), None)
             try:
                 await session_service.delete_session(app_name=APP_NAME, user_id=old_user, session_id=old_sid)
             except Exception:  # pragma: no cover - already gone
@@ -766,7 +774,7 @@ def create_app(agent: Optional[BaseAgent] = None,
     async def portfolio_analyse(body: AnalyseRequest):
         """Statistics, back-test, risk and projections for the caller's own holdings."""
         try:
-            parse_holdings(body.holdings)          # fast 400 for bad input, before any download
+            await asyncio.to_thread(parse_holdings, body.holdings)   # fast 400 before any download
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         res = json_safe(await _data_job(analyse_portfolio.__wrapped__, body.holdings, body.benchmark, body.period))
@@ -831,7 +839,8 @@ def parse_args(argv: Optional[List[str]] = None):
     p.add_argument("--no-webclient", action="store_true",
                    help="serve the API only, without the web client")
     p.add_argument("--log-level", default=os.getenv("UVICORN_LOG_LEVEL", "info"),
-                   choices=["critical", "error", "warning", "info", "debug", "trace"])
+                   choices=["critical", "error", "warning", "info", "debug", "trace"],
+                   help="uvicorn log level (env UVICORN_LOG_LEVEL; default info)")
     a = p.parse_args(argv)
     if bool(a.certfile) != bool(a.keyfile):
         p.error("--certfile and --keyfile must be given together")

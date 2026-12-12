@@ -63,7 +63,7 @@ def test_unknown_host_is_refused_without_an_api_key(monkeypatch):
     monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
     monkeypatch.delenv("K_SERVICE", raising=False)
     with _client(monkeypatch) as c:
-        assert c.get("/api/health").status_code == 200
+        assert c.get("/api/health").status_code == 400          # TestClient's "testserver" isn't local
         assert c.get("/api/health", headers={"host": "localhost:8080"}).status_code == 200
         assert c.get("/api/health", headers={"host": "evil.example"}).status_code == 400
     with _client(monkeypatch, ALLOWED_HOSTS="*") as c:

@@ -545,7 +545,7 @@ def get_daily_returns(symbols: List[str], period: str = "1y", max_points: int = 
     close = close_frame(syms, period)
     if close.empty or len(close) < 2:
         return {"error": "Insufficient price data to compute returns."}
-    ret = close.pct_change().dropna(how="all").tail(max(2, min(int(max_points), 260)))
+    ret = close.ffill().pct_change().dropna(how="all").tail(max(2, min(int(max_points), 260)))
     return {"period": period, "days": len(ret),
             "daily_returns": {c: [round(float(x), 6) for x in ret[c].fillna(0.0)] for c in ret.columns}}
 

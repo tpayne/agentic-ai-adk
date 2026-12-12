@@ -29,7 +29,7 @@ It installs the right Python (3.14, pinned in `.python-version`) and every depen
 ```bash
 cd samples/GCP/FinanceADK
 uv sync
-export GOOGLE_API_KEY=<your key>     # only for Chat — get one at https://aistudio.google.com/apikey
+export GOOGLE_API_KEY="your-key-here"   # only for Chat — get one at https://aistudio.google.com/apikey
 uv run python -m finance_api
 ```
 
@@ -40,7 +40,7 @@ market data only, no AI model. Stop the server with Ctrl+C.
 
 | | What you get |
 | :-- | :-- |
-| **Chat** | Ask in plain English. A router agent hands each question to a specialist: the **Calculation agent** (prices, charts, beta, CAPM, Sharpe/Sortino/Treynor, Jensen's alpha, correlation, RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score, company snapshots, news) or the **Portfolio agent** (build a portfolio from an index, or analyse yours). Answers stream in with live agent and tool activity and inline charts and cards |
+| **Chat** | Ask in plain English. A router agent hands each question to a specialist: the **Calculation agent** (prices, charts, beta, CAPM, Sharpe/Sortino/Treynor, Jensen's alpha, correlation, RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score, company snapshots, news — see [Analytical methods](#analytical-methods)) or the **Portfolio agent** (build a portfolio from an index, or analyse yours). Answers stream in with live agent and tool activity and inline charts and cards |
 | **Trends** | Up to 8 stocks or *trackers* (an index such as `^GSPC` or an ETF such as `SPY`) × 13 indicators, reported daily, weekly, monthly, every 3 months or every 6 months, with a rule-based **Buy / Hold / Avoid** card per symbol, a **company snapshot** and **recent news** |
 | **Portfolio** | **Build** a diversified, weighted portfolio from the S&P 500, NASDAQ-100, FTSE 100 or Dow Jones for a low / medium / high risk level — explained, risk-rated, back-tested and projected, with a 10-slide **PowerPoint** summary — or **analyse your own holdings** the same way |
 | **Watchlist** | The symbols you follow in one table: price, today's move, 52-week range, P/E, dividend yield, next earnings, analyst consensus and the tone of recent news. Saved in your browser |
@@ -114,8 +114,11 @@ AAPL 40, MSFT 30, KO 30", "Suggest a low-risk portfolio from the FTSE 100". More
   | Risk-adjusted return | 3-month Sharpe ratio above 1 | below 0 |
   | Distance from high | — | 20% or more below the 52-week high |
 
-  Anything else scores 0. **+3 or more = Buy, −2 or less = Avoid**, anything between = Hold. Cards also flag very volatile
-  stocks and remind you that an index is bought through a tracker fund.
+  Anything else scores 0. **+3 or more = Buy, −2 or less = Avoid**, anything between = Hold. With fewer
+  than 4 signals available (a short history) the card says **Not enough data**. Each card lists its
+  four strongest points, flags very volatile stocks (annualised 21-day volatility above 40%) and
+  reminds you that an index is bought through a tracker fund. **+ Watchlist** and **Ask in chat** on
+  each card take it further.
 
   ![Trends: buy, hold or avoid](Images/webui_trends_verdict.jpg)
 
@@ -178,14 +181,15 @@ Choose an index, a look-back (1–5 years), the number of holdings (5–25) and 
 | Risk level | Who it is for | Selection | Weighting |
 | :-- | :-- | :-- | :-- |
 | **Low** — stable return | Capital preservation | beta ≤ 0.9, volatility below the index median, ranked by Sortino then lowest volatility | Inverse volatility |
-| **Medium** — higher return | Market-like risk | 0.8 ≤ beta ≤ 1.2, ranked by Sharpe | Equal |
+| **Medium** — higher return | Market-like risk | 0.8 ≤ beta ≤ 1.2, volatility in the lower 80% of the index, ranked by Sharpe | Equal |
 | **High** — greater return | Growth, accepts larger swings | beta ≥ 1.2, ranked by return then Sortino | Towards higher Sharpe |
 
 All levels require a positive return and Sharpe ratio, prefer healthy fundamentals (P/E 0–35 and
 Piotroski F-Score ≥ 5, when **Check fundamentals** is ticked), skip stocks highly correlated with ones
 already chosen, and cap any holding at 15% (1.5× equal weight when only a few stocks qualify). A build
 takes **30–90 seconds** the first time (it downloads every constituent's prices); repeats within 15
-minutes are instant.
+minutes are instant. (Terms like Sortino, CAPM and in-sample are explained in
+[Analytical methods](#analytical-methods).)
 
 ![Portfolio: choosing a risk level](Images/webui_portfolio_form.jpg)
 
@@ -250,8 +254,10 @@ weights. Choose what to compare with (**Auto** picks the FTSE 100 when most hold
 listings, otherwise the S&P 500) and a look-back. You get the same statistics, back-test, risk
 assessment, projections and news as a built portfolio, plus checks for a large single position (over
 25%), one sector over 40% and holdings that move together. Symbols without enough price history are
-listed and left out. The back-test holds your current weights over the past period — a description of
-the past, not a recommendation.
+listed and left out; a holding listed partway through the period counts from its first price (the
+others' weights are scaled up until then). The back-test holds your current weights over the past
+period — a description of the past, not a recommendation. Under the results, **Add holdings to
+watchlist** and **Open in Trends** carry the holdings over.
 
 ![Portfolio: analysing your own holdings](Images/webui_portfolio_analyse.jpg)
 
@@ -260,8 +266,11 @@ the past, not a recommendation.
 Add symbols (several at once: `AAPL MSFT KO`) to see them in one table: price, today's move, where the
 price sits in its 52-week range, P/E, dividend yield, next earnings date, the analyst consensus with
 implied upside, and a ▲ / ▼ count of recent headlines. Click a symbol for its full company snapshot and
-news; **Trends** opens it in a trend report. Up to 24 symbols, saved in this browser only.
-**Refresh** reloads the data.
+news; **Trends** opens it in a trend report. Click a column heading to sort by it (again to reverse;
+**Back to your order** undoes it). From the second day you use it, a **Since your last visit** line
+shows how each price has moved since then. Up to 24 symbols, saved in this browser only.
+**Refresh** reloads the data. Company cards in Trends and Chat, and portfolio results, have a
+**+ Watchlist** button too.
 
 ![Watchlist](Images/webui_watchlist.jpg)
 
@@ -275,9 +284,11 @@ news; **Trends** opens it in a trend report. Up to 24 symbols, saved in this bro
   <img src="Images/webui_mobile_portfolio.jpg" alt="Portfolio on a phone" width="280">
 </p>
 
-To use the app from a phone on the same network, start the server with `-s 0.0.0.0`, set
-`FINANCE_API_KEY`, and either set `ALLOWED_HOSTS` to the computer's address (for example
-`ALLOWED_HOSTS=192.168.1.20`) or use the API key alone (with a key, any host name is accepted).
+To use the app from a phone on the same network, start the server with `-s 0.0.0.0` and set
+`FINANCE_API_KEY` (with a key, any host name is accepted). Open `http://<computer's address>:8080/`
+on the phone and enter the key under **Connection settings**. Without a key you can list the address
+in `ALLOWED_HOSTS` instead (for example `ALLOWED_HOSTS=192.168.1.20`), but then anyone on your network
+can use your model quota.
 
 ---
 
@@ -323,21 +334,26 @@ The image runs the server with the web client. Build it from the **repository ro
 includes `samples/WebClient/FinanceADK`:
 
 ```bash
-cd ../../..                                            # repository root
+# from the repository root (three levels up from samples/GCP/FinanceADK)
 docker build -f samples/GCP/FinanceADK/Dockerfile -t adkfinance .
-docker run --rm -p 8080:8080 -e GOOGLE_API_KEY=<your key> adkfinance
+docker run --rm -p 8080:8080 -e GOOGLE_API_KEY="your-key-here" adkfinance
 ```
 
-Open <http://localhost:8080/>. Server options go after the image name (`adkfinance --no-webclient`);
+Open <http://localhost:8080/>. The container listens on all interfaces, so without `FINANCE_API_KEY`
+it logs a warning about a non-loopback address — expected for local use. Server options go after the image name (`adkfinance --no-webclient`);
 set the port with `-e PORT=…` rather than `--port` so the container health check follows it.
 
-With HTTPS, mounting the certificate made by `make_dev_cert.sh` (run from the repository root):
+With HTTPS: run `./scripts/make_dev_cert.sh` in `samples/GCP/FinanceADK` first (it writes `certs/`
+there), then from the repository root mount it:
 
 ```bash
-docker run --rm -p 8443:8443 -e PORT=8443 -e GOOGLE_API_KEY=<your key> \
+docker run --rm -p 8443:8443 -e PORT=8443 -e GOOGLE_API_KEY="your-key-here" \
   -v "$PWD/samples/GCP/FinanceADK/certs:/certs:ro" \
   -e SSL_CERTFILE=/certs/dev-cert.pem -e SSL_KEYFILE=/certs/dev-key.pem adkfinance
 ```
+
+On Linux the container user can't read the key file (the script makes it owner-only): for this local
+development certificate, `chmod 644 certs/dev-key.pem` first.
 
 On Cloud Run, `PORT` is injected, TLS is handled by the platform, and any host name is accepted.
 Set `FINANCE_API_KEY` there.
@@ -345,7 +361,7 @@ Set `FINANCE_API_KEY` there.
 ### ADK dev UI
 
 ```bash
-uv run adk web                           # from samples/GCP/FinanceADK; pick "finance_agents"
+uv run adk web                           # from samples/GCP/FinanceADK; open http://localhost:8000, pick "finance_agents"
 ```
 
 It loads `finance_agents.agent.root_agent` — the same agents, in ADK's own debugging UI.
@@ -405,7 +421,7 @@ All settings are environment variables. The common ones:
 | `ALLOWED_HOSTS` | local names | Without an API key the server only answers requests addressed to `localhost` / `127.0.0.1` / `[::1]`, so a web page can't reach it through DNS rebinding. Add a LAN address here, or `*`. When unset, any host is accepted on Cloud Run or when `FINANCE_API_KEY` is set |
 | `CORS_ORIGINS` | local origins | Origins of client pages hosted elsewhere that may call the API (comma-separated, or `*`). Not needed for the client the server hosts |
 | `NEWS_RSS_FEEDS` | BBC News + Sky News business | News feeds as comma-separated `Name\|URL` pairs, or `none` |
-| `NEWS_WINDOW_DAYS` / `NEWS_CACHE_SECONDS` | `183` / `1800` | Oldest headline kept; how long fetched news is reused |
+| `NEWS_WINDOW_DAYS` / `NEWS_CACHE_SECONDS` | `183` / `1800` | Oldest headline kept (at most 366 days); how long fetched news is reused |
 | `SNAPSHOT_CACHE_SECONDS` | `3600` | How long company snapshots are reused |
 | `PORTFOLIO_CACHE_SECONDS` | `900` | How long built portfolios are reused |
 | `MAX_SESSIONS` | `200` | Conversations kept in memory; the least recently used are dropped beyond this |
@@ -421,7 +437,7 @@ The server options (`HOST`, `PORT`, `UNIX_SOCKET`, `SSL_CERTFILE`, `SSL_KEYFILE`
 
 | Variable | Default | Purpose |
 | :-- | :-- | :-- |
-| `LLM_RETRY_ATTEMPTS` / `LLM_RETRY_INITIAL_DELAY` / `LLM_RETRY_MAX_DELAY` | `5` / `2` / `60` | Backoff on 408/429/5xx from the model |
+| `LLM_RETRY_ATTEMPTS` / `LLM_RETRY_INITIAL_DELAY` / `LLM_RETRY_MAX_DELAY` | `5` / `2` / `60` | Retries on 408/429/5xx from the model (the delays apply to Gemini; LiteLLM uses only the attempt count) |
 | `LLM_TEMPERATURE` / `LLM_MAX_OUTPUT_TOKENS` | `0.2` / `8192` | Model sampling settings |
 | `MAX_LLM_CALLS` | `40` | Per-request cap on model calls |
 | `MAX_CONCURRENT_RUNS` / `REQUEST_TIMEOUT_SECONDS` | `8` / `600` | Concurrent chats; time limit per request |
@@ -430,11 +446,12 @@ The server options (`HOST`, `PORT`, `UNIX_SOCKET`, `SSL_CERTFILE`, `SSL_KEYFILE`
 | `PING_SECONDS` | `15` | Keep-alive comment on the SSE stream, so proxies don't drop long requests |
 | `MAX_MESSAGE_CHARS` | `4000` | Longest chat message accepted |
 | `MAX_TOOL_DATA_CHARS` | `60000` | Largest tool result sent to the client in a `tool_result` event |
-| `MAX_CHART_POINTS` / `MAX_OHLCV_ROWS` / `MAX_COMPARE_SYMBOLS` | see `market_data.py` | Caps on tool output sizes |
+| `MAX_CHART_POINTS` / `MAX_OHLCV_ROWS` / `MAX_COMPARE_SYMBOLS` | `260` / `260` / `25` | Caps on tool output sizes |
 | `TRENDS_MAX_SYMBOLS` | `8` | Symbols per trend report (8 is the maximum: one chart colour each) |
 | `PORTFOLIO_MAX_WEIGHT` | `0.15` | Per-holding cap for risk-level portfolios |
 | `PORTFOLIO_FETCH_WORKERS` / `PORTFOLIO_MAX_SYMBOLS` / `PORTFOLIO_MIN_OBSERVATIONS` | `6` / `520` / `120` | Parallel downloads, universe size cap, minimum days of history per stock |
 | `PORTFOLIO_BUCKET_SIZE` / `PORTFOLIO_FUNDAMENTALS_SHORTLIST` | `10` / `20` | Chat's two-bucket portfolio (`build_index_portfolio`): holdings per bucket; stocks whose fundamentals are fetched |
+| `MIN_RETURNS_LENGTH` / `EXPECTED_COUNT_TOTAL` | `10` / 2 × bucket size | Two-bucket portfolio: fewest daily returns a stock needs; how many holdings the QA review expects |
 | `BETA_HIGH_MIN` / `BETA_LOW_MAX` / `MAX_AVG_CORR` | `1.2` / `1.0` / `0.4` | Chat's two-bucket portfolio: beta thresholds and the correlation limit. The Portfolio tab's risk levels use their own fixed bands (`RISK_PROFILES` in `portfolio_agent.py`) |
 | `INDEX_CACHE_TTL_SECONDS` / `INDEX_FAILURE_CACHE_TTL_SECONDS` | `43200` / `900` | Cache for index constituents scraped from Wikipedia; after a failed scrape, the bundled snapshot is used this long before retrying |
 | `WIKIPEDIA_TIMEOUT` | `15` | Seconds to wait for Wikipedia |
@@ -455,21 +472,24 @@ Full request and response schemas are at `/docs` on a running server.
 | `POST` | `/api/sessions` | `{user_id?, session_id?}` → `{session_id, user_id}` |
 | `GET` | `/api/sessions/{id}?user_id=` | Conversation history |
 | `DELETE` | `/api/sessions/{id}?user_id=` | Delete a conversation |
-| `POST` | `/api/chat` | `{message, session_id?, user_id?, model?}` → `{reply, agent, tool_calls, errors, stats}` |
+| `POST` | `/api/chat` | `{message, session_id?, user_id?, model?}` → `{session_id, user_id, reply, agent, model, tool_calls, errors, stats}` |
 | `POST` | `/api/chat/stream` | Same body; responds with an SSE stream (below) |
-| `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices and risk levels — the valid values for the requests below |
+| `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices, risk levels and portfolio periods — the valid values for the requests below |
 | `POST` | `/api/trends` | `{symbols[1–8], frequency?, indicators?, periods?, benchmark?}` → trend report with a Buy / Hold / Avoid `verdict` per symbol. `frequency`: `daily`, `weekly`, `monthly` (default), `quarterly` (the UI's "3 months"), `semiannual` ("6 months") |
-| `GET` | `/api/symbols/search?q=…&limit=8` | Tickers matching a ticker or company name, best first; `exact` when `q` is itself a ticker |
-| `GET` | `/api/symbols/validate?symbols=A,B` | Up to 8 symbols → `{valid, name, exchange, type}` each |
+| `GET` | `/api/symbols/search?q=…&limit=8` (`limit` ≤ 10) | Tickers matching a ticker or company name, best first; `exact` when `q` is itself a ticker |
+| `GET` | `/api/symbols/validate?symbols=A,B` | Up to 8 symbols → `{results: {SYMBOL: {valid, name, exchange, type}}}` |
 | `GET` | `/api/company?symbols=A,B` | Up to 8 symbols → company snapshot: profile, price, market cap, P/E, dividend yield (decimal), beta, 52-week range and position, next earnings, analyst consensus |
-| `GET` | `/api/news?symbols=A,B&limit=5` | Up to 8 symbols → relevant headlines with `title`, `url`, `publisher`, `published`, `summary`, `sentiment.label` and per-symbol `counts` |
+| `GET` | `/api/news?symbols=A,B&limit=5` (`limit` ≤ 10) | Up to 8 symbols → relevant headlines with `title`, `url`, `publisher`, `published`, `summary`, `sentiment.label` and per-symbol `counts` |
 | `POST` | `/api/portfolio/recommend` | `{index, risk_level?, period?, holdings?, include_fundamentals?, risk_free_rate_percent?}` → portfolio with `why`, stats, back-test, `risk_assessment`, `projections`, checks. `index`: `SP500`, `NASDAQ100`, `FTSE100`, `DOWJONES` (names like "S&P 500" also work); `risk_level`: `low` / `medium` (default) / `high`; `period`: `1y`, `2y` (default), `3y`, `5y`; `holdings`: 5–25 (default 12). Cached 15 min |
 | `POST` | `/api/portfolio/report.pptx` | Same body → executive-summary PowerPoint |
-| `POST` | `/api/portfolio/analyse` | `{holdings, benchmark?, period?}` → your portfolio's stats, back-test, risk and projections. `holdings`: `"AAPL 40, MSFT 30"`, `{"AAPL": 40}` or `[{"symbol", "weight"}]`; `benchmark`: `auto` (default) or an index key |
+| `POST` | `/api/portfolio/analyse` | `{holdings, benchmark?, period?}` → your portfolio's stats, back-test, risk and projections. `holdings`: `"AAPL 40, MSFT 30"`, `{"AAPL": 40}`, `[{"symbol", "weight"}]` or `["AAPL", "MSFT"]` (equal weights), 2–30 holdings; `benchmark`: `auto` (default) or an index key |
 
 Errors come back as `{"detail": "<message>"}`: **400** bad input, **401** missing API key, **404** no
-data, **502** a data job failed, **503** an upstream source (Yahoo, Wikipedia, news feeds) is
-unreachable. Internal error details are logged with a reference, never sent to the client.
+data or unknown session, **413** message longer than `MAX_MESSAGE_CHARS`, **422** empty or malformed
+body, **503** an upstream source (Yahoo, Wikipedia, news feeds) is unreachable. `/api/chat` also
+returns **409** (the session is still answering another message), **429** (model rate limit) and
+**502** (model or data failure) — but if some answer text was produced it returns 200 with the
+problems in `errors[]`. Internal error details are logged with a reference, never sent to the client.
 
 Examples:
 
@@ -497,14 +517,14 @@ Each SSE event has an `event:` name and a JSON `data:` line:
 
 | Event | Payload | Meaning |
 | :-- | :-- | :-- |
-| `session` | `{session_id, user_id}` | Always first; reuse `session_id` for follow-ups |
+| `session` | `{session_id, user_id, model}` | Always first; reuse `session_id` for follow-ups |
 | `agent` | `{name}` | The active agent changed |
 | `transfer` | `{from, to}` | The router handed the turn to a specialist |
 | `tool_call` | `{id, name, args, agent}` | A tool started |
 | `tool_result` | `{id, name, agent, ok, error?, data? \| chart? \| portfolio? \| risk_portfolio? \| news? \| company?}` | A tool finished; `chart`, `portfolio`, `risk_portfolio`, `news` and `company` are structured for drawing cards |
 | `text_delta` | `{agent, text}` | Streamed text chunk |
 | `message` | `{agent, text}` | Complete text of one model message (replaces the deltas) |
-| `error` | `{code, message}` | `rate_limited`, `llm_call_limit`, `auth`, `model_unavailable`, `timeout`, `busy`, `internal` |
+| `error` | `{code, message, ref?}` | `rate_limited`, `llm_call_limit`, `auth`, `model_unavailable`, `model_error`, `timeout`, `busy`, `internal`; `ref` matches the server log line |
 | `done` | `{model, elapsed_ms, llm_calls, tokens, final_agent, final_text}` | Always last |
 
 A `: ping` comment is sent every `PING_SECONDS` so proxies keep long requests open.
@@ -542,8 +562,8 @@ The URL must name an async driver: `sqlite+aiosqlite://`, `postgresql+asyncpg://
 | `Invalid host header` (400) | You reached the server by a name other than `localhost` / `127.0.0.1` without an API key. Set `FINANCE_API_KEY`, or add the name to `ALLOWED_HOSTS` |
 | Browser warns about the certificate | Expected with the self-signed development certificate; it also expires after 30 days — run `make_dev_cert.sh` again |
 | A symbol shows **red !** or "no data" | Yahoo doesn't know it. London listings need `.L` (`BP.L`), indices `^` (`^GSPC`) |
-| "unavailable right now" (503) for symbols, news or company data | Yahoo or a news feed is unreachable or throttling; try again in a minute. Index constituents fall back to a bundled snapshot when Wikipedia is down — refresh it with `uv run python -m finance_agents.index_symbols --refresh` |
-| A portfolio takes a minute | Normal for the first build: hundreds of price histories are downloaded. Repeats within 15 minutes are instant |
+| "unavailable right now" (503) for symbols, news or company data | Yahoo or a news feed is unreachable or throttling; try again in a minute. Index constituents fall back to a bundled snapshot when Wikipedia is down. `uv run python -m finance_agents.index_symbols --refresh` prints a fresh snapshot to paste over `FALLBACK_SYMBOLS` in `finance_agents/index_symbols.py` |
+| A portfolio takes a minute | Normal for the first build: hundreds of price histories are downloaded ([Portfolio](#portfolio)) |
 | Web-client tests are skipped | Node.js isn't installed; the Python tests still run |
 
 ---
@@ -569,6 +589,7 @@ used for the web-client tests when installed. To add or upgrade a dependency, us
 | `tests/test_portfolio_insights.py` | The "why", risk assessment, projections and the PowerPoint (10 slides, native charts, notes, nothing off-slide) |
 | `tests/test_new_features.py` | Own-portfolio analysis (parsing, rescaling, missing symbols, benchmark choice), company snapshots (units, ETFs, outages), their API routes and chat tools, and the watchlist / money-format / glossary helpers under Node |
 | `tests/test_review_fixes.py` | Sharpe on simple returns, RSI of a flat series, drawdown from the starting value, the in-memory session cap, the trusted-host check, symbol-directory retry |
+| `tests/test_review_fixes_2.py` | Holdings parsing speed and limits, returns across another exchange's holidays, holdings listed partway through, naive news timestamps, keeping busy sessions, not caching empty snapshots |
 | `tests/test_trends.py` | Trend engine: every frequency, warm-up history, one batched download, beta recovery, MACD, edge cases, partial periods, trend/signal rules, validation |
 | `tests/test_news.py` | News sentiment and negation, summaries, relevance and broker notes, RSS parsing and feed config, window / de-duplication / unsafe links, outages and failed-feed back-off, caching, `/api/news`, the chat tool |
 | `tests/test_symbol_search.py` | Symbol search ranking, validation, caching, Yahoo outage → 503, the `/api/symbols/*` endpoints |
@@ -619,6 +640,7 @@ samples/WebClient/FinanceADK/public/  # the web client (static files, no build s
 ├── index.html, styles.css, app.js    # shell, tabs, chat view, theme, connection settings
 ├── trends.js, portfolio.js, watchlist.js
 ├── company.js, news.js, glossary.js  # snapshot cards, news cards, ⓘ explanations
+├── actions.js                        # + Watchlist / Trends / Ask in chat buttons on cards
 ├── composer.js                       # chat-box history and predictive text
 └── charts.js, markdown.js            # inline-SVG charts, safe Markdown renderer
 ```

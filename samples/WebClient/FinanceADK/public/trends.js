@@ -4,6 +4,7 @@
 import { fmtUnit, multiLineChart, seriesColor } from "./charts.js";
 import { loadNews } from "./news.js";
 import { loadCompanies } from "./company.js";
+import { actionBar } from "./actions.js";
 
 const $ = (id) => document.getElementById(id);
 // Percent indicators that are levels (not changes) are shown without a "+" sign.
@@ -400,6 +401,8 @@ export function initTrends({ api, store }) {
         li.append(cv);
         ul.append(li);
       }
+      c.append(actionBar([s.symbol], { trends: false,
+        prompt: `Trends rates ${s.symbol} "${v.label}". Explain what is behind that, and what the signals can't tell me.` }));
       grid.append(c);
     }
     return sec;
@@ -423,7 +426,7 @@ export function initTrends({ api, store }) {
     out.append(head);
     if (syms.some((x) => x.verdict)) out.append(renderVerdicts(syms, colorOf, r.verdict_rules));
     // Headlines load on their own so the report never waits for the news feeds.
-    out.append(loadCompanies(api, order, { title: "Company snapshot" }));
+    out.append(loadCompanies(api, order, { title: "Company snapshot", actions: { trends: false } }));
     out.append(loadNews(api, order, { colorOf, limit: 3, title: "Recent news" }));
 
     // Summary table: latest value, change over the report, trend and signal.

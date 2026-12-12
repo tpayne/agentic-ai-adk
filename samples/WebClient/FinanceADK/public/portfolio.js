@@ -4,6 +4,14 @@
 import { multiLineChart, seriesColor } from "./charts.js";
 import { loadNews } from "./news.js";
 import { term } from "./glossary.js";
+import { actionBar } from "./actions.js";
+
+/** "+ watchlist" / "Open in Trends" for a result's holdings, largest first. */
+function holdingsActions(r) {
+  const syms = [...r.holdings].sort((a, b) => b.weight - a.weight).map((h) => h.symbol);
+  return actionBar(syms, { ask: false, watchLabel: "Add holdings to watchlist",
+    trendsLabel: syms.length > 8 ? "Open the largest 8 in Trends" : "Open in Trends" });
+}
 
 const TILE_TERMS = { "Annual return": "annual_return", Volatility: "volatility", "Sharpe ratio": "sharpe",
   Beta: "beta", "Max drawdown": "max_drawdown" };
@@ -316,6 +324,7 @@ export function initPortfolio({ api, store, discuss, download }) {
       // Next to the PowerPoint download at the top (where the eye is), not at the foot of a long report.
       const actions = out.querySelector(".card.why .btn.download");
       if (actions) { actions.after(ask); ask.classList.add("inline"); } else out.append(ask);
+      out.querySelector(".card.why")?.append(holdingsActions(r));
       // News for the largest holdings (up to 8), loaded after the portfolio is on screen.
       const top = [...r.holdings].sort((a, b) => b.weight - a.weight).slice(0, 8).map((h) => h.symbol);
       out.append(loadNews(api, top, { limit: 3, title: "Recent news on the largest holdings" }));
@@ -356,8 +365,8 @@ export function initPortfolio({ api, store, discuss, download }) {
       ask.type = "button"; ask.className = "btn discuss inline";
       ask.textContent = "Discuss this portfolio in chat";
       ask.addEventListener("click", () => discuss(analysePrompt(r)));
-      out.querySelector(".card.why")?.append(ask);
-      out.append(loadNews(api, r.holdings.slice(0, 8).map((h) => h.symbol), { limit: 3, title: "Recent news on your largest holdings" }));
+      out.querySelector(".card.why")?.append(ask, holdingsActions(r));
+      out.append(loadNews(api, [...r.holdings].sort((a, b) => b.weight - a.weight).slice(0, 8).map((h) => h.symbol), { limit: 3, title: "Recent news on your largest holdings" }));
       pst.textContent = `Analysed in ${((Date.now() - started) / 1000).toFixed(0)}s.`;
     } catch (err) {
       pst.textContent = `Could not analyse the portfolio: ${err.message}`;

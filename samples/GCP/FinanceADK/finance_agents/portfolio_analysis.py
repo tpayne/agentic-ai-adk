@@ -9,6 +9,7 @@ look-back, which is a description of the past, not a forecast.
 """
 from __future__ import annotations
 
+import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Union
@@ -23,6 +24,7 @@ from . import portfolio_insights as insights
 logger = get_logger("portfolio_analysis")
 
 MAX_HOLDINGS = 30
+MAX_HOLDINGS_CHARS = 2000
 _SYMBOL_RE = re.compile(r"^\^?[A-Z0-9][A-Z0-9.\-=]{0,14}$")
 
 
@@ -34,11 +36,14 @@ def parse_holdings(holdings: Union[str, List[Any], Dict[str, Any]]) -> Dict[str,
     """
     pairs: List[tuple] = []
     if isinstance(holdings, str):
+        if len(holdings) > MAX_HOLDINGS_CHARS:
+            raise ValueError(f"Holdings text is too long (at most {MAX_HOLDINGS_CHARS} characters).")
         for part in re.split(r"[,;\n]+", holdings):
             part = part.strip()
             if not part:
                 continue
-            m = re.match(r"^([\^A-Za-z0-9.\-=]+)\s*[:=\s]\s*(-?[\d.]+)\s*%?$", part)
+            # "SYM 30", "SYM:30%", "SYM=30" — split at the last separator (linear time, no backtracking).
+            m = re.fullmatch(r"(\S+?)(?:\s*[:=]\s*|\s+)(-?\d+(?:\.\d+)?)\s*%?", part)
             pairs.append((m.group(1), m.group(2)) if m else (part, None))
     elif isinstance(holdings, dict):
         pairs = list(holdings.items())
@@ -58,7 +63,8 @@ def parse_holdings(holdings: Union[str, List[Any], Dict[str, Any]]) -> Dict[str,
     for sym, w in pairs:
         s = norm_symbol(str(sym or "").strip())
         if not _SYMBOL_RE.match(s):
-            raise ValueError(f"'{sym}' is not a valid ticker symbol.")
+            shown = str(sym).strip()
+            raise ValueError(f"'{shown[:24] + '…' if len(shown) > 24 else shown}' is not a valid ticker symbol.")
         if w is None or w == "":
             no_weight.append(s)
             continue
@@ -66,6 +72,8 @@ def parse_holdings(holdings: Union[str, List[Any], Dict[str, Any]]) -> Dict[str,
             w = float(w)
         except (TypeError, ValueError):
             raise ValueError(f"The weight for {s} must be a number.") from None
+        if not math.isfinite(w):
+            raise ValueError(f"The weight for {s} must be a number.")
         if w < 0:
             raise ValueError("Weights must be positive (short positions aren't supported).")
         out[s] = out.get(s, 0.0) + w
@@ -98,7 +106,7 @@ def analyse_portfolio(holdings: Union[str, List[Any], Dict[str, Any]], benchmark
     benchmark statistics, a back-test of those weights, risk assessment (VaR, stress tests,
     concentration) and CAPM-based projections. Decimals (0.12 = 12%). Describes, doesn't advise.
     """
-    from .portfolio_agent import _perf, _sector, _universe_metrics, METRIC_KEYS
+    from .portfolio_agent import _perf, _sector, _universe_metrics, METRIC_KEYS, daily_returns, weighted_returns
     from .calculation_agent import get_risk_free_rate
 
     try:
@@ -129,8 +137,8 @@ def analyse_portfolio(holdings: Union[str, List[Any], Dict[str, Any]], benchmark
     w = w / w.sum()
 
     R = pd.DataFrame({s: daily[s] for s in used}).sort_index()
-    port_r = (R.fillna(0.0) * w.reindex(R.columns).values).sum(axis=1)
-    bench_r = close[spec.benchmark].pct_change().dropna().reindex(port_r.index)
+    port_r = weighted_returns(R, w)
+    bench_r = daily_returns(close[[spec.benchmark]])[spec.benchmark].reindex(port_r.index)
     port_stats, bench_stats = _perf(port_r, bench_r, rf), _perf(bench_r, bench_r, rf)
     start = port_r.index[0] - pd.tseries.offsets.BDay(1)
     eq_p = pd.concat([pd.Series([100.0], index=[start]), 100 * (1 + port_r).cumprod()])
@@ -158,6 +166,11 @@ def analyse_portfolio(holdings: Union[str, List[Any], Dict[str, Any]], benchmark
     if missing:
         obs.append(f"Left out (not enough price history over {period}): {', '.join(missing)} "
                    f"— {dropped_weight:.0%} of the weight; the rest was rescaled to 100%.")
+    late = [s for s in used if daily[s].first_valid_index() is not None
+            and daily[s].first_valid_index() > port_r.index[0] + pd.Timedelta(days=30)]
+    if late:
+        obs.append(f"Shorter history: {', '.join(late)} — until each had prices, the other holdings' weights "
+                   "were scaled up to 100%.")
     top = w.sort_values(ascending=False)
     if float(top.iloc[0]) > 0.25:
         obs.append(f"{top.index[0]} is {float(top.iloc[0]):.0%} of the portfolio — a large single-stock position.")

@@ -65,6 +65,7 @@ export function term(label, key) {
     pop.className = "gloss-pop";
     pop.id = id;
     pop.setAttribute("role", "note");
+    pop.tabIndex = -1;              // focus moves into the pop-up so screen readers read it
     pop.innerHTML = "<b></b><p></p>";
     pop.querySelector("b").textContent = g[0];
     pop.querySelector("p").textContent = g[1];
@@ -77,6 +78,8 @@ export function term(label, key) {
     pop.style.top = `${(below ? r.bottom + 6 : r.top - pop.offsetHeight - 6) + window.scrollY}px`;
     btn.setAttribute("aria-expanded", "true");
     open = { btn, pop };
+    pop.focus({ preventScroll: true });
+    pop.addEventListener("focusout", (ev) => { if (open?.pop === pop && ev.relatedTarget !== btn && !pop.contains(ev.relatedTarget)) close(); });
   });
   wrap.append(btn);
   return wrap;

@@ -241,6 +241,8 @@ def _parse_item(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         published = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
     except ValueError:
         return None
+    if published.tzinfo is None:                 # no offset given: Yahoo times are UTC
+        published = published.replace(tzinfo=timezone.utc)
     return {"title": title, "url": url, "publisher": (c.get("provider") or {}).get("displayName") or "",
             "published": published.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "_dt": published, "summary": concise(c.get("summary") or c.get("description") or ""),

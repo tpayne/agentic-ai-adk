@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
@@ -101,6 +102,8 @@ def snapshot(symbol: str) -> Dict[str, Any]:
         if hit and now - hit[0] < env_int("SNAPSHOT_CACHE_SECONDS", 3600):
             return hit[1]
     data = _snapshot(sym)
+    if "error" in data:                  # Yahoo often answers a blip with empty info: retry next time
+        return data
     with _lock:
         if len(_cache) > 500:
             _cache.clear()
@@ -111,7 +114,6 @@ def snapshot(symbol: str) -> Dict[str, Any]:
 def snapshots(symbols: List[str]) -> Dict[str, Any]:
     """{"results": {SYMBOL: snapshot}} for up to 8 symbols (validated like the news endpoint)."""
     from .news import validate_symbols
-    from concurrent.futures import ThreadPoolExecutor
 
     syms = validate_symbols(symbols)                     # ValueError on bad input
     results, failed = {}, []
