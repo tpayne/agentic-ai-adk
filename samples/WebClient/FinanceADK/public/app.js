@@ -154,13 +154,64 @@ const transcript = $("transcript");
 // not measured after content is appended — a tall chart would otherwise
 // break auto-follow.
 let stick = true;
+const jump = $("jump-latest");
+// The floating arrow shows whenever the end of the chat is out of view.
+const syncJump = () => {
+  jump.style.bottom = `${$("composer").offsetHeight + 12}px`;   // just above the composer, however tall
+  jump.hidden = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
+};
 transcript.addEventListener("scroll", () => {
   stick = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
+  syncJump();
 }, { passive: true });
 const scroll = (force = false) => {
   if (force) stick = true;
   if (stick) transcript.scrollTop = transcript.scrollHeight;
+  syncJump();
 };
+jump.addEventListener("click", () => {
+  stick = true;
+  transcript.scrollTo({ top: transcript.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+new ResizeObserver(syncJump).observe(transcript);
+
+/** Copy text to the clipboard; falls back to a hidden textarea where the Clipboard API is
+ *  unavailable (pages served over plain http from another machine). */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { /* not supported */ }
+    ta.remove();
+    return ok;
+  }
+}
+
+/** A "Copy" button for one assistant reply. `getText` is read at click time. */
+function copyButton(getText) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "copy-btn";
+  const label = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Copy</span>';
+  b.innerHTML = label;
+  b.title = "Copy this reply (Markdown text)";
+  b.addEventListener("click", async () => {
+    const ok = await copyText(getText());
+    b.querySelector("span").textContent = ok ? "Copied" : "Copy failed";
+    b.classList.toggle("ok", ok);
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.innerHTML = label; b.classList.remove("ok"); }, 1600);
+  });
+  return b;
+}
 
 function setStatus(kind, text) {
   $("status").className = `status ${kind}`;
@@ -211,6 +262,7 @@ function newTurn() {
   const steps = activity.querySelector(".steps");
   const toolSteps = new Map();
   let bubble = null, raw = "", bubbleAgent = null, stepCount = 0;
+  const texts = new Map();   // bubble -> its Markdown source, for Copy
 
   const summary = (txt) => { activity.querySelector("summary").textContent = txt; };
   const addStep = (cls, html) => {
@@ -233,6 +285,7 @@ function newTurn() {
     body.append(bubble);
   };
   const paint = (streaming) => {
+    texts.set(bubble, raw);
     bubble.innerHTML = renderMarkdown(raw);
     bubble.classList.toggle("cursor", streaming);
     scroll();
@@ -287,14 +340,21 @@ function newTurn() {
       if (bubble) paint(false);
       summary(stepCount ? `${stepCount} step${stepCount === 1 ? "" : "s"}` : "No tools used");
       if (!stepCount) activity.hidden = true;
+      const foot = document.createElement("div");
+      foot.className = "msg-foot";
+      const replyText = () => [...body.querySelectorAll(".bubble.md")]
+        .map((b) => texts.get(b) ?? b.innerText).filter((t) => t.trim()).join("\n\n");
+      if (replyText()) foot.append(copyButton(replyText));
       if (d) {
         const s = document.createElement("div");
         s.className = "stats";
         s.textContent = (d.model ? `${d.model} · ` : "") +
           `${(d.elapsed_ms / 1000).toFixed(1)}s · ${d.llm_calls} model call${d.llm_calls === 1 ? "" : "s"}` +
           (d.tokens ? ` · ${d.tokens.toLocaleString()} tokens` : "");
-        root.append(s);
+        foot.append(s);
       }
+      if (foot.childElementCount) root.append(foot);
+      scroll();
     },
   };
 }

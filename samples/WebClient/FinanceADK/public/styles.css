@@ -491,3 +491,18 @@ table.data tr.why-row td { white-space: normal; color: var(--muted); font-size: 
 .card.verdict li.con > span[aria-hidden] { color: var(--err); }
 .card.verdict li.caveat { color: var(--text); }
 .card.verdict li.caveat > span[aria-hidden] { color: var(--warn); font-weight: 700; font-size: 12px; line-height: 1.4; }
+
+/* ---- chat: copy reply + jump to latest ---- */
+.view-chat { position: relative; }
+.msg-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.copy-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent; background: none; color: var(--muted);
+  font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 7px; cursor: pointer; }
+.copy-btn:hover, .copy-btn:focus-visible { color: var(--text); border-color: var(--border); background: var(--panel); }
+.copy-btn.ok { color: var(--ok); }
+.jump-latest { position: absolute; left: 50%; transform: translateX(-50%); bottom: 92px; z-index: 5;
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  border: 2px solid var(--bg); background: var(--accent); color: var(--accent-ink);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .28); }
+.jump-latest:hover { filter: brightness(1.08); }
+.jump-latest:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.jump-latest[hidden] { display: none; }
