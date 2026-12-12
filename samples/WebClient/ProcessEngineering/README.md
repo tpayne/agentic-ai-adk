@@ -26,12 +26,14 @@ POST   /chat                    {"query": "...", "session_id": "..." (optional)}
 POST   /chat/stream              same body; text/event-stream of progress/delta/done events instead
 DELETE /chat/<session_id>       -> {"status": "ok", "session_id": "...", "cleared": true|false}
 GET    /artifacts/<name>        "process", "design", "requirements", "proposal_response",
-                                 "test_specification", "portfolio_backlog", "enterprise_architecture", "itsm", or "finops" ->
+                                 "test_specification", "portfolio_backlog", "enterprise_architecture",
+                                 "itsm", "finops", or "itsm_maturity" ->
                                  {"status": "ok", "name": "...", "data": {...the parsed
                                  output/process_data.json / design_data.json /
                                  requirements_summary.json / proposal_response.json /
                                  test_specification.json / portfolio_backlog.json /
-                                 ea_data.json / itsm_data.json / finops_data.json...}};
+                                 ea_data.json / itsm_data.json / finops_data.json /
+                                 itsm_maturity_data.json...}};
                                  "cloudarch" -> same envelope, but "data" is the raw
                                  output/cloudarch_drawio.xml TEXT instead of parsed JSON; 404 if
                                  that pipeline hasn't produced an artifact yet
@@ -265,7 +267,7 @@ The **Artefact Browser** tab is a read-only, hierarchical viewer for whichever p
 output the connected backend has on disk — `output/process_data.json`, `output/design_data.json`,
 `output/requirements_summary.json`, `output/proposal_response.json`,
 `output/test_specification.json`, `output/portfolio_backlog.json`, `output/ea_data.json`,
-`output/itsm_data.json`, or `output/finops_data.json` —
+`output/itsm_data.json`, `output/finops_data.json`, or `output/itsm_maturity_data.json` —
 fetched via the new `GET /artifacts/<name>` endpoint above. Unlike the Chat and Agent Network tabs
 (built entirely from data already flowing over the streaming contract), this one needed a new
 backend route, since the web client is a static page with no filesystem access of its own: both
@@ -276,7 +278,7 @@ generated yet" apart from "here's an empty template".
 
 - A dropdown (**Process JSON** / **Design JSON** / **Requirements JSON** / **Proposal Response
   JSON** / **Test Specification JSON** / **Portfolio Backlog JSON** / **Enterprise Architecture JSON** / **ITSM
-  JSON** / **FinOps Assessment JSON**) picks which
+  JSON** / **FinOps Assessment JSON** / **ITSM Maturity Assessment JSON**) picks which
   artifact to load — a plain `<select>` rather than a row of toggle buttons, so a future artefact
   type doesn't keep widening the toolbar. The icon-only refresh button (top-right of the toolbar,
   next to the dropdown) re-fetches the currently selected one on demand — this tab never
@@ -290,6 +292,10 @@ generated yet" apart from "here's an empty template".
   array, its items the same way; for a primitive, the full value. It deliberately does NOT dump
   everything nested below the clicked node — that's what expanding (or clicking into) a child row
   is for.
+- FinOps and ITSM maturity artifacts also show an **assessment overview** above the tree when the
+  corresponding values are present: maturity/target/benchmark scores, confidence, spend or savings,
+  domain maturity, strengths, gaps, and priority actions. The full assessment remains available in
+  the tree below; missing summary fields are omitted rather than inferred.
 - Switching the artifact, or hitting refresh, clears any open detail panel and resets the tree back
   to just the root expanded, since an expand/selection state built against one artifact's shape has
   no guaranteed correspondence to the other's (or to a re-run pipeline's updated shape).
