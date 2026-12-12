@@ -1,7 +1,7 @@
 [project]
 name = "finance-adk"
 version = "2.0.0"
-description = "Google ADK multi-agent stock-market analysis sample: REST/SSE API (finance_api) with a separate static web client (webclient/)."
+description = "Google ADK multi-agent stock-market analysis sample: REST/SSE API (finance_api) with a separate static web client (samples/WebClient/FinanceADK)."
 requires-python = ">=3.12"
 dependencies = [
     # ADK runtime

@@ -69,9 +69,9 @@ def fakes(monkeypatch):
     monkeypatch.setattr(news, "_fetch_feed", lambda name, url: news._parse_rss(RSS, name))
     monkeypatch.setenv("NEWS_RSS_FEEDS", "BBC News|https://feeds.bbci.co.uk/news/business/rss.xml")
     monkeypatch.setattr(news, "_name_for", lambda s: {"AAPL": "Apple Inc.", "BARC.L": "Barclays PLC"}.get(s))
-    news._cache.clear()
+    news._cache.clear(); news._feed_failed.clear()
     yield
-    news._cache.clear()
+    news._cache.clear(); news._feed_failed.clear()
 
 
 # ------------------------------------------------------------------ sentiment
@@ -215,3 +215,17 @@ def test_chat_tool_is_registered_and_mapped():
     out = calc.get_stock_news(["AAPL"], 2)
     assert "AAPL" in out["results"]
     assert calc.get_stock_news(["bad symbol!"])["error"]                     # tool_guard: error dict, no raise
+
+
+def test_failed_feed_is_not_retried_straight_away(monkeypatch):
+    calls = []
+
+    def boom(name, url):
+        calls.append(url)
+        raise ConnectionError("blocked")
+
+    monkeypatch.setattr(news, "_fetch_feed", boom)
+    r = news.get_news(["AAPL", "BARC.L"])
+    news.get_news(["AAPL"])
+    assert len(calls) == 1                                                   # once, then remembered as down
+    assert r["results"]["AAPL"]["sources_unavailable"] == ["BBC News"]

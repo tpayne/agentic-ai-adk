@@ -544,3 +544,86 @@ table.data tr.why-row td { white-space: normal; color: var(--muted); font-size: 
 .news-item .news-meta { font-size: 11.5px; color: var(--muted); }
 .news-none { font-size: 12.5px; }
 .news-loading { margin: 8px 0 18px; }
+
+/* ---- glossary pop-ups ---- */
+.term { display: inline; }
+.info-btn { display: inline-grid; place-items: center; width: 15px; height: 15px; padding: 0; border-radius: 50%;
+  margin-left: 5px; vertical-align: -2px;
+  border: 1px solid currentColor; background: none; color: var(--muted); font: italic 700 10px/1 Georgia, serif;
+  cursor: pointer; opacity: .75; text-transform: none; letter-spacing: 0; flex: none; }
+.info-btn:hover, .info-btn[aria-expanded="true"] { opacity: 1; color: var(--accent); }
+.info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
+.gloss-pop { position: absolute; z-index: 50; padding: 10px 12px; border-radius: 10px; background: var(--panel);
+  border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: 13px; line-height: 1.45; color: var(--text); }
+.gloss-pop b { display: block; margin-bottom: 3px; }
+.gloss-pop p { margin: 0; color: var(--muted); }
+
+/* ---- company snapshot ---- */
+.companies { margin: 4px 0 18px; }
+.companies > h3 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 10px; }
+.companies.compact > h3 { font-size: 15px; margin-bottom: 8px; }
+.company-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.companies.compact .company-grid { grid-template-columns: 1fr; }
+.company-foot { font-size: 12px; margin: 10px 0 0; }
+.card.company-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.company-card header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.company-card .sym { font-size: 15px; }
+.company-card .nm { font-weight: 600; }
+.company-card .sub { margin-top: 2px; }
+.company-card .px { text-align: right; white-space: nowrap; display: flex; flex-direction: column; }
+.company-card .price { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chg, .up, .down { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.up { color: var(--ok); }
+.down { color: var(--err); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
+.fact dt { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.fact dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.range .rl { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.range .bar { position: relative; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--err-soft), var(--panel-2), color-mix(in srgb, var(--ok) 25%, var(--panel))); border: 1px solid var(--border); }
+.range .dot { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--accent);
+  border: 2px solid var(--panel); transform: translate(-50%, -50%); }
+.range .ends { display: flex; justify-content: space-between; margin-top: 4px; }
+.company-card .analysts { margin: 0; }
+.company-card .analysts .term { font-weight: 600; }
+.company-card .about summary { cursor: pointer; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.company-card .about p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
+@media (max-width: 480px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- watchlist ---- */
+.wl-form .row { align-items: flex-end; }
+.wl-form .field.wide { flex: 1; }
+#wl-symbol, #pa-holdings { box-sizing: border-box; width: 100%; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px; padding: 9px 12px; }
+#wl-symbol { height: 38px; }
+#pa-holdings { resize: vertical; min-height: 84px; font-family: var(--mono, ui-monospace, monospace); font-size: 13.5px; }
+#wl-symbol:focus-visible, #pa-holdings:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wl-empty p { margin: 0 0 6px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+table.data.wl .sym { font-weight: 700; text-decoration: none; color: var(--text); }
+table.data.wl .sym:hover, table.data.wl .sym:focus-visible { color: var(--accent); text-decoration: underline; }
+table.data.wl td, table.data.wl th { white-space: nowrap; }
+table.data.wl td:first-child .small { white-space: normal; min-width: 130px; max-width: 200px; }
+table.data.wl .pos { color: var(--ok); font-weight: 600; }
+table.data.wl .neg { color: var(--err); font-weight: 600; }
+.mini-range { position: relative; display: inline-block; width: 70px; height: 4px; border-radius: 2px; background: var(--border); vertical-align: middle; }
+.mini-range span { position: absolute; top: 50%; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); }
+.wl-act { display: flex; gap: 6px; align-items: center; }
+.btn.small { padding: 4px 10px; font-size: 12.5px; border-radius: 8px; }
+.wl-remove { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.wl-remove:hover { color: var(--err); background: var(--err-soft); }
+.wl-detail-h { margin: 18px 0 10px; font-size: 20px; }
+#wl-detail .company-card { margin-bottom: 14px; }
+
+/* ---- portfolio mode tabs ---- */
+.mode-seg { margin-bottom: 14px; }
+.mode-seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.mode-seg button { height: 38px; }
+/* Four view tabs + menu, status dot and theme button on a phone. */
+@media (max-width: 440px) {
+  .topbar { gap: 6px; padding: 8px 8px; }
+  .tabs a { padding: 5px 7px; font-size: 12.5px; }
+  .theme-btn #theme-label, .theme-btn span { display: none; }
+}
+
+/* An element with the hidden attribute stays hidden even when its class sets display. */
+[hidden] { display: none !important; }

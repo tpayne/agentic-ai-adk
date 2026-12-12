@@ -3,6 +3,7 @@
 // one multi-series chart per indicator, per-symbol detail tables and a CSV export.
 import { fmtUnit, multiLineChart, seriesColor } from "./charts.js";
 import { loadNews } from "./news.js";
+import { loadCompanies } from "./company.js";
 
 const $ = (id) => document.getElementById(id);
 // Percent indicators that are levels (not changes) are shown without a "+" sign.
@@ -77,14 +78,14 @@ export function initTrends({ api, store }) {
       const c = document.createElement("span");
       const v = info.get(s)?.valid;
       c.className = `chip ${v === true ? "valid" : v === false ? "invalid" : "unchecked"}`;
-      c.innerHTML = `<i></i><span class="sym"></span><b class="mark" aria-hidden="true"></b><button type="button">×</button>`;
+      c.innerHTML = `<i></i><span class="sym" aria-hidden="true"></span><span class="sr-only"></span><b class="mark" aria-hidden="true"></b><button type="button">×</button>`;
       c.querySelector("i").style.background = seriesColor(i);
       const tracker = st.options?.trackers.find((t) => t.symbol === s)?.name;
       c.querySelector(".sym").textContent = tracker ? `${s} · ${tracker}` : s;
       c.querySelector(".mark").textContent = v === true ? "✓" : v === false ? "!" : "";
       const title = chipTitle(s);
       c.title = title;                                   // hover text: the company name
-      c.setAttribute("aria-label", title);
+      c.querySelector(".sr-only").textContent = title.includes(s) ? title : `${s}: ${title}`;   // read by screen readers
       c.querySelector("button").setAttribute("aria-label", `Remove ${s}`);
       c.querySelector("button").addEventListener("click", () => { st.symbols.splice(i, 1); renderChips(); save(); });
       chips.insertBefore(c, input);
@@ -273,6 +274,20 @@ export function initTrends({ api, store }) {
     }
     const seg = $("trend-freq");
     seg.innerHTML = "";
+    // Radio group keyboard pattern: one tab stop, arrows / Home / End move and select.
+    seg.onkeydown = (e) => {
+      const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+      const btns = [...seg.querySelectorAll("button")];
+      const i = btns.findIndex((b) => b.dataset.key === st.freq);
+      let j = null;
+      if (e.key in keys) j = (i + keys[e.key] + btns.length) % btns.length;
+      else if (e.key === "Home") j = 0;
+      else if (e.key === "End") j = btns.length - 1;
+      if (j === null) return;
+      e.preventDefault();
+      st.freq = btns[j].dataset.key; syncFreq(true); save();
+      btns[j].focus();
+    };
     for (const f of o.frequencies) {
       const b = document.createElement("button");
       b.type = "button"; b.role = "radio"; b.textContent = f.label; b.dataset.key = f.key;
@@ -305,7 +320,11 @@ export function initTrends({ api, store }) {
   function syncFreq(resetPeriods) {
     const f = st.options.frequencies.find((x) => x.key === st.freq) || st.options.frequencies[2];
     st.freq = f.key;
-    document.querySelectorAll("#trend-freq button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.key === f.key)));
+    document.querySelectorAll("#trend-freq button").forEach((b) => {
+      const on = b.dataset.key === f.key;
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
     const p = $("trend-periods");
     p.max = f.max_periods; p.min = 2;
     if (resetPeriods || !p.value || +p.value > f.max_periods) p.value = f.default_periods;
@@ -404,6 +423,7 @@ export function initTrends({ api, store }) {
     out.append(head);
     if (syms.some((x) => x.verdict)) out.append(renderVerdicts(syms, colorOf, r.verdict_rules));
     // Headlines load on their own so the report never waits for the news feeds.
+    out.append(loadCompanies(api, order, { title: "Company snapshot" }));
     out.append(loadNews(api, order, { colorOf, limit: 3, title: "Recent news" }));
 
     // Summary table: latest value, change over the report, trend and signal.
@@ -517,5 +537,11 @@ export function initTrends({ api, store }) {
   return {
     setOptions(o) { st.options = o; renderControls(o); },
     run,
+    /** Replace the symbols (e.g. from the Watchlist) and run the report. */
+    show(symbols) {
+      st.symbols = [...new Set(symbols)].slice(0, max());
+      renderChips(); save();
+      if (st.options) run();
+    },
   };
 }

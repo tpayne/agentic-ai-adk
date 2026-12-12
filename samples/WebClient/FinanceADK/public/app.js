@@ -7,6 +7,8 @@ import { initTrends } from "./trends.js";
 import { initPortfolio, renderRiskPortfolio } from "./portfolio.js";
 import { SentHistory, predict, shortName } from "./composer.js";
 import { renderNews } from "./news.js";
+import { renderCompanies } from "./company.js";
+import { initWatchlist } from "./watchlist.js";
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -224,6 +226,9 @@ function setActiveAgent(name) {
 }
 function setBusy(b) {
   state.busy = b;
+  // Screen readers wait while the transcript is busy, then read the finished reply once,
+  // instead of re-announcing it on every streamed chunk.
+  transcript.setAttribute("aria-busy", b ? "true" : "false");
   $("send").hidden = b;
   $("stop").hidden = !b;
   $("input").disabled = b;
@@ -280,13 +285,24 @@ function newTurn() {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const ensureBubble = (agent) => {
     if (bubble && bubbleAgent === agent) return;
+    if (bubble && frame) paint(false);          // finish the previous agent's bubble first
     bubble = document.createElement("div");
     bubble.className = "bubble md";
     bubbleAgent = agent;
     raw = "";
     body.append(bubble);
   };
+  // Re-render at most once per frame while streaming (each chunk re-parses the whole reply).
+  let frame = 0;
   const paint = (streaming) => {
+    if (streaming) {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (bubble) draw(true); });
+      return;
+    }
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    draw(false);
+  };
+  const draw = (streaming) => {
     texts.set(bubble, raw);
     bubble.innerHTML = renderMarkdown(raw);
     bubble.classList.toggle("cursor", streaming);
@@ -313,12 +329,13 @@ function newTurn() {
       li.className = `step ${d.ok ? "done" : "fail"}`;
       const det = document.createElement("details");
       det.innerHTML = `<summary>${d.ok ? "result" : "error: " + esc(d.error || "failed").slice(0, 160)}</summary><pre class="md"><code></code></pre>`;
-      det.querySelector("code").textContent = JSON.stringify(d.data ?? d.portfolio ?? d.risk_portfolio ?? d.chart ?? d.news ?? { error: d.error }, null, 2);
+      det.querySelector("code").textContent = JSON.stringify(d.data ?? d.portfolio ?? d.risk_portfolio ?? d.chart ?? d.news ?? d.company ?? { error: d.error }, null, 2);
       li.querySelector("div").append(det);
       if (d.chart?.points?.length) body.append(lineChart(d.chart));
       if (d.portfolio) body.append(portfolioCard(d.portfolio));
       if (d.risk_portfolio) body.append(renderRiskPortfolio(d.risk_portfolio, { compact: true, download: downloadReport }));
       if (d.news) body.append(renderNews(d.news, { compact: true, perSymbol: 5, title: "Recent news" }));
+      if (d.company) body.append(renderCompanies(d.company, { compact: true }));
       scroll();
     },
     delta(agent, text) {
@@ -363,9 +380,11 @@ function newTurn() {
 }
 
 // ---------------------------------------------------------------- actions
-async function ensureSession() {
+async function ensureSession(signal) {
   if (state.sessionId) return state.sessionId;
   const s = await api("/api/sessions", { method: "POST", body: JSON.stringify({ user_id: state.userId }) });
+  // The user switched or started a conversation while this was in flight: don't overwrite it.
+  if (signal?.aborted) throw new DOMException("Stopped", "AbortError");
   state.sessionId = s.session_id;
   store.set("session", s.session_id);
   setSessionLabel();
@@ -384,7 +403,7 @@ async function send(text) {
   state.abort = new AbortController();
   let finished = false, lastReply = null;
   try {
-    const session_id = await ensureSession();
+    const session_id = await ensureSession(state.abort.signal);
     const body = { message: text, session_id, user_id: state.userId };
     if (state.model) body.model = state.model;
     await streamChat(body, (name, d) => {
@@ -676,6 +695,11 @@ const portfolio = initPortfolio({ api, store, download: downloadReport, discuss:
   input.setSelectionRange(input.value.length, input.value.length);
   input.scrollTop = input.scrollHeight;
 } });
+const watchlist = initWatchlist({ api, store, openTrends: (symbols) => {
+  location.hash = "#trends";
+  route();
+  trends.show(symbols);
+} });
 let optionsLoaded = false;
 async function loadMarketOptions() {
   if (optionsLoaded) return;
@@ -710,7 +734,7 @@ $("theme").addEventListener("click", () => {
   applyTheme(theme);
 });
 
-const VIEWS = ["chat", "trends", "portfolio"];
+const VIEWS = ["chat", "trends", "portfolio", "watchlist"];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "chat";
   for (const name of VIEWS) {
@@ -721,6 +745,7 @@ function route() {
   document.body.dataset.view = v;
   $("sidebar").classList.remove("open");
   if (v === "chat") autosize();
+  if (v === "watchlist") watchlist?.shown();
 }
 window.addEventListener("hashchange", route);
 route();

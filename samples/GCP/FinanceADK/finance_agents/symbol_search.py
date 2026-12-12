@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 import yfinance as yf
 
-from finance_agents.index_symbols import INDEXES, _column_key, _fetch_html
+from finance_agents.index_symbols import FAILURE_CACHE_TTL_SECONDS, INDEXES, _column_key, _fetch_html
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +160,10 @@ def _load_directory() -> None:
             if found:
                 _directory.clear()
                 _directory.update(found)
-            _dir_loaded_at = time.monotonic()
+            # A failed load (Wikipedia unreachable) is retried after the short failure TTL,
+            # not kept for the full day.
+            now = time.monotonic()
+            _dir_loaded_at = now if found else now - max(0.0, _DIR_TTL - FAILURE_CACHE_TTL_SECONDS)
         logger.info("Symbol directory: %d index constituents", len(found))
     finally:
         with _dir_lock:

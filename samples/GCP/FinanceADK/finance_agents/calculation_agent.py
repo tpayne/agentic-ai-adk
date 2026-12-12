@@ -210,7 +210,7 @@ PERIODS_PER_YEAR = {"1d": TRADING_DAYS, "5d": 52, "1wk": 52, "1mo": 12, "3mo": 4
 def calculate_sharpe_ratio(symbol: str, risk_free_rate_percent: float, period: str = "5y",
                            interval: str = "1d") -> Dict[str, Any]:
     """
-    Annualised Sharpe = (annualised mean log return - Rf) / annualised std dev.
+    Annualised Sharpe = (annualised mean simple return - Rf) / annualised std dev.
     risk_free_rate_percent is in percent (4.5 = 4.5%). interval: '1d' (default), '1wk' or '1mo';
     returns are annualised with the matching number of periods per year.
     """
@@ -223,7 +223,9 @@ def calculate_sharpe_ratio(symbol: str, risk_free_rate_percent: float, period: s
     px = close_series(symbol, period, interval)
     if px.size < 20:
         return {"symbol": norm_symbol(symbol), "error": "Insufficient prices"}
-    r = np.log(px / px.shift(1)).dropna()
+    # Simple (arithmetic) returns, as in the Sortino, Trends and Portfolio figures: a mean of log
+    # returns is lower by about sigma^2/2, which understates Sharpe badly for volatile stocks.
+    r = px.pct_change().dropna()
     mu = float(r.mean()) * trading_days
     sigma = float(r.std(ddof=1)) * np.sqrt(trading_days)
     if not sigma or np.isnan(sigma):
@@ -369,11 +371,9 @@ def get_technical_indicators(symbol: str, period: str, short_window: int = 12, l
     ema_l = close.ewm(span=long_window, adjust=False).mean()
     macd = ema_s - ema_l
     signal = macd.ewm(span=signal_window, adjust=False).mean()
-    delta = close.diff()
-    gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
-    loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
-    rsi = 100 - 100 / (1 + gain / loss.replace(0, np.nan))
-    last_rsi = float(rsi.iloc[-1]) if pd.notna(rsi.iloc[-1]) else 100.0
+    from .trends import _rsi                     # one RSI: 50 for a flat series, 100 only with gains
+    rsi = _rsi(close, 14)
+    last_rsi = float(rsi.iloc[-1]) if pd.notna(rsi.iloc[-1]) else 50.0
     return {
         "symbol": norm_symbol(symbol), "period": period, "as_of": str(close.index[-1].date()),
         "latest_close_price": round(float(close.iloc[-1]), 2),
@@ -565,6 +565,9 @@ def get_stock_news(symbols: List[str], limit: int = 5) -> Dict[str, Any]:
     return news_mod.get_news(symbols, limit)
 
 
+from .company import get_company_snapshot  # noqa: E402
+
+
 CALCULATION_TOOLS = [
     get_trend_report,
     get_last_stock_price, get_aggregated_stock_data, get_major_index_symbols,
@@ -574,7 +577,7 @@ CALCULATION_TOOLS = [
     calculate_jensens_alpha, calculate_correlation_matrix,
     generate_time_series_chart_data, get_technical_indicators, get_on_balance_volume,
     calculate_ebitda, get_pe_ratio, calculate_piotroski_f_score, calculate_peg_ratio,
-    get_daily_returns, get_stock_news,
+    get_daily_returns, get_stock_news, get_company_snapshot,
 ]
 
 CALCULATION_INSTRUCTION = """
@@ -595,6 +598,10 @@ Units
 - For how indicators have trended over days/weeks/months/quarters/half-years for one or more
   symbols or trackers (^GSPC, SPY…), call get_trend_report once with all the symbols.
 - For CAPM questions prefer calculate_capm_expected_return (one call).
+- For a company overview / profile / "tell me about X" / market cap, dividend yield, 52-week
+  range, next earnings date or analyst targets, call get_company_snapshot once with all the
+  symbols. The client shows a snapshot card, so summarise in 2-4 bullets; quote analyst targets
+  as "the analyst consensus", never as your own recommendation.
 - For news, headlines, "what's happening with X" or "why did X move", call get_stock_news once
   with all the symbols. The client shows the headlines as linked cards with ▲/▼ arrows, so do NOT
   repeat every headline: give a 2–4 bullet digest (overall tone, the main stories) and mention that
@@ -625,7 +632,7 @@ def make_calculation_agent(name: str = "Financial_Calculation_Agent", model: str
         model=build_model(agent_model_name("calculation", model)),
         description=("Single-stock and small-basket analysis: prices, history, charts, index "
                      "constituents, beta/CAPM, Sharpe/Sortino/Treynor/Jensen, correlation, "
-                     "RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score, recent news headlines."),
+                     "RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score, company snapshots, recent news headlines."),
         instruction=CALCULATION_INSTRUCTION,
         tools=list(CALCULATION_TOOLS),
         generate_content_config=generate_content_config(),

@@ -67,6 +67,7 @@
           <a href="#chat" id="tab-chat">Chat</a>
           <a href="#trends" id="tab-trends">Trends</a>
           <a href="#portfolio" id="tab-portfolio">Portfolio</a>
+          <a href="#watchlist" id="tab-watchlist">Watchlist</a>
         </nav>
         <div class="status" id="status"><span class="dot"></span><span id="status-text">Connecting</span></div>
         <div class="session" id="session-label" title="Conversation id"></div>
@@ -141,10 +142,28 @@
       <section class="view" id="view-portfolio" aria-label="Portfolio" hidden>
         <div class="page">
           <header class="page-head">
-            <h1>Portfolio recommendation</h1>
-            <p class="muted">Pick an index and a risk appetite. Every constituent is scored on beta, return, volatility, Sharpe/Sortino and (optionally) fundamentals, then a diversified, weighted portfolio is built and back-tested.</p>
+            <h1>Portfolio</h1>
+            <p class="muted">Build a diversified portfolio from an index for a risk appetite, or analyse holdings you already have — the same statistics, back-test, risk assessment and projections either way.</p>
           </header>
-          <form class="card controls" id="pf-form">
+          <div class="seg mode-seg" id="pf-mode" role="tablist" aria-label="Portfolio mode">
+            <button type="button" role="tab" id="pf-mode-build" aria-controls="pf-form" aria-selected="true">Build from an index</button>
+            <button type="button" role="tab" id="pf-mode-analyse" aria-controls="pa-form" aria-selected="false" tabindex="-1">Analyse my holdings</button>
+          </div>
+          <form class="card controls" id="pa-form" role="tabpanel" aria-labelledby="pf-mode-analyse" hidden>
+            <div class="field wide">
+              <label class="flabel" for="pa-holdings">Holdings — symbol and weight, one per line or comma-separated</label>
+              <textarea id="pa-holdings" rows="4" spellcheck="false" placeholder="AAPL 40, MSFT 30, KO 20, XOM 10&#10;(weights in %, shares' value or any units — they're scaled to 100%; leave them out for equal weights)"></textarea>
+            </div>
+            <div class="row">
+              <div class="field"><label class="flabel" for="pa-bench">Compare with</label><select id="pa-bench"></select></div>
+              <div class="field"><label class="flabel" for="pa-period">Look-back</label><select id="pa-period"></select></div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary" id="pa-run" type="submit">Analyse portfolio</button>
+              <span class="hint" id="pa-status" role="status"></span>
+            </div>
+          </form>
+          <form class="card controls" id="pf-form" role="tabpanel" aria-labelledby="pf-mode-build">
             <div class="row">
               <div class="field"><label class="flabel" for="pf-index">Index</label><select id="pf-index"></select></div>
               <div class="field"><label class="flabel" for="pf-period">Look-back</label><select id="pf-period"></select></div>
@@ -161,6 +180,28 @@
             </div>
           </form>
           <div id="pf-results" class="results"></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-watchlist" aria-label="Watchlist" hidden>
+        <div class="page">
+          <header class="page-head">
+            <h1>Watchlist</h1>
+            <p class="muted">The stocks and trackers you follow, at a glance: price, today's move, where it sits in its 52-week range, valuation, next earnings, the analyst consensus and the tone of recent news. Saved in this browser only.</p>
+          </header>
+          <form class="card controls wl-form" id="wl-form">
+            <div class="row">
+              <div class="field wide"><label class="flabel" for="wl-symbol">Add symbols</label>
+                <input id="wl-symbol" autocomplete="off" spellcheck="false" placeholder="e.g. AAPL or BP.L — several at once: AAPL MSFT KO"></div>
+              <div class="actions"><button class="btn btn-primary" type="submit">Add</button></div>
+            </div>
+            <div class="actions" id="wl-actions" hidden>
+              <button class="btn" type="button" id="wl-refresh">Refresh</button>
+              <button class="btn" type="button" id="wl-trends">Open the first 8 in Trends</button>
+            </div>
+            <span class="hint" id="wl-status" role="status"></span>
+          </form>
+          <div id="wl-results" class="results"></div>
         </div>
       </section>
     </main>

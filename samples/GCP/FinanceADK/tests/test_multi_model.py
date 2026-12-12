@@ -158,7 +158,7 @@ def test_conversations_on_different_models_run_at_the_same_time(multi):
 
     async def go():
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
             models = ["gemini-3.5-flash-lite", "anthropic/claude-sonnet-5-5", "openai/gpt-5"]
             res = await asyncio.gather(*[c.post("/api/chat", json={"message": "hi", "model": m, "user_id": f"u{i}"})
                                          for i, m in enumerate(models)])

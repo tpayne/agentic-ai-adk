@@ -395,8 +395,11 @@ def _perf(r: pd.Series, bench: pd.Series, rf: float) -> Dict[str, Optional[float
     r = r.dropna()
     if len(r) < 2:
         return {}
-    eq = (1 + r).cumprod()
-    years = max((r.index[-1] - r.index[0]).days / 365.25, 1e-9)
+    # Start the equity curve at 1.0 (the money invested before the first return), so a fall on
+    # day one counts as a drawdown; the first return's date is one period after the start.
+    eq = pd.concat([pd.Series([1.0]), (1 + r).cumprod().reset_index(drop=True)], ignore_index=True)
+    span = (r.index[-1] - r.index[0]).days * len(r) / (len(r) - 1)
+    years = max(span / 365.25, 1e-9)
     cagr = float(eq.iloc[-1] ** (1 / years) - 1)
     vol = float(r.std(ddof=1) * np.sqrt(TRADING_DAYS))
     pair = pd.concat([r, bench], axis=1, keys=["p", "b"]).dropna()
@@ -501,8 +504,9 @@ def recommend_portfolio(index_name: str, risk_level: str = "medium", period: str
     port_r = (R.fillna(0.0) * w.reindex(R.columns).values).sum(axis=1)
     bench_r = u["bench_returns"].reindex(port_r.index)
     port_stats, bench_stats = _perf(port_r, bench_r, rf), _perf(bench_r, bench_r, rf)
-    eq_p = 100 * (1 + port_r).cumprod()
-    eq_b = 100 * (1 + bench_r.fillna(0.0)).cumprod()
+    start = port_r.index[0] - pd.tseries.offsets.BDay(1)   # both curves begin at 100 the day before
+    eq_p = pd.concat([pd.Series([100.0], index=[start]), 100 * (1 + port_r).cumprod()])
+    eq_b = pd.concat([pd.Series([100.0], index=[start]), 100 * (1 + bench_r.fillna(0.0)).cumprod()])
     curve = [{"date": d.strftime("%Y-%m-%d"), "portfolio": round(float(a), 2), "benchmark": round(float(b), 2)}
              for d, a, b in zip(eq_p.index, eq_p.values, eq_b.values)]
     curve = downsample(curve, max(10, min(int(curve_points), 400)))
@@ -613,9 +617,19 @@ Process (keep it to as few model/tool calls as possible):
    - 2–4 bullets on diversification and the main risks.
 4. End with: "_Educational demo — not financial advice._"
 
+If the user gives THEIR OWN holdings (symbols with weights, e.g. "AAPL 40, MSFT 30, KO 30", or
+just symbols for equal weights) and asks to analyse / review / stress-test them, call
+analyse_portfolio ONCE (benchmark 'auto' unless they name an index). The client draws the full
+result, so present briefly: the why.headline, portfolio vs benchmark (return, volatility, Sharpe,
+beta, max drawdown), the overall risk rating and the top 2-3 key_risks and observations, and any
+symbols left out. Describe; do not tell the user to buy or sell anything.
+
 For single-stock questions use review_portfolio_recommendation only if the user pastes
 a portfolio JSON to check. Never invent metrics.
 """.strip()
+
+
+from .portfolio_analysis import analyse_portfolio  # noqa: E402  (uses this module's helpers lazily)
 
 
 def make_portfolio_agent(name: str = "Portfolio_Agent", model: str | None = None, **kw) -> LlmAgent:
@@ -624,9 +638,10 @@ def make_portfolio_agent(name: str = "Portfolio_Agent", model: str | None = None
         name=name,
         model=build_model(agent_model_name("portfolio", model)),
         description=("Builds and QA-reviews diversified portfolios / stock recommendations "
-                     "from an index (S&P 500, NASDAQ-100, FTSE 100, Dow Jones)."),
+                     "from an index (S&P 500, NASDAQ-100, FTSE 100, Dow Jones), and analyses "
+                     "your own holdings."),
         instruction=PORTFOLIO_INSTRUCTION,
-        tools=[build_index_portfolio, recommend_portfolio, review_portfolio_recommendation],
+        tools=[build_index_portfolio, recommend_portfolio, analyse_portfolio, review_portfolio_recommendation],
         generate_content_config=generate_content_config(),
         **kw,
     )

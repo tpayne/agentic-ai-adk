@@ -90,7 +90,8 @@ def test_short_history_symbols_are_skipped(universe, monkeypatch):
 def test_portfolio_agent_tools():
     agent = pa.make_portfolio_agent("P_test")
     names = {t.__name__ for t in agent.tools}
-    assert names == {"build_index_portfolio", "recommend_portfolio", "review_portfolio_recommendation"}
+    assert names == {"build_index_portfolio", "recommend_portfolio", "analyse_portfolio",
+                     "review_portfolio_recommendation"}
 
 
 # ---------------------------------------------------------------- index scraper internals

@@ -279,9 +279,9 @@ def _parse_rss(xml: bytes, source: str) -> List[Dict[str, Any]]:
 
 
 def _fetch_feed(name: str, url: str) -> List[Dict[str, Any]]:
-    r = requests.get(url, timeout=10, headers={"User-Agent": USER_AGENT}, stream=True)
-    r.raise_for_status()
-    body = r.raw.read(FEED_MAX_BYTES + 1, decode_content=True)
+    with requests.get(url, timeout=10, headers={"User-Agent": USER_AGENT}, stream=True) as r:
+        r.raise_for_status()
+        body = r.raw.read(FEED_MAX_BYTES + 1, decode_content=True)
     if len(body) > FEED_MAX_BYTES:
         raise ValueError("feed too large")
     return _parse_rss(body, name)
@@ -309,14 +309,28 @@ def _cached_fetch(symbol: str) -> List[Dict[str, Any]]:
     return _cached(f"yahoo:{symbol}", lambda: _fetch(symbol))
 
 
+FEED_RETRY_SECONDS = 300
+_feed_failed: Dict[str, float] = {}
+
+
 def _feed_items() -> tuple[List[Dict[str, Any]], List[str]]:
-    """Items from every configured RSS feed (each cached); feeds that fail are skipped and named."""
+    """Items from every configured RSS feed (each cached); feeds that fail are skipped and named,
+    and not retried for FEED_RETRY_SECONDS so a blocked feed doesn't slow every request."""
     items, failed = [], []
     for name, url in rss_feeds():
+        with _lock:
+            down_since = _feed_failed.get(url)
+        if down_since is not None and time.monotonic() - down_since < FEED_RETRY_SECONDS:
+            failed.append(name)
+            continue
         try:
             items.extend(_cached(f"rss:{url}", lambda n=name, u=url: _fetch_feed(n, u)))
+            with _lock:
+                _feed_failed.pop(url, None)
         except Exception as e:
             logger.warning("News feed %s failed: %s", name, e)
+            with _lock:
+                _feed_failed[url] = time.monotonic()
             failed.append(name)
     return items, failed
 
@@ -333,14 +347,15 @@ def _name_for(symbol: str) -> Optional[str]:
         return None
 
 
-def news_for(symbol: str, limit: int = 5, name: Optional[str] = None) -> Dict[str, Any]:
+def news_for(symbol: str, limit: int = 5, name: Optional[str] = None,
+             feeds: Optional[tuple] = None) -> Dict[str, Any]:
     """Recent relevant headlines for one symbol, best first (title mentions, then newest)."""
     name = name or _name_for(symbol)
     try:
         yahoo, yahoo_ok = _cached_fetch(symbol), True
     except NewsUnavailable:
         yahoo, yahoo_ok = [], False
-    feed, feeds_failed = _feed_items()
+    feed, feeds_failed = feeds if feeds is not None else _feed_items()
     if not yahoo_ok and not feed:
         raise NewsUnavailable("No news source could be reached.")
     items = yahoo + feed
@@ -410,9 +425,9 @@ def get_news(symbols: List[str], limit: int = 5) -> Dict[str, Any]:
     syms = validate_symbols(symbols)
     limit = max(1, min(int(limit or 5), MAX_ITEMS))
     results, failed = {}, []
-    _feed_items()                                   # warm the shared RSS cache once, not per symbol
+    feeds = _feed_items()                           # fetched once per request, shared by every symbol
     with ThreadPoolExecutor(max_workers=min(4, len(syms))) as pool:
-        futures = {s: pool.submit(news_for, s, limit) for s in syms}
+        futures = {s: pool.submit(news_for, s, limit, None, feeds) for s in syms}
         for s in syms:
             try:
                 results[s] = futures[s].result()

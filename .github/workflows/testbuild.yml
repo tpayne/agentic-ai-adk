@@ -72,7 +72,7 @@ jobs:
               curl -fsS http://localhost:8080/api/info | grep -q '"Finance_Router_Agent"'
               # The same server hosts the web client at / (static files) next to the API.
               curl -fsS http://localhost:8080/ | grep -q '<title>Finance Agent</title>'
-              for f in app.js charts.js markdown.js trends.js portfolio.js styles.css; do
+              for f in app.js charts.js markdown.js trends.js portfolio.js news.js composer.js company.js glossary.js watchlist.js styles.css; do
                 curl -fsS "http://localhost:8080/$f" > /dev/null
               done
               curl -fsS http://localhost:8080/api/markets/options | grep -q '"risk_levels"'
@@ -83,6 +83,8 @@ jobs:
               test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/symbols/search?q=%3Cb%3E')" = 400
               test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/symbols/validate?symbols=,')" = 400
               test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/news?symbols=bad%20symbol!')" = 400
+              test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/company?symbols=bad%20symbol!')" = 400
+              test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"holdings":"AAPL"}' http://localhost:8080/api/portfolio/analyse)" = 400
               # Executive-summary endpoint is registered (body validation, no network needed).
               test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/portfolio/report.pptx \
                 -H 'Content-Type: application/json' -d '{"index":"SP500","holdings":3}')" = 422

@@ -3,6 +3,10 @@
 // is also used by the chat view when the Portfolio agent calls recommend_portfolio.
 import { multiLineChart, seriesColor } from "./charts.js";
 import { loadNews } from "./news.js";
+import { term } from "./glossary.js";
+
+const TILE_TERMS = { "Annual return": "annual_return", Volatility: "volatility", "Sharpe ratio": "sharpe",
+  Beta: "beta", "Max drawdown": "max_drawdown" };
 
 const $ = (id) => document.getElementById(id);
 const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
@@ -19,6 +23,12 @@ export function discussPrompt(r) {
 }
 
 /** Full result card (header, stat tiles, back-test chart, holdings, checks). */
+/** Chat prompt for an analysed (user-supplied) portfolio. */
+export function analysePrompt(r) {
+  const h = r.holdings.map((x) => `${x.symbol} ${(x.weight * 100).toFixed(1)}`).join(", ");
+  return `Analyse my portfolio ${h} against the ${r.display_name} over ${r.period}. What are its main risks?`;
+}
+
 export function renderRiskPortfolio(r, { compact = false, download = null } = {}) {
   const root = document.createElement("div");
   root.className = "risk-portfolio";
@@ -26,7 +36,8 @@ export function renderRiskPortfolio(r, { compact = false, download = null } = {}
   const head = document.createElement("div");
   head.className = "report-head";
   head.innerHTML = `<div><h2></h2><p class="muted"></p></div><span class="review"></span>`;
-  head.querySelector("h2").textContent = `${r.display_name} · ${r.risk_label}`;
+  head.querySelector("h2").textContent = r.kind === "analysis" ? `Your portfolio vs the ${r.display_name}`
+    : `${r.display_name} · ${r.risk_label}`;
   head.querySelector("p").textContent = r.strategy;
   const badge = head.querySelector(".review");
   badge.classList.add(status);
@@ -37,7 +48,8 @@ export function renderRiskPortfolio(r, { compact = false, download = null } = {}
   if (r.why) {
     const why = document.createElement("div");
     why.className = "card why";
-    why.innerHTML = `<h3>Why this portfolio</h3><p class="headline"></p><ol class="reasons"></ol>`;
+    why.innerHTML = `<h3></h3><p class="headline"></p><ol class="reasons"></ol>`;
+    why.querySelector("h3").textContent = r.kind === "analysis" ? "At a glance" : "Why this portfolio";
     why.querySelector(".headline").textContent = r.why.headline;
     for (const x of r.why.reasons || []) {
       const li = document.createElement("li");
@@ -71,7 +83,7 @@ export function renderRiskPortfolio(r, { compact = false, download = null } = {}
     const t = document.createElement("div");
     t.className = "tile";
     t.innerHTML = `<div class="tl"></div><div class="tv"></div><div class="tb"></div>`;
-    t.querySelector(".tl").textContent = label;
+    t.querySelector(".tl").append(term(label, TILE_TERMS[label]));
     t.querySelector(".tv").textContent = f(pv);
     let cmp = "";
     if (pv != null && bv != null && betterHigh != null && pv !== bv) {
@@ -94,7 +106,9 @@ export function renderRiskPortfolio(r, { compact = false, download = null } = {}
   if (curve.length > 1) {
     root.append(multiLineChart({
       title: `Back-test: growth of 100 over ${r.period}`,
-      subtitle: "In-sample — the holdings were chosen using this same period, so this flatters the portfolio.",
+      subtitle: r.kind === "analysis"
+        ? "Your weights held over the period, rebalanced daily, no costs — the past, not a forecast."
+        : "In-sample — the holdings were chosen using this same period, so this flatters the portfolio.",
       labels: curve.map((c) => c.date),
       series: [
         { name: "Portfolio", values: curve.map((c) => c.portfolio), color: seriesColor(0) },
@@ -111,7 +125,8 @@ export function renderRiskPortfolio(r, { compact = false, download = null } = {}
   const cols = [["Symbol", ""], ["Weight", "num"], ["Beta", "num"], ["Ann. return", "num"], ["Volatility", "num"],
     ["Sharpe", "num"], ["Sortino", "num"], ["P/E", "num"], ["F-Score", "num"]];
   card.innerHTML = `<h3></h3><div class="table-scroll"><table class="data"><thead><tr></tr></thead><tbody></tbody></table></div>`;
-  card.querySelector("h3").textContent = `${r.holdings.length} holdings · ${r.weighting.replace(/_/g, " ")} weighting`;
+  card.querySelector("h3").textContent = r.kind === "analysis" ? `${r.holdings.length} holdings · your weights`
+    : `${r.holdings.length} holdings · ${r.weighting.replace(/_/g, " ")} weighting`;
   const tr = card.querySelector("thead tr");
   for (const [h, c] of cols) { const th = document.createElement("th"); th.textContent = h; th.className = c; tr.append(th); }
   const tb = card.querySelector("tbody");
@@ -156,9 +171,10 @@ export function renderRiskPortfolio(r, { compact = false, download = null } = {}
     notes.querySelector(".obs").append(li);
   }
   const c = r.coverage || {};
-  notes.querySelector("p").textContent =
-    `${c.with_sufficient_history ?? "?"} of ${c.constituents ?? "?"} constituents analysed · ${c.in_beta_band ?? "?"} in the beta band · ` +
-    `${c.eligible ?? "?"} eligible · fundamentals checked for ${c.fundamentals_checked ?? 0} · risk-free ${pct(r.risk_free_rate_decimal, 2)} (${r.risk_free_source}). ` +
+  notes.querySelector("p").textContent = (r.kind === "analysis"
+    ? `${c.analysed ?? "?"} of ${c.holdings ?? "?"} holdings analysed · risk-free ${pct(r.risk_free_rate_decimal, 2)} (${r.risk_free_source}). `
+    : `${c.with_sufficient_history ?? "?"} of ${c.constituents ?? "?"} constituents analysed · ${c.in_beta_band ?? "?"} in the beta band · ` +
+      `${c.eligible ?? "?"} eligible · fundamentals checked for ${c.fundamentals_checked ?? 0} · risk-free ${pct(r.risk_free_rate_decimal, 2)} (${r.risk_free_source}). `) +
     (r.notes || []).join(" ") + " Educational demo — not financial advice.";
   root.append(notes);
   if (compact) root.classList.add("compact");
@@ -245,6 +261,15 @@ export function initPortfolio({ api, store, discuss, download }) {
     per.innerHTML = "";
     for (const p of o.portfolio_periods) per.add(new Option(p.replace("y", " year" + (p === "1y" ? "" : "s")), p));
     per.value = store.get("pf.period") || "2y";
+    const bench = $("pa-bench");
+    bench.innerHTML = "";
+    bench.add(new Option("Auto (FTSE 100 if mostly .L, else S&P 500)", "auto"));
+    for (const i of o.indices) bench.add(new Option(i.label, i.key));
+    bench.value = store.get("pa.bench") || "auto";
+    const pp = $("pa-period");
+    pp.innerHTML = "";
+    for (const p of o.portfolio_periods) pp.add(new Option(p.replace("y", " year" + (p === "1y" ? "" : "s")), p));
+    pp.value = store.get("pa.period") || "2y";
     const box = $("pf-risk");
     box.innerHTML = "";
     for (const r of o.risk_levels) {
@@ -304,5 +329,61 @@ export function initPortfolio({ api, store, discuss, download }) {
     }
   }
   $("pf-form").addEventListener("submit", run);
+
+  // ---- Analyse my holdings
+  $("pa-holdings").value = store.get("pa.holdings") || "";
+  async function analyse(e) {
+    e?.preventDefault();
+    if (st.busy) return;
+    const text = $("pa-holdings").value.trim();
+    const pst = $("pa-status");
+    if (!text) { pst.textContent = "Enter at least two holdings, e.g. AAPL 40, MSFT 30, KO 30."; return; }
+    st.busy = true;
+    const btn = $("pa-run");
+    btn.disabled = true;
+    const started = Date.now();
+    const tick = () => { pst.textContent = `Downloading prices and analysing… ${Math.round((Date.now() - started) / 1000)}s`; };
+    tick();
+    const timer = setInterval(tick, 1000);
+    store.set("pa.holdings", text); store.set("pa.bench", $("pa-bench").value); store.set("pa.period", $("pa-period").value);
+    try {
+      const r = await api("/api/portfolio/analyse", { method: "POST", body: JSON.stringify({
+        holdings: text, benchmark: $("pa-bench").value, period: $("pa-period").value }) });
+      const out = $("pf-results");
+      out.innerHTML = "";
+      out.append(renderRiskPortfolio(r));
+      const ask = document.createElement("button");
+      ask.type = "button"; ask.className = "btn discuss inline";
+      ask.textContent = "Discuss this portfolio in chat";
+      ask.addEventListener("click", () => discuss(analysePrompt(r)));
+      out.querySelector(".card.why")?.append(ask);
+      out.append(loadNews(api, r.holdings.slice(0, 8).map((h) => h.symbol), { limit: 3, title: "Recent news on your largest holdings" }));
+      pst.textContent = `Analysed in ${((Date.now() - started) / 1000).toFixed(0)}s.`;
+    } catch (err) {
+      pst.textContent = `Could not analyse the portfolio: ${err.message}`;
+    } finally {
+      clearInterval(timer);
+      st.busy = false;
+      btn.disabled = false;
+    }
+  }
+  $("pa-form").addEventListener("submit", analyse);
+
+  // ---- Mode tabs (arrow keys move between them)
+  const tabs = [$("pf-mode-build"), $("pf-mode-analyse")];
+  function mode(i, focus = false) {
+    tabs.forEach((t, j) => { t.setAttribute("aria-selected", String(i === j)); t.tabIndex = i === j ? 0 : -1; });
+    $("pf-form").hidden = i !== 0;
+    $("pa-form").hidden = i !== 1;
+    store.set("pf.mode", i ? "analyse" : "build");
+    if (focus) tabs[i].focus();
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => mode(i));
+    t.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); mode(1 - i, true); }
+    });
+  });
+  mode(store.get("pf.mode") === "analyse" ? 1 : 0);
   return { setOptions, run };
 }

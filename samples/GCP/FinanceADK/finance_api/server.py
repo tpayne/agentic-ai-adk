@@ -15,9 +15,13 @@ Endpoints (all JSON unless noted)
   GET    /api/symbols/search?q=…            tickers matching a symbol or company name (autocomplete)
   GET    /api/symbols/validate?symbols=A,B  is each symbol real, and the company's name
   GET    /api/news?symbols=A,B&limit=5      recent headlines + summary + sentiment (no LLM involved)
+  GET    /api/company?symbols=A,B           company snapshot: profile, valuation, 52-week range, analysts
+  POST   /api/portfolio/analyse             analyse YOUR holdings (symbols + weights) vs an index
   POST   /api/portfolio/recommend           risk-profile portfolio for an index (no LLM involved)
-  GET    /                                  the web client (static files from ../webclient), hosted
-                                            by this server; --no-webclient serves the API only
+  POST   /api/portfolio/report.pptx         executive-summary PowerPoint for the same request
+  GET    /                                  the web client (static files from
+                                            samples/WebClient/FinanceADK/public, or --webclient-dir),
+                                            hosted by this server; --no-webclient serves the API only
 
 Run:  python -m finance_api [--host HOST] [--port PORT] [--certfile F --keyfile F] ...
       (python -m finance_api --help lists every option)
@@ -27,11 +31,11 @@ SSE event types (``event:`` line, JSON ``data:``)
   agent        {name}                              active agent changed
   transfer     {from, to}                          router hand-off
   tool_call    {id, name, args, agent}
-  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?, risk_portfolio?, news?}
+  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?, risk_portfolio?, news?, company?}
   text_delta   {agent, text}                       streamed token chunk
   message      {agent, text}                       complete text of one model message
   error        {message, code}
-  done         {elapsed_ms, llm_calls, tokens}
+  done         {model, elapsed_ms, llm_calls, tokens, final_agent, final_text}
 A ``: ping`` comment is sent every PING_SECONDS so proxies (Cloud Run, nginx,
 corporate HTTPS proxies) keep the connection open during long tool calls.
 
@@ -48,11 +52,13 @@ from pathlib import Path
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Callable, Dict, List, Optional
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Union
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from google.adk.agents import BaseAgent
@@ -62,7 +68,8 @@ from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from finance_agents import news, report_pptx, symbol_search, trends
+from finance_agents import company, news, report_pptx, symbol_search, trends
+from finance_agents.portfolio_analysis import analyse_portfolio, parse_holdings
 from finance_agents.config import MAX_LLM_CALLS, available_models, env_int, get_logger, is_litellm, model_name
 from finance_agents.index_symbols import INDEXES
 from finance_agents.market_data import json_safe
@@ -113,7 +120,7 @@ SAMPLE_PROMPTS = [
 # -----------------------------------------------------------------------------
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
-    session_id: Optional[str] = None
+    session_id: Optional[str] = Field(default=None, max_length=128)
     user_id: str = Field(default="web_user", max_length=128)
     # One of /api/info "models" (FINANCE_MODELS): every agent then uses it. Omitted, or the
     # default model's name, = the configured per-agent models (FINANCE_MODEL_<ROLE>).
@@ -136,6 +143,13 @@ class PortfolioRequest(BaseModel):
     include_fundamentals: bool = True
     # Percent, e.g. 4.5. Lets a chat result (where the user named a rate) be rebuilt identically.
     risk_free_rate_percent: Optional[float] = Field(default=None, ge=-5, le=25)
+
+
+class AnalyseRequest(BaseModel):
+    # "AAPL 40, MSFT 30, KO 30", {"AAPL": 40, ...} or [{"symbol": "AAPL", "weight": 40}, ...]
+    holdings: Union[str, Dict[str, float], List[Dict[str, Any]]]
+    benchmark: str = Field(default="auto", max_length=40)
+    period: str = Field(default="2y", max_length=8)
 
 
 class SessionCreate(BaseModel):
@@ -287,10 +301,13 @@ class TurnTranslator:
                                     "symbol": resp.get("symbol"), "points": resp["data_points"]}
             elif fr.name == "build_index_portfolio" and isinstance(resp, dict) and resp.get("portfolio"):
                 payload["portfolio"] = resp
-            elif fr.name == "recommend_portfolio" and isinstance(resp, dict) and resp.get("holdings"):
+            elif fr.name in ("recommend_portfolio", "analyse_portfolio") and isinstance(resp, dict) \
+                    and resp.get("holdings"):
                 payload["risk_portfolio"] = resp
             elif fr.name == "get_stock_news" and isinstance(resp, dict) and resp.get("results"):
                 payload["news"] = resp
+            elif fr.name == "get_company_snapshot" and isinstance(resp, dict) and resp.get("results"):
+                payload["company"] = resp
             else:
                 payload["data"] = _clip(resp)
             out.append(("tool_result", payload))
@@ -398,6 +415,14 @@ def create_app(agent: Optional[BaseAgent] = None,
     )
 
     api_key = os.getenv("FINANCE_API_KEY")
+    # Without an API key, only answer requests addressed to this machine by a local name, so
+    # a web page can't reach the server through DNS rebinding. ALLOWED_HOSTS widens it (e.g. a
+    # LAN address for a phone, or "*"); on Cloud Run (K_SERVICE set) any host is accepted.
+    hosts = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "").split(",") if h.strip()]
+    if not hosts and not api_key and not os.getenv("K_SERVICE"):
+        hosts = ["localhost", "127.0.0.1", "[::1]", "::1", "*.localhost", "testserver"]
+    if hosts and "*" not in hosts:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     async def require_key(request: Request) -> None:
         if not api_key:
@@ -409,13 +434,35 @@ def create_app(agent: Optional[BaseAgent] = None,
         if not hmac.compare_digest(supplied.encode(), api_key.encode()):
             raise HTTPException(status_code=401, detail="Missing or invalid API key")
 
+    # In-memory sessions keep every event, so cap how many are kept: the least recently used
+    # are dropped beyond MAX_SESSIONS. A persistent store (SESSION_DB_URL) is left alone.
+    max_sessions = env_int("MAX_SESSIONS", 200)
+    recent: "OrderedDict[tuple, None]" = OrderedDict()
+    app.state.recent_sessions = recent
+
+    async def _touch(user_id: str, sid: str) -> None:
+        if not isinstance(session_service, InMemorySessionService):
+            return
+        recent[(user_id, sid)] = None
+        recent.move_to_end((user_id, sid))
+        while len(recent) > max_sessions:
+            (old_user, old_sid), _ = recent.popitem(last=False)
+            if session_locks.get((old_user, old_sid)):
+                continue                        # mid-turn: leave it (it is re-added when touched)
+            try:
+                await session_service.delete_session(app_name=APP_NAME, user_id=old_user, session_id=old_sid)
+            except Exception:  # pragma: no cover - already gone
+                pass
+
     async def _ensure_session(user_id: str, session_id: Optional[str]) -> str:
         if session_id:
             s = await session_service.get_session(app_name=APP_NAME, user_id=user_id, session_id=session_id)
             if s:
+                await _touch(user_id, s.id)
                 return s.id
         s = await session_service.create_session(app_name=APP_NAME, user_id=user_id,
                                                  session_id=session_id or uuid.uuid4().hex)
+        await _touch(user_id, s.id)
         return s.id
 
     def _validate(req: ChatRequest) -> str:
@@ -592,7 +639,8 @@ def create_app(agent: Optional[BaseAgent] = None,
         loop = asyncio.get_running_loop()
         try:
             return await asyncio.wait_for(loop.run_in_executor(data_pool, fn, *args), REQUEST_TIMEOUT_SECONDS)
-        except (trends.NoDataError, symbol_search.LookupUnavailable, news.NewsUnavailable):
+        except (trends.NoDataError, symbol_search.LookupUnavailable, news.NewsUnavailable,
+                company.SnapshotUnavailable):
             raise
         except Exception as e:  # logged with a ref; the client gets a fixed message
             err = _friendly_error(e)
@@ -701,6 +749,31 @@ def create_app(agent: Optional[BaseAgent] = None,
             logger.warning("News unavailable: %s", e)
             raise HTTPException(status_code=503, detail="News is unavailable right now.") from e
 
+    @app.get("/api/company", dependencies=[Depends(require_key)])
+    async def get_company(symbols: str = Query(..., max_length=200)):
+        """Company snapshot per symbol: profile, valuation, 52-week range, next earnings, analysts."""
+        try:
+            syms = news.validate_symbols(symbols.split(","))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        try:
+            return json_safe(await _data_job(company.snapshots, syms))
+        except company.SnapshotUnavailable as e:
+            logger.warning("Company data unavailable: %s", e)
+            raise HTTPException(status_code=503, detail="Company data is unavailable right now.") from e
+
+    @app.post("/api/portfolio/analyse", dependencies=[Depends(require_key)])
+    async def portfolio_analyse(body: AnalyseRequest):
+        """Statistics, back-test, risk and projections for the caller's own holdings."""
+        try:
+            parse_holdings(body.holdings)          # fast 400 for bad input, before any download
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        res = json_safe(await _data_job(analyse_portfolio.__wrapped__, body.holdings, body.benchmark, body.period))
+        if "error" in res:
+            raise HTTPException(status_code=400, detail=res["error"])
+        return res
+
     @app.post("/api/portfolio/recommend", dependencies=[Depends(require_key)])
     async def portfolio_recommend(body: PortfolioRequest):
         return await _portfolio(body)
@@ -754,7 +827,7 @@ def parse_args(argv: Optional[List[str]] = None):
     p.add_argument("--keyfile", default=os.getenv("SSL_KEYFILE"),
                    help="TLS private key (PEM) to serve HTTPS (env SSL_KEYFILE)")
     p.add_argument("--webclient-dir", default=os.getenv("WEBCLIENT_DIR", str(DEFAULT_WEBCLIENT_DIR)),
-                   metavar="DIR", help="web client folder to host at / (env WEBCLIENT_DIR; default ./webclient)")
+                   metavar="DIR", help="web client folder to host at / (env WEBCLIENT_DIR; default samples/WebClient/FinanceADK/public)")
     p.add_argument("--no-webclient", action="store_true",
                    help="serve the API only, without the web client")
     p.add_argument("--log-level", default=os.getenv("UVICORN_LOG_LEVEL", "info"),
