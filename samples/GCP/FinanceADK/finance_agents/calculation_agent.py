@@ -553,6 +553,18 @@ def get_daily_returns(symbols: List[str], period: str = "1y", max_points: int = 
 # -----------------------------------------------------------------------------
 # Agent
 # -----------------------------------------------------------------------------
+@tool_guard
+def get_stock_news(symbols: List[str], limit: int = 5) -> Dict[str, Any]:
+    """
+    Recent news headlines (up to ~6 months) for 1-8 stocks or trackers, from Yahoo Finance and the
+    BBC / Sky News business feeds. Each item has title, url, publisher, published (UTC), a concise
+    summary and sentiment.label ('positive' = likely good for the share price, 'negative' = likely
+    bad, 'neutral') — rule-based from the wording, a quick guide only.
+    """
+    from . import news as news_mod
+    return news_mod.get_news(symbols, limit)
+
+
 CALCULATION_TOOLS = [
     get_trend_report,
     get_last_stock_price, get_aggregated_stock_data, get_major_index_symbols,
@@ -562,7 +574,7 @@ CALCULATION_TOOLS = [
     calculate_jensens_alpha, calculate_correlation_matrix,
     generate_time_series_chart_data, get_technical_indicators, get_on_balance_volume,
     calculate_ebitda, get_pe_ratio, calculate_piotroski_f_score, calculate_peg_ratio,
-    get_daily_returns,
+    get_daily_returns, get_stock_news,
 ]
 
 CALCULATION_INSTRUCTION = """
@@ -583,6 +595,10 @@ Units
 - For how indicators have trended over days/weeks/months/quarters/half-years for one or more
   symbols or trackers (^GSPC, SPY…), call get_trend_report once with all the symbols.
 - For CAPM questions prefer calculate_capm_expected_return (one call).
+- For news, headlines, "what's happening with X" or "why did X move", call get_stock_news once
+  with all the symbols. The client shows the headlines as linked cards with ▲/▼ arrows, so do NOT
+  repeat every headline: give a 2–4 bullet digest (overall tone, the main stories) and mention that
+  sentiment is rule-based from the wording. Never invent headlines or links.
 
 Efficiency (rate limits matter)
 - Call independent tools in parallel in a single step where possible.
@@ -609,7 +625,7 @@ def make_calculation_agent(name: str = "Financial_Calculation_Agent", model: str
         model=build_model(agent_model_name("calculation", model)),
         description=("Single-stock and small-basket analysis: prices, history, charts, index "
                      "constituents, beta/CAPM, Sharpe/Sortino/Treynor/Jensen, correlation, "
-                     "RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score."),
+                     "RSI/MACD/SMA/OBV, P/E, PEG, EBITDA, Piotroski F-Score, recent news headlines."),
         instruction=CALCULATION_INSTRUCTION,
         tools=list(CALCULATION_TOOLS),
         generate_content_config=generate_content_config(),

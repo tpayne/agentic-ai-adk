@@ -6,6 +6,7 @@ import { lineChart, portfolioCard } from "./charts.js";
 import { initTrends } from "./trends.js";
 import { initPortfolio, renderRiskPortfolio } from "./portfolio.js";
 import { SentHistory, predict, shortName } from "./composer.js";
+import { renderNews } from "./news.js";
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -312,11 +313,12 @@ function newTurn() {
       li.className = `step ${d.ok ? "done" : "fail"}`;
       const det = document.createElement("details");
       det.innerHTML = `<summary>${d.ok ? "result" : "error: " + esc(d.error || "failed").slice(0, 160)}</summary><pre class="md"><code></code></pre>`;
-      det.querySelector("code").textContent = JSON.stringify(d.data ?? d.portfolio ?? d.risk_portfolio ?? d.chart ?? { error: d.error }, null, 2);
+      det.querySelector("code").textContent = JSON.stringify(d.data ?? d.portfolio ?? d.risk_portfolio ?? d.chart ?? d.news ?? { error: d.error }, null, 2);
       li.querySelector("div").append(det);
       if (d.chart?.points?.length) body.append(lineChart(d.chart));
       if (d.portfolio) body.append(portfolioCard(d.portfolio));
       if (d.risk_portfolio) body.append(renderRiskPortfolio(d.risk_portfolio, { compact: true, download: downloadReport }));
+      if (d.news) body.append(renderNews(d.news, { compact: true, perSymbol: 5, title: "Recent news" }));
       scroll();
     },
     delta(agent, text) {

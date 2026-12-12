@@ -2,6 +2,7 @@
 // Calls POST /api/trends (pure Python, no LLM) and renders a summary table,
 // one multi-series chart per indicator, per-symbol detail tables and a CSV export.
 import { fmtUnit, multiLineChart, seriesColor } from "./charts.js";
+import { loadNews } from "./news.js";
 
 const $ = (id) => document.getElementById(id);
 // Percent indicators that are levels (not changes) are shown without a "+" sign.
@@ -402,6 +403,8 @@ export function initTrends({ api, store }) {
     head.querySelector("button").addEventListener("click", () => downloadCsv(r, syms));
     out.append(head);
     if (syms.some((x) => x.verdict)) out.append(renderVerdicts(syms, colorOf, r.verdict_rules));
+    // Headlines load on their own so the report never waits for the news feeds.
+    out.append(loadNews(api, order, { colorOf, limit: 3, title: "Recent news" }));
 
     // Summary table: latest value, change over the report, trend and signal.
     const wrap = document.createElement("div");

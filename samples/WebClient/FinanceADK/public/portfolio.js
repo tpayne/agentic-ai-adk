@@ -2,6 +2,7 @@
 // Calls POST /api/portfolio/recommend (pure Python, no LLM). renderRiskPortfolio()
 // is also used by the chat view when the Portfolio agent calls recommend_portfolio.
 import { multiLineChart, seriesColor } from "./charts.js";
+import { loadNews } from "./news.js";
 
 const $ = (id) => document.getElementById(id);
 const pct = (v, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
@@ -290,6 +291,9 @@ export function initPortfolio({ api, store, discuss, download }) {
       // Next to the PowerPoint download at the top (where the eye is), not at the foot of a long report.
       const actions = out.querySelector(".card.why .btn.download");
       if (actions) { actions.after(ask); ask.classList.add("inline"); } else out.append(ask);
+      // News for the largest holdings (up to 8), loaded after the portfolio is on screen.
+      const top = [...r.holdings].sort((a, b) => b.weight - a.weight).slice(0, 8).map((h) => h.symbol);
+      out.append(loadNews(api, top, { limit: 3, title: "Recent news on the largest holdings" }));
       status.textContent = `Built in ${((Date.now() - started) / 1000).toFixed(0)}s${r.cached ? " (cached)" : ""}.`;
     } catch (err) {
       status.textContent = `Could not build the portfolio: ${err.message}`;

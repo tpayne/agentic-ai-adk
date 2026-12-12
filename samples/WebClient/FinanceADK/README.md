@@ -65,6 +65,7 @@ it is never sent to a different server. No cookies are used.
 | `POST` | `/api/trends` | Trend reports |
 | `GET` | `/api/symbols/search` | Symbol box: tickers matching a ticker or company name |
 | `GET` | `/api/symbols/validate` | Symbol box: green/red check and company name for each chip |
+| `GET` | `/api/news` | Recent news cards in Trends and Portfolio (chat news comes through the agent's tool result) |
 | `POST` | `/api/portfolio/recommend` | Portfolio recommendations |
 | `POST` | `/api/portfolio/report.pptx` | The PowerPoint executive summary |
 

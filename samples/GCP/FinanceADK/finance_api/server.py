@@ -14,6 +14,7 @@ Endpoints (all JSON unless noted)
   POST   /api/trends                        indicator trend report (no LLM involved)
   GET    /api/symbols/search?q=…            tickers matching a symbol or company name (autocomplete)
   GET    /api/symbols/validate?symbols=A,B  is each symbol real, and the company's name
+  GET    /api/news?symbols=A,B&limit=5      recent headlines + summary + sentiment (no LLM involved)
   POST   /api/portfolio/recommend           risk-profile portfolio for an index (no LLM involved)
   GET    /                                  the web client (static files from ../webclient), hosted
                                             by this server; --no-webclient serves the API only
@@ -26,7 +27,7 @@ SSE event types (``event:`` line, JSON ``data:``)
   agent        {name}                              active agent changed
   transfer     {from, to}                          router hand-off
   tool_call    {id, name, args, agent}
-  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?, risk_portfolio?}
+  tool_result  {id, name, agent, ok, error?, data?, chart?, portfolio?, risk_portfolio?, news?}
   text_delta   {agent, text}                       streamed token chunk
   message      {agent, text}                       complete text of one model message
   error        {message, code}
@@ -61,7 +62,7 @@ from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from finance_agents import report_pptx, symbol_search, trends
+from finance_agents import news, report_pptx, symbol_search, trends
 from finance_agents.config import MAX_LLM_CALLS, available_models, env_int, get_logger, is_litellm, model_name
 from finance_agents.index_symbols import INDEXES
 from finance_agents.market_data import json_safe
@@ -288,6 +289,8 @@ class TurnTranslator:
                 payload["portfolio"] = resp
             elif fr.name == "recommend_portfolio" and isinstance(resp, dict) and resp.get("holdings"):
                 payload["risk_portfolio"] = resp
+            elif fr.name == "get_stock_news" and isinstance(resp, dict) and resp.get("results"):
+                payload["news"] = resp
             else:
                 payload["data"] = _clip(resp)
             out.append(("tool_result", payload))
@@ -589,7 +592,7 @@ def create_app(agent: Optional[BaseAgent] = None,
         loop = asyncio.get_running_loop()
         try:
             return await asyncio.wait_for(loop.run_in_executor(data_pool, fn, *args), REQUEST_TIMEOUT_SECONDS)
-        except (trends.NoDataError, symbol_search.LookupUnavailable):
+        except (trends.NoDataError, symbol_search.LookupUnavailable, news.NewsUnavailable):
             raise
         except Exception as e:  # logged with a ref; the client gets a fixed message
             err = _friendly_error(e)
@@ -683,6 +686,20 @@ def create_app(agent: Optional[BaseAgent] = None,
         except symbol_search.LookupUnavailable as e:
             logger.warning("Symbol validation failed: %s", e.__cause__ or e)
             raise HTTPException(status_code=503, detail="Symbol lookup is unavailable right now.") from e
+
+    @app.get("/api/news", dependencies=[Depends(require_key)])
+    async def get_news(symbols: str = Query(..., max_length=200), limit: int = Query(5, ge=1, le=news.MAX_ITEMS)):
+        """Recent relevant headlines per symbol (Yahoo Finance + BBC / Sky business RSS), each with a
+        short summary and a rule-based positive / negative / neutral sentiment."""
+        try:
+            syms = news.validate_symbols(symbols.split(","))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        try:
+            return await _data_job(news.get_news, syms, limit)
+        except news.NewsUnavailable as e:
+            logger.warning("News unavailable: %s", e)
+            raise HTTPException(status_code=503, detail="News is unavailable right now.") from e
 
     @app.post("/api/portfolio/recommend", dependencies=[Depends(require_key)])
     async def portfolio_recommend(body: PortfolioRequest):

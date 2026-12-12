@@ -56,7 +56,8 @@ Route to {CALC_AGENT_NAME} for everything else that involves market data: prices
 history, charts, index constituents, comparisons of a handful of named stocks, beta,
 CAPM, Sharpe/Sortino/Treynor/Jensen's alpha, correlation, RSI/MACD/SMA/OBV, P/E, PEG,
 EBITDA, Piotroski F-Score, risk-free rate, market return, and daily/weekly/monthly/
-quarterly/half-yearly TREND reports of indicators for stocks or trackers (^GSPC, SPY…).
+quarterly/half-yearly TREND reports of indicators for stocks or trackers (^GSPC, SPY…),
+and recent NEWS / headlines about companies, stocks or indices.
 Follow-ups such as
 "what about its beta?" go to the specialist that fits the follow-up.
 

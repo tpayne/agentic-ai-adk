@@ -82,6 +82,7 @@ jobs:
               # Symbol lookup endpoints are registered (query validation, no network needed).
               test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/symbols/search?q=%3Cb%3E')" = 400
               test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/symbols/validate?symbols=,')" = 400
+              test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/news?symbols=bad%20symbol!')" = 400
               # Executive-summary endpoint is registered (body validation, no network needed).
               test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/portfolio/report.pptx \
                 -H 'Content-Type: application/json' -d '{"index":"SP500","holdings":3}')" = 422

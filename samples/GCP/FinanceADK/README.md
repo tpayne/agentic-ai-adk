@@ -69,6 +69,7 @@ backed by `yfinance`. It runs three ways:
 │   ├── review_agent.py             # deterministic portfolio QA review
 │   ├── index_symbols.py            # S&P 500 / NASDAQ-100 / FTSE 100 / Dow constituents
 │   ├── symbol_search.py            # ticker / company-name lookup and validation (symbol box)
+│   ├── news.py                     # recent headlines (Yahoo + BBC / Sky RSS), summary, sentiment
 │   ├── market_data.py              # yfinance helpers, unit handling, JSON safety
 │   └── config.py                   # model factory (Gemini/LiteLLM), retries, limits, logging
 ├── finance_api/                    # the server: REST + SSE API, hosts the web client at /
@@ -207,6 +208,25 @@ that an index has to be bought through a tracker fund. Educational signals, not 
 
 ![Trends: buy, hold or avoid](Images/webui_trends_verdict.jpg)
 
+**Recent news.** Under the verdicts, each symbol gets its latest relevant headlines (up to ~6 months
+old) as links, each with a one- or two-line summary and an arrow: **▲ green** if the story reads as
+good for the share price, **▼ red** if bad, **▬ grey** if neutral, plus a ▲/▼ tally per symbol. News
+loads separately, so the report never waits for it. Sources:
+
+- **Yahoo Finance** news for the symbol (its latest ~100 articles — days for heavily covered
+  companies, weeks for smaller ones);
+- **BBC News Business** and **Sky News Business** RSS feeds (general business news, so only stories
+  that name the company are kept). Change or add feeds with `NEWS_RSS_FEEDS`.
+
+Only stories whose headline or summary names the company (or ticker) are kept, headline mentions
+first; broker notes *about other companies* ("Barclays' $288 target on Sandisk…") are dropped. The
+arrow is rule-based — a finance word list over the headline and summary ("beats estimates",
+"upgrade", "buyback" ▲; "misses", "downgrade", "lawsuit", "plunges" ▼, with simple negation) —
+so it reads the wording, not the economics: "oil falls" scores ▼ even for an airline. A quick guide,
+not a forecast. Ground News isn't included: it has no public API or feed to read.
+
+![Trends: recent news](Images/webui_trends_news.jpg)
+
 One chart per indicator; prices are rebased to 100 so different price levels compare. Hovering a
 chart shows every symbol's value for that period.
 
@@ -292,12 +312,18 @@ snapshot of that day; generate a fresh one from the Portfolio view or the API.
 
 ![Portfolio: high-risk NASDAQ-100 result](Images/webui_portfolio_high_risk.jpg)
 
+At the foot of the result, **Recent news on the largest holdings** shows the same headline cards as
+Trends (up to 8 holdings, 3 headlines each), loaded after the portfolio is on screen.
+
 > The back-test is **in-sample**: the holdings were chosen using the same period, so it flatters the
 > portfolio. Educational demo — not financial advice.
 
 The same features are available in **Chat** ("Show monthly RSI and MACD trends for AAPL, MSFT and
 ^GSPC", "Suggest a low-risk portfolio from the FTSE 100"); the agents call the same functions
 (`get_trend_report`, `recommend_portfolio`), and a risk portfolio is drawn inline in the conversation.
+Ask for news ("Any recent news on Tesla and BP?", "Why did Shell fall today?") and the agent calls
+`get_stock_news`: the headlines appear as the same linked ▲ / ▼ cards, with a short digest from the
+agent above them.
 
 ### Dark theme and phones
 
@@ -327,6 +353,8 @@ and commit both `pyproject.toml` and `uv.lock`.
 | `tests/test_calculation_tools.py` | Every calculation tool against a fake yfinance (`tests/fakes.py`) that returns the same MultiIndex shape as real yfinance and synthetic prices with known betas: beta/CAPM/Sharpe/Sortino/Treynor/Jensen maths, unit handling, custom periods, rate-limit retry, technicals, fundamentals (Piotroski, EBITDA, P/E, PEG), output caps |
 | `tests/test_portfolio_and_index.py` | `build_index_portfolio` and `recommend_portfolio` end-to-end on synthetic indices (beta bands per risk level, risk ordering, inverse-volatility weights, weight cap, shortfall warnings, back-test, fundamentals short-list, errors) and the Wikipedia scraper (retry, source fallback, caching, header/ticker parsing) |
 | `tests/test_trends.py` | Trend engine on fake data: every frequency returns the requested periods with enough warm-up history, one batched download, returns consistent with prices, beta recovery, scale-free MACD, constant-price edge cases, partial periods, missing symbols, trend/signal rules, validation |
+| `tests/test_news.py` | News: sentiment word list and negation, summaries and HTML entities, relevance (title vs summary, short tickers, broker notes), RSS parsing and feed config, window / de-duplication / unsafe links, Yahoo outage falls back to feeds, caching, `/api/news` (400 / 422 / 503 without details) and the chat tool |
+| `tests/test_webclient_composer.py` | Chat box: sent-message history (Up / Down, draft kept, de-duplicated, capped) and predictive text (history first, starters, vocabulary, learnt company names) under Node |
 | `tests/test_symbol_search.py` | Symbol search ranking (index constituents by ticker/name prefix first, then Yahoo), futures filtered, exact-ticker handling, caching, validation, Yahoo outage → 503 (never "invalid"), directory parsing, and the `/api/symbols/*` endpoints |
 | `tests/test_api_markets.py` | `/api/markets/options`, `/api/trends`, `/api/portfolio/recommend`, `/api/portfolio/report.pptx`: success, validation (400/422), no-data 404, caching, de-duplication of identical concurrent requests, API-key auth, and that internal error text never reaches the client (including tool errors in the chat stream) |
 | `tests/test_portfolio_insights.py` | The "why" (grounded in the numbers, one reason per holding), risk assessment (VaR, concentration, effective holdings, sector weights, stress tests, ratings), CAPM/log-normal projections, and the PowerPoint (10 slides, native charts, notes on every slide, nothing off-slide, long holding lists paged, missing sectors) |
@@ -354,6 +382,7 @@ and commit both `pyproject.toml` and `uv.lock`.
 | `GET` | `/api/markets/options` | Trend frequencies, indicators, trackers, indices and risk levels |
 | `POST` | `/api/trends` | `{symbols[1-8], frequency, indicators?, periods?, benchmark?}` → trend report (no LLM), including a Buy / Hold / Avoid `verdict` per symbol |
 | `GET` | `/api/symbols/search?q=…&limit=8` | Tickers matching a ticker or company name, best first, with name, type and exchange; `exact` when `q` is itself a ticker. 503 if Yahoo's lookup is unreachable |
+| `GET` | `/api/news?symbols=A,B&limit=5` | Up to 8 symbols → recent relevant headlines (Yahoo Finance + BBC / Sky business RSS), each with `title`, `url`, `publisher`, `published`, `summary`, `sentiment.label` (positive / negative / neutral) and per-symbol `counts`. 503 if no source can be reached |
 | `GET` | `/api/symbols/validate?symbols=A,B` | Up to 8 symbols → `{valid, name, exchange, type}` each. 503 if the lookup is unreachable (never reported as "not found") |
 | `POST` | `/api/portfolio/recommend` | `{index, risk_level, period?, holdings?, include_fundamentals?, risk_free_rate_percent?}` → weighted portfolio with `why`, stats, back-test, `risk_assessment`, `projections`, checks (no LLM; cached 15 min; identical concurrent requests share one build) |
 | `POST` | `/api/portfolio/report.pptx` | Same body → executive-summary PowerPoint (`application/vnd.openxmlformats-officedocument.presentationml.presentation`), built from the cached recommendation |
@@ -480,6 +509,8 @@ reliably than Gemini, Claude or GPT models. Trends and Portfolio never use a mod
 | `PORTFOLIO_FUNDAMENTALS_SHORTLIST` | `20` | Symbols for which P/E and F-Score are fetched |
 | `PORTFOLIO_MAX_WEIGHT` | `0.15` | Per-holding cap for risk-level portfolios |
 | `PORTFOLIO_CACHE_SECONDS` | `900` | How long `/api/portfolio/recommend` results are reused |
+| `NEWS_RSS_FEEDS` | BBC News + Sky News business feeds | Extra news sources: comma-separated `Name\|URL` RSS feeds, or `none`. Only items naming the company are used |
+| `NEWS_WINDOW_DAYS` / `NEWS_CACHE_SECONDS` | `183` / `1800` | Oldest headline kept, and how long fetched news is reused |
 | `TRENDS_MAX_SYMBOLS` | `8` | Symbols per trend report (8 is the maximum: one chart colour each) |
 | `MAX_CONCURRENT_DATA_JOBS` | `4` | Worker threads for trend/portfolio/PowerPoint jobs (a timed-out job keeps its thread until it finishes, so this caps the real load) |
 | `EQUITY_RISK_PREMIUM` | `0.05` | Equity risk premium (decimal) used for CAPM projections |
