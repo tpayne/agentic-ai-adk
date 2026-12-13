@@ -143,9 +143,19 @@ examples (one per schema type).
 | `--spacy-model` | Statistical (non-transformer) spaCy model name -- `en_core_web_sm` or `en_core_web_md` only. |
 | `--no-persist` | Dry run -- print the summary/validation issues without writing `--output-json`. |
 
-Tests: `scripts/tests/test_deterministic_extractor.py` (run the same way as the script
-itself, via `python -m pytest`; skips cleanly if the `deterministic-nlp` extra isn't
-installed).
+Tests: `scripts/tests/test_deterministic_extractor.py` (unit tests + synthetic end-to-end
+fixtures) and `scripts/tests/test_deterministic_extractor_real_examples.py` (functional
+tests against the real, committed `finops_data.json` / `itsm_maturity_data.json` example
+files in `samples/GCP/ProcessEngineering/examples/`, including the generic
+JSON-string-flattening fallback path a hand-written fixture wouldn't exercise). Run the
+same way as the script itself, via `python -m pytest`:
+
+```bash
+uv run --directory shared/process_toolkit --extra deterministic-nlp \
+    python -m pytest ../../scripts/tests/ -q
+```
+
+Both files skip cleanly (not fail) if the `deterministic-nlp` extra isn't installed.
 
 ---
 
