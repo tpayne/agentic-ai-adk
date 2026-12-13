@@ -40,20 +40,20 @@ phrases/patterns as described below.
 Install the optional packages and spaCy model once:
 
 ```bash
-uv sync --directory shared/process_toolkit --extra deterministic-nlp
-uv run --directory shared/process_toolkit --extra deterministic-nlp \
+uv sync --project shared/process_toolkit --extra deterministic-nlp
+uv run --project shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
 
 Run it on a directory. The FinOps comprehensive sample is shown here; paths are
-relative to the repository root because `uv --directory` runs the process from
-`shared/process_toolkit`.
+relative to the repository root. `uv --project` selects the environment without
+changing the working directory.
 
 ```bash
-uv run --directory shared/process_toolkit --extra deterministic-nlp \
-    python ../../scripts/deterministic_extractor.py \
+uv run --project shared/process_toolkit --extra deterministic-nlp \
+    python scripts/deterministic_extractor.py \
     --input-dir path/to/assessment_documents \
-    --topics-config ../../scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
+    --topics-config scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
     --schema-type finops \
     --organization-name "Example Organization" \
     --output-json output/finops_data.json \
@@ -68,10 +68,10 @@ source excerpts; store it where the source material is allowed to be stored.
 Add `--verbose` (or `-v`) to see exactly what each topic is compared against:
 
 ```bash
-uv run --directory shared/process_toolkit --extra deterministic-nlp \
-    python ../../scripts/deterministic_extractor.py \
+uv run --project shared/process_toolkit --extra deterministic-nlp \
+    python scripts/deterministic_extractor.py \
     --input-dir path/to/assessment_documents \
-    --topics-config ../../scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
+    --topics-config scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
     --schema-type finops \
     --output-json output/finops_data.json \
     --verbose
@@ -452,10 +452,10 @@ assessment JSON. It cannot be combined with `--generate-artifacts`.
 To run extraction and generate Word, PowerPoint, and Excel assets in one command:
 
 ```bash
-uv run --directory shared/process_toolkit --extra deterministic-nlp \
-    python ../../scripts/deterministic_extractor.py \
+uv run --project shared/process_toolkit --extra deterministic-nlp \
+    python scripts/deterministic_extractor.py \
     --input-dir path/to/assessment_documents \
-    --topics-config ../../scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
+    --topics-config scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
     --schema-type finops \
     --organization-name "Example Organization" \
     --output-json output/finops_data.json \

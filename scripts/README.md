@@ -1,10 +1,11 @@
 # Utility scripts
 
 Scripts in this directory support deterministic artifact generation and repository
-workflows. Run them from the repository root with the `process_toolkit` environment:
+workflows. Run the examples from the repository root; `--project` selects the
+`process_toolkit` environment without changing the working directory:
 
 ```bash
-uv run --directory shared/process_toolkit python ../../scripts/<script>.py [options]
+uv run --project shared/process_toolkit python scripts/<script>.py [options]
 ```
 
 ## Scripts
@@ -26,18 +27,18 @@ JSON keys, or spreadsheet columns.
 **Install the optional NLP dependencies and model once:**
 
 ```bash
-uv sync --directory shared/process_toolkit --extra deterministic-nlp
-uv run --directory shared/process_toolkit --extra deterministic-nlp \
+uv sync --project shared/process_toolkit --extra deterministic-nlp
+uv run --project shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
 
 **Run the FinOps Foundation topic catalog on a directory:**
 
 ```bash
-uv run --directory shared/process_toolkit --extra deterministic-nlp \
-    python ../../scripts/deterministic_extractor.py \
+uv run --project shared/process_toolkit --extra deterministic-nlp \
+    python scripts/deterministic_extractor.py \
     --input-dir path/to/assessment_documents \
-    --topics-config ../../scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
+    --topics-config scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
     --schema-type finops \
     --organization-name "Example Organization" \
     --output-json output/finops_data.json \
@@ -90,9 +91,9 @@ engagement.
 **Tests:**
 
 ```bash
-uv run --directory shared/process_toolkit --extra deterministic-nlp --group dev \
-    python -m pytest ../../scripts/tests/test_deterministic_extractor.py \
-    ../../scripts/tests/test_deterministic_extractor_real_examples.py -q
+uv run --project shared/process_toolkit --extra deterministic-nlp --group dev \
+    python -m pytest scripts/tests/test_deterministic_extractor.py \
+    scripts/tests/test_deterministic_extractor_real_examples.py -q
 ```
 
 ### `regenerate_artifacts.py`
@@ -103,7 +104,7 @@ Creates DOCX, PPTX, and XLSX deliverables from an existing assessment JSON. Use
 `--itsm-maturity-examples` to refresh canonical repository examples.
 
 ```bash
-uv run --directory shared/process_toolkit python ../../scripts/regenerate_artifacts.py \
+uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py \
     --input samples/GCP/ProcessEngineering/examples/FinOps/finops_data.json \
     --format docx,pptx \
     --output-dir output/finops_preview
@@ -114,6 +115,6 @@ uv run --directory shared/process_toolkit python ../../scripts/regenerate_artifa
 Generates the ITSM Discovery & Options Assessment sample bundle in `output/`.
 
 ```bash
-uv run --directory shared/process_toolkit \
-    python ../../scripts/generate_itsm_discovery_artifacts.py
+uv run --project shared/process_toolkit \
+    python scripts/generate_itsm_discovery_artifacts.py
 ```

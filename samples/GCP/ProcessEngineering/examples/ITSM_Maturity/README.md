@@ -17,5 +17,5 @@
 Regenerate every file in this directory directly from `itsm_maturity_data.json` without any API keys:
 
 ```bash
-uv run --directory shared/process_toolkit python ../../scripts/regenerate_artifacts.py --itsm-maturity-examples
+uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py --itsm-maturity-examples
 ```
