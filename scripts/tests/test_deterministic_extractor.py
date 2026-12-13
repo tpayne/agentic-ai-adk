@@ -168,6 +168,49 @@ def test_load_topics_config_valid(tmp_path):
     assert topics[0].seed_phrases == ["foo", "bar"]
 
 
+def test_topics_can_use_regex_patterns_without_seed_phrases(tmp_path):
+    cfg = tmp_path / "patterns.yaml"
+    cfg.write_text(
+        "topics:\n"
+        "  - name: Flexible risk topic\n"
+        "    schema_target: {kind: observation, domain: General}\n"
+        "    seed_phrases: []\n"
+        "    match_patterns: ['(?:risk|exposure).{0,30}(?:increased|elevated)']\n",
+        encoding="utf-8",
+    )
+
+    _, topics = de.load_topics_config(str(cfg))
+
+    assert topics[0].seed_phrases == []
+    assert de._matching_patterns("Security exposure increased this year.", topics[0].match_patterns)
+
+
+def test_regex_topic_matches_sentences_independent_of_similarity_seeds():
+    sentence = "The service interruption affected several teams during the rollout."
+    parsed = _NLP(sentence)
+    span = list(parsed.sents)[0]
+    topic = de.TopicConfig(
+        name="Service interruption",
+        schema_target=de.SchemaTarget(kind="observation", domain="General"),
+        seed_phrases=[],
+        match_patterns=[r"\bservice interruption\b"],
+    )
+    sentences = [de.Sentence(sentence, "notes.txt", "Paragraph 1", 0, span)]
+
+    matches = de.match_topics(
+        sentences,
+        [topic],
+        de.SentimentIntensityAnalyzer(),
+        sim_threshold=0.9,
+        sentiment_threshold=0.05,
+        max_statements_per_topic=5,
+    )
+
+    assert len(matches) == 1
+    assert matches[0].pattern_score == 1.0
+    assert matches[0].matched_patterns == [r"\bservice interruption\b"]
+
+
 @pytest.mark.parametrize(
     "schema_type,kind",
     [("finops", "practice_evidence"), ("itsm_maturity", "capability_evidence")],
@@ -199,7 +242,7 @@ def test_topic_schema_type_rejects_unsupported_target_kinds(schema_type, kind):
             "topics:\n  - name: X\n    schema_target: {kind: practice_evidence, id: '99.9'}\n    seed_phrases: []\n",
             "not a recognized ITSM practice id",
         ),
-        ("topics:\n  - name: X\n    schema_target: {kind: observation}\n    seed_phrases: []\n", "non-empty list"),
+        ("topics:\n  - name: X\n    schema_target: {kind: observation}\n    seed_phrases: []\n", "seed phrase or match pattern"),
     ],
 )
 def test_load_topics_config_rejects_invalid_topics(tmp_path, bad_yaml, expected_fragment):
@@ -245,9 +288,109 @@ def test_load_text_blocks_reads_legacy_xls(monkeypatch, tmp_path):
     blocks = de.load_text_blocks(str(legacy_xls))
 
     assert [(block.location, block.text) for block in blocks] == [
-        ("Overview!Row1", "Status | Ready"),
-        ("Overview!Row2", "93%"),
+        ("Overview!Row1", "Column 1: Status | Column 2: Ready"),
+        ("Overview!Row2", "Column 2: 93%"),
     ]
+
+
+def test_load_text_blocks_recurses_and_preserves_unknown_text_and_json_paths(tmp_path):
+    root = tmp_path / "sources"
+    nested = root / "department" / "reviews"
+    nested.mkdir(parents=True)
+    (root / "notes.custom").write_text(
+        "A service outage affected several teams and delayed customer requests.",
+        encoding="utf-8",
+    )
+    (nested / "export.json").write_text(
+        json.dumps({
+            "records": [
+                {"heading": "Reliability Review", "summary": "Availability declined during the quarter."},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    (root / "structured.payload").write_text(
+        '{"section":{"caption":"Capacity review","detail":"Available capacity fell below the required level."}}',
+        encoding="utf-8",
+    )
+    (root / "notes.json").write_text(
+        "Malformed JSON source. Availability declined during the planning cycle.",
+        encoding="utf-8",
+    )
+    (root / "multi.yml").write_text(
+        "overview:\n  status: Delivery remains stable across multiple teams.\n"
+        "---\nfollow_up:\n  status: Capacity needs review before launch.\n",
+        encoding="utf-8",
+    )
+
+    blocks = de.load_text_blocks(str(root))
+
+    unknown = next(block for block in blocks if block.source_file == "notes.custom")
+    structured = next(block for block in blocks if "summary:" in block.text)
+    assert "service outage" in unknown.text
+    assert structured.source_file == "department/reviews/export.json"
+    assert structured.location == "JSON $.records[0]"
+    assert "heading: Reliability Review" in structured.text
+    assert "summary: Availability declined" in structured.text
+    content_sniffed = next(block for block in blocks if "Available capacity fell" in block.text)
+    assert content_sniffed.location == "JSON $.section"
+    assert any("Availability declined" in block.text for block in blocks if block.source_file == "notes.json")
+    yaml_blocks = [block for block in blocks if block.source_file == "multi.yml"]
+    assert any("YAML document 1" in block.location for block in yaml_blocks)
+    assert any("YAML document 2" in block.location for block in yaml_blocks)
+
+
+def test_unknown_utf16_text_is_decoded(tmp_path):
+    source = tmp_path / "legacy.export"
+    source.write_text(
+        "The response time increased across multiple services.",
+        encoding="utf-16",
+    )
+
+    blocks = de.load_text_blocks(str(source))
+
+    assert any("response time increased" in block.text.lower() for block in blocks)
+
+
+def test_load_text_blocks_parses_html_and_xml_without_fixed_field_names(tmp_path):
+    html_path = tmp_path / "report.htm"
+    html_path.write_text(
+        "<h2>Quarterly review</h2><p>Delivery improved across multiple teams.</p>"
+        "<table><tr><th>Area</th><th>Status</th></tr><tr><td>Platform</td><td>At risk</td></tr></table>"
+        "<script>ignored payload</script>",
+        encoding="utf-8",
+    )
+    xml_path = tmp_path / "report.xml"
+    xml_path.write_text(
+        "<report><section title='Operations'><item>Capacity is constrained.</item>"
+        "<item>Response time increased.</item></section></report>",
+        encoding="utf-8",
+    )
+
+    html_blocks = de.load_text_blocks(str(html_path))
+    xml_blocks = de.load_text_blocks(str(xml_path))
+
+    assert any("Delivery improved" in block.text for block in html_blocks)
+    assert any("Column 1: Platform" in block.text and "Column 2: At risk" in block.text for block in html_blocks)
+    assert all("ignored payload" not in block.text for block in html_blocks)
+    assert any("Operations" in block.text and "Capacity is constrained" in block.text for block in xml_blocks)
+    assert len({block.location for block in xml_blocks}) == len(xml_blocks)
+
+
+def test_structure_report_summarizes_nested_documents_and_examples(tmp_path):
+    report_path = tmp_path / "reports" / "structure.json"
+    blocks = [
+        de.TextBlock("group/report.json", "JSON $.summary", "A summary statement."),
+        de.TextBlock("group/report.json", "JSON $.details", "A detailed statement."),
+    ]
+
+    de._write_structure_report(str(report_path), blocks)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert report["document_count"] == 1
+    assert report["block_count"] == 2
+    assert report["documents"][0]["source_file"] == "group/report.json"
+    assert report["documents"][0]["sample_blocks"][0]["location"] == "JSON $.summary"
 
 
 # ---------------------------------------------------------------------------
@@ -408,9 +551,8 @@ def test_zero_fabrication_when_no_topic_matches_anything(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Comprehensive, ready-to-use sample topics configs (the recommended DEFAULT
-# starting point for a real engagement -- these must stay valid as the
-# taxonomy they were generated from evolves).
+# Domain-specific sample topics catalogs must stay valid as the source
+# taxonomies they were generated from evolve.
 # ---------------------------------------------------------------------------
 
 def test_comprehensive_itsm_sample_covers_every_practice_and_domain():
@@ -426,6 +568,14 @@ def test_comprehensive_itsm_sample_covers_every_practice_and_domain():
 
     for t in topics:
         assert t.seed_phrases, f"{t.name!r} must not have empty seed phrases"
+
+
+def test_generic_sample_config_works_for_both_assessment_schemas():
+    _, topics = de.load_topics_config(str(SCRIPTS_DIR / "deterministic_extractor_topics_generic.sample.yaml"))
+
+    de._validate_topic_schema_compatibility(topics, "itsm_maturity")
+    de._validate_topic_schema_compatibility(topics, "finops")
+    assert all(topic.match_patterns for topic in topics)
 
 
 def test_comprehensive_finops_sample_covers_every_capability_and_legacy_domain():

@@ -1,8 +1,9 @@
 # Comprehensive, out-of-the-box --topics-config for deterministic_extractor.py
 # --schema-type itsm_maturity -- covers all 24 ITSM practices across all 8 service
-# management domains plus cross-cutting risk/compliance/governance themes. This is the
-# recommended DEFAULT starting point for a real engagement: reuse it as-is, every time,
-# rather than hand-authoring a topics config per client -- see
+# management domains plus cross-cutting risk/compliance/governance themes. Use this
+# domain-specific starter when those are the subjects being assessed. For unrelated or
+# mixed domains, start with deterministic_extractor_topics_generic.sample.yaml or adapt
+# the topics below -- see
 # deterministic_extractor_topics.sample.yaml instead for a small, heavily-commented
 # walkthrough of the --topics-config schema itself if you need to write a NARROWER,
 # custom config for a specific follow-up scan.
@@ -11,7 +12,7 @@
 #   uv run --directory shared/process_toolkit --extra deterministic-nlp \
 #       python ../../scripts/deterministic_extractor.py \
 #       --input-dir path/to/client_documents \
-#       --topics-config scripts/deterministic_extractor_topics_comprehensive.sample.yaml \
+#       --topics-config ../../scripts/deterministic_extractor_topics_comprehensive.sample.yaml \
 #       --schema-type itsm_maturity \
 #       --organization-name "Client Name Here" \
 #       --output-json output/itsm_maturity_data.json
@@ -23,9 +24,14 @@
 # often than the client's own name (observed in testing: an assessment that discusses
 # "the CAB" constantly can out-rank the client's own name) will guess wrong.
 #
-# Large/table-heavy documents comprehensively match many topics at once (each capped at
+# Large or table-heavy corpora can match many topics at once (each capped at
 # --max-statements-per-topic, default 5) -- tune --sim-threshold up if recall is too
 # broad for your source material, or down if too narrow.
+#
+# These are semantic ITSM categories, not assumptions about a source file's names,
+# section headings, sheet columns, or JSON keys. Documents are parsed recursively and
+# searched across their extracted content. Add `match_patterns` to any topic when your
+# source materials use terminology not covered by the seed phrases.
 
 organization_name: null   # ALWAYS override via --organization-name for real engagements (see above)
 

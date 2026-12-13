@@ -1,9 +1,10 @@
 # Comprehensive, out-of-the-box --topics-config for deterministic_extractor.py
 # --schema-type finops -- covers all 22 FinOps Foundation capabilities plus all 9 legacy
 # domains (domains.<key> -- see finops/etl.py's own _DOMAIN_DISPLAY_LABELS) and
-# cross-cutting financial/risk themes. This is the recommended DEFAULT starting point
-# for a real engagement: reuse it as-is, every time, rather than hand-authoring a topics
-# config per client -- see deterministic_extractor_topics_finops.sample.yaml instead for
+# cross-cutting financial/risk themes. Use this domain-specific starter when those are the
+# subjects being assessed. For unrelated or mixed domains, start with
+# deterministic_extractor_topics_generic.sample.yaml or adapt the topics below -- see
+# deterministic_extractor_topics_finops.sample.yaml instead for
 # a small, heavily-commented walkthrough of the --topics-config schema itself if you need
 # to write a NARROWER, custom config for a specific follow-up scan.
 #
@@ -16,7 +17,7 @@
 #   uv run --directory shared/process_toolkit --extra deterministic-nlp \
 #       python ../../scripts/deterministic_extractor.py \
 #       --input-dir path/to/client_documents \
-#       --topics-config scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
+#       --topics-config ../../scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
 #       --schema-type finops \
 #       --organization-name "Client Name Here" \
 #       --output-json output/finops_data.json
@@ -28,11 +29,16 @@
 # than the client's own name (observed in testing: a FinOps report that says "FinOps"
 # constantly can out-rank the client's own name) will guess wrong.
 #
-# Large/table-heavy documents comprehensively match many topics at once (each capped at
+# Large or table-heavy corpora can match many topics at once (each capped at
 # --max-statements-per-topic, default 5) -- tune --sim-threshold up if recall is too
 # broad for your source material, or down if too narrow.
 
 organization_name: null   # ALWAYS override via --organization-name for real engagements (see above)
+
+# These are semantic FinOps categories, not assumptions about a source file's names,
+# section headings, sheet columns, or JSON keys. Documents are parsed recursively and
+# searched across their extracted content. Add `match_patterns` to any topic when source
+# materials use terminology not covered by the seed phrases.
 
 topics:
   # ---------------------------------------------------------------------

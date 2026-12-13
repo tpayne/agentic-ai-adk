@@ -2,8 +2,8 @@
 committed example assessment JSON files in samples/GCP/ProcessEngineering/examples/ --
 not synthetic fixtures. These are large, deeply-nested, genuinely-written documents (not
 pre-chunked), so running them through --input-dir also exercises the generic
-JSON-string-flattening fallback path (_flatten_json_strings) that a hand-crafted small
-fixture wouldn't meaningfully cover.
+schema-agnostic JSON-tree parsing path that a hand-crafted small fixture wouldn't
+meaningfully cover.
 
 Skipped (not failed) when the deterministic-nlp extra isn't installed -- same convention
 as test_deterministic_extractor.py.

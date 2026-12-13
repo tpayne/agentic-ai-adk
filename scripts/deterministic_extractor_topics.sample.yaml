@@ -7,6 +7,11 @@
 # sheet!row/paragraph + sentence index + the original sentence) before being written into
 # the location named by its own `schema_target`.
 #
+# Seed phrases are semantic hints, not required document headings, field names, or
+# section titles. Add `match_patterns` regular expressions when source documents use
+# alternate wording. Input files are traversed recursively and their original structural
+# locations are retained; use `--structure-report` to inspect unfamiliar source layouts.
+#
 # `schema_target.kind` controls exactly where a topic's surviving statements land:
 #   observation            -> top-level observations_and_findings[]
 #   recommendation          -> top-level actionable_recommendations[]
@@ -35,6 +40,8 @@ topics:
       - "manual CAB review"
       - "emergency change path"
       - "operational readiness review"
+    match_patterns:
+      - '\b(?:change|deployment).{0,50}(?:fail\w*|rollback|emergency)\b'
     sentiment_filter: negative
 
   - name: "Change Governance Automation Recommendation"
@@ -47,6 +54,8 @@ topics:
       - "automate CI/CD change gates"
       - "standard change catalog"
       - "reduce CAB overhead"
+    match_patterns:
+      - '\b(?:recommend\w*|should|must|plan to)\b.{0,100}\b(?:change|deployment|release|rollback|automation)\w*\b'
     sentiment_filter: any
 
   - name: "Self-Service Deflection Gap"

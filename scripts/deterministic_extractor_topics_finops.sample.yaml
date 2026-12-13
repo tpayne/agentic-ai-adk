@@ -2,7 +2,11 @@
 #
 # See deterministic_extractor_topics.sample.yaml for the full explanation of how matching,
 # sentiment filtering, and SVO distillation work. The only FinOps-specific difference is the
-# set of valid schema_target.kind values:
+# semantic subject matter of this example, not assumptions about file names, field names,
+# sheet layouts, or report sections. Add `match_patterns` regular expressions to accommodate
+# alternate wording in source documents; use `--structure-report` to inspect parsed locations.
+#
+# FinOps-specific schema_target.kind values:
 #   observation             -> top-level observations_and_findings[]
 #   recommendation          -> top-level actionable_recommendations[]
 #   domain_finding          -> domains.<key>.findings  (legacy 9-domain model; `domain` may
@@ -29,6 +33,8 @@ topics:
       - "commitment coverage"
       - "savings plans"
       - "reserved instances"
+    match_patterns:
+      - '\b(?:commitment coverage|reserved instances?|savings plans?).{0,50}(?:low|thin|underutili[sz]ed|below)\b'
     sentiment_filter: negative
 
   - name: "Expand Commitment Coverage Recommendation"
@@ -41,6 +47,8 @@ topics:
       - "expand commitment coverage"
       - "blended one-year and three-year terms"
       - "automate nightly shutdown"
+    match_patterns:
+      - '\b(?:recommend\w*|should|must|plan to)\b.{0,100}\b(?:commitment|savings|reservation|rightsiz\w*|automati\w*)\b'
     sentiment_filter: any
 
   - name: "Orphaned Resource Waste"

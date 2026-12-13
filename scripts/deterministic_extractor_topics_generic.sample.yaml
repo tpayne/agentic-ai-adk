@@ -1,0 +1,32 @@
+# Structure-agnostic starter config for mixed or unfamiliar source documents.
+#
+# These topics target general findings and recommendations rather than
+# particular worksheet columns, JSON keys, report sections, or domain taxonomies.
+# Replace or extend the patterns with terms used in your assessment context.
+# `match_patterns` are Python regular expressions tested against extracted
+# sentence text, regardless of which supported file format or structural path
+# the sentence came from.
+
+organization_name: null
+
+topics:
+  - name: General risks, issues, and gaps
+    schema_target:
+      kind: observation
+      domain: General
+      severity: Medium
+    seed_phrases: []
+    match_patterns:
+      - '\b(?:risk|issue|gap|constraint|failure|delay|overrun|breach|below target|declin\w*)\b'
+    sentiment_filter: any
+
+  - name: General proposals and next steps
+    schema_target:
+      kind: recommendation
+      domain: General
+      priority: P2
+      effort: Medium
+    seed_phrases: []
+    match_patterns:
+      - '\b(?:recommend\w*|should|must|need to|plan to|propos\w*|action required)\b'
+    sentiment_filter: any

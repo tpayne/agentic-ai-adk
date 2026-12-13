@@ -33,7 +33,8 @@ PIPELINE (per candidate sentence, per configured topic)
    sentence corpus + each topic's seed phrases, reduced via TruncatedSVD (latent semantic
    analysis) for a cosine-similarity score; blended with rapidfuzz.fuzz.token_set_ratio
    against the topic's individual seed phrases for near-miss terminology TF-IDF alone
-   misses (abbreviations, reordered phrasing). Sentences below --sim-threshold are dropped.
+   misses (abbreviations, reordered phrasing). Optional per-topic regular expressions can
+   match alternative terminology directly; unmatched sentences below --sim-threshold drop.
 2. Rule-based sentiment filtering -- vaderSentiment's SentimentIntensityAnalyzer scores
    each surviving sentence; sentences are kept only if their compound score matches the
    topic's configured `sentiment_filter` (negative / positive / neutral / any).
@@ -85,8 +86,9 @@ USAGE
         --output-json output/itsm_maturity_data.json \\
         --generate-artifacts
 
-TOPICS CONFIG (JSON or YAML). Recommended default -- comprehensive, ready-to-use, reuse
-as-is for every engagement instead of hand-authoring one per client:
+TOPICS CONFIG (JSON or YAML). The generic sample is a starting point for mixed or unfamiliar
+domains. The comprehensive configs are domain-specific topic catalogs, not universal
+classifiers:
     scripts/deterministic_extractor_topics_comprehensive.sample.yaml (itsm_maturity)
     scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml (finops)
 Small, heavily-commented walkthroughs of the schema itself (read these if you need to
@@ -114,11 +116,13 @@ write a narrower, custom config instead):
           severity: Critical           # used by observation (Critical|High|Medium|Low)
           priority: P1                  # used by recommendation (P1|P2|P3)
           effort: Medium                 # used by recommendation (Low|Medium|High)
-        seed_phrases:
+        seed_phrases:                   # semantic examples; not source field/header names
           - "change failure rate"
           - "CAB review"
           - "emergency change"
           - "rollback"
+        match_patterns:                 # optional case-insensitive Python regex list
+          - '\b(?:change|deployment).{0,50}(?:failure|rollback|emergency)\b'
         sentiment_filter: negative      # negative | positive | neutral | any
 
 See `_SCHEMA_TARGET_KINDS` below for the authoritative list and `_build_topic_configs` for
@@ -129,13 +133,19 @@ from __future__ import annotations
 
 import argparse
 import copy
+import configparser
+import csv
+from html.parser import HTMLParser
 import json
 import logging
+import math
 import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+import tomllib
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -266,6 +276,7 @@ class TopicConfig:
     seed_phrases: List[str]
     sentiment_filter: str = "any"
     sim_threshold_override: Optional[float] = None
+    match_patterns: List[str] = field(default_factory=list)
 
 
 def _norm_key(text: Any) -> str:
@@ -334,8 +345,21 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
         if kind == "capability_evidence" and not target_id:
             raise ValueError(f"{where}.schema_target.id (a FinOps capability name) is required for kind='capability_evidence'")
 
-        seeds_raw = t.get("seed_phrases")
-        seed_phrases = [str(s).strip() for s in (seeds_raw or []) if str(s).strip()]
+        seeds_raw = t.get("seed_phrases") or []
+        if not isinstance(seeds_raw, list):
+            raise ValueError(f"{where}.seed_phrases must be a list of text phrases")
+        seed_phrases = [str(s).strip() for s in seeds_raw if str(s).strip()]
+        patterns_raw = t.get("match_patterns")
+        if patterns_raw is None:
+            patterns_raw = []
+        if not isinstance(patterns_raw, list):
+            raise ValueError(f"{where}.match_patterns must be a list of regular expressions")
+        match_patterns = [str(s).strip() for s in patterns_raw if str(s).strip()]
+        for pattern in match_patterns:
+            try:
+                re.compile(pattern, re.IGNORECASE)
+            except re.error as e:
+                raise ValueError(f"{where}.match_patterns contains invalid regex {pattern!r}: {e}") from e
 
         sentiment_filter = str(t.get("sentiment_filter") or "any").strip().lower()
         if sentiment_filter not in _SENTIMENT_FILTERS:
@@ -343,7 +367,12 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
 
         sim_override = t.get("sim_threshold")
         if sim_override is not None:
-            sim_override = float(sim_override)
+            try:
+                sim_override = float(sim_override)
+            except (TypeError, ValueError) as e:
+                raise ValueError(f"{where}.sim_threshold must be a number in [0, 1]") from e
+            if not math.isfinite(sim_override) or not 0 <= sim_override <= 1:
+                raise ValueError(f"{where}.sim_threshold must be a number in [0, 1]")
 
         # Auto-enrich seed phrases from the taxonomy for practice/capability
         # evidence targets, so the user doesn't have to hand-write every
@@ -357,7 +386,7 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
             )
             if not domain:
                 domain = prac.domain_key
-        elif kind == "capability_evidence" and not seed_phrases:
+        elif kind == "capability_evidence" and not seed_phrases and not match_patterns:
             # No taxonomy auto-enrichment attempted here deliberately: FinOps
             # capability ids straddle a legacy 9-domain model and a newer
             # 4-domain/22-capability model (see this file's own module
@@ -366,8 +395,8 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
             # wrong capability -- require the user to supply seeds explicitly.
             raise ValueError(f"{where}.seed_phrases must be non-empty for kind='capability_evidence' (no taxonomy auto-enrichment for FinOps capabilities)")
 
-        if not seed_phrases:
-            raise ValueError(f"{where}.seed_phrases must be a non-empty list")
+        if not seed_phrases and not match_patterns:
+            raise ValueError(f"{where} must define at least one seed phrase or match pattern")
 
         topics.append(TopicConfig(
             name=name,
@@ -379,6 +408,7 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
             seed_phrases=seed_phrases,
             sentiment_filter=sentiment_filter,
             sim_threshold_override=sim_override,
+            match_patterns=match_patterns,
         ))
 
     return organization_name, topics
@@ -422,7 +452,7 @@ class TextBlock:
     text: str
 
 
-def _read_pdf(path: str) -> List[TextBlock]:
+def _read_pdf(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
     import pypdf
     blocks = []
     try:
@@ -430,31 +460,35 @@ def _read_pdf(path: str) -> List[TextBlock]:
         for i, page in enumerate(reader.pages, start=1):
             txt = (page.extract_text() or "").strip()
             if txt:
-                blocks.append(TextBlock(os.path.basename(path), f"Page {i}", txt))
+                blocks.append(TextBlock(source_file or os.path.basename(path), f"Page {i}", txt))
     except Exception as e:
         logger.warning("Could not read PDF %s: %s", path, e)
     return blocks
 
 
-def _read_docx(path: str) -> List[TextBlock]:
+def _read_docx(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
     import docx
     blocks = []
     try:
         doc = docx.Document(path)
         for i, p in enumerate(doc.paragraphs, start=1):
             if p.text.strip():
-                blocks.append(TextBlock(os.path.basename(path), f"Paragraph {i}", p.text.strip()))
+                blocks.append(TextBlock(source_file or os.path.basename(path), f"Paragraph {i}", p.text.strip()))
         for t_idx, tbl in enumerate(doc.tables, start=1):
             for r_idx, row in enumerate(tbl.rows, start=1):
-                cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                cells = [
+                    f"Column {c_idx}: {cell.text.strip()}"
+                    for c_idx, cell in enumerate(row.cells, start=1)
+                    if cell.text.strip()
+                ]
                 if cells:
-                    blocks.append(TextBlock(os.path.basename(path), f"Table {t_idx} Row {r_idx}", " | ".join(cells)))
+                    blocks.append(TextBlock(source_file or os.path.basename(path), f"Table {t_idx} Row {r_idx}", " | ".join(cells)))
     except Exception as e:
         logger.warning("Could not read DOCX %s: %s", path, e)
     return blocks
 
 
-def _read_pptx(path: str) -> List[TextBlock]:
+def _read_pptx(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
     import pptx
     blocks = []
     try:
@@ -466,73 +500,148 @@ def _read_pptx(path: str) -> List[TextBlock]:
                     lines.append(shape.text_frame.text.strip())
                 if shape.has_table:
                     for row in shape.table.rows:
-                        cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                        cells = [
+                            f"Column {c_idx}: {cell.text.strip()}"
+                            for c_idx, cell in enumerate(row.cells, start=1)
+                            if cell.text.strip()
+                        ]
                         if cells:
                             lines.append(" | ".join(cells))
             if lines:
-                blocks.append(TextBlock(os.path.basename(path), f"Slide {i}", "\n".join(lines)))
+                blocks.append(TextBlock(source_file or os.path.basename(path), f"Slide {i}", "\n".join(lines)))
     except Exception as e:
         logger.warning("Could not read PPTX %s: %s", path, e)
     return blocks
 
 
-def _read_xlsx(path: str) -> List[TextBlock]:
+def _read_xlsx(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
     import openpyxl
     blocks = []
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
         for ws in wb.worksheets:
-            for r_idx, row in enumerate(ws.iter_rows(values_only=True), start=1):
-                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
+            for r_idx, row in enumerate(ws.iter_rows(), start=1):
+                cells = [
+                    f"{cell.coordinate}: {str(cell.value).strip()}"
+                    for cell in row
+                    if cell.value is not None and str(cell.value).strip()
+                ]
                 if cells:
-                    blocks.append(TextBlock(os.path.basename(path), f"{ws.title}!Row{r_idx}", " | ".join(cells)))
+                    blocks.append(TextBlock(source_file or os.path.basename(path), f"{ws.title}!Row{r_idx}", " | ".join(cells)))
         wb.close()
     except Exception as e:
         logger.warning("Could not read XLSX %s: %s", path, e)
     return blocks
 
 
-def _read_xls(path: str) -> List[TextBlock]:
+def _read_xls(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
     import xlrd
     blocks = []
     try:
         workbook = xlrd.open_workbook(path)
         for sheet in workbook.sheets():
             for r_idx in range(sheet.nrows):
-                cells = [str(c).strip() for c in sheet.row_values(r_idx) if c is not None and str(c).strip()]
+                cells = [
+                    f"Column {c_idx}: {str(value).strip()}"
+                    for c_idx, value in enumerate(sheet.row_values(r_idx), start=1)
+                    if value is not None and str(value).strip()
+                ]
                 if cells:
-                    blocks.append(TextBlock(os.path.basename(path), f"{sheet.name}!Row{r_idx + 1}", " | ".join(cells)))
+                    blocks.append(TextBlock(source_file or os.path.basename(path), f"{sheet.name}!Row{r_idx + 1}", " | ".join(cells)))
     except Exception as e:
         logger.warning("Could not read XLS %s: %s", path, e)
     return blocks
 
 
-def _read_csv(path: str) -> List[TextBlock]:
-    import csv
+def _read_csv(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
     blocks = []
     try:
         with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
-            reader = csv.reader(f)
+            sample = f.read(8192)
+            f.seek(0)
+            if Path(path).suffix.lower() == ".tsv":
+                dialect = csv.excel_tab
+            else:
+                try:
+                    dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+                except csv.Error:
+                    dialect = csv.excel
+            reader = csv.reader(f, dialect)
             for r_idx, row in enumerate(reader, start=1):
-                cells = [c.strip() for c in row if c and c.strip()]
+                cells = [
+                    f"Column {c_idx}: {cell.strip()}"
+                    for c_idx, cell in enumerate(row, start=1)
+                    if cell and cell.strip()
+                ]
                 if cells:
-                    blocks.append(TextBlock(os.path.basename(path), f"Row {r_idx}", " | ".join(cells)))
+                    blocks.append(TextBlock(source_file or os.path.basename(path), f"Row {r_idx}", " | ".join(cells)))
     except Exception as e:
         logger.warning("Could not read CSV %s: %s", path, e)
     return blocks
 
 
-def _read_plain_text(path: str) -> List[TextBlock]:
+def _read_plain_text(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
     blocks = []
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             text = f.read()
         for i, para in enumerate((p.strip() for p in text.split("\n\n")), start=1):
             if para:
-                blocks.append(TextBlock(os.path.basename(path), f"Paragraph {i}", para))
+                blocks.append(TextBlock(source_file or os.path.basename(path), f"Paragraph {i}", para))
     except Exception as e:
         logger.warning("Could not read text file %s: %s", path, e)
     return blocks
+
+
+def _read_markdown(path: str, source_file: str) -> List[TextBlock]:
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as e:
+        logger.warning("Could not read Markdown %s: %s", path, e)
+        return []
+    headings: List[str] = []
+    blocks: List[TextBlock] = []
+    paragraph: List[str] = []
+
+    def flush() -> None:
+        if paragraph:
+            location = " / ".join(headings) if headings else "Markdown body"
+            body = " ".join(line.strip() for line in paragraph if line.strip())
+            if body:
+                context = f"{location}: {body}" if headings else body
+                blocks.append(TextBlock(source_file, location, context))
+            paragraph.clear()
+
+    for line in text.splitlines():
+        heading = re.match(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        if heading:
+            flush()
+            level = len(heading.group(1))
+            headings = headings[: level - 1]
+            headings.append(heading.group(2).strip())
+        elif not line.strip():
+            flush()
+        else:
+            paragraph.append(line)
+    flush()
+    return blocks
+
+
+def _read_rtf(path: str, source_file: str) -> List[TextBlock]:
+    try:
+        raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        logger.warning("Could not read RTF %s: %s", path, e)
+        return []
+    return _read_text_content(_strip_rtf_controls(raw), source_file)
+
+
+def _strip_rtf_controls(text: str) -> str:
+    text = re.sub(r"\\par[d]?", "\n", text)
+    text = re.sub(r"\\'[0-9a-fA-F]{2}", "", text)
+    text = re.sub(r"\\[a-zA-Z]+-?\d* ?", "", text)
+    text = re.sub(r"\\[^a-zA-Z]", "", text)
+    return re.sub(r"[{}]", "", text).strip()
 
 
 _FILE_READERS = {
@@ -542,12 +651,14 @@ _FILE_READERS = {
     ".xlsx": _read_xlsx,
     ".xls": _read_xls,
     ".csv": _read_csv,
+    ".tsv": _read_csv,
     ".txt": _read_plain_text,
-    ".md": _read_plain_text,
+    ".md": _read_markdown,
+    ".rtf": _read_rtf,
 }
 
 
-def _load_prechunked_json(path: str) -> Optional[List[TextBlock]]:
+def _load_prechunked_json(path: str, source_file: Optional[str] = None) -> Optional[List[TextBlock]]:
     """Recognizes a pre-chunked JSON file: either a flat list of
     {"text", "source_file"?, "location"?} dicts, or {"chunks": [...]} wrapping
     the same. Returns None (not a recognized shape) so the caller falls back
@@ -565,7 +676,7 @@ def _load_prechunked_json(path: str) -> Optional[List[TextBlock]]:
         return None
     return [
         TextBlock(
-            source_file=str(c.get("source_file") or os.path.basename(path)),
+            source_file=str(c.get("source_file") or source_file or os.path.basename(path)),
             location=str(c.get("location") or c.get("chunk_id") or f"chunk {i}"),
             text=c["text"],
         )
@@ -573,58 +684,327 @@ def _load_prechunked_json(path: str) -> Optional[List[TextBlock]]:
     ]
 
 
+def _json_text_blocks(obj: Any, source_file: str) -> List[TextBlock]:
+    """Turn arbitrary JSON trees into labeled text units without assuming a schema."""
+    blocks: List[TextBlock] = []
+
+    def visit(value: Any, path: str) -> None:
+        if isinstance(value, dict):
+            scalar_fields = []
+            for key, child in value.items():
+                if child is None or isinstance(child, (dict, list)):
+                    continue
+                rendered = str(child).strip()
+                if rendered:
+                    scalar_fields.append(f"{key}: {rendered}")
+            if scalar_fields:
+                blocks.append(TextBlock(source_file, f"JSON {path or '$'}", " | ".join(scalar_fields)))
+            for key, child in value.items():
+                if isinstance(child, (dict, list)):
+                    visit(child, f"{path}.{key}" if path else f"$.{key}")
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                child_path = f"{path}[{index}]" if path else f"$[{index}]"
+                if isinstance(child, (dict, list)):
+                    visit(child, child_path)
+                elif child is not None:
+                    rendered = str(child).strip()
+                    if rendered:
+                        blocks.append(TextBlock(source_file, f"JSON {child_path}", rendered))
+        elif value is not None:
+            rendered = str(value).strip()
+            if rendered:
+                blocks.append(TextBlock(source_file, f"JSON {path or '$'}", rendered))
+
+    visit(obj, "$")
+    return blocks
+
+
+def _read_structured_text(path: str, source_file: str) -> List[TextBlock]:
+    """Parse common text-serialized trees (JSON/YAML/XML) into labeled leaf records."""
+    suffix = Path(path).suffix.lower()
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            text = f.read()
+        if suffix in (".yaml", ".yml"):
+            return _yaml_text_blocks(text, source_file)
+        if suffix == ".toml":
+            return _json_text_blocks(tomllib.loads(text), source_file)
+        if suffix == ".ini":
+            parser = configparser.ConfigParser()
+            parser.read_string(text)
+            return _json_text_blocks({section: dict(parser[section]) for section in parser.sections()}, source_file)
+        if suffix == ".xml":
+            return _xml_text_blocks(ET.fromstring(text), source_file)
+        return []
+    except Exception as e:
+        logger.warning("Could not parse structured text %s; trying plain-text extraction: %s", path, e)
+        return []
+
+
+def _yaml_text_blocks(text: str, source_file: str) -> List[TextBlock]:
+    blocks: List[TextBlock] = []
+    for document_index, value in enumerate(yaml.safe_load_all(text), start=1):
+        for block in _json_text_blocks(value, source_file):
+            blocks.append(TextBlock(
+                source_file,
+                f"YAML document {document_index} {block.location}",
+                block.text,
+            ))
+    return blocks
+
+
+def _xml_text_blocks(root: ET.Element, source_file: str) -> List[TextBlock]:
+    blocks: List[TextBlock] = []
+
+    def visit(
+        element: ET.Element,
+        path_parts: List[str],
+        sibling_index: int,
+        inherited_context: List[str],
+    ) -> None:
+        tag = element.tag.rsplit("}", 1)[-1]
+        current = path_parts + [f"{tag}[{sibling_index}]"]
+        fields = inherited_context + [f"{tag}.{key}: {value}" for key, value in element.attrib.items()]
+        content = " ".join(part.strip() for part in element.itertext() if part.strip())
+        if content:
+            fields.append(f"{tag}: {content}")
+        if fields:
+            blocks.append(TextBlock(source_file, "XML /" + "/".join(current), " | ".join(fields)))
+        child_context = inherited_context + [f"{tag}.{key}: {value}" for key, value in element.attrib.items()]
+        sibling_counts: Dict[str, int] = {}
+        for child in element:
+            child_tag = child.tag.rsplit("}", 1)[-1]
+            sibling_counts[child_tag] = sibling_counts.get(child_tag, 0) + 1
+            visit(child, current, sibling_counts[child_tag], child_context)
+
+    visit(root, [], 1, [])
+    return blocks
+
+
+class _HTMLTextParser(HTMLParser):
+    _BLOCK_TAGS = frozenset({
+        "address", "article", "blockquote", "br", "dd", "div", "dl", "dt",
+        "h1", "h2", "h3", "h4", "h5", "h6", "li", "p", "section", "td", "th", "tr",
+    })
+    _IGNORED_TAGS = frozenset({"script", "style", "noscript", "svg"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: List[str] = []
+        self.blocks: List[str] = []
+        self._ignored_depth = 0
+        self._table_cells: List[str] = []
+        self._cell_parts: List[str] = []
+        self._in_cell = False
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag in self._IGNORED_TAGS:
+            self._ignored_depth += 1
+        if tag in ("td", "th"):
+            self._cell_parts = []
+            self._in_cell = True
+        if tag in self._BLOCK_TAGS:
+            self._flush()
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._IGNORED_TAGS and self._ignored_depth:
+            self._ignored_depth -= 1
+        if tag in ("td", "th") and self._cell_parts:
+            cell = " ".join(self._cell_parts).strip()
+            self._table_cells.append(cell)
+            self._cell_parts = []
+            self._in_cell = False
+        elif tag in ("td", "th"):
+            self._table_cells.append("")
+            self._in_cell = False
+        if tag == "tr":
+            if any(self._table_cells):
+                self.blocks.append(" | ".join(
+                    f"Column {index}: {cell}"
+                    for index, cell in enumerate(self._table_cells, start=1)
+                    if cell
+                ))
+                self._table_cells = []
+        if tag in self._BLOCK_TAGS:
+            self._flush()
+
+    def handle_data(self, data: str) -> None:
+        if not self._ignored_depth and data.strip():
+            text = data.strip()
+            if self._in_cell:
+                self._cell_parts.append(text)
+            else:
+                self.parts.append(text)
+
+    def _flush(self) -> None:
+        if self.parts:
+            text = " ".join(self.parts).strip()
+            if text:
+                self.blocks.append(text)
+            self.parts.clear()
+
+
+def _read_html(path: str, source_file: str) -> List[TextBlock]:
+    try:
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
+            return _html_text_blocks(f.read(), source_file)
+    except OSError as e:
+        logger.warning("Could not read HTML %s: %s", path, e)
+        return []
+
+
+def _html_text_blocks(text: str, source_file: str) -> List[TextBlock]:
+    parser = _HTMLTextParser()
+    parser.feed(text)
+    parser._flush()
+    return [
+        TextBlock(source_file, f"HTML block {index}", block)
+        for index, block in enumerate(parser.blocks, start=1)
+    ]
+
+
+def _read_unknown_text(path: str, source_file: str) -> List[TextBlock]:
+    """Read unregistered UTF text formats, but reject binary-looking payloads."""
+    try:
+        payload = Path(path).read_bytes()
+    except OSError as e:
+        logger.warning("Could not read %s: %s", path, e)
+        return []
+    if payload.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            text = payload.decode("utf-16")
+        except UnicodeDecodeError:
+            logger.info("Skipping non-text file: %s", source_file)
+            return []
+    else:
+        if b"\x00" in payload:
+            logger.info("Skipping binary or unsupported file type: %s", source_file)
+            return []
+        try:
+            text = payload.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            logger.info("Skipping non-UTF text file: %s", source_file)
+            return []
+    printable = sum(char.isprintable() or char.isspace() for char in text)
+    if text and printable / len(text) < 0.9:
+        logger.info("Skipping binary or unsupported file type: %s", source_file)
+        return []
+    stripped = text.lstrip()
+    if stripped.lower().startswith(r"{\rtf"):
+        return _read_text_content(_strip_rtf_controls(text), source_file)
+    if stripped.startswith(("{", "[")):
+        try:
+            return _json_text_blocks(json.loads(text), source_file)
+        except json.JSONDecodeError:
+            if stripped.startswith("["):
+                try:
+                    return _json_text_blocks(tomllib.loads(text), source_file)
+                except tomllib.TOMLDecodeError:
+                    pass
+    if stripped.startswith("<"):
+        try:
+            return _xml_text_blocks(ET.fromstring(text), source_file)
+        except ET.ParseError:
+            return _html_text_blocks(text, source_file)
+    if (
+        stripped.startswith("---")
+        or re.match(r"^[A-Za-z0-9_.-]+\s*:", stripped)
+        or re.match(r"(?m)^\s*-\s+[A-Za-z0-9_.-]+\s*:", stripped)
+    ):
+        try:
+            parsed_blocks = _yaml_text_blocks(text, source_file)
+            if parsed_blocks:
+                return parsed_blocks
+        except yaml.YAMLError:
+            pass
+    return _read_text_content(text, source_file)
+
+
+def _read_text_content(text: str, source_file: str) -> List[TextBlock]:
+    blocks = []
+    for i, para in enumerate((p.strip() for p in text.split("\n\n")), start=1):
+        if para:
+            blocks.append(TextBlock(source_file, f"Paragraph {i}", para))
+    return blocks
+
+
+def _hidden_path(path: Path) -> bool:
+    return any(part.startswith(".") for part in path.parts)
+
+
 def load_text_blocks(input_dir: str) -> List[TextBlock]:
-    """Loads every supported source asset under `input_dir` into TextBlocks.
-    `input_dir` may be a single file (including a single pre-chunked JSON) or
-    a directory of files; a directory is NOT recursed (same convention as
-    load_directory_context elsewhere in this toolkit -- only that directory's
-    own files)."""
+    """Load multiple, recursively nested documents and retain source structure in evidence.
+
+    Known binary formats use their native readers. Structured text is parsed as a generic
+    tree, and unregistered UTF-8/UTF-16 text formats are read without requiring an extension
+    allowlist. Binary or unreadable files are reported and skipped.
+    """
     path = Path(input_dir)
     if not path.exists():
         raise FileNotFoundError(f"--input-dir does not exist: {input_dir}")
 
-    files = [path] if path.is_file() else sorted(p for p in path.iterdir() if p.is_file() and not p.name.startswith("."))
+    files = [path] if path.is_file() else sorted(
+        p for p in path.rglob("*") if p.is_file() and not _hidden_path(p.relative_to(path))
+    )
     blocks: List[TextBlock] = []
     for fp in files:
         ext = fp.suffix.lower()
+        source_file = fp.name if path.is_file() else str(fp.relative_to(path))
         if ext == ".json":
-            prechunked = _load_prechunked_json(str(fp))
+            prechunked = _load_prechunked_json(str(fp), source_file)
             if prechunked is not None:
                 blocks.extend(prechunked)
                 continue
-            # Not a recognized chunk-list shape -- fall through to generic
-            # JSON handling: flatten every string value found, each as its
-            # own block, so an arbitrary structured export is still usable
-            # source material instead of being silently skipped.
             try:
                 with open(fp, "r", encoding="utf-8") as f:
                     obj = json.load(f)
-                for i, s in enumerate(_flatten_json_strings(obj), start=1):
-                    blocks.append(TextBlock(fp.name, f"json path {i}", s))
+                blocks.extend(_json_text_blocks(obj, source_file))
             except Exception as e:
-                logger.warning("Could not read JSON %s: %s", fp, e)
+                logger.warning("Could not parse JSON %s; trying generic text extraction: %s", fp, e)
+                blocks.extend(_read_unknown_text(str(fp), source_file))
+            continue
+        if ext in (".yaml", ".yml", ".xml", ".toml", ".ini"):
+            structured = _read_structured_text(str(fp), source_file)
+            if structured:
+                blocks.extend(structured)
+                continue
+        if ext in (".html", ".htm"):
+            blocks.extend(_read_html(str(fp), source_file))
             continue
         reader = _FILE_READERS.get(ext)
         if reader is None:
-            logger.info("Skipping unsupported file type: %s", fp.name)
+            blocks.extend(_read_unknown_text(str(fp), source_file))
             continue
-        blocks.extend(reader(str(fp)))
+        blocks.extend(reader(str(fp), source_file))
 
     return blocks
 
 
-def _flatten_json_strings(obj: Any, min_len: int = 15) -> List[str]:
-    out: List[str] = []
-    if isinstance(obj, str):
-        if len(obj.strip()) >= min_len:
-            out.append(obj.strip())
-    elif isinstance(obj, dict):
-        for v in obj.values():
-            out.extend(_flatten_json_strings(v, min_len))
-    elif isinstance(obj, list):
-        for v in obj:
-            out.extend(_flatten_json_strings(v, min_len))
-    return out
+def _write_structure_report(path: str, blocks: List[TextBlock]) -> None:
+    documents: Dict[str, List[TextBlock]] = {}
+    for block in blocks:
+        documents.setdefault(block.source_file, []).append(block)
+    report = {
+        "document_count": len(documents),
+        "block_count": len(blocks),
+        "documents": [
+            {
+                "source_file": source_file,
+                "block_count": len(document_blocks),
+                "locations": list(dict.fromkeys(block.location for block in document_blocks)),
+                "sample_blocks": [
+                    {"location": block.location, "text_preview": block.text[:300]}
+                    for block in document_blocks[:5]
+                ],
+            }
+            for source_file, document_blocks in sorted(documents.items())
+        ],
+    }
+    report_path = Path(path)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    with report_path.open("w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2, ensure_ascii=False)
 
 
 # ---------------------------------------------------------------------------
@@ -662,6 +1042,8 @@ class MatchedStatement:
     sentence: Sentence
     lsa_score: float
     fuzzy_score: float
+    pattern_score: float
+    matched_patterns: List[str]
     combined_score: float
     sentiment_compound: float
     gist: str
@@ -721,6 +1103,13 @@ def _fuzzy_score(sentence_text: str, seed_phrases: List[str]) -> float:
     if not seed_phrases:
         return 0.0
     return max(_rapidfuzz_fuzz.token_set_ratio(sentence_text, seed) for seed in seed_phrases) / 100.0
+
+
+def _matching_patterns(sentence_text: str, patterns: List[str]) -> List[str]:
+    return [
+        pattern for pattern in patterns
+        if re.search(pattern, sentence_text, flags=re.IGNORECASE)
+    ]
 
 
 def _sentiment_passes(compound: float, sentiment_filter: str, threshold: float) -> bool:
@@ -860,7 +1249,9 @@ def match_topics(
         for s_idx, sentence in enumerate(sentences):
             lsa = topic_lsa[s_idx] if s_idx < len(topic_lsa) else 0.0
             fuzzy = _fuzzy_score(sentence.text, topic.seed_phrases)
-            combined = 0.6 * lsa + 0.4 * fuzzy
+            matched_patterns = _matching_patterns(sentence.text, topic.match_patterns)
+            pattern_score = 1.0 if matched_patterns else 0.0
+            combined = max(pattern_score, 0.6 * lsa + 0.4 * fuzzy)
             if combined < threshold:
                 continue
 
@@ -873,6 +1264,7 @@ def match_topics(
             entities = extract_entities(sentence.spacy_span)
             candidates.append(MatchedStatement(
                 topic=topic, sentence=sentence, lsa_score=lsa, fuzzy_score=fuzzy,
+                pattern_score=pattern_score, matched_patterns=matched_patterns,
                 combined_score=combined, sentiment_compound=compound, gist=gist,
                 entities=entities,
                 extracted_money=[m.strip() for m in _MONEY_RE.findall(sentence.text)],
@@ -898,10 +1290,12 @@ def _source_evidence(m: MatchedStatement) -> Dict[str, Any]:
         "location": m.sentence.location,
         "sentence_index": m.sentence.sent_index_in_block + 1,
         "sentence": m.sentence.text,
-        "match_method": "tfidf_lsa+rapidfuzz+vader+spacy_svo",
+        "match_method": "tfidf_lsa+rapidfuzz+regex+vader+spacy_svo",
         "match_score": round(m.combined_score, 4),
         "lsa_score": round(m.lsa_score, 4),
         "fuzzy_score": round(m.fuzzy_score, 4),
+        "pattern_score": round(m.pattern_score, 4),
+        "matched_patterns": m.matched_patterns,
         "sentiment_compound": round(m.sentiment_compound, 4),
         "entities": [{"text": t, "label": lbl} for t, lbl in m.entities],
         "extracted_money_mentions": m.extracted_money,
@@ -1050,6 +1444,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--input-dir", required=True, help="Directory of source documents, a single document, or a single pre-chunked JSON file.")
     p.add_argument("--topics-config", required=True, help="Path to a JSON or YAML topics configuration file.")
+    p.add_argument("--structure-report", default=None, help="Optional JSON report of parsed documents, structural locations, and text samples.")
     p.add_argument("--schema-type", required=True, choices=("finops", "itsm_maturity"), help="Which assessment schema to populate.")
     p.add_argument("--output-json", required=True, help="File path to write the final merged assessment JSON to.")
     p.add_argument("--base-json", default=None, help="Optional existing assessment JSON to merge new evidence into (e.g. a prior partial assessment).")
@@ -1070,6 +1465,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
+    if not math.isfinite(args.sim_threshold) or not 0 <= args.sim_threshold <= 1:
+        logger.error("--sim-threshold must be in [0, 1].")
+        return 2
+    if not math.isfinite(args.sentiment_threshold) or not 0 <= args.sentiment_threshold <= 1:
+        logger.error("--sentiment-threshold must be in [0, 1].")
+        return 2
+    if args.max_statements_per_topic <= 0 or args.min_sentence_chars <= 0:
+        logger.error("--max-statements-per-topic and --min-sentence-chars must be positive.")
+        return 2
+    if args.structure_report and Path(args.structure_report).resolve() == Path(args.output_json).resolve():
+        logger.error("--structure-report and --output-json must use different file paths.")
+        return 2
     if args.artifact_output_dir and not args.generate_artifacts:
         logger.error("--artifact-output-dir requires --generate-artifacts.")
         return 2
@@ -1102,6 +1509,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     logger.info("Reading source documents from %s ...", args.input_dir)
     blocks = load_text_blocks(args.input_dir)
+    if args.structure_report:
+        try:
+            _write_structure_report(args.structure_report, blocks)
+        except OSError as e:
+            logger.error("Could not write structure report %s: %s", args.structure_report, e)
+            return 1
+        logger.info("Wrote parsed document structure report to %s.", args.structure_report)
     if not blocks:
         logger.error("No readable text found under %s -- nothing to extract.", args.input_dir)
         return 1

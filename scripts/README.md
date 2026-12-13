@@ -91,9 +91,10 @@ uv run --directory shared/process_toolkit python ../../scripts/generate_itsm_dis
 
 A standalone, 100% deterministic (no LLM, no neural networks) replacement for the semantic
 extraction/summarization stage of the FinOps / ITSM Maturity ETL pipelines. Reads source
-documents (or a pre-chunked JSON), matches sentences against topics defined in a
+documents recursively (or pre-chunked JSON), retains document paths and cell/field context,
+matches sentences against topics defined in a
 `--topics-config` file using classical statistical NLP (TF-IDF + Latent Semantic Analysis,
-rapidfuzz fuzzy matching, VADER rule-based sentiment, spaCy dependency-parse SVO
+rapidfuzz fuzzy matching, optional case-insensitive regular expressions, VADER rule-based sentiment, spaCy dependency-parse SVO
 distillation), and writes a schema-valid `finops_data.json` / `itsm_maturity_data.json` by
 feeding its results through the SAME `etl_merge_finops_extractions` /
 `etl_merge_itsm_maturity_extractions` merge functions the existing (LLM-driven) ETL pipeline
@@ -110,21 +111,28 @@ uv run --directory shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
 
-Usage -- the `_comprehensive.sample.yaml` configs (one per schema type) are the
-recommended default: they cover every ITSM practice/domain or FinOps
-capability/domain plus cross-cutting risk/compliance themes out of the box, so
-a real engagement can reuse the same file every time instead of hand-authoring
-one per client:
+Usage -- choose a topic config for the assessment subject. The generic sample
+works as a starting point for mixed or unfamiliar domains; the comprehensive
+configs are specific to ITSM or FinOps topics. None require fixed source file
+names, document headings, JSON keys, or spreadsheet layouts:
 
 ```bash
 uv run --directory shared/process_toolkit --extra deterministic-nlp \
     python ../../scripts/deterministic_extractor.py \
     --input-dir path/to/source_documents \
-    --topics-config ../../scripts/deterministic_extractor_topics_comprehensive.sample.yaml \
+    --topics-config ../../scripts/deterministic_extractor_topics_generic.sample.yaml \
     --schema-type itsm_maturity \
     --organization-name "Client Name Here" \
-    --output-json output/itsm_maturity_data.json
+    --output-json output/itsm_maturity_data.json \
+    --structure-report output/source_structure.json
 ```
+
+Input directories are read recursively. Common document and structured-text
+formats are parsed with their source locations retained; unregistered textual
+formats are decoded without requiring an extension allowlist. Inspect
+`scripts/GLOSSARY.md` for config fields and format support, and use
+`--structure-report` to examine parsed paths and sample content from unfamiliar
+documents.
 
 To also generate the Word report, PowerPoint deck, and Excel workbook from the
 new JSON in the same run, add `--generate-artifacts`. Assets are written beside
@@ -151,10 +159,14 @@ See the script's own module docstring for the full pipeline explanation and the
 
 | File | Purpose |
 | --- | --- |
-| `deterministic_extractor_topics_comprehensive.sample.yaml` | **Recommended default.** Covers all 24 ITSM practices, all 8 service management domains, and cross-cutting risk/compliance themes -- ready to use as-is. |
-| `deterministic_extractor_topics_finops_comprehensive.sample.yaml` | **Recommended default.** Covers all 22 FinOps Foundation capabilities, all 9 legacy domains, and cross-cutting financial/risk themes -- ready to use as-is. |
+| `deterministic_extractor_topics_generic.sample.yaml` | Structure-agnostic starter with broad findings/recommendation patterns for mixed or unfamiliar domains. |
+| `deterministic_extractor_topics_comprehensive.sample.yaml` | Domain-specific ITSM starter covering the ITSM practices/domains and cross-cutting themes. |
+| `deterministic_extractor_topics_finops_comprehensive.sample.yaml` | Domain-specific FinOps starter covering FinOps capabilities/domains and cross-cutting themes. |
 | `deterministic_extractor_topics.sample.yaml` | Small, heavily-commented walkthrough of the `--topics-config` schema itself (ITSM) -- read this first if you need to write a narrower, custom config. |
 | `deterministic_extractor_topics_finops.sample.yaml` | Same walkthrough, FinOps schema. |
+
+Detailed field definitions, regular-expression examples, and document structure
+guidance are in [`GLOSSARY.md`](GLOSSARY.md).
 
 #### CLI Options
 
@@ -162,6 +174,7 @@ See the script's own module docstring for the full pipeline explanation and the
 | --- | --- |
 | `--input-dir` | Directory of source documents, a single document, or a single pre-chunked JSON file. |
 | `--topics-config` | Path to a JSON or YAML topics configuration file. |
+| `--structure-report` | Optional JSON inventory of parsed documents, locations, and text previews. |
 | `--schema-type` | `finops` or `itsm_maturity`. |
 | `--output-json` | File path to write the final merged assessment JSON to. |
 | `--base-json` | Optional existing assessment JSON to merge new evidence into. |
