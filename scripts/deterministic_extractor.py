@@ -1245,6 +1245,16 @@ def match_topics(
         threshold = topic.sim_threshold_override if topic.sim_threshold_override is not None else sim_threshold
         topic_lsa = lsa_scores.get(t_idx, [])
         candidates: List[MatchedStatement] = []
+        logger.debug(
+            "Matching topic=%r target=%s seed_phrases=%r match_patterns=%r "
+            "sentiment_filter=%s similarity_threshold=%.4f",
+            topic.name,
+            topic.schema_target.kind,
+            topic.seed_phrases,
+            topic.match_patterns,
+            topic.sentiment_filter,
+            threshold,
+        )
 
         for s_idx, sentence in enumerate(sentences):
             lsa = topic_lsa[s_idx] if s_idx < len(topic_lsa) else 0.0
@@ -1252,12 +1262,42 @@ def match_topics(
             matched_patterns = _matching_patterns(sentence.text, topic.match_patterns)
             pattern_score = 1.0 if matched_patterns else 0.0
             combined = max(pattern_score, 0.6 * lsa + 0.4 * fuzzy)
+            source_location = (
+                f"{sentence.source_file} {sentence.location} "
+                f"sentence {sentence.sent_index_in_block + 1}"
+            )
             if combined < threshold:
+                logger.debug(
+                    "topic=%r source=%s decision=below_similarity_threshold "
+                    "lsa=%.4f fuzzy=%.4f regex=%r combined=%.4f threshold=%.4f text=%r",
+                    topic.name,
+                    source_location,
+                    lsa,
+                    fuzzy,
+                    matched_patterns,
+                    combined,
+                    threshold,
+                    sentence.text,
+                )
                 continue
 
             polarity = sia.polarity_scores(sentence.text)
             compound = polarity["compound"]
             if not _sentiment_passes(compound, topic.sentiment_filter, sentiment_threshold):
+                logger.debug(
+                    "topic=%r source=%s decision=excluded_by_sentiment "
+                    "lsa=%.4f fuzzy=%.4f regex=%r combined=%.4f sentiment=%.4f "
+                    "sentiment_filter=%s text=%r",
+                    topic.name,
+                    source_location,
+                    lsa,
+                    fuzzy,
+                    matched_patterns,
+                    combined,
+                    compound,
+                    topic.sentiment_filter,
+                    sentence.text,
+                )
                 continue
 
             gist = _tabular_row_gist(sentence.text) or distill_svo_gist(sentence.spacy_span)
@@ -1270,9 +1310,43 @@ def match_topics(
                 extracted_money=[m.strip() for m in _MONEY_RE.findall(sentence.text)],
                 extracted_percentages=[p.strip() for p in _PERCENT_RE.findall(sentence.text)],
             ))
+            logger.debug(
+                "topic=%r source=%s decision=matched_by_%s lsa=%.4f fuzzy=%.4f "
+                "regex=%r combined=%.4f sentiment=%.4f gist=%r text=%r",
+                topic.name,
+                source_location,
+                "regex" if matched_patterns else "similarity",
+                lsa,
+                fuzzy,
+                matched_patterns,
+                combined,
+                compound,
+                gist,
+                sentence.text,
+            )
 
         candidates.sort(key=lambda m: m.combined_score, reverse=True)
-        results.extend(candidates[:max_statements_per_topic])
+        retained = candidates[:max_statements_per_topic]
+        logger.debug(
+            "topic=%r candidate_count=%d retained_count=%d max_statements_per_topic=%d",
+            topic.name,
+            len(candidates),
+            len(retained),
+            max_statements_per_topic,
+        )
+        for rank, match in enumerate(candidates, start=1):
+            decision = "retained" if rank <= max_statements_per_topic else "excluded_by_topic_limit"
+            logger.debug(
+                "topic=%r rank=%d decision=%s combined=%.4f source=%s %s sentence=%d",
+                topic.name,
+                rank,
+                decision,
+                match.combined_score,
+                match.sentence.source_file,
+                match.sentence.location,
+                match.sentence.sent_index_in_block + 1,
+            )
+        results.extend(retained)
 
     return results
 

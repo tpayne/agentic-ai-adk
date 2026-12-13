@@ -65,6 +65,28 @@ locations, and up to five short previews per document. Use it to confirm that
 the expected documents and useful text were loaded. The report can contain
 source excerpts; store it where the source material is allowed to be stored.
 
+Add `--verbose` (or `-v`) to see exactly what each topic is compared against:
+
+```bash
+uv run --directory shared/process_toolkit --extra deterministic-nlp \
+    python ../../scripts/deterministic_extractor.py \
+    --input-dir path/to/assessment_documents \
+    --topics-config ../../scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
+    --schema-type finops \
+    --output-json output/finops_data.json \
+    --verbose
+```
+
+Verbose diagnostics include each topic's seed phrases, regex patterns, and
+threshold; each sentence with its source location; LSA, fuzzy, regex, and
+combined scores; sentiment result when evaluated; the match/exclusion reason;
+and whether a candidate was retained or removed by the per-topic limit. For
+example, look for `decision=matched_by_regex`,
+`decision=matched_by_similarity`, `decision=below_similarity_threshold`,
+`decision=excluded_by_sentiment`, and `decision=excluded_by_topic_limit`.
+This mode can produce a lot of output on large corpora. It prints source
+sentences and should be handled with the same care as the original documents.
+
 The input directory is traversed recursively. Supported binary document readers
 include PDF, DOCX, PPTX, XLS, and XLSX. Text formats include CSV/TSV, Markdown,
 HTML, XML, JSON, YAML, TOML, INI, and UTF-8/UTF-16 text. Unknown extensions are
@@ -399,6 +421,8 @@ expected document structure.
 - Raise `--sim-threshold`, or set a higher per-topic `sim_threshold`.
 - Use `sentiment_filter` only when sentiment is an appropriate criterion.
 - Reduce `--max-statements-per-topic` to retain fewer top-ranked sentences.
+- Run with `--verbose` to identify which phrase/pattern and score admitted each
+  sentence, or why a candidate was excluded.
 
 ### Wrong organization name
 

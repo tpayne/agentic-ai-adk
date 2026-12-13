@@ -14,6 +14,7 @@ own always-installed dependency set, and the main process_toolkit test suite
 
 import importlib.util
 import json
+import logging
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -185,30 +186,44 @@ def test_topics_can_use_regex_patterns_without_seed_phrases(tmp_path):
     assert de._matching_patterns("Security exposure increased this year.", topics[0].match_patterns)
 
 
-def test_regex_topic_matches_sentences_independent_of_similarity_seeds():
-    sentence = "The service interruption affected several teams during the rollout."
-    parsed = _NLP(sentence)
+def test_regex_topic_matches_independent_of_similarity_and_debugs_decisions(caplog):
+    matching_text = "The service interruption affected several teams during the rollout."
+    rejected_text = "The internal steering group meets on Tuesday."
+    parsed = _NLP(matching_text)
     span = list(parsed.sents)[0]
+    rejected_span = list(_NLP(rejected_text).sents)[0]
     topic = de.TopicConfig(
         name="Service interruption",
         schema_target=de.SchemaTarget(kind="observation", domain="General"),
         seed_phrases=[],
         match_patterns=[r"\bservice interruption\b"],
     )
-    sentences = [de.Sentence(sentence, "notes.txt", "Paragraph 1", 0, span)]
+    sentences = [
+        de.Sentence(matching_text, "nested/notes.txt", "Paragraph 1", 0, span),
+        de.Sentence(rejected_text, "nested/notes.txt", "Paragraph 2", 0, rejected_span),
+    ]
 
-    matches = de.match_topics(
-        sentences,
-        [topic],
-        de.SentimentIntensityAnalyzer(),
-        sim_threshold=0.9,
-        sentiment_threshold=0.05,
-        max_statements_per_topic=5,
-    )
+    with caplog.at_level(logging.DEBUG, logger=de.logger.name):
+        matches = de.match_topics(
+            sentences,
+            [topic],
+            de.SentimentIntensityAnalyzer(),
+            sim_threshold=0.9,
+            sentiment_threshold=0.05,
+            max_statements_per_topic=5,
+        )
 
     assert len(matches) == 1
     assert matches[0].pattern_score == 1.0
     assert matches[0].matched_patterns == [r"\bservice interruption\b"]
+    diagnostics = "\n".join(record.getMessage() for record in caplog.records)
+    assert "seed_phrases=[]" in diagnostics
+    assert "match_patterns=['\\\\bservice interruption\\\\b']" in diagnostics
+    assert "decision=matched_by_regex" in diagnostics
+    assert "decision=below_similarity_threshold" in diagnostics
+    assert "nested/notes.txt" in diagnostics
+    assert matching_text in diagnostics
+    assert rejected_text in diagnostics
 
 
 @pytest.mark.parametrize(

@@ -41,8 +41,14 @@ uv run --directory shared/process_toolkit --extra deterministic-nlp \
     --schema-type finops \
     --organization-name "Example Organization" \
     --output-json output/finops_data.json \
+    --verbose \
     --structure-report output/source_structure.json
 ```
+
+Use `--verbose` (or `-v`) to log each topic's seed phrases and patterns and
+each sentence's similarity, sentiment, match, and exclusion decisions. This is
+useful when tuning YAML rules; it can produce a large log and includes source
+text, so treat logs as assessment data.
 
 Add `--generate-artifacts` to generate DOCX, PPTX, and XLSX outputs after valid
 assessment JSON is saved. Use `--artifact-output-dir` to choose their destination.
@@ -57,6 +63,7 @@ supported syntax, examples, and tuning advice.
 | `--output-json` | Destination for the merged assessment JSON. |
 | `--base-json` | Existing assessment JSON to merge new qualitative evidence into. |
 | `--structure-report` | Optional inventory of parsed files, locations, and short text previews. |
+| `-v, --verbose` | Emit per-topic/per-sentence matching diagnostics; logs source excerpts. |
 | `--generate-artifacts` | Generate DOCX/PPTX/XLSX from the valid output JSON. |
 | `--artifact-output-dir` | Asset directory; requires `--generate-artifacts`. |
 | `--organization-name` | Explicit organization name; overrides the YAML value. |
