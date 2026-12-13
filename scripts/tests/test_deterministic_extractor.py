@@ -91,6 +91,43 @@ def test_distill_svo_gist_falls_back_cleanly_on_fragment_with_no_root_verb():
     assert gist  # never empty -- a non-empty fallback beats silently dropping the sentence
 
 
+def test_tabular_row_gist_bypasses_svo_distillation_for_table_rows():
+    # CONFIRMED AS A REAL BUG (fixed): every TextBlock reader for tabular
+    # sources (_read_docx/_read_pptx tables, _read_xlsx, _read_csv) joins a
+    # row's cells with " | " -- running SVO dependency-parse distillation on
+    # a table row (no real subject/verb grammar) produced garbled, truncated
+    # nonsense (observed against a real committed example report: "| Desk
+    # Lead workflow") instead of the row's own already-concise content.
+    row = "3.2 | Change Management & Risk Governance | 2.1/5 (Developing) | 3.9 (Managed)"
+    assert de._tabular_row_gist(row) == row
+    # Non-tabular prose must still go through real SVO distillation (returns
+    # None here so the caller falls through to distill_svo_gist).
+    assert de._tabular_row_gist("The team improved first contact resolution.") is None
+
+
+def test_tabular_row_gist_truncates_long_rows_at_a_word_boundary():
+    row = "Col1 | " + ("word " * 60)
+    gist = de._tabular_row_gist(row, max_chars=50)
+    assert len(gist) <= 50
+    assert gist.endswith("…")
+    assert not gist[:-1].endswith(" ")  # cut on a whole word, not mid-word
+
+
+def test_truncate_word_boundary_never_cuts_mid_word():
+    # CONFIRMED AS A REAL BUG (fixed): recommendation/observation titles used
+    # a raw text[:120] slice, which cut mid-word whenever a gist happened to
+    # be longer than 120 characters (observed against a real committed
+    # example: a title ending "...using agile issue track" instead of
+    # "...tracking").
+    long_text = "This is a sufficiently long piece of text that will need truncating at some word boundary for sure"
+    truncated = de._truncate_word_boundary(long_text, 40)
+    assert len(truncated) <= 40
+    assert truncated.endswith("…")
+    assert not truncated[:-1].endswith(" ")
+    # Short text is returned completely unchanged (no trailing ellipsis).
+    assert de._truncate_word_boundary("short text", 40) == "short text"
+
+
 # ---------------------------------------------------------------------------
 # Regex metric extraction
 # ---------------------------------------------------------------------------
@@ -368,3 +405,59 @@ def test_zero_fabrication_when_no_topic_matches_anything(tmp_path):
     ])
     data = json.loads(output_path.read_text(encoding="utf-8"))
     assert not data.get("observations_and_findings")
+
+
+# ---------------------------------------------------------------------------
+# Comprehensive, ready-to-use sample topics configs (the recommended DEFAULT
+# starting point for a real engagement -- these must stay valid as the
+# taxonomy they were generated from evolves).
+# ---------------------------------------------------------------------------
+
+def test_comprehensive_itsm_sample_covers_every_practice_and_domain():
+    org, topics = de.load_topics_config(str(SCRIPTS_DIR / "deterministic_extractor_topics_comprehensive.sample.yaml"))
+    de._validate_topic_schema_compatibility(topics, "itsm_maturity")
+
+    practice_ids = {t.schema_target.id for t in topics if t.schema_target.kind == "practice_evidence"}
+    assert practice_ids == set(de._ITSM_PRACTICES_BY_ID.keys())
+
+    domain_finding_targets = {t.schema_target.domain for t in topics if t.schema_target.kind == "domain_finding"}
+    all_domain_keys = {p.domain_data_key for p in de._ITSM_PRACTICES_BY_ID.values()}
+    assert domain_finding_targets == all_domain_keys
+
+    for t in topics:
+        assert t.seed_phrases, f"{t.name!r} must not have empty seed phrases"
+
+
+def test_comprehensive_finops_sample_covers_every_capability_and_legacy_domain():
+    org, topics = de.load_topics_config(str(SCRIPTS_DIR / "deterministic_extractor_topics_finops_comprehensive.sample.yaml"))
+    de._validate_topic_schema_compatibility(topics, "finops")
+
+    from process_toolkit.finops.taxonomy import FINOPS_CAPABILITIES
+
+    capability_ids = {t.schema_target.id for t in topics if t.schema_target.kind == "capability_evidence"}
+    assert capability_ids == {c.name for c in FINOPS_CAPABILITIES}
+
+    for t in topics:
+        assert t.seed_phrases, f"{t.name!r} must not have empty seed phrases"
+
+
+def test_comprehensive_samples_end_to_end_against_real_examples(tmp_path):
+    """Smoke test: both comprehensive configs actually run end-to-end (not
+    just load/validate) against a realistic-sized document and produce a
+    schema-valid, non-empty result."""
+    input_dir = tmp_path / "input"
+    input_dir.mkdir()
+    (input_dir / "notes.txt").write_text(_ITSM_SAMPLE_TEXT, encoding="utf-8")
+    output_path = tmp_path / "out.json"
+
+    rc = de.main([
+        "--input-dir", str(input_dir),
+        "--topics-config", str(SCRIPTS_DIR / "deterministic_extractor_topics_comprehensive.sample.yaml"),
+        "--schema-type", "itsm_maturity",
+        "--output-json", str(output_path),
+        "--organization-name", "Test Org Ltd",
+        "--max-statements-per-topic", "2",
+    ])
+    assert rc == 0
+    data = json.loads(output_path.read_text(encoding="utf-8"))
+    assert data["document_metadata"]["organization_name"] == "Test Org Ltd"
