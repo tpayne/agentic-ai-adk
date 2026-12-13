@@ -28,9 +28,13 @@ JSON keys, or spreadsheet columns.
 
 ```bash
 uv sync --project shared/process_toolkit --extra deterministic-nlp
-uv run --project shared/process_toolkit --extra deterministic-nlp \
+uv run --system-certs --project shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
+
+`--system-certs` makes uv use the operating system's trusted certificate store;
+it is needed on some managed networks whose certificate authority is not in
+uv's bundled trust store. It keeps TLS certificate validation enabled.
 
 Run the model-install command again after a later `uv sync`: the model is
 installed separately from the project dependencies, so `uv sync` removes it

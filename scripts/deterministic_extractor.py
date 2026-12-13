@@ -56,7 +56,7 @@ into this toolkit (spreadsheet import, CSV telemetry hints).
 SETUP (needs network; the script itself never does)
 -------------------------------------------------------------------
     uv sync --project shared/process_toolkit --extra deterministic-nlp
-    uv run --project shared/process_toolkit --extra deterministic-nlp \\
+    uv run --system-certs --project shared/process_toolkit --extra deterministic-nlp \\
         python -m spacy download en_core_web_sm
 
 Run the model-install command again after a later ``uv sync``.
@@ -186,9 +186,9 @@ except ImportError:
 if _MISSING:
     sys.stderr.write(
         "deterministic_extractor.py: missing required package(s): " + ", ".join(_MISSING) + "\n\n"
-        "This script needs the 'deterministic-nlp' optional dependency group. One-time setup:\n\n"
+        "This script needs the 'deterministic-nlp' optional dependency group. Setup (repeat the model install after uv sync):\n\n"
         "    uv sync --project shared/process_toolkit --extra deterministic-nlp\n"
-        "    uv run --project shared/process_toolkit --extra deterministic-nlp \\\n"
+        "    uv run --system-certs --project shared/process_toolkit --extra deterministic-nlp \\\n"
         "        python -m spacy download en_core_web_sm\n\n"
         "Then re-run this script via:\n\n"
         "    uv run --project shared/process_toolkit --extra deterministic-nlp \\\n"
@@ -1578,7 +1578,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except OSError:
         logger.error(
             "spaCy model %r is not installed. Run:\n"
-            "  uv run --project shared/process_toolkit --extra deterministic-nlp python -m spacy download %s",
+            "  uv run --system-certs --project shared/process_toolkit --extra deterministic-nlp python -m spacy download %s",
             args.spacy_model, args.spacy_model,
         )
         return 2

@@ -32,7 +32,8 @@ for _missing_name in ("yaml", "rapidfuzz", "vaderSentiment", "sklearn", "spacy")
 if importlib.util.find_spec("en_core_web_sm") is None:
     pytest.skip(
         "spaCy model 'en_core_web_sm' not installed -- run: "
-        "uv run --extra deterministic-nlp python -m spacy download en_core_web_sm",
+        "uv run --system-certs --project shared/process_toolkit --extra deterministic-nlp "
+        "python -m spacy download en_core_web_sm",
         allow_module_level=True,
     )
 if not FINOPS_EXAMPLE_JSON.is_file() or not ITSM_EXAMPLE_JSON.is_file():

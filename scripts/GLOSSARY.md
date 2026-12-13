@@ -41,9 +41,14 @@ Install the optional packages and spaCy model:
 
 ```bash
 uv sync --project shared/process_toolkit --extra deterministic-nlp
-uv run --project shared/process_toolkit --extra deterministic-nlp \
+uv run --system-certs --project shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
+
+`--system-certs` tells uv to use the operating system's trusted certificate
+store while downloading the model. This is required on some managed networks
+whose certificate authority is not included in uv's bundled trust store; TLS
+certificate validation remains enabled.
 
 If you run `uv sync` again later, rerun the model-install command too. The spaCy
 model is installed separately from the project dependencies and is removed

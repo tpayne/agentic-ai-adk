@@ -30,7 +30,7 @@ dependencies = [
 # classical-NLP replacement for the semantic extraction/summarization stage
 # of the FinOps/ITSM Maturity ETL pipelines. Everything else in this package
 # runs without these. After syncing, also install the spaCy model (needs network).
-#   uv run --project shared/process_toolkit --extra deterministic-nlp \
+#   uv run --system-certs --project shared/process_toolkit --extra deterministic-nlp \
 #       python -m spacy download en_core_web_sm
 deterministic-nlp = [
     "scikit-learn>=1.3.0",
