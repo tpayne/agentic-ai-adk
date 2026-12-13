@@ -4,8 +4,8 @@
 # cosine similarity blended with rapidfuzz fuzzy matching, see the script's own module
 # docstring), then filtered by the requested sentiment polarity, then distilled into a
 # concise Subject-Verb-Object gist with full source traceability (filename + page/slide/
-# sheet!row/paragraph + the original sentence) before being written into the location named
-# by its own `schema_target`.
+# sheet!row/paragraph + sentence index + the original sentence) before being written into
+# the location named by its own `schema_target`.
 #
 # `schema_target.kind` controls exactly where a topic's surviving statements land:
 #   observation            -> top-level observations_and_findings[]

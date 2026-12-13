@@ -100,7 +100,7 @@ feeding its results through the SAME `etl_merge_finops_extractions` /
 already uses -- so the output is guaranteed compatible with every existing report/deck/
 spreadsheet generator. Never fabricates a numeric maturity/capability score; only populates
 qualitative findings/recommendations/evidence text, each with full source traceability
-(filename + page/slide/sheet!row/paragraph + the original sentence).
+(filename + page/slide/sheet!row/paragraph + sentence index + the original sentence).
 
 One-time setup (needs network once; the script itself makes zero network calls):
 
@@ -116,10 +116,29 @@ Usage:
 uv run --directory shared/process_toolkit --extra deterministic-nlp \
     python ../../scripts/deterministic_extractor.py \
     --input-dir path/to/source_documents \
-    --topics-config scripts/deterministic_extractor_topics.sample.yaml \
+    --topics-config ../../scripts/deterministic_extractor_topics.sample.yaml \
     --schema-type itsm_maturity \
     --output-json output/itsm_maturity_data.json
 ```
+
+To also generate the Word report, PowerPoint deck, and Excel workbook from the
+new JSON in the same run, add `--generate-artifacts`. Assets are written beside
+the JSON by default; override this with `--artifact-output-dir`:
+
+```bash
+uv run --directory shared/process_toolkit --extra deterministic-nlp \
+    python ../../scripts/deterministic_extractor.py \
+    --input-dir path/to/source_documents \
+    --topics-config ../../scripts/deterministic_extractor_topics.sample.yaml \
+    --schema-type itsm_maturity \
+    --output-json output/itsm_maturity_data.json \
+    --generate-artifacts \
+    --artifact-output-dir output/generated_assets
+```
+
+Asset generation runs only after a valid JSON is persisted. If either extraction
+validation or asset generation fails, the command exits nonzero. `--no-persist`
+cannot be combined with `--generate-artifacts`.
 
 See the script's own module docstring for the full pipeline explanation and the
 `--topics-config` schema, and `deterministic_extractor_topics.sample.yaml` /
@@ -135,6 +154,8 @@ examples (one per schema type).
 | `--schema-type` | `finops` or `itsm_maturity`. |
 | `--output-json` | File path to write the final merged assessment JSON to. |
 | `--base-json` | Optional existing assessment JSON to merge new evidence into. |
+| `--generate-artifacts` | After persisting valid JSON, run `regenerate_artifacts.py` for DOCX, PPTX, and XLSX output. |
+| `--artifact-output-dir` | Optional asset destination; defaults to the output JSON's directory. Requires `--generate-artifacts`. |
 | `--organization-name` | Override the organization name (else topics-config value, else best-effort ORG-entity detection). |
 | `--sim-threshold` | Minimum blended similarity score `[0-1]` for a sentence to match a topic (default `0.25`). |
 | `--sentiment-threshold` | VADER compound-score magnitude threshold for negative/positive filters (default `0.05`). |

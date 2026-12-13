@@ -139,6 +139,7 @@ def test_end_to_end_against_real_itsm_maturity_example(tmp_path):
 
     domain_findings = data["service_management_domains"]["service_desk_and_experience"]["findings"]
     assert any("deflection" in f.lower() or "resolution" in f.lower() for f in domain_findings)
+    assert all("sentence " in finding for finding in domain_findings)
 
     prac = next(p for p in data["practice_assessments"] if p["id"] == "3.2")
     assert prac["current_situation"]

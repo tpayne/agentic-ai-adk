@@ -76,6 +76,15 @@ USAGE
         --base-json output/finops_data.json \\
         --output-json output/finops_data.json
 
+    # Extract and then generate Word, PowerPoint, and Excel assets:
+    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
+        python ../../scripts/deterministic_extractor.py \\
+        --input-dir path/to/source_documents \\
+        --topics-config path/to/topics.yaml \\
+        --schema-type itsm_maturity \\
+        --output-json output/itsm_maturity_data.json \\
+        --generate-artifacts
+
 TOPICS CONFIG (JSON or YAML -- see also scripts/deterministic_extractor_topics.sample.yaml
 and scripts/deterministic_extractor_topics_finops.sample.yaml)
 ----------------------------------------------------------------------------------------------
@@ -118,6 +127,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -211,6 +221,10 @@ _SCHEMA_TARGET_KINDS = frozenset({
     "practice_evidence",
     "capability_evidence",
 })
+_SCHEMA_TARGET_KINDS_BY_SCHEMA = {
+    "finops": _SCHEMA_TARGET_KINDS - {"practice_evidence"},
+    "itsm_maturity": _SCHEMA_TARGET_KINDS - {"capability_evidence"},
+}
 
 _SEVERITIES = frozenset({"Critical", "High", "Medium", "Low"})
 _PRIORITIES = frozenset({"P1", "P2", "P3"})
@@ -375,6 +389,20 @@ def _dedupe_preserve_order(items: Sequence[str]) -> List[str]:
     return out
 
 
+def _validate_topic_schema_compatibility(topics: List[TopicConfig], schema_type: str) -> None:
+    allowed_kinds = _SCHEMA_TARGET_KINDS_BY_SCHEMA[schema_type]
+    incompatible = [
+        f"{topic.name!r} ({topic.schema_target.kind})"
+        for topic in topics
+        if topic.schema_target.kind not in allowed_kinds
+    ]
+    if incompatible:
+        raise ValueError(
+            f"--schema-type {schema_type!r} does not support schema_target.kind for: "
+            + ", ".join(incompatible)
+        )
+
+
 # ---------------------------------------------------------------------------
 # Document loading -- raw files OR a pre-chunked JSON (list of {"text",
 # "source_file", "location"} dicts, e.g. already produced by this toolkit's
@@ -458,6 +486,21 @@ def _read_xlsx(path: str) -> List[TextBlock]:
     return blocks
 
 
+def _read_xls(path: str) -> List[TextBlock]:
+    import xlrd
+    blocks = []
+    try:
+        workbook = xlrd.open_workbook(path)
+        for sheet in workbook.sheets():
+            for r_idx in range(sheet.nrows):
+                cells = [str(c).strip() for c in sheet.row_values(r_idx) if c is not None and str(c).strip()]
+                if cells:
+                    blocks.append(TextBlock(os.path.basename(path), f"{sheet.name}!Row{r_idx + 1}", " | ".join(cells)))
+    except Exception as e:
+        logger.warning("Could not read XLS %s: %s", path, e)
+    return blocks
+
+
 def _read_csv(path: str) -> List[TextBlock]:
     import csv
     blocks = []
@@ -491,7 +534,7 @@ _FILE_READERS = {
     ".docx": _read_docx,
     ".pptx": _read_pptx,
     ".xlsx": _read_xlsx,
-    ".xls": _read_xlsx,
+    ".xls": _read_xls,
     ".csv": _read_csv,
     ".txt": _read_plain_text,
     ".md": _read_plain_text,
@@ -817,6 +860,7 @@ def _source_evidence(m: MatchedStatement) -> Dict[str, Any]:
     return {
         "source_file": m.sentence.source_file,
         "location": m.sentence.location,
+        "sentence_index": m.sentence.sent_index_in_block + 1,
         "sentence": m.sentence.text,
         "match_method": "tfidf_lsa+rapidfuzz+vader+spacy_svo",
         "match_score": round(m.combined_score, 4),
@@ -830,7 +874,11 @@ def _source_evidence(m: MatchedStatement) -> Dict[str, Any]:
 
 
 def _inline_citation(m: MatchedStatement) -> str:
-    return f"{m.gist} [source: {m.sentence.source_file}, {m.sentence.location}]"
+    sentence_number = m.sentence.sent_index_in_block + 1
+    return (
+        f"{m.gist} [source: {m.sentence.source_file}, {m.sentence.location}, "
+        f"sentence {sentence_number}]"
+    )
 
 
 def _first_money(m: MatchedStatement) -> str:
@@ -969,6 +1017,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--schema-type", required=True, choices=("finops", "itsm_maturity"), help="Which assessment schema to populate.")
     p.add_argument("--output-json", required=True, help="File path to write the final merged assessment JSON to.")
     p.add_argument("--base-json", default=None, help="Optional existing assessment JSON to merge new evidence into (e.g. a prior partial assessment).")
+    p.add_argument("--generate-artifacts", action="store_true", help="After writing valid JSON, run regenerate_artifacts.py to generate DOCX, PPTX, and XLSX assets.")
+    p.add_argument("--artifact-output-dir", default=None, help="Optional destination for generated assets (defaults to the output JSON's directory). Requires --generate-artifacts.")
     p.add_argument("--organization-name", default=None, help="Override the organization name (else taken from the topics config, else best-effort ORG-entity detection).")
     p.add_argument("--sim-threshold", type=float, default=0.25, help="Minimum blended similarity score [0-1] for a sentence to match a topic (default: 0.25).")
     p.add_argument("--sentiment-threshold", type=float, default=0.05, help="VADER compound-score magnitude threshold for negative/positive sentiment filters (default: 0.05).")
@@ -984,12 +1034,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
+    if args.artifact_output_dir and not args.generate_artifacts:
+        logger.error("--artifact-output-dir requires --generate-artifacts.")
+        return 2
+    if args.generate_artifacts and args.no_persist:
+        logger.error("--generate-artifacts requires persisted output; remove --no-persist.")
+        return 2
+
     if "_trf" in args.spacy_model or "transformer" in args.spacy_model:
         logger.error("Refusing to load %r -- transformer-based spaCy pipelines are out of scope for this script (NO neural networks). Use en_core_web_sm or en_core_web_md.", args.spacy_model)
         return 2
 
     try:
         organization_name_cfg, topics = load_topics_config(args.topics_config)
+        _validate_topic_schema_compatibility(topics, args.schema_type)
     except ValueError as e:
         logger.error("Invalid topics config: %s", e)
         return 2
@@ -1069,7 +1127,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         json.dump(merge_result["data"], f, indent=2, ensure_ascii=False)
     logger.info("Wrote %s (valid=%s).", args.output_json, merge_result.get("is_valid"))
 
-    return 0 if merge_result.get("is_valid") else 1
+    if not merge_result.get("is_valid"):
+        return 1
+    if args.generate_artifacts:
+        command = [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "regenerate_artifacts.py"),
+            "--input",
+            args.output_json,
+        ]
+        if args.artifact_output_dir:
+            command.extend(["--output-dir", args.artifact_output_dir])
+        logger.info("Generating DOCX, PPTX, and XLSX assets from %s ...", args.output_json)
+        try:
+            result = subprocess.run(command, check=False)
+        except OSError as e:
+            logger.error("Could not start artifact generation: %s", e)
+            return 1
+        if result.returncode != 0:
+            logger.error("Artifact generation failed with exit code %d.", result.returncode)
+            return result.returncode if result.returncode > 0 else 1
+
+    return 0
 
 
 def _best_effort_organization_name(sentences: List[Sentence]) -> Optional[str]:

@@ -16,6 +16,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -131,6 +132,20 @@ def test_load_topics_config_valid(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "schema_type,kind",
+    [("finops", "practice_evidence"), ("itsm_maturity", "capability_evidence")],
+)
+def test_topic_schema_type_rejects_unsupported_target_kinds(schema_type, kind):
+    topic = de.TopicConfig(
+        name="Unsupported target",
+        schema_target=de.SchemaTarget(kind=kind),
+        seed_phrases=["example"],
+    )
+    with pytest.raises(ValueError, match="does not support schema_target.kind"):
+        de._validate_topic_schema_compatibility([topic], schema_type)
+
+
+@pytest.mark.parametrize(
     "bad_yaml,expected_fragment",
     [
         ("topics: []\n", "non-empty list"),
@@ -171,6 +186,31 @@ def test_practice_evidence_auto_enriches_seed_phrases_from_taxonomy(tmp_path):
     assert "my custom seed" in seeds
     assert len(seeds) > 1  # taxonomy name/short_name/aliases/description were appended
     assert topics[0].schema_target.domain == "service_transition_and_change"
+
+
+def test_load_text_blocks_reads_legacy_xls(monkeypatch, tmp_path):
+    class FakeSheet:
+        name = "Overview"
+        nrows = 2
+
+        def row_values(self, row_index):
+            return [["Status", "Ready"], ["", "93%"]][row_index]
+
+    workbook = SimpleNamespace(sheets=lambda: [FakeSheet()])
+    monkeypatch.setitem(
+        sys.modules,
+        "xlrd",
+        SimpleNamespace(open_workbook=lambda path: workbook),
+    )
+    legacy_xls = tmp_path / "assessment.xls"
+    legacy_xls.write_bytes(b"test")
+
+    blocks = de.load_text_blocks(str(legacy_xls))
+
+    assert [(block.location, block.text) for block in blocks] == [
+        ("Overview!Row1", "Status | Ready"),
+        ("Overview!Row2", "93%"),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -220,6 +260,7 @@ def test_end_to_end_itsm_maturity_extraction_is_schema_valid(tmp_path):
     assert finding["id"] == "FIND-01"
     assert "source_evidence" in finding
     assert finding["source_evidence"][0]["source_file"] == "notes.txt"
+    assert finding["source_evidence"][0]["sentence_index"] > 0
     # Never fabricates a numeric maturity/dimension score.
     for prac in data.get("practice_assessments", []):
         assert "current_dimensions" not in prac or not prac["current_dimensions"]
@@ -260,6 +301,42 @@ def test_end_to_end_finops_extraction_is_schema_valid(tmp_path):
     assert data["document_metadata"]["organization_name"] == "Test FinOps Corp"
     assert len(data["observations_and_findings"]) >= 1
     assert len(data["actionable_recommendations"]) >= 1
+
+
+@pytest.mark.parametrize("generator_returncode", [0, 7])
+def test_generate_artifacts_runs_regenerator_and_propagates_failure(
+    tmp_path, monkeypatch, generator_returncode,
+):
+    input_dir = tmp_path / "input"
+    input_dir.mkdir()
+    (input_dir / "notes.txt").write_text(_ITSM_SAMPLE_TEXT, encoding="utf-8")
+    topics_path = tmp_path / "topics.yaml"
+    topics_path.write_text(_ITSM_TOPICS_YAML, encoding="utf-8")
+    output_path = tmp_path / "out.json"
+    artifacts_dir = tmp_path / "artifacts"
+
+    def fake_run(command, check):
+        assert check is False
+        assert command[0] == sys.executable
+        assert Path(command[1]) == REPO_ROOT / "scripts" / "regenerate_artifacts.py"
+        assert command[2:4] == ["--input", str(output_path)]
+        assert command[4:6] == ["--output-dir", str(artifacts_dir)]
+        assert json.loads(output_path.read_text(encoding="utf-8"))["assessment_type"] == "itsm_maturity"
+        return SimpleNamespace(returncode=generator_returncode)
+
+    monkeypatch.setattr(de.subprocess, "run", fake_run)
+
+    rc = de.main([
+        "--input-dir", str(input_dir),
+        "--topics-config", str(topics_path),
+        "--schema-type", "itsm_maturity",
+        "--output-json", str(output_path),
+        "--organization-name", "Test Org Ltd",
+        "--generate-artifacts",
+        "--artifact-output-dir", str(artifacts_dir),
+    ])
+
+    assert rc == generator_returncode
 
 
 def test_zero_fabrication_when_no_topic_matches_anything(tmp_path):
