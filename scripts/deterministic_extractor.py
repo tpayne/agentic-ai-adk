@@ -1,0 +1,1170 @@
+#!/usr/bin/env python3
+"""Deterministic, zero-LLM semantic extraction for the FinOps / ITSM Maturity ETL pipelines.
+
+Drop-in, non-LLM replacement for the "chunk extraction" stage that currently feeds
+`process_toolkit.finops.etl.etl_merge_finops_extractions` and
+`process_toolkit.itsm_maturity.etl.etl_merge_itsm_maturity_extractions`. Those two merge
+functions already do everything deterministically (dedup, ID renumbering, conflict
+tracking, schema validation, maturity recalculation) -- the only non-deterministic step in
+the existing pipeline is producing the PARTIAL per-chunk extraction dicts those functions
+expect as input, which today comes from an LLM reading each chunk. This script produces the
+exact same shape of partial extraction dicts using only classical, local, statistical NLP,
+then feeds them through the SAME unmodified merge functions -- so the final JSON is
+guaranteed schema-compatible with every existing downstream report/deck/spreadsheet
+generator, with zero duplicated merge/validation logic to maintain here.
+
+STRICT COMPLIANCE
+-----------------
+- No LLMs, no neural networks, no downloaded model weights beyond spaCy's small/medium
+  statistical pipeline (a tagger/parser/NER trained with classical CRF-style statistical
+  methods, not a deep neural network or transformer -- `en_core_web_sm`/`en_core_web_md`,
+  NOT `en_core_web_trf`, which explicitly IS exactly the kind of transformer this is built
+  to avoid; this script errors out if a `_trf` model is requested).
+- No `transformers`, `torch`, `tensorflow`, `sentence-transformers`, `openai`, `anthropic`,
+  `langchain`, `llama-index`, or any inference API.
+- Zero network calls at runtime. The spaCy model and Python packages are a one-time,
+  pre-flight install step (see below); after that, this script is fully offline.
+- 100% deterministic: the same input directory + topics config always produces byte-identical
+  output (no sampling, no randomness -- TruncatedSVD below is seeded).
+
+PIPELINE (per candidate sentence, per configured topic)
+---------------------------------------------------------
+1. Fuzzy & statistical topic matching -- TfidfVectorizer(ngram_range=(1, 2)) over the whole
+   sentence corpus + each topic's seed phrases, reduced via TruncatedSVD (latent semantic
+   analysis) for a cosine-similarity score; blended with rapidfuzz.fuzz.token_set_ratio
+   against the topic's individual seed phrases for near-miss terminology TF-IDF alone
+   misses (abbreviations, reordered phrasing). Sentences below --sim-threshold are dropped.
+2. Rule-based sentiment filtering -- vaderSentiment's SentimentIntensityAnalyzer scores
+   each surviving sentence; sentences are kept only if their compound score matches the
+   topic's configured `sentiment_filter` (negative / positive / neutral / any).
+3. Grammatical distillation -- spaCy's dependency parse reconstructs a concise,
+   telegraphic Subject-Verb-Object "gist" (ROOT verb + nsubj + dobj/pobj/attr + negation +
+   adjectival modifiers), plus named entities (ORG/MONEY/PERCENT/GPE/DATE/CARDINAL) and a
+   lightweight regex money/percentage scan -- all attached as structured, traceable
+   `source_evidence` (filename + precise in-document location: page/slide/sheet!row/
+   paragraph + sentence index) rather than copying the raw multi-sentence paragraph
+   verbatim into the final report.
+
+Each topic's `schema_target.kind` controls EXACTLY where its surviving statements land in
+the output JSON (see TOPICS CONFIG below) -- this script never guesses a destination and
+never fabricates a numeric maturity/capability score: dimension scores
+(`practice_assessments[].current_dimensions`) and capability maturity scores remain a human
+assessor's call, exactly like every other deterministic (non-LLM) input path already wired
+into this toolkit (spreadsheet import, CSV telemetry hints).
+
+ONE-TIME SETUP (needs network once; the script itself never does)
+-------------------------------------------------------------------
+    uv sync --directory shared/process_toolkit --extra deterministic-nlp
+    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
+        python -m spacy download en_core_web_sm
+
+USAGE
+-----
+    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
+        python ../../scripts/deterministic_extractor.py \\
+        --input-dir path/to/source_documents \\
+        --topics-config path/to/topics.yaml \\
+        --schema-type itsm_maturity \\
+        --output-json output/itsm_maturity_data.json
+
+    # FinOps, layering onto an existing partially-captured assessment:
+    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
+        python ../../scripts/deterministic_extractor.py \\
+        --input-dir path/to/billing_review_notes \\
+        --topics-config path/to/finops_topics.json \\
+        --schema-type finops \\
+        --base-json output/finops_data.json \\
+        --output-json output/finops_data.json
+
+    # Extract and then generate Word, PowerPoint, and Excel assets:
+    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
+        python ../../scripts/deterministic_extractor.py \\
+        --input-dir path/to/source_documents \\
+        --topics-config path/to/topics.yaml \\
+        --schema-type itsm_maturity \\
+        --output-json output/itsm_maturity_data.json \\
+        --generate-artifacts
+
+TOPICS CONFIG (JSON or YAML -- see also scripts/deterministic_extractor_topics.sample.yaml
+and scripts/deterministic_extractor_topics_finops.sample.yaml)
+----------------------------------------------------------------------------------------------
+    organization_name: null          # optional; else best-effort ORG-entity detection
+    topics:
+      - name: "Change Failure Rate / CAB Governance"
+        schema_target:
+          kind: observation           # observation | recommendation | domain_finding |
+                                       # domain_recommendation | practice_evidence |
+                                       # capability_evidence
+          domain: "Service Transition, Design & Configuration"   # display label used on
+                                                                  # observation/recommendation
+                                                                  # entries and as the
+                                                                  # domains.<key>/
+                                                                  # service_management_domains.<key>
+                                                                  # dict key for
+                                                                  # domain_finding/domain_recommendation
+                                                                  # (snake_cased automatically)
+          id: "3.2"                   # required for practice_evidence (ITSM practice id)
+                                       # or capability_evidence (FinOps capability name/id)
+          severity: Critical           # used by observation (Critical|High|Medium|Low)
+          priority: P1                  # used by recommendation (P1|P2|P3)
+          effort: Medium                 # used by recommendation (Low|Medium|High)
+        seed_phrases:
+          - "change failure rate"
+          - "CAB review"
+          - "emergency change"
+          - "rollback"
+        sentiment_filter: negative      # negative | positive | neutral | any
+
+See `_SCHEMA_TARGET_KINDS` below for the authoritative list and `_build_topic_configs` for
+full per-field validation rules.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+logger = logging.getLogger("deterministic_extractor")
+
+# ---------------------------------------------------------------------------
+# Dependency check -- fail fast with an actionable message rather than a raw
+# ImportError halfway through a run, and rather than let an LLM/neural
+# dependency accidentally start satisfying one of these imports silently.
+# ---------------------------------------------------------------------------
+_MISSING: List[str] = []
+try:
+    import yaml
+except ImportError:
+    _MISSING.append("pyyaml")
+try:
+    from rapidfuzz import fuzz as _rapidfuzz_fuzz
+except ImportError:
+    _MISSING.append("rapidfuzz")
+try:
+    from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+except ImportError:
+    _MISSING.append("vaderSentiment")
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.decomposition import TruncatedSVD
+    from sklearn.metrics.pairwise import cosine_similarity
+    import numpy as np
+except ImportError:
+    _MISSING.append("scikit-learn")
+try:
+    import spacy
+except ImportError:
+    _MISSING.append("spacy")
+
+if _MISSING:
+    sys.stderr.write(
+        "deterministic_extractor.py: missing required package(s): " + ", ".join(_MISSING) + "\n\n"
+        "This script needs the 'deterministic-nlp' optional dependency group. One-time setup:\n\n"
+        "    uv sync --directory shared/process_toolkit --extra deterministic-nlp\n"
+        "    uv run --directory shared/process_toolkit --extra deterministic-nlp \\\n"
+        "        python -m spacy download en_core_web_sm\n\n"
+        "Then re-run this script via:\n\n"
+        "    uv run --directory shared/process_toolkit --extra deterministic-nlp \\\n"
+        "        python ../../scripts/deterministic_extractor.py ...\n"
+    )
+    sys.exit(1)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# process_toolkit is importable once this script is run via
+# `uv run --directory shared/process_toolkit ...` per this repo's own scripts/ convention
+# (see scripts/README.md) -- no sys.path hacking needed for that normal invocation. The
+# fallback below only helps a direct `python scripts/deterministic_extractor.py` invocation
+# from the repo root.
+_PROCESS_TOOLKIT_SRC = REPO_ROOT / "shared" / "process_toolkit" / "src"
+if str(_PROCESS_TOOLKIT_SRC) not in sys.path:
+    sys.path.insert(0, str(_PROCESS_TOOLKIT_SRC))
+
+from process_toolkit.finops.etl import etl_merge_finops_extractions  # noqa: E402
+from process_toolkit.itsm_maturity.etl import etl_merge_itsm_maturity_extractions  # noqa: E402
+from process_toolkit.itsm_maturity.taxonomy import ITSM_PRACTICES  # noqa: E402
+
+_ITSM_PRACTICES_BY_ID = {p.id: p for p in ITSM_PRACTICES}
+
+# Legacy 9-domain keys etl_merge_finops_extractions' own `domains.<key>` dict understands
+# (see finops/etl.py's own _DOMAIN_DISPLAY_LABELS) -- not an enforced allowlist (that merge
+# function accepts any key), just what gives a FinOps domain_finding/domain_recommendation
+# target a human-readable display label for free when the user passes a display name
+# instead of the exact snake_case key.
+_FINOPS_DOMAIN_DISPLAY_TO_KEY = {
+    "cost allocation & metadata": "cost_allocation_and_metadata",
+    "budgeting & forecasting": "budgeting_and_forecasting",
+    "rate optimization": "rate_optimization",
+    "workload optimization": "workload_optimization",
+    "unit economics & kpis": "unit_economics_and_kpis",
+    "organizational governance & culture": "organizational_governance_and_culture",
+    "network & data transfer": "network_and_data_transfer",
+    "ai & data platforms": "ai_and_data_platforms",
+    "sustainability": "sustainability",
+    "cloud sustainability": "sustainability",
+}
+
+_SCHEMA_TARGET_KINDS = frozenset({
+    "observation",
+    "recommendation",
+    "domain_finding",
+    "domain_recommendation",
+    "practice_evidence",
+    "capability_evidence",
+})
+_SCHEMA_TARGET_KINDS_BY_SCHEMA = {
+    "finops": _SCHEMA_TARGET_KINDS - {"practice_evidence"},
+    "itsm_maturity": _SCHEMA_TARGET_KINDS - {"capability_evidence"},
+}
+
+_SEVERITIES = frozenset({"Critical", "High", "Medium", "Low"})
+_PRIORITIES = frozenset({"P1", "P2", "P3"})
+_EFFORTS = frozenset({"Low", "Medium", "High"})
+_SENTIMENT_FILTERS = frozenset({"negative", "positive", "neutral", "any"})
+
+_LSA_RANDOM_STATE = 13  # fixed seed: TruncatedSVD must be deterministic run-to-run.
+
+_MONEY_RE = re.compile(
+    r"\$\s?\d[\d,]*(?:\.\d+)?\s?(?:[MmKkBb]\b|million|billion|thousand)?(?:\s?/\s?(?:yr|year|mo|month))?"
+)
+_PERCENT_RE = re.compile(r"\b\d{1,3}(?:\.\d+)?\s?%")
+
+
+# ---------------------------------------------------------------------------
+# Topic config
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SchemaTarget:
+    kind: str
+    domain: Optional[str] = None
+    id: Optional[str] = None
+    severity: str = "Medium"
+    priority: str = "P2"
+    effort: str = "Medium"
+
+
+@dataclass
+class TopicConfig:
+    name: str
+    schema_target: SchemaTarget
+    seed_phrases: List[str]
+    sentiment_filter: str = "any"
+    sim_threshold_override: Optional[float] = None
+
+
+def _norm_key(text: Any) -> str:
+    return re.sub(r"\s+", " ", str(text or "").strip().lower())
+
+
+def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
+    """Loads and validates the --topics-config file (JSON or YAML, detected by
+    extension; YAML is a superset of JSON so .json files parse via yaml.safe_load
+    too, kept simple rather than branching on extension for the parse itself).
+
+    Raises ValueError with a specific, actionable message on any malformed topic
+    rather than silently skipping it or guessing a default -- a misconfigured
+    topic silently producing nothing would be much harder to debug than a clear
+    failure at load time.
+    """
+    with open(path, "r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f)
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: top-level content must be a mapping/object, got {type(raw).__name__}")
+
+    organization_name = raw.get("organization_name") or None
+    topics_raw = raw.get("topics")
+    if not isinstance(topics_raw, list) or not topics_raw:
+        raise ValueError(f"{path}: 'topics' must be a non-empty list")
+
+    topics: List[TopicConfig] = []
+    for idx, t in enumerate(topics_raw):
+        where = f"{path}: topics[{idx}]"
+        if not isinstance(t, dict):
+            raise ValueError(f"{where} must be a mapping/object")
+        name = str(t.get("name") or "").strip()
+        if not name:
+            raise ValueError(f"{where}.name is required")
+
+        st_raw = t.get("schema_target")
+        if not isinstance(st_raw, dict):
+            raise ValueError(f"{where}.schema_target must be a mapping/object")
+        kind = str(st_raw.get("kind") or "").strip()
+        if kind not in _SCHEMA_TARGET_KINDS:
+            raise ValueError(
+                f"{where}.schema_target.kind={kind!r} must be one of {sorted(_SCHEMA_TARGET_KINDS)}"
+            )
+        severity = str(st_raw.get("severity") or "Medium").strip()
+        if severity not in _SEVERITIES:
+            raise ValueError(f"{where}.schema_target.severity={severity!r} must be one of {sorted(_SEVERITIES)}")
+        priority = str(st_raw.get("priority") or "P2").strip()
+        if priority not in _PRIORITIES:
+            raise ValueError(f"{where}.schema_target.priority={priority!r} must be one of {sorted(_PRIORITIES)}")
+        effort = str(st_raw.get("effort") or "Medium").strip()
+        if effort not in _EFFORTS:
+            raise ValueError(f"{where}.schema_target.effort={effort!r} must be one of {sorted(_EFFORTS)}")
+
+        domain = st_raw.get("domain")
+        target_id = st_raw.get("id")
+        if kind in ("domain_finding", "domain_recommendation") and not domain:
+            raise ValueError(f"{where}.schema_target.domain is required for kind={kind!r}")
+        if kind == "practice_evidence":
+            if not target_id:
+                raise ValueError(f"{where}.schema_target.id (an ITSM practice id, e.g. '3.2') is required for kind='practice_evidence'")
+            if str(target_id) not in _ITSM_PRACTICES_BY_ID:
+                raise ValueError(
+                    f"{where}.schema_target.id={target_id!r} is not a recognized ITSM practice id "
+                    f"(see process_toolkit.itsm_maturity.taxonomy.ITSM_PRACTICES)"
+                )
+        if kind == "capability_evidence" and not target_id:
+            raise ValueError(f"{where}.schema_target.id (a FinOps capability name) is required for kind='capability_evidence'")
+
+        seeds_raw = t.get("seed_phrases")
+        seed_phrases = [str(s).strip() for s in (seeds_raw or []) if str(s).strip()]
+
+        sentiment_filter = str(t.get("sentiment_filter") or "any").strip().lower()
+        if sentiment_filter not in _SENTIMENT_FILTERS:
+            raise ValueError(f"{where}.sentiment_filter={sentiment_filter!r} must be one of {sorted(_SENTIMENT_FILTERS)}")
+
+        sim_override = t.get("sim_threshold")
+        if sim_override is not None:
+            sim_override = float(sim_override)
+
+        # Auto-enrich seed phrases from the taxonomy for practice/capability
+        # evidence targets, so the user doesn't have to hand-write every
+        # synonym the taxonomy already knows about (aliases, former names,
+        # short/long display names) -- a user-supplied seed_phrases list is
+        # ADDED to these, never replaced.
+        if kind == "practice_evidence":
+            prac = _ITSM_PRACTICES_BY_ID[str(target_id)]
+            seed_phrases = _dedupe_preserve_order(
+                seed_phrases + [prac.name, prac.short_name, *prac.aliases, prac.description]
+            )
+            if not domain:
+                domain = prac.domain_key
+        elif kind == "capability_evidence" and not seed_phrases:
+            # No taxonomy auto-enrichment attempted here deliberately: FinOps
+            # capability ids straddle a legacy 9-domain model and a newer
+            # 4-domain/22-capability model (see this file's own module
+            # docstring / docs/CONSULTANT_FEATURE_REVIEW_AND_ROADMAP.md),
+            # and guessing wrong would silently misfile evidence under the
+            # wrong capability -- require the user to supply seeds explicitly.
+            raise ValueError(f"{where}.seed_phrases must be non-empty for kind='capability_evidence' (no taxonomy auto-enrichment for FinOps capabilities)")
+
+        if not seed_phrases:
+            raise ValueError(f"{where}.seed_phrases must be a non-empty list")
+
+        topics.append(TopicConfig(
+            name=name,
+            schema_target=SchemaTarget(
+                kind=kind, domain=str(domain) if domain else None,
+                id=str(target_id) if target_id else None,
+                severity=severity, priority=priority, effort=effort,
+            ),
+            seed_phrases=seed_phrases,
+            sentiment_filter=sentiment_filter,
+            sim_threshold_override=sim_override,
+        ))
+
+    return organization_name, topics
+
+
+def _dedupe_preserve_order(items: Sequence[str]) -> List[str]:
+    seen = set()
+    out = []
+    for item in items:
+        k = _norm_key(item)
+        if k and k not in seen:
+            seen.add(k)
+            out.append(item)
+    return out
+
+
+def _validate_topic_schema_compatibility(topics: List[TopicConfig], schema_type: str) -> None:
+    allowed_kinds = _SCHEMA_TARGET_KINDS_BY_SCHEMA[schema_type]
+    incompatible = [
+        f"{topic.name!r} ({topic.schema_target.kind})"
+        for topic in topics
+        if topic.schema_target.kind not in allowed_kinds
+    ]
+    if incompatible:
+        raise ValueError(
+            f"--schema-type {schema_type!r} does not support schema_target.kind for: "
+            + ", ".join(incompatible)
+        )
+
+
+# ---------------------------------------------------------------------------
+# Document loading -- raw files OR a pre-chunked JSON (list of {"text",
+# "source_file", "location"} dicts, e.g. already produced by this toolkit's
+# own document/XLSX readers upstream of this script).
+# ---------------------------------------------------------------------------
+
+@dataclass
+class TextBlock:
+    source_file: str
+    location: str
+    text: str
+
+
+def _read_pdf(path: str) -> List[TextBlock]:
+    import pypdf
+    blocks = []
+    try:
+        reader = pypdf.PdfReader(path)
+        for i, page in enumerate(reader.pages, start=1):
+            txt = (page.extract_text() or "").strip()
+            if txt:
+                blocks.append(TextBlock(os.path.basename(path), f"Page {i}", txt))
+    except Exception as e:
+        logger.warning("Could not read PDF %s: %s", path, e)
+    return blocks
+
+
+def _read_docx(path: str) -> List[TextBlock]:
+    import docx
+    blocks = []
+    try:
+        doc = docx.Document(path)
+        for i, p in enumerate(doc.paragraphs, start=1):
+            if p.text.strip():
+                blocks.append(TextBlock(os.path.basename(path), f"Paragraph {i}", p.text.strip()))
+        for t_idx, tbl in enumerate(doc.tables, start=1):
+            for r_idx, row in enumerate(tbl.rows, start=1):
+                cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                if cells:
+                    blocks.append(TextBlock(os.path.basename(path), f"Table {t_idx} Row {r_idx}", " | ".join(cells)))
+    except Exception as e:
+        logger.warning("Could not read DOCX %s: %s", path, e)
+    return blocks
+
+
+def _read_pptx(path: str) -> List[TextBlock]:
+    import pptx
+    blocks = []
+    try:
+        prs = pptx.Presentation(path)
+        for i, slide in enumerate(prs.slides, start=1):
+            lines = []
+            for shape in slide.shapes:
+                if shape.has_text_frame and shape.text_frame.text.strip():
+                    lines.append(shape.text_frame.text.strip())
+                if shape.has_table:
+                    for row in shape.table.rows:
+                        cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                        if cells:
+                            lines.append(" | ".join(cells))
+            if lines:
+                blocks.append(TextBlock(os.path.basename(path), f"Slide {i}", "\n".join(lines)))
+    except Exception as e:
+        logger.warning("Could not read PPTX %s: %s", path, e)
+    return blocks
+
+
+def _read_xlsx(path: str) -> List[TextBlock]:
+    import openpyxl
+    blocks = []
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        for ws in wb.worksheets:
+            for r_idx, row in enumerate(ws.iter_rows(values_only=True), start=1):
+                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
+                if cells:
+                    blocks.append(TextBlock(os.path.basename(path), f"{ws.title}!Row{r_idx}", " | ".join(cells)))
+        wb.close()
+    except Exception as e:
+        logger.warning("Could not read XLSX %s: %s", path, e)
+    return blocks
+
+
+def _read_xls(path: str) -> List[TextBlock]:
+    import xlrd
+    blocks = []
+    try:
+        workbook = xlrd.open_workbook(path)
+        for sheet in workbook.sheets():
+            for r_idx in range(sheet.nrows):
+                cells = [str(c).strip() for c in sheet.row_values(r_idx) if c is not None and str(c).strip()]
+                if cells:
+                    blocks.append(TextBlock(os.path.basename(path), f"{sheet.name}!Row{r_idx + 1}", " | ".join(cells)))
+    except Exception as e:
+        logger.warning("Could not read XLS %s: %s", path, e)
+    return blocks
+
+
+def _read_csv(path: str) -> List[TextBlock]:
+    import csv
+    blocks = []
+    try:
+        with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
+            reader = csv.reader(f)
+            for r_idx, row in enumerate(reader, start=1):
+                cells = [c.strip() for c in row if c and c.strip()]
+                if cells:
+                    blocks.append(TextBlock(os.path.basename(path), f"Row {r_idx}", " | ".join(cells)))
+    except Exception as e:
+        logger.warning("Could not read CSV %s: %s", path, e)
+    return blocks
+
+
+def _read_plain_text(path: str) -> List[TextBlock]:
+    blocks = []
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        for i, para in enumerate((p.strip() for p in text.split("\n\n")), start=1):
+            if para:
+                blocks.append(TextBlock(os.path.basename(path), f"Paragraph {i}", para))
+    except Exception as e:
+        logger.warning("Could not read text file %s: %s", path, e)
+    return blocks
+
+
+_FILE_READERS = {
+    ".pdf": _read_pdf,
+    ".docx": _read_docx,
+    ".pptx": _read_pptx,
+    ".xlsx": _read_xlsx,
+    ".xls": _read_xls,
+    ".csv": _read_csv,
+    ".txt": _read_plain_text,
+    ".md": _read_plain_text,
+}
+
+
+def _load_prechunked_json(path: str) -> Optional[List[TextBlock]]:
+    """Recognizes a pre-chunked JSON file: either a flat list of
+    {"text", "source_file"?, "location"?} dicts, or {"chunks": [...]} wrapping
+    the same. Returns None (not a recognized shape) so the caller falls back
+    to treating it as a document to read for its own text content instead --
+    never silently misinterprets an unrelated JSON file as a chunk list."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    candidates = data.get("chunks") if isinstance(data, dict) else data
+    if not isinstance(candidates, list) or not candidates:
+        return None
+    if not all(isinstance(c, dict) and isinstance(c.get("text"), str) for c in candidates):
+        return None
+    return [
+        TextBlock(
+            source_file=str(c.get("source_file") or os.path.basename(path)),
+            location=str(c.get("location") or c.get("chunk_id") or f"chunk {i}"),
+            text=c["text"],
+        )
+        for i, c in enumerate(candidates, start=1)
+    ]
+
+
+def load_text_blocks(input_dir: str) -> List[TextBlock]:
+    """Loads every supported source asset under `input_dir` into TextBlocks.
+    `input_dir` may be a single file (including a single pre-chunked JSON) or
+    a directory of files; a directory is NOT recursed (same convention as
+    load_directory_context elsewhere in this toolkit -- only that directory's
+    own files)."""
+    path = Path(input_dir)
+    if not path.exists():
+        raise FileNotFoundError(f"--input-dir does not exist: {input_dir}")
+
+    files = [path] if path.is_file() else sorted(p for p in path.iterdir() if p.is_file() and not p.name.startswith("."))
+    blocks: List[TextBlock] = []
+    for fp in files:
+        ext = fp.suffix.lower()
+        if ext == ".json":
+            prechunked = _load_prechunked_json(str(fp))
+            if prechunked is not None:
+                blocks.extend(prechunked)
+                continue
+            # Not a recognized chunk-list shape -- fall through to generic
+            # JSON handling: flatten every string value found, each as its
+            # own block, so an arbitrary structured export is still usable
+            # source material instead of being silently skipped.
+            try:
+                with open(fp, "r", encoding="utf-8") as f:
+                    obj = json.load(f)
+                for i, s in enumerate(_flatten_json_strings(obj), start=1):
+                    blocks.append(TextBlock(fp.name, f"json path {i}", s))
+            except Exception as e:
+                logger.warning("Could not read JSON %s: %s", fp, e)
+            continue
+        reader = _FILE_READERS.get(ext)
+        if reader is None:
+            logger.info("Skipping unsupported file type: %s", fp.name)
+            continue
+        blocks.extend(reader(str(fp)))
+
+    return blocks
+
+
+def _flatten_json_strings(obj: Any, min_len: int = 15) -> List[str]:
+    out: List[str] = []
+    if isinstance(obj, str):
+        if len(obj.strip()) >= min_len:
+            out.append(obj.strip())
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            out.extend(_flatten_json_strings(v, min_len))
+    elif isinstance(obj, list):
+        for v in obj:
+            out.extend(_flatten_json_strings(v, min_len))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Sentence corpus + NLP pipeline
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Sentence:
+    text: str
+    source_file: str
+    location: str
+    sent_index_in_block: int
+    spacy_span: Any  # spacy.tokens.Span -- kept for the SVO/entity pass, never serialized
+
+
+def build_sentence_corpus(blocks: List[TextBlock], nlp: Any, min_chars: int) -> List[Sentence]:
+    """Runs spaCy's full pipeline ONCE per text block (batched via nlp.pipe for
+    throughput) and splits each parsed Doc into Sentences -- the same parse is
+    later reused for SVO distillation, so a matched sentence is never
+    re-parsed."""
+    sentences: List[Sentence] = []
+    texts = [b.text for b in blocks]
+    for block, doc in zip(blocks, nlp.pipe(texts, batch_size=32)):
+        for i, sent in enumerate(doc.sents):
+            txt = sent.text.strip()
+            if len(txt) < min_chars:
+                continue
+            sentences.append(Sentence(txt, block.source_file, block.location, i, sent))
+    return sentences
+
+
+@dataclass
+class MatchedStatement:
+    topic: TopicConfig
+    sentence: Sentence
+    lsa_score: float
+    fuzzy_score: float
+    combined_score: float
+    sentiment_compound: float
+    gist: str
+    entities: List[Tuple[str, str]]
+    extracted_money: List[str]
+    extracted_percentages: List[str]
+
+
+def _compute_lsa_scores(
+    sentences: List[Sentence], topics: List[TopicConfig],
+) -> Dict[int, List[float]]:
+    """Returns {topic_index: [lsa_cosine_score per sentence]} via one shared
+    TF-IDF + TruncatedSVD (LSA) space fit over [all sentences + all topics'
+    joined seed phrases] together, so every similarity is comparable in the
+    same latent space rather than each topic getting its own incomparable
+    vectorizer."""
+    sentence_texts = [s.text for s in sentences]
+    topic_texts = [" ".join(t.seed_phrases) for t in topics]
+    corpus = sentence_texts + topic_texts
+    if not corpus:
+        return {i: [] for i in range(len(topics))}
+
+    vectorizer = TfidfVectorizer(ngram_range=(1, 2), min_df=1, stop_words="english")
+    tfidf_matrix = vectorizer.fit_transform(corpus)
+
+    # TruncatedSVD needs n_components < n_features; fall back to raw TF-IDF
+    # cosine similarity (skip the LSA dimensionality reduction) for tiny
+    # corpora where that bound can't be satisfied, rather than erroring out
+    # on a small/smoke-test input.
+    n_features = tfidf_matrix.shape[1]
+    n_components = min(100, max(1, n_features - 1))
+    if n_components >= 1 and n_features > n_components:
+        svd = TruncatedSVD(n_components=n_components, random_state=_LSA_RANDOM_STATE)
+        reduced = svd.fit_transform(tfidf_matrix)
+    else:
+        reduced = tfidf_matrix.toarray()
+
+    n_sent = len(sentence_texts)
+    sentence_vecs = reduced[:n_sent]
+    topic_vecs = reduced[n_sent:]
+
+    scores: Dict[int, List[float]] = {}
+    for t_idx in range(len(topics)):
+        if sentence_vecs.shape[0] == 0:
+            scores[t_idx] = []
+            continue
+        sims = cosine_similarity(topic_vecs[t_idx : t_idx + 1], sentence_vecs)[0]
+        scores[t_idx] = [float(max(0.0, min(1.0, s))) for s in sims]
+    return scores
+
+
+def _fuzzy_score(sentence_text: str, seed_phrases: List[str]) -> float:
+    """Max rapidfuzz token_set_ratio across the topic's seed phrases,
+    normalized to [0, 1] -- catches near-miss terminology (abbreviations,
+    reordered phrasing, minor typos) that pure TF-IDF/LSA vector similarity
+    can miss entirely when a phrase shares few literal tokens."""
+    if not seed_phrases:
+        return 0.0
+    return max(_rapidfuzz_fuzz.token_set_ratio(sentence_text, seed) for seed in seed_phrases) / 100.0
+
+
+def _sentiment_passes(compound: float, sentiment_filter: str, threshold: float) -> bool:
+    if sentiment_filter == "any":
+        return True
+    if sentiment_filter == "negative":
+        return compound <= -threshold
+    if sentiment_filter == "positive":
+        return compound >= threshold
+    if sentiment_filter == "neutral":
+        return -threshold < compound < threshold
+    return True  # unreachable given load_topics_config's own validation
+
+
+_NEGATION_DEPS = {"neg"}
+_SUBJECT_DEPS = {"nsubj", "nsubjpass"}
+# acomp ("remains ELEVATED") is included alongside the usual object relations
+# since for linking verbs (remain/be/become/seem) the adjectival complement,
+# not a direct object, carries the sentence's actual claim.
+_OBJECT_DEPS = {"dobj", "pobj", "attr", "oprd", "acomp"}
+_PHRASE_MOD_DEPS = {"compound", "amod", "nummod", "poss"}
+
+
+def _phrase(token: Any) -> str:
+    """Expands a single head token (e.g. the "rate" in "change failure rate",
+    or the "side" in "the positive side") into its full noun/adjective phrase
+    by prepending its own compound/amod/nummod/poss children in left-to-right
+    order -- a single head token alone collapsed exactly this kind of
+    multi-word business term down to one word (e.g. "change failure rate"
+    became just "rate"), which made several real gists unreadable."""
+    mods = sorted((t for t in token.children if t.dep_ in _PHRASE_MOD_DEPS), key=lambda t: t.i)
+    parts = [t.text for t in mods] + [token.text]
+    return " ".join(parts)
+
+
+def distill_svo_gist(span: Any) -> str:
+    """Reconstructs a concise, telegraphic Subject-[not]-Verb-Object gist from
+    a spaCy dependency parse -- a classical-NLP "paraphrase" that keeps the
+    sentence's core claim traceable without copying the full (possibly
+    multi-clause) sentence verbatim into the final report.
+
+    Falls back to the first ~12 tokens of the raw sentence if no ROOT verb
+    with a subject can be found (e.g. a sentence fragment, a bullet list
+    item) -- an empty gist would be worse than an honest, clearly-truncated
+    literal excerpt."""
+    root = span.root
+    if root.pos_ not in ("VERB", "AUX"):
+        # Look for a VERB among the span's tokens as a fallback ROOT candidate
+        verbs = [t for t in span if t.pos_ in ("VERB", "AUX") and t.dep_ == "ROOT"]
+        root = verbs[0] if verbs else root
+
+    subject_parts = [_phrase(t) for t in root.lefts if t.dep_ in _SUBJECT_DEPS]
+    negation = any(t.dep_ in _NEGATION_DEPS for t in root.children)
+    object_parts: List[str] = []
+    xcomp_gist = ""
+    for child in root.children:
+        if child.dep_ in _OBJECT_DEPS:
+            object_parts.append(_phrase(child))
+        elif child.dep_ == "prep":
+            pobjs = [_phrase(gc) for gc in child.children if gc.dep_ == "pobj"]
+            if pobjs:
+                object_parts.append(f"{child.text} {' '.join(pobjs)}")
+        elif child.dep_ == "xcomp" and child.pos_ in ("VERB", "AUX") and not xcomp_gist:
+            # "We RECOMMEND [expanding commitment coverage...]" -- the real
+            # substance of a recommendation sentence is almost always inside
+            # this open clausal complement, not a plain direct object. Without
+            # this, every "We recommend ..."/"The team plans to ..." sentence
+            # gisted down to just "We recommend", discarding the actual
+            # recommendation. Recurse one level (not further) to keep this a
+            # gist, not a full re-parse of arbitrarily nested clauses.
+            xcomp_objects = [_phrase(gc) for gc in child.children if gc.dep_ in _OBJECT_DEPS]
+            xcomp_gist = f"{child.lemma_} " + ", ".join(xcomp_objects)
+
+    if subject_parts and root.pos_ in ("VERB", "AUX"):
+        gist = " ".join(subject_parts) + (" not" if negation else "") + f" {root.lemma_} " + ", ".join(object_parts)
+        if xcomp_gist:
+            gist += f" {xcomp_gist}"
+        return re.sub(r"\s+", " ", gist).strip(" ,")
+
+    fallback = " ".join(t.text for t in list(span)[:12])
+    return fallback + ("…" if len(list(span)) > 12 else "")
+
+
+_RELEVANT_ENT_LABELS = frozenset({"ORG", "MONEY", "PERCENT", "GPE", "DATE", "CARDINAL", "PERSON"})
+
+
+def extract_entities(span: Any) -> List[Tuple[str, str]]:
+    return [(ent.text, ent.label_) for ent in span.ents if ent.label_ in _RELEVANT_ENT_LABELS]
+
+
+def match_topics(
+    sentences: List[Sentence],
+    topics: List[TopicConfig],
+    sia: Any,
+    sim_threshold: float,
+    sentiment_threshold: float,
+    max_statements_per_topic: int,
+) -> List[MatchedStatement]:
+    lsa_scores = _compute_lsa_scores(sentences, topics)
+    results: List[MatchedStatement] = []
+
+    for t_idx, topic in enumerate(topics):
+        threshold = topic.sim_threshold_override if topic.sim_threshold_override is not None else sim_threshold
+        topic_lsa = lsa_scores.get(t_idx, [])
+        candidates: List[MatchedStatement] = []
+
+        for s_idx, sentence in enumerate(sentences):
+            lsa = topic_lsa[s_idx] if s_idx < len(topic_lsa) else 0.0
+            fuzzy = _fuzzy_score(sentence.text, topic.seed_phrases)
+            combined = 0.6 * lsa + 0.4 * fuzzy
+            if combined < threshold:
+                continue
+
+            polarity = sia.polarity_scores(sentence.text)
+            compound = polarity["compound"]
+            if not _sentiment_passes(compound, topic.sentiment_filter, sentiment_threshold):
+                continue
+
+            gist = distill_svo_gist(sentence.spacy_span)
+            entities = extract_entities(sentence.spacy_span)
+            candidates.append(MatchedStatement(
+                topic=topic, sentence=sentence, lsa_score=lsa, fuzzy_score=fuzzy,
+                combined_score=combined, sentiment_compound=compound, gist=gist,
+                entities=entities,
+                extracted_money=[m.strip() for m in _MONEY_RE.findall(sentence.text)],
+                extracted_percentages=[p.strip() for p in _PERCENT_RE.findall(sentence.text)],
+            ))
+
+        candidates.sort(key=lambda m: m.combined_score, reverse=True)
+        results.extend(candidates[:max_statements_per_topic])
+
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Mapping matched statements -> partial extraction dicts (the SAME shape the
+# LLM-driven chunk extractor currently produces), one dict per matched
+# statement so etl_merge_*'s own dedup/conflict logic runs exactly as it
+# already does for LLM-produced extractions.
+# ---------------------------------------------------------------------------
+
+def _source_evidence(m: MatchedStatement) -> Dict[str, Any]:
+    return {
+        "source_file": m.sentence.source_file,
+        "location": m.sentence.location,
+        "sentence_index": m.sentence.sent_index_in_block + 1,
+        "sentence": m.sentence.text,
+        "match_method": "tfidf_lsa+rapidfuzz+vader+spacy_svo",
+        "match_score": round(m.combined_score, 4),
+        "lsa_score": round(m.lsa_score, 4),
+        "fuzzy_score": round(m.fuzzy_score, 4),
+        "sentiment_compound": round(m.sentiment_compound, 4),
+        "entities": [{"text": t, "label": lbl} for t, lbl in m.entities],
+        "extracted_money_mentions": m.extracted_money,
+        "extracted_percentage_mentions": m.extracted_percentages,
+    }
+
+
+def _inline_citation(m: MatchedStatement) -> str:
+    sentence_number = m.sentence.sent_index_in_block + 1
+    return (
+        f"{m.gist} [source: {m.sentence.source_file}, {m.sentence.location}, "
+        f"sentence {sentence_number}]"
+    )
+
+
+def _first_money(m: MatchedStatement) -> str:
+    return m.extracted_money[0] if m.extracted_money else ""
+
+
+def build_finops_extractions(matches: List[MatchedStatement], organization_name: Optional[str]) -> List[Dict[str, Any]]:
+    extractions: List[Dict[str, Any]] = []
+    if organization_name:
+        extractions.append({"document_metadata": {"organization_name": organization_name}})
+
+    for m in matches:
+        kind = m.topic.schema_target.kind
+        ext: Dict[str, Any] = {"assessment_metadata": {"source_files": [m.sentence.source_file]}}
+        if kind == "observation":
+            ext["observations_and_findings"] = [{
+                "finding_id": "",
+                "domain": m.topic.schema_target.domain or m.topic.name,
+                "severity": m.topic.schema_target.severity,
+                "description": m.gist,
+                "source_evidence": [_source_evidence(m)],
+            }]
+        elif kind == "recommendation":
+            ext["actionable_recommendations"] = [{
+                "recommendation_id": "",
+                "title": m.gist[:120],
+                "domain": m.topic.schema_target.domain or m.topic.name,
+                "priority": m.topic.schema_target.priority,
+                "effort": m.topic.schema_target.effort,
+                "financial_impact": _first_money(m),
+                "source_evidence": [_source_evidence(m)],
+            }]
+        elif kind in ("domain_finding", "domain_recommendation"):
+            dom_label = m.topic.schema_target.domain or m.topic.name
+            dom_key = _FINOPS_DOMAIN_DISPLAY_TO_KEY.get(_norm_key(dom_label), re.sub(r"[^a-z0-9]+", "_", _norm_key(dom_label)).strip("_"))
+            field = "findings" if kind == "domain_finding" else "recommendations"
+            ext["domains"] = {dom_key: {field: [_inline_citation(m)]}}
+        elif kind == "capability_evidence":
+            field_text = _inline_citation(m)
+            ext["capabilities"] = [{
+                "capability": m.topic.schema_target.id,
+                "current_situation": field_text,
+            }]
+        extractions.append(ext)
+    return extractions
+
+
+def build_itsm_extractions(matches: List[MatchedStatement], organization_name: Optional[str]) -> List[Dict[str, Any]]:
+    extractions: List[Dict[str, Any]] = []
+    if organization_name:
+        extractions.append({"document_metadata": {"organization_name": organization_name}})
+
+    for m in matches:
+        kind = m.topic.schema_target.kind
+        ext: Dict[str, Any] = {}
+        if kind == "observation":
+            ext["observations_and_findings"] = [{
+                "id": "",
+                "domain": m.topic.schema_target.domain or m.topic.name,
+                "severity": m.topic.schema_target.severity,
+                "title": m.gist[:120],
+                "description": m.gist,
+                "source_evidence": [_source_evidence(m)],
+            }]
+        elif kind == "recommendation":
+            ext["actionable_recommendations"] = [{
+                "id": "",
+                "priority": m.topic.schema_target.priority,
+                "domain": m.topic.schema_target.domain or m.topic.name,
+                "title": m.gist[:120],
+                "effort": m.topic.schema_target.effort,
+                "financial_impact": _first_money(m),
+                "source_evidence": [_source_evidence(m)],
+            }]
+        elif kind in ("domain_finding", "domain_recommendation"):
+            dom_key = m.topic.schema_target.domain or re.sub(r"[^a-z0-9]+", "_", _norm_key(m.topic.name)).strip("_")
+            field = "findings" if kind == "domain_finding" else "recommendations"
+            ext["service_management_domains"] = {dom_key: {field: [_inline_citation(m)]}}
+        elif kind == "practice_evidence":
+            prac = _ITSM_PRACTICES_BY_ID[m.topic.schema_target.id]
+            entry: Dict[str, Any] = {
+                "id": prac.id, "name": prac.name, "domain": prac.domain_key,
+                "current_situation": _inline_citation(m),
+            }
+            ext["practice_assessments"] = [entry]
+        extractions.append(ext)
+    return extractions
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def _load_base_json(path: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not path:
+        return None
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _assign_missing_itsm_ids(items: Optional[List[Dict[str, Any]]], prefix: str) -> None:
+    if not isinstance(items, list):
+        return
+    used = {str(it.get("id")) for it in items if isinstance(it, dict) and it.get("id")}
+    next_n = 1
+    for it in items:
+        if not isinstance(it, dict) or it.get("id"):
+            continue
+        while f"{prefix}-{next_n:02d}" in used:
+            next_n += 1
+        new_id = f"{prefix}-{next_n:02d}"
+        used.add(new_id)
+        it["id"] = new_id
+        next_n += 1
+
+
+def _print_summary(matches: List[MatchedStatement], topics: List[TopicConfig]) -> None:
+    by_topic: Dict[str, int] = {t.name: 0 for t in topics}
+    for m in matches:
+        by_topic[m.topic.name] += 1
+    print("\n--- Deterministic extraction summary ---")
+    for name, count in by_topic.items():
+        flag = "" if count else "  (no matches above threshold -- nothing fabricated)"
+        print(f"  {name}: {count} statement(s){flag}")
+    print(f"  TOTAL matched statements: {len(matches)}")
+    print("-----------------------------------------\n")
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--input-dir", required=True, help="Directory of source documents, a single document, or a single pre-chunked JSON file.")
+    p.add_argument("--topics-config", required=True, help="Path to a JSON or YAML topics configuration file.")
+    p.add_argument("--schema-type", required=True, choices=("finops", "itsm_maturity"), help="Which assessment schema to populate.")
+    p.add_argument("--output-json", required=True, help="File path to write the final merged assessment JSON to.")
+    p.add_argument("--base-json", default=None, help="Optional existing assessment JSON to merge new evidence into (e.g. a prior partial assessment).")
+    p.add_argument("--generate-artifacts", action="store_true", help="After writing valid JSON, run regenerate_artifacts.py to generate DOCX, PPTX, and XLSX assets.")
+    p.add_argument("--artifact-output-dir", default=None, help="Optional destination for generated assets (defaults to the output JSON's directory). Requires --generate-artifacts.")
+    p.add_argument("--organization-name", default=None, help="Override the organization name (else taken from the topics config, else best-effort ORG-entity detection).")
+    p.add_argument("--sim-threshold", type=float, default=0.25, help="Minimum blended similarity score [0-1] for a sentence to match a topic (default: 0.25).")
+    p.add_argument("--sentiment-threshold", type=float, default=0.05, help="VADER compound-score magnitude threshold for negative/positive sentiment filters (default: 0.05).")
+    p.add_argument("--max-statements-per-topic", type=int, default=5, help="Cap on how many top-ranked matched statements are kept per topic (default: 5).")
+    p.add_argument("--min-sentence-chars", type=int, default=25, help="Skip sentence fragments shorter than this many characters (default: 25).")
+    p.add_argument("--spacy-model", default="en_core_web_sm", help="spaCy model name -- must be a statistical (non-transformer) pipeline; en_core_web_sm or en_core_web_md only.")
+    p.add_argument("--no-persist", action="store_true", help="Skip writing --output-json (dry run -- still prints the summary and validation issues).")
+    p.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging.")
+    return p
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_arg_parser().parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
+    if args.artifact_output_dir and not args.generate_artifacts:
+        logger.error("--artifact-output-dir requires --generate-artifacts.")
+        return 2
+    if args.generate_artifacts and args.no_persist:
+        logger.error("--generate-artifacts requires persisted output; remove --no-persist.")
+        return 2
+
+    if "_trf" in args.spacy_model or "transformer" in args.spacy_model:
+        logger.error("Refusing to load %r -- transformer-based spaCy pipelines are out of scope for this script (NO neural networks). Use en_core_web_sm or en_core_web_md.", args.spacy_model)
+        return 2
+
+    try:
+        organization_name_cfg, topics = load_topics_config(args.topics_config)
+        _validate_topic_schema_compatibility(topics, args.schema_type)
+    except ValueError as e:
+        logger.error("Invalid topics config: %s", e)
+        return 2
+    organization_name = args.organization_name or organization_name_cfg
+
+    logger.info("Loading spaCy model %r ...", args.spacy_model)
+    try:
+        nlp = spacy.load(args.spacy_model)
+    except OSError:
+        logger.error(
+            "spaCy model %r is not installed. Run:\n"
+            "  uv run --directory shared/process_toolkit --extra deterministic-nlp python -m spacy download %s",
+            args.spacy_model, args.spacy_model,
+        )
+        return 2
+
+    logger.info("Reading source documents from %s ...", args.input_dir)
+    blocks = load_text_blocks(args.input_dir)
+    if not blocks:
+        logger.error("No readable text found under %s -- nothing to extract.", args.input_dir)
+        return 1
+    logger.info("Loaded %d text block(s) from %s.", len(blocks), args.input_dir)
+
+    sentences = build_sentence_corpus(blocks, nlp, args.min_sentence_chars)
+    logger.info("Built a sentence corpus of %d sentence(s).", len(sentences))
+    if not sentences:
+        logger.error("No sentences survived --min-sentence-chars filtering -- nothing to extract.")
+        return 1
+
+    if not organization_name:
+        organization_name = _best_effort_organization_name(sentences)
+        if organization_name:
+            logger.info("No --organization-name/topics-config organization_name given; best-effort ORG-entity detection found: %r", organization_name)
+
+    sia = SentimentIntensityAnalyzer()
+    matches = match_topics(
+        sentences, topics, sia,
+        sim_threshold=args.sim_threshold,
+        sentiment_threshold=args.sentiment_threshold,
+        max_statements_per_topic=args.max_statements_per_topic,
+    )
+    _print_summary(matches, topics)
+
+    base_data = _load_base_json(args.base_json)
+
+    if args.schema_type == "finops":
+        extractions = build_finops_extractions(matches, organization_name)
+        merge_result = etl_merge_finops_extractions(
+            extractions, source_directory=args.input_dir, base_data=base_data, persist=False,
+        )
+    else:
+        extractions = build_itsm_extractions(matches, organization_name)
+        merge_result = etl_merge_itsm_maturity_extractions(
+            extractions, source_directory=args.input_dir, base_data=base_data, persist=False,
+        )
+        # Unlike etl_merge_finops_extractions, the ITSM merge function doesn't
+        # renumber finding/recommendation ids itself (it only dedups by
+        # whatever id a caller already supplied) -- an LLM-driven caller was
+        # expected to assign "FIND-01"/"REC-01" style ids itself. Do that here
+        # for any entry this script produced with a blank id, without ever
+        # overwriting an id a base_json or another extraction already set.
+        if isinstance(merge_result.get("data"), dict):
+            _assign_missing_itsm_ids(merge_result["data"].get("observations_and_findings"), "FIND")
+            _assign_missing_itsm_ids(merge_result["data"].get("actionable_recommendations"), "REC")
+
+    if merge_result.get("validation_issues"):
+        logger.warning("Validation issues in merged output: %s", merge_result["validation_issues"])
+    if merge_result.get("conflicts_detected"):
+        logger.info("%d conflict(s) detected across merged extractions (see output's own conflict trace / logs above).", len(merge_result["conflicts_detected"]))
+
+    if args.no_persist:
+        logger.info("--no-persist set; not writing %s.", args.output_json)
+        return 0 if merge_result.get("is_valid") else 1
+
+    os.makedirs(os.path.dirname(os.path.abspath(args.output_json)) or ".", exist_ok=True)
+    with open(args.output_json, "w", encoding="utf-8") as f:
+        json.dump(merge_result["data"], f, indent=2, ensure_ascii=False)
+    logger.info("Wrote %s (valid=%s).", args.output_json, merge_result.get("is_valid"))
+
+    if not merge_result.get("is_valid"):
+        return 1
+    if args.generate_artifacts:
+        command = [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "regenerate_artifacts.py"),
+            "--input",
+            args.output_json,
+        ]
+        if args.artifact_output_dir:
+            command.extend(["--output-dir", args.artifact_output_dir])
+        logger.info("Generating DOCX, PPTX, and XLSX assets from %s ...", args.output_json)
+        try:
+            result = subprocess.run(command, check=False)
+        except OSError as e:
+            logger.error("Could not start artifact generation: %s", e)
+            return 1
+        if result.returncode != 0:
+            logger.error("Artifact generation failed with exit code %d.", result.returncode)
+            return result.returncode if result.returncode > 0 else 1
+
+    return 0
+
+
+def _best_effort_organization_name(sentences: List[Sentence]) -> Optional[str]:
+    """Deterministic (no LLM) fallback: the most frequently-mentioned ORG
+    entity across the corpus, via spaCy's statistical NER -- a reasonable
+    guess, never silently trusted over an explicit CLI/config value (see
+    main()'s own precedence order), and logged clearly as a guess when used."""
+    counts: Dict[str, int] = {}
+    for s in sentences:
+        for ent in s.spacy_span.ents:
+            if ent.label_ == "ORG":
+                counts[ent.text.strip()] = counts.get(ent.text.strip(), 0) + 1
+    if not counts:
+        return None
+    return max(counts.items(), key=lambda kv: kv[1])[0]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

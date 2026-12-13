@@ -8,6 +8,10 @@ All scripts import from `shared/process_toolkit`, so run them with `uv` pointed 
 uv run --directory shared/process_toolkit python ../../scripts/<script_name>.py [args...]
 ```
 
+`deterministic_extractor.py` additionally needs its own optional dependency group --
+see its own section below for the one-time setup (`--extra deterministic-nlp` + a spaCy
+model download). Every other script works with just the plain invocation above.
+
 ---
 
 ## Available Scripts
@@ -80,6 +84,99 @@ Generates the ITSM Discovery & Options Assessment sample bundle (`requirements_s
 ```bash
 uv run --directory shared/process_toolkit python ../../scripts/generate_itsm_discovery_artifacts.py
 ```
+
+---
+
+### 3. `deterministic_extractor.py`
+
+A standalone, 100% deterministic (no LLM, no neural networks) replacement for the semantic
+extraction/summarization stage of the FinOps / ITSM Maturity ETL pipelines. Reads source
+documents (or a pre-chunked JSON), matches sentences against topics defined in a
+`--topics-config` file using classical statistical NLP (TF-IDF + Latent Semantic Analysis,
+rapidfuzz fuzzy matching, VADER rule-based sentiment, spaCy dependency-parse SVO
+distillation), and writes a schema-valid `finops_data.json` / `itsm_maturity_data.json` by
+feeding its results through the SAME `etl_merge_finops_extractions` /
+`etl_merge_itsm_maturity_extractions` merge functions the existing (LLM-driven) ETL pipeline
+already uses -- so the output is guaranteed compatible with every existing report/deck/
+spreadsheet generator. Never fabricates a numeric maturity/capability score; only populates
+qualitative findings/recommendations/evidence text, each with full source traceability
+(filename + page/slide/sheet!row/paragraph + sentence index + the original sentence).
+
+One-time setup (needs network once; the script itself makes zero network calls):
+
+```bash
+uv sync --directory shared/process_toolkit --extra deterministic-nlp
+uv run --directory shared/process_toolkit --extra deterministic-nlp \
+    python -m spacy download en_core_web_sm
+```
+
+Usage:
+
+```bash
+uv run --directory shared/process_toolkit --extra deterministic-nlp \
+    python ../../scripts/deterministic_extractor.py \
+    --input-dir path/to/source_documents \
+    --topics-config ../../scripts/deterministic_extractor_topics.sample.yaml \
+    --schema-type itsm_maturity \
+    --output-json output/itsm_maturity_data.json
+```
+
+To also generate the Word report, PowerPoint deck, and Excel workbook from the
+new JSON in the same run, add `--generate-artifacts`. Assets are written beside
+the JSON by default; override this with `--artifact-output-dir`:
+
+```bash
+uv run --directory shared/process_toolkit --extra deterministic-nlp \
+    python ../../scripts/deterministic_extractor.py \
+    --input-dir path/to/source_documents \
+    --topics-config ../../scripts/deterministic_extractor_topics.sample.yaml \
+    --schema-type itsm_maturity \
+    --output-json output/itsm_maturity_data.json \
+    --generate-artifacts \
+    --artifact-output-dir output/generated_assets
+```
+
+Asset generation runs only after a valid JSON is persisted. If either extraction
+validation or asset generation fails, the command exits nonzero. `--no-persist`
+cannot be combined with `--generate-artifacts`.
+
+See the script's own module docstring for the full pipeline explanation and the
+`--topics-config` schema, and `deterministic_extractor_topics.sample.yaml` /
+`deterministic_extractor_topics_finops.sample.yaml` in this directory for complete worked
+examples (one per schema type).
+
+#### CLI Options
+
+| Flag | Description |
+| --- | --- |
+| `--input-dir` | Directory of source documents, a single document, or a single pre-chunked JSON file. |
+| `--topics-config` | Path to a JSON or YAML topics configuration file. |
+| `--schema-type` | `finops` or `itsm_maturity`. |
+| `--output-json` | File path to write the final merged assessment JSON to. |
+| `--base-json` | Optional existing assessment JSON to merge new evidence into. |
+| `--generate-artifacts` | After persisting valid JSON, run `regenerate_artifacts.py` for DOCX, PPTX, and XLSX output. |
+| `--artifact-output-dir` | Optional asset destination; defaults to the output JSON's directory. Requires `--generate-artifacts`. |
+| `--organization-name` | Override the organization name (else topics-config value, else best-effort ORG-entity detection). |
+| `--sim-threshold` | Minimum blended similarity score `[0-1]` for a sentence to match a topic (default `0.25`). |
+| `--sentiment-threshold` | VADER compound-score magnitude threshold for negative/positive filters (default `0.05`). |
+| `--max-statements-per-topic` | Cap on top-ranked matched statements kept per topic (default `5`). |
+| `--min-sentence-chars` | Skip sentence fragments shorter than this (default `25`). |
+| `--spacy-model` | Statistical (non-transformer) spaCy model name -- `en_core_web_sm` or `en_core_web_md` only. |
+| `--no-persist` | Dry run -- print the summary/validation issues without writing `--output-json`. |
+
+Tests: `scripts/tests/test_deterministic_extractor.py` (unit tests + synthetic end-to-end
+fixtures) and `scripts/tests/test_deterministic_extractor_real_examples.py` (functional
+tests against the real, committed `finops_data.json` / `itsm_maturity_data.json` example
+files in `samples/GCP/ProcessEngineering/examples/`, including the generic
+JSON-string-flattening fallback path a hand-written fixture wouldn't exercise). Run the
+same way as the script itself, via `python -m pytest`:
+
+```bash
+uv run --directory shared/process_toolkit --extra deterministic-nlp \
+    python -m pytest ../../scripts/tests/ -q
+```
+
+Both files skip cleanly (not fail) if the `deterministic-nlp` extra isn't installed.
 
 ---
 

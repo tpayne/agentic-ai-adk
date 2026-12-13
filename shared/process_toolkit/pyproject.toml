@@ -25,6 +25,20 @@ dependencies = [
     "xlrd>=2.0.2",
 ]
 
+[project.optional-dependencies]
+# Only required to run scripts/deterministic_extractor.py -- a non-LLM,
+# classical-NLP replacement for the semantic extraction/summarization stage
+# of the FinOps/ITSM Maturity ETL pipelines. Everything else in this package
+# runs without these. After installing, also run (once, needs network):
+#   uv run --directory shared/process_toolkit --extra deterministic-nlp \
+#       python -m spacy download en_core_web_sm
+deterministic-nlp = [
+    "scikit-learn>=1.3.0",
+    "rapidfuzz>=3.6.0",
+    "vaderSentiment>=3.3.2",
+    "spacy>=3.7.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",

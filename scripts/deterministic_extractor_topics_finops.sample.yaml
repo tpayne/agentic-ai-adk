@@ -1,0 +1,63 @@
+# Sample --topics-config for deterministic_extractor.py --schema-type finops
+#
+# See deterministic_extractor_topics.sample.yaml for the full explanation of how matching,
+# sentiment filtering, and SVO distillation work. The only FinOps-specific difference is the
+# set of valid schema_target.kind values:
+#   observation             -> top-level observations_and_findings[]
+#   recommendation          -> top-level actionable_recommendations[]
+#   domain_finding          -> domains.<key>.findings  (legacy 9-domain model; `domain` may
+#                              be a display label like "Rate Optimization" -- it's mapped to
+#                              the matching snake_case key automatically, or snake_cased
+#                              directly if it isn't one of the 9 recognized display labels)
+#   domain_recommendation   -> domains.<key>.recommendations
+#   capability_evidence     -> capabilities[] matching schema_target.id (a capability name)
+#                              -- sets ONLY current_situation text, NEVER a numeric maturity
+#                              score. seed_phrases is REQUIRED (not auto-enriched): FinOps
+#                              capability ids straddle a legacy 9-domain model and a newer
+#                              4-domain/22-capability model, and guessing wrong would
+#                              silently misfile evidence under the wrong capability.
+
+organization_name: "Acme HyperScale Cloud Corp"   # or null for best-effort ORG-entity detection
+
+topics:
+  - name: "Low Commitment Coverage"
+    schema_target:
+      kind: observation
+      domain: "Rate Optimization"
+      severity: High
+    seed_phrases:
+      - "commitment coverage"
+      - "savings plans"
+      - "reserved instances"
+    sentiment_filter: negative
+
+  - name: "Expand Commitment Coverage Recommendation"
+    schema_target:
+      kind: recommendation
+      domain: "Rate Optimization"
+      priority: P1
+      effort: Medium
+    seed_phrases:
+      - "expand commitment coverage"
+      - "blended one-year and three-year terms"
+      - "automate nightly shutdown"
+    sentiment_filter: any
+
+  - name: "Orphaned Resource Waste"
+    schema_target:
+      kind: domain_finding
+      domain: "Workload Optimization"
+    seed_phrases:
+      - "unattached block storage"
+      - "idle non-production instances"
+      - "orphaned resources"
+    sentiment_filter: negative
+
+  - name: "Tagging Coverage Strength"
+    schema_target:
+      kind: domain_finding
+      domain: "Cost Allocation & Metadata"
+    seed_phrases:
+      - "cost allocation tagging"
+      - "chargeback dashboards"
+    sentiment_filter: positive

@@ -1,0 +1,78 @@
+# Sample --topics-config for deterministic_extractor.py --schema-type itsm_maturity
+#
+# Each topic is matched independently against every sentence in --input-dir (TF-IDF+LSA
+# cosine similarity blended with rapidfuzz fuzzy matching, see the script's own module
+# docstring), then filtered by the requested sentiment polarity, then distilled into a
+# concise Subject-Verb-Object gist with full source traceability (filename + page/slide/
+# sheet!row/paragraph + sentence index + the original sentence) before being written into
+# the location named by its own `schema_target`.
+#
+# `schema_target.kind` controls exactly where a topic's surviving statements land:
+#   observation            -> top-level observations_and_findings[]
+#   recommendation          -> top-level actionable_recommendations[]
+#   domain_finding          -> service_management_domains.<domain>.findings[]
+#   domain_recommendation   -> service_management_domains.<domain>.recommendations[]
+#   practice_evidence       -> practice_assessments[] matching schema_target.id (an ITSM
+#                              practice id, e.g. "3.2") -- sets ONLY current_situation/
+#                              recommendation text, NEVER a numeric maturity/dimension score
+#                              (those remain a human assessor's call).
+#
+# For practice_evidence, seed_phrases may be left empty ([]) -- the script auto-enriches
+# from the taxonomy's own name/short_name/aliases/description for that practice id.
+
+organization_name: null   # null = best-effort ORG-entity detection from the source text
+                           # (logged clearly as a guess); prefer --organization-name or a
+                           # real value here for anything beyond a quick trial run.
+
+topics:
+  - name: "Elevated Change Failure Rate & Manual CAB Overhead"
+    schema_target:
+      kind: observation
+      domain: "Service Transition, Design & Configuration"
+      severity: Critical
+    seed_phrases:
+      - "change failure rate"
+      - "manual CAB review"
+      - "emergency change path"
+      - "operational readiness review"
+    sentiment_filter: negative
+
+  - name: "Change Governance Automation Recommendation"
+    schema_target:
+      kind: recommendation
+      domain: "Service Transition, Design & Configuration"
+      priority: P1
+      effort: Medium
+    seed_phrases:
+      - "automate CI/CD change gates"
+      - "standard change catalog"
+      - "reduce CAB overhead"
+    sentiment_filter: any
+
+  - name: "Self-Service Deflection Gap"
+    schema_target:
+      kind: domain_finding
+      domain: "service_desk_and_experience"
+    seed_phrases:
+      - "self-service deflection"
+      - "self-service catalog"
+      - "agent intervention"
+    sentiment_filter: negative
+
+  - name: "Service Desk Experience Strengths"
+    schema_target:
+      kind: domain_finding
+      domain: "service_desk_and_experience"
+    seed_phrases:
+      - "first contact resolution"
+      - "service desk morale"
+      - "ticket intake"
+    sentiment_filter: positive
+
+  - name: "Change Management & Risk Governance Practice Evidence"
+    schema_target:
+      kind: practice_evidence
+      id: "3.2"   # Change Management & Risk Governance -- see
+                  # process_toolkit.itsm_maturity.taxonomy.ITSM_PRACTICES
+    seed_phrases: []   # auto-enriched from the taxonomy for this practice id
+    sentiment_filter: any

@@ -1,0 +1,370 @@
+"""Tests for scripts/deterministic_extractor.py.
+
+Run via (needs the optional deterministic-nlp extra + spaCy model installed --
+see that script's own module docstring for the one-time setup commands):
+
+    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
+        python -m pytest ../../scripts/tests/test_deterministic_extractor.py -q
+
+The whole module is skipped (not failed) when the extra isn't installed --
+this is optional, add-on functionality layered on top of process_toolkit's
+own always-installed dependency set, and the main process_toolkit test suite
+(`uv run pytest -q`, no extra) must stay green with zero awareness of it.
+"""
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = SCRIPTS_DIR.parent
+
+for _missing_name in ("yaml", "rapidfuzz", "vaderSentiment", "sklearn", "spacy"):
+    if importlib.util.find_spec(_missing_name) is None:
+        pytest.skip(
+            f"deterministic-nlp extra not installed (missing {_missing_name!r}) -- "
+            f"see scripts/deterministic_extractor.py's own module docstring for setup.",
+            allow_module_level=True,
+        )
+
+if importlib.util.find_spec("en_core_web_sm") is None:
+    pytest.skip(
+        "spaCy model 'en_core_web_sm' not installed -- run: "
+        "uv run --extra deterministic-nlp python -m spacy download en_core_web_sm",
+        allow_module_level=True,
+    )
+
+_spec = importlib.util.spec_from_file_location("deterministic_extractor", SCRIPTS_DIR / "deterministic_extractor.py")
+de = importlib.util.module_from_spec(_spec)
+sys.modules["deterministic_extractor"] = de
+_spec.loader.exec_module(de)
+
+import spacy  # noqa: E402
+
+_NLP = spacy.load("en_core_web_sm")
+
+
+def _sent(text: str):
+    """Returns the single Span from doc.sents for a (short, single-sentence) text."""
+    doc = _NLP(text)
+    sents = list(doc.sents)
+    assert len(sents) == 1, f"expected exactly one sentence, got {len(sents)}: {text!r}"
+    return sents[0]
+
+
+# ---------------------------------------------------------------------------
+# SVO gist distillation
+# ---------------------------------------------------------------------------
+
+def test_distill_svo_gist_captures_full_compound_subject_noun_phrase():
+    # CONFIRMED AS A REAL BUG (fixed): taking only the subject's single head
+    # token collapsed a multi-word business term like "change failure rate"
+    # down to just "rate".
+    gist = de.distill_svo_gist(_sent("The change failure rate remains elevated."))
+    assert "change failure rate" in gist
+    assert "elevated" in gist  # acomp, not a plain dobj -- also previously dropped
+
+
+def test_distill_svo_gist_handles_negation():
+    gist = de.distill_svo_gist(_sent("The platform does not support automated rollback."))
+    assert "not" in gist
+    assert "support" in gist
+
+
+def test_distill_svo_gist_recurses_one_level_into_xcomp_for_recommend_sentences():
+    # CONFIRMED AS A REAL BUG (fixed): "We recommend expanding X" gisted down
+    # to just "We recommend", discarding the entire actual recommendation --
+    # the substance sits inside an xcomp (open clausal complement), not a
+    # plain direct object.
+    gist = de.distill_svo_gist(_sent("We recommend expanding commitment coverage."))
+    assert "recommend" in gist
+    assert "expand" in gist
+    assert "commitment coverage" in gist
+
+
+def test_distill_svo_gist_falls_back_cleanly_on_fragment_with_no_root_verb():
+    gist = de.distill_svo_gist(_sent("Great teamwork."))
+    assert gist  # never empty -- a non-empty fallback beats silently dropping the sentence
+
+
+# ---------------------------------------------------------------------------
+# Regex metric extraction
+# ---------------------------------------------------------------------------
+
+def test_money_and_percentage_regex_extraction():
+    # The real pipeline always strips each match (see match_topics' own
+    # extracted_money/extracted_percentages construction) -- asserted here too
+    # since the raw regex can leave a trailing space before a word it doesn't
+    # recognize as a unit (e.g. "per year" rather than "/yr").
+    money = [m.strip() for m in de._MONEY_RE.findall("This could save $450,000 per year.")]
+    assert money == ["$450,000"]
+    assert "14.5%" in de._PERCENT_RE.findall("The failure rate is 14.5% this quarter.")
+
+
+# ---------------------------------------------------------------------------
+# Topics config loading / validation
+# ---------------------------------------------------------------------------
+
+def test_load_topics_config_valid(tmp_path):
+    cfg = tmp_path / "topics.yaml"
+    cfg.write_text(
+        "organization_name: Test Org\n"
+        "topics:\n"
+        "  - name: Test Topic\n"
+        "    schema_target:\n"
+        "      kind: observation\n"
+        "      domain: Some Domain\n"
+        "      severity: High\n"
+        "    seed_phrases: [foo, bar]\n"
+        "    sentiment_filter: negative\n",
+        encoding="utf-8",
+    )
+    org, topics = de.load_topics_config(str(cfg))
+    assert org == "Test Org"
+    assert len(topics) == 1
+    assert topics[0].schema_target.kind == "observation"
+    assert topics[0].schema_target.severity == "High"
+    assert topics[0].seed_phrases == ["foo", "bar"]
+
+
+@pytest.mark.parametrize(
+    "schema_type,kind",
+    [("finops", "practice_evidence"), ("itsm_maturity", "capability_evidence")],
+)
+def test_topic_schema_type_rejects_unsupported_target_kinds(schema_type, kind):
+    topic = de.TopicConfig(
+        name="Unsupported target",
+        schema_target=de.SchemaTarget(kind=kind),
+        seed_phrases=["example"],
+    )
+    with pytest.raises(ValueError, match="does not support schema_target.kind"):
+        de._validate_topic_schema_compatibility([topic], schema_type)
+
+
+@pytest.mark.parametrize(
+    "bad_yaml,expected_fragment",
+    [
+        ("topics: []\n", "non-empty list"),
+        ("topics:\n  - name: X\n    schema_target: {kind: bogus}\n    seed_phrases: [a]\n", "must be one of"),
+        (
+            "topics:\n  - name: X\n    schema_target: {kind: domain_finding}\n    seed_phrases: [a]\n",
+            "domain is required",
+        ),
+        (
+            "topics:\n  - name: X\n    schema_target: {kind: practice_evidence}\n    seed_phrases: []\n",
+            "practice id",
+        ),
+        (
+            "topics:\n  - name: X\n    schema_target: {kind: practice_evidence, id: '99.9'}\n    seed_phrases: []\n",
+            "not a recognized ITSM practice id",
+        ),
+        ("topics:\n  - name: X\n    schema_target: {kind: observation}\n    seed_phrases: []\n", "non-empty list"),
+    ],
+)
+def test_load_topics_config_rejects_invalid_topics(tmp_path, bad_yaml, expected_fragment):
+    cfg = tmp_path / "topics.yaml"
+    cfg.write_text(bad_yaml, encoding="utf-8")
+    with pytest.raises(ValueError, match=expected_fragment):
+        de.load_topics_config(str(cfg))
+
+
+def test_practice_evidence_auto_enriches_seed_phrases_from_taxonomy(tmp_path):
+    cfg = tmp_path / "topics.yaml"
+    cfg.write_text(
+        "topics:\n"
+        "  - name: Change Mgmt Evidence\n"
+        "    schema_target: {kind: practice_evidence, id: '3.2'}\n"
+        "    seed_phrases: [my custom seed]\n",
+        encoding="utf-8",
+    )
+    _, topics = de.load_topics_config(str(cfg))
+    seeds = topics[0].seed_phrases
+    assert "my custom seed" in seeds
+    assert len(seeds) > 1  # taxonomy name/short_name/aliases/description were appended
+    assert topics[0].schema_target.domain == "service_transition_and_change"
+
+
+def test_load_text_blocks_reads_legacy_xls(monkeypatch, tmp_path):
+    class FakeSheet:
+        name = "Overview"
+        nrows = 2
+
+        def row_values(self, row_index):
+            return [["Status", "Ready"], ["", "93%"]][row_index]
+
+    workbook = SimpleNamespace(sheets=lambda: [FakeSheet()])
+    monkeypatch.setitem(
+        sys.modules,
+        "xlrd",
+        SimpleNamespace(open_workbook=lambda path: workbook),
+    )
+    legacy_xls = tmp_path / "assessment.xls"
+    legacy_xls.write_bytes(b"test")
+
+    blocks = de.load_text_blocks(str(legacy_xls))
+
+    assert [(block.location, block.text) for block in blocks] == [
+        ("Overview!Row1", "Status | Ready"),
+        ("Overview!Row2", "93%"),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# End-to-end smoke tests (real sentence corpus -> real schema-valid JSON)
+# ---------------------------------------------------------------------------
+
+_ITSM_SAMPLE_TEXT = (
+    "The change failure rate remains elevated at 14.5 percent, well above the 6 percent target. "
+    "Weekly CAB reviews delay routine deployments and push changes through the emergency path. "
+    "Leadership should mandate automated CI/CD change gates to cut manual CAB overhead."
+)
+
+_ITSM_TOPICS_YAML = """
+topics:
+  - name: "Elevated Change Failure Rate"
+    schema_target: {kind: observation, domain: "Service Transition, Design & Configuration", severity: Critical}
+    seed_phrases: ["change failure rate", "manual CAB review"]
+    sentiment_filter: any
+  - name: "Automate Change Gates"
+    schema_target: {kind: recommendation, domain: "Service Transition, Design & Configuration", priority: P1}
+    seed_phrases: ["automate CI/CD change gates", "reduce CAB overhead"]
+    sentiment_filter: any
+"""
+
+
+def test_end_to_end_itsm_maturity_extraction_is_schema_valid(tmp_path):
+    input_dir = tmp_path / "input"
+    input_dir.mkdir()
+    (input_dir / "notes.txt").write_text(_ITSM_SAMPLE_TEXT, encoding="utf-8")
+    topics_path = tmp_path / "topics.yaml"
+    topics_path.write_text(_ITSM_TOPICS_YAML, encoding="utf-8")
+    output_path = tmp_path / "out.json"
+
+    rc = de.main([
+        "--input-dir", str(input_dir),
+        "--topics-config", str(topics_path),
+        "--schema-type", "itsm_maturity",
+        "--output-json", str(output_path),
+        "--organization-name", "Test Org Ltd",
+    ])
+    assert rc == 0
+    data = json.loads(output_path.read_text(encoding="utf-8"))
+    assert data["document_metadata"]["organization_name"] == "Test Org Ltd"
+    assert len(data["observations_and_findings"]) >= 1
+    assert len(data["actionable_recommendations"]) >= 1
+    finding = data["observations_and_findings"][0]
+    assert finding["id"] == "FIND-01"
+    assert "source_evidence" in finding
+    assert finding["source_evidence"][0]["source_file"] == "notes.txt"
+    assert finding["source_evidence"][0]["sentence_index"] > 0
+    # Never fabricates a numeric maturity/dimension score.
+    for prac in data.get("practice_assessments", []):
+        assert "current_dimensions" not in prac or not prac["current_dimensions"]
+
+
+def test_end_to_end_finops_extraction_is_schema_valid(tmp_path):
+    input_dir = tmp_path / "input"
+    input_dir.mkdir()
+    (input_dir / "billing.txt").write_text(
+        "Commitment coverage remains thin at only sixty percent, short of the eighty percent target. "
+        "We recommend expanding commitment coverage using blended one-year and three-year terms.",
+        encoding="utf-8",
+    )
+    topics_path = tmp_path / "topics.yaml"
+    topics_path.write_text(
+        "organization_name: Test FinOps Corp\n"
+        "topics:\n"
+        "  - name: Low Commitment Coverage\n"
+        "    schema_target: {kind: observation, domain: 'Rate Optimization', severity: High}\n"
+        "    seed_phrases: ['commitment coverage']\n"
+        "    sentiment_filter: any\n"
+        "  - name: Expand Coverage Rec\n"
+        "    schema_target: {kind: recommendation, domain: 'Rate Optimization', priority: P1}\n"
+        "    seed_phrases: ['expand commitment coverage']\n"
+        "    sentiment_filter: any\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "out.json"
+
+    rc = de.main([
+        "--input-dir", str(input_dir),
+        "--topics-config", str(topics_path),
+        "--schema-type", "finops",
+        "--output-json", str(output_path),
+    ])
+    assert rc == 0
+    data = json.loads(output_path.read_text(encoding="utf-8"))
+    assert data["document_metadata"]["organization_name"] == "Test FinOps Corp"
+    assert len(data["observations_and_findings"]) >= 1
+    assert len(data["actionable_recommendations"]) >= 1
+
+
+@pytest.mark.parametrize("generator_returncode", [0, 7])
+def test_generate_artifacts_runs_regenerator_and_propagates_failure(
+    tmp_path, monkeypatch, generator_returncode,
+):
+    input_dir = tmp_path / "input"
+    input_dir.mkdir()
+    (input_dir / "notes.txt").write_text(_ITSM_SAMPLE_TEXT, encoding="utf-8")
+    topics_path = tmp_path / "topics.yaml"
+    topics_path.write_text(_ITSM_TOPICS_YAML, encoding="utf-8")
+    output_path = tmp_path / "out.json"
+    artifacts_dir = tmp_path / "artifacts"
+
+    def fake_run(command, check):
+        assert check is False
+        assert command[0] == sys.executable
+        assert Path(command[1]) == REPO_ROOT / "scripts" / "regenerate_artifacts.py"
+        assert command[2:4] == ["--input", str(output_path)]
+        assert command[4:6] == ["--output-dir", str(artifacts_dir)]
+        assert json.loads(output_path.read_text(encoding="utf-8"))["assessment_type"] == "itsm_maturity"
+        return SimpleNamespace(returncode=generator_returncode)
+
+    monkeypatch.setattr(de.subprocess, "run", fake_run)
+
+    rc = de.main([
+        "--input-dir", str(input_dir),
+        "--topics-config", str(topics_path),
+        "--schema-type", "itsm_maturity",
+        "--output-json", str(output_path),
+        "--organization-name", "Test Org Ltd",
+        "--generate-artifacts",
+        "--artifact-output-dir", str(artifacts_dir),
+    ])
+
+    assert rc == generator_returncode
+
+
+def test_zero_fabrication_when_no_topic_matches_anything(tmp_path):
+    """A topic whose seed phrases never appear anywhere in the corpus must
+    produce zero statements -- never a fabricated/placeholder entry."""
+    input_dir = tmp_path / "input"
+    input_dir.mkdir()
+    (input_dir / "notes.txt").write_text(
+        "The weather today is sunny with a light breeze from the west.", encoding="utf-8",
+    )
+    topics_path = tmp_path / "topics.yaml"
+    topics_path.write_text(
+        "topics:\n"
+        "  - name: Completely Unrelated Topic\n"
+        "    schema_target: {kind: observation, domain: 'Some Domain', severity: Low}\n"
+        "    seed_phrases: ['change failure rate', 'commitment coverage']\n"
+        "    sentiment_filter: any\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "out.json"
+
+    rc = de.main([
+        "--input-dir", str(input_dir),
+        "--topics-config", str(topics_path),
+        "--schema-type", "itsm_maturity",
+        "--output-json", str(output_path),
+        "--organization-name", "Test Org",
+        "--sim-threshold", "0.5",
+    ])
+    data = json.loads(output_path.read_text(encoding="utf-8"))
+    assert not data.get("observations_and_findings")
