@@ -53,24 +53,26 @@ never fabricates a numeric maturity/capability score: dimension scores
 assessor's call, exactly like every other deterministic (non-LLM) input path already wired
 into this toolkit (spreadsheet import, CSV telemetry hints).
 
-ONE-TIME SETUP (needs network once; the script itself never does)
+SETUP (needs network; the script itself never does)
 -------------------------------------------------------------------
-    uv sync --directory shared/process_toolkit --extra deterministic-nlp
-    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
+    uv sync --project shared/process_toolkit --extra deterministic-nlp
+    uv run --project shared/process_toolkit --extra deterministic-nlp \\
         python -m spacy download en_core_web_sm
+
+Run the model-install command again after a later ``uv sync``.
 
 USAGE
 -----
-    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
-        python ../../scripts/deterministic_extractor.py \\
+    uv run --project shared/process_toolkit --extra deterministic-nlp \\
+        python scripts/deterministic_extractor.py \\
         --input-dir path/to/source_documents \\
         --topics-config path/to/topics.yaml \\
         --schema-type itsm_maturity \\
         --output-json output/itsm_maturity_data.json
 
     # FinOps, layering onto an existing partially-captured assessment:
-    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
-        python ../../scripts/deterministic_extractor.py \\
+    uv run --project shared/process_toolkit --extra deterministic-nlp \\
+        python scripts/deterministic_extractor.py \\
         --input-dir path/to/billing_review_notes \\
         --topics-config path/to/finops_topics.json \\
         --schema-type finops \\
@@ -78,8 +80,8 @@ USAGE
         --output-json output/finops_data.json
 
     # Extract and then generate Word, PowerPoint, and Excel assets:
-    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
-        python ../../scripts/deterministic_extractor.py \\
+    uv run --project shared/process_toolkit --extra deterministic-nlp \\
+        python scripts/deterministic_extractor.py \\
         --input-dir path/to/source_documents \\
         --topics-config path/to/topics.yaml \\
         --schema-type itsm_maturity \\
@@ -185,19 +187,19 @@ if _MISSING:
     sys.stderr.write(
         "deterministic_extractor.py: missing required package(s): " + ", ".join(_MISSING) + "\n\n"
         "This script needs the 'deterministic-nlp' optional dependency group. One-time setup:\n\n"
-        "    uv sync --directory shared/process_toolkit --extra deterministic-nlp\n"
-        "    uv run --directory shared/process_toolkit --extra deterministic-nlp \\\n"
+        "    uv sync --project shared/process_toolkit --extra deterministic-nlp\n"
+        "    uv run --project shared/process_toolkit --extra deterministic-nlp \\\n"
         "        python -m spacy download en_core_web_sm\n\n"
         "Then re-run this script via:\n\n"
-        "    uv run --directory shared/process_toolkit --extra deterministic-nlp \\\n"
-        "        python ../../scripts/deterministic_extractor.py ...\n"
+        "    uv run --project shared/process_toolkit --extra deterministic-nlp \\\n"
+        "        python scripts/deterministic_extractor.py ...\n"
     )
     sys.exit(1)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # process_toolkit is importable once this script is run via
-# `uv run --directory shared/process_toolkit ...` per this repo's own scripts/ convention
+# `uv run --project shared/process_toolkit ...` from the repository root
 # (see scripts/README.md) -- no sys.path hacking needed for that normal invocation. The
 # fallback below only helps a direct `python scripts/deterministic_extractor.py` invocation
 # from the repo root.
@@ -1576,7 +1578,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except OSError:
         logger.error(
             "spaCy model %r is not installed. Run:\n"
-            "  uv run --directory shared/process_toolkit --extra deterministic-nlp python -m spacy download %s",
+            "  uv run --project shared/process_toolkit --extra deterministic-nlp python -m spacy download %s",
             args.spacy_model, args.spacy_model,
         )
         return 2

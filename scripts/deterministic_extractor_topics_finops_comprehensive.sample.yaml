@@ -14,10 +14,10 @@
 # docstring for why), so this file does that enrichment once, up front, for you.
 #
 # USAGE:
-#   uv run --directory shared/process_toolkit --extra deterministic-nlp \
-#       python ../../scripts/deterministic_extractor.py \
+#   uv run --project shared/process_toolkit --extra deterministic-nlp \
+#       python scripts/deterministic_extractor.py \
 #       --input-dir path/to/client_documents \
-#       --topics-config ../../scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
+#       --topics-config scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml \
 #       --schema-type finops \
 #       --organization-name "Client Name Here" \
 #       --output-json output/finops_data.json

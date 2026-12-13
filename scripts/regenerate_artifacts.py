@@ -7,17 +7,17 @@ any LLM or requiring API keys.
 
 Examples:
     # Regenerate Word, PowerPoint, and Excel from a FinOps JSON into ./out_finops
-    uv run --directory shared/process_toolkit python ../../scripts/regenerate_artifacts.py \\
+    uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py \\
         --input samples/GCP/ProcessEngineering/examples/FinOps/finops_data.json \\
         --output-dir out_finops
 
     # Regenerate ONLY the PowerPoint deck for an arbitrary JSON file
-    uv run --directory shared/process_toolkit python ../../scripts/regenerate_artifacts.py \\
+    uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py \\
         --input path/to/process_data.json --format pptx --output-dir out_deck
 
     # Refresh all committed FinOps example artifacts in-place (DOCX, PPTX, 4x XLSX,
     # and the synced copy under examples/ExecutiveDecks/)
-    uv run --directory shared/process_toolkit python ../../scripts/regenerate_artifacts.py \\
+    uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py \\
         --finops-examples
 """
 
@@ -78,8 +78,8 @@ VALID_FORMATS = ("docx", "pptx", "xlsx")
 def _resolve_path(raw: str) -> Path:
     """Resolves a CLI path relative to CWD first, falling back to REPO_ROOT.
 
-    This lets users invoke the script via ``uv run --directory shared/process_toolkit``
-    while still passing repo-root-relative paths like ``samples/GCP/...``.
+    This lets users invoke the script via ``uv run --project shared/process_toolkit``
+    from the repository root with repo-root-relative paths like ``samples/GCP/...``.
     """
     p = Path(raw)
     if p.is_absolute() or p.exists():
@@ -96,8 +96,8 @@ def _resolve_output_dir(raw: Optional[str], fallback: Path) -> Path:
     p = Path(raw)
     if p.is_absolute():
         return p
-    # If invoked from shared/process_toolkit via `uv run --directory`, prefer
-    # REPO_ROOT when the parent exists there (or when CWD is shared/process_toolkit).
+    # If invoked from shared/process_toolkit, prefer REPO_ROOT when the parent
+    # exists there (or when CWD is shared/process_toolkit).
     if Path.cwd().resolve() == (REPO_ROOT / "shared" / "process_toolkit").resolve():
         return (REPO_ROOT / p).resolve()
     return p.resolve()

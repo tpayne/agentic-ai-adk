@@ -37,13 +37,17 @@ phrases/patterns as described below.
 
 ## 2. Run the extractor and inspect what it reads
 
-Install the optional packages and spaCy model once:
+Install the optional packages and spaCy model:
 
 ```bash
 uv sync --project shared/process_toolkit --extra deterministic-nlp
 uv run --project shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
+
+If you run `uv sync` again later, rerun the model-install command too. The spaCy
+model is installed separately from the project dependencies and is removed
+when `uv sync` reconciles the environment.
 
 Run it on a directory. The FinOps comprehensive sample is shown here; paths are
 relative to the repository root. `uv --project` selects the environment without

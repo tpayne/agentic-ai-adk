@@ -24,13 +24,17 @@ which concepts to match and where the evidence belongs in the output assessment.
 The YAML describes the assessment subject—not source document headings, filenames,
 JSON keys, or spreadsheet columns.
 
-**Install the optional NLP dependencies and model once:**
+**Install the optional NLP dependencies and spaCy model:**
 
 ```bash
 uv sync --project shared/process_toolkit --extra deterministic-nlp
 uv run --project shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
+
+Run the model-install command again after a later `uv sync`: the model is
+installed separately from the project dependencies, so `uv sync` removes it
+when reconciling the environment.
 
 **Run the FinOps Foundation topic catalog on a directory:**
 

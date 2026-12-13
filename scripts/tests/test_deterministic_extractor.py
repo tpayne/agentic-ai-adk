@@ -3,8 +3,8 @@
 Run via (needs the optional deterministic-nlp extra + spaCy model installed --
 see that script's own module docstring for the one-time setup commands):
 
-    uv run --directory shared/process_toolkit --extra deterministic-nlp \\
-        python -m pytest ../../scripts/tests/test_deterministic_extractor.py -q
+    uv run --project shared/process_toolkit --extra deterministic-nlp \\
+        python -m pytest scripts/tests/test_deterministic_extractor.py -q
 
 The whole module is skipped (not failed) when the extra isn't installed --
 this is optional, add-on functionality layered on top of process_toolkit's
