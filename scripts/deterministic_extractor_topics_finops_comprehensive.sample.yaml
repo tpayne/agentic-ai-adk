@@ -39,6 +39,12 @@ organization_name: null   # ALWAYS override via --organization-name for real eng
 # section headings, sheet columns, or JSON keys. Documents are parsed recursively and
 # searched across their extracted content. Add `match_patterns` to any topic when source
 # materials use terminology not covered by the seed phrases.
+#
+# The additional phrases below also cover the labels and measurable topics in
+# finops_assessment_questionnaire.xlsx, including its Overview & Scope, domain
+# question tabs, 5-Lens Assessment, and maturity scorecard. They let evidence
+# rows in a completed or partially completed questionnaire match the same
+# capability topics as narrative assessment documents.
 
 topics:
   # ---------------------------------------------------------------------
@@ -46,91 +52,257 @@ topics:
   # ---------------------------------------------------------------------
   - name: "1.1 Data Ingestion Evidence"
     schema_target: {kind: capability_evidence, id: "Data Ingestion"}
-    seed_phrases: ["Data Ingestion", "Data Ingestion & Normalization", "Consolidating and normalizing raw multi-cloud"]
+    seed_phrases:
+      - "Data Ingestion"
+      - "Data Ingestion & Normalization"
+      - "Consolidating and normalizing raw multi-cloud"
+      - "FOCUS 1.1 Standard Billing Data Format"
+      - "Direct Cloud Billing Account Access"
+      - "Billing Data Granularity"
+      - "Reseller / Managed Service Provider (CMSP) Billing Control"
+      - "Billing Data Availability & Latency"
+      - "FOCUS 1.1 Ingestion & Anomaly Management"
+      - "Cloud Provider Footprint Breakdown"
     sentiment_filter: any
   - name: "1.2 Allocation Evidence"
     schema_target: {kind: capability_evidence, id: "Allocation"}
-    seed_phrases: ["Allocation", "Cost Allocation (Metadata & Hierarchy)", "Assigning cloud"]
+    seed_phrases:
+      - "Allocation"
+      - "Cost Allocation (Metadata & Hierarchy)"
+      - "Assigning cloud"
+      - "Direct Cost Center Allocation Rate"
+      - "Resource Tagging Compliance Rate"
+      - "Mandatory Tag Taxonomy Keys"
+      - "Automated Tag Enforcement Mechanism"
+      - "Unallocated Overhead Spend Treatment"
+      - "Account / Hierarchy Organization Structure"
+      - "Shared Container / K8s Cluster Allocation"
+      - "Tagging Standards & Business / Ops / Security Categories"
+      - "Handling Non-Taggable & Shared Cloud Services"
+      - "AI / GenAI & GPU Spend Tracking"
+      - "Cost Allocation & Tagging"
     sentiment_filter: any
   - name: "1.3 Reporting & Analytics Evidence"
     schema_target: {kind: capability_evidence, id: "Reporting & Analytics"}
-    seed_phrases: ["Reporting & Analytics", "Data Analysis and Showback", "Delivering self-service cost reporting dashboards and analytics tailored for engineering"]
+    seed_phrases:
+      - "Reporting & Analytics"
+      - "Data Analysis and Showback"
+      - "Delivering self-service cost reporting dashboards and analytics tailored for engineering"
+      - "TBM, Application Portfolio & Product P&L Cost Mapping"
     sentiment_filter: any
   - name: "1.4 Anomaly Management Evidence"
     schema_target: {kind: capability_evidence, id: "Anomaly Management"}
-    seed_phrases: ["Anomaly Management", "Managing Anomalies", "Detecting"]
+    seed_phrases:
+      - "Anomaly Management"
+      - "Managing Anomalies"
+      - "Detecting"
+      - "Budget Alerting & Anomaly Detection"
+      - "Anomaly Resolution SLA"
+      - "FOCUS 1.1 Ingestion & Anomaly Management"
     sentiment_filter: any
   - name: "2.1 Architecting & Workload Placement Evidence"
     schema_target: {kind: capability_evidence, id: "Architecting & Workload Placement"}
-    seed_phrases: ["Architecting & Workload Placement", "Architecting for Cloud", "Designing cost-efficient architectures and choosing optimal workload placement across cloud"]
+    seed_phrases:
+      - "Architecting & Workload Placement"
+      - "Architecting for Cloud"
+      - "Designing cost-efficient architectures and choosing optimal workload placement across cloud"
+      - "Cross-AZ / Inter-Region Egress & NAT Gateway Spend Share"
+      - "Private Endpoint & VPC Transit Architecture"
+      - "Cloud Managed vs. Self-Hosted Data Services"
+      - "Cost-Driven Managed vs. Compute-Hosted Decision Governance"
+      - "LLM Model Selection, Cost-Aware Routing & Token Efficiency"
     sentiment_filter: any
   - name: "2.2 Usage Optimization Evidence"
     schema_target: {kind: capability_evidence, id: "Usage Optimization"}
-    seed_phrases: ["Usage Optimization", "Workload Optimization", "Continuous compute rightsizing"]
+    seed_phrases:
+      - "Usage Optimization"
+      - "Workload Optimization"
+      - "Continuous compute rightsizing"
+      - "Compute Rightsizing Evaluation Cadence"
+      - "Production General-Purpose Average CPU Utilization"
+      - "Idle & Orphaned Volume / Snapshot Cleanup Policy"
+      - "Unattached Block Storage Volumes Count"
+      - "Non-Production Scheduled Shutdown Automation"
+      - "EBS gp2 to gp3 / Premium SSD v2 Modernization Rate"
+      - "Cost-to-Optimize vs. Realized Savings ROI Discipline"
+      - "Intelligent Storage & Data Lifecycle Management"
+      - "Compute Auto Scaling Policies"
+      - "Data Warehouse & Lakehouse Autoscaling Governance"
+      - "GPU & AI Accelerator Utilization & Idle Governance"
+      - "Usage Optimization, Waste & Sustainability"
     sentiment_filter: any
   - name: "2.3 Licensing & SaaS Evidence"
     schema_target: {kind: capability_evidence, id: "Licensing & SaaS"}
-    seed_phrases: ["Licensing & SaaS", "Optimizing software licenses (BYOL"]
+    seed_phrases:
+      - "Licensing & SaaS"
+      - "Optimizing software licenses (BYOL"
+      - "Bring Your Own License (BYOL) & Hybrid Benefit Usage"
+      - "SaaS Spend Visibility & Business Unit Allocation"
+      - "SaaS Active Seat Utilization & Inactive License Reclamation"
+      - "Rate Optimization & Licensing"
     sentiment_filter: any
   - name: "2.4 Rate Optimization Evidence"
     schema_target: {kind: capability_evidence, id: "Rate Optimization"}
-    seed_phrases: ["Rate Optimization", "Managing Commitment Based Discounts", "Maximizing discounted commitment coverage (Savings Plans"]
+    seed_phrases:
+      - "Rate Optimization"
+      - "Managing Commitment Based Discounts"
+      - "Maximizing discounted commitment coverage (Savings Plans"
+      - "Current Compute Commitment Coverage"
+      - "Reserved Instance / Savings Plan Utilization Rate"
+      - "Commitment Types, Duration & Flexibility Mix"
+      - "Staggered Commitment Renewal & Expiration Schedule"
+      - "Preemptible / Spot Instance Adoption"
+      - "Commitment Purchasing Governance & Approval Controls"
+      - "Enterprise Cloud Spend Commitment Drawdown (EDP / MACC / CUD)"
+      - "Cloud Marketplace Spend Governance & Commit Retirement"
+      - "Commitment Scope, Ownership & Commercial Contract Flexibility"
+      - "Rate Optimization & Licensing"
     sentiment_filter: any
   - name: "2.5 Sustainability Evidence"
     schema_target: {kind: capability_evidence, id: "Sustainability"}
-    seed_phrases: ["Sustainability", "Cloud Sustainability", "Measuring and reducing operational carbon footprint and energy impact alongside cost and performance trade-offs"]
+    seed_phrases:
+      - "Sustainability"
+      - "Cloud Sustainability"
+      - "Measuring and reducing operational carbon footprint and energy impact alongside cost and performance trade-offs"
+      - "Sustainability & Carbon Emissions Tracking"
+      - "Usage Optimization, Waste & Sustainability"
     sentiment_filter: any
   - name: "3.1 Planning & Estimating Evidence"
     schema_target: {kind: capability_evidence, id: "Planning & Estimating"}
-    seed_phrases: ["Planning & Estimating", "Planning & Estimating / Onboarding Workloads", "onboarding workloads", "Shift-left cost estimation in CI/CD"]
+    seed_phrases:
+      - "Planning & Estimating"
+      - "Planning & Estimating / Onboarding Workloads"
+      - "onboarding workloads"
+      - "Shift-left cost estimation in CI/CD"
+      - "IaC Pre-Deployment Cost Estimation in CI/CD"
+      - "Planning, Budgeting & Forecasting"
     sentiment_filter: any
   - name: "3.2 Forecasting Evidence"
     schema_target: {kind: capability_evidence, id: "Forecasting"}
-    seed_phrases: ["Forecasting", "Predicting future technology spend with dynamic rolling models combining historical trends and business drivers"]
+    seed_phrases:
+      - "Forecasting"
+      - "Predicting future technology spend with dynamic rolling models combining historical trends and business drivers"
+      - "Forecast Update Cadence"
+      - "Data Inputs Driving Forecast Updates"
+      - "Forecast Planning Horizon"
+      - "Forecast-to-Actual Variance Rate"
+      - "Planning, Budgeting & Forecasting"
+      - "Total Annual Cloud Spend"
+      - "Average Monthly Cloud Spend"
+      - "Target Savings / Efficiency Goal"
     sentiment_filter: any
   - name: "3.3 Budgeting Evidence"
     schema_target: {kind: capability_evidence, id: "Budgeting"}
-    seed_phrases: ["Budgeting", "Budget Management", "Setting and enforcing cloud financial budgets by team"]
+    seed_phrases:
+      - "Budgeting"
+      - "Budget Management"
+      - "Setting and enforcing cloud financial budgets by team"
+      - "Cloud Provider Budget Controls (Alerting vs. Enforcement)"
+      - "Planning, Budgeting & Forecasting"
+      - "Total Annual Cloud Spend"
+      - "Average Monthly Cloud Spend"
     sentiment_filter: any
   - name: "3.4 KPIs & Benchmarking Evidence"
     schema_target: {kind: capability_evidence, id: "KPIs & Benchmarking"}
-    seed_phrases: ["KPIs & Benchmarking", "Benchmarking", "Defining actionable FinOps KPIs and comparing cloud efficiency internally across teams and externally against industry peers"]
+    seed_phrases:
+      - "KPIs & Benchmarking"
+      - "Benchmarking"
+      - "Defining actionable FinOps KPIs and comparing cloud efficiency internally across teams and externally against industry peers"
+      - "Active Monitoring, Decision Influence & Management Reporting of Cost Metrics"
+      - "Unit Economics & KPIs"
     sentiment_filter: any
   - name: "3.5 Unit Economics Evidence"
     schema_target: {kind: capability_evidence, id: "Unit Economics"}
-    seed_phrases: ["Unit Economics", "Measuring Unit Costs", "Correlating cloud and AI expenditure to core business output KPIs (cost per order"]
+    seed_phrases:
+      - "Unit Economics"
+      - "Measuring Unit Costs"
+      - "Correlating cloud and AI expenditure to core business output KPIs (cost per order"
+      - "Primary Cloud Unit Metric Definition"
+      - "Additional Unit & Cloud Cost Metrics Tracked"
+      - "Unit Cost Tracking Maturity"
+      - "Unit Cost Trend Over Defined Reporting Period"
+      - "AI Unit Cost Metric (Cost per 1k Tokens or Query)"
+      - "Unit Economics & KPIs"
     sentiment_filter: any
   - name: "4.1 FinOps Practice Operations Evidence"
     schema_target: {kind: capability_evidence, id: "FinOps Practice Operations"}
-    seed_phrases: ["FinOps Practice Operations", "Establishing a FinOps Decision & Accountability Structure / Culture", "Operating the central FinOps CoE"]
+    seed_phrases:
+      - "FinOps Practice Operations"
+      - "Establishing a FinOps Decision & Accountability Structure / Culture"
+      - "Operating the central FinOps CoE"
+      - "FinOps Operating Model Structure"
+      - "Dedicated FinOps Function Ownership"
+      - "Dedicated FinOps Headcount"
+      - "Governance, Operations & Chargeback"
+      - "Lead Assessor & Key Interviewees"
     sentiment_filter: any
   - name: "4.2 FinOps Education & Enablement Evidence"
     schema_target: {kind: capability_evidence, id: "FinOps Education & Enablement"}
-    seed_phrases: ["FinOps Education & Enablement", "Training engineers"]
+    seed_phrases:
+      - "FinOps Education & Enablement"
+      - "Training engineers"
+      - "Cloud Cost Management & FinOps Trained / Certified Staff Count"
+      - "Engineering FinOps Enablement & Training Cadence"
+      - "Governance, Operations & Chargeback"
     sentiment_filter: any
   - name: "4.3 Governance, Policy & Risk Evidence"
     schema_target: {kind: capability_evidence, id: "Governance, Policy & Risk"}
-    seed_phrases: ["Governance, Policy & Risk", "Cloud Policy & Governance", "Establishing automated preventative and detective guardrails (SCPs"]
+    seed_phrases:
+      - "Governance, Policy & Risk"
+      - "Cloud Policy & Governance"
+      - "Establishing automated preventative and detective guardrails (SCPs"
+      - "Pre-Deployment Cloud Cost Approval Model"
+      - "Cloud Policy Enforcement Guardrails (SKU & Sizing)"
+      - "Control Plane Service Allowlist / Denylist Guardrails"
+      - "Governance, Operations & Chargeback"
     sentiment_filter: any
   - name: "4.4 Invoicing & Chargeback Evidence"
     schema_target: {kind: capability_evidence, id: "Invoicing & Chargeback"}
-    seed_phrases: ["Invoicing & Chargeback", "Chargeback & Finance Integration", "Reconciling provider invoices"]
+    seed_phrases:
+      - "Invoicing & Chargeback"
+      - "Chargeback & Finance Integration"
+      - "Reconciling provider invoices"
+      - "Invoice Reconciliation, Discounts & Amortized Cost Automation"
+      - "Governance, Operations & Chargeback"
     sentiment_filter: any
   - name: "4.5 FinOps Assessment Evidence"
     schema_target: {kind: capability_evidence, id: "FinOps Assessment"}
-    seed_phrases: ["FinOps Assessment", "Regularly benchmarking organizational FinOps maturity across the 5 Lenses and tracking gap closure roadmaps"]
+    seed_phrases:
+      - "FinOps Assessment"
+      - "Regularly benchmarking organizational FinOps maturity across the 5 Lenses and tracking gap closure roadmaps"
+      - "5-Lens Assessment"
+      - "5-Lens Capability Maturity Assessment"
+      - "Target Lens Scores"
+      - "Current Lens Scores"
+      - "Comments / Evidence"
+      - "Governance, Operations & Chargeback"
     sentiment_filter: any
   - name: "4.6 Executive Strategy Alignment Evidence"
     schema_target: {kind: capability_evidence, id: "Executive Strategy Alignment"}
-    seed_phrases: ["Executive Strategy Alignment", "Executive Sponsorship", "Connecting technology spend and business value directly to C-suite goals"]
+    seed_phrases:
+      - "Executive Strategy Alignment"
+      - "Executive Sponsorship"
+      - "Connecting technology spend and business value directly to C-suite goals"
+      - "Executive FinOps Review & KPI Dashboard Cadence"
+      - "Governance, Operations & Chargeback"
     sentiment_filter: any
   - name: "4.7 Automation, Tools & Services Evidence"
     schema_target: {kind: capability_evidence, id: "Automation, Tools & Services"}
-    seed_phrases: ["Automation, Tools & Services", "FinOps Tools & Services", "Evaluating"]
+    seed_phrases:
+      - "Automation, Tools & Services"
+      - "FinOps Tools & Services"
+      - "Evaluating"
+      - "Security Review, Data Classification & FinOps Tool Approval"
+      - "Governance, Operations & Chargeback"
     sentiment_filter: any
   - name: "4.8 Intersecting Disciplines Evidence"
     schema_target: {kind: capability_evidence, id: "Intersecting Disciplines"}
-    seed_phrases: ["Intersecting Disciplines", "FinOps & Intersecting Frameworks", "Aligning FinOps with ITAM"]
+    seed_phrases:
+      - "Intersecting Disciplines"
+      - "FinOps & Intersecting Frameworks"
+      - "Aligning FinOps with ITAM"
+      - "Organizational Change Management (OCM) & Federated BU Pacing"
+      - "Governance, Operations & Chargeback"
     sentiment_filter: any
 
   # ---------------------------------------------------------------------
@@ -140,51 +312,51 @@ topics:
   # ---------------------------------------------------------------------
   - name: "Cost Allocation & Metadata Domain Findings"
     schema_target: {kind: domain_finding, domain: "Cost Allocation & Metadata", severity: Medium}
-    seed_phrases: ["cost allocation", "tagging", "chargeback", "showback", "Data Ingestion", "Data Ingestion & Normalization", "Allocation", "Cost Allocation (Metadata & Hierarchy)", "Reporting & Analytics", "Data Analysis and Showback", "Anomaly Management", "Managing Anomalies"]
+    seed_phrases: ["cost allocation", "tagging", "chargeback", "showback", "Data Ingestion", "Data Ingestion & Normalization", "Allocation", "Cost Allocation (Metadata & Hierarchy)", "Reporting & Analytics", "Data Analysis and Showback", "Anomaly Management", "Managing Anomalies", "Cost Allocation & Tagging"]
     sentiment_filter: negative
   - name: "Cost Allocation & Metadata Domain Recommendations"
     schema_target: {kind: domain_recommendation, domain: "Cost Allocation & Metadata", priority: P2, effort: Medium}
-    seed_phrases: ["cost allocation", "tagging", "chargeback", "showback", "Data Ingestion", "Data Ingestion & Normalization", "Allocation", "Cost Allocation (Metadata & Hierarchy)", "Reporting & Analytics", "Data Analysis and Showback", "Anomaly Management", "Managing Anomalies", "we recommend", "should implement", "plan to"]
+    seed_phrases: ["cost allocation", "tagging", "chargeback", "showback", "Data Ingestion", "Data Ingestion & Normalization", "Allocation", "Cost Allocation (Metadata & Hierarchy)", "Reporting & Analytics", "Data Analysis and Showback", "Anomaly Management", "Managing Anomalies", "we recommend", "should implement", "plan to", "Cost Allocation & Tagging"]
     sentiment_filter: any
   - name: "Budgeting & Forecasting Domain Findings"
     schema_target: {kind: domain_finding, domain: "Budgeting & Forecasting", severity: Medium}
-    seed_phrases: ["budget", "forecast", "variance to plan", "Planning & Estimating", "Planning & Estimating / Onboarding Workloads", "Forecasting", "Budgeting", "Budget Management"]
+    seed_phrases: ["budget", "forecast", "variance to plan", "Planning & Estimating", "Planning & Estimating / Onboarding Workloads", "Forecasting", "Budgeting", "Budget Management", "Planning, Budgeting & Forecasting", "Total Annual Cloud Spend", "Average Monthly Cloud Spend", "Target Savings / Efficiency Goal"]
     sentiment_filter: negative
   - name: "Budgeting & Forecasting Domain Recommendations"
     schema_target: {kind: domain_recommendation, domain: "Budgeting & Forecasting", priority: P2, effort: Medium}
-    seed_phrases: ["budget", "forecast", "variance to plan", "Planning & Estimating", "Planning & Estimating / Onboarding Workloads", "Forecasting", "Budgeting", "Budget Management", "we recommend", "should implement", "plan to"]
+    seed_phrases: ["budget", "forecast", "variance to plan", "Planning & Estimating", "Planning & Estimating / Onboarding Workloads", "Forecasting", "Budgeting", "Budget Management", "we recommend", "should implement", "plan to", "Planning, Budgeting & Forecasting", "Total Annual Cloud Spend", "Average Monthly Cloud Spend", "Target Savings / Efficiency Goal"]
     sentiment_filter: any
   - name: "Rate Optimization Domain Findings"
     schema_target: {kind: domain_finding, domain: "Rate Optimization", severity: Medium}
-    seed_phrases: ["commitment coverage", "savings plans", "reserved instances", "spot instances", "Rate Optimization", "Managing Commitment Based Discounts"]
+    seed_phrases: ["commitment coverage", "savings plans", "reserved instances", "spot instances", "Rate Optimization", "Managing Commitment Based Discounts", "Rate Optimization & Licensing"]
     sentiment_filter: negative
   - name: "Rate Optimization Domain Recommendations"
     schema_target: {kind: domain_recommendation, domain: "Rate Optimization", priority: P2, effort: Medium}
-    seed_phrases: ["commitment coverage", "savings plans", "reserved instances", "spot instances", "Rate Optimization", "Managing Commitment Based Discounts", "we recommend", "should implement", "plan to"]
+    seed_phrases: ["commitment coverage", "savings plans", "reserved instances", "spot instances", "Rate Optimization", "Managing Commitment Based Discounts", "we recommend", "should implement", "plan to", "Rate Optimization & Licensing"]
     sentiment_filter: any
   - name: "Workload Optimization Domain Findings"
     schema_target: {kind: domain_finding, domain: "Workload Optimization", severity: Medium}
-    seed_phrases: ["rightsizing", "autoscaling", "idle resources", "waste", "Architecting & Workload Placement", "Architecting for Cloud", "Usage Optimization", "Workload Optimization", "Licensing & SaaS"]
+    seed_phrases: ["rightsizing", "autoscaling", "idle resources", "waste", "Architecting & Workload Placement", "Architecting for Cloud", "Usage Optimization", "Workload Optimization", "Licensing & SaaS", "Usage Optimization, Waste & Sustainability"]
     sentiment_filter: negative
   - name: "Workload Optimization Domain Recommendations"
     schema_target: {kind: domain_recommendation, domain: "Workload Optimization", priority: P2, effort: Medium}
-    seed_phrases: ["rightsizing", "autoscaling", "idle resources", "waste", "Architecting & Workload Placement", "Architecting for Cloud", "Usage Optimization", "Workload Optimization", "Licensing & SaaS", "we recommend", "should implement", "plan to"]
+    seed_phrases: ["rightsizing", "autoscaling", "idle resources", "waste", "Architecting & Workload Placement", "Architecting for Cloud", "Usage Optimization", "Workload Optimization", "Licensing & SaaS", "we recommend", "should implement", "plan to", "Usage Optimization, Waste & Sustainability"]
     sentiment_filter: any
   - name: "Unit Economics & KPIs Domain Findings"
     schema_target: {kind: domain_finding, domain: "Unit Economics & KPIs", severity: Medium}
-    seed_phrases: ["unit economics", "cost per transaction", "cost per customer", "efficiency KPI", "KPIs & Benchmarking", "Benchmarking", "Measuring Unit Costs"]
+    seed_phrases: ["unit economics", "cost per transaction", "cost per customer", "efficiency KPI", "KPIs & Benchmarking", "Benchmarking", "Measuring Unit Costs", "Unit Economics & KPIs"]
     sentiment_filter: negative
   - name: "Unit Economics & KPIs Domain Recommendations"
     schema_target: {kind: domain_recommendation, domain: "Unit Economics & KPIs", priority: P2, effort: Medium}
-    seed_phrases: ["unit economics", "cost per transaction", "cost per customer", "efficiency KPI", "KPIs & Benchmarking", "Benchmarking", "Measuring Unit Costs", "we recommend", "should implement", "plan to"]
+    seed_phrases: ["unit economics", "cost per transaction", "cost per customer", "efficiency KPI", "KPIs & Benchmarking", "Benchmarking", "Measuring Unit Costs", "we recommend", "should implement", "plan to", "Unit Economics & KPIs"]
     sentiment_filter: any
   - name: "Organizational Governance & Culture Domain Findings"
     schema_target: {kind: domain_finding, domain: "Organizational Governance & Culture", severity: Medium}
-    seed_phrases: ["FinOps governance", "FinOps culture", "cost accountability", "policy guardrails", "FinOps Practice Operations", "Establishing a FinOps Decision & Accountability Structure / Culture", "FinOps Education & Enablement", "Governance, Policy & Risk", "Cloud Policy & Governance", "Invoicing & Chargeback", "Chargeback & Finance Integration", "FinOps Assessment", "Executive Strategy Alignment", "Executive Sponsorship", "Automation, Tools & Services", "FinOps Tools & Services", "Intersecting Disciplines", "FinOps & Intersecting Frameworks"]
+    seed_phrases: ["FinOps governance", "FinOps culture", "cost accountability", "policy guardrails", "FinOps Practice Operations", "Establishing a FinOps Decision & Accountability Structure / Culture", "FinOps Education & Enablement", "Governance, Policy & Risk", "Cloud Policy & Governance", "Invoicing & Chargeback", "Chargeback & Finance Integration", "FinOps Assessment", "Executive Strategy Alignment", "Executive Sponsorship", "Automation, Tools & Services", "FinOps Tools & Services", "Intersecting Disciplines", "FinOps & Intersecting Frameworks", "Governance, Operations & Chargeback"]
     sentiment_filter: negative
   - name: "Organizational Governance & Culture Domain Recommendations"
     schema_target: {kind: domain_recommendation, domain: "Organizational Governance & Culture", priority: P2, effort: Medium}
-    seed_phrases: ["FinOps governance", "FinOps culture", "cost accountability", "policy guardrails", "FinOps Practice Operations", "Establishing a FinOps Decision & Accountability Structure / Culture", "FinOps Education & Enablement", "Governance, Policy & Risk", "Cloud Policy & Governance", "Invoicing & Chargeback", "Chargeback & Finance Integration", "FinOps Assessment", "Executive Strategy Alignment", "Executive Sponsorship", "Automation, Tools & Services", "FinOps Tools & Services", "Intersecting Disciplines", "FinOps & Intersecting Frameworks", "we recommend", "should implement", "plan to"]
+    seed_phrases: ["FinOps governance", "FinOps culture", "cost accountability", "policy guardrails", "FinOps Practice Operations", "Establishing a FinOps Decision & Accountability Structure / Culture", "FinOps Education & Enablement", "Governance, Policy & Risk", "Cloud Policy & Governance", "Invoicing & Chargeback", "Chargeback & Finance Integration", "FinOps Assessment", "Executive Strategy Alignment", "Executive Sponsorship", "Automation, Tools & Services", "FinOps Tools & Services", "Intersecting Disciplines", "FinOps & Intersecting Frameworks", "we recommend", "should implement", "plan to", "Governance, Operations & Chargeback"]
     sentiment_filter: any
   - name: "Network & Data Transfer Domain Findings"
     schema_target: {kind: domain_finding, domain: "Network & Data Transfer", severity: Medium}
