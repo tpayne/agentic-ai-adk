@@ -110,14 +110,19 @@ uv run --directory shared/process_toolkit --extra deterministic-nlp \
     python -m spacy download en_core_web_sm
 ```
 
-Usage:
+Usage -- the `_comprehensive.sample.yaml` configs (one per schema type) are the
+recommended default: they cover every ITSM practice/domain or FinOps
+capability/domain plus cross-cutting risk/compliance themes out of the box, so
+a real engagement can reuse the same file every time instead of hand-authoring
+one per client:
 
 ```bash
 uv run --directory shared/process_toolkit --extra deterministic-nlp \
     python ../../scripts/deterministic_extractor.py \
     --input-dir path/to/source_documents \
-    --topics-config ../../scripts/deterministic_extractor_topics.sample.yaml \
+    --topics-config ../../scripts/deterministic_extractor_topics_comprehensive.sample.yaml \
     --schema-type itsm_maturity \
+    --organization-name "Client Name Here" \
     --output-json output/itsm_maturity_data.json
 ```
 
@@ -129,8 +134,9 @@ the JSON by default; override this with `--artifact-output-dir`:
 uv run --directory shared/process_toolkit --extra deterministic-nlp \
     python ../../scripts/deterministic_extractor.py \
     --input-dir path/to/source_documents \
-    --topics-config ../../scripts/deterministic_extractor_topics.sample.yaml \
+    --topics-config ../../scripts/deterministic_extractor_topics_comprehensive.sample.yaml \
     --schema-type itsm_maturity \
+    --organization-name "Client Name Here" \
     --output-json output/itsm_maturity_data.json \
     --generate-artifacts \
     --artifact-output-dir output/generated_assets
@@ -141,9 +147,14 @@ validation or asset generation fails, the command exits nonzero. `--no-persist`
 cannot be combined with `--generate-artifacts`.
 
 See the script's own module docstring for the full pipeline explanation and the
-`--topics-config` schema, and `deterministic_extractor_topics.sample.yaml` /
-`deterministic_extractor_topics_finops.sample.yaml` in this directory for complete worked
-examples (one per schema type).
+`--topics-config` schema. Sample configs in this directory:
+
+| File | Purpose |
+| --- | --- |
+| `deterministic_extractor_topics_comprehensive.sample.yaml` | **Recommended default.** Covers all 24 ITSM practices, all 8 service management domains, and cross-cutting risk/compliance themes -- ready to use as-is. |
+| `deterministic_extractor_topics_finops_comprehensive.sample.yaml` | **Recommended default.** Covers all 22 FinOps Foundation capabilities, all 9 legacy domains, and cross-cutting financial/risk themes -- ready to use as-is. |
+| `deterministic_extractor_topics.sample.yaml` | Small, heavily-commented walkthrough of the `--topics-config` schema itself (ITSM) -- read this first if you need to write a narrower, custom config. |
+| `deterministic_extractor_topics_finops.sample.yaml` | Same walkthrough, FinOps schema. |
 
 #### CLI Options
 

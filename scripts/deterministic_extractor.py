@@ -85,8 +85,14 @@ USAGE
         --output-json output/itsm_maturity_data.json \\
         --generate-artifacts
 
-TOPICS CONFIG (JSON or YAML -- see also scripts/deterministic_extractor_topics.sample.yaml
-and scripts/deterministic_extractor_topics_finops.sample.yaml)
+TOPICS CONFIG (JSON or YAML). Recommended default -- comprehensive, ready-to-use, reuse
+as-is for every engagement instead of hand-authoring one per client:
+    scripts/deterministic_extractor_topics_comprehensive.sample.yaml (itsm_maturity)
+    scripts/deterministic_extractor_topics_finops_comprehensive.sample.yaml (finops)
+Small, heavily-commented walkthroughs of the schema itself (read these if you need to
+write a narrower, custom config instead):
+    scripts/deterministic_extractor_topics.sample.yaml (itsm_maturity)
+    scripts/deterministic_extractor_topics_finops.sample.yaml (finops)
 ----------------------------------------------------------------------------------------------
     organization_name: null          # optional; else best-effort ORG-entity detection
     topics:
@@ -750,6 +756,36 @@ def _phrase(token: Any) -> str:
     return " ".join(parts)
 
 
+def _tabular_row_gist(text: str, max_chars: int = 180) -> Optional[str]:
+    """CONFIRMED AS A REAL BUG: every TextBlock reader for tabular sources
+    (_read_docx's own tables, _read_pptx's own tables, _read_xlsx, _read_csv)
+    joins a row's cells with " | " -- a real-world report is often HEAVILY
+    table-based (domain evaluation matrices, recommendation backlogs), and
+    running SVO dependency-parse distillation on a table row (which has no
+    real subject/verb grammar at all) produced garbled, truncated nonsense
+    like "| Desk Lead workflow" instead of the row's own already-concise,
+    already-structured content. A row needs truncation, not grammatical
+    paraphrasing -- skip distill_svo_gist entirely for anything carrying this
+    toolkit's own tabular join delimiter and use the row text (lightly
+    truncated) as-is."""
+    if " | " not in text:
+        return None
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - 1].rsplit(" ", 1)[0] + "…"
+
+
+def _truncate_word_boundary(text: str, max_chars: int) -> str:
+    """Truncates `text` at the last whole word that fits in `max_chars`,
+    appending an ellipsis -- a plain `text[:max_chars]` slice (the original
+    implementation of every title= field below) cut mid-word constantly,
+    since a gist's length has no relationship to the 120-char title budget."""
+    if len(text) <= max_chars:
+        return text
+    cut = text[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;:-|")
+    return f"{cut}…" if cut else text[: max_chars - 1] + "…"
+
+
 def distill_svo_gist(span: Any) -> str:
     """Reconstructs a concise, telegraphic Subject-[not]-Verb-Object gist from
     a spaCy dependency parse -- a classical-NLP "paraphrase" that keeps the
@@ -833,7 +869,7 @@ def match_topics(
             if not _sentiment_passes(compound, topic.sentiment_filter, sentiment_threshold):
                 continue
 
-            gist = distill_svo_gist(sentence.spacy_span)
+            gist = _tabular_row_gist(sentence.text) or distill_svo_gist(sentence.spacy_span)
             entities = extract_entities(sentence.spacy_span)
             candidates.append(MatchedStatement(
                 topic=topic, sentence=sentence, lsa_score=lsa, fuzzy_score=fuzzy,
@@ -904,7 +940,7 @@ def build_finops_extractions(matches: List[MatchedStatement], organization_name:
         elif kind == "recommendation":
             ext["actionable_recommendations"] = [{
                 "recommendation_id": "",
-                "title": m.gist[:120],
+                "title": _truncate_word_boundary(m.gist, 120),
                 "domain": m.topic.schema_target.domain or m.topic.name,
                 "priority": m.topic.schema_target.priority,
                 "effort": m.topic.schema_target.effort,
@@ -939,7 +975,7 @@ def build_itsm_extractions(matches: List[MatchedStatement], organization_name: O
                 "id": "",
                 "domain": m.topic.schema_target.domain or m.topic.name,
                 "severity": m.topic.schema_target.severity,
-                "title": m.gist[:120],
+                "title": _truncate_word_boundary(m.gist, 120),
                 "description": m.gist,
                 "source_evidence": [_source_evidence(m)],
             }]
@@ -948,7 +984,7 @@ def build_itsm_extractions(matches: List[MatchedStatement], organization_name: O
                 "id": "",
                 "priority": m.topic.schema_target.priority,
                 "domain": m.topic.schema_target.domain or m.topic.name,
-                "title": m.gist[:120],
+                "title": _truncate_word_boundary(m.gist, 120),
                 "effort": m.topic.schema_target.effort,
                 "financial_impact": _first_money(m),
                 "source_evidence": [_source_evidence(m)],

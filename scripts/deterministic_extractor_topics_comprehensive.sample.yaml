@@ -1,0 +1,249 @@
+# Comprehensive, out-of-the-box --topics-config for deterministic_extractor.py
+# --schema-type itsm_maturity -- covers all 24 ITSM practices across all 8 service
+# management domains plus cross-cutting risk/compliance/governance themes. This is the
+# recommended DEFAULT starting point for a real engagement: reuse it as-is, every time,
+# rather than hand-authoring a topics config per client -- see
+# deterministic_extractor_topics.sample.yaml instead for a small, heavily-commented
+# walkthrough of the --topics-config schema itself if you need to write a NARROWER,
+# custom config for a specific follow-up scan.
+#
+# USAGE:
+#   uv run --directory shared/process_toolkit --extra deterministic-nlp \
+#       python ../../scripts/deterministic_extractor.py \
+#       --input-dir path/to/client_documents \
+#       --topics-config scripts/deterministic_extractor_topics_comprehensive.sample.yaml \
+#       --schema-type itsm_maturity \
+#       --organization-name "Client Name Here" \
+#       --output-json output/itsm_maturity_data.json
+#
+# ALWAYS pass --organization-name explicitly for real engagements. Leaving
+# organization_name: null below falls back to best-effort ORG-entity detection, which
+# picks the single MOST-FREQUENT organization-shaped name in the source text -- fine for
+# a quick trial, but a document that mentions a recurring term/vendor/framework name more
+# often than the client's own name (observed in testing: an assessment that discusses
+# "the CAB" constantly can out-rank the client's own name) will guess wrong.
+#
+# Large/table-heavy documents comprehensively match many topics at once (each capped at
+# --max-statements-per-topic, default 5) -- tune --sim-threshold up if recall is too
+# broad for your source material, or down if too narrow.
+
+organization_name: null   # ALWAYS override via --organization-name for real engagements (see above)
+
+topics:
+  # ---------------------------------------------------------------------
+  # Per-practice evidence (all 24 ITSM practices) -- seed_phrases intentionally
+  # left empty: the script auto-enriches each from the taxonomy's own name,
+  # short_name, aliases, and description for that practice id.
+  # ---------------------------------------------------------------------
+  - name: "1.1 Strategy & Portfolio Evidence"
+    schema_target: {kind: practice_evidence, id: "1.1"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "1.2 Service Ownership Evidence"
+    schema_target: {kind: practice_evidence, id: "1.2"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "1.3 Service Catalog Evidence"
+    schema_target: {kind: practice_evidence, id: "1.3"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "1.4 Service Financials Evidence"
+    schema_target: {kind: practice_evidence, id: "1.4"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "1.5 GRC & Audit Evidence"
+    schema_target: {kind: practice_evidence, id: "1.5"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "1.6 Product Model & Continual Improvement Evidence"
+    schema_target: {kind: practice_evidence, id: "1.6"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "2.1 Service Desk Evidence"
+    schema_target: {kind: practice_evidence, id: "2.1"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "2.2 Incident & Major Inc. Evidence"
+    schema_target: {kind: practice_evidence, id: "2.2"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "2.3 Problem & RCA Evidence"
+    schema_target: {kind: practice_evidence, id: "2.3"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "2.4 Request Mgmt Evidence"
+    schema_target: {kind: practice_evidence, id: "2.4"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "2.5 Monitoring & AIOps Evidence"
+    schema_target: {kind: practice_evidence, id: "2.5"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "2.6 AI & Automation Evidence"
+    schema_target: {kind: practice_evidence, id: "2.6"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "3.1 Service Design & ORR Evidence"
+    schema_target: {kind: practice_evidence, id: "3.1"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "3.2 Change Management Evidence"
+    schema_target: {kind: practice_evidence, id: "3.2"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "3.3 Release & Deployment Evidence"
+    schema_target: {kind: practice_evidence, id: "3.3"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "3.4 CMDB & Service Map Evidence"
+    schema_target: {kind: practice_evidence, id: "3.4"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "3.5 IT Asset Mgmt Evidence"
+    schema_target: {kind: practice_evidence, id: "3.5"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "3.6 Knowledge & KCS Evidence"
+    schema_target: {kind: practice_evidence, id: "3.6"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "4.1 SLA / XLA / DEX Evidence"
+    schema_target: {kind: practice_evidence, id: "4.1"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "4.2 SRE & Reliability Evidence"
+    schema_target: {kind: practice_evidence, id: "4.2"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "4.3 Continuity & DR Evidence"
+    schema_target: {kind: practice_evidence, id: "4.3"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "4.4 Data & Reporting Evidence"
+    schema_target: {kind: practice_evidence, id: "4.4"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "4.5 Supplier & SIAM Evidence"
+    schema_target: {kind: practice_evidence, id: "4.5"}
+    seed_phrases: []
+    sentiment_filter: any
+  - name: "4.6 Security & Access Ops Evidence"
+    schema_target: {kind: practice_evidence, id: "4.6"}
+    seed_phrases: []
+    sentiment_filter: any
+
+  # ---------------------------------------------------------------------
+  # Domain-level findings & recommendations (all 8 service_management_domains
+  # keys) -- catches general cross-practice commentary within a domain that
+  # does not name one specific practice. Seed phrases pooled from that domain's
+  # own practices' short names/aliases.
+  # ---------------------------------------------------------------------
+  - name: "service_strategy_and_portfolio Domain Findings"
+    schema_target: {kind: domain_finding, domain: "service_strategy_and_portfolio", severity: Medium}
+    seed_phrases: ["Strategy & Portfolio", "Service Portfolio Management", "Strategy Management", "Service Ownership", "Service Owner Governance", "Service Catalog", "Service Catalogue Management", "Service Financials", "Service Financial Management", "ITFM", "GRC & Audit", "Risk Management", "ITSM Compliance"]
+    sentiment_filter: negative
+  - name: "service_strategy_and_portfolio Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "service_strategy_and_portfolio", priority: P2, effort: Medium}
+    seed_phrases: ["Strategy & Portfolio", "Service Portfolio Management", "Strategy Management", "Service Ownership", "Service Owner Governance", "Service Catalog", "Service Catalogue Management", "Service Financials", "Service Financial Management", "ITFM", "GRC & Audit", "Risk Management", "ITSM Compliance", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+  - name: "problem_and_improvement Domain Findings"
+    schema_target: {kind: domain_finding, domain: "problem_and_improvement", severity: Medium}
+    seed_phrases: ["Product Model & Continual Improvement", "Organizational Change & Continual Improvement", "Continual Improvement", "Product Operating Model", "Workforce & Skills", "Problem & RCA", "Problem Management", "Root Cause Analysis"]
+    sentiment_filter: negative
+  - name: "problem_and_improvement Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "problem_and_improvement", priority: P2, effort: Medium}
+    seed_phrases: ["Product Model & Continual Improvement", "Organizational Change & Continual Improvement", "Continual Improvement", "Product Operating Model", "Workforce & Skills", "Problem & RCA", "Problem Management", "Root Cause Analysis", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+  - name: "service_desk_and_experience Domain Findings"
+    schema_target: {kind: domain_finding, domain: "service_desk_and_experience", severity: Medium}
+    seed_phrases: ["Service Desk", "Help Desk", "Request Mgmt", "Request Fulfillment & Self-Service Automation", "Service Request Management", "Request Fulfillment", "Knowledge & KCS", "Knowledge Management", "KCS"]
+    sentiment_filter: negative
+  - name: "service_desk_and_experience Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "service_desk_and_experience", priority: P2, effort: Medium}
+    seed_phrases: ["Service Desk", "Help Desk", "Request Mgmt", "Request Fulfillment & Self-Service Automation", "Service Request Management", "Request Fulfillment", "Knowledge & KCS", "Knowledge Management", "KCS", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+  - name: "incident_and_event_ops Domain Findings"
+    schema_target: {kind: domain_finding, domain: "incident_and_event_ops", severity: Medium}
+    seed_phrases: ["Incident & Major Inc.", "Incident Management", "Major Incident Management", "Monitoring & AIOps", "Monitoring and Event Management", "Event Management", "AIOps", "AI & Automation", "AI Operations", "AI & Automation Maturity", "GenAI ITSM"]
+    sentiment_filter: negative
+  - name: "incident_and_event_ops Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "incident_and_event_ops", priority: P2, effort: Medium}
+    seed_phrases: ["Incident & Major Inc.", "Incident Management", "Major Incident Management", "Monitoring & AIOps", "Monitoring and Event Management", "Event Management", "AIOps", "AI & Automation", "AI Operations", "AI & Automation Maturity", "GenAI ITSM", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+  - name: "change_and_release Domain Findings"
+    schema_target: {kind: domain_finding, domain: "change_and_release", severity: Medium}
+    seed_phrases: ["Service Design & ORR", "Service Design", "Service Introduction", "Operational Readiness Review", "Service Transition Readiness", "Change Management", "Change Control", "Release & Deployment", "Release Management", "Deployment Management"]
+    sentiment_filter: negative
+  - name: "change_and_release Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "change_and_release", priority: P2, effort: Medium}
+    seed_phrases: ["Service Design & ORR", "Service Design", "Service Introduction", "Operational Readiness Review", "Service Transition Readiness", "Change Management", "Change Control", "Release & Deployment", "Release Management", "Deployment Management", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+  - name: "cmdb_and_asset_mgmt Domain Findings"
+    schema_target: {kind: domain_finding, domain: "cmdb_and_asset_mgmt", severity: Medium}
+    seed_phrases: ["CMDB & Service Map", "Service Configuration Management", "CMDB", "Configuration Management", "IT Asset Mgmt", "IT Asset Management", "Asset Management", "SAM"]
+    sentiment_filter: negative
+  - name: "cmdb_and_asset_mgmt Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "cmdb_and_asset_mgmt", priority: P2, effort: Medium}
+    seed_phrases: ["CMDB & Service Map", "Service Configuration Management", "CMDB", "Configuration Management", "IT Asset Mgmt", "IT Asset Management", "Asset Management", "SAM", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+  - name: "service_levels_and_resilience Domain Findings"
+    schema_target: {kind: domain_finding, domain: "service_levels_and_resilience", severity: Medium}
+    seed_phrases: ["SLA / XLA / DEX", "Service Level & Experience Management (SLA / XLA)", "Service Level Management", "SLA Management", "XLA", "Experience Management", "SRE & Reliability", "Availability, Capacity & Performance Management", "Availability Management", "SRE", "Site Reliability Engineering", "Continuity & DR", "Service Continuity Management", "ITSCM", "Disaster Recovery", "Data & Reporting", "ITSM Data & Reporting Management", "ITSM Analytics"]
+    sentiment_filter: negative
+  - name: "service_levels_and_resilience Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "service_levels_and_resilience", priority: P2, effort: Medium}
+    seed_phrases: ["SLA / XLA / DEX", "Service Level & Experience Management (SLA / XLA)", "Service Level Management", "SLA Management", "XLA", "Experience Management", "SRE & Reliability", "Availability, Capacity & Performance Management", "Availability Management", "SRE", "Site Reliability Engineering", "Continuity & DR", "Service Continuity Management", "ITSCM", "Disaster Recovery", "Data & Reporting", "ITSM Data & Reporting Management", "ITSM Analytics", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+  - name: "supplier_and_security_ops Domain Findings"
+    schema_target: {kind: domain_finding, domain: "supplier_and_security_ops", severity: Medium}
+    seed_phrases: ["Supplier & SIAM", "Supplier Management", "SIAM", "Vendor Management", "Security & Access Ops", "Information Security Management", "Access Management"]
+    sentiment_filter: negative
+  - name: "supplier_and_security_ops Domain Recommendations"
+    schema_target: {kind: domain_recommendation, domain: "supplier_and_security_ops", priority: P2, effort: Medium}
+    seed_phrases: ["Supplier & SIAM", "Supplier Management", "SIAM", "Vendor Management", "Security & Access Ops", "Information Security Management", "Access Management", "we recommend", "should implement", "plan to"]
+    sentiment_filter: any
+
+  # ---------------------------------------------------------------------
+  # Cross-cutting themes -- top-level observations_and_findings[] /
+  # actionable_recommendations[] entries that don't map to one domain.
+  # ---------------------------------------------------------------------
+  - name: "Major Incident / Outage Impact"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: Critical}
+    seed_phrases: ["major incident", "outage", "service disruption", "P1 incident", "customer-impacting"]
+    sentiment_filter: negative
+  - name: "Security or Compliance Exposure"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: Critical}
+    seed_phrases: ["security breach", "compliance violation", "audit finding", "regulatory exposure", "access control gap"]
+    sentiment_filter: negative
+  - name: "Budget / Cost Overrun"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: High}
+    seed_phrases: ["budget overrun", "unplanned spend", "cost overrun", "over budget"]
+    sentiment_filter: negative
+  - name: "Staffing, Turnover & Skills Gap"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: High}
+    seed_phrases: ["staff turnover", "skills gap", "burnout", "understaffed", "key-person dependency"]
+    sentiment_filter: negative
+  - name: "Vendor / Supplier Risk"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: Medium}
+    seed_phrases: ["vendor risk", "supplier contract", "SLA breach by vendor", "third-party risk"]
+    sentiment_filter: negative
+  - name: "Customer / Stakeholder Dissatisfaction"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: High}
+    seed_phrases: ["customer dissatisfaction", "stakeholder complaint", "low satisfaction score", "poor experience"]
+    sentiment_filter: negative
+  - name: "Technical Debt & Legacy Risk"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: Medium}
+    seed_phrases: ["technical debt", "legacy system risk", "end of life", "unsupported platform"]
+    sentiment_filter: negative
+  - name: "Positive Momentum & Wins"
+    schema_target: {kind: observation, domain: "Cross-Domain ITSM", severity: Low}
+    seed_phrases: ["significant improvement", "successful rollout", "exceeded target", "strong performance"]
+    sentiment_filter: positive
+  - name: "General Modernization Recommendation"
+    schema_target: {kind: recommendation, domain: "Cross-Domain ITSM", priority: P2, effort: Medium}
+    seed_phrases: ["we recommend", "should implement", "plan to deploy", "going forward", "next step"]
+    sentiment_filter: any
+  - name: "Quick-Win Automation Recommendation"
+    schema_target: {kind: recommendation, domain: "Cross-Domain ITSM", priority: P1, effort: Low}
+    seed_phrases: ["quick win", "low effort", "automate", "immediate action"]
+    sentiment_filter: any
