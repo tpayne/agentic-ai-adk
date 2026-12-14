@@ -436,7 +436,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Data Ingestion[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Data Ingestion[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Data Ingestion[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Allocation rating"
     schema_target: {kind: capability_evidence, id: "Allocation"}
@@ -445,7 +445,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Allocation[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Allocation[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Allocation[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Reporting and Analytics rating"
     schema_target: {kind: capability_evidence, id: "Reporting & Analytics"}
@@ -454,7 +454,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Reporting[ \t]*&[ \t]*Analytics[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Reporting[ \t]*&[ \t]*Analytics[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Reporting[ \t]*&[ \t]*Analytics[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Anomaly Management rating"
     schema_target: {kind: capability_evidence, id: "Anomaly Management"}
@@ -463,7 +463,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Anomaly Management[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Anomaly Management[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Anomaly Management[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Architecting and Workload Placement rating"
     schema_target: {kind: capability_evidence, id: "Architecting & Workload Placement"}
@@ -472,7 +472,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Architecting[ \t]*&[ \t]*Workload Placement[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Architecting[ \t]*&[ \t]*Workload Placement[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Architecting[ \t]*&[ \t]*Workload Placement[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Usage Optimization rating"
     schema_target: {kind: capability_evidence, id: "Usage Optimization"}
@@ -481,7 +481,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Usage Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Usage Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Usage Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Licensing and SaaS rating"
     schema_target: {kind: capability_evidence, id: "Licensing & SaaS"}
@@ -490,7 +490,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Licensing[ \t]*&[ \t]*SaaS[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Licensing[ \t]*&[ \t]*SaaS[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Licensing[ \t]*&[ \t]*SaaS[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Rate Optimization rating"
     schema_target: {kind: capability_evidence, id: "Rate Optimization"}
@@ -499,7 +499,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Rate Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Rate Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Rate Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Sustainability rating"
     schema_target: {kind: capability_evidence, id: "Sustainability"}
@@ -508,7 +508,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?(?:Cloud[ \t]+)?Sustainability[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*(?:Cloud[ \t]+)?Sustainability[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*(?:Cloud[ \t]+)?Sustainability[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Planning and Estimating rating"
     schema_target: {kind: capability_evidence, id: "Planning & Estimating"}
@@ -517,7 +517,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Planning[ \t]*&[ \t]*Estimating[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Planning[ \t]*&[ \t]*Estimating[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Planning[ \t]*&[ \t]*Estimating[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Onboarding Workloads rating"
     schema_target: {kind: capability_evidence, id: "Planning & Estimating"}
@@ -526,7 +526,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Onboarding Workloads[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Onboarding Workloads[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Onboarding Workloads[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Forecasting rating"
     schema_target: {kind: capability_evidence, id: "Forecasting"}
@@ -535,7 +535,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Forecasting[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Forecasting[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Forecasting[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Budgeting rating"
     schema_target: {kind: capability_evidence, id: "Budgeting"}
@@ -544,7 +544,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Budgeting[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Budgeting[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Budgeting[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - KPIs and Benchmarking rating"
     schema_target: {kind: capability_evidence, id: "KPIs & Benchmarking"}
@@ -553,7 +553,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?KPIs[ \t]*&[ \t]*Benchmarking[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*KPIs[ \t]*&[ \t]*Benchmarking[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*KPIs[ \t]*&[ \t]*Benchmarking[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Unit Economics rating"
     schema_target: {kind: capability_evidence, id: "Unit Economics"}
@@ -562,7 +562,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Unit Economics[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Unit Economics[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Unit Economics[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - FinOps Practice Operations rating"
     schema_target: {kind: capability_evidence, id: "FinOps Practice Operations"}
@@ -571,7 +571,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?FinOps Practice Operations[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*FinOps Practice Operations[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*FinOps Practice Operations[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - FinOps Education and Enablement rating"
     schema_target: {kind: capability_evidence, id: "FinOps Education & Enablement"}
@@ -580,7 +580,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?FinOps Education[ \t]*&[ \t]*Enablement[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*FinOps Education[ \t]*&[ \t]*Enablement[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*FinOps Education[ \t]*&[ \t]*Enablement[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Policy and Governance rating"
     schema_target: {kind: capability_evidence, id: "Governance, Policy & Risk"}
@@ -589,7 +589,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Policy[ \t]*&[ \t]*Governance[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Policy[ \t]*&[ \t]*Governance[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Policy[ \t]*&[ \t]*Governance[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Invoicing and Chargeback rating"
     schema_target: {kind: capability_evidence, id: "Invoicing & Chargeback"}
@@ -598,7 +598,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Invoicing[ \t]*&[ \t]*Chargeback[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Invoicing[ \t]*&[ \t]*Chargeback[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Invoicing[ \t]*&[ \t]*Chargeback[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - FinOps Assessment rating"
     schema_target: {kind: capability_evidence, id: "FinOps Assessment"}
@@ -607,7 +607,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?FinOps Assessment[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*FinOps Assessment[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*FinOps Assessment[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Executive Strategy Alignment rating"
     schema_target: {kind: capability_evidence, id: "Executive Strategy Alignment"}
@@ -616,7 +616,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Executive Strategy Alignment[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Executive Strategy Alignment[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Executive Strategy Alignment[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Automation Tools and Services rating"
     schema_target: {kind: capability_evidence, id: "Automation, Tools & Services"}
@@ -625,7 +625,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Automation,[ \t]*Tools,?[ \t]*&[ \t]*Services[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Automation,[ \t]*Tools,?[ \t]*&[ \t]*Services[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Automation,[ \t]*Tools,?[ \t]*&[ \t]*Services[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Intersecting Disciplines rating"
     schema_target: {kind: capability_evidence, id: "Intersecting Disciplines"}
@@ -634,7 +634,7 @@ topics:
     inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Column[ \t]*1:[ \t]*)?Intersecting Disciplines[ \t]*(?:\|[ \t]*|[ \t]+)(?:Column[ \t]*2:[ \t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Column[ \t]*3:[ \t]*)?(?P<confidence>Low|Medium|High)[ \t]*$'
-      - '(?m)^[ \t]*Intersecting Disciplines[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)[ \t]+confidence[ \t]*$'
+      - '(?m)^[ \t]*Intersecting Disciplines[ \t]*(?:\|[ \t]*|[ \t]+)(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?P<confidence>Low|Medium|High)[ \t]+confidence[ \t]*$'
     sentiment_filter: any
   - name: "Interview report - Executive findings section"
     schema_target: {kind: observation, domain: "Executive findings", severity: Medium}

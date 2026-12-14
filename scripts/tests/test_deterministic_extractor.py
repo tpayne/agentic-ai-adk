@@ -844,9 +844,14 @@ def test_finops_interview_rating_mapping_captures_values_independently_of_seed()
         "Column 1: Data Ingestion | Column 2: Run | Column 3: High",
         topic.match_patterns,
     )
+    detail_heading_captured = de._matching_pattern_groups(
+        "Data Ingestion | Run | High confidence",
+        topic.match_patterns,
+    )
 
     assert topic.seed_phrases == ["Data Ingestion"]
     assert captured == {"current_maturity": "Run", "confidence": "High"}
+    assert detail_heading_captured == {"current_maturity": "Run", "confidence": "High"}
 
 
 def test_comprehensive_samples_end_to_end_against_real_examples(tmp_path):
