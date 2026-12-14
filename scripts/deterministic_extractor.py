@@ -478,7 +478,7 @@ def _read_pdf(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
             if txt:
                 blocks.append(TextBlock(source_file or os.path.basename(path), f"Page {i}", txt))
     except Exception as e:
-        logger.warning("Could not read PDF %s: %s", path, e)
+        logger.warning("Could not read PDF input (error=%s).", type(e).__name__)
     return blocks
 
 
@@ -500,7 +500,7 @@ def _read_docx(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
                 if cells:
                     blocks.append(TextBlock(source_file or os.path.basename(path), f"Table {t_idx} Row {r_idx}", " | ".join(cells)))
     except Exception as e:
-        logger.warning("Could not read DOCX %s: %s", path, e)
+        logger.warning("Could not read DOCX input (error=%s).", type(e).__name__)
     return blocks
 
 
@@ -526,7 +526,7 @@ def _read_pptx(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
             if lines:
                 blocks.append(TextBlock(source_file or os.path.basename(path), f"Slide {i}", "\n".join(lines)))
     except Exception as e:
-        logger.warning("Could not read PPTX %s: %s", path, e)
+        logger.warning("Could not read PPTX input (error=%s).", type(e).__name__)
     return blocks
 
 
@@ -546,7 +546,7 @@ def _read_xlsx(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
                     blocks.append(TextBlock(source_file or os.path.basename(path), f"{ws.title}!Row{r_idx}", " | ".join(cells)))
         wb.close()
     except Exception as e:
-        logger.warning("Could not read XLSX %s: %s", path, e)
+        logger.warning("Could not read XLSX input (error=%s).", type(e).__name__)
     return blocks
 
 
@@ -565,7 +565,7 @@ def _read_xls(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
                 if cells:
                     blocks.append(TextBlock(source_file or os.path.basename(path), f"{sheet.name}!Row{r_idx + 1}", " | ".join(cells)))
     except Exception as e:
-        logger.warning("Could not read XLS %s: %s", path, e)
+        logger.warning("Could not read XLS input (error=%s).", type(e).__name__)
     return blocks
 
 
@@ -592,7 +592,7 @@ def _read_csv(path: str, source_file: Optional[str] = None) -> List[TextBlock]:
                 if cells:
                     blocks.append(TextBlock(source_file or os.path.basename(path), f"Row {r_idx}", " | ".join(cells)))
     except Exception as e:
-        logger.warning("Could not read CSV %s: %s", path, e)
+        logger.warning("Could not read CSV input (error=%s).", type(e).__name__)
     return blocks
 
 
@@ -605,7 +605,7 @@ def _read_plain_text(path: str, source_file: Optional[str] = None) -> List[TextB
             if para:
                 blocks.append(TextBlock(source_file or os.path.basename(path), f"Paragraph {i}", para))
     except Exception as e:
-        logger.warning("Could not read text file %s: %s", path, e)
+        logger.warning("Could not read text input (error=%s).", type(e).__name__)
     return blocks
 
 
@@ -613,7 +613,7 @@ def _read_markdown(path: str, source_file: str) -> List[TextBlock]:
     try:
         text = Path(path).read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as e:
-        logger.warning("Could not read Markdown %s: %s", path, e)
+        logger.warning("Could not read Markdown input (error=%s).", type(e).__name__)
         return []
     headings: List[str] = []
     blocks: List[TextBlock] = []
@@ -647,7 +647,7 @@ def _read_rtf(path: str, source_file: str) -> List[TextBlock]:
     try:
         raw = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError as e:
-        logger.warning("Could not read RTF %s: %s", path, e)
+        logger.warning("Could not read RTF input (error=%s).", type(e).__name__)
         return []
     return _read_text_content(_strip_rtf_controls(raw), source_file)
 
@@ -754,7 +754,10 @@ def _read_structured_text(path: str, source_file: str) -> List[TextBlock]:
             return _xml_text_blocks(ET.fromstring(text), source_file)
         return []
     except Exception as e:
-        logger.warning("Could not parse structured text %s; trying plain-text extraction: %s", path, e)
+        logger.warning(
+            "Could not parse structured text; trying plain-text extraction (error=%s).",
+            type(e).__name__,
+        )
         return []
 
 
@@ -866,7 +869,7 @@ def _read_html(path: str, source_file: str) -> List[TextBlock]:
         with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
             return _html_text_blocks(f.read(), source_file)
     except OSError as e:
-        logger.warning("Could not read HTML %s: %s", path, e)
+        logger.warning("Could not read HTML input (error=%s).", type(e).__name__)
         return []
 
 
@@ -885,26 +888,26 @@ def _read_unknown_text(path: str, source_file: str) -> List[TextBlock]:
     try:
         payload = Path(path).read_bytes()
     except OSError as e:
-        logger.warning("Could not read %s: %s", path, e)
+        logger.warning("Could not read unregistered input (error=%s).", type(e).__name__)
         return []
     if payload.startswith((b"\xff\xfe", b"\xfe\xff")):
         try:
             text = payload.decode("utf-16")
         except UnicodeDecodeError:
-            logger.info("Skipping non-text file: %s", source_file)
+            logger.info("Skipping non-text input.")
             return []
     else:
         if b"\x00" in payload:
-            logger.info("Skipping binary or unsupported file type: %s", source_file)
+            logger.info("Skipping binary or unsupported input.")
             return []
         try:
             text = payload.decode("utf-8-sig")
         except UnicodeDecodeError:
-            logger.info("Skipping non-UTF text file: %s", source_file)
+            logger.info("Skipping non-UTF text input.")
             return []
     printable = sum(char.isprintable() or char.isspace() for char in text)
     if text and printable / len(text) < 0.9:
-        logger.info("Skipping binary or unsupported file type: %s", source_file)
+        logger.info("Skipping binary or unsupported input.")
         return []
     stripped = text.lstrip()
     if stripped.lower().startswith(r"{\rtf"):
@@ -977,7 +980,10 @@ def load_text_blocks(input_dir: str) -> List[TextBlock]:
                     obj = json.load(f)
                 blocks.extend(_json_text_blocks(obj, source_file))
             except Exception as e:
-                logger.warning("Could not parse JSON %s; trying generic text extraction: %s", fp, e)
+                logger.warning(
+                    "Could not parse JSON input; trying generic text extraction (error=%s).",
+                    type(e).__name__,
+                )
                 blocks.extend(_read_unknown_text(str(fp), source_file))
             continue
         if ext in (".yaml", ".yml", ".xml", ".toml", ".ini"):
@@ -997,26 +1003,195 @@ def load_text_blocks(input_dir: str) -> List[TextBlock]:
     return blocks
 
 
-def _write_structure_report(path: str, blocks: List[TextBlock]) -> None:
+def _location_kind(location: str) -> str:
+    lowered = location.lower()
+    if "table" in lowered or re.search(r"\brow\s*\d+\b", lowered):
+        return "table_row"
+    if "slide" in lowered:
+        return "slide"
+    if "page" in lowered:
+        return "page"
+    if "paragraph" in lowered:
+        return "paragraph"
+    if lowered.startswith(("json ", "yaml ", "xml ", "toml ", "ini ")):
+        return "structured_value"
+    return "text_block"
+
+
+def _table_column_count(text: str) -> int:
+    labeled_columns = re.findall(r"\bColumn\s*\d+\s*:", text, flags=re.IGNORECASE)
+    if labeled_columns:
+        return len(labeled_columns)
+    cell_labels = re.findall(r"\b[A-Z]{1,3}\d+\s*:", text)
+    if cell_labels:
+        return len(cell_labels)
+    if "|" in text:
+        return len(text.split("|"))
+    return 0
+
+
+def _structure_line_descriptor(line: str, topics: List[TopicConfig]) -> Optional[Dict[str, Any]]:
+    topic = _context_topic_for_line(line, topics)
+    if topic:
+        fields = sorted(_matching_pattern_groups(line, topic.match_patterns))
+        return {
+            "kind": "topic_anchor",
+            "topic": topic.name,
+            "captured_fields": fields,
+        }
+
+    if _table_column_count(line) > 1:
+        return {"kind": "table_row"}
+
+    if re.search(
+        r"\b(?:Crawl|Walk|Run|Not assessed)\s+"
+        r"(?:Low|Medium|High)(?:\s+confidence)?\s*$",
+        line,
+        flags=re.IGNORECASE,
+    ):
+        return {"kind": "rating_row"}
+
+    if _is_section_heading(line):
+        markdown_heading = re.match(r"^\s{0,3}#{1,6}\s+(.+)$", line)
+        numbered = re.match(r"^(\d+(?:\.\d+)*)\.?\s+", line.strip())
+        descriptor: Dict[str, Any] = {
+            "kind": "section_heading",
+            "heading_type": "numbered" if numbered else "markdown" if markdown_heading else "unlabeled",
+        }
+        if numbered or markdown_heading:
+            descriptor["heading"] = (
+                markdown_heading.group(1).strip()
+                if markdown_heading
+                else line.strip()
+            )
+        if numbered:
+            descriptor["level"] = len(numbered.group(1).split("."))
+        elif markdown_heading:
+            descriptor["level"] = len(re.match(r"^\s{0,3}(#+)", line).group(1))
+        return descriptor
+    return None
+
+
+def _build_structure_report(blocks: List[TextBlock], topics: Optional[List[TopicConfig]] = None) -> Dict[str, Any]:
+    topics = topics or []
     documents: Dict[str, List[TextBlock]] = {}
     for block in blocks:
         documents.setdefault(block.source_file, []).append(block)
-    report = {
+
+    document_reports = []
+    for document_index, (_, document_blocks) in enumerate(sorted(documents.items()), start=1):
+        block_types: Dict[str, int] = {}
+        table_row_count = 0
+        headings = []
+        block_reports = []
+        for block_index, block in enumerate(document_blocks, start=1):
+            location_kind = _location_kind(block.location)
+            descriptors = []
+            lines = [line.strip() for line in block.text.splitlines() if line.strip()]
+            for line_index, line in enumerate(lines, start=1):
+                descriptor = _structure_line_descriptor(line, topics)
+                if descriptor:
+                    descriptor["line_index"] = line_index
+                    descriptor["block_index"] = block_index
+                    descriptors.append(descriptor)
+                    if descriptor["kind"] == "section_heading":
+                        headings.append(descriptor)
+            block_type = "table_row" if location_kind == "table_row" else location_kind
+            if block_type == "table_row":
+                table_row_count += 1
+            block_types[block_type] = block_types.get(block_type, 0) + 1
+            block_report: Dict[str, Any] = {
+                "block_index": block_index,
+                "kind": block_type,
+                "line_count": len(lines),
+            }
+            column_count = _table_column_count(block.text)
+            if column_count:
+                block_report["column_count"] = column_count
+            if descriptors:
+                block_report["recognized_structure"] = descriptors
+            block_reports.append(block_report)
+
+        document_reports.append({
+            "document_index": document_index,
+            "block_count": len(document_blocks),
+            "block_types": block_types,
+            "table_row_count": table_row_count,
+            "headings": headings,
+            "blocks": block_reports,
+        })
+
+    return {
         "document_count": len(documents),
         "block_count": len(blocks),
-        "documents": [
-            {
-                "source_file": source_file,
-                "block_count": len(document_blocks),
-                "locations": list(dict.fromkeys(block.location for block in document_blocks)),
-                "sample_blocks": [
-                    {"location": block.location, "text_preview": block.text[:300]}
-                    for block in document_blocks[:5]
-                ],
-            }
-            for source_file, document_blocks in sorted(documents.items())
-        ],
+        "documents": document_reports,
     }
+
+
+def _log_structure_report(report: Dict[str, Any]) -> None:
+    logger.debug(
+        "Recognized document structure: documents=%d blocks=%d",
+        report["document_count"],
+        report["block_count"],
+    )
+    for document in report["documents"]:
+        logger.debug(
+            "Structure document=%d blocks=%d block_types=%s table_rows=%d",
+            document["document_index"],
+            document["block_count"],
+            document["block_types"],
+            document["table_row_count"],
+        )
+        for block in document["blocks"]:
+            logger.debug(
+                "Structure document=%d block=%d kind=%s lines=%d columns=%d",
+                document["document_index"],
+                block["block_index"],
+                block["kind"],
+                block["line_count"],
+                block.get("column_count", 0),
+            )
+            for descriptor in block.get("recognized_structure", []):
+                if descriptor["kind"] == "section_heading":
+                    if "heading" in descriptor:
+                        logger.debug(
+                            "Structure document=%d block=%d recognized=section_heading "
+                            "level=%s heading=%r",
+                            document["document_index"],
+                            block["block_index"],
+                            descriptor.get("level", "unlabeled"),
+                            descriptor["heading"],
+                        )
+                    else:
+                        logger.debug(
+                            "Structure document=%d block=%d recognized=section_heading "
+                            "heading_type=unlabeled",
+                            document["document_index"],
+                            block["block_index"],
+                        )
+                elif descriptor["kind"] == "topic_anchor":
+                    logger.debug(
+                        "Structure document=%d block=%d recognized=topic_anchor topic=%r captured_fields=%s",
+                        document["document_index"],
+                        block["block_index"],
+                        descriptor["topic"],
+                        descriptor["captured_fields"],
+                    )
+                else:
+                    logger.debug(
+                        "Structure document=%d block=%d recognized=%s",
+                        document["document_index"],
+                        block["block_index"],
+                        descriptor["kind"],
+                    )
+
+
+def _write_structure_report(
+    path: str,
+    blocks: List[TextBlock],
+    topics: Optional[List[TopicConfig]] = None,
+) -> None:
+    report = _build_structure_report(blocks, topics)
     report_path = Path(path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     with report_path.open("w", encoding="utf-8") as f:
@@ -1045,8 +1220,8 @@ def _context_topic_for_line(line: str, topics: List[TopicConfig]) -> Optional[To
     ]
     if len(matches) > 1:
         logger.warning(
-            "Ambiguous contextual heading %r matched topics %s; not assigning context.",
-            line,
+            "Ambiguous contextual heading (characters=%d) matched topics %s; not assigning context.",
+            len(line),
             [topic.name for topic in matches],
         )
         return None
@@ -1428,6 +1603,10 @@ def match_topics(
 ) -> List[MatchedStatement]:
     lsa_scores = _compute_lsa_scores(sentences, topics)
     results: List[MatchedStatement] = []
+    document_indexes = {
+        source_file: index
+        for index, source_file in enumerate(dict.fromkeys(sentence.source_file for sentence in sentences), start=1)
+    }
 
     for t_idx, topic in enumerate(topics):
         threshold = topic.sim_threshold_override if topic.sim_threshold_override is not None else sim_threshold
@@ -1454,10 +1633,11 @@ def match_topics(
             )
             if sentence.context_topic_name and not context_match:
                 logger.debug(
-                    "topic=%r source=%s decision=excluded_by_context text=%r",
+                    "topic=%r document=%d location_kind=%s sentence=%d decision=excluded_by_context",
                     topic.name,
-                    f"{sentence.source_file} {sentence.location}",
-                    sentence.text,
+                    document_indexes[sentence.source_file],
+                    _location_kind(sentence.location),
+                    sentence.sent_index_in_block + 1,
                 )
                 continue
             context_fields = (
@@ -1471,10 +1651,13 @@ def match_topics(
                 and not context_fields
             ):
                 logger.debug(
-                    "topic=%r source=%s decision=excluded_context_heading text=%r",
+                    "topic=%r document=%d location_kind=%s sentence=%d "
+                    "decision=excluded_context_heading captured_fields=%s",
                     topic.name,
-                    f"{sentence.source_file} {sentence.location}",
-                    sentence.text,
+                    document_indexes[sentence.source_file],
+                    _location_kind(sentence.location),
+                    sentence.sent_index_in_block + 1,
+                    sorted(context_fields),
                 )
                 continue
 
@@ -1488,13 +1671,14 @@ def match_topics(
                 0.6 * lsa + 0.4 * fuzzy,
             )
             source_location = (
-                f"{sentence.source_file} {sentence.location} "
-                f"sentence {sentence.sent_index_in_block + 1}"
+                f"document={document_indexes[sentence.source_file]} "
+                f"location_kind={_location_kind(sentence.location)} "
+                f"sentence={sentence.sent_index_in_block + 1}"
             )
             if combined < threshold:
                 logger.debug(
                     "topic=%r source=%s decision=below_similarity_threshold "
-                    "lsa=%.4f fuzzy=%.4f regex=%r combined=%.4f threshold=%.4f text=%r",
+                    "lsa=%.4f fuzzy=%.4f regex=%r combined=%.4f threshold=%.4f",
                     topic.name,
                     source_location,
                     lsa,
@@ -1502,7 +1686,6 @@ def match_topics(
                     matched_patterns,
                     combined,
                     threshold,
-                    sentence.text,
                 )
                 continue
 
@@ -1512,7 +1695,7 @@ def match_topics(
                 logger.debug(
                     "topic=%r source=%s decision=excluded_by_sentiment "
                     "lsa=%.4f fuzzy=%.4f regex=%r combined=%.4f sentiment=%.4f "
-                    "sentiment_filter=%s text=%r",
+                    "sentiment_filter=%s",
                     topic.name,
                     source_location,
                     lsa,
@@ -1521,7 +1704,6 @@ def match_topics(
                     combined,
                     compound,
                     topic.sentiment_filter,
-                    sentence.text,
                 )
                 continue
 
@@ -1541,7 +1723,7 @@ def match_topics(
             ))
             logger.debug(
                 "topic=%r source=%s decision=matched_by_%s lsa=%.4f fuzzy=%.4f "
-                "regex=%r combined=%.4f sentiment=%.4f gist=%r text=%r",
+                "regex=%r combined=%.4f sentiment=%.4f sentence_chars=%d gist_chars=%d",
                 topic.name,
                 source_location,
                 "context" if context_match and not matched_patterns else (
@@ -1552,8 +1734,8 @@ def match_topics(
                 matched_patterns,
                 combined,
                 compound,
-                gist,
-                sentence.text,
+                len(sentence.text),
+                len(gist),
             )
 
         candidates.sort(key=lambda m: m.combined_score, reverse=True)
@@ -1568,13 +1750,14 @@ def match_topics(
         for rank, match in enumerate(candidates, start=1):
             decision = "retained" if rank <= max_statements_per_topic else "excluded_by_topic_limit"
             logger.debug(
-                "topic=%r rank=%d decision=%s combined=%.4f source=%s %s sentence=%d",
+                "topic=%r rank=%d decision=%s combined=%.4f document=%d "
+                "location_kind=%s sentence=%d",
                 topic.name,
                 rank,
                 decision,
                 match.combined_score,
-                match.sentence.source_file,
-                match.sentence.location,
+                document_indexes[match.sentence.source_file],
+                _location_kind(match.sentence.location),
                 match.sentence.sent_index_in_block + 1,
             )
         results.extend(retained)
@@ -1773,7 +1956,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--input-dir", required=True, help="Directory of source documents, a single document, or a single pre-chunked JSON file.")
     p.add_argument("--topics-config", required=True, help="Path to a JSON or YAML topics configuration file.")
-    p.add_argument("--structure-report", default=None, help="Optional JSON report of parsed documents, structural locations, and text samples.")
+    p.add_argument(
+        "--structure-report",
+        default=None,
+        help="Optional JSON report of document structure; headings are included, body text and table values are omitted.",
+    )
     p.add_argument("--schema-type", required=True, choices=("finops", "itsm_maturity"), help="Which assessment schema to populate.")
     p.add_argument("--output-json", required=True, help="File path to write the final merged assessment JSON to.")
     p.add_argument("--base-json", default=None, help="Optional existing assessment JSON to merge new evidence into (e.g. a prior partial assessment).")
@@ -1786,7 +1973,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--min-sentence-chars", type=int, default=25, help="Skip sentence fragments shorter than this many characters (default: 25).")
     p.add_argument("--spacy-model", default="en_core_web_sm", help="spaCy model name -- must be a statistical (non-transformer) pipeline; en_core_web_sm or en_core_web_md only.")
     p.add_argument("--no-persist", action="store_true", help="Skip writing --output-json (dry run -- still prints the summary and validation issues).")
-    p.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging.")
+    p.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Show matching decisions and recognized document structure without logging document body text.",
+    )
     return p
 
 
@@ -1836,19 +2028,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 2
 
-    logger.info("Reading source documents from %s ...", args.input_dir)
+    logger.info("Reading source documents ...")
     blocks = load_text_blocks(args.input_dir)
+    if args.verbose:
+        _log_structure_report(_build_structure_report(blocks, topics))
     if args.structure_report:
         try:
-            _write_structure_report(args.structure_report, blocks)
+            _write_structure_report(args.structure_report, blocks, topics)
         except OSError as e:
             logger.error("Could not write structure report %s: %s", args.structure_report, e)
             return 1
         logger.info("Wrote parsed document structure report to %s.", args.structure_report)
     if not blocks:
-        logger.error("No readable text found under %s -- nothing to extract.", args.input_dir)
+        logger.error("No readable text was found -- nothing to extract.")
         return 1
-    logger.info("Loaded %d text block(s) from %s.", len(blocks), args.input_dir)
+    logger.info("Loaded %d text block(s).", len(blocks))
 
     sentences = build_sentence_corpus(blocks, nlp, args.min_sentence_chars, topics)
     logger.info("Built a sentence corpus of %d sentence(s).", len(sentences))
@@ -1859,7 +2053,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not organization_name:
         organization_name = _best_effort_organization_name(sentences)
         if organization_name:
-            logger.info("No --organization-name/topics-config organization_name given; best-effort ORG-entity detection found: %r", organization_name)
+            logger.info("No organization name was configured; best-effort entity detection selected a candidate.")
 
     sia = SentimentIntensityAnalyzer()
     matches = match_topics(
@@ -1897,7 +2091,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             _assign_missing_itsm_ids(merge_result["data"].get("actionable_recommendations"), "REC")
 
     if merge_result.get("validation_issues"):
-        logger.warning("Validation issues in merged output: %s", merge_result["validation_issues"])
+        logger.warning(
+            "Merged output has %d validation issue(s); details are in the output JSON.",
+            len(merge_result["validation_issues"]),
+        )
     if merge_result.get("conflicts_detected"):
         logger.info("%d conflict(s) detected across merged extractions (see output's own conflict trace / logs above).", len(merge_result["conflicts_detected"]))
 

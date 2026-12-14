@@ -69,12 +69,13 @@ uv run --project shared/process_toolkit --extra deterministic-nlp \
     --structure-report output/source_structure.json
 ```
 
-`--structure-report` writes an inventory of files and parsed text blocks, their
-locations, and up to five short previews per document. Use it to confirm that
-the expected documents and useful text were loaded. The report can contain
-source excerpts; store it where the source material is allowed to be stored.
+`--structure-report` writes a privacy-conscious structural inventory: document
+and block counts, block kinds, detected section headings, table column counts,
+and topic anchors with the names of captured fields. It omits filenames, body
+text, and table-cell values. Use it to confirm that the expected documents and
+useful structure were recognized.
 
-Add `--verbose` (or `-v`) to see exactly what each topic is compared against:
+Add `--verbose` (or `-v`) to see how each topic is being matched:
 
 ```bash
 uv run --project shared/process_toolkit --extra deterministic-nlp \
@@ -86,15 +87,18 @@ uv run --project shared/process_toolkit --extra deterministic-nlp \
     --verbose
 ```
 
-Verbose diagnostics include each topic's seed phrases, regex patterns, and
-threshold; each sentence with its source location; LSA, fuzzy, regex, and
-combined scores; sentiment result when evaluated; the match/exclusion reason;
-and whether a candidate was retained or removed by the per-topic limit. For
-example, look for `decision=matched_by_regex`,
+Verbose diagnostics include recognized document structure, each topic's seed
+phrases, regex patterns, and threshold; document index and location type; LSA,
+fuzzy, regex, and combined scores; sentiment result when evaluated; the
+match/exclusion reason; and whether a candidate was retained or removed by the
+per-topic limit. Section headings may be printed to help tune structural
+recognition. File names, document body text, and table values are not logged.
+For example, look for `decision=matched_by_regex`,
 `decision=matched_by_similarity`, `decision=below_similarity_threshold`,
 `decision=excluded_by_sentiment`, and `decision=excluded_by_topic_limit`.
-This mode can produce a lot of output on large corpora. It prints source
-sentences and should be handled with the same care as the original documents.
+This mode can produce a lot of output on large corpora. Matching scores and
+locations can still reveal processing metadata, so review output before
+sharing it.
 
 The input directory is traversed recursively. Supported binary document readers
 include PDF, DOCX, PPTX, XLS, and XLSX. Text formats include CSV/TSV, Markdown,

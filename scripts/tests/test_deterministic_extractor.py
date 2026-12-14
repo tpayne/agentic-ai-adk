@@ -407,9 +407,10 @@ def test_regex_topic_matches_independent_of_similarity_and_debugs_decisions(capl
     assert "match_patterns=['\\\\bservice interruption\\\\b']" in diagnostics
     assert "decision=matched_by_regex" in diagnostics
     assert "decision=below_similarity_threshold" in diagnostics
-    assert "nested/notes.txt" in diagnostics
-    assert matching_text in diagnostics
-    assert rejected_text in diagnostics
+    assert "document=1" in diagnostics
+    assert "nested/notes.txt" not in diagnostics
+    assert matching_text not in diagnostics
+    assert rejected_text not in diagnostics
 
 
 @pytest.mark.parametrize(
@@ -578,20 +579,61 @@ def test_load_text_blocks_parses_html_and_xml_without_fixed_field_names(tmp_path
     assert len({block.location for block in xml_blocks}) == len(xml_blocks)
 
 
-def test_structure_report_summarizes_nested_documents_and_examples(tmp_path):
+def test_structure_report_reports_structure_without_document_body_or_table_values(tmp_path, caplog):
     report_path = tmp_path / "reports" / "structure.json"
+    topic = de.TopicConfig(
+        name="Data Ingestion rating",
+        schema_target=de.SchemaTarget(kind="capability_evidence", id="Data Ingestion"),
+        seed_phrases=[],
+        inherit_context=True,
+        match_patterns=[
+            r"(?:Column 1:\s*)?Data Ingestion\s*\|\s*(?:Column 2:\s*)?"
+            r"(?P<current_maturity>Crawl|Walk|Run)\s*\|\s*(?:Column 3:\s*)?"
+            r"(?P<confidence>Low|Medium|High)"
+        ],
+    )
     blocks = [
-        de.TextBlock("group/report.json", "JSON $.summary", "A summary statement."),
-        de.TextBlock("group/report.json", "JSON $.details", "A detailed statement."),
+        de.TextBlock(
+            "private_report.txt",
+            "Paragraph 1",
+            "1. Executive findings\nConfidential client-specific assessment text.",
+        ),
+        de.TextBlock(
+            "private_report.txt",
+            "Table 1 Row 1",
+            "Column 1: Data Ingestion | Column 2: Crawl | Column 3: Medium",
+        ),
     ]
 
-    de._write_structure_report(str(report_path), blocks)
+    de._write_structure_report(str(report_path), blocks, [topic])
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    serialized_report = report_path.read_text(encoding="utf-8")
+    with caplog.at_level(logging.DEBUG, logger=de.logger.name):
+        de._log_structure_report(de._build_structure_report(blocks, [topic]))
+    debug_output = "\n".join(record.getMessage() for record in caplog.records)
 
     assert report["document_count"] == 1
     assert report["block_count"] == 2
-    assert report["documents"][0]["source_file"] == "group/report.json"
-    assert report["documents"][0]["sample_blocks"][0]["location"] == "JSON $.summary"
+    document = report["documents"][0]
+    assert document["document_index"] == 1
+    assert document["block_types"] == {"paragraph": 1, "table_row": 1}
+    assert document["headings"][0]["heading"] == "1. Executive findings"
+    assert document["blocks"][1]["column_count"] == 3
+    assert document["blocks"][1]["recognized_structure"][0]["topic"] == "Data Ingestion rating"
+    assert document["blocks"][1]["recognized_structure"][0]["captured_fields"] == [
+        "confidence",
+        "current_maturity",
+    ]
+    assert "private_report.txt" not in serialized_report
+    assert "Confidential client-specific assessment text" not in serialized_report
+    assert "Crawl" not in serialized_report
+    assert "Medium" not in serialized_report
+    assert "Executive findings" in debug_output
+    assert "Data Ingestion rating" in debug_output
+    assert "Confidential client-specific assessment text" not in debug_output
+    assert "Crawl" not in debug_output
+    assert "Medium" not in debug_output
+    assert "private_report.txt" not in debug_output
 
 
 # ---------------------------------------------------------------------------
