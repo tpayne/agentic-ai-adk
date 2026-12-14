@@ -461,9 +461,17 @@ credential being carried cross-origin for a permissive CORS policy to leak.
 ## Design notes
 
 - **No external dependencies.** No CDN fonts, no bundled chat/markdown library — the small
-  markdown-lite renderer in `app.js` (bold/italic/inline code/code blocks/links/lists/headings) is
-  self-contained, so the page keeps working with no internet access beyond the REST calls
-  themselves.
+  markdown-lite renderer in `app.js` (bold/italic/inline code/code blocks/links/lists/headings
+  1–6/tables and chart blocks) is self-contained, so the page keeps working with no internet
+  access beyond the REST calls themselves.
+- **Charts in agent replies.** A fenced `chart` block containing JSON renders locally as an SVG;
+  supported types are `bar`, `line`, `heatmap`, and `gauge`. Bar and line charts use `data` points
+  with `label` and numeric `value` fields; heatmaps use `rows`, `columns`, and a matching numeric
+  `values` matrix; gauges use `value`, with optional `min`, `max`, `label`, and `unit`. For example:
+  ```chart
+  {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}
+  ```
+  Invalid or unsupported chart blocks remain visible as source text.
 - **Retry with backoff.** Used for the `/chat` fallback path (see Streaming above): a request that
   fails with a transient network error or a `429`/`502`/`503`/`504` is retried automatically (up to
   2 extra attempts, exponential backoff) — a `400`/`401` is not retried, since retrying the exact
@@ -482,9 +490,8 @@ credential being carried cross-origin for a permissive CORS policy to leak.
 - This talks to one backend session at a time. Switching the Base URL or API key does not
   automatically end the previous backend's session server-side — click **+ New chat** first if you
   want the old one cleaned up before switching.
-- The markdown-lite renderer intentionally only covers the common constructs the agents' own
-  responses actually use (see above) — it is not a full CommonMark implementation (no tables,
-  nested blockquotes, etc.).
+- The markdown-lite renderer intentionally covers common constructs used in agent responses
+  (see above), but is not a full CommonMark implementation (for example, nested blockquotes).
 - The Cloud Architecture tab renders real positions/sizes/colors from the diagram XML, but not the
   literal AWS/Azure/GCP provider icons (generic service-category glyphs instead, no bundled
   stencil library — see that tab's own section above) or the generator's exact edge-label

@@ -1984,8 +1984,9 @@ input[type="range"]:disabled {
 .bubble p:last-child { margin-bottom: 0; }
 .bubble ul, .bubble ol { margin: 0 0 8px; padding-left: 20px; }
 .bubble li { margin: 2px 0; }
-.bubble h1, .bubble h2, .bubble h3 { margin: 10px 0 6px; line-height: 1.3; }
-.bubble h1:first-child, .bubble h2:first-child, .bubble h3:first-child { margin-top: 0; }
+.bubble h1, .bubble h2, .bubble h3, .bubble h4, .bubble h5, .bubble h6 { margin: 10px 0 6px; line-height: 1.3; }
+.bubble h1:first-child, .bubble h2:first-child, .bubble h3:first-child,
+.bubble h4:first-child, .bubble h5:first-child, .bubble h6:first-child { margin-top: 0; }
 .bubble a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .bubble code {
   font-family: var(--mono);
@@ -2068,6 +2069,38 @@ input[type="range"]:disabled {
 .message-row.user .bubble th,
 .message-row.user .bubble tbody tr:nth-child(even) td {
   background: rgba(255, 255, 255, 0.14);
+}
+
+.bubble .markdown-chart {
+  margin: 12px 0;
+  max-width: 100%;
+}
+.markdown-chart figcaption {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.markdown-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 480px;
+}
+.markdown-chart .chart-axis-label {
+  fill: #475569;
+  font-size: 11px;
+}
+.markdown-chart .chart-value {
+  font-size: 10px;
+}
+.markdown-chart .chart-gauge-value {
+  fill: #172554;
+  font-size: 32px;
+  font-weight: 700;
+}
+.chart-error {
+  color: var(--danger);
+  font-size: 12px;
+  margin: 8px 0 4px;
 }
 
 .message-meta {
@@ -3390,7 +3423,61 @@ input[type="range"]:disabled {
 
   .message-row,
   .bubble {
+    break-inside: auto;
+  }
+
+  .message-row,
+  .message-col {
+    display: block !important;
+  }
+
+  .message-col {
+    max-width: 100% !important;
+  }
+
+  .avatar {
+    display: none !important;
+  }
+
+  .bubble h1,
+  .bubble h2,
+  .bubble h3,
+  .bubble h4,
+  .bubble h5,
+  .bubble h6,
+  .bubble li,
+  .bubble pre,
+  .bubble tr,
+  .markdown-chart {
     break-inside: avoid;
+  }
+
+  .bubble {
+    color: #000 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+
+  .bubble pre {
+    overflow: visible !important;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    border: 1px solid #bbb;
+  }
+
+  .bubble a {
+    color: #000 !important;
+  }
+
+  .bubble table {
+    break-inside: auto;
+  }
+
+  .markdown-chart .chart-axis-label,
+  .markdown-chart .chart-value,
+  .markdown-chart .chart-gauge-value {
+    fill: #000 !important;
   }
 }
 

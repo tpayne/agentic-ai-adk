@@ -1364,6 +1364,152 @@
     return cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c));
   }
 
+  function renderChartBlock(source) {
+    let chart;
+    try {
+      chart = JSON.parse(source);
+    } catch {
+      return `<div class="chart-error">Invalid chart JSON; showing the source instead.</div><pre><code>${escapeHtml(source)}</code></pre>`;
+    }
+
+    if (!chart || typeof chart !== "object" || Array.isArray(chart)) {
+      return `<div class="chart-error">Chart data must be a JSON object; showing the source instead.</div><pre><code>${escapeHtml(source)}</code></pre>`;
+    }
+
+    const title = typeof chart.title === "string" && chart.title.trim()
+      ? chart.title.trim()
+      : "Chart";
+    const safeText = (value) => escapeHtml(String(value));
+    const numberText = (value) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
+    const svg = (width, height, content) =>
+      `<figure class="markdown-chart"><figcaption>${safeText(title)}</figcaption><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img"><title>${safeText(title)}</title>${content}</svg></figure>`;
+    const fallback = (reason) =>
+      `<div class="chart-error">${reason}; showing the source instead.</div><pre><code>${escapeHtml(source)}</code></pre>`;
+
+    if (chart.type === "bar" || chart.type === "line") {
+      const points = chart.data;
+      if (!Array.isArray(points) || points.length < 1 || points.length > 24 ||
+          points.some((point) => !point || (typeof point.label !== "string" && typeof point.label !== "number") ||
+            typeof point.value !== "number" || !Number.isFinite(point.value))) {
+        return fallback("Bar and line charts need 1–24 {label, value} data points");
+      }
+
+      const width = 640;
+      const height = 340;
+      const left = 54;
+      const right = 18;
+      const top = 38;
+      const bottom = 64;
+      const plotWidth = width - left - right;
+      const plotHeight = height - top - bottom;
+      const values = points.map((point) => point.value);
+      let minValue = chart.type === "bar" ? Math.min(0, ...values) : Math.min(...values);
+      let maxValue = chart.type === "bar" ? Math.max(0, ...values) : Math.max(...values);
+      if (minValue === maxValue) {
+        minValue -= 1;
+        maxValue += 1;
+      }
+      const y = (value) => top + ((maxValue - value) / (maxValue - minValue)) * plotHeight;
+      const x = (index) => left + (points.length === 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
+      const axes = `<path d="M${left} ${top}V${top + plotHeight}H${width - right}" fill="none" stroke="#64748b" stroke-width="1"/>`;
+      const labels = points.map((point, index) => {
+        const labelX = points.length === 1 ? left + plotWidth / 2 : left + (index + 0.5) * (plotWidth / points.length);
+        const label = String(point.label);
+        const shortLabel = label.length > 14 ? `${label.slice(0, 13)}…` : label;
+        return `<text x="${labelX}" y="${top + plotHeight + 20}" text-anchor="middle" class="chart-axis-label"><title>${safeText(label)}</title>${safeText(shortLabel)}</text>`;
+      }).join("");
+
+      if (chart.type === "bar") {
+        const band = plotWidth / points.length;
+        const barWidth = Math.min(42, band * 0.68);
+        const baseline = y(0);
+        const bars = points.map((point, index) => {
+          const valueY = y(point.value);
+          const barY = Math.min(valueY, baseline);
+          const barHeight = Math.max(1, Math.abs(baseline - valueY));
+          const barX = left + index * band + (band - barWidth) / 2;
+          return `<rect x="${barX}" y="${barY}" width="${barWidth}" height="${barHeight}" rx="3" fill="#2563eb"><title>${safeText(point.label)}: ${numberText(point.value)}</title></rect><text x="${barX + barWidth / 2}" y="${barY - 5}" text-anchor="middle" class="chart-value">${numberText(point.value)}</text>`;
+        }).join("");
+        return svg(width, height, `${axes}${bars}${labels}`);
+      }
+
+      const linePoints = points.map((point, index) => `${x(index)},${y(point.value)}`).join(" ");
+      const dots = points.map((point, index) =>
+        `<circle cx="${x(index)}" cy="${y(point.value)}" r="4" fill="#2563eb"><title>${safeText(point.label)}: ${numberText(point.value)}</title></circle>`
+      ).join("");
+      return svg(width, height, `${axes}<polyline points="${linePoints}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}${labels}`);
+    }
+
+    if (chart.type === "heatmap") {
+      const { rows, columns, values } = chart;
+      if (!Array.isArray(rows) || !Array.isArray(columns) || !Array.isArray(values) ||
+          rows.length < 1 || columns.length < 1 || rows.length > 20 || columns.length > 20 ||
+          values.length !== rows.length ||
+          rows.some((row) => typeof row !== "string") ||
+          columns.some((column) => typeof column !== "string") ||
+          values.some((row) => !Array.isArray(row) || row.length !== columns.length ||
+            row.some((value) => typeof value !== "number" || !Number.isFinite(value)))) {
+        return fallback("Heatmaps need 1–20 row and column labels with a matching numeric values matrix");
+      }
+
+      const cellWidth = 52;
+      const cellHeight = 34;
+      const left = 132;
+      const top = 58;
+      const width = left + columns.length * cellWidth + 18;
+      const height = top + rows.length * cellHeight + 24;
+      const flatValues = values.flat();
+      const minValue = Math.min(...flatValues);
+      const maxValue = Math.max(...flatValues);
+      const cells = values.map((row, rowIndex) => row.map((value, columnIndex) => {
+        const ratio = maxValue === minValue ? 0.5 : (value - minValue) / (maxValue - minValue);
+        const red = Math.round(239 - ratio * 177);
+        const green = Math.round(246 - ratio * 154);
+        const blue = Math.round(255 - ratio * 45);
+        const fill = `rgb(${red},${green},${blue})`;
+        const textFill = ratio > 0.58 ? "#fff" : "#172554";
+        const cellX = left + columnIndex * cellWidth;
+        const cellY = top + rowIndex * cellHeight;
+        return `<rect x="${cellX}" y="${cellY}" width="${cellWidth - 2}" height="${cellHeight - 2}" rx="3" fill="${fill}"><title>${safeText(rows[rowIndex])}, ${safeText(columns[columnIndex])}: ${numberText(value)}</title></rect><text x="${cellX + (cellWidth - 2) / 2}" y="${cellY + 21}" text-anchor="middle" fill="${textFill}" class="chart-value">${numberText(value)}</text>`;
+      }).join("")).join("");
+      const columnLabels = columns.map((column, index) => {
+        const label = column.length > 9 ? `${column.slice(0, 8)}…` : column;
+        return `<text x="${left + index * cellWidth + (cellWidth - 2) / 2}" y="${top - 10}" text-anchor="middle" class="chart-axis-label"><title>${safeText(column)}</title>${safeText(label)}</text>`;
+      }).join("");
+      const rowLabels = rows.map((row, index) =>
+        `<text x="${left - 8}" y="${top + index * cellHeight + 21}" text-anchor="end" class="chart-axis-label">${safeText(row.length > 18 ? `${row.slice(0, 17)}…` : row)}</text>`
+      ).join("");
+      return svg(width, height, `${columnLabels}${rowLabels}${cells}`);
+    }
+
+    if (chart.type === "gauge") {
+      const minimum = chart.min === undefined ? 0 : chart.min;
+      const maximum = chart.max === undefined ? 100 : chart.max;
+      if (typeof chart.value !== "number" || !Number.isFinite(chart.value) ||
+          typeof minimum !== "number" || !Number.isFinite(minimum) ||
+          typeof maximum !== "number" || !Number.isFinite(maximum) || maximum <= minimum) {
+        return fallback("Gauges need a finite value and a max greater than min");
+      }
+
+      const width = 480;
+      const height = 300;
+      const centerX = 240;
+      const centerY = 228;
+      const radius = 158;
+      const ratio = Math.max(0, Math.min(1, (chart.value - minimum) / (maximum - minimum)));
+      const endAngle = Math.PI + Math.PI * ratio;
+      const endX = centerX + radius * Math.cos(endAngle);
+      const endY = centerY + radius * Math.sin(endAngle);
+      const unit = typeof chart.unit === "string" ? chart.unit : "";
+      const label = typeof chart.label === "string" ? chart.label : "";
+      const valueLabel = `${numberText(chart.value)}${unit}`;
+      const gauge = `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${centerX + radius} ${centerY}" fill="none" stroke="#dbeafe" stroke-width="26" stroke-linecap="round"/><path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${endX} ${endY}" fill="none" stroke="#2563eb" stroke-width="26" stroke-linecap="round"/><text x="${centerX}" y="${centerY - 20}" text-anchor="middle" class="chart-gauge-value">${safeText(valueLabel)}</text><text x="${centerX}" y="${centerY + 14}" text-anchor="middle" class="chart-axis-label">${safeText(label || `${numberText(minimum)} – ${numberText(maximum)}`)}</text>`;
+      return svg(width, height, gauge);
+    }
+
+    return fallback("Unsupported chart type");
+  }
+
   function renderMarkdownLite(raw) {
     const text = (raw || "").replace(/\r\n/g, "\n");
     const lines = text.split("\n");
@@ -1420,9 +1566,10 @@
     while (i < lines.length) {
       const line = lines[i];
 
-      // Fenced code block.
+      // Fenced code block, with chart JSON rendered as a safe local SVG.
       if (/^```/.test(line)) {
         flushList();
+        const language = line.slice(3).trim().split(/\s+/, 1)[0].toLowerCase();
         const codeLines = [];
         i += 1;
         while (i < lines.length && !/^```/.test(lines[i])) {
@@ -1430,12 +1577,13 @@
           i += 1;
         }
         i += 1; // skip closing fence
-        html.push(`<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+        const code = codeLines.join("\n");
+        html.push(language === "chart" ? renderChartBlock(code) : `<pre><code>${escapeHtml(code)}</code></pre>`);
         continue;
       }
 
       // Headings.
-      const heading = line.match(/^(#{1,3})\s+(.*)$/);
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
       if (heading) {
         flushList();
         const level = heading[1].length;
@@ -1529,7 +1677,7 @@
         i < lines.length &&
         lines[i].trim() !== "" &&
         !/^```/.test(lines[i]) &&
-        !/^#{1,3}\s+/.test(lines[i]) &&
+        !/^#{1,6}\s+/.test(lines[i]) &&
         !/^\s*[-*]\s+/.test(lines[i]) &&
         !/^\s*\d+\.\s+/.test(lines[i])
       ) {

@@ -17,6 +17,29 @@ def test_print_stylesheet_hides_chrome_and_expands_transcript():
     # height instead of staying clipped to whatever was scrolled into view.
     assert ".chat-scroll" in print_block
     assert "overflow: visible" in print_block
+    assert "break-inside: auto" in print_block
+    assert ".bubble h6" in print_block
+
+
+def test_markdown_headings_support_all_six_levels():
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+    assert 'line.match(/^(#{1,6})\\s+(.*)$/)' in app
+    assert '!/^#{1,6}\\s+/.test(lines[i])' in app
+
+    css = (WEBCLIENT_ROOT / "public" / "style.css").read_text(encoding="utf-8")
+    assert ".bubble h1, .bubble h2, .bubble h3, .bubble h4, .bubble h5, .bubble h6" in css
+
+
+def test_chart_code_blocks_are_rendered_and_printable():
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+    assert 'language === "chart" ? renderChartBlock(code)' in app
+    for chart_type in ("bar", "line", "heatmap", "gauge"):
+        assert f'chart.type === "{chart_type}"' in app
+
+    css = (WEBCLIENT_ROOT / "public" / "style.css").read_text(encoding="utf-8")
+    print_block = css.split("@media print", 1)[1]
+    assert ".markdown-chart" in print_block
+    assert "fill: #000 !important" in print_block
 
 
 def test_code_block_copy_buttons_wired_in_app_js():
