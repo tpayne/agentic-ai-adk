@@ -541,6 +541,7 @@ def etl_merge_finops_extractions(
     base_data: Optional[Dict[str, Any]] = None,
     persist: bool = True,
     expected_chunk_count: Optional[int] = None,
+    preserve_capability_metadata: bool = False,
 ) -> Dict[str, Any]:
     """Deterministically merges 1..N partial FinOps JSON extractions (from
     structured questionnaire workbooks, billing CSV hints, and/or single-pass
@@ -559,6 +560,10 @@ def etl_merge_finops_extractions(
     merge step -- a model that silently skipped chunks still produced a
     "SUCCESS" merge with no trace. When provided and the actual number of
     extractions merged falls short, a `chunk_coverage_warning` is surfaced.
+
+    `preserve_capability_metadata` is an opt-in for deterministic extractors
+    that emit maturity/confidence without narrative evidence. It defaults to
+    false so existing LLM and questionnaire merge behavior is unchanged.
     """
     if not isinstance(extractions, list) or not extractions:
         return {
@@ -765,6 +770,14 @@ def etl_merge_finops_extractions(
                 and cap.get("current_score") is None
                 and cap.get("score") is None
                 and cap.get("target_score") is None
+                and not (
+                    preserve_capability_metadata
+                    and (
+                        str(cap.get("current_maturity") or "").strip()
+                        or str(cap.get("confidence") or "").strip()
+                        or cap.get("assessed") is not None
+                    )
+                )
                 and not cap.get("current_situation")
                 and not cap.get("recommendation")
                 and not cap.get("evidence")

@@ -316,6 +316,62 @@ def test_body_only_context_observation_keeps_section_label():
     assert finding["source_evidence"][0]["sentence"] == "Repeated placeholder."
 
 
+def test_named_context_groups_extract_capability_metadata_not_prose(tmp_path):
+    cfg = tmp_path / "rating-topics.yaml"
+    cfg.write_text(
+        "topics:\n"
+        "  - name: Data Ingestion rating\n"
+        "    schema_target: {kind: capability_evidence, id: 'Data Ingestion'}\n"
+        "    seed_phrases: ['Data Ingestion rating']\n"
+        "    inherit_context: true\n"
+        "    match_patterns:\n"
+        "      - '(?m)^[ \\t]*(?:Column[ \\t]*1:[ \\t]*)?Data Ingestion[ \\t]*(?:\\|[ \\t]*|[ \\t]+)(?:Column[ \\t]*2:[ \\t]*)?(?P<current_maturity>Crawl|Walk|Run|Not assessed)(?:[ \\t]*\\|[ \\t]*|[ \\t]+)(?:Column[ \\t]*3:[ \\t]*)?(?P<confidence>Low|Medium|High)[ \\t]*$'\n"
+        "      - '(?m)^[ \\t]*Data Ingestion[ \\t]*(?:\\|[ \\t]*|[ \\t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \\t]*\\|[ \\t]*|[ \\t]+)(?:Low|Medium|High)[ \\t]+confidence[ \\t]*$'\n",
+        encoding="utf-8",
+    )
+    _, topics = de.load_topics_config(str(cfg))
+    assert topics[0].include_context_heading is False
+
+    blocks = [
+        de.TextBlock(
+            "report.txt",
+            "Paragraph 1",
+            "3. Capability rating register\n"
+            "Capability Rating Confidence\n"
+            "Column 1: Data Ingestion | Column 2: Crawl | Column 3: Medium\n"
+            "Evidence: The team reconciles billing data every week.\n"
+            "Data Ingestion | Walk | High confidence\n"
+            "Detailed evidence: reviewers confirmed the operating process.\n"
+            "5. Evidence limitations",
+        ),
+    ]
+    sentences = de.build_sentence_corpus(blocks, _NLP, min_chars=10, topics=topics)
+    matches = de.match_topics(
+        sentences,
+        topics,
+        de.SentimentIntensityAnalyzer(),
+        sim_threshold=0.99,
+        sentiment_threshold=0.05,
+        max_statements_per_topic=5,
+    )
+    extractions = de.build_finops_extractions(matches, None)
+    capability_records = [item["capabilities"][0] for item in extractions if "capabilities" in item]
+    rating = next(item for item in capability_records if "current_maturity" in item)
+    evidence = [item for item in capability_records if "current_situation" in item]
+
+    assert rating["current_maturity"] == "Crawl"
+    assert rating["confidence"] == "Medium"
+    assert "current_situation" not in rating
+    assert len(evidence) == 2
+    assert all(
+        "Data Ingestion |" not in item["current_situation"]
+        and "Column 1:" not in item["current_situation"]
+        for item in evidence
+    )
+    assert any("Evidence:" in item["current_situation"] for item in evidence)
+    assert any("Detailed evidence:" in item["current_situation"] for item in evidence)
+
+
 def test_regex_topic_matches_independent_of_similarity_and_debugs_decisions(caplog):
     matching_text = "The service interruption affected several teams during the rollout."
     rejected_text = "The internal steering group meets on Tuesday."

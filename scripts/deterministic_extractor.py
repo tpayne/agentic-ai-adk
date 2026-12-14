@@ -359,17 +359,19 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
         if not isinstance(patterns_raw, list):
             raise ValueError(f"{where}.match_patterns must be a list of regular expressions")
         match_patterns = [str(s).strip() for s in patterns_raw if str(s).strip()]
+        has_named_pattern_groups = False
         for pattern in match_patterns:
             try:
-                re.compile(pattern, re.IGNORECASE)
+                compiled_pattern = re.compile(pattern, re.IGNORECASE)
             except re.error as e:
                 raise ValueError(f"{where}.match_patterns contains invalid regex {pattern!r}: {e}") from e
+            has_named_pattern_groups = has_named_pattern_groups or bool(compiled_pattern.groupindex)
         inherit_context = t.get("inherit_context", False)
         if not isinstance(inherit_context, bool):
             raise ValueError(f"{where}.inherit_context must be a boolean")
         if inherit_context and not match_patterns:
             raise ValueError(f"{where}.inherit_context requires at least one match pattern")
-        include_context_heading = t.get("include_context_heading", True)
+        include_context_heading = t.get("include_context_heading", not has_named_pattern_groups)
         if not isinstance(include_context_heading, bool):
             raise ValueError(f"{where}.include_context_heading must be a boolean")
 
@@ -1161,11 +1163,10 @@ def build_sentence_corpus(
                 active_topic = anchor_topic
                 continue
 
-            if active_topic and _is_section_heading(line):
+            if _is_section_heading(line):
                 flush_normal()
                 flush_body()
                 active_topic = None
-                normal_lines.append(line)
                 continue
 
             if active_topic:
@@ -1283,6 +1284,20 @@ def _matching_patterns(sentence_text: str, patterns: List[str]) -> List[str]:
         pattern for pattern in patterns
         if re.search(pattern, sentence_text, flags=re.IGNORECASE)
     ]
+
+
+def _matching_pattern_groups(text: str, patterns: List[str]) -> Dict[str, str]:
+    for pattern in patterns:
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if match:
+            captured = {
+                name: value.strip()
+                for name, value in match.groupdict().items()
+                if value and value.strip()
+            }
+            if captured:
+                return captured
+    return {}
 
 
 def _sentiment_passes(compound: float, sentiment_filter: str, threshold: float) -> bool:
@@ -1445,7 +1460,16 @@ def match_topics(
                     sentence.text,
                 )
                 continue
-            if context_match and sentence.context_boundary and not topic.include_context_heading:
+            context_fields = (
+                _matching_pattern_groups(sentence.text, topic.match_patterns)
+                if context_match and sentence.context_boundary else {}
+            )
+            if (
+                context_match
+                and sentence.context_boundary
+                and not topic.include_context_heading
+                and not context_fields
+            ):
                 logger.debug(
                     "topic=%r source=%s decision=excluded_context_heading text=%r",
                     topic.name,
@@ -1636,11 +1660,26 @@ def build_finops_extractions(matches: List[MatchedStatement], organization_name:
             field = "findings" if kind == "domain_finding" else "recommendations"
             ext["domains"] = {dom_key: {field: [_inline_citation(m)]}}
         elif kind == "capability_evidence":
-            field_text = _inline_citation(m)
-            ext["capabilities"] = [{
+            capability: Dict[str, Any] = {
                 "capability": m.topic.schema_target.id,
-                "current_situation": field_text,
-            }]
+            }
+            if m.sentence.context_boundary:
+                context_fields = _matching_pattern_groups(
+                    m.sentence.text,
+                    m.topic.match_patterns,
+                )
+                maturity = context_fields.pop("current_maturity", "")
+                if maturity.casefold() == "not assessed":
+                    capability["assessed"] = False
+                elif maturity:
+                    capability["current_maturity"] = maturity.title()
+                    capability["assessed"] = True
+                if "confidence" in context_fields:
+                    context_fields["confidence"] = context_fields["confidence"].title()
+                capability.update(context_fields)
+            if not (m.sentence.context_boundary and not m.topic.include_context_heading):
+                capability["current_situation"] = _inline_citation(m)
+            ext["capabilities"] = [capability]
         extractions.append(ext)
     return extractions
 
@@ -1836,7 +1875,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.schema_type == "finops":
         extractions = build_finops_extractions(matches, organization_name)
         merge_result = etl_merge_finops_extractions(
-            extractions, source_directory=args.input_dir, base_data=base_data, persist=False,
+            extractions,
+            source_directory=args.input_dir,
+            base_data=base_data,
+            persist=False,
+            preserve_capability_metadata=True,
         )
     else:
         extractions = build_itsm_extractions(matches, organization_name)

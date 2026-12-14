@@ -294,6 +294,46 @@ def test_etl_merge_finops_extractions_merges_dedupes_tracks_conflicts_and_persis
     assert "04_focus_export.csv" in saved["assessment_metadata"]["source_files"]
 
 
+def test_etl_retains_structured_only_capability_ratings():
+    extraction = {
+        "document_metadata": {"organization_name": "Example"},
+        "capabilities": [
+            {
+                "capability": "Data Ingestion",
+                "current_maturity": "Crawl",
+                "confidence": "Medium",
+                "assessed": True,
+            },
+            {
+                "capability": "Unit Economics",
+                "confidence": "Low",
+                "assessed": False,
+            },
+        ],
+    }
+
+    default_result = etl_merge_finops_extractions(
+        extractions=[extraction],
+        source_files=["assessment.txt"],
+        persist=False,
+    )
+    assert default_result["data"]["capabilities"] == []
+
+    result = etl_merge_finops_extractions(
+        extractions=[extraction],
+        source_files=["assessment.txt"],
+        persist=False,
+        preserve_capability_metadata=True,
+    )
+
+    assert result["is_valid"] is True
+    capabilities = {item["capability"]: item for item in result["data"]["capabilities"]}
+    assert capabilities["Data Ingestion"]["current_maturity"] == "Crawl"
+    assert capabilities["Data Ingestion"]["confidence"] == "Medium"
+    assert capabilities["Unit Economics"]["assessed"] is False
+    assert capabilities["Unit Economics"]["confidence"] == "Low"
+
+
 def test_etl_merge_strips_unassessed_sentinels_normalizes_lists_and_promotes_findings(tmp_path, monkeypatch):
     from process_toolkit.finops.validation import has_captured_value
     from process_toolkit.schema.finops_json import diagnose_finops_missing_fields
