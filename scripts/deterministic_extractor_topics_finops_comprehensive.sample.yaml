@@ -424,10 +424,14 @@ topics:
   # Interview-led assessment report register rows and detailed finding
   # headings. Kept separate from the questionnaire/narrative topic entries
   # above so this report format is an additive mapping layer.
+  # Register group and column headers are structural only; capability rows
+  # below map the actual ratings into the canonical FinOps capability IDs.
+  # Seeds name the capability only; maturity and confidence come from the
+  # named regex captures below, not from example rating values.
   # ---------------------------------------------------------------------
   - name: "Interview report - Data Ingestion rating"
     schema_target: {kind: capability_evidence, id: "Data Ingestion"}
-    seed_phrases: ["Data Ingestion | Crawl | Medium confidence"]
+    seed_phrases: ["Data Ingestion"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -436,7 +440,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Allocation rating"
     schema_target: {kind: capability_evidence, id: "Allocation"}
-    seed_phrases: ["Allocation | Crawl | Medium confidence"]
+    seed_phrases: ["Allocation"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -445,7 +449,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Reporting and Analytics rating"
     schema_target: {kind: capability_evidence, id: "Reporting & Analytics"}
-    seed_phrases: ["Reporting & Analytics | Crawl | Medium confidence"]
+    seed_phrases: ["Reporting & Analytics"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -454,7 +458,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Anomaly Management rating"
     schema_target: {kind: capability_evidence, id: "Anomaly Management"}
-    seed_phrases: ["Anomaly Management | Crawl | Medium confidence"]
+    seed_phrases: ["Anomaly Management"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -463,7 +467,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Architecting and Workload Placement rating"
     schema_target: {kind: capability_evidence, id: "Architecting & Workload Placement"}
-    seed_phrases: ["Architecting & Workload Placement | Crawl | Medium confidence"]
+    seed_phrases: ["Architecting & Workload Placement"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -472,7 +476,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Usage Optimization rating"
     schema_target: {kind: capability_evidence, id: "Usage Optimization"}
-    seed_phrases: ["Usage Optimization | Crawl | Medium confidence"]
+    seed_phrases: ["Usage Optimization"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -481,7 +485,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Licensing and SaaS rating"
     schema_target: {kind: capability_evidence, id: "Licensing & SaaS"}
-    seed_phrases: ["Licensing & SaaS | Crawl | Medium confidence"]
+    seed_phrases: ["Licensing & SaaS"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -490,7 +494,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Rate Optimization rating"
     schema_target: {kind: capability_evidence, id: "Rate Optimization"}
-    seed_phrases: ["Rate Optimization | Crawl | Medium confidence"]
+    seed_phrases: ["Rate Optimization"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -499,7 +503,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Sustainability rating"
     schema_target: {kind: capability_evidence, id: "Sustainability"}
-    seed_phrases: ["Cloud Sustainability | Crawl | Medium confidence"]
+    seed_phrases: ["Cloud Sustainability", "Sustainability"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -508,7 +512,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Planning and Estimating rating"
     schema_target: {kind: capability_evidence, id: "Planning & Estimating"}
-    seed_phrases: ["Planning & Estimating | Crawl | Medium confidence"]
+    seed_phrases: ["Planning & Estimating"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -517,7 +521,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Onboarding Workloads rating"
     schema_target: {kind: capability_evidence, id: "Planning & Estimating"}
-    seed_phrases: ["Onboarding Workloads | Crawl | Medium confidence"]
+    seed_phrases: ["Onboarding Workloads"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -526,7 +530,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Forecasting rating"
     schema_target: {kind: capability_evidence, id: "Forecasting"}
-    seed_phrases: ["Forecasting | Crawl | Medium confidence"]
+    seed_phrases: ["Forecasting"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -535,7 +539,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Budgeting rating"
     schema_target: {kind: capability_evidence, id: "Budgeting"}
-    seed_phrases: ["Budgeting | Crawl | Medium confidence"]
+    seed_phrases: ["Budgeting"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -544,7 +548,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - KPIs and Benchmarking rating"
     schema_target: {kind: capability_evidence, id: "KPIs & Benchmarking"}
-    seed_phrases: ["KPIs & Benchmarking | Crawl | Medium confidence"]
+    seed_phrases: ["KPIs & Benchmarking"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -553,7 +557,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Unit Economics rating"
     schema_target: {kind: capability_evidence, id: "Unit Economics"}
-    seed_phrases: ["Unit Economics | Crawl | Medium confidence"]
+    seed_phrases: ["Unit Economics"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -562,7 +566,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - FinOps Practice Operations rating"
     schema_target: {kind: capability_evidence, id: "FinOps Practice Operations"}
-    seed_phrases: ["FinOps Practice Operations | Crawl | Medium confidence"]
+    seed_phrases: ["FinOps Practice Operations"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -571,7 +575,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - FinOps Education and Enablement rating"
     schema_target: {kind: capability_evidence, id: "FinOps Education & Enablement"}
-    seed_phrases: ["FinOps Education & Enablement | Crawl | Medium confidence"]
+    seed_phrases: ["FinOps Education & Enablement"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -580,7 +584,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Policy and Governance rating"
     schema_target: {kind: capability_evidence, id: "Governance, Policy & Risk"}
-    seed_phrases: ["Policy & Governance | Crawl | Medium confidence"]
+    seed_phrases: ["Policy & Governance"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -589,7 +593,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Invoicing and Chargeback rating"
     schema_target: {kind: capability_evidence, id: "Invoicing & Chargeback"}
-    seed_phrases: ["Invoicing & Chargeback | Crawl | Medium confidence"]
+    seed_phrases: ["Invoicing & Chargeback"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -598,7 +602,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - FinOps Assessment rating"
     schema_target: {kind: capability_evidence, id: "FinOps Assessment"}
-    seed_phrases: ["FinOps Assessment | Crawl | Medium confidence"]
+    seed_phrases: ["FinOps Assessment"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -607,7 +611,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Executive Strategy Alignment rating"
     schema_target: {kind: capability_evidence, id: "Executive Strategy Alignment"}
-    seed_phrases: ["Executive Strategy Alignment | Crawl | Medium confidence"]
+    seed_phrases: ["Executive Strategy Alignment"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -616,7 +620,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Automation Tools and Services rating"
     schema_target: {kind: capability_evidence, id: "Automation, Tools & Services"}
-    seed_phrases: ["Automation, Tools, & Services | Crawl | Medium confidence"]
+    seed_phrases: ["Automation, Tools, & Services"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:
@@ -625,7 +629,7 @@ topics:
     sentiment_filter: any
   - name: "Interview report - Intersecting Disciplines rating"
     schema_target: {kind: capability_evidence, id: "Intersecting Disciplines"}
-    seed_phrases: ["Intersecting Disciplines | Crawl | Medium confidence"]
+    seed_phrases: ["Intersecting Disciplines"]
     sim_threshold: 1.0
     inherit_context: true
     match_patterns:

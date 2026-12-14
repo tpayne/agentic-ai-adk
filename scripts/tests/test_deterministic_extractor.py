@@ -834,6 +834,21 @@ def test_comprehensive_finops_sample_covers_every_capability_and_legacy_domain()
         assert t.seed_phrases, f"{t.name!r} must not have empty seed phrases"
 
 
+def test_finops_interview_rating_mapping_captures_values_independently_of_seed():
+    _, topics = de.load_topics_config(
+        str(SCRIPTS_DIR / "deterministic_extractor_topics_finops_comprehensive.sample.yaml")
+    )
+    topic = next(topic for topic in topics if topic.name == "Interview report - Data Ingestion rating")
+
+    captured = de._matching_pattern_groups(
+        "Column 1: Data Ingestion | Column 2: Run | Column 3: High",
+        topic.match_patterns,
+    )
+
+    assert topic.seed_phrases == ["Data Ingestion"]
+    assert captured == {"current_maturity": "Run", "confidence": "High"}
+
+
 def test_comprehensive_samples_end_to_end_against_real_examples(tmp_path):
     """Smoke test: both comprehensive configs actually run end-to-end (not
     just load/validate) against a realistic-sized document and produce a
