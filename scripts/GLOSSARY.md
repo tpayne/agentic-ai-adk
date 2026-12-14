@@ -193,14 +193,67 @@ Each element of `topics` describes one concept:
 | `name` | Yes | String | Human-readable label shown in the extraction summary. It need not occur in the documents. Names should be unique, because the summary counts matches by name. |
 | `schema_target` | Yes | Mapping | Selects the output category and sets its destination/metadata. |
 | `seed_phrases` | One of this or `match_patterns` | List of strings | Examples of the concept in natural language. Used for TF-IDF/LSA similarity and fuzzy text matching. These are concepts, not expected headings or exact field names. |
-| `match_patterns` | One of this or `seed_phrases` | List of strings | Python regular expressions applied case-insensitively to extracted sentence text. Any matching pattern directly accepts the sentence, independent of the similarity threshold. |
+| `match_patterns` | One of this or `seed_phrases` | List of strings | Python regular expressions applied case-insensitively to extracted sentence text. For `inherit_context` topics, source lines are tested as section anchors. Any matching pattern directly accepts the sentence, independent of the similarity threshold. |
 | `sentiment_filter` | No | String | Sentiment condition: `any` (default), `negative`, `positive`, or `neutral`. Applied after the sentence passes topic matching. |
 | `sim_threshold` | No | Number from 0 to 1 | Override the CLI-wide `--sim-threshold` for this topic. Higher means a closer phrase similarity is required. Regex matches bypass this cutoff. |
+| `inherit_context` | No | Boolean | Default `false`. When `true`, a line matching this topic's regex starts a context section; subsequent lines/paragraphs are assigned to that topic until another contextual topic heading or a document section heading. Requires `match_patterns`. |
+| `include_context_heading` | No | Boolean | Default `true`. Controls whether a matched context heading is also emitted as evidence. Set `false` for narrative sections where the heading is only a boundary; keep `true` for rating rows whose heading contains useful values. Applies only with `inherit_context`. |
 
 You may use seed phrases and patterns together. The extractor accepts a sentence
 when a regex matches **or** its blended similarity meets the active threshold.
 Patterns are useful for predictable alternate terms; seed phrases are useful
 when wording varies but remains semantically similar.
+
+### Context-aware topic capture
+
+Use `inherit_context: true` when a document names a topic in a heading and the
+evidence below it uses generic labels or paragraphs that do not repeat the
+topic name. The regex match is the explicit section boundary; the extractor
+does not infer which topic generic text belongs to.
+
+```yaml
+- name: "Interview report - Data Ingestion"
+  schema_target:
+    kind: capability_evidence
+    id: "Data Ingestion"
+  seed_phrases:
+    - "Data Ingestion | Crawl | Medium confidence"
+  sim_threshold: 1.0
+  match_patterns:
+    - '(?m)^[ \t]*Data Ingestion[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
+  inherit_context: true
+  sentiment_filter: any
+```
+
+In this example, either a register row such as `Data Ingestion Crawl Medium`
+or a detailed heading such as `Data Ingestion | Crawl | Medium confidence`
+starts the section. The following evidence paragraphs—including labels such
+as `Evidence:`, `What works:`, `Why Crawl:`, and `Improve:`—remain associated
+with Data Ingestion until a new contextual topic heading or a structural
+document heading is encountered. The evidence body is kept together rather
+than independently matched against every topic.
+
+By default, the matched heading itself is also emitted as evidence. Set
+`include_context_heading: false` when the heading only names a narrative
+section and the useful content is the following text. For example, an
+"Executive findings" heading should usually be omitted from the observation,
+while a rating row such as `Data Ingestion | Crawl | Medium confidence`
+contains useful assessment data and should remain included. For body-only
+observation topics, the configured `schema_target.domain` is prefixed to the
+output description so the section's identity remains clear even when the
+source heading is omitted; keep those domain labels distinct so identical
+sentences from different sections are not deduplicated together.
+
+The extractor recognizes numbered headings, common title-case headings, and
+short sentence-case headings (for example, `Framework reference`) as section
+boundaries. It also resets inherited context at the end of each source file.
+
+Use a narrow, line-anchored regex for the topic heading. The `(?m)` flag makes
+`^` and `$` apply to each line inside a multi-line block; `[ \t]` limits spacing
+to the current line. A high `sim_threshold` prevents the example seed phrase
+from fuzzily matching unrelated text, while the regex still directly accepts
+the heading. Context capture is opt-in and only applies within source files
+that contain a matching anchor.
 
 ### How seed phrase matching works
 

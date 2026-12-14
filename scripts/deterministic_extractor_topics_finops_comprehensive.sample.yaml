@@ -429,6 +429,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Data Ingestion"}
     seed_phrases: ["Data Ingestion | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Data Ingestion[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -436,6 +437,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Allocation"}
     seed_phrases: ["Allocation | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Allocation[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -443,6 +445,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Reporting & Analytics"}
     seed_phrases: ["Reporting & Analytics | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Reporting[ \t]*&[ \t]*Analytics[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -450,6 +453,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Anomaly Management"}
     seed_phrases: ["Anomaly Management | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Anomaly Management[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -457,6 +461,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Architecting & Workload Placement"}
     seed_phrases: ["Architecting & Workload Placement | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Architecting[ \t]*&[ \t]*Workload Placement[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -464,6 +469,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Usage Optimization"}
     seed_phrases: ["Usage Optimization | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Usage Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -471,6 +477,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Licensing & SaaS"}
     seed_phrases: ["Licensing & SaaS | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Licensing[ \t]*&[ \t]*SaaS[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -478,6 +485,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Rate Optimization"}
     seed_phrases: ["Rate Optimization | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Rate Optimization[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -485,6 +493,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Sustainability"}
     seed_phrases: ["Cloud Sustainability | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*(?:Cloud[ \t]+)?Sustainability[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -492,6 +501,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Planning & Estimating"}
     seed_phrases: ["Planning & Estimating | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Planning[ \t]*&[ \t]*Estimating[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -499,6 +509,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Planning & Estimating"}
     seed_phrases: ["Onboarding Workloads | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Onboarding Workloads[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -506,6 +517,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Forecasting"}
     seed_phrases: ["Forecasting | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Forecasting[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -513,6 +525,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Budgeting"}
     seed_phrases: ["Budgeting | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Budgeting[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -520,6 +533,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "KPIs & Benchmarking"}
     seed_phrases: ["KPIs & Benchmarking | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*KPIs[ \t]*&[ \t]*Benchmarking[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -527,6 +541,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Unit Economics"}
     seed_phrases: ["Unit Economics | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Unit Economics[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -534,6 +549,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "FinOps Practice Operations"}
     seed_phrases: ["FinOps Practice Operations | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*FinOps Practice Operations[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -541,6 +557,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "FinOps Education & Enablement"}
     seed_phrases: ["FinOps Education & Enablement | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*FinOps Education[ \t]*&[ \t]*Enablement[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -548,6 +565,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Governance, Policy & Risk"}
     seed_phrases: ["Policy & Governance | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Policy[ \t]*&[ \t]*Governance[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -555,6 +573,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Invoicing & Chargeback"}
     seed_phrases: ["Invoicing & Chargeback | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Invoicing[ \t]*&[ \t]*Chargeback[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -562,6 +581,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "FinOps Assessment"}
     seed_phrases: ["FinOps Assessment | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*FinOps Assessment[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -569,6 +589,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Executive Strategy Alignment"}
     seed_phrases: ["Executive Strategy Alignment | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Executive Strategy Alignment[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -576,6 +597,7 @@ topics:
     schema_target: {kind: capability_evidence, id: "Automation, Tools & Services"}
     seed_phrases: ["Automation, Tools, & Services | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Automation,[ \t]*Tools,?[ \t]*&[ \t]*Services[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
     sentiment_filter: any
@@ -583,6 +605,34 @@ topics:
     schema_target: {kind: capability_evidence, id: "Intersecting Disciplines"}
     seed_phrases: ["Intersecting Disciplines | Crawl | Medium confidence"]
     sim_threshold: 1.0
+    inherit_context: true
     match_patterns:
       - '(?m)^[ \t]*Intersecting Disciplines[ \t]*(?:\|[ \t]*|[ \t]+)(?:Crawl|Walk|Run|Not assessed)(?:[ \t]*\|[ \t]*|[ \t]+)(?:Low|Medium|High)(?:[ \t]+confidence)?[ \t]*$'
+    sentiment_filter: any
+  - name: "Interview report - Executive findings section"
+    schema_target: {kind: observation, domain: "Executive findings", severity: Medium}
+    seed_phrases: ["1. Executive findings"]
+    sim_threshold: 1.0
+    inherit_context: true
+    include_context_heading: false
+    match_patterns:
+      - '(?m)^[ \t]*1\.[ \t]*Executive findings[ \t]*$'
+    sentiment_filter: any
+  - name: "Interview report - Evidence limitations section"
+    schema_target: {kind: observation, domain: "Evidence and assessment limitations", severity: Medium}
+    seed_phrases: ["5. Evidence and assessment limitations"]
+    sim_threshold: 1.0
+    inherit_context: true
+    include_context_heading: false
+    match_patterns:
+      - '(?m)^[ \t]*5\.[ \t]*Evidence and assessment limitations[ \t]*$'
+    sentiment_filter: any
+  - name: "Interview report - Balanced conclusions section"
+    schema_target: {kind: observation, domain: "Balanced conclusions and next validation", severity: Medium}
+    seed_phrases: ["6. Balanced conclusions and next validation"]
+    sim_threshold: 1.0
+    inherit_context: true
+    include_context_heading: false
+    match_patterns:
+      - '(?m)^[ \t]*6\.[ \t]*Balanced conclusions and next validation[ \t]*$'
     sentiment_filter: any

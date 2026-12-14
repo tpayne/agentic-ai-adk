@@ -187,6 +187,135 @@ def test_topics_can_use_regex_patterns_without_seed_phrases(tmp_path):
     assert de._matching_patterns("Security exposure increased this year.", topics[0].match_patterns)
 
 
+def test_context_topic_captures_body_until_next_heading(tmp_path):
+    assert de._is_section_heading("Framework reference")
+
+    cfg = tmp_path / "context-topics.yaml"
+    cfg.write_text(
+        "topics:\n"
+        "  - name: Capability One\n"
+        "    schema_target: {kind: capability_evidence, id: 'Capability One'}\n"
+        "    seed_phrases: ['Capability One | Crawl | Medium confidence']\n"
+        "    sim_threshold: 1.0\n"
+        "    inherit_context: true\n"
+        "    match_patterns: ['(?m)^Capability One[ ]*\\|[ ]*(?:Crawl|Walk|Run)[ ]*\\|[ ]*(?:Low|Medium|High)(?:[ ]+confidence)?[ ]*$']\n"
+        "    sentiment_filter: any\n"
+        "  - name: Capability Two\n"
+        "    schema_target: {kind: capability_evidence, id: 'Capability Two'}\n"
+        "    seed_phrases: ['Capability Two | Walk | High confidence']\n"
+        "    sim_threshold: 1.0\n"
+        "    inherit_context: true\n"
+        "    match_patterns: ['(?m)^Capability Two[ ]*(?:\\||[ ]+)(?:Crawl|Walk|Run|Not assessed)(?:[ ]*\\|[ ]*|[ ]+)(?:Low|Medium|High)(?:[ ]+confidence)?[ ]*$']\n"
+        "    include_context_heading: false\n"
+        "    sentiment_filter: any\n",
+        encoding="utf-8",
+    )
+    _, topics = de.load_topics_config(str(cfg))
+    blocks = [
+        de.TextBlock(
+            "report.txt",
+            "Paragraph 1",
+            "1. Findings\n"
+            "Capability One | Crawl | Medium confidence\n"
+            "Evidence: first sentence. More evidence follows.\n"
+            "What works: current practice.",
+        ),
+        de.TextBlock(
+            "report.txt",
+            "Paragraph 2",
+            "Why Crawl: reason for the rating.\nImprove: next step.",
+        ),
+        de.TextBlock(
+            "report.txt",
+            "Paragraph 3",
+            "Manage the FinOps Practice\nUnscoped section text.",
+        ),
+        de.TextBlock(
+            "report.txt",
+            "Paragraph 4",
+            "Capability Two Walk High\nEvidence: separate evidence.",
+        ),
+        de.TextBlock(
+            "report.txt",
+            "Paragraph 5",
+            "5. Limitations\nThis is outside either capability section.",
+        ),
+    ]
+
+    sentences = de.build_sentence_corpus(blocks, _NLP, min_chars=25, topics=topics)
+    with_context = [s for s in sentences if s.context_topic_name]
+    one_body = next(
+        s for s in with_context
+        if s.context_topic_name == "Capability One" and not s.context_boundary
+    )
+    assert one_body.text == (
+        "Evidence: first sentence. More evidence follows.\n"
+        "What works: current practice.\n"
+        "Why Crawl: reason for the rating.\n"
+        "Improve: next step."
+    )
+    assert "Capability Two" not in one_body.text
+    assert "Limitations" not in one_body.text
+    assert "Unscoped section text" not in one_body.text
+
+    matches = de.match_topics(
+        sentences,
+        topics,
+        de.SentimentIntensityAnalyzer(),
+        sim_threshold=0.99,
+        sentiment_threshold=0.05,
+        max_statements_per_topic=5,
+    )
+    by_topic = {
+        topic.name: [match.sentence.text for match in matches if match.topic.name == topic.name]
+        for topic in topics
+    }
+    assert len(by_topic["Capability One"]) == 2
+    assert len(by_topic["Capability Two"]) == 1
+    assert one_body.text in by_topic["Capability One"]
+    assert by_topic["Capability Two"] == ["Evidence: separate evidence."]
+    assert all("Capability One" not in text for text in by_topic["Capability Two"])
+
+
+def test_body_only_context_observation_keeps_section_label():
+    topic = de.TopicConfig(
+        name="Report section",
+        schema_target=de.SchemaTarget(
+            kind="observation",
+            domain="Assessment limitations",
+        ),
+        seed_phrases=[],
+        inherit_context=True,
+        include_context_heading=False,
+    )
+    sentence = de.Sentence(
+        text="Repeated placeholder.",
+        source_file="report.txt",
+        location="Paragraph 1",
+        sent_index_in_block=0,
+        spacy_span=None,
+    )
+    match = de.MatchedStatement(
+        topic=topic,
+        sentence=sentence,
+        lsa_score=0.0,
+        fuzzy_score=0.0,
+        pattern_score=0.0,
+        matched_patterns=[],
+        combined_score=1.0,
+        sentiment_compound=0.0,
+        gist="Repeated placeholder.",
+        entities=[],
+        extracted_money=[],
+        extracted_percentages=[],
+    )
+
+    finding = de.build_finops_extractions([match], None)[0]["observations_and_findings"][0]
+
+    assert finding["description"] == "Assessment limitations: Repeated placeholder."
+    assert finding["source_evidence"][0]["sentence"] == "Repeated placeholder."
+
+
 def test_regex_topic_matches_independent_of_similarity_and_debugs_decisions(caplog):
     matching_text = "The service interruption affected several teams during the rollout."
     rejected_text = "The internal steering group meets on Tuesday."

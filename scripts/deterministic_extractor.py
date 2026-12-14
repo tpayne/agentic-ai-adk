@@ -279,6 +279,8 @@ class TopicConfig:
     sentiment_filter: str = "any"
     sim_threshold_override: Optional[float] = None
     match_patterns: List[str] = field(default_factory=list)
+    inherit_context: bool = False
+    include_context_heading: bool = True
 
 
 def _norm_key(text: Any) -> str:
@@ -362,6 +364,14 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
                 re.compile(pattern, re.IGNORECASE)
             except re.error as e:
                 raise ValueError(f"{where}.match_patterns contains invalid regex {pattern!r}: {e}") from e
+        inherit_context = t.get("inherit_context", False)
+        if not isinstance(inherit_context, bool):
+            raise ValueError(f"{where}.inherit_context must be a boolean")
+        if inherit_context and not match_patterns:
+            raise ValueError(f"{where}.inherit_context requires at least one match pattern")
+        include_context_heading = t.get("include_context_heading", True)
+        if not isinstance(include_context_heading, bool):
+            raise ValueError(f"{where}.include_context_heading must be a boolean")
 
         sentiment_filter = str(t.get("sentiment_filter") or "any").strip().lower()
         if sentiment_filter not in _SENTIMENT_FILTERS:
@@ -411,6 +421,8 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
             sentiment_filter=sentiment_filter,
             sim_threshold_override=sim_override,
             match_patterns=match_patterns,
+            inherit_context=inherit_context,
+            include_context_heading=include_context_heading,
         ))
 
     return organization_name, topics
@@ -1020,21 +1032,180 @@ class Sentence:
     location: str
     sent_index_in_block: int
     spacy_span: Any  # spacy.tokens.Span -- kept for the SVO/entity pass, never serialized
+    context_topic_name: Optional[str] = None
+    context_boundary: bool = False
 
 
-def build_sentence_corpus(blocks: List[TextBlock], nlp: Any, min_chars: int) -> List[Sentence]:
+def _context_topic_for_line(line: str, topics: List[TopicConfig]) -> Optional[TopicConfig]:
+    matches = [
+        topic for topic in topics
+        if topic.inherit_context and _matching_patterns(line, topic.match_patterns)
+    ]
+    if len(matches) > 1:
+        logger.warning(
+            "Ambiguous contextual heading %r matched topics %s; not assigning context.",
+            line,
+            [topic.name for topic in matches],
+        )
+        return None
+    return matches[0] if matches else None
+
+
+def _is_section_heading(line: str) -> bool:
+    stripped = line.strip()
+    if re.match(r"^\d+(?:\.\d+)*\.?\s+\S", stripped):
+        return True
+    if ":" in stripped or re.search(r"[.!?;]", stripped):
+        return False
+    words = re.findall(r"[A-Za-z][A-Za-z0-9&/-]*", stripped)
+    minor_words = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
+    return len(words) <= 10 and bool(words) and (
+        stripped.istitle()
+        or stripped.isupper()
+        or all(word[0].isupper() or word.lower() in minor_words for word in words)
+        or (
+            len(words) <= 3
+            and words[0][0].isupper()
+            and all(word == word.lower() for word in words[1:])
+        )
+    )
+
+
+def build_sentence_corpus(
+    blocks: List[TextBlock],
+    nlp: Any,
+    min_chars: int,
+    topics: Optional[List[TopicConfig]] = None,
+) -> List[Sentence]:
     """Runs spaCy's full pipeline ONCE per text block (batched via nlp.pipe for
     throughput) and splits each parsed Doc into Sentences -- the same parse is
     later reused for SVO distillation, so a matched sentence is never
-    re-parsed."""
+    re-parsed.
+
+    Topics opting into inherited context use matching lines as section anchors.
+    Their following lines are retained together until the next matching anchor
+    or a document heading, so generic labels and paragraphs stay with their
+    configured topic without hardcoding report-specific vocabulary.
+    """
+    contextual_topics = [topic for topic in topics or [] if topic.inherit_context]
+    contextual_files = {
+        block.source_file
+        for block in blocks
+        if any(
+            _context_topic_for_line(line.strip(), contextual_topics)
+            for line in block.text.splitlines()
+        )
+    }
+
+    if not contextual_files:
+        sentences: List[Sentence] = []
+        texts = [b.text for b in blocks]
+        for block, doc in zip(blocks, nlp.pipe(texts, batch_size=32)):
+            for i, sent in enumerate(doc.sents):
+                txt = sent.text.strip()
+                if len(txt) < min_chars:
+                    continue
+                sentences.append(Sentence(txt, block.source_file, block.location, i, sent))
+        return sentences
+
+    Piece = Tuple[TextBlock, str, Optional[str], bool]
+    pieces: List[Piece] = []
+    active_topic: Optional[TopicConfig] = None
+    body_lines: List[str] = []
+    body_start_block: Optional[TextBlock] = None
+    current_source: Optional[str] = None
+
+    def flush_body() -> None:
+        nonlocal body_lines, body_start_block
+        if active_topic and body_lines and body_start_block:
+            text = "\n".join(body_lines).strip()
+            if text:
+                pieces.append((body_start_block, text, active_topic.name, False))
+        body_lines = []
+        body_start_block = None
+
+    for block in blocks:
+        if block.source_file != current_source:
+            flush_body()
+            active_topic = None
+            current_source = block.source_file
+
+        if block.source_file not in contextual_files:
+            pieces.append((block, block.text, None, False))
+            continue
+
+        normal_lines: List[str] = []
+
+        def flush_normal() -> None:
+            if normal_lines:
+                text = "\n".join(normal_lines).strip()
+                if text:
+                    pieces.append((block, text, None, False))
+                normal_lines.clear()
+
+        for raw_line in block.text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                if active_topic and body_lines:
+                    if body_lines[-1]:
+                        body_lines.append("")
+                else:
+                    normal_lines.append("")
+                continue
+
+            anchor_topic = _context_topic_for_line(line, contextual_topics)
+            if anchor_topic:
+                flush_normal()
+                flush_body()
+                pieces.append((block, line, anchor_topic.name, True))
+                active_topic = anchor_topic
+                continue
+
+            if active_topic and _is_section_heading(line):
+                flush_normal()
+                flush_body()
+                active_topic = None
+                normal_lines.append(line)
+                continue
+
+            if active_topic:
+                if body_start_block is None:
+                    body_start_block = block
+                body_lines.append(line)
+            else:
+                normal_lines.append(line)
+
+        flush_normal()
+
+    flush_body()
+
     sentences: List[Sentence] = []
-    texts = [b.text for b in blocks]
-    for block, doc in zip(blocks, nlp.pipe(texts, batch_size=32)):
-        for i, sent in enumerate(doc.sents):
+    texts = [text for _, text, _, _ in pieces]
+    indices_by_location: Dict[Tuple[str, str], int] = {}
+    for (block, text, context_topic_name, context_boundary), doc in zip(
+        pieces, nlp.pipe(texts, batch_size=32),
+    ):
+        if context_topic_name:
+            stripped = text.strip()
+            if not stripped:
+                continue
+            key = (block.source_file, block.location)
+            sentence_index = indices_by_location.get(key, 0)
+            indices_by_location[key] = sentence_index + 1
+            sentences.append(Sentence(
+                stripped, block.source_file, block.location, sentence_index, doc[:],
+                context_topic_name, context_boundary,
+            ))
+            continue
+
+        for sent in doc.sents:
             txt = sent.text.strip()
             if len(txt) < min_chars:
                 continue
-            sentences.append(Sentence(txt, block.source_file, block.location, i, sent))
+            key = (block.source_file, block.location)
+            sentence_index = indices_by_location.get(key, 0)
+            indices_by_location[key] = sentence_index + 1
+            sentences.append(Sentence(txt, block.source_file, block.location, sentence_index, sent))
     return sentences
 
 
@@ -1249,21 +1420,49 @@ def match_topics(
         candidates: List[MatchedStatement] = []
         logger.debug(
             "Matching topic=%r target=%s seed_phrases=%r match_patterns=%r "
-            "sentiment_filter=%s similarity_threshold=%.4f",
+            "sentiment_filter=%s similarity_threshold=%.4f inherit_context=%s "
+            "include_context_heading=%s",
             topic.name,
             topic.schema_target.kind,
             topic.seed_phrases,
             topic.match_patterns,
             topic.sentiment_filter,
             threshold,
+            topic.inherit_context,
+            topic.include_context_heading,
         )
 
         for s_idx, sentence in enumerate(sentences):
+            context_match = (
+                topic.inherit_context
+                and sentence.context_topic_name == topic.name
+            )
+            if sentence.context_topic_name and not context_match:
+                logger.debug(
+                    "topic=%r source=%s decision=excluded_by_context text=%r",
+                    topic.name,
+                    f"{sentence.source_file} {sentence.location}",
+                    sentence.text,
+                )
+                continue
+            if context_match and sentence.context_boundary and not topic.include_context_heading:
+                logger.debug(
+                    "topic=%r source=%s decision=excluded_context_heading text=%r",
+                    topic.name,
+                    f"{sentence.source_file} {sentence.location}",
+                    sentence.text,
+                )
+                continue
+
             lsa = topic_lsa[s_idx] if s_idx < len(topic_lsa) else 0.0
             fuzzy = _fuzzy_score(sentence.text, topic.seed_phrases)
             matched_patterns = _matching_patterns(sentence.text, topic.match_patterns)
             pattern_score = 1.0 if matched_patterns else 0.0
-            combined = max(pattern_score, 0.6 * lsa + 0.4 * fuzzy)
+            combined = max(
+                pattern_score,
+                1.0 if context_match else 0.0,
+                0.6 * lsa + 0.4 * fuzzy,
+            )
             source_location = (
                 f"{sentence.source_file} {sentence.location} "
                 f"sentence {sentence.sent_index_in_block + 1}"
@@ -1302,7 +1501,11 @@ def match_topics(
                 )
                 continue
 
-            gist = _tabular_row_gist(sentence.text) or distill_svo_gist(sentence.spacy_span)
+            gist = (
+                sentence.text
+                if context_match
+                else _tabular_row_gist(sentence.text) or distill_svo_gist(sentence.spacy_span)
+            )
             entities = extract_entities(sentence.spacy_span)
             candidates.append(MatchedStatement(
                 topic=topic, sentence=sentence, lsa_score=lsa, fuzzy_score=fuzzy,
@@ -1317,7 +1520,9 @@ def match_topics(
                 "regex=%r combined=%.4f sentiment=%.4f gist=%r text=%r",
                 topic.name,
                 source_location,
-                "regex" if matched_patterns else "similarity",
+                "context" if context_match and not matched_patterns else (
+                    "regex" if matched_patterns else "similarity"
+                ),
                 lsa,
                 fuzzy,
                 matched_patterns,
@@ -1391,6 +1596,13 @@ def _first_money(m: MatchedStatement) -> str:
     return m.extracted_money[0] if m.extracted_money else ""
 
 
+def _matched_description(m: MatchedStatement) -> str:
+    if m.topic.inherit_context and not m.topic.include_context_heading:
+        section_label = m.topic.schema_target.domain or m.topic.name
+        return f"{section_label}: {m.gist}"
+    return m.gist
+
+
 def build_finops_extractions(matches: List[MatchedStatement], organization_name: Optional[str]) -> List[Dict[str, Any]]:
     extractions: List[Dict[str, Any]] = []
     if organization_name:
@@ -1398,13 +1610,14 @@ def build_finops_extractions(matches: List[MatchedStatement], organization_name:
 
     for m in matches:
         kind = m.topic.schema_target.kind
+        description = _matched_description(m)
         ext: Dict[str, Any] = {"assessment_metadata": {"source_files": [m.sentence.source_file]}}
         if kind == "observation":
             ext["observations_and_findings"] = [{
                 "finding_id": "",
                 "domain": m.topic.schema_target.domain or m.topic.name,
                 "severity": m.topic.schema_target.severity,
-                "description": m.gist,
+                "description": description,
                 "source_evidence": [_source_evidence(m)],
             }]
         elif kind == "recommendation":
@@ -1439,14 +1652,15 @@ def build_itsm_extractions(matches: List[MatchedStatement], organization_name: O
 
     for m in matches:
         kind = m.topic.schema_target.kind
+        description = _matched_description(m)
         ext: Dict[str, Any] = {}
         if kind == "observation":
             ext["observations_and_findings"] = [{
                 "id": "",
                 "domain": m.topic.schema_target.domain or m.topic.name,
                 "severity": m.topic.schema_target.severity,
-                "title": _truncate_word_boundary(m.gist, 120),
-                "description": m.gist,
+                "title": _truncate_word_boundary(description, 120),
+                "description": description,
                 "source_evidence": [_source_evidence(m)],
             }]
         elif kind == "recommendation":
@@ -1597,7 +1811,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
     logger.info("Loaded %d text block(s) from %s.", len(blocks), args.input_dir)
 
-    sentences = build_sentence_corpus(blocks, nlp, args.min_sentence_chars)
+    sentences = build_sentence_corpus(blocks, nlp, args.min_sentence_chars, topics)
     logger.info("Built a sentence corpus of %d sentence(s).", len(sentences))
     if not sentences:
         logger.error("No sentences survived --min-sentence-chars filtering -- nothing to extract.")
