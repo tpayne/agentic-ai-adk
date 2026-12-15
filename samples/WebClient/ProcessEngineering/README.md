@@ -487,6 +487,9 @@ credential being carried cross-origin for a permissive CORS policy to leak.
     {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}
     ```
     Invalid or unsupported chart blocks remain visible as source text.
+- **Resizable chat output.** Drag the subtle resize handles to adjust the transcript width,
+  assistant response bubbles, or individual inline visuals; **Auto-arrange chat** restores their
+  default sizes and returns the transcript to the latest message.
 - **Retry with backoff.** Used for the `/chat` fallback path (see Streaming above): a request that
   fails with a transient network error or a `429`/`502`/`503`/`504` is retried automatically (up to
   2 extra attempts, exponential backoff) — a `400`/`401` is not retried, since retrying the exact

@@ -6876,6 +6876,7 @@
     } else {
       bubble.textContent = text;
     }
+    if (role === "agent") bubble.classList.add("chat-response-resizable");
     col.appendChild(bubble);
 
     // Static (non-removable) echo of what was attached to THIS turn --
@@ -7039,6 +7040,7 @@
         bubble.innerHTML = renderMarkdownLite(text);
         addCodeBlockCopyButtons(bubble);
         enhanceMessageVisuals(bubble);
+        bubble.classList.add("chat-response-resizable");
         if (!metaAdded) {
           metaAdded = true;
           const meta = document.createElement("div");
@@ -8015,6 +8017,18 @@
     if (el.chatScroll) {
       el.chatScroll.scrollTop = el.chatScroll.scrollHeight;
     }
+    if (el.chatContainer) {
+      el.chatContainer.style.removeProperty("width");
+      el.chatContainer.style.removeProperty("height");
+      el.chatContainer.querySelectorAll(".chat-response-resizable, .markdown-chart").forEach((item) => {
+        item.style.removeProperty("width");
+        item.style.removeProperty("height");
+      });
+    }
+    document.querySelectorAll(".composer-inner").forEach((item) => {
+      item.style.removeProperty("width");
+      item.style.removeProperty("height");
+    });
     if (el.messageInput) {
       el.messageInput.style.height = "auto";
     }

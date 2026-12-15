@@ -1844,14 +1844,20 @@ input[type="range"]:disabled {
   display: none;
 }
 
+/* Native resize grips mirror the composer; Auto-arrange chat clears the
+   browser-assigned inline sizes to restore these CSS defaults. */
 .chat-container {
-  max-width: 760px;
+  width: 760px;
+  max-width: 100%;
+  min-width: min(320px, 100%);
   margin: 0 auto;
   padding: 28px 22px 10px;
   display: flex;
   flex-direction: column;
   gap: 18px;
   min-height: 100%;
+  resize: horizontal;
+  overflow: auto;
 }
 
 .empty-state {
@@ -1958,6 +1964,13 @@ input[type="range"]:disabled {
   color: var(--bubble-agent-text);
   border: 1px solid var(--bubble-agent-border);
   border-bottom-left-radius: 4px;
+}
+
+.message-row.agent .bubble.chat-response-resizable {
+  max-width: 100%;
+  min-height: 56px;
+  resize: both;
+  overflow: auto;
 }
 
 .message-row.error .bubble {
@@ -2074,11 +2087,13 @@ input[type="range"]:disabled {
 .bubble .markdown-chart {
   margin: 14px 0;
   max-width: 100%;
+  min-height: 120px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 14px;
-  overflow: hidden;
+  resize: both;
+  overflow: auto;
 }
 .markdown-chart-header {
   display: flex;
@@ -3567,8 +3582,12 @@ dialog.visual-lightbox::backdrop {
 
   .chat-container {
     max-width: 100% !important;
+    width: auto !important;
+    min-width: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
+    resize: none !important;
+    overflow: visible !important;
   }
 
   .message-row,
@@ -3607,6 +3626,13 @@ dialog.visual-lightbox::backdrop {
     box-shadow: none !important;
     border: 0 !important;
     padding: 0 !important;
+    resize: none !important;
+    overflow: visible !important;
+  }
+
+  .markdown-chart {
+    resize: none !important;
+    overflow: visible !important;
   }
 
   .bubble pre {
