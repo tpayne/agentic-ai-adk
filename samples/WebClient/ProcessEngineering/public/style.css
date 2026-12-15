@@ -1844,20 +1844,14 @@ input[type="range"]:disabled {
   display: none;
 }
 
-/* Keep the transcript's vertical scrolling on #chatScroll; individual
-   responses and visuals can be resized on both axes inside it. */
 .chat-container {
-  width: 760px;
-  max-width: 100%;
-  min-width: min(320px, 100%);
+  max-width: 760px;
   margin: 0 auto;
   padding: 28px 22px 10px;
   display: flex;
   flex-direction: column;
   gap: 18px;
   min-height: 100%;
-  resize: horizontal;
-  overflow: auto;
 }
 
 .empty-state {
@@ -2093,15 +2087,12 @@ input[type="range"]:disabled {
 
 .bubble .markdown-chart {
   margin: 14px 0;
-  width: 95%;
   max-width: 100%;
-  min-height: 120px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 14px;
-  resize: both;
-  overflow: auto;
+  overflow: hidden;
 }
 .markdown-chart-header {
   display: flex;
@@ -3590,12 +3581,8 @@ dialog.visual-lightbox::backdrop {
 
   .chat-container {
     max-width: 100% !important;
-    width: auto !important;
-    min-width: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
-    resize: none !important;
-    overflow: visible !important;
   }
 
   .message-row,
@@ -3634,11 +3621,6 @@ dialog.visual-lightbox::backdrop {
     box-shadow: none !important;
     border: 0 !important;
     padding: 0 !important;
-    resize: none !important;
-    overflow: visible !important;
-  }
-
-  .markdown-chart {
     resize: none !important;
     overflow: visible !important;
   }

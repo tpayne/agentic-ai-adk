@@ -8015,11 +8015,7 @@
 
   function autoArrangeChat() {
     if (el.chatContainer) {
-      el.chatContainer.style.removeProperty("width");
-      el.chatContainer.style.removeProperty("height");
-      el.chatContainer.scrollLeft = 0;
-      el.chatContainer.scrollTop = 0;
-      el.chatContainer.querySelectorAll(".chat-response-resizable, .markdown-chart").forEach((item) => {
+      el.chatContainer.querySelectorAll(".chat-response-resizable").forEach((item) => {
         item.style.removeProperty("width");
         item.style.removeProperty("height");
         item.scrollLeft = 0;
