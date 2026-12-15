@@ -95,6 +95,8 @@ def test_chat_auto_arrange_resets_resized_response_containers():
     chat_container_rule = css.split(".chat-container {", 1)[1].split("}", 1)[0]
     agent_column_rule = css.split(".message-row.agent .message-col {", 1)[1].split("}", 1)[0]
     assert "resize:" not in chat_container_rule
+    assert "width: 100%" in chat_container_rule
+    assert "max-width: 100%" in chat_container_rule
     assert "max-width: 100%" in agent_column_rule
     bubble_rule = css.split(".message-row.agent .bubble.chat-response-resizable {", 1)[1].split("}", 1)[0]
     visual_rule = css.split(".bubble .markdown-chart {", 1)[1].split("}", 1)[0]

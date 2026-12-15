@@ -1845,7 +1845,8 @@ input[type="range"]:disabled {
 }
 
 .chat-container {
-  max-width: 760px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   padding: 28px 22px 10px;
   display: flex;
