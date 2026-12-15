@@ -464,14 +464,28 @@ credential being carried cross-origin for a permissive CORS policy to leak.
   markdown-lite renderer in `app.js` (bold/italic/inline code/code blocks/links/lists/headings
   1–6/tables and chart blocks) is self-contained, so the page keeps working with no internet
   access beyond the REST calls themselves.
-- **Charts in agent replies.** A fenced `chart` block containing JSON renders locally as an SVG;
-  supported types are `bar`, `line`, `heatmap`, and `gauge`. Bar and line charts use `data` points
-  with `label` and numeric `value` fields; heatmaps use `rows`, `columns`, and a matching numeric
-  `values` matrix; gauges use `value`, with optional `min`, `max`, `label`, and `unit`. For example:
-  ```chart
-  {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}
-  ```
-  Invalid or unsupported chart blocks remain visible as source text.
+- **Inline charts, dashboards & diagrams in agent replies.** Fenced `chart` or `diagram` blocks
+  containing JSON render locally inside the chat bubble as safe, theme-aware SVGs with **Expand**
+  (native `<dialog closedby="any">` lightbox) and **PNG** (2× resolution export) controls.
+  - **Charts & executive visuals:** `bar` (single-series, multi-series grouped, horizontal, benchmark
+    line), `line` (single/multi-series), `heatmap` (`blue`, `rag` Red/Amber/Green, `confidence`, and
+    custom `cellLabels`), `gauge` (classic arc or multi-band FinOps/ITSM maturity speedometer with
+    `target` and `benchmark` markers), `radar` (5-Lens / 5-Dimension spider chart), `waterfall`
+    (cost/savings bridge), `matrix`/`scatter` (2×2 prioritization matrix), and `donut`/`pie`.
+  - **Process & architecture diagrams:** `swimlane` (actor lanes, tasks, decisions, handoff arrows),
+    `pert` (PERT/CPM activity network with automatic critical-path highlighting), `gantt` (project
+    plan/MMP timeline with summaries and milestones), and `architecture`/`flow` (zoned cloud/system
+    diagrams).
+  - **Live session artifact embeds (`"type": "artifact"`):** embeds the connected session's real
+    generated artifacts directly in chat (`cloudarch`, `process_flow_vsdx`, `design_flow_vsdx`,
+    `cloudarch_vsdx`, `portfolio_backlog_project_plan`, `proposal_response_project_plan`,
+    `portfolio_backlog_pert_cpm`, `proposal_response_pert_cpm`, plus auto-visualized `process`,
+    `design`, `itsm`, `finops`, `itsm_maturity`, and `enterprise_architecture` JSON artifacts) with
+    **Refresh** and **Diagrams Tab** shortcuts. For example:
+    ```chart
+    {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}
+    ```
+    Invalid or unsupported chart blocks remain visible as source text.
 - **Retry with backoff.** Used for the `/chat` fallback path (see Streaming above): a request that
   fails with a transient network error or a `429`/`502`/`503`/`504` is retried automatically (up to
   2 extra attempts, exponential backoff) — a `400`/`401` is not retried, since retrying the exact

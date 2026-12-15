@@ -856,6 +856,20 @@
   </div>
 </div>
 
+<!-- Inline Chart & Diagram Lightbox Modal (native dialog with light-dismiss) -->
+<dialog id="visualLightboxDialog" class="visual-lightbox" closedby="any" aria-labelledby="visualLightboxTitle">
+  <div class="visual-lightbox-header">
+    <h1 id="visualLightboxTitle" class="visual-lightbox-title">Visual Preview</h1>
+    <div class="visual-lightbox-actions">
+      <button type="button" class="visual-action-btn" id="visualLightboxExportBtn" title="Export as PNG">Export PNG</button>
+      <form method="dialog">
+        <button type="submit" class="icon-btn visual-lightbox-close" title="Close" aria-label="Close preview" autofocus>&times;</button>
+      </form>
+    </div>
+  </div>
+  <div class="visual-lightbox-body" id="visualLightboxBody"></div>
+</dialog>
+
 <script src="app.js"></script>
 </body>
 </html>

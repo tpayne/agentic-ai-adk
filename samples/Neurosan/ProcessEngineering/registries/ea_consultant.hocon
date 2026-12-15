@@ -5,6 +5,7 @@
 # first confirmed as a real gap on ITSM_Consultant_Agent (see tests/test_itsm_pipeline_wiring.py).
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about an existing Enterprise Architecture artifact set, or general Enterprise Architecture (ADM Phase A-G) questions with no saved artifact set needed.",
@@ -104,7 +105,7 @@ practice instead of the saved JSON):
 HANDOFF RULE: if the user poses a what-if scenario ("what happens if X capability/component is
 removed/changes"), do NOT attempt it yourself -- say you're handing the request to the Enterprise Architecture
 Scenario Tester. Don't ask permission, just say it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_full_ea_context", "load_requirements_summary"]
         },
         {

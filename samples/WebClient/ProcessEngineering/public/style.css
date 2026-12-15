@@ -2072,35 +2072,185 @@ input[type="range"]:disabled {
 }
 
 .bubble .markdown-chart {
-  margin: 12px 0;
+  margin: 14px 0;
   max-width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow: hidden;
+}
+.markdown-chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
 }
 .markdown-chart figcaption {
-  margin-bottom: 6px;
+  margin: 0;
   font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+.markdown-chart-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.visual-action-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.4;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.visual-action-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.markdown-chart-body {
+  width: 100%;
+  overflow-x: auto;
 }
 .markdown-chart svg {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 480px;
+  max-height: 520px;
+}
+.markdown-chart img.markdown-chart-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 520px;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: #ffffff;
+}
+.markdown-visual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+.markdown-visual-grid .markdown-chart {
+  margin: 0;
+}
+.markdown-chart-status {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 18px 12px;
+  text-align: center;
+  background: var(--panel);
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+}
+.markdown-chart-note {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-faint);
 }
 .markdown-chart .chart-axis-label {
-  fill: #475569;
+  fill: var(--text-muted, #475569);
   font-size: 11px;
 }
 .markdown-chart .chart-value {
+  fill: var(--text, #1e293b);
   font-size: 10px;
 }
 .markdown-chart .chart-gauge-value {
-  fill: #172554;
+  fill: var(--text, #172554);
   font-size: 32px;
   font-weight: 700;
+}
+.markdown-chart .chart-gridline {
+  stroke: var(--border, #e2e8f0);
+  stroke-width: 1;
+}
+.markdown-chart .chart-legend-text {
+  fill: var(--text-muted, #475569);
+  font-size: 11px;
 }
 .chart-error {
   color: var(--danger);
   font-size: 12px;
   margin: 8px 0 4px;
+}
+
+/* Native <dialog> lightbox for expanded inline charts & diagrams */
+dialog.visual-lightbox {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  width: min(94vw, 1240px);
+  max-height: 90vh;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  margin: auto;
+}
+dialog.visual-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.visual-lightbox:modal {
+  overscroll-behavior: contain;
+}
+dialog.visual-lightbox::backdrop {
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.visual-lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.visual-lightbox-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.visual-lightbox-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.visual-lightbox-body {
+  padding: 16px;
+  overflow: auto;
+  flex: 1 1 auto;
+  background: var(--bg);
+}
+.visual-lightbox-body svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 76vh;
+}
+.visual-lightbox-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 76vh;
+  margin: 0 auto;
+  background: #ffffff;
+  border-radius: 6px;
 }
 
 .message-meta {
@@ -3474,9 +3624,15 @@ input[type="range"]:disabled {
     break-inside: auto;
   }
 
+  .markdown-chart-actions,
+  .visual-action-btn {
+    display: none !important;
+  }
+
   .markdown-chart .chart-axis-label,
   .markdown-chart .chart-value,
-  .markdown-chart .chart-gauge-value {
+  .markdown-chart .chart-gauge-value,
+  .markdown-chart .chart-legend-text {
     fill: #000 !important;
   }
 }

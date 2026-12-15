@@ -3446,8 +3446,17 @@ def load_instruction(filename: str) -> str:
         instruction_path = os.path.join(PROJECT_ROOT, "instructions", filename)
         with open(instruction_path, "r", encoding="utf-8") as f:
             instruction = f.read()
-            logger.debug(f"Instruction content: {instruction[:100]}...")  # Log first 100 chars
-            return instruction
+        # Automatically equip user-facing consultant agents and the root orchestrator
+        # with WebClient inline chart/diagram rendering instructions (never internal
+        # JSON-only writers, normalizers, or reviewers).
+        norm_name = filename.replace("\\", "/").lower()
+        if ("consultant" in norm_name or norm_name == "common/agent.txt") and norm_name != "common/inline_chat_visuals.txt":
+            visuals_path = os.path.join(PROJECT_ROOT, "instructions", "common", "inline_chat_visuals.txt")
+            if os.path.isfile(visuals_path):
+                with open(visuals_path, "r", encoding="utf-8") as vf:
+                    instruction = instruction.rstrip() + "\n\n" + vf.read().lstrip()
+        logger.debug(f"Instruction content: {instruction[:100]}...")  # Log first 100 chars
+        return instruction
     except FileNotFoundError:
         logger.error(f"Instruction file {filename} not found.")
         raise

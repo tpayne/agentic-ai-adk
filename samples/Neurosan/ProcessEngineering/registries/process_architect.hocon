@@ -11,6 +11,7 @@
 # Covers every network ported in this project.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     # Lower temperature than the shared default for this network specifically -- this is the
     # top-level ROUTING decision (which sub-agent/tool to call, if any), not a content-generation
@@ -2015,7 +2016,7 @@ Proposal Response):
 - If genuinely unclear which of the two domains the project plan is for, ask which one -- explicitly
   naming "project plan" in the question -- rather than asking a disconnected domain question that
   never mentions it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": [
                 "/process",
                 "/process_import",

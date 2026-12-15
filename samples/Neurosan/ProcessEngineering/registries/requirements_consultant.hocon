@@ -4,6 +4,7 @@
 # about a previously-saved requirements summary.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about a previously-saved requirements summary.",
@@ -119,7 +120,7 @@ architecture from these requirements, you must NOT attempt to generate anything 
 no save/creation tool). Instead, tell them to make that request directly against the relevant
 network (e.g. "create a process using the saved requirements summary", "design a system using the
 saved requirements summary"). DO NOT ask permission to say this -- just say it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_requirements_summary"]
         },
 

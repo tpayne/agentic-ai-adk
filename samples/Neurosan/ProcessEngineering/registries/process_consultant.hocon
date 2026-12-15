@@ -1,6 +1,7 @@
 # Developed in tandem with samples/GCP/ProcessEngineering's own Consultant_Agent.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about an existing business process design.",
@@ -86,7 +87,7 @@ practice instead of the saved JSON):
 HANDOFF RULE: if the user poses a what-if scenario or asks to test/simulate a situation, do NOT
 attempt it yourself -- say you're handing the request to the Process Scenario Tester. Don't ask
 permission, just say it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_full_process_context", "load_requirements_summary", "generate_process_flow_diagram"]
         },
         {

@@ -1,0 +1,229 @@
+"""Tests for rich inline chat charts, diagrams, live session artifact embeds,
+native <dialog> lightbox modal, and agent inline-visual instruction wiring."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+WEBCLIENT_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = WEBCLIENT_ROOT.parents[2]
+
+
+def test_lightbox_dialog_and_inline_visual_hooks_present():
+    html = (WEBCLIENT_ROOT / "public" / "index.html").read_text(encoding="utf-8")
+    css = (WEBCLIENT_ROOT / "public" / "style.css").read_text(encoding="utf-8")
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+
+    # Native <dialog closedby="any"> lightbox + fallback for Safari
+    assert '<dialog id="visualLightboxDialog" class="visual-lightbox" closedby="any"' in html
+    assert "overscroll-behavior: contain" in css
+    assert '!("closedBy" in HTMLDialogElement.prototype)' in app
+
+    # Inline artifact hydrator, graph/gantt SVG builders, and message hooks
+    for fn_name in (
+        "function buildGraphDiagramSvg(",
+        "function buildGanttChartSvg(",
+        "function buildChartSpecsFromJsonArtifact(",
+        "async function hydrateInlineArtifactEmbed(",
+        "function openVisualLightbox(",
+        "async function exportInlineVisualPng(",
+        "function enhanceMessageVisuals(",
+    ):
+        assert fn_name in app, f"Missing {fn_name} in app.js"
+
+    # Both ```chart and ```diagram fences dispatch to renderChartBlock
+    assert 'language === "chart" ? renderChartBlock(code) : (language === "diagram" ? renderChartBlock(code)' in app
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_all_12_inline_chart_and_diagram_types_render_valid_svg_in_node():
+    """Executes the real renderChartBlock + renderMarkdownLite + buildChartSpecsFromJsonArtifact
+    code extracted from public/app.js in Node.js to verify every chart & diagram type renders
+    clean SVG/HTML without runtime errors and safely escapes XSS payloads."""
+    app_src = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+    # Slice the pure helper functions out of the IIFE so Node can run them directly.
+    start_escape = app_src.index("  function escapeHtml(")
+    end_markdown = app_src.index("  // ---------------------------------------------------------------\n  // Tabs")
+    pure_slice = app_src[start_escape:end_markdown]
+
+    start_specs = app_src.index("  function maturityLabelToNum(")
+    end_specs = app_src.index("  async function hydrateInlineArtifactEmbed(")
+    specs_slice = app_src[start_specs:end_specs]
+
+    test_cases = [
+        ("bar_single", {"type": "bar", "title": "Single Bar", "data": [{"label": "A", "value": 10}, {"label": "B", "value": 25}]}),
+        ("bar_grouped_h", {
+            "type": "bar", "title": "Domain Maturity", "horizontal": True, "min": 0, "max": 5, "benchmark": 2.63,
+            "categories": ["Strategy", "Operations"],
+            "series": [{"name": "Current", "values": [2.4, 2.6]}, {"name": "Target", "values": [4.0, 4.2]}],
+        }),
+        ("line_multi", {
+            "type": "line", "title": "Maturity Trend",
+            "categories": ["2026", "2027", "2028"],
+            "series": [{"name": "Actual", "values": [2.4, 3.2, 4.0]}, {"name": "Bench", "values": [2.6, 2.8, 3.0]}],
+        }),
+        ("heatmap_rag", {
+            "type": "heatmap", "title": "RAG Heatmap", "colorScale": "rag",
+            "rows": ["Incident", "Change", "CMDB"], "columns": ["Current", "Target"],
+            "values": [[2.8, 4.0], [2.1, 3.8], [1.9, 3.5]],
+            "cellLabels": [["2.8", "4.0"], ["2.1 (Low)", "3.8"], ["1.9", "3.5"]],
+        }),
+        ("gauge_maturity", {
+            "type": "gauge", "title": "FinOps Maturity", "value": 2.6, "min": 1, "max": 5,
+            "scale": "finops", "target": 3.8, "benchmark": 2.9, "unit": " / 5", "label": "Walk", "subtitle": "Confidence: 82%",
+        }),
+        ("radar", {
+            "type": "radar", "title": "5-Dimension Profile",
+            "axes": ["Governance", "Process", "People", "Automation", "Metrics"], "max": 4,
+            "series": [{"name": "Current", "values": [2.2, 2.4, 2.0, 1.2, 2.1]}, {"name": "Target", "values": [3.6, 3.8, 3.4, 3.2, 3.6]}],
+        }),
+        ("waterfall", {
+            "type": "waterfall", "title": "Savings Bridge", "prefix": "$", "unit": "M",
+            "steps": [
+                {"label": "Baseline", "value": 14.2, "kind": "total"},
+                {"label": "Self-Service", "value": -0.97, "kind": "delta"},
+                {"label": "KCS", "value": -0.78, "kind": "delta"},
+                {"label": "Target", "value": 12.45, "kind": "total"},
+            ],
+        }),
+        ("matrix", {
+            "type": "matrix", "title": "Prioritization Matrix", "xLabel": "Effort", "yLabel": "Impact",
+            "points": [{"label": "REC-01", "x": 3, "y": 9}, {"label": "REC-02", "x": 7, "y": 8}],
+        }),
+        ("donut", {
+            "type": "donut", "title": "Cloud Spend", "unit": "%", "centerLabel": "$14.2M",
+            "data": [{"label": "Compute", "value": 54}, {"label": "Storage", "value": 22}, {"label": "Network", "value": 24}],
+        }),
+        ("swimlane", {
+            "type": "swimlane", "title": "Incident Swimlane",
+            "lanes": ["Customer", "L1 Desk", "L2 Eng"],
+            "steps": [
+                {"id": "s1", "lane": "Customer", "label": "Log Ticket", "kind": "start"},
+                {"id": "s2", "lane": "L1 Desk", "label": "Triage", "kind": "decision", "duration": "15m"},
+                {"id": "s3", "lane": "L2 Eng", "label": "Resolve", "kind": "end", "duration": "2h"},
+            ],
+            "edges": [{"from": "s1", "to": "s2"}, {"from": "s2", "to": "s3", "label": "Escalate"}],
+        }),
+        ("pert", {
+            "type": "pert", "title": "Delivery PERT/CPM",
+            "nodes": [
+                {"id": "A", "label": "Discovery", "duration": "2w", "durationDays": 10},
+                {"id": "B", "label": "Build", "duration": "4w", "durationDays": 20},
+                {"id": "C", "label": "Docs", "duration": "1w", "durationDays": 5},
+                {"id": "D", "label": "Launch", "duration": "1w", "durationDays": 5},
+            ],
+            "edges": [{"from": "A", "to": "B"}, {"from": "A", "to": "C"}, {"from": "B", "to": "D"}, {"from": "C", "to": "D"}],
+        }),
+        ("gantt", {
+            "type": "gantt", "title": "90-Day Roadmap", "unit": "Weeks",
+            "tasks": [
+                {"name": "Phase 1", "start": 0, "duration": 4, "is_summary": True},
+                {"name": "CMDB Discovery", "start": 0, "duration": 3, "phase": "P1", "progress": 60},
+                {"name": "Go-Live", "start": 4, "duration": 0, "milestone": True},
+            ],
+        }),
+        ("architecture", {
+            "type": "architecture", "title": "Reference Cloud Arch", "direction": "LR",
+            "zones": ["Edge", "App", "Data"],
+            "nodes": [
+                {"id": "waf", "label": "WAF / CDN", "zone": "Edge"},
+                {"id": "api", "label": "API Gateway", "zone": "App"},
+                {"id": "db", "label": "Postgres", "zone": "Data"},
+            ],
+            "edges": [{"from": "waf", "to": "api", "label": "HTTPS"}, {"from": "api", "to": "db", "label": "TLS"}],
+        }),
+        ("artifact_cloudarch", {"type": "artifact", "artifact": "cloudarch", "title": "Live Cloud Arch"}),
+        ("artifact_itsm_maturity", {"type": "artifact", "artifact": "itsm_maturity", "title": "Live ITSM Dashboard", "view": "dashboard"}),
+    ]
+
+    driver = f"""
+const DIAGRAM_META = {{
+  cloudarch: {{ kind: "xml" }},
+  process_flow_vsdx: {{ kind: "graph" }},
+  portfolio_backlog_pert_cpm: {{ kind: "png" }},
+}};
+{pure_slice}
+{specs_slice}
+
+const cases = {json.dumps(test_cases)};
+for (const [name, spec] of cases) {{
+  const html = renderChartBlock(JSON.stringify(spec));
+  if (!html.includes('class="markdown-chart')) {{
+    throw new Error(`Case ${{name}} did not emit markdown-chart figure: ${{html.slice(0, 120)}}`);
+  }}
+  if (spec.type === "artifact") {{
+    if (!html.includes("markdown-artifact-embed")) throw new Error(`Case ${{name}} missing embed class`);
+  }} else {{
+    if (!html.includes("<svg")) throw new Error(`Case ${{name}} did not emit <svg>: ${{html.slice(0, 160)}}`);
+    if (html.includes("NaN")) throw new Error(`Case ${{name}} produced NaN in SVG!`);
+  }}
+}}
+
+// Verify ```diagram fence works through renderMarkdownLite and XSS is escaped
+const md = "```diagram\\n" + JSON.stringify({{
+  type: "swimlane",
+  title: "<script>alert(1)</script> Flow",
+  steps: [{{ id: "a", lane: "Ops", label: "Run <b>check</b>" }}],
+  edges: [],
+}}) + "\\n```";
+const renderedMd = renderMarkdownLite(md);
+if (renderedMd.includes("<script>")) throw new Error("XSS not escaped!");
+if (!renderedMd.includes("<svg")) throw new Error("diagram fence did not render SVG!");
+
+// Verify live JSON-to-chart spec builders for process, finops, itsm_maturity
+const procSpecs = buildChartSpecsFromJsonArtifact("process", {{
+  process_name: "Order to Cash",
+  process_steps: [
+    {{ step_name: "Receive Order", responsible_party: "Sales", estimated_duration: "10m" }},
+    {{ step_name: "Fulfill Order", responsible_party: "Warehouse", estimated_duration: "2h" }},
+  ],
+}});
+if (procSpecs.length !== 1 || procSpecs[0].type !== "swimlane") throw new Error("process spec failed");
+
+const finSpecs = buildChartSpecsFromJsonArtifact("finops", {{
+  document_metadata: {{ organization_name: "Acme" }},
+  executive_summary: {{ overall_maturity: "Walk", maturity_score: 2.8, target_maturity_score: 4.0 }},
+  domains: {{ cost_allocation: {{ maturity: "Walk" }}, rate_optimization: {{ maturity: "Crawl" }} }},
+  lens_assessments: [{{ current_lenses: {{ knowledge: 2, process: 2, metrics: 1, adoption: 2, automation: 1 }}, target_lenses: {{ knowledge: 4, process: 4, metrics: 3, adoption: 3, automation: 3 }} }}],
+}}, "dashboard");
+if (finSpecs.length !== 3) throw new Error("finops dashboard expected 3 specs, got " + finSpecs.length);
+
+console.log("ALL_VISUALS_OK:" + cases.length);
+"""
+    proc = subprocess.run(["node", "-e", driver], capture_output=True, text=True, timeout=15)
+    assert proc.returncode == 0, f"Node test failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
+    assert f"ALL_VISUALS_OK:{len(test_cases)}" in proc.stdout
+
+
+def test_gcp_and_neurosan_consultants_include_inline_chat_visuals_instructions():
+    gcp_visuals = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "instructions" / "common" / "inline_chat_visuals.txt"
+    ns_visuals = REPO_ROOT / "samples" / "Neurosan" / "ProcessEngineering" / "registries" / "inline_chat_visuals_instructions.hocon"
+    assert gcp_visuals.is_file()
+    assert ns_visuals.is_file()
+
+    gcp_txt = gcp_visuals.read_text(encoding="utf-8")
+    ns_txt = ns_visuals.read_text(encoding="utf-8")
+    for token in ("```chart", "```diagram", '"cloudarch"', '"process_flow_vsdx"', '"portfolio_backlog_pert_cpm"', '"swimlane"', '"pert"', '"gantt"', '"radar"', '"waterfall"'):
+        assert token in gcp_txt, f"Missing {token} in GCP inline_chat_visuals.txt"
+        assert token in ns_txt, f"Missing {token} in Neuro-SAN inline_chat_visuals_instructions.hocon"
+
+    gcp_utils = (REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "process_agents" / "common" / "utils.py").read_text(encoding="utf-8")
+    assert "inline_chat_visuals.txt" in gcp_utils
+
+    for reg_name in (
+        "process_architect.hocon",
+        "finops_consultant.hocon",
+        "itsm_maturity_consultant.hocon",
+        "cloudarch_consultant.hocon",
+        "process_consultant.hocon",
+        "design_consultant.hocon",
+        "ea_consultant.hocon",
+        "portfolio_backlog_consultant.hocon",
+        "proposal_response_consultant.hocon",
+    ):
+        reg_txt = (REPO_ROOT / "samples" / "Neurosan" / "ProcessEngineering" / "registries" / reg_name).read_text(encoding="utf-8")
+        assert 'include "registries/inline_chat_visuals_instructions.hocon"' in reg_txt, reg_name
+        assert "${?inline_chat_visuals_instructions}" in reg_txt, reg_name

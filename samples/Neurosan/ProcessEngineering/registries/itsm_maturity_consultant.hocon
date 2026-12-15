@@ -1,6 +1,7 @@
 # Vendor-Neutral ITSM Maturity Consultant & Discovery Guide (Neuro-SAN port)
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Practical vendor-neutral ITSM Maturity consultant, field discovery coach, and objective rater (Initial -> Optimizing): crafts field interview kits, compares objective vs. subjective ratings, diagnoses missing fields, explains 5-Dimension bottlenecks, exports/imports 12-tab Excel questionnaires, applies industry weighting presets & scope filters in lockstep, and generates executive decks.",
@@ -54,7 +55,7 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
 7. EXECUTIVE POWERPOINT DECK (.pptx):
    - Call `generate_executive_deck` with `schema_type="itsm_maturity"` and confirm the exact returned path.
 8. Keep scales distinct: overall `maturity_score` is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": [
                 "load_full_itsm_maturity_context",
                 "diagnose_itsm_maturity_missing_fields",

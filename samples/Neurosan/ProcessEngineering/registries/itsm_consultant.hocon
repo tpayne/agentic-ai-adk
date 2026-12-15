@@ -1,6 +1,7 @@
 # Developed in tandem with samples/GCP/ProcessEngineering's own ITSM_Consultant_Agent.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about an existing ITSM process document.",
@@ -82,7 +83,7 @@ HANDOFF RULES (never ask permission, just state the handoff):
 - A request to check document quality (vague RACI entries, missing SLA targets) -> hand off to the
   ITSM Reviewer.
 Never attempt any of these yourself.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_full_itsm_context"]
         },
         {
