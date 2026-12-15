@@ -162,10 +162,14 @@
     </section>
 
     <div class="sidebar-footer">
-      <button id="themeToggleBtn" type="button" class="btn btn-ghost btn-block" title="Toggle light/dark theme">
-        <span id="themeToggleIcon">&#9789;</span>
-        <span id="themeToggleLabel">Dark mode</span>
-      </button>
+      <label class="field">
+        <span class="field-label">Theme mode</span>
+        <select id="themeSelect" class="artifact-select btn-block" aria-label="Theme mode">
+          <option value="system">Automatic (system setting)</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
       <div class="voice-controls">
         <button id="muteToggleBtn" type="button" class="btn btn-ghost btn-block"
                 title="Mute/unmute spoken replies and turn-completion sounds" aria-label="Toggle voice output">

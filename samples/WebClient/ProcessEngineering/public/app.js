@@ -155,9 +155,7 @@
     sessionHistoryEmpty: document.getElementById("sessionHistoryEmpty"),
     purgeOldSessionsBtn: document.getElementById("purgeOldSessionsBtn"),
 
-    themeToggleBtn: document.getElementById("themeToggleBtn"),
-    themeToggleIcon: document.getElementById("themeToggleIcon"),
-    themeToggleLabel: document.getElementById("themeToggleLabel"),
+    themeSelect: document.getElementById("themeSelect"),
 
     muteToggleBtn: document.getElementById("muteToggleBtn"),
     muteToggleIcon: document.getElementById("muteToggleIcon"),
@@ -368,7 +366,7 @@
     apiKey: "",
     preset: "adk",
     sessionId: null,
-    theme: null, // null = follow system preference
+    theme: "system",
     voiceMuted: false,
     voiceVolume: 100,
     ssoToken: localStorage.getItem("pa_sso_token") || null,
@@ -378,6 +376,7 @@
     ...loadState(),
     isSending: false,
   };
+  if (!["system", "light", "dark"].includes(state.theme)) state.theme = "system";
 
   // Finalized (non-streaming-partial) turns, for "Save chat" -- runtime
   // only, like the visible transcript itself (neither survives a reload,
@@ -494,16 +493,13 @@
     } else {
       root.removeAttribute("data-theme");
     }
-    const systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const isDark = state.theme ? state.theme === "dark" : systemDark;
-    el.themeToggleIcon.textContent = isDark ? "☀" : "☽";
-    el.themeToggleLabel.textContent = isDark ? "Light mode" : "Dark mode";
+    el.themeSelect.value = state.theme;
   }
 
-  el.themeToggleBtn.addEventListener("click", () => {
-    const systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const currentlyDark = state.theme ? state.theme === "dark" : systemDark;
-    state.theme = currentlyDark ? "light" : "dark";
+  el.themeSelect.addEventListener("change", () => {
+    state.theme = ["system", "light", "dark"].includes(el.themeSelect.value)
+      ? el.themeSelect.value
+      : "system";
     saveState({ theme: state.theme });
     applyTheme();
   });
@@ -8592,7 +8588,7 @@
           </div>
           <div style="margin: 16px 0; padding: 14px; background: rgba(255,255,255,0.04); border-radius: 8px;">
             <h4 style="margin: 0 0 4px;">Preference & Functional Storage (Optional)</h4>
-            <p style="font-size: 12.5px; color: var(--text-muted); margin: 0 0 10px;">Remembers your theme (light/dark mode) and voice playback preferences locally in your browser.</p>
+            <p style="font-size: 12.5px; color: var(--text-muted); margin: 0 0 10px;">Remembers your theme mode (automatic, light, or dark) and voice playback preferences locally in your browser.</p>
             <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
               <input type="checkbox" id="prefStorageCheckbox" checked> Enable Preference Storage
             </label>
@@ -8747,7 +8743,7 @@
     el.faviconLink.setAttribute("href", faviconDataUri(false));
     if (window.matchMedia) {
       window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
-        if (!state.theme) applyTheme();
+        if (state.theme === "system") applyTheme();
       });
     }
 

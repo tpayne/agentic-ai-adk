@@ -162,11 +162,12 @@ sending a new one) cancels whatever was already playing, reverting its button ba
 rather than queuing or overlapping. Nothing is spoken automatically — this is strictly on request,
 per reply.
 
-**Mute and volume**, in the sidebar footer (same spot as the light/dark theme toggle): the
-speaker button mutes/unmutes voice output entirely (muting instantly cancels anything currently
-speaking), and the slider sets playback volume from 0–100%. Both settings persist in this
-browser's `localStorage`, the same way the connection settings and theme choice do. This same
-toggle also gates the turn-completion chime/notification below — "voice off" means both.
+**Theme mode, mute and volume**, in the sidebar footer. Theme follows the system setting by
+default, with explicit Light and Dark options; the selection persists in this browser's
+`localStorage`. The speaker button mutes/unmutes voice output entirely (muting instantly cancels
+anything currently speaking), and the slider sets playback volume from 0–100%. Both voice
+preferences persist in `localStorage`. The mute setting also gates the turn-completion
+chime/notification below — "voice off" means both.
 
 ## Turn-completion notification
 
@@ -495,7 +496,7 @@ credential being carried cross-origin for a permissive CORS policy to leak.
   API key is configured. `app.js` instead reads `/chat/stream`'s response body directly via
   `fetch()` + `ReadableStream`, parsing the same `data: {...}\n\n` framing SSE uses by hand — same
   wire format, just read manually instead of through `EventSource`.
-- **Light/dark theme**, following the OS preference by default, with a manual override saved
+- **Theme mode** — follows the OS preference by default, with Light and Dark selections saved
   locally.
 - **Responsive** — the sidebar collapses behind a menu button below ~860px wide.
 
