@@ -8,22 +8,22 @@
     "date": "2026-Q4",
     "population": "Cross-industry mid-to-large enterprise IT organizations (500\u201325,000 employees)",
     "is_external_sourced": false,
-    "derivation_methodology": "Composite reference benchmark (e.g., 2.62/5.0 under enterprise_default) is computed deterministically as the active-profile weighted average of all 24 individual practice benchmarks: \u03a3(practice_benchmark \u00d7 practice_weight).",
+    "derivation_methodology": "Composite reference benchmark (e.g., 2.63/5.0 under enterprise_default) is computed deterministically as the active-profile weighted average of all 24 individual practice benchmarks: \u03a3(practice_benchmark \u00d7 practice_weight).",
     "sample_assumptions": "Models mid-to-large multi-BU enterprise IT organizations (500\u201325,000 employees) operating hybrid cloud/on-prem infrastructure, an enterprise ITSM platform alongside agile engineering trackers, and 50K\u2013250K annual tickets.",
-    "calibration_rationale": "Individual practice benchmarks are anchored to Level 2.0\u20133.0 observable evidence criteria: established operational practices (Incident/MIM 3.1, Service Desk 3.0, Security Ops 3.0) sit near Defined, while emerging/data-heavy practices (CMDB 2.2, AI Ops 2.2, Data & Reporting 2.4, Problem 2.4) reflect common enterprise maturity drag. Replaceable with licensed external datasets (e.g., HDI, Gartner, or internal peer cohort) via benchmark_metadata.",
-    "target_calibration_rationale": "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices (Incident/MIM, Change Management, Service Design/ORR, Security Ops, SLA/XLA) target 4.0\u20134.2 (Managed), while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.5\u20133.8 (Defined/Managed).",
-    "disclaimer": "Reference values represent an internal vendor-neutral framework reference model unless replaced with an explicitly licensed external dataset (e.g., HDI, Gartner, or internal peer cohort)."
+    "calibration_rationale": "Individual practice benchmarks are anchored to Level 2.0\u20133.0 observable evidence criteria: established operational practices (Incident/MIM 3.1, Service Desk 3.0, Security Ops 3.0) sit near Defined, while emerging/data-heavy practices (CMDB 2.2, AI Ops 2.2, Data & Reporting 2.4, Problem 2.4) reflect common enterprise maturity drag. Replaceable with licensed third-party industry benchmark datasets or internal peer cohorts via benchmark_metadata.",
+    "target_calibration_rationale": "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices (Incident/MIM, Change Management, Service Design/ORR, Security Ops, SLA/XLA) target 4.0\u20134.4 (Managed/Optimizing), while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.8\u20134.0 (Defined/Managed).",
+    "disclaimer": "Reference values represent an internal vendor-neutral framework reference model unless replaced with licensed third-party industry benchmark datasets or internal peer cohorts."
   },
   "document_metadata": {
     "document_id": "ITSM-MAT-MGS-2026-002",
     "title": "Meridian Global Services \u2014 Enterprise ITSM Maturity Assessment v2.0 (Illustrative Fictional Example)",
     "organization_name": "Meridian Global Services Ltd (Illustrative Fictional Example)",
-    "recipient_name": "Claire Henderson",
+    "recipient_name": "Claire Henderson (Illustrative Fictional Persona)",
     "recipient_title": "VP of IT Operations & Service Delivery",
     "industry_sector": "Global Financial & Business Services",
     "assessor": "Enterprise Service Management Advisory Team",
     "assessment_date": "2026-11-15",
-    "scope": "Illustrative fictional sample dataset \u2014 Global Service Desk, Tier 1-3 Infrastructure & Cloud Ops, Service Design/ORR, Change/Release Governance, CMDB & ITAM, SRE, Data/Reporting & AI Ops across Enterprise ITSM Platform and Agile Issue Tracker",
+    "scope": "Illustrative sample — Global Service Desk, Tier 1-3 Ops, ORR, Change/Release, CMDB/ITAM, SRE & Analytics",
     "itsm_platforms": [
       "Enterprise ITSM Platform",
       "Agile Issue Tracker"
@@ -79,7 +79,7 @@
     "sla_attainment_percentage": "92%"
   },
   "assessment_confidence": {
-    "overall_confidence_pct": 81.3,
+    "overall_confidence_pct": 81.2,
     "overall_confidence_label": "High",
     "by_area": [
       {
@@ -707,7 +707,7 @@
     },
     {
       "id": "3.4",
-      "name": "Service Configuration & CMDB / CSDM",
+      "name": "Service Configuration, CMDB & Service Data Model",
       "domain": "Service Transition, Design & Configuration",
       "assessed": true,
       "industry_benchmark": 2.2,
@@ -1014,7 +1014,7 @@
     },
     {
       "date": "2026-11-15",
-      "practice": "Service Configuration & CMDB / CSDM",
+      "practice": "Service Configuration, CMDB & Service Data Model",
       "target_group": "Infrastructure & CloudOps",
       "current_dimensions": {
         "governance": 2,
@@ -1105,7 +1105,7 @@
       "domain": "Service Operations & Incident Response",
       "severity": "High",
       "title": "High Repeat Incident Volume (21%) & Low L1 FCR (58%)",
-      "description": "Knowledge articles are scattered across SharePoint, Confluence, and local runbooks without KCS solve-loop integration, causing frequent L1-to-L2 escalations and recurring known errors.",
+      "description": "Knowledge articles are scattered across enterprise document portals, team wikis, and local runbooks without KCS solve-loop integration, causing frequent L1-to-L2 escalations and recurring known errors.",
       "business_impact": "~31,000 avoidable repeat/escalated tickets/yr ($450K-$850K/yr addressable L1/L2 handling capacity)."
     },
     {
@@ -1144,7 +1144,7 @@
       "action_plan": [
         "Institute mandatory Operational Readiness Review (ORR) gate checking support model, CMDB, monitoring, KB, and SLA before Tier-1 go-live.",
         "Catalog the top 30 low-risk repeatable changes as pre-approved Standard Change templates.",
-        "Connect GitHub Actions / CI-CD pipelines to ITSM Platform Change API with automated test & rollback gates."
+        "Connect CI/CD release pipelines to ITSM Platform Change API with automated test & rollback gates."
       ],
       "risk_id": "R1",
       "roadmap_phase": "P1\u2013P2"
@@ -1199,7 +1199,7 @@
       "id": "REC-04",
       "priority": "P2",
       "domain": "Service Transition, Design & Configuration",
-      "practice": "Service Configuration & CMDB / CSDM",
+      "practice": "Service Configuration, CMDB & Service Data Model",
       "practice_id": "3.4",
       "finding_id": "FIND-02",
       "title": "Deploy Automated Cloud/Hybrid Discovery & Tier-1 Service Mapping",
@@ -1211,7 +1211,7 @@
       "benefit_high_usd": 500000,
       "horizon": "30-90 Days (P2)",
       "action_plan": [
-        "Enable automated discovery across cloud accounts, Kubernetes clusters, and core data center subnets.",
+        "Enable automated discovery across cloud accounts, container orchestration clusters, and core data center subnets.",
         "Establish CMDB CI ownership, reconciliation rules, and weekly staleness health scores.",
         "Map upstream/downstream dependencies for the top 25 Tier-0/Tier-1 business services."
       ],
@@ -1279,7 +1279,7 @@
     "phase_3_scale_and_culture": [
       "[P3 | REC-06 / R5] Governed ITSM Analytics & AIOps: Launch single-source BI dashboards, canonical KPI governance, and AIOps event correlation.",
       "[P3 | REC-06 / R5] SRE Error Budgets & DEX/XLA Adoption: Pair contractual SLAs with SLO error budgets, DEX telemetry, and user journey sentiment.",
-      "[P3 | Governance] Product Model & ISO/IEC 20000-1 Readiness: Align Product/Platform squads to shared ITSM guardrails and complete readiness review."
+      "[P3 | Governance] Product Model & ISO/IEC 20000-1 Self-Readiness: Align Product/Platform squads to shared ITSM guardrails and complete internal readiness review (non-certification)."
     ]
   },
   "adoption_playbook": {

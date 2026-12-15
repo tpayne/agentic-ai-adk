@@ -70,3 +70,7 @@ def test_gcp_common_wiring_references_itsm_maturity():
     assert "ITSM_Maturity_Consultant_Agent" in router_txt
     assert "ITSM_Maturity_Import_Agent" in router_txt
     assert not re.search(r"\bOfficial\s+ITIL\b|\bAXELOS\s+Certified\b", router_txt, re.IGNORECASE)
+
+    cons_txt = (GCP_ROOT / "instructions" / "itsm_maturity" / "consultant_agent.txt").read_text(encoding="utf-8")
+    assert "PRACTICAL CLIENT INTERVIEW PREP" in cons_txt
+    assert "suggest_itsm_maturity_rating" in cons_txt

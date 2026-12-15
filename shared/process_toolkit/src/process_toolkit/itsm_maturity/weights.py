@@ -114,7 +114,7 @@ _SAAS_DIGITAL_WEIGHTS: Dict[str, float] = {
     "Service Design & Service Introduction (ORR)": 4.5,
     "Change Management & Risk Governance": 3.5,
     "Release & Deployment Management": 7.0,
-    "Service Configuration & CMDB / CSDM": 4.0,
+    "Service Configuration, CMDB & Service Data Model": 4.0,
     "IT Asset Management (ITAM / HAM / SAM)": 2.0,
     "Knowledge Management & Shift-Left Deflection": 4.0,
     "Service Level & Experience Management (SLA / XLA / DEX)": 5.0,
@@ -152,7 +152,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
             "Service Design & Service Introduction (ORR)": 5.5,
             "Change Management & Risk Governance": 8.5,
             "Release & Deployment Management": 3.5,
-            "Service Configuration & CMDB / CSDM": 6.0,
+            "Service Configuration, CMDB & Service Data Model": 6.0,
             "IT Asset Management (ITAM / HAM / SAM)": 3.5,
             "Knowledge Management & Shift-Left Deflection": 2.0,
             "Service Level & Experience Management (SLA / XLA / DEX)": 3.5,
@@ -182,7 +182,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
             "Service Design & Service Introduction (ORR)": 5.0,
             "Change Management & Risk Governance": 6.0,
             "Release & Deployment Management": 2.5,
-            "Service Configuration & CMDB / CSDM": 4.0,
+            "Service Configuration, CMDB & Service Data Model": 4.0,
             "IT Asset Management (ITAM / HAM / SAM)": 3.5,
             "Knowledge Management & Shift-Left Deflection": 2.5,
             "Service Level & Experience Management (SLA / XLA / DEX)": 4.0,
@@ -212,7 +212,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
             "Service Design & Service Introduction (ORR)": 6.0,
             "Change Management & Risk Governance": 6.0,
             "Release & Deployment Management": 3.0,
-            "Service Configuration & CMDB / CSDM": 4.5,
+            "Service Configuration, CMDB & Service Data Model": 4.5,
             "IT Asset Management (ITAM / HAM / SAM)": 3.0,
             "Knowledge Management & Shift-Left Deflection": 2.5,
             "Service Level & Experience Management (SLA / XLA / DEX)": 4.0,
@@ -478,7 +478,7 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
             "3.2": 4.4,  # Change Management
             "4.3": 4.4,  # Service Continuity & DR
             "4.6": 4.5,  # Security & Access Ops
-            "3.4": 4.2,  # CMDB / CSDM
+            "3.4": 4.2,  # CMDB & Service Data Model
             "3.1": 4.2,  # Service Design & ORR
             "4.4": 4.2,  # ITSM Data & Reporting
         },
@@ -487,8 +487,8 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "risk_severity_threshold": 2.8,
         "profile_guidance": "Raises target maturity (4.2–4.5), risk escalation sensitivity, and recommendation priority on GRC, Change Controls, Security/Access, Continuity/DR, and CMDB auditability.",
         "regulatory_recommendations": (
-            "Enforce automated Segregation of Duties (SoD) and immutable audit trails across CI/CD Change approvals (SOX / DORA / FFIEC readiness).",
-            "Execute bi-annual live DR/operational resilience failover tests with auditable RTO/RPO evidence for Tier-0 payment & core banking services.",
+            "Implement automated Segregation of Duties (SoD) and immutable audit trails across CI/CD Change approvals to support general IT control readiness (e.g., SOX / DORA / FFIEC alignment; advisory guidance only — not a regulatory compliance attestation).",
+            "Execute bi-annual live DR and operational resilience failover tests with auditable RTO/RPO evidence for Tier-0 payment and core financial services.",
             "Automate continuous privileged access recertification and HR-to-IdP Joiner-Mover-Leaver de-provisioning within 24 hours.",
         ),
     },
@@ -526,8 +526,8 @@ INDUSTRY_PROFILE_POLICIES: Dict[str, Dict[str, Any]] = {
         "risk_severity_threshold": 2.8,
         "profile_guidance": "Raises clinical-safety targets (4.3–4.5) and escalates risk ratings on Major Incident recovery, Availability/SRE, Continuity/DR, Security/Access, and ORR release safety.",
         "regulatory_recommendations": (
-            "Mandate clinical-safety Operational Readiness Reviews (ORR) and zero-downtime release verification for EHR and patient-care systems.",
-            "Enforce HIPAA/PHI-compliant automated access provisioning, audit logging, and semi-annual clinical failover drills.",
+            "Establish clinical-safety Operational Readiness Reviews (ORR) and low-downtime release verification for EHR and patient-care systems.",
+            "Implement automated access provisioning, immutable audit logging, and semi-annual clinical failover drills to support healthcare privacy and security readiness (advisory guidance only — not a HIPAA compliance attestation).",
         ),
     },
     "saas_digital_native": {

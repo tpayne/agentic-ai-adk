@@ -271,8 +271,20 @@ def test_finops_consultant_registers_and_grounds_lens_bottleneck_tool():
     text = (REGISTRIES / "finops_consultant.hocon").read_text(encoding="utf-8")
     assert '"summarize_finops_lens_bottlenecks"' in text
     assert "finops_json_tool.SummarizeFinopsLensBottlenecksCodedTool" in text
+    assert '"suggest_finops_maturity_rating"' in text
+    assert "finops_json_tool.SuggestFinopsMaturityRatingCodedTool" in text
+    assert "PRACTICAL CLIENT INTERVIEW PREP" in text
     assert "never estimate, average, or invent lens scores" in text.lower()
     assert "has_data" in text
+
+    from coded_tools.finops_consultant.finops_json_tool import SuggestFinopsMaturityRatingCodedTool
+    res = SuggestFinopsMaturityRatingCodedTool().invoke(
+        {"interview_notes": "Tagging is 45% in Azure and shared costs are split manually in Excel."},
+        {},
+    )
+    assert res["has_data"] is True
+    assert res["overall_suggested_rating"] == "Crawl"
+    assert len(res["unassessed_domains"]) > 0
 
 
 def test_finops_import_and_chunk_extractor_shape_lens_assessments_entries():

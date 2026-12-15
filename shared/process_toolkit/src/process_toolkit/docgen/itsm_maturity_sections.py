@@ -81,7 +81,13 @@ _ACRONYM_MAP = {
     "csat": "CSAT",
     "p1": "P1",
     "mttr": "MTTR",
+    "ai": "AI",
     "aiops": "AIOps",
+    "orr": "ORR",
+    "dex": "DEX",
+    "sre": "SRE",
+    "rto": "RTO",
+    "rpo": "RPO",
     "kedb": "KEDB",
     "ocm": "OCM",
     "cab": "CAB",
@@ -479,7 +485,12 @@ def build_itsm_maturity_document(
                 p_ip.add_run(str(ind_prof["profile_guidance"]))
             reg_recs = ind_prof.get("regulatory_recommendations") or ()
             if reg_recs:
-                doc.add_heading(f"{ind_prof.get('display_name', 'Sector')} Profile — Mandatory Control & Target Focus", level=2)
+                doc.add_heading(f"{ind_prof.get('display_name', 'Sector')} Profile — Advisory Control & Target Focus", level=2)
+                p_adv = doc.add_paragraph()
+                r_adv = p_adv.add_run("Advisory IT-control guidance only — does not constitute legal, regulatory, or compliance advice or attestation.")
+                r_adv.italic = True
+                r_adv.font.size = Pt(8.5)
+                r_adv.font.color.rgb = _HEX_SLATE
                 for rr in reg_recs:
                     doc.add_paragraph(f"• {rr}")
             hm_cap = (

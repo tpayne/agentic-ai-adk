@@ -64,3 +64,21 @@ def test_neurosan_itsm_maturity_coded_tools_no_direct_process_toolkit_imports():
             assert "import process_toolkit" not in src and "from process_toolkit" not in src, (
                 f"{py_file} must import via process_interface, not process_toolkit directly"
             )
+
+
+def test_neurosan_itsm_consultant_practical_interview_and_objective_rating():
+    text = (NS_ROOT / "registries" / "itsm_maturity_consultant.hocon").read_text(encoding="utf-8")
+    assert '"suggest_itsm_maturity_rating"' in text
+    assert "itsm_maturity_json_tool.SuggestItsmMaturityRatingCodedTool" in text
+    assert "PRACTICAL CLIENT INTERVIEW PREP" in text
+
+    from coded_tools.itsm_maturity_consultant.itsm_maturity_json_tool import (
+        SuggestItsmMaturityRatingCodedTool,
+    )
+    res = SuggestItsmMaturityRatingCodedTool().invoke(
+        {"interview_notes": "Weekly manual CAB for all changes, CMDB is outdated in spreadsheets, SLA is 93%."},
+        {},
+    )
+    assert res["has_data"] is True
+    assert res["overall_suggested_rating"] in ("Initial", "Developing")
+    assert len(res["unassessed_areas"]) > 0

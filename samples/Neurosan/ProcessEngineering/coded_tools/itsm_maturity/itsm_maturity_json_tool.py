@@ -12,7 +12,10 @@ from process_interface.schema.itsm_maturity_json import (
     validate_itsm_maturity_json,
 )
 from process_interface.itsm_maturity.update import update_itsm_maturity_assessment
-from process_interface.itsm_maturity.validation import summarize_itsm_dimension_bottlenecks
+from process_interface.itsm_maturity.validation import (
+    suggest_itsm_maturity_rating,
+    summarize_itsm_dimension_bottlenecks,
+)
 
 
 class LoadMasterItsmMaturityJsonCodedTool(CodedTool):
@@ -102,6 +105,23 @@ class SummarizeItsmDimensionBottlenecksCodedTool(CodedTool):
         ):
             payload = persisted
         return summarize_itsm_dimension_bottlenecks(payload or {})
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class SuggestItsmMaturityRatingCodedTool(CodedTool):
+    """Deterministically computes an objective suggested Vendor-Neutral ITSM Maturity rating
+    (Initial -> Optimizing on 1.0-5.0 scale) from saved partial/full assessment data and/or
+    free-form discovery notes, comparing objective evidence against subjective self-ratings."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        payload = args.get("json_content")
+        interview_notes = args.get("interview_notes")
+        persisted = load_master_itsm_maturity_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        return suggest_itsm_maturity_rating(json_content=payload, interview_notes=interview_notes)
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

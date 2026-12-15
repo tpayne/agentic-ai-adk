@@ -12,7 +12,10 @@ from process_interface.schema.finops_json import (
     validate_finops_json,
 )
 from process_interface.finops.update import update_finops_assessment
-from process_interface.finops.validation import summarize_finops_lens_bottlenecks
+from process_interface.finops.validation import (
+    suggest_finops_maturity_rating,
+    summarize_finops_lens_bottlenecks,
+)
 
 
 class LoadMasterFinopsJsonCodedTool(CodedTool):
@@ -114,6 +117,23 @@ class SummarizeFinopsLensBottlenecksCodedTool(CodedTool):
         ):
             payload = persisted
         return summarize_finops_lens_bottlenecks(payload or {})
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class SuggestFinopsMaturityRatingCodedTool(CodedTool):
+    """Deterministically computes an objective suggested FinOps Foundation maturity rating
+    (Crawl / Walk / Run on 1.0-5.0 scale) from saved partial/full assessment data and/or
+    free-form interview notes, comparing objective evidence against subjective self-ratings."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        payload = args.get("json_content")
+        interview_notes = args.get("interview_notes")
+        persisted = load_master_finops_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        return suggest_finops_maturity_rating(json_content=payload, interview_notes=interview_notes)
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

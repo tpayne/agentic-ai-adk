@@ -1713,7 +1713,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         if "sustainability" in domains:
             d = domains["sustainability"]
             em = d.get("emissions_tracking_status") or d.get("green_region_policy")
-            baseline = str(em)[:24] if has_captured_value(em) else "—"
+            em_s = str(em).strip() if has_captured_value(em) else ""
+            baseline = (em_s if len(em_s) <= 32 else em_s[:31].rsplit(" ", 1)[0].rstrip(",;:- ") + "…") if em_s else "—"
             mat = d.get("maturity") or d.get("maturity_level")
             domain_rows.append(["Optimize Usage & Cost", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green", "esg"))])
 
@@ -3758,7 +3759,7 @@ def generate_itsm_deck(
     - Slide 2: Agenda
     - Slide 3: Service Health & Operational KPIs (4 KPI metric cards + Health overview)
     - Slide 4: Core ITSM Practices Matrix (Incident, Problem, Change, Service Catalog, CMDB)
-    - Slide 5: ITIL Practice Maturity Gap Analysis (Native Clustered Column Chart)
+    - Slide 5: ITSM Practice Maturity Gap Analysis (Native Clustered Column Chart)
     - Slide 6: Multi-Tier Escalation & RACI Governance (4 Tier Cards)
     - Slide 7: Phased ITSM Modernization Roadmap (3 Phased Milestone Cards)
     - Slide 8: Operational Readiness & 14-Day Kickoff Plan (Gate Clearance & Immediate Actions)
@@ -3884,7 +3885,7 @@ def generate_itsm_deck(
         [Inches(2.2), Inches(2.8), Inches(3.2), Inches(2.3), Inches(1.2)]
     )
 
-    # Slide 4: ITIL Practice Maturity Gap Analysis
+    # Slide 4: ITSM Practice Maturity Gap Analysis
     slide, x, y, w, h = _add_content_slide(prs, "ITSM Practice Maturity Gap Analysis", "BENCHMARK & MATURITY", 5)
     chart_cats = ["Incident Mgmt", "Problem Mgmt", "Change Mgmt", "Service Catalog", "CMDB Health", "Continual Impr."]
     chart_series = [
@@ -4687,13 +4688,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             pq_h.font.size = Pt(8.2)
             pq_h.font.color.rgb = COLOR_ROYAL_BLUE if col_i == 0 else COLOR_TEAL
             pq_a = tf_q.add_paragraph()
-            pq_a.text = _truncate_word_boundary(qa["answer"], 165)
+            pq_a.text = str(qa["answer"]).strip()
             pq_a.font.name = "Arial"
-            pq_a.font.size = Pt(7.6)
+            pq_a.font.size = Pt(7.0)
             pq_a.font.color.rgb = COLOR_DARK_NAVY
             pq_a.space_before = Pt(2)
             qa_cards.append(card)
-        _autofit_card_group(qa_cards, min_body_pt=7.2, max_body_pt=8.4, max_header_pt=8.8, max_fill=0.90, allow_spacing_boost=False)
+        _autofit_card_group(qa_cards, min_body_pt=6.5, max_body_pt=7.8, max_header_pt=8.4, max_fill=0.92, allow_spacing_boost=False)
 
     # SLIDE: MATURITY OVERVIEW
     if include_maturity_overview:
@@ -4766,7 +4767,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         design_st = next((s for s in lc_stages if s["stage"] == "Design"), None)
         assure_st = next((s for s in lc_stages if s["stage"] == "Assure"), None)
         lc_head = (
-            f"LIFECYCLE BALANCE: Service Design ({design_st['avg_current']:.2f}/5: Catalog, ORR, SLA/XLA) & Assure ({assure_st['avg_current']:.2f}/5: SRE, DR, Security) mapped cleanly."
+            f"LIFECYCLE BALANCE: Service Design ({design_st['avg_current']:.2f}/5: Catalog, ORR) & Assure ({assure_st['avg_current']:.2f}/5: SLA/XLA, SRE, DR, Data, SIAM, Security) mapped cleanly."
             if (design_st and assure_st)
             else "LIFECYCLE BALANCE: Practices mapped across Strategize, Design, Transition, Operate, Assure, and Improve."
         )
@@ -4784,7 +4785,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
 
     # SLIDE: 3-HORIZON MATURITY JOURNEY VIEW (Item 14 & V2.1 Item 6)
     if include_journey:
-        slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision (Aspirational)", "MATURITY JOURNEY", _next_slide_num())
+        slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current → 12-Month Target → Strategic Vision", "MATURITY JOURNEY", _next_slide_num())
         pic = _add_contained_picture(slide, chart_bundle["maturity_journey"], x, y - Inches(0.02), w, Inches(4.46))
         fut_s = profile.get("overall_future") or 4.5
         callout = _add_executive_callout_banner(
@@ -4923,7 +4924,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             f"${b_base:.2f}M → ${b_opt:.2f}M) — midpoint of the {eff_lbl} addressable range."
         )
         s_body = (
-            f"Self-service deflection and shift-left FCR/KCS drive {b_top2}% of modeled value, complemented by proactive Problem elimination and lower Change Failure Rate."
+            f"Modeled Waterfall Levers 1–2 (Self-Service deflection and shift-left FCR/KCS) represent {b_top2}% of the 4-lever efficiency bridge, complemented by proactive Problem elimination and lower Change Failure Rate."
         )
         callout = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s_head, s_body)
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
@@ -4990,23 +4991,36 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         rx = x + left_w + Inches(0.25)
         rw = w - left_w - Inches(0.25)
         if corrs:
-            # CONFIRMED AS A REAL BUG: both fields were pre-truncated to a raw
-            # character count (24 / 14) before ever reaching the table, even
-            # though this table's cells already word-wrap cleanly (every other
-            # column in this same table already renders 2 wrapped lines). Full
-            # practice names here (e.g. "Incident Management & Major Incident
-            # Response") were cut to a generic shared prefix like "Service
-            # Desk…", making two different KPI rows for the same practice
-            # look identical and unreadable. Let the cell wrap instead.
+            # Prioritize divergent findings (Fragile Heroics & Execution Lag first, then Priority Gaps)
+            # so executive alerts referenced in the callout banner are always visible in the 6-row table.
+            def _corr_priority(cr_item: Dict[str, Any]) -> int:
+                st = str(cr_item.get("correlation_status") or "").lower()
+                if "fragile" in st:
+                    return 0
+                if "lag" in st:
+                    return 1
+                if "priority" in st or "gap" in st:
+                    return 2
+                return 3
+
+            def _fmt_kpi_obs(cr_item: Dict[str, Any]) -> str:
+                obs_v = str(cr_item.get("kpi_observed") or "").strip()
+                lbl_raw = str(cr_item.get("kpi_label") or "")
+                short_lbl = lbl_raw.split("(")[0].strip()
+                if "minutes" in lbl_raw.lower() and obs_v.replace(".", "", 1).isdigit():
+                    obs_v = f"{obs_v} min"
+                return f"{obs_v} ({short_lbl})"
+
+            ordered_corrs = sorted(corrs, key=_corr_priority)[:6]
             c_hdrs = ["Practice", "Maturity", "KPI Observed", "Status"]
             c_rows = [
                 [
                     cr["practice"],
                     f"{cr['capability_maturity']} ({cr['capability_score']:.1f})" if cr["capability_score"] is not None else cr["capability_maturity"],
-                    f"{cr['kpi_observed']} ({cr['kpi_label'].split('(')[0].strip()})",
+                    _fmt_kpi_obs(cr),
                     cr["correlation_status"],
                 ]
-                for cr in corrs[:6]
+                for cr in ordered_corrs
             ]
             c_widths = [Inches(1.85), Inches(1.0), Inches(1.45), rw - Inches(4.30)]
             _add_styled_table(slide, rx, y + Inches(0.05), rw, Inches(4.25), c_hdrs, c_rows, c_widths)
@@ -5321,10 +5335,10 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
                         parsed.append((t or d, d if t else ""))
                 elif isinstance(item, str) and item.strip():
                     txt = item.strip()
-                    if ": " in txt and txt.index(": ") <= 42:
+                    if ": " in txt and txt.index(": ") <= 58:
                         head, rest = txt.split(": ", 1)
                         parsed.append((head.strip(), rest.strip()))
-                    elif " — " in txt and txt.index(" — ") <= 42:
+                    elif " — " in txt and txt.index(" — ") <= 58:
                         head, rest = txt.split(" — ", 1)
                         parsed.append((head.strip(), rest.strip()))
                     else:

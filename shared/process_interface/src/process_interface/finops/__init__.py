@@ -8,7 +8,11 @@ from .spreadsheet import (
     import_finops_assessment_spreadsheet,
 )
 from .update import update_finops_assessment
-from .validation import FinOpsMissingCriticalDataError
+from .validation import (
+    FinOpsMissingCriticalDataError,
+    suggest_finops_maturity_rating,
+    summarize_finops_lens_bottlenecks,
+)
 
 __all__ = [
     "etl_merge_finops_extractions",
@@ -18,4 +22,6 @@ __all__ = [
     "import_finops_assessment_spreadsheet",
     "update_finops_assessment",
     "FinOpsMissingCriticalDataError",
+    "suggest_finops_maturity_rating",
+    "summarize_finops_lens_bottlenecks",
 ]

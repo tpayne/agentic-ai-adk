@@ -7,7 +7,12 @@ never imports process_toolkit directly.
 
 from process_toolkit.itsm_maturity.validation import (
     ItsmMaturityMissingCriticalDataError,
+    suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks,
 )
 
-__all__ = ["ItsmMaturityMissingCriticalDataError", "summarize_itsm_dimension_bottlenecks"]
+__all__ = [
+    "ItsmMaturityMissingCriticalDataError",
+    "suggest_itsm_maturity_rating",
+    "summarize_itsm_dimension_bottlenecks",
+]

@@ -51,6 +51,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         load_full_finops_context,
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
+        suggest_finops_maturity_rating,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
@@ -61,6 +62,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         load_full_finops_context,
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
+        suggest_finops_maturity_rating,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
@@ -73,6 +75,8 @@ def test_finops_consultant_agent_instructions_ground_lens_bottleneck_answers_in_
     with open(instructions_path, "r", encoding="utf-8") as f:
         text = f.read()
     assert "summarize_finops_lens_bottlenecks" in text
+    assert "suggest_finops_maturity_rating" in text
+    assert "PRACTICAL CLIENT INTERVIEW PREP" in text
     assert "has_data" in text
     assert "never estimate, average," in text.lower()
     assert "bottleneck_lens" in text

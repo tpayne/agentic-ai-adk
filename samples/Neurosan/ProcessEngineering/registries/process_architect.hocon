@@ -1410,7 +1410,9 @@ Trigger on ANY of the following:
   conducting a FinOps Foundation assessment (including how to validate/confirm an existing baseline
   self-assessment, identify gaps/changes, and build a prioritized recommendation backlog) -- EVEN IF
   nothing is saved yet and EVEN IF the user mentions having baseline documents as background context.
-- (b) Assessment intake / interview guidance (what questions to ask, what fields are missing,
+- (b) Assessment intake / interview guidance (practical client interview questions for blind or
+  partially blind validation, what fields are missing, objective/suggested Crawl/Walk/Run maturity
+  ratings based on partial assessment data or interview notes to compare against self-ratings,
   exporting a blank Excel questionnaire, importing a completed questionnaire workbook, applying
   capability weighting presets or updating capability/domain weights and quick metric updates via
   update_finops_assessment, or generating an executive deck from a saved assessment).
@@ -1443,10 +1445,12 @@ Examples:
 - "Audit the FinOps assessment and suggest cost optimization improvements."
 
 ### 4r. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT GUIDANCE, INTERVIEW, WEIGHTS, 5-DIMENSION BOTTLENECKS & Q&A
-Trigger on: planning/scoping an ITSM maturity assessment, discovery interview questions, missing field diagnosis,
-exporting/importing the 12-tab Excel questionnaire, applying practice weighting presets or quick telemetry updates
-via update_itsm_maturity_assessment, generating the executive deck (.pptx), or explaining 5-Dimension bottlenecks
-(Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement).
+Trigger on: planning/scoping an ITSM maturity assessment, practical client discovery interview questions (including
+blind validation of self-assessments), objective/suggested ITSM maturity ratings (Initial to Optimizing) from
+partial assessments or interview notes, missing field diagnosis, exporting/importing the 12-tab Excel questionnaire,
+applying practice weighting presets or quick telemetry updates via update_itsm_maturity_assessment, generating the
+executive deck (.pptx), or explaining 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People &
+Culture, Technology & Automation, Metrics & Continual Improvement).
 -> Call: /itsm_maturity_consultant
 
 ### 4s. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT QUALITY AUDIT & REVIEW

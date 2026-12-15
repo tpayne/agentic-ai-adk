@@ -8,7 +8,12 @@ test_process_toolkit_compliance_guard.py in both ports)."""
 
 from process_toolkit.finops.validation import (
     FinOpsMissingCriticalDataError,
+    suggest_finops_maturity_rating,
     summarize_finops_lens_bottlenecks,
 )
 
-__all__ = ["FinOpsMissingCriticalDataError", "summarize_finops_lens_bottlenecks"]
+__all__ = [
+    "FinOpsMissingCriticalDataError",
+    "suggest_finops_maturity_rating",
+    "summarize_finops_lens_bottlenecks",
+]

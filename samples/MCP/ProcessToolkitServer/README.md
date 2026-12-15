@@ -36,7 +36,9 @@ one tool per domain per operation:
 | `load_portfolio_backlog_json(session_id?)` | The currently saved portfolio backlog JSON. |
 | `simulate_itsm_risk(session_id?)` | Structural risk/coverage analysis over the currently saved ITSM process document -- role-concentration bottlenecks, missing escalation paths, missing SLA measurement fields, outsized CI blast radius, RACI coverage gaps. Not a timing/cost simulation; the `itsm` schema has no duration/date fields to model one from. |
 | `diagnose_finops_missing_fields(data?, session_id?)` | Diagnoses missing or incomplete domains and fields in a FinOps assessment JSON object and returns completion percentage and guided interview questions. Evaluates the saved `finops_data.json` if `data` is omitted. |
+| `suggest_finops_maturity_rating(data?, interview_notes?, session_id?)` | Computes an evidence-grounded objective suggested FinOps maturity rating (`Crawl` / `Walk` / `Run`, 1.0–5.0) from a partial or complete saved assessment and/or raw interview notes, comparing objective ratings against subjective self-ratings (`Confirmed` / `Likely Over-Rated` / `Likely Under-Rated`) and marking uncovered domains as `Not Rated (Insufficient Evidence)`. |
 | `diagnose_itsm_maturity_missing_fields(data?, session_id?)` | Diagnoses missing or incomplete domains and fields in a Vendor-Neutral ITSM Maturity assessment (`itsm_maturity_data.json`) and returns completion percentage and guided discovery interview questions. |
+| `suggest_itsm_maturity_rating(data?, interview_notes?, session_id?)` | Computes an evidence-grounded objective suggested Vendor-Neutral ITSM maturity rating (`Initial` / `Developing` / `Defined` / `Managed` / `Optimizing`, 1.0–5.0) from 5-Dimension practice assessments and/or raw interview notes, comparing objective vs. subjective ratings, flagging Fragile Heroics and low-confidence areas, and marking uncovered domains as `Not Rated (Insufficient Evidence)`. |
 | `summarize_itsm_dimension_bottlenecks(data?, session_id?)` | Computes real per-dimension averages (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement) across captured `dimension_assessments`. |
 | `simulate_itsm_maturity(data?, session_id?)` | Runs a deterministic 12-month ITSM operational efficiency simulation (Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, Change Failure Rate reduction) strictly from captured baseline metrics. |
 | `export_itsm_maturity_spreadsheet(output_path?, data?, blank_template?, session_id?)` / `import_itsm_maturity_spreadsheet(file_path?, persist?, session_id?)` | Exports or imports the bidirectional 12-tab Vendor-Neutral ITSM Maturity discovery & scoring Excel workbook (`.xlsx`). |
@@ -206,3 +208,14 @@ rather than its `__enter__` -- since `use_session` is itself a
 `ToolError`. `tests/test_server_helpers.py::TestSession::test_an_unsafe_session_id_raises_a_tool_error_not_a_raw_value_error`
 caught it; `tests/test_server.py`'s matching regression test proves the fix
 holds through the real tool-call path too.
+
+## Trademark & Non-Affiliation Notice
+
+This MCP server is an independent, MIT-licensed open-source integration layer.
+All referenced third-party frameworks, standards, and trademarks—including **ITIL®**
+(PeopleCert / AXELOS Limited), **ISO®** (International Organization for Standardization),
+**TOGAF®** (The Open Group), **FinOps®** (FinOps Foundation / The Linux Foundation),
+**SAFe®** (Scaled Agile, Inc.), and **KCS®** (Consortium for Service Innovation)—remain
+the property of their respective owners. This server and its generated outputs are not
+affiliated with, endorsed by, sponsored by, or certified by any of these organizations.
+See [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md) for full notices.

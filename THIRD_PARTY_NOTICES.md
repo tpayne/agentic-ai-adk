@@ -28,7 +28,7 @@ All third-party product names, framework names, logos, and registered trademarks
 - **`FinOps`®**, **`FinOps Foundation`®**, and **`FOCP`®** are trademarks of **The Linux Foundation / FinOps Foundation**.
 - **`ISO`®** and **`ISO/IEC`** are registered trademarks of the **International Organization for Standardization**. References to ISO/IEC standards (e.g., ISO/IEC 20000-1, ISO/IEC/IEEE 42010, ISO/IEC/IEEE 29148, ISO/IEC 25010, ISO/IEC 27001) describe structural inspiration only and do not constitute compliance certification.
 - **`Yahoo Finance`®** is a trademark of **Yahoo Inc.** Finance samples using `yfinance` are independent educational demos subject to Yahoo's Terms of Service and do not constitute financial or investment advice.
-- **Cloud, AI, ITSM, and Tooling Marks**: Google Cloud, Google ADK, Gemini, AWS, Microsoft Azure, Microsoft Word / PowerPoint / Excel / Project / Visio, Anthropic Claude, Cognizant neuro-san, draw.io / diagrams.net, Terraform, Pulumi, Kubecost / OpenCost, ServiceNow / CSDM, Atlassian / Jira Service Management, BMC, Freshservice, Ivanti, and **KCS®** (registered service mark of the Consortium for Service Innovation) are trademarks or service marks of their respective owners.
+- **Cloud, AI, ITSM, and Tooling Marks**: Google Cloud, Google ADK, Gemini, AWS, Microsoft Azure, Microsoft Word / PowerPoint / Excel / Project / Visio / Teams / SharePoint, Anthropic Claude, Cognizant neuro-san, draw.io / diagrams.net, Terraform, Pulumi, Kubecost / OpenCost, Kubernetes® (CNCF), GitHub / GitHub Actions, GitLab, Azure DevOps, Jenkins, Slack, PagerDuty, ServiceNow / CSDM, Atlassian / Jira Service Management / Confluence, BMC, Freshservice, Ivanti, and **KCS®** (registered service mark of the Consortium for Service Innovation) are trademarks or service marks of their respective owners.
 
 ---
 
@@ -42,4 +42,4 @@ Users building custom deployments or Docker images should still review transitiv
 
 ## 4. Illustrative Examples & Test Data
 
-All example organizations, RFPs, architectures, financials, and sample documents under `examples/` (such as `Acme HyperScale Cloud Corp`, `Meridian Global Services Ltd`, `Apex ServiceDesk Global`, `Apex Global IT Ops`, `Harborview Health Systems`, `Sinister Corp`, `MetroLink Regional Transit Authority`, and `Harborlight Digital`) are fictional, illustrative fixtures created solely to demonstrate and test the tooling.
+All example organizations, individual persona names (such as `Claire Henderson`), RFPs, architectures, financials, and sample documents under `examples/` (such as `Acme HyperScale Cloud Corp`, `Meridian Global Services Ltd`, `Apex ServiceDesk Global`, `Apex Global IT Ops`, `Harborview Health Systems`, `Sinister Corp`, `MetroLink Regional Transit Authority`, and `Harborlight Digital`) are fictional, illustrative fixtures created solely to demonstrate and test the tooling.

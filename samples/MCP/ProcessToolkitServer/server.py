@@ -78,6 +78,7 @@ from process_toolkit.finops.etl import (
     inspect_finops_directory_assets as _inspect_finops_directory_assets,
 )
 from process_toolkit.finops.validation import (
+    suggest_finops_maturity_rating as _suggest_finops_maturity_rating,
     summarize_finops_lens_bottlenecks as _summarize_finops_lens_bottlenecks,
 )
 from process_toolkit.finops.simulation import (
@@ -98,6 +99,7 @@ from process_toolkit.itsm_maturity.etl import (
     inspect_itsm_maturity_directory_assets as _inspect_itsm_maturity_directory_assets,
 )
 from process_toolkit.itsm_maturity.validation import (
+    suggest_itsm_maturity_rating as _suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks as _summarize_itsm_dimension_bottlenecks,
 )
 from process_toolkit.itsm_maturity.simulation import (
@@ -765,6 +767,21 @@ def summarize_finops_lens_bottlenecks(
 
 
 @mcp.tool
+def suggest_finops_maturity_rating(
+    data: Optional[dict] = None,
+    interview_notes: Optional[str] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Computes an objective suggested FinOps Foundation maturity rating (Crawl / Walk / Run,
+    1.0-5.0 scale) from the session's saved partial/full FinOps assessment and/or free-form
+    interview notes, comparing objective evidence against subjective self-ratings."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _suggest_finops_maturity_rating(json_content=data, interview_notes=interview_notes)
+
+
+@mcp.tool
 def simulate_finops(
     data: Optional[dict] = None, session_id: Optional[str] = None
 ) -> dict:
@@ -916,6 +933,21 @@ def summarize_itsm_dimension_bottlenecks(
         if not data:
             data = dispatch.DOMAINS["itsm_maturity"].load_context()
         return _summarize_itsm_dimension_bottlenecks(data)
+
+
+@mcp.tool
+def suggest_itsm_maturity_rating(
+    data: Optional[dict] = None,
+    interview_notes: Optional[str] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Computes an objective suggested Vendor-Neutral ITSM Maturity rating (Initial -> Optimizing,
+    1.0-5.0 scale) from the session's saved partial/full ITSM maturity assessment and/or free-form
+    discovery notes, comparing objective evidence against subjective self-ratings and flagging Fragile Heroics."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["itsm_maturity"].load_context()
+        return _suggest_itsm_maturity_rating(json_content=data, interview_notes=interview_notes)
 
 
 @mcp.tool

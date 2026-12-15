@@ -418,6 +418,27 @@ class TestItsmMaturityMcpTools:
             assert deck_res["deck"]["filename"].endswith(".pptx")
             assert deck_res["deck"]["size_bytes"] > 0
 
+            itsm_rating = (await client.call_tool(
+                "suggest_itsm_maturity_rating",
+                {
+                    "session_id": "itsm-mat-mcp-1",
+                    "interview_notes": "Weekly manual CAB and CMDB in spreadsheets.",
+                },
+            )).data
+            assert itsm_rating["has_data"] is True
+            assert itsm_rating["overall_suggested_rating"] in ("Initial", "Developing", "Defined", "Managed", "Optimizing")
+
+            fin_rating = (await client.call_tool(
+                "suggest_finops_maturity_rating",
+                {
+                    "interview_notes": "Tagging compliance is 42% in Azure and shared costs are allocated manually in Excel.",
+                    "session_id": "finops-rating-mcp-1",
+                },
+            )).data
+            assert fin_rating["has_data"] is True
+            assert fin_rating["overall_suggested_rating"] == "Crawl"
+            assert len(fin_rating["unassessed_domains"]) > 0
+
 
 
 

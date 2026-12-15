@@ -10,6 +10,7 @@ from .spreadsheet import (
 from .update import update_itsm_maturity_assessment
 from .validation import (
     ItsmMaturityMissingCriticalDataError,
+    suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "import_itsm_maturity_spreadsheet",
     "update_itsm_maturity_assessment",
     "ItsmMaturityMissingCriticalDataError",
+    "suggest_itsm_maturity_rating",
     "summarize_itsm_dimension_bottlenecks",
 ]
