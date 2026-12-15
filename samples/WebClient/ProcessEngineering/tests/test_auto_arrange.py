@@ -92,10 +92,12 @@ def test_chat_auto_arrange_resets_resized_response_containers():
     end = app.index("\n\n  el.saveChatBtn", start)
     auto_arrange = app[start:end]
 
-    assert "resize: horizontal" in css
+    chat_container_rule = css.split(".chat-container {", 1)[1].split("}", 1)[0]
+    agent_column_rule = css.split(".message-row.agent .message-col {", 1)[1].split("}", 1)[0]
+    assert "resize: both" in chat_container_rule
+    assert "max-width: 100%" in agent_column_rule
     assert ".message-row.agent .bubble.chat-response-resizable" in css
     assert ".bubble .markdown-chart" in css
-    assert "resize: both" in css
     assert app.count('bubble.classList.add("chat-response-resizable")') == 2
 
     script = f"""

@@ -1856,7 +1856,7 @@ input[type="range"]:disabled {
   flex-direction: column;
   gap: 18px;
   min-height: 100%;
-  resize: horizontal;
+  resize: both;
   overflow: auto;
 }
 
@@ -1940,6 +1940,10 @@ input[type="range"]:disabled {
   flex-direction: column;
   gap: 4px;
   max-width: 78%;
+}
+
+.message-row.agent .message-col {
+  max-width: 100%;
 }
 
 .message-row.user .message-col { align-items: flex-end; }
