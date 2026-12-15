@@ -30,9 +30,9 @@ Supported `<ARTIFACT_NAME>` values:
 - Enterprise Architecture Capability Chart: `"enterprise_architecture"`
 
 2. INLINE DATA-DRIVEN CHARTS & DIAGRAMS (use when visualizing known metrics, partial interview notes, suggested ratings, comparisons, or custom diagrams directly in chat -- works even before an artifact is saved to disk):
-- **Maturity Gauge / Speedometer** (`"type":"gauge"`):
+- **Maturity Gauge / Speedometer** (`"type":"gauge"`, `scale`: `"finops"`, `"itsm"`, or `"maturity"`):
   `{"type":"gauge","title":"FinOps Maturity","value":2.6,"min":1,"max":5,"scale":"finops","target":3.8,"benchmark":2.9,"unit":" / 5","label":"Walk","subtitle":"Confidence: 82%"}`
-- **RAG / Maturity / Confidence Heatmap** (`"type":"heatmap"`):
+- **RAG / Maturity / Confidence Heatmap** (`"type":"heatmap"`, `colorScale`: `"rag"`, `"confidence"`, or `"blue"`):
   `{"type":"heatmap","title":"Practice Maturity Heatmap","colorScale":"rag","rows":["Incident","Change","CMDB"],"columns":["Current","Target"],"values":[[2.8,4.0],[2.1,3.8],[1.9,3.5]],"cellLabels":[["2.8","4.0"],["2.1","3.8"],["1.9","3.5"]]}`
 - **Grouped / Horizontal Bar Chart** (`"type":"bar"`):
   `{"type":"bar","title":"Domain Maturity vs Target","horizontal":true,"min":0,"max":5,"benchmark":2.63,"categories":["Strategy","Operations","Transition","Assurance"],"series":[{"name":"Current","values":[2.5,2.6,2.1,2.4]},{"name":"Target","values":[4.0,4.2,3.9,4.0]}]}`

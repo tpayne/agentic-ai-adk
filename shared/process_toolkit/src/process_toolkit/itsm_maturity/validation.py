@@ -2133,7 +2133,8 @@ def suggest_itsm_maturity_rating(
     if isinstance(es.get("maturity_score"), (int, float)) and not isinstance(es.get("maturity_score"), bool):
         subj_ov_score = round(float(es["maturity_score"]), 2)
     elif subj_ov_label:
-        subj_ov_score = maturity_label_to_score(subj_ov_label)
+        parsed_ov = maturity_label_to_score(subj_ov_label, default=-1.0)
+        subj_ov_score = parsed_ov if parsed_ov >= 0.0 else None
 
     ov_delta: Optional[float] = None
     ov_verdict = "No Self-Rating Provided"

@@ -1002,7 +1002,17 @@
   // and local to THIS client (transcript, network graph, usage history),
   // never persisted across a reload anyway (see loadState/saveState). Does
   // NOT touch the server; callers are responsible for that first.
+  const inlineArtifactBlobUrls = new Set();
+
+  function revokeAllInlineArtifactBlobUrls() {
+    inlineArtifactBlobUrls.forEach((u) => {
+      try { URL.revokeObjectURL(u); } catch { /* ignore */ }
+    });
+    inlineArtifactBlobUrls.clear();
+  }
+
   function clearLocalChatState() {
+    revokeAllInlineArtifactBlobUrls();
     setSessionId(null);
     el.chatContainer.innerHTML = "";
     el.chatContainer.appendChild(el.emptyState);
@@ -1316,10 +1326,39 @@
   // Markdown-lite rendering (no external dependency)
   // ---------------------------------------------------------------
   function escapeHtml(text) {
-    return text
+    return String(text)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function setSanitizedDiagramLabel(elTarget, rawHtml) {
+    elTarget.replaceChildren();
+    if (!rawHtml) return;
+    const allowedTags = new Set(["B", "STRONG", "I", "EM", "BR", "SPAN"]);
+    try {
+      const parsed = new DOMParser().parseFromString(String(rawHtml), "text/html");
+      const copyNodes = (srcParent, dstParent) => {
+        srcParent.childNodes.forEach((node) => {
+          if (node.nodeType === 3) {
+            dstParent.appendChild(document.createTextNode(node.nodeValue || ""));
+          } else if (node.nodeType === 1) {
+            if (allowedTags.has(node.tagName)) {
+              const clean = document.createElement(node.tagName.toLowerCase());
+              copyNodes(node, clean);
+              dstParent.appendChild(clean);
+            } else {
+              copyNodes(node, dstParent);
+            }
+          }
+        });
+      };
+      copyNodes(parsed.body, elTarget);
+    } catch {
+      elTarget.textContent = String(rawHtml).replace(/<[^>]*>/g, "");
+    }
   }
 
   function renderInline(text) {
@@ -1439,10 +1478,24 @@
     //    PERT/CPM PNG, process swimlane, design flow, FinOps/ITSM/EA
     //    executive charts -- hydrated asynchronously after mount)
     // -------------------------------------------------------------
+    const ALLOWED_INLINE_ARTIFACTS = new Set([
+      ...Object.keys(DIAGRAM_META),
+      "process",
+      "design",
+      "itsm",
+      "finops",
+      "itsm_maturity",
+      "smm",
+      "itsm_assessment",
+      "enterprise_architecture",
+      "ea",
+      "togaf",
+    ]);
+
     if (chart.type === "artifact") {
       const artifactName = typeof chart.artifact === "string" ? chart.artifact.trim() : "";
-      if (!artifactName) {
-        return fallback("Artifact embed requires an 'artifact' name (e.g. cloudarch, process, finops, itsm_maturity)");
+      if (!artifactName || !ALLOWED_INLINE_ARTIFACTS.has(artifactName)) {
+        return fallback("Artifact embed requires a supported 'artifact' name (e.g. cloudarch, process, design, itsm, finops, itsm_maturity, enterprise_architecture)");
       }
       const view = typeof chart.view === "string" ? chart.view.trim() : "default";
       const isDiagramTabArtifact = Object.prototype.hasOwnProperty.call(DIAGRAM_META, artifactName);
@@ -1483,6 +1536,9 @@
           ? chart.min : (chart.type === "bar" ? Math.min(0, ...allVals) : Math.min(...allVals));
         let maxValue = chart.max !== undefined && Number.isFinite(chart.max)
           ? chart.max : (chart.type === "bar" ? Math.max(0, ...allVals) : Math.max(...allVals));
+        if (minValue > maxValue) {
+          const tmpV = minValue; minValue = maxValue; maxValue = tmpV;
+        }
         if (minValue === maxValue) { minValue -= 1; maxValue += 1; }
 
         const legendItems = series.map((s, idx) => {
@@ -1492,24 +1548,35 @@
         if (bench !== null) {
           legendItems.push({ name: String(chart.benchmarkLabel || `Benchmark (${numberText(bench)}${unit})`), color: "#dc2626", dashed: true });
         }
+        const renderWrappedLegend = (items, startX, maxW, colW = 128, startY = 10) => {
+          const perRow = Math.max(1, Math.floor((maxW - startX) / colW));
+          const rowsCount = Math.ceil(items.length / perRow);
+          const markup = items.map((it, idx) => {
+            const col = idx % perRow;
+            const row = Math.floor(idx / perRow);
+            const lx = startX + col * colW;
+            const ly = startY + row * 18;
+            const sw = it.dashed
+              ? `<line x1="${lx}" y1="${ly + 5}" x2="${lx + 14}" y2="${ly + 5}" stroke="${it.color}" stroke-width="2" stroke-dasharray="4,2"/>`
+              : `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="${it.color}"/>`;
+            return `${sw}<text x="${lx + 16}" y="${ly + 9}" class="chart-legend-text">${safeText(trunc(it.name, 16))}</text>`;
+          }).join("");
+          return { markup, height: rowsCount * 18 + 8 };
+        };
+        const clampedZero = Math.min(maxValue, Math.max(minValue, 0));
 
         if (chart.type === "bar" && chart.horizontal) {
           const left = 168;
           const right = 54;
-          const top = 34;
+          const width = 680;
+          const legendRes = renderWrappedLegend(legendItems, left, width - 16, 130, 8);
+          const top = Math.max(34, legendRes.height + 10);
           const bottom = 36;
           const rowH = Math.max(26, series.length * 14 + 14);
-          const width = 680;
           const height = top + categories.length * rowH + bottom;
           const plotW = width - left - right;
           const xOf = (v) => left + ((v - minValue) / (maxValue - minValue)) * plotW;
-          const legendSvg = legendItems.map((it, idx) => {
-            const lx = left + idx * 130;
-            const sw = it.dashed
-              ? `<line x1="${lx}" y1="14" x2="${lx + 14}" y2="14" stroke="${it.color}" stroke-width="2" stroke-dasharray="4,2"/>`
-              : `<rect x="${lx}" y="9" width="10" height="10" rx="2" fill="${it.color}"/>`;
-            return `${sw}<text x="${lx + 16}" y="18" class="chart-legend-text">${safeText(trunc(it.name, 18))}</text>`;
-          }).join("");
+          const legendSvg = legendRes.markup;
           let grid = "";
           for (let g = 0; g <= 4; g += 1) {
             const gv = minValue + (g / 4) * (maxValue - minValue);
@@ -1523,7 +1590,7 @@
             const label = `<text x="${left - 8}" y="${rowY + rowH / 2 + 4}" text-anchor="end" class="chart-axis-label"><title>${safeText(cat)}</title>${safeText(trunc(cat, 24))}</text>`;
             const rects = series.map((s, sIdx) => {
               const val = s.values[cIdx];
-              const x0 = xOf(Math.max(0, minValue));
+              const x0 = xOf(clampedZero);
               const x1 = xOf(val);
               const bx = Math.min(x0, x1);
               const bw = Math.max(2, Math.abs(x1 - x0));
@@ -1542,21 +1609,16 @@
 
         // Vertical grouped bar or multi-series line
         const width = 680;
-        const height = 360;
         const left = 56;
         const right = 20;
-        const top = 42;
+        const legendRes = renderWrappedLegend(legendItems, left, width - right, 128, 10);
+        const top = Math.max(42, legendRes.height + 14);
+        const height = 318 + top;
         const bottom = 68;
         const plotW = width - left - right;
         const plotH = height - top - bottom;
         const yOf = (v) => top + ((maxValue - v) / (maxValue - minValue)) * plotH;
-        const legendSvg = legendItems.map((it, idx) => {
-          const lx = left + idx * 128;
-          const sw = it.dashed
-            ? `<line x1="${lx}" y1="16" x2="${lx + 14}" y2="16" stroke="${it.color}" stroke-width="2" stroke-dasharray="4,2"/>`
-            : `<rect x="${lx}" y="11" width="10" height="10" rx="2" fill="${it.color}"/>`;
-          return `${sw}<text x="${lx + 16}" y="20" class="chart-legend-text">${safeText(trunc(it.name, 16))}</text>`;
-        }).join("");
+        const legendSvg = legendRes.markup;
         let grid = "";
         for (let g = 0; g <= 4; g += 1) {
           const gv = minValue + (g / 4) * (maxValue - minValue);
@@ -1564,7 +1626,7 @@
           grid += `<line x1="${left}" y1="${gy}" x2="${width - right}" y2="${gy}" class="chart-gridline"/>` +
             `<text x="${left - 6}" y="${gy + 4}" text-anchor="end" class="chart-axis-label">${safeText(numberText(gv))}${safeText(unit)}</text>`;
         }
-        const axes = `<path d="M${left} ${top}V${top + plotH}H${width - right}" fill="none" stroke="#64748b" stroke-width="1"/>`;
+        const axes = `<path d="M${left} ${top}V${top + plotH}H${width - right}" fill="none" stroke="var(--text-muted, #64748b)" stroke-width="1"/>`;
         const band = plotW / categories.length;
         const catLabels = categories.map((cat, idx) => {
           const lx = left + (idx + 0.5) * band;
@@ -1577,7 +1639,7 @@
         if (chart.type === "bar") {
           const groupW = band * 0.76;
           const barW = Math.max(8, Math.min(34, groupW / series.length - 2));
-          const baseline = yOf(Math.max(minValue, 0));
+          const baseline = yOf(clampedZero);
           const bars = categories.map((cat, cIdx) => {
             const gx = left + cIdx * band + (band - (barW + 2) * series.length) / 2;
             return series.map((s, sIdx) => {
@@ -1622,7 +1684,11 @@
         ? chart.min : (chart.type === "bar" ? Math.min(0, ...values) : Math.min(...values));
       let maxValue = chart.max !== undefined && Number.isFinite(chart.max)
         ? chart.max : (chart.type === "bar" ? Math.max(0, ...values) : Math.max(...values));
+      if (minValue > maxValue) {
+        const tmpV = minValue; minValue = maxValue; maxValue = tmpV;
+      }
       if (minValue === maxValue) { minValue -= 1; maxValue += 1; }
+      const clampedZeroSingle = Math.min(maxValue, Math.max(minValue, 0));
 
       if (chart.type === "bar" && chart.horizontal) {
         const width = 660;
@@ -1634,7 +1700,7 @@
         const height = top + points.length * rowH + bottom;
         const plotW = width - left - right;
         const xOf = (v) => left + ((v - minValue) / (maxValue - minValue)) * plotW;
-        const base = xOf(Math.max(0, minValue));
+        const base = xOf(clampedZeroSingle);
         const rows = points.map((point, idx) => {
           const y0 = top + idx * rowH;
           const x1 = xOf(point.value);
@@ -1661,9 +1727,11 @@
       const plotHeight = height - top - bottom;
       const y = (value) => top + ((maxValue - value) / (maxValue - minValue)) * plotHeight;
       const x = (index) => left + (points.length === 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
-      const axes = `<path d="M${left} ${top}V${top + plotHeight}H${width - right}" fill="none" stroke="#64748b" stroke-width="1"/>`;
+      const axes = `<path d="M${left} ${top}V${top + plotHeight}H${width - right}" fill="none" stroke="var(--text-muted, #64748b)" stroke-width="1"/>`;
       const labels = points.map((point, index) => {
-        const labelX = points.length === 1 ? left + plotWidth / 2 : left + (index + 0.5) * (plotWidth / points.length);
+        const labelX = chart.type === "line"
+          ? x(index)
+          : (points.length === 1 ? left + plotWidth / 2 : left + (index + 0.5) * (plotWidth / points.length));
         const label = String(point.label);
         const shortLabel = label.length > 14 ? `${label.slice(0, 13)}…` : label;
         return `<text x="${labelX}" y="${top + plotHeight + 20}" text-anchor="middle" class="chart-axis-label"><title>${safeText(label)}</title>${safeText(shortLabel)}</text>`;
@@ -1675,7 +1743,7 @@
       if (chart.type === "bar") {
         const band = plotWidth / points.length;
         const barWidth = Math.min(42, band * 0.68);
-        const baseline = y(0);
+        const baseline = y(clampedZeroSingle);
         const bars = points.map((point, index) => {
           const valueY = y(point.value);
           const barY = Math.min(valueY, baseline);
@@ -1716,7 +1784,8 @@
       const left = 166;
       const top = 56;
       const legendH = colorScale === "rag" || colorScale === "confidence" ? 28 : 0;
-      const width = left + columns.length * cellWidth + 20;
+      const minLegendWidth = (colorScale === "rag" || colorScale === "confidence") ? 420 : 0;
+      const width = Math.max(left + columns.length * cellWidth + 20, minLegendWidth);
       const height = top + rows.length * cellHeight + 24 + legendH;
       const flatValues = values.flat();
       const minValue = Math.min(...flatValues);
@@ -1762,16 +1831,18 @@
       let legend = "";
       if (colorScale === "rag") {
         const ly = height - 18;
+        const lx = 16;
         legend =
-          `<rect x="${left}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${left + 14}" y="${ly + 9}" class="chart-legend-text">&lt;${lowThresh} Critical Gap</text>` +
-          `<rect x="${left + 118}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${left + 132}" y="${ly + 9}" class="chart-legend-text">${lowThresh}–${(highThresh - 0.01).toFixed(1)} Developing</text>` +
-          `<rect x="${left + 252}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${left + 266}" y="${ly + 9}" class="chart-legend-text">&ge;${highThresh} Defined+</text>`;
+          `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${lx + 14}" y="${ly + 9}" class="chart-legend-text">&lt;${lowThresh} Critical Gap</text>` +
+          `<rect x="${lx + 126}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${lx + 140}" y="${ly + 9}" class="chart-legend-text">${lowThresh}–&lt;${highThresh} Developing</text>` +
+          `<rect x="${lx + 278}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${lx + 292}" y="${ly + 9}" class="chart-legend-text">&ge;${highThresh} Defined+</text>`;
       } else if (colorScale === "confidence") {
         const ly = height - 18;
+        const lx = 16;
         legend =
-          `<rect x="${left}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${left + 14}" y="${ly + 9}" class="chart-legend-text">Low (&lt;55%)</text>` +
-          `<rect x="${left + 104}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${left + 118}" y="${ly + 9}" class="chart-legend-text">Medium (55–79%)</text>` +
-          `<rect x="${left + 236}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${left + 250}" y="${ly + 9}" class="chart-legend-text">High (&ge;80%)</text>`;
+          `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${lx + 14}" y="${ly + 9}" class="chart-legend-text">Low (&lt;55%)</text>` +
+          `<rect x="${lx + 110}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${lx + 124}" y="${ly + 9}" class="chart-legend-text">Medium (55–79%)</text>` +
+          `<rect x="${lx + 252}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${lx + 266}" y="${ly + 9}" class="chart-legend-text">High (&ge;80%)</text>`;
       }
       return svg(width, height, `${columnLabels}${rowLabels}${cells}${legend}`);
     }
@@ -1788,8 +1859,9 @@
         return fallback("Gauges need a finite value and a max greater than min");
       }
 
+      const subtitle = typeof chart.subtitle === "string" ? chart.subtitle : "";
       const width = 480;
-      const height = 290;
+      const height = subtitle ? 308 : 290;
       const centerX = 240;
       const centerY = 218;
       const radius = 152;
@@ -1807,7 +1879,12 @@
       };
 
       const scaleMode = typeof chart.scale === "string" ? chart.scale.toLowerCase() : "";
-      let bands = Array.isArray(chart.bands) ? chart.bands : null;
+      let bands = Array.isArray(chart.bands)
+        ? chart.bands.filter((b) => b && typeof b === "object" && Number.isFinite(b.from) && Number.isFinite(b.to) && b.to > b.from)
+        : null;
+      if (Array.isArray(chart.bands) && !bands.length) {
+        return fallback("Gauge bands need objects with finite numeric 'from' < 'to'");
+      }
       if (!bands && (scaleMode === "finops" || scaleMode === "itsm" || scaleMode === "maturity" || (minimum <= 1 && maximum === 5))) {
         bands = scaleMode === "finops"
           ? [
@@ -1825,7 +1902,6 @@
 
       const unit = typeof chart.unit === "string" ? chart.unit : "";
       const label = typeof chart.label === "string" ? chart.label : "";
-      const subtitle = typeof chart.subtitle === "string" ? chart.subtitle : "";
       const valueLabel = `${numberText(chart.value)}${unit}`;
 
       let trackSvg = "";
@@ -1833,14 +1909,14 @@
         trackSvg = bands.map((b) => arcSegment(b.from, b.to, safeColor(b.color, "#94a3b8"), 24)).join("");
         const needleEnd = arcPt(chart.value, radius - 14);
         const needleSvg =
-          `<line x1="${centerX}" y1="${centerY}" x2="${needleEnd.x.toFixed(1)}" y2="${needleEnd.y.toFixed(1)}" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round"/>` +
-          `<circle cx="${centerX}" cy="${centerY}" r="7" fill="#1e293b"/>`;
+          `<line x1="${centerX}" y1="${centerY}" x2="${needleEnd.x.toFixed(1)}" y2="${needleEnd.y.toFixed(1)}" stroke="var(--text, #1e293b)" stroke-width="3.5" stroke-linecap="round"/>` +
+          `<circle cx="${centerX}" cy="${centerY}" r="7" fill="var(--text, #1e293b)"/>`;
         trackSvg += needleSvg;
       } else {
         const endPt = arcPt(chart.value);
         trackSvg =
-          `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${centerX + radius} ${centerY}" fill="none" stroke="#dbeafe" stroke-width="26" stroke-linecap="round"/>` +
-          `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${endPt.x.toFixed(1)} ${endPt.y.toFixed(1)}" fill="none" stroke="#2563eb" stroke-width="26" stroke-linecap="round"/>`;
+          `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${centerX + radius} ${centerY}" fill="none" stroke="var(--border, #dbeafe)" stroke-width="26" stroke-linecap="round"/>` +
+          `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${endPt.x.toFixed(1)} ${endPt.y.toFixed(1)}" fill="none" stroke="var(--accent, #2563eb)" stroke-width="26" stroke-linecap="round"/>`;
       }
 
       let markersSvg = "";
@@ -1848,15 +1924,15 @@
         const ti = arcPt(chart.target, radius - 18);
         const to = arcPt(chart.target, radius + 18);
         const tl = arcPt(chart.target, radius + 30);
-        markersSvg += `<line x1="${ti.x.toFixed(1)}" y1="${ti.y.toFixed(1)}" x2="${to.x.toFixed(1)}" y2="${to.y.toFixed(1)}" stroke="#2563eb" stroke-width="3"/>` +
-          `<text x="${tl.x.toFixed(1)}" y="${tl.y.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#2563eb">Target ${numberText(chart.target)}</text>`;
+        markersSvg += `<line x1="${ti.x.toFixed(1)}" y1="${ti.y.toFixed(1)}" x2="${to.x.toFixed(1)}" y2="${to.y.toFixed(1)}" stroke="var(--accent, #2563eb)" stroke-width="3"/>` +
+          `<text x="${tl.x.toFixed(1)}" y="${tl.y.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent, #2563eb)">Target ${numberText(chart.target)}</text>`;
       }
       if (typeof chart.benchmark === "number" && Number.isFinite(chart.benchmark)) {
         const bi = arcPt(chart.benchmark, radius - 16);
         const bo = arcPt(chart.benchmark, radius + 16);
         const bl = arcPt(chart.benchmark, radius + 28);
-        markersSvg += `<line x1="${bi.x.toFixed(1)}" y1="${bi.y.toFixed(1)}" x2="${bo.x.toFixed(1)}" y2="${bo.y.toFixed(1)}" stroke="#64748b" stroke-width="2.2" stroke-dasharray="3,2"/>` +
-          `<text x="${bl.x.toFixed(1)}" y="${bl.y.toFixed(1)}" text-anchor="middle" font-size="9.5" fill="#64748b">Bench ${numberText(chart.benchmark)}</text>`;
+        markersSvg += `<line x1="${bi.x.toFixed(1)}" y1="${bi.y.toFixed(1)}" x2="${bo.x.toFixed(1)}" y2="${bo.y.toFixed(1)}" stroke="var(--text-muted, #64748b)" stroke-width="2.2" stroke-dasharray="3,2"/>` +
+          `<text x="${bl.x.toFixed(1)}" y="${bl.y.toFixed(1)}" text-anchor="middle" font-size="9.5" fill="var(--text-muted, #64748b)">Bench ${numberText(chart.benchmark)}</text>`;
       }
 
       const minMaxSvg =
@@ -1885,15 +1961,19 @@
       }
       const maxVal = typeof chart.max === "number" && chart.max > 0
         ? chart.max : Math.max(4, ...series.flatMap((s) => s.values));
-      const width = 560;
-      const height = 390;
-      const cx = 280;
-      const cy = 205;
-      const R = 128;
+      const width = 580;
+      const legendPerRow = 3;
+      const legendRows = Math.ceil(series.length / legendPerRow);
+      const legendH = legendRows * 18 + 14;
+      const cx = 290;
+      const R = 122;
+      const cy = legendH + R + 42;
+      const height = cy + R + 44;
       const rings = 4;
-      const pt = (idx, val) => {
+      const pt = (idx, val, clamp = true) => {
         const a = -Math.PI / 2 + (idx * 2 * Math.PI) / axes.length;
-        const r = R * Math.max(0, Math.min(1, val / maxVal));
+        const frac = clamp ? Math.max(0, Math.min(1, val / maxVal)) : Math.max(0, val / maxVal);
+        const r = R * frac;
         return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
       };
       let webSvg = "";
@@ -1904,11 +1984,11 @@
           return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
         }).join(" ");
         webSvg += `<polygon points="${poly}" fill="none" class="chart-gridline"/>` +
-          `<text x="${cx + 4}" y="${(cy - (R * r) / rings + 3).toFixed(1)}" class="chart-axis-label" font-size="9">${safeText(numberText(rv))}</text>`;
+          `<text x="${cx + 4}" y="${(cy - (R * r) / rings + 3).toFixed(1)}" class="chart-ring-label">${safeText(numberText(rv))}</text>`;
       }
       const spokesSvg = axes.map((label, i) => {
         const p = pt(i, maxVal);
-        const lp = pt(i, maxVal * 1.19);
+        const lp = pt(i, maxVal * 1.2, false);
         const anchor = Math.abs(lp.x - cx) < 12 ? "middle" : (lp.x > cx ? "start" : "end");
         return `<line x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" class="chart-gridline"/>` +
           `<text x="${lp.x.toFixed(1)}" y="${(lp.y + 4).toFixed(1)}" text-anchor="${anchor}" class="chart-axis-label" font-weight="600">${safeText(trunc(label, 20))}</text>`;
@@ -1927,8 +2007,11 @@
       }).join("");
       const legendSvg = series.map((s, idx) => {
         const color = safeColor(s.color, CHART_PALETTE[idx % CHART_PALETTE.length]);
-        const lx = 36 + idx * 140;
-        return `<rect x="${lx}" y="12" width="11" height="11" rx="2" fill="${color}"/><text x="${lx + 16}" y="21" class="chart-legend-text">${safeText(trunc(s.name || `Series ${idx + 1}`, 18))}</text>`;
+        const col = idx % legendPerRow;
+        const row = Math.floor(idx / legendPerRow);
+        const lx = 28 + col * 176;
+        const ly = 10 + row * 18;
+        return `<rect x="${lx}" y="${ly}" width="11" height="11" rx="2" fill="${color}"/><text x="${lx + 16}" y="${ly + 9}" class="chart-legend-text">${safeText(trunc(s.name || `Series ${idx + 1}`, 20))}</text>`;
       }).join("");
       return svg(width, height, `${legendSvg}${webSvg}${spokesSvg}${polySvg}`);
     }
@@ -1978,9 +2061,9 @@
         const y1 = yOf(Math.max(c.start, c.end));
         const y2 = yOf(Math.min(c.start, c.end));
         const bh = Math.max(2, y2 - y1);
-        const fill = c.isTotal ? "#1e3a8a" : (c.value < 0 ? "#16a34a" : "#dc2626");
-        const sign = !c.isTotal && c.value > 0 ? "+" : "";
-        const valText = `${sign}${prefix}${numberText(c.value)}${unit}`;
+        const fill = c.isTotal ? "#2563eb" : (c.value < 0 ? "#16a34a" : "#dc2626");
+        const sign = c.value < 0 ? "-" : (!c.isTotal && c.value > 0 ? "+" : "");
+        const valText = `${sign}${prefix}${numberText(Math.abs(c.value))}${unit}`;
         content += `<rect x="${bx}" y="${y1}" width="${barW}" height="${bh}" rx="3" fill="${fill}"><title>${safeText(c.label)}: ${safeText(valText)}</title></rect>` +
           `<text x="${bx + barW / 2}" y="${y1 - 6}" text-anchor="middle" class="chart-value" font-weight="600">${safeText(valText)}</text>`;
         if (idx < computed.length - 1) {
@@ -2031,10 +2114,10 @@
         `<rect x="${midX}" y="${midY}" width="${plotW / 2}" height="${plotH / 2}" fill="#dc2626" fill-opacity="0.06"/>` +
         `<line x1="${midX}" y1="${top}" x2="${midX}" y2="${top + plotH}" stroke="#94a3b8" stroke-dasharray="4,3"/>` +
         `<line x1="${left}" y1="${midY}" x2="${left + plotW}" y2="${midY}" stroke="#94a3b8" stroke-dasharray="4,3"/>` +
-        `<text x="${left + 10}" y="${top + 16}" font-size="11" font-weight="700" fill="#15803d">${safeText(qLabels[0])}</text>` +
-        `<text x="${left + plotW - 10}" y="${top + 16}" text-anchor="end" font-size="11" font-weight="700" fill="#1d4ed8">${safeText(qLabels[1])}</text>` +
-        `<text x="${left + 10}" y="${top + plotH - 8}" font-size="11" font-weight="700" fill="#b45309">${safeText(qLabels[2])}</text>` +
-        `<text x="${left + plotW - 10}" y="${top + plotH - 8}" text-anchor="end" font-size="11" font-weight="700" fill="#b91c1c">${safeText(qLabels[3])}</text>`;
+        `<text x="${left + 10}" y="${top + 16}" font-size="11" font-weight="700" fill="#16a34a">${safeText(qLabels[0])}</text>` +
+        `<text x="${left + plotW - 10}" y="${top + 16}" text-anchor="end" font-size="11" font-weight="700" fill="#3b82f6">${safeText(qLabels[1])}</text>` +
+        `<text x="${left + 10}" y="${top + plotH - 8}" font-size="11" font-weight="700" fill="#d97706">${safeText(qLabels[2])}</text>` +
+        `<text x="${left + plotW - 10}" y="${top + plotH - 8}" text-anchor="end" font-size="11" font-weight="700" fill="#ef4444">${safeText(qLabels[3])}</text>`;
       const axes =
         `<rect x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="none" stroke="#64748b" stroke-width="1"/>` +
         `<text x="${left + plotW / 2}" y="${height - 14}" text-anchor="middle" class="chart-axis-label" font-weight="600">${safeText(chart.xLabel || "Effort / Complexity")}</text>` +
@@ -2109,7 +2192,7 @@
         startAngle = endAngle;
       });
       const centerText = chart.type === "donut"
-        ? `<text x="${cx}" y="${cy - 2}" text-anchor="middle" class="chart-value" font-size="16" font-weight="700">${safeText(chart.centerLabel || `${numberText(total)}${unit}`)}</text>` +
+        ? `<text x="${cx}" y="${cy - 2}" text-anchor="middle" class="chart-donut-center">${safeText(chart.centerLabel || `${numberText(total)}${unit}`)}</text>` +
           (chart.centerSublabel ? `<text x="${cx}" y="${cy + 15}" text-anchor="middle" class="chart-axis-label">${safeText(trunc(chart.centerSublabel, 14))}</text>` : "")
         : "";
       return svg(width, height, `${slices}${centerText}${legend}`);
@@ -2119,7 +2202,7 @@
     // 8. Process / ITSM Swimlane Diagram
     // -------------------------------------------------------------
     if (chart.type === "swimlane") {
-      const steps = Array.isArray(chart.steps) ? chart.steps : [];
+      const steps = Array.isArray(chart.steps) ? chart.steps.filter((s) => s && typeof s === "object") : [];
       if (!steps.length || steps.length > 36) {
         return fallback("Swimlane diagrams need 1–36 steps with {id, lane, label}");
       }
@@ -2174,7 +2257,7 @@
       const width = laneHeaderW + (maxCol + 1) * colW + pad * 2;
       const height = laneSet.length * laneH + pad * 2;
 
-      const defs = `<defs><marker id="${uid}-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#475569"/></marker></defs>`;
+      const defs = `<defs><marker id="${uid}-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--text-muted, #475569)"/></marker></defs>`;
       let lanesSvg = "";
       laneSet.forEach((lane, idx) => {
         const ly = pad + idx * laneH;
@@ -2212,7 +2295,7 @@
           const stroke = kind === "start" ? "#16a34a" : "#dc2626";
           nodesSvg += `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="2"><title>${safeText(st.label)}</title></rect>`;
         } else {
-          nodesSvg += `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="8" fill="var(--panel, #ffffff)" stroke="${accent}" stroke-width="1.8"><title>${safeText(st.label)}</title></rect>`;
+          nodesSvg += `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="8" fill="var(--bg-elevated, #ffffff)" stroke="${accent}" stroke-width="1.8"><title>${safeText(st.label)}</title></rect>`;
         }
         const labelLines = wrapLines(st.label, kind === "decision" ? 13 : 18, 2);
         const textFill = (kind === "decision" || kind === "start" || kind === "end") ? "#0f172a" : "var(--text, #1e293b)";
@@ -2221,7 +2304,7 @@
           nodesSvg += `<text x="${cx}" y="${ty0 + li * 12}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${textFill}">${safeText(ll)}</text>`;
         });
         if (st.duration) {
-          nodesSvg += `<text x="${cx}" y="${cy + h / 2 - 7}" text-anchor="middle" font-size="9" fill="#64748b">${safeText(trunc(st.duration, 16))}</text>`;
+          nodesSvg += `<text x="${cx}" y="${cy + h / 2 - 7}" text-anchor="middle" font-size="9" fill="var(--text-muted, #64748b)">${safeText(trunc(st.duration, 16))}</text>`;
         }
       });
 
@@ -2231,27 +2314,42 @@
         const tgt = boxPos.get(String(e.to));
         if (!src || !tgt) return;
         const sameLane = Math.abs(src.cy - tgt.cy) < 2;
-        const goingRight = tgt.cx >= src.cx;
-        const x1 = goingRight ? src.cx + src.w / 2 : src.cx - src.w / 2;
-        const y1 = src.cy;
-        const x2 = goingRight ? tgt.cx - tgt.w / 2 : tgt.cx + tgt.w / 2;
-        const y2 = tgt.cy;
+        const sameCol = Math.abs(src.cx - tgt.cx) < 2;
         let pathD;
         let lx;
         let ly;
-        if (sameLane && goingRight) {
-          pathD = `M${x1} ${y1} L${x2 - 2} ${y2}`;
-          lx = (x1 + x2) / 2;
-          ly = y1 - 6;
+        if (sameCol && !sameLane) {
+          const goingDown = tgt.cy > src.cy;
+          const y1 = goingDown ? src.cy + src.h / 2 : src.cy - src.h / 2;
+          const y2 = goingDown ? tgt.cy - tgt.h / 2 : tgt.cy + tgt.h / 2;
+          pathD = `M${src.cx} ${y1} L${tgt.cx} ${y2}`;
+          lx = src.cx + 12;
+          ly = (y1 + y2) / 2;
+        } else if (sameLane && tgt.cx < src.cx) {
+          const yLoop = src.cy - src.h / 2 - 14;
+          pathD = `M${src.cx} ${src.cy - src.h / 2} L${src.cx} ${yLoop} L${tgt.cx} ${yLoop} L${tgt.cx} ${tgt.cy - tgt.h / 2}`;
+          lx = (src.cx + tgt.cx) / 2;
+          ly = yLoop - 4;
         } else {
-          const midX = (x1 + x2) / 2;
-          pathD = `M${x1} ${y1} L${midX} ${y1} L${midX} ${y2} L${x2} ${y2}`;
-          lx = midX + 4;
-          ly = (y1 + y2) / 2 - 4;
+          const goingRight = tgt.cx >= src.cx;
+          const x1 = goingRight ? src.cx + src.w / 2 : src.cx - src.w / 2;
+          const y1 = src.cy;
+          const x2 = goingRight ? tgt.cx - tgt.w / 2 : tgt.cx + tgt.w / 2;
+          const y2 = tgt.cy;
+          if (sameLane && goingRight) {
+            pathD = `M${x1} ${y1} L${x2 - 2} ${y2}`;
+            lx = (x1 + x2) / 2;
+            ly = y1 - 6;
+          } else {
+            const midX = (x1 + x2) / 2;
+            pathD = `M${x1} ${y1} L${midX} ${y1} L${midX} ${y2} L${x2} ${y2}`;
+            lx = midX + 4;
+            ly = (y1 + y2) / 2 - 4;
+          }
         }
-        edgesSvg += `<path d="${pathD}" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#${uid}-arrow)"/>`;
+        edgesSvg += `<path d="${pathD}" fill="none" stroke="var(--text-muted, #475569)" stroke-width="1.6" marker-end="url(#${uid}-arrow)"/>`;
         if (e.label) {
-          edgesSvg += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#475569">${safeText(trunc(e.label, 14))}</text>`;
+          edgesSvg += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text-muted, #475569)">${safeText(trunc(e.label, 14))}</text>`;
         }
       });
       return svg(width, height, `${defs}${lanesSvg}${edgesSvg}${nodesSvg}`);
@@ -2261,7 +2359,7 @@
     // 9. PERT / CPM Network Diagram (with auto Critical Path)
     // -------------------------------------------------------------
     if (chart.type === "pert") {
-      const rawNodes = Array.isArray(chart.nodes) ? chart.nodes : [];
+      const rawNodes = Array.isArray(chart.nodes) ? chart.nodes.filter((n) => n && typeof n === "object") : [];
       if (!rawNodes.length || rawNodes.length > 32) {
         return fallback("PERT/CPM diagrams need 1–32 nodes with {id, label, duration}");
       }
@@ -2364,13 +2462,13 @@
 
       const pos = new Map();
       let nodesSvg = "";
-      [...columns.entries()].sort((a, b) => a[0] - b[0]).forEach(([lv, list]) => {
+      [...columns.entries()].sort((a, b) => a[0] - b[0]).forEach(([, list], colIdx) => {
         const colH = list.length * boxH + (list.length - 1) * gapY;
         const startY = pad + 26 + ((height - pad * 2 - 26) - colH) / 2;
         list.forEach((n, rIdx) => {
-          const x = pad + lv * (boxW + gapX);
+          const x = pad + colIdx * (boxW + gapX);
           const y = startY + rIdx * (boxH + gapY);
-          pos.set(n.id, { x, y, w: boxW, h: boxH, critical: n.critical });
+          pos.set(n.id, { x, y, w: boxW, h: boxH, critical: n.critical, es: n.es, ef: n.ef });
           const fill = n.critical ? "#fef2f2" : "#eff6ff";
           const stroke = n.critical ? "#dc2626" : "#2563eb";
           const hdrFill = n.critical ? "#dc2626" : "#2563eb";
@@ -2391,7 +2489,7 @@
         const s = pos.get(String(e.from));
         const t = pos.get(String(e.to));
         if (!s || !t) return;
-        const isCrit = s.critical && t.critical;
+        const isCrit = Boolean(s.critical && t.critical && Math.abs((s.ef ?? 0) - (t.es ?? 0)) < 1e-6);
         const x1 = s.x + s.w;
         const y1 = s.y + s.h / 2;
         const x2 = t.x;
@@ -2406,20 +2504,31 @@
     // 10. Gantt / MMP Project Plan / Roadmap Chart
     // -------------------------------------------------------------
     if (chart.type === "gantt") {
-      const tasks = Array.isArray(chart.tasks) ? chart.tasks : (Array.isArray(chart.data) ? chart.data : []);
+      const tasks = (Array.isArray(chart.tasks) ? chart.tasks : (Array.isArray(chart.data) ? chart.data : []))
+        .filter((t) => t && typeof t === "object");
       if (!tasks.length || tasks.length > 36) {
         return fallback("Gantt charts need 1–36 tasks with {name, start, duration|end|finish}");
       }
       const unit = typeof chart.unit === "string" ? chart.unit : "Weeks";
+      const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T\s].*)?$/;
+      const parseIsoDate = (val) => (typeof val === "string" && ISO_DATE_RE.test(val.trim()) && !Number.isNaN(Date.parse(val.trim())) ? Date.parse(val.trim()) : null);
+      const unitMs = /week/i.test(unit) ? 7 * 86400000 : (/month/i.test(unit) ? 30 * 86400000 : 86400000);
+      const firstDateStart = tasks.map((t) => parseIsoDate(t.start)).find((d) => d !== null) ?? null;
       const parsed = tasks.map((t, idx) => {
-        const startNum = typeof t.start === "number" ? t.start : (typeof t.start === "string" && !Number.isNaN(Date.parse(t.start)) ? Date.parse(t.start) : idx);
+        const startDate = parseIsoDate(t.start);
+        const isDate = startDate !== null || firstDateStart !== null;
+        let startNum;
+        if (startDate !== null) startNum = startDate;
+        else if (typeof t.start === "number" && Number.isFinite(t.start)) startNum = firstDateStart !== null ? firstDateStart + t.start * unitMs : t.start;
+        else startNum = firstDateStart !== null ? firstDateStart + idx * unitMs : idx;
+
+        const endDate = parseIsoDate(t.end) ?? parseIsoDate(t.finish);
         let endNum;
-        if (typeof t.end === "number") endNum = t.end;
-        else if (typeof t.finish === "number") endNum = t.finish;
-        else if (typeof t.finish === "string" && !Number.isNaN(Date.parse(t.finish))) endNum = Date.parse(t.finish);
-        else if (typeof t.duration === "number") endNum = startNum + Math.max(0.2, t.duration);
-        else endNum = startNum + 1;
-        const isDate = typeof t.start === "string" && !Number.isNaN(Date.parse(t.start));
+        if (endDate !== null) endNum = endDate;
+        else if (typeof t.end === "number" && Number.isFinite(t.end)) endNum = isDate ? startNum + Math.max(0.2, t.end) * unitMs : t.end;
+        else if (typeof t.finish === "number" && Number.isFinite(t.finish)) endNum = isDate ? startNum + Math.max(0.2, t.finish) * unitMs : t.finish;
+        else if (typeof t.duration === "number" && Number.isFinite(t.duration)) endNum = startNum + Math.max(0.2, t.duration) * (isDate ? unitMs : 1);
+        else endNum = startNum + (isDate ? unitMs : 1);
         return {
           name: String(t.name || t.label || `Task ${idx + 1}`),
           start: startNum,
@@ -2487,15 +2596,17 @@
     // 11. Architecture / System Flow Diagram (Zones, Nodes, Arrows)
     // -------------------------------------------------------------
     if (chart.type === "architecture" || chart.type === "flow") {
-      const rawNodes = Array.isArray(chart.nodes) ? chart.nodes : [];
+      const rawNodes = Array.isArray(chart.nodes) ? chart.nodes.filter((n) => n && typeof n === "object") : [];
       if (!rawNodes.length || rawNodes.length > 36) {
         return fallback("Architecture/flow diagrams need 1–36 nodes with {id, label, zone?, category?}");
       }
-      const zones = Array.isArray(chart.zones) ? chart.zones.map((z, i) => (
-        typeof z === "string"
-          ? { id: z, label: z, color: CHART_PALETTE[i % CHART_PALETTE.length] }
-          : { id: String(z.id || z.label || `z${i}`), label: String(z.label || z.id || `Zone ${i + 1}`), color: safeColor(z.color, CHART_PALETTE[i % CHART_PALETTE.length]) }
-      )) : [];
+      const zones = Array.isArray(chart.zones)
+        ? chart.zones.filter((z) => z != null && (typeof z === "string" || typeof z === "object")).map((z, i) => (
+            typeof z === "string"
+              ? { id: z, label: z, color: CHART_PALETTE[i % CHART_PALETTE.length] }
+              : { id: String(z.id || z.label || `z${i}`), label: String(z.label || z.id || `Zone ${i + 1}`), color: safeColor(z.color, CHART_PALETTE[i % CHART_PALETTE.length]) }
+          ))
+        : [];
       const zoneMap = new Map(zones.map((z) => [z.id, z]));
       const byZone = new Map();
       rawNodes.forEach((n, idx) => {
@@ -2514,7 +2625,11 @@
         });
       });
 
-      const zoneList = [...byZone.keys()].map((zid) => ({ meta: zoneMap.get(zid), nodes: byZone.get(zid) }));
+      const orderedZoneIds = [
+        ...zones.map((z) => z.id).filter((zid) => byZone.has(zid)),
+        ...[...byZone.keys()].filter((zid) => !zones.some((z) => z.id === zid)),
+      ];
+      const zoneList = orderedZoneIds.map((zid) => ({ meta: zoneMap.get(zid), nodes: byZone.get(zid) }));
       const direction = String(chart.direction || "LR").toUpperCase();
       const nodeW = 148;
       const nodeH = 58;
@@ -2546,9 +2661,9 @@
             const ny = curY + zoneHeaderH + zonePad;
             pos.set(n.id, { x: nx, y: ny, w: nodeW, h: nodeH, color: meta.color });
             nodesSvg +=
-              `<rect x="${nx}" y="${ny}" width="${nodeW}" height="${nodeH}" rx="8" fill="var(--panel, #ffffff)" stroke="${meta.color}" stroke-width="1.6"><title>${safeText(n.label)}</title></rect>` +
+              `<rect x="${nx}" y="${ny}" width="${nodeW}" height="${nodeH}" rx="8" fill="var(--bg-elevated, #ffffff)" stroke="${meta.color}" stroke-width="1.6"><title>${safeText(n.label)}</title></rect>` +
               `<text x="${nx + nodeW / 2}" y="${ny + (n.sublabel ? 24 : 33)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text, #1e293b)">${safeText(trunc(n.label, 20))}</text>` +
-              (n.sublabel ? `<text x="${nx + nodeW / 2}" y="${ny + 42}" text-anchor="middle" font-size="9" fill="#64748b">${safeText(trunc(n.sublabel, 22))}</text>` : "");
+              (n.sublabel ? `<text x="${nx + nodeW / 2}" y="${ny + 42}" text-anchor="middle" font-size="9" fill="var(--text-muted, #64748b)">${safeText(trunc(n.sublabel, 22))}</text>` : "");
           });
           curY += zh + zoneGap;
         });
@@ -2569,35 +2684,45 @@
             const ny = pad + zoneHeaderH + zonePad + nIdx * (nodeH + nodeGap);
             pos.set(n.id, { x: nx, y: ny, w: nodeW, h: nodeH, color: meta.color });
             nodesSvg +=
-              `<rect x="${nx}" y="${ny}" width="${nodeW}" height="${nodeH}" rx="8" fill="var(--panel, #ffffff)" stroke="${meta.color}" stroke-width="1.6"><title>${safeText(n.label)}</title></rect>` +
+              `<rect x="${nx}" y="${ny}" width="${nodeW}" height="${nodeH}" rx="8" fill="var(--bg-elevated, #ffffff)" stroke="${meta.color}" stroke-width="1.6"><title>${safeText(n.label)}</title></rect>` +
               `<text x="${nx + nodeW / 2}" y="${ny + (n.sublabel ? 24 : 33)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text, #1e293b)">${safeText(trunc(n.label, 20))}</text>` +
-              (n.sublabel ? `<text x="${nx + nodeW / 2}" y="${ny + 42}" text-anchor="middle" font-size="9" fill="#64748b">${safeText(trunc(n.sublabel, 22))}</text>` : "");
+              (n.sublabel ? `<text x="${nx + nodeW / 2}" y="${ny + 42}" text-anchor="middle" font-size="9" fill="var(--text-muted, #64748b)">${safeText(trunc(n.sublabel, 22))}</text>` : "");
           });
         });
       }
 
-      const defs = `<defs><marker id="${uid}-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#475569"/></marker></defs>`;
+      const defs = `<defs><marker id="${uid}-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--text-muted, #475569)"/></marker></defs>`;
       let edgesSvg = "";
-      (Array.isArray(chart.edges) ? chart.edges : []).forEach((e) => {
+      (Array.isArray(chart.edges) ? chart.edges : []).filter((e) => e && typeof e === "object").forEach((e) => {
         const s = pos.get(String(e.from));
         const t = pos.get(String(e.to));
         if (!s || !t) return;
-        let x1, y1, x2, y2;
-        if (direction === "TB") {
-          x1 = s.x + s.w / 2; y1 = s.y + s.h;
-          x2 = t.x + t.w / 2; y2 = t.y;
-          if (y2 < y1) { y1 = s.y; y2 = t.y + t.h; }
+        const sameCol = Math.abs(s.x - t.x) < 2;
+        const sameRow = Math.abs(s.y - t.y) < 2;
+        let x1, y1, x2, y2, pathD;
+        if (direction === "TB" || sameCol) {
+          const goingDown = t.y >= s.y;
+          x1 = s.x + s.w / 2; y1 = goingDown ? s.y + s.h : s.y;
+          x2 = t.x + t.w / 2; y2 = goingDown ? t.y : t.y + t.h;
+          const midY = (y1 + y2) / 2;
+          pathD = sameCol
+            ? `M${x1} ${y1} L${x2} ${y2}`
+            : `M${x1} ${y1} Q${x1} ${midY}, ${(x1 + x2) / 2} ${midY} T${x2} ${y2}`;
         } else {
           const right = t.x >= s.x;
           x1 = right ? s.x + s.w : s.x; y1 = s.y + s.h / 2;
           x2 = right ? t.x : t.x + t.w; y2 = t.y + t.h / 2;
+          const midX = (x1 + x2) / 2;
+          pathD = sameRow
+            ? `M${x1} ${y1} L${x2} ${y2}`
+            : `M${x1} ${y1} Q${midX} ${y1}, ${midX} ${(y1 + y2) / 2} T${x2} ${y2}`;
         }
         const mx = (x1 + x2) / 2;
         const my = (y1 + y2) / 2;
         const dash = e.dashed ? ' stroke-dasharray="4,3"' : "";
-        edgesSvg += `<path d="M${x1} ${y1} Q${mx} ${y1}, ${mx} ${my} T${x2} ${y2}" fill="none" stroke="#475569" stroke-width="1.6"${dash} marker-end="url(#${uid}-arrow)"/>`;
+        edgesSvg += `<path d="${pathD}" fill="none" stroke="var(--text-muted, #475569)" stroke-width="1.6"${dash} marker-end="url(#${uid}-arrow)"/>`;
         if (e.label) {
-          edgesSvg += `<text x="${mx}" y="${my - 4}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#475569">${safeText(trunc(e.label, 16))}</text>`;
+          edgesSvg += `<text x="${mx}" y="${my - 4}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text-muted, #475569)">${safeText(trunc(e.label, 16))}</text>`;
         }
       });
       return svg(width, height, `${defs}${zonesSvg}${edgesSvg}${nodesSvg}`);
@@ -5040,8 +5165,8 @@
       rect.setAttribute("height", String(v.height));
       const arcSize = style.arcSize ? Number(style.arcSize) : 4;
       rect.setAttribute("rx", style.rounded === "1" ? String(Math.min(v.width, v.height) * arcSize / 100) : "0");
-      rect.setAttribute("fill", isImagePlaceholder ? "var(--accent-soft)" : (style.fillColor || "var(--panel, #ffffff)"));
-      rect.setAttribute("stroke", isImagePlaceholder ? "var(--accent)" : (style.strokeColor || "var(--border, #9aa0a6)"));
+      rect.setAttribute("fill", isImagePlaceholder ? "var(--accent-soft, #eef0ff)" : (style.fillColor || "var(--bg-elevated, #ffffff)"));
+      rect.setAttribute("stroke", isImagePlaceholder ? "var(--accent, #4f5eff)" : (style.strokeColor || "var(--border, #9aa0a6)"));
       rect.setAttribute("stroke-width", style.strokeWidth || "1.5");
       if (style.dashed === "1") rect.setAttribute("stroke-dasharray", "4,3");
       g.appendChild(rect);
@@ -5089,7 +5214,7 @@
         // convention, so it stays textContent -- matching the Process/
         // Design tree viewer and Agent Network graph's own choice for
         // the same reason.
-        if (useCloudIcons) label.innerHTML = v.value;
+        if (useCloudIcons) setSanitizedDiagramLabel(label, v.value);
         else label.textContent = v.value;
         fo.appendChild(label);
         g.appendChild(fo);
@@ -6151,6 +6276,9 @@
     svgEl.setAttribute("xmlns", SVG_NS);
     svgEl.setAttribute("viewBox", `0 0 ${contentWidth} ${contentHeight}`);
     svgEl.setAttribute("role", "img");
+    const svgTitle = document.createElementNS(SVG_NS, "title");
+    svgTitle.textContent = useCloudIcons ? "Cloud Architecture Diagram" : "Diagram Preview";
+    svgEl.appendChild(svgTitle);
 
     const defs = document.createElementNS(SVG_NS, "defs");
     defs.innerHTML = `<marker id="${markerId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" class="cloudarch-arrow"></path></marker>`;
@@ -6178,8 +6306,8 @@
       rect.setAttribute("height", String(v.height));
       const arcSize = style.arcSize ? Number(style.arcSize) : 4;
       rect.setAttribute("rx", style.rounded === "1" ? String(Math.min(v.width, v.height) * arcSize / 100) : "0");
-      rect.setAttribute("fill", isImagePlaceholder ? "var(--accent-soft)" : (style.fillColor || "var(--panel, #ffffff)"));
-      rect.setAttribute("stroke", isImagePlaceholder ? "var(--accent)" : (style.strokeColor || "var(--border, #9aa0a6)"));
+      rect.setAttribute("fill", isImagePlaceholder ? "var(--accent-soft, #eef0ff)" : (style.fillColor || "var(--bg-elevated, #ffffff)"));
+      rect.setAttribute("stroke", isImagePlaceholder ? "var(--accent, #4f5eff)" : (style.strokeColor || "var(--border, #9aa0a6)"));
       rect.setAttribute("stroke-width", style.strokeWidth || "1.5");
       if (style.dashed === "1") rect.setAttribute("stroke-dasharray", "4,3");
       g.appendChild(rect);
@@ -6210,7 +6338,7 @@
         label.style.justifyContent = style.verticalAlign === "top" ? "flex-start" : "center";
         label.style.color = style.fontColor || "var(--text, #202124)";
         label.style.fontSize = `${style.fontSize || 11}px`;
-        if (useCloudIcons) label.innerHTML = v.value;
+        if (useCloudIcons) setSanitizedDiagramLabel(label, v.value);
         else label.textContent = v.value;
         fo.appendChild(label);
         g.appendChild(fo);
@@ -6273,6 +6401,9 @@
     svgEl.setAttribute("xmlns", SVG_NS);
     svgEl.setAttribute("viewBox", `0 0 ${contentWidth} ${contentHeight}`);
     svgEl.setAttribute("role", "img");
+    const ganttTitle = document.createElementNS(SVG_NS, "title");
+    ganttTitle.textContent = "Project Plan Gantt Chart";
+    svgEl.appendChild(ganttTitle);
     const timeToX = (ms) => GANTT_LABEL_WIDTH + ((ms - minTime) / (maxTime - minTime)) * GANTT_CHART_WIDTH;
 
     for (let i = 0; i <= GANTT_TICK_COUNT; i += 1) {
@@ -6376,20 +6507,46 @@
       return specs;
     }
 
+    const hasRealContent = (obj) => {
+      if (!obj || typeof obj !== "object") return false;
+      return Object.values(obj).some((v) => {
+        if (typeof v === "string") return v.trim().length > 0;
+        if (typeof v === "number") return Number.isFinite(v);
+        if (Array.isArray(v)) return v.some((item) => (typeof item === "string" ? item.trim().length > 0 : hasRealContent(item)));
+        if (v && typeof v === "object") return hasRealContent(v);
+        return false;
+      });
+    };
+
     if (artifactName === "itsm") {
       const roles = ["End User", "Service Desk (L1)", "Resolver Group (L2/L3)", "Change / Governance"];
       const steps = [];
-      if (data.incident_management) steps.push({ id: "inc", lane: roles[1], label: "Incident Triage & Response", kind: "start" });
-      if (data.request_fulfillment) steps.push({ id: "req", lane: roles[0], label: "Service Request Submission", kind: "task" });
-      if (data.problem_management) steps.push({ id: "prb", lane: roles[2], label: "Problem RCA & Known Error", kind: "task" });
-      if (data.change_management) steps.push({ id: "chg", lane: roles[3], label: "Change Assessment & Approval", kind: "decision" });
-      if (data.configuration_management) steps.push({ id: "cmdb", lane: roles[2], label: "CMDB / CI Update", kind: "task" });
-      if (data.service_level_management) steps.push({ id: "slm", lane: roles[3], label: "SLA Review & Closure", kind: "end" });
+      const rawSteps = Array.isArray(data.process_steps)
+        ? data.process_steps.filter((s) => s && typeof s === "object" && String(s.name || s.step_name || s.title || "").trim())
+        : [];
+      if (rawSteps.length) {
+        rawSteps.slice(0, 18).forEach((s, idx) => {
+          steps.push({
+            id: String(s.id || s.step_id || `s${idx + 1}`),
+            lane: String(s.role || s.owner || s.responsible || roles[1]),
+            label: String(s.name || s.step_name || s.title),
+            kind: idx === 0 ? "start" : (idx === rawSteps.length - 1 ? "end" : "task"),
+            duration: s.duration || s.sla || "",
+          });
+        });
+      } else {
+        if (hasRealContent(data.incident_management)) steps.push({ id: "inc", lane: roles[1], label: "Incident Triage & Response", kind: "start" });
+        if (hasRealContent(data.request_fulfillment)) steps.push({ id: "req", lane: roles[0], label: "Service Request Submission", kind: "task" });
+        if (hasRealContent(data.problem_management)) steps.push({ id: "prb", lane: roles[2], label: "Problem RCA & Known Error", kind: "task" });
+        if (hasRealContent(data.change_management)) steps.push({ id: "chg", lane: roles[3], label: "Change Assessment & Approval", kind: "decision" });
+        if (hasRealContent(data.configuration_management)) steps.push({ id: "cmdb", lane: roles[2], label: "CMDB / CI Update", kind: "task" });
+        if (hasRealContent(data.service_level_management)) steps.push({ id: "slm", lane: roles[3], label: "SLA Review & Closure", kind: "end" });
+      }
       if (steps.length) {
         specs.push({
           type: "swimlane",
           title: `${(data.document_metadata && data.document_metadata.title) || "ITSM"} — Operational Flow`,
-          lanes: roles,
+          lanes: rawSteps.length ? undefined : roles,
           steps,
           edges: steps.slice(0, -1).map((s, idx) => ({ from: s.id, to: steps[idx + 1].id })),
         });
@@ -6402,20 +6559,29 @@
       const sysCtx = data.system_context || {};
       const nodes = [];
       const edges = [];
-      const actors = Array.isArray(sysCtx.actors) ? sysCtx.actors : [];
+      const actors = (Array.isArray(sysCtx.actors) ? sysCtx.actors : []).filter((a) => {
+        if (typeof a === "string") return a.trim().length > 0;
+        return a && typeof a === "object" && String(a.name || a.actor || "").trim().length > 0;
+      });
       actors.slice(0, 6).forEach((a, i) => {
-        const lbl = typeof a === "string" ? a : (a.name || a.actor || `Actor ${i + 1}`);
+        const lbl = typeof a === "string" ? a.trim() : String(a.name || a.actor).trim();
         nodes.push({ id: `act${i}`, label: lbl, zone: "Users & Channels", category: "user" });
       });
-      const comps = Array.isArray(hld.components) ? hld.components : [];
+      const comps = (Array.isArray(hld.components) ? hld.components : []).filter((c) => {
+        if (typeof c === "string") return c.trim().length > 0;
+        return c && typeof c === "object" && String(c.name || c.component_name || "").trim().length > 0;
+      });
       comps.slice(0, 12).forEach((c, i) => {
-        const lbl = typeof c === "string" ? c : (c.name || c.component_name || `Component ${i + 1}`);
-        const sub = typeof c === "object" ? (c.type || c.technology || "") : "";
+        const lbl = typeof c === "string" ? c.trim() : String(c.name || c.component_name).trim();
+        const sub = typeof c === "object" ? String(c.type || c.technology || "").trim() : "";
         nodes.push({ id: `cmp${i}`, label: lbl, sublabel: sub, zone: "Core System Components", category: "compute" });
       });
-      const exts = Array.isArray(sysCtx.external_systems) ? sysCtx.external_systems : [];
+      const exts = (Array.isArray(sysCtx.external_systems) ? sysCtx.external_systems : []).filter((e) => {
+        if (typeof e === "string") return e.trim().length > 0;
+        return e && typeof e === "object" && String(e.name || e.system || "").trim().length > 0;
+      });
       exts.slice(0, 6).forEach((e, i) => {
-        const lbl = typeof e === "string" ? e : (e.name || e.system || `External ${i + 1}`);
+        const lbl = typeof e === "string" ? e.trim() : String(e.name || e.system).trim();
         nodes.push({ id: `ext${i}`, label: lbl, zone: "External Systems & Data", category: "database" });
       });
       if (actors.length && comps.length) {
@@ -6432,6 +6598,7 @@
           type: "architecture",
           title: `${(data.document_metadata && (data.document_metadata.system_name || data.document_metadata.title)) || "System Design"} — Component Architecture`,
           direction: "LR",
+          zones: ["Users & Channels", "Core System Components", "External Systems & Data"],
           nodes,
           edges,
         });
@@ -6477,20 +6644,23 @@
       const lenses = Array.isArray(data.lens_assessments) ? data.lens_assessments : [];
       if ((wantAll || normView === "radar") && lenses.length) {
         const keys = ["knowledge", "process", "metrics", "adoption", "automation"];
+        const hasField = (field) => lenses.some((l) => l && l[field] && keys.some((k) => Number.isFinite(Number(l[field][k])) && l[field][k] !== null && l[field][k] !== ""));
         const avg = (field) => keys.map((k) => {
-          const vals = lenses.map((l) => l && l[field] && Number(l[field][k])).filter((n) => Number.isFinite(n));
+          const vals = lenses.map((l) => (l && l[field] && l[field][k] !== null && l[field][k] !== "" ? Number(l[field][k]) : NaN)).filter((n) => Number.isFinite(n));
           return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
         });
-        specs.push({
-          type: "radar",
-          title: "FinOps 5-Lens Maturity Profile (0 – 4)",
-          axes: ["Knowledge", "Process", "Metrics", "Adoption", "Automation"],
-          max: 4,
-          series: [
-            { name: "Current", color: "#2563eb", values: avg("current_lenses") },
-            { name: "Target", color: "#16a34a", values: avg("target_lenses") },
-          ],
-        });
+        const radarSeries = [];
+        if (hasField("current_lenses")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_lenses") });
+        if (hasField("target_lenses")) radarSeries.push({ name: "Target", color: "#16a34a", values: avg("target_lenses") });
+        if (radarSeries.length) {
+          specs.push({
+            type: "radar",
+            title: "FinOps 5-Lens Maturity Profile (0 – 4)",
+            axes: ["Knowledge", "Process", "Metrics", "Adoption", "Automation"],
+            max: 4,
+            series: radarSeries,
+          });
+        }
       }
       return specs;
     }
@@ -6500,6 +6670,8 @@
       const org = (data.document_metadata && data.document_metadata.organization_name) || "ITSM Maturity";
       const wantAll = normView === "default" || normView === "dashboard" || normView === "all";
       const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity);
+      const confPct = es.overall_confidence_pct ?? (data.assessment_confidence && data.assessment_confidence.overall_confidence_pct);
+      const tgtScore = maturityLabelToNum(es.target_maturity_score ?? es.future_maturity_score);
       if ((wantAll || normView === "gauge") && curScore !== null) {
         specs.push({
           type: "gauge",
@@ -6508,25 +6680,35 @@
           min: 1,
           max: 5,
           scale: "itsm",
-          target: maturityLabelToNum(es.target_maturity_score) ?? undefined,
+          target: tgtScore ?? undefined,
           benchmark: maturityLabelToNum(es.industry_benchmark_score) ?? undefined,
           unit: " / 5",
           label: String(es.overall_maturity || ""),
-          subtitle: es.overall_confidence_pct ? `Assessment Confidence: ${es.overall_confidence_pct}%` : "",
+          subtitle: confPct != null && confPct !== "" ? `Assessment Confidence: ${confPct}%` : "",
         });
       }
       const practices = Array.isArray(data.practice_assessments) ? data.practice_assessments : [];
       if ((wantAll || normView === "heatmap") && practices.length) {
+        const hasAnyTarget = practices.some((p) => p && maturityLabelToNum(p.target_score ?? p.target_maturity) !== null);
         const rows = [];
         const values = [];
         const cellLabels = [];
         practices.slice(0, 18).forEach((p) => {
+          if (!p || typeof p !== "object") return;
           const cur = maturityLabelToNum(p.current_score ?? p.current_maturity);
           const tgt = maturityLabelToNum(p.target_score ?? p.target_maturity);
           if (cur !== null) {
             rows.push(String(p.practice || p.name || "Practice"));
-            values.push([cur, tgt ?? cur]);
-            cellLabels.push([`${cur.toFixed(1)}`, `${(tgt ?? cur).toFixed(1)}`]);
+            if (hasAnyTarget && tgt !== null) {
+              values.push([cur, tgt]);
+              cellLabels.push([`${cur.toFixed(1)}`, `${tgt.toFixed(1)}`]);
+            } else if (!hasAnyTarget) {
+              values.push([cur]);
+              cellLabels.push([`${cur.toFixed(1)}`]);
+            } else {
+              values.push([cur, cur]);
+              cellLabels.push([`${cur.toFixed(1)}`, "—"]);
+            }
           }
         });
         if (rows.length) {
@@ -6535,7 +6717,7 @@
             title: "ITSM Practice Maturity RAG Heatmap",
             colorScale: "rag",
             rows,
-            columns: ["Current", "Target"],
+            columns: hasAnyTarget ? ["Current", "Target"] : ["Current"],
             values,
             cellLabels,
           });
@@ -6544,20 +6726,23 @@
       const dims = Array.isArray(data.dimension_assessments) ? data.dimension_assessments : [];
       if ((wantAll || normView === "radar") && dims.length) {
         const keys = ["governance", "process", "people", "automation", "metrics"];
+        const hasField = (field) => dims.some((d) => d && d[field] && keys.some((k) => Number.isFinite(Number(d[field][k])) && d[field][k] !== null && d[field][k] !== ""));
         const avg = (field) => keys.map((k) => {
-          const vals = dims.map((d) => d && d[field] && Number(d[field][k])).filter((n) => Number.isFinite(n));
+          const vals = dims.map((d) => (d && d[field] && d[field][k] !== null && d[field][k] !== "" ? Number(d[field][k]) : NaN)).filter((n) => Number.isFinite(n));
           return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
         });
-        specs.push({
-          type: "radar",
-          title: "ITSM 5-Dimension Capability Profile (0 – 4)",
-          axes: ["Governance", "Process", "People", "Automation", "Metrics"],
-          max: 4,
-          series: [
-            { name: "Current", color: "#2563eb", values: avg("current_dimensions") },
-            { name: "Target", color: "#0f766e", values: avg("target_dimensions") },
-          ],
-        });
+        const radarSeries = [];
+        if (hasField("current_dimensions")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_dimensions") });
+        if (hasField("target_dimensions")) radarSeries.push({ name: "Target", color: "#0f766e", values: avg("target_dimensions") });
+        if (radarSeries.length) {
+          specs.push({
+            type: "radar",
+            title: "ITSM 5-Dimension Capability Profile (0 – 4)",
+            axes: ["Governance", "Process", "People", "Automation", "Metrics"],
+            max: 4,
+            series: radarSeries,
+          });
+        }
       }
       return specs;
     }
@@ -6565,10 +6750,14 @@
     if (artifactName === "enterprise_architecture" || artifactName === "ea" || artifactName === "togaf") {
       const caps = (data.business_architecture && Array.isArray(data.business_architecture.capabilities))
         ? data.business_architecture.capabilities : [];
-      const capData = caps.slice(0, 14).map((c) => ({
-        label: String(c.name || c.capability || "Capability"),
-        value: maturityLabelToNum(c.maturity ?? c.current_maturity ?? 2.5) ?? 2.5,
-      }));
+      const capData = caps
+        .filter((c) => c && typeof c === "object" && String(c.name || c.capability || "").trim().length > 0)
+        .slice(0, 14)
+        .map((c) => ({
+          label: String(c.name || c.capability).trim(),
+          value: maturityLabelToNum(c.maturity ?? c.current_maturity),
+        }))
+        .filter((c) => c.value !== null);
       if (capData.length) {
         specs.push({
           type: "bar",
@@ -6585,22 +6774,53 @@
     return specs;
   }
 
+  const ALLOWED_INLINE_ARTIFACT_KEYS = new Set([
+    ...Object.keys(DIAGRAM_META),
+    "process",
+    "design",
+    "itsm",
+    "finops",
+    "itsm_maturity",
+    "smm",
+    "itsm_assessment",
+    "enterprise_architecture",
+    "ea",
+    "togaf",
+  ]);
+
+  let hydrateReqSeq = 0;
+
   async function hydrateInlineArtifactEmbed(figure) {
-    const artifactName = figure.dataset.artifact;
+    const artifactName = String(figure.dataset.artifact || "").trim();
     const view = figure.dataset.view || "default";
     const bodyEl = figure.querySelector(".markdown-chart-body");
     if (!artifactName || !bodyEl) return;
+    if (!ALLOWED_INLINE_ARTIFACT_KEYS.has(artifactName)) {
+      bodyEl.innerHTML = `<div class="markdown-chart-status">Unsupported artifact name: <code>${escapeHtml(artifactName)}</code>.</div>`;
+      return;
+    }
     const baseUrl = currentBaseUrl();
     if (!baseUrl) {
       bodyEl.innerHTML = `<div class="markdown-chart-status">Connect to a backend first, then click <strong>Refresh</strong> to load <code>${escapeHtml(artifactName)}</code>.</div>`;
       return;
     }
+    const reqToken = String(++hydrateReqSeq);
+    figure.dataset.hydrateReqToken = reqToken;
+    const isStale = () => !figure.isConnected || figure.dataset.hydrateReqToken !== reqToken;
+    if (figure.dataset.blobUrl) {
+      try { URL.revokeObjectURL(figure.dataset.blobUrl); } catch { /* ignore */ }
+      inlineArtifactBlobUrls.delete(figure.dataset.blobUrl);
+      delete figure.dataset.blobUrl;
+    }
+    const outerExportBtn = figure.querySelector(':scope > .markdown-chart-header [data-visual-action="export"]');
+    if (outerExportBtn) outerExportBtn.style.display = "";
     bodyEl.innerHTML = `<div class="markdown-chart-status">Loading <code>${escapeHtml(artifactName)}</code> from session…</div>`;
 
     try {
+      const encodedArtifact = encodeURIComponent(artifactName);
       const meta = DIAGRAM_META[artifactName];
       if (meta && meta.kind === "png") {
-        const res = await fetch(withSessionIdParam(`${baseUrl}/artifacts/${artifactName}/download`), {
+        const res = await fetch(withSessionIdParam(`${baseUrl}/artifacts/${encodedArtifact}/download`), {
           method: "GET",
           headers: { ...authHeaders() },
         });
@@ -6609,7 +6829,10 @@
           throw new Error(errBody.error || `Not generated yet (${res.status}).`);
         }
         const blob = await res.blob();
+        if (isStale()) return;
         const url = URL.createObjectURL(blob);
+        inlineArtifactBlobUrls.add(url);
+        figure.dataset.blobUrl = url;
         bodyEl.replaceChildren();
         const img = document.createElement("img");
         img.className = "markdown-chart-img";
@@ -6619,11 +6842,12 @@
         return;
       }
 
-      const res = await fetch(withSessionIdParam(`${baseUrl}/artifacts/${artifactName}`), {
+      const res = await fetch(withSessionIdParam(`${baseUrl}/artifacts/${encodedArtifact}`), {
         method: "GET",
         headers: { ...authHeaders() },
       });
       const payload = await res.json().catch(() => ({}));
+      if (isStale()) return;
       if (!res.ok) {
         throw new Error(payload.error || `Not generated yet (${res.status}).`);
       }
@@ -6673,8 +6897,11 @@
         if (card) grid.appendChild(card);
       });
       bodyEl.replaceChildren(grid);
+      // Multi-chart dashboard cards each expose their own Expand/PNG buttons; hide outer single-SVG PNG button.
+      if (outerExportBtn) outerExportBtn.style.display = "none";
       enhanceMessageVisuals(grid);
     } catch (err) {
+      if (isStale()) return;
       const msg = (err && err.message) || String(err);
       bodyEl.replaceChildren();
       const status = document.createElement("div");
@@ -6685,6 +6912,34 @@
   }
 
   let activeLightboxFigure = null;
+  let lightboxCloneSeq = 0;
+
+  function cloneSvgWithUniqueIds(svgEl) {
+    const clone = svgEl.cloneNode(true);
+    const suffix = `-lb${++lightboxCloneSeq}`;
+    const idMap = new Map();
+    clone.querySelectorAll("[id]").forEach((node) => {
+      const oldId = node.getAttribute("id");
+      if (!oldId) return;
+      const newId = `${oldId}${suffix}`;
+      idMap.set(oldId, newId);
+      node.setAttribute("id", newId);
+    });
+    if (idMap.size) {
+      clone.querySelectorAll("*").forEach((node) => {
+        Array.from(node.attributes || []).forEach((attr) => {
+          if (attr.value && attr.value.includes("url(#")) {
+            let nextVal = attr.value;
+            idMap.forEach((newId, oldId) => {
+              nextVal = nextVal.split(`url(#${oldId})`).join(`url(#${newId})`);
+            });
+            if (nextVal !== attr.value) node.setAttribute(attr.name, nextVal);
+          }
+        });
+      });
+    }
+    return clone;
+  }
 
   function openVisualLightbox(figure) {
     if (!el.visualLightboxDialog || !el.visualLightboxBody) return;
@@ -6693,14 +6948,29 @@
     activeLightboxFigure = figure;
     el.visualLightboxTitle.textContent = figure.dataset.chartTitle || "Visual Preview";
     el.visualLightboxBody.replaceChildren();
+    const gridEl = body.querySelector(".markdown-visual-grid");
     const svgEl = body.querySelector("svg");
     const imgEl = body.querySelector("img");
-    if (svgEl) {
-      el.visualLightboxBody.appendChild(svgEl.cloneNode(true));
+    if (gridEl) {
+      const gridClone = gridEl.cloneNode(true);
+      gridClone.querySelectorAll("svg").forEach((s) => {
+        s.replaceWith(cloneSvgWithUniqueIds(s));
+      });
+      gridClone.querySelectorAll("figure.markdown-chart").forEach((f) => {
+        delete f.dataset.visualEnhanced;
+      });
+      el.visualLightboxBody.appendChild(gridClone);
+      enhanceMessageVisuals(gridClone);
+      if (el.visualLightboxExportBtn) el.visualLightboxExportBtn.style.display = "none";
+    } else if (svgEl) {
+      el.visualLightboxBody.appendChild(cloneSvgWithUniqueIds(svgEl));
+      if (el.visualLightboxExportBtn) el.visualLightboxExportBtn.style.display = "";
     } else if (imgEl) {
       el.visualLightboxBody.appendChild(imgEl.cloneNode(true));
+      if (el.visualLightboxExportBtn) el.visualLightboxExportBtn.style.display = "";
     } else {
-      el.visualLightboxBody.innerHTML = body.innerHTML;
+      el.visualLightboxBody.replaceChildren(body.cloneNode(true));
+      if (el.visualLightboxExportBtn) el.visualLightboxExportBtn.style.display = "none";
     }
     if (typeof el.visualLightboxDialog.showModal === "function") {
       el.visualLightboxDialog.showModal();
@@ -6740,8 +7010,11 @@
     clone.insertBefore(bg, clone.firstChild);
     const styleEl = document.createElementNS(SVG_NS, "style");
     styleEl.textContent = diagramExportStyle() + `
+      :root { --bg: #ffffff; --bg-elevated: #ffffff; --panel: #ffffff; --text: #0f172a; --text-muted: #475569; --border: #cbd5e1; --accent: #4f5eff; --accent-soft: #eef0ff; }
       .chart-axis-label, .chart-legend-text { fill: #334155; font-family: sans-serif; font-size: 11px; }
+      .chart-ring-label { fill: #475569; font-family: sans-serif; font-size: 9px; }
       .chart-value { fill: #0f172a; font-family: sans-serif; font-size: 10px; }
+      .chart-donut-center { fill: #0f172a; font-family: sans-serif; font-size: 16px; font-weight: 700; }
       .chart-gauge-value { fill: #0f172a; font-family: sans-serif; font-size: 32px; font-weight: 700; }
       .chart-gridline { stroke: #e2e8f0; stroke-width: 1; }
     `;
@@ -6808,6 +7081,13 @@
     });
   }
 
+  if (el.visualLightboxDialog) {
+    el.visualLightboxDialog.addEventListener("close", () => {
+      activeLightboxFigure = null;
+      if (el.visualLightboxBody) el.visualLightboxBody.replaceChildren();
+    });
+  }
+
   // Light-dismiss fallback for browsers without native <dialog closedby="any">
   if (el.visualLightboxDialog && !("closedBy" in HTMLDialogElement.prototype)) {
     const isOutsideDialog = (e, dlg) => {
@@ -6819,9 +7099,14 @@
       pressedOutside = isOutsideDialog(e, el.visualLightboxDialog);
     });
     el.visualLightboxDialog.addEventListener("pointerup", (e) => {
-      if (pressedOutside && isOutsideDialog(e, el.visualLightboxDialog)) {
+      const shouldClose = pressedOutside && isOutsideDialog(e, el.visualLightboxDialog);
+      pressedOutside = false;
+      if (shouldClose) {
         el.visualLightboxDialog.close();
       }
+    });
+    el.visualLightboxDialog.addEventListener("pointercancel", () => {
+      pressedOutside = false;
     });
   }
 
@@ -7073,6 +7358,7 @@
         recordTranscript("agent", text || "(stopped before generating a response)");
         replaceProgressNoteWithThinking();
         row.classList.add("stopped");
+        bubble.classList.add("chat-response-resizable");
         bubble.innerHTML = text ? renderMarkdownLite(text) : "";
         if (text) {
           addCodeBlockCopyButtons(bubble);

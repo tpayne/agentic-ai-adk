@@ -3,6 +3,7 @@ from coded_tools.finops.finops_json_tool import (
     DiagnoseFinopsMissingFieldsCodedTool,
     SummarizeFinopsLensBottlenecksCodedTool,
     SuggestFinopsMaturityRatingCodedTool,
+    ValidateFinopsConsistencyCodedTool,
     UpdateFinopsAssessmentCodedTool,
 )
 
@@ -11,5 +12,6 @@ __all__ = [
     "DiagnoseFinopsMissingFieldsCodedTool",
     "SummarizeFinopsLensBottlenecksCodedTool",
     "SuggestFinopsMaturityRatingCodedTool",
+    "ValidateFinopsConsistencyCodedTool",
     "UpdateFinopsAssessmentCodedTool",
 ]

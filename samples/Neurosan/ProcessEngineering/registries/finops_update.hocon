@@ -158,7 +158,7 @@ updated FinOps assessment JSON during the generate/review loop.
     FINOPS_REVIEW_APPROVED
 
 # REQUIRED SEQUENCE
-1. Call load_finops_data to inspect the updated assessment.
+1. Call load_finops_data and validate_finops_consistency to inspect the updated assessment and deterministic reconciliation/contradiction checks.
 2. Audit ONLY captured/present sections (never demand fabrication of uncaptured domains):
    - CRITICAL DATA & ANTI-FABRICATION: real organization_name, at least one real assessment section,
      no fabricated placeholder spend/5-Lens rows/defaults.
@@ -170,6 +170,12 @@ updated FinOps assessment JSON during the generate/review loop.
      workload waste/rightsizing/scheduling, allocation/FOCUS 1.1/unit economics, network/AI/carbon.
    - ACTIONABILITY (when present): non-generic capabilities, calibrated targets, prioritized
      P1/P2/P3 recommendations (effort vs impact), pragmatic roadmap.
+   - FINANCIAL RECONCILIATION, OVERLAP & NARRATIVE CONTRADICTIONS: reconcile annual vs monthly
+     spend, clarify unallocated spend vs shared platform overhead subsets, separate benefit_type
+     (Direct Spend Reduction vs Cost Avoidance vs Allocation/Governance — never summing allocation
+     moves into direct savings), flag overlapping compute savings (rightsizing + commitments +
+     Spot/scheduling) requiring sequential netting, reject recommendations for already-implemented
+     controls unless scoped to remaining gaps, and flag unrealistic Low-effort/0-30d rollouts.
 3. Call save_iteration_feedback with channel="finops_review":
    - If any defect exists, save {"status": "REVISION REQUIRED", "issues": [{"issue_type":
      "finops_review", "location": "<json_path>", "instruction": "<specific actionable fix>",
@@ -180,7 +186,19 @@ updated FinOps assessment JSON during the generate/review loop.
      calibration, domain rigor, and actionability criteria for its captured scope."}
      and output ONLY: FINOPS_REVIEW_APPROVED
 """,
-            "tools": ["load_finops_data", "save_iteration_feedback"]
+            "tools": ["load_finops_data", "validate_finops_consistency", "save_iteration_feedback"]
+        },
+
+        {
+            "name": "validate_finops_consistency",
+            "function": {
+                "description": "Runs the deterministic FinOps consistency, financial reconciliation, overlap, confidence, and contradiction gate.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsConsistencyCodedTool"
         },
 
         {

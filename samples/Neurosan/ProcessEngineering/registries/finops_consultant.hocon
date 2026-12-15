@@ -127,6 +127,7 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
             "tools": [
                 "load_full_finops_context", "diagnose_finops_missing_fields",
                 "summarize_finops_lens_bottlenecks", "suggest_finops_maturity_rating",
+                "validate_finops_consistency",
                 "export_finops_spreadsheet", "import_finops_spreadsheet",
                 "update_finops_assessment", "generate_executive_deck"
             ]
@@ -172,6 +173,17 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
                 }
             },
             "class": "finops_json_tool.SuggestFinopsMaturityRatingCodedTool"
+        },
+        {
+            "name": "validate_finops_consistency",
+            "function": {
+                "description": "Runs the deterministic FinOps consistency, financial reconciliation, overlapping-savings, evidence-confidence, coverage, and narrative-contradiction gate.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsConsistencyCodedTool"
         },
         {
             "name": "export_finops_spreadsheet",

@@ -3144,6 +3144,7 @@ from process_interface.finops.validation import (  # noqa: E402
     FinOpsMissingCriticalDataError,
     suggest_finops_maturity_rating,
     summarize_finops_lens_bottlenecks,
+    validate_finops_consistency,
 )
 
 
@@ -3199,6 +3200,7 @@ from process_interface.itsm_maturity.validation import (  # noqa: E402
     ItsmMaturityMissingCriticalDataError,
     suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks,
+    validate_itsm_maturity_consistency,
 )
 
 

@@ -12,7 +12,7 @@ from google.adk.agents import LoopAgent, SequentialAgent
 from ..common.utils import getProperty
 from .analysis_agent import finops_analysis_agent, reset_finops_pipeline_state
 from .finops_agent import finops_agent
-from .reviewer_agent import finops_reviewer_agent
+from .reviewer_agent import finops_loop_reviewer_agent
 from ..common.doc_creation_agent import build_doc_creation_agent
 from ..common.utils_agent import (
     stop_controller_agent,
@@ -59,15 +59,15 @@ stop_controller_agent_instance = ProcessAgent(
 # Loop clone of reviewer agent so standalone finops_reviewer_agent can remain
 # a direct child of root_agent without multiple-parent conflict.
 finops_reviewer_loop_instance = ProcessLlmAgent(
-    name=finops_reviewer_agent.name + "_Loop_Inst",
-    model=finops_reviewer_agent.model,
-    description=finops_reviewer_agent.description,
-    instruction=finops_reviewer_agent.instruction,
-    tools=finops_reviewer_agent.tools,
-    generate_content_config=finops_reviewer_agent.generate_content_config,
-    output_key=finops_reviewer_agent.output_key,
-    before_model_callback=finops_reviewer_agent.before_model_callback,
-    after_model_callback=finops_reviewer_agent.after_model_callback,
+    name=finops_loop_reviewer_agent.name + "_Loop_Inst",
+    model=finops_loop_reviewer_agent.model,
+    description=finops_loop_reviewer_agent.description,
+    instruction=finops_loop_reviewer_agent.instruction,
+    tools=finops_loop_reviewer_agent.tools,
+    generate_content_config=finops_loop_reviewer_agent.generate_content_config,
+    output_key=finops_loop_reviewer_agent.output_key,
+    before_model_callback=finops_loop_reviewer_agent.before_model_callback,
+    after_model_callback=finops_loop_reviewer_agent.after_model_callback,
 )
 
 # Review Loop: FinOps_Agent -> FinOps_Reviewer_Agent_Loop_Inst -> stop_controller

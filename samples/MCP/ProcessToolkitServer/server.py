@@ -80,6 +80,7 @@ from process_toolkit.finops.etl import (
 from process_toolkit.finops.validation import (
     suggest_finops_maturity_rating as _suggest_finops_maturity_rating,
     summarize_finops_lens_bottlenecks as _summarize_finops_lens_bottlenecks,
+    validate_finops_consistency as _validate_finops_consistency,
 )
 from process_toolkit.finops.simulation import (
     simulate_finops_savings_and_risk as _simulate_finops_savings_and_risk,
@@ -101,6 +102,7 @@ from process_toolkit.itsm_maturity.etl import (
 from process_toolkit.itsm_maturity.validation import (
     suggest_itsm_maturity_rating as _suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks as _summarize_itsm_dimension_bottlenecks,
+    validate_itsm_maturity_consistency as _validate_itsm_maturity_consistency,
 )
 from process_toolkit.itsm_maturity.simulation import (
     simulate_itsm_maturity_impact as _simulate_itsm_maturity_impact,
@@ -782,6 +784,19 @@ def suggest_finops_maturity_rating(
 
 
 @mcp.tool
+def validate_finops_consistency(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Runs the unified deterministic FinOps consistency, financial reconciliation,
+    overlapping-savings, evidence-confidence, coverage, and narrative-contradiction
+    validation gate against the provided or session-saved finops_data.json."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _validate_finops_consistency(data)
+
+
+@mcp.tool
 def simulate_finops(
     data: Optional[dict] = None, session_id: Optional[str] = None
 ) -> dict:
@@ -951,6 +966,20 @@ def suggest_itsm_maturity_rating(
 
 
 @mcp.tool
+def validate_itsm_maturity_consistency(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Runs the deterministic Vendor-Neutral ITSM Maturity consistency gate
+    (checking 5-dimension derived practice scores, KPI/SLA alignment, foreign-key
+    traceability, benefit ranges, and Fragile Heroics rules) against the provided
+    or session-saved itsm_maturity_data.json."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["itsm_maturity"].load_context()
+        return _validate_itsm_maturity_consistency(data)
+
+
+@mcp.tool
 def simulate_itsm_maturity(
     data: Optional[dict] = None, session_id: Optional[str] = None
 ) -> dict:
@@ -971,7 +1000,7 @@ def export_itsm_maturity_spreadsheet(
     session_id: Optional[str] = None,
     blank_template: bool = False,
 ) -> str:
-    """Exports a bidirectional 12-tab Vendor-Neutral ITSM Maturity Questionnaire
+    """Exports a bidirectional 13-tab Vendor-Neutral ITSM Maturity Questionnaire
     spreadsheet (.xlsx). Emits the blank template when `blank_template=True`
     (or when no baseline exists), otherwise validates critical data and exports
     captured sections."""

@@ -1360,15 +1360,30 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
 
         sec_num = 1
 
-        if _render_section(
+        exec_rendered = _render_section(
             _add_finops_executive_summary_section,
             doc,
             data.get("executive_summary"),
             heading=f"{sec_num}.0 Executive Summary",
             chart_bundle=chart_bundle,
             data=data,
-        ):
+        )
+        if exec_rendered:
             sec_num += 1
+        else:
+            from process_toolkit.finops.validation import validate_finops_consistency
+
+            partial_consistency = validate_finops_consistency(data)
+            if partial_consistency["errors"] or partial_consistency["warnings"]:
+                doc.add_heading(f"{sec_num}.0 Assessment Consistency Review", level=1)
+                for sev, msgs in (("Error", partial_consistency["errors"]), ("Warning", partial_consistency["warnings"])):
+                    for msg in msgs:
+                        p_chk = doc.add_paragraph(style="List Bullet")
+                        r_chk = p_chk.add_run(f"{sev}: ")
+                        r_chk.bold = True
+                        p_chk.add_run(msg)
+                any_rendered = True
+                sec_num += 1
 
         if chart_bundle and chart_bundle.get("full_dashboard"):
             if _render_section(

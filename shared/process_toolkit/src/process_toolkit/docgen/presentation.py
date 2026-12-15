@@ -2223,7 +2223,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 f"${sim_cash_k:,.0f}K Year-1 cumulative cash."
             )
             sim_body = (
-                "Narrower scope than Slide 7's Executive Range: applies sequential netting (workload waste recapture first, "
+                "Narrower scope than the Executive Summary's savings range: applies sequential netting (workload waste recapture first, "
                 "then commitment gap to 80%) and excludes DB reservations, licensing, network egress, and architecture initiatives. "
                 "Illustrative and does not override the Executive Summary's own assessor-captured savings range shown earlier in this deck."
             )

@@ -439,6 +439,71 @@ class TestItsmMaturityMcpTools:
             assert fin_rating["overall_suggested_rating"] == "Crawl"
             assert len(fin_rating["unassessed_domains"]) > 0
 
+            # Empty session must return has_data=False
+            empty_fin = (await client.call_tool(
+                "suggest_finops_maturity_rating",
+                {"session_id": "finops-empty-mcp-1"},
+            )).data
+            assert empty_fin["has_data"] is False
+
+            # Persisted FinOps session: objective rating vs overstated subjective rating + consistency gate
+            fin_payload = {
+                "document_metadata": {"organization_name": "MCP Cloud Test Co", "title": "MCP FinOps Assessment"},
+                "executive_summary": {
+                    "annual_cloud_spend_estimate": "$12,000,000",
+                    "annual_cloud_spend_usd": 12000000,
+                    "monthly_cloud_spend": "$400,000",
+                    "overall_maturity": "Run",
+                    "maturity_score": 4.4,
+                },
+                "domains": {
+                    "cost_allocation_and_metadata": {
+                        "allocation_percentage": "45%",
+                        "maturity": "Run",
+                    },
+                    "workload_optimization": {
+                        "unattached_disks_count": 0,
+                        "maturity": "Walk",
+                    },
+                },
+                "actionable_recommendations": [
+                    {
+                        "id": "REC-01",
+                        "priority": "P1",
+                        "domain": "Optimize Usage & Cost",
+                        "title": "Purge unattached disks across prod",
+                        "effort": "Low",
+                        "financial_impact": "$200k/yr Savings",
+                        "horizon": "0-30 Days",
+                    }
+                ],
+            }
+            await client.call_tool(
+                "persist_json",
+                {"schema_type": "finops", "data": fin_payload, "session_id": "finops-persisted-mcp-1"},
+            )
+            persisted_rating = (await client.call_tool(
+                "suggest_finops_maturity_rating",
+                {"session_id": "finops-persisted-mcp-1"},
+            )).data
+            assert persisted_rating["has_data"] is True
+            assert "Optimism Bias" in persisted_rating["overall_verdict"]
+
+            fin_cons = (await client.call_tool(
+                "validate_finops_consistency",
+                {"session_id": "finops-persisted-mcp-1"},
+            )).data
+            assert fin_cons["valid"] is False
+            assert any("monthly" in e.lower() for e in fin_cons["errors"])
+            assert any(c["code"] == "CONTRADICTION-UNATTACHED-DISKS" for c in fin_cons["narrative_contradictions"])
+
+            itsm_cons = (await client.call_tool(
+                "validate_itsm_maturity_consistency",
+                {"session_id": "itsm-mat-mcp-1"},
+            )).data
+            assert "consistent" in itsm_cons
+
+
 
 
 

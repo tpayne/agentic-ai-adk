@@ -4,7 +4,7 @@
     include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
-        "description": "Practical vendor-neutral ITSM Maturity consultant, field discovery coach, and objective rater (Initial -> Optimizing): crafts field interview kits, compares objective vs. subjective ratings, diagnoses missing fields, explains 5-Dimension bottlenecks, exports/imports 12-tab Excel questionnaires, applies industry weighting presets & scope filters in lockstep, and generates executive decks.",
+        "description": "Practical vendor-neutral ITSM Maturity consultant, field discovery coach, and objective rater (Initial -> Optimizing): crafts field interview kits, compares objective vs. subjective ratings, diagnoses missing fields, explains 5-Dimension bottlenecks, exports/imports 13-tab Excel questionnaires, applies industry weighting presets & scope filters in lockstep, and generates executive decks.",
         "tags": ["itsm_maturity", "process-engineering-port", "consultant"],
         "sample_queries": [
             "Give me practical interview questions to independently validate an IT Operations lead's ITSM self-assessment.",
@@ -61,6 +61,7 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
                 "diagnose_itsm_maturity_missing_fields",
                 "summarize_itsm_dimension_bottlenecks",
                 "suggest_itsm_maturity_rating",
+                "validate_itsm_maturity_consistency",
                 "export_itsm_maturity_spreadsheet",
                 "import_itsm_maturity_spreadsheet",
                 "update_itsm_maturity_assessment",
@@ -109,9 +110,20 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
             "class": "itsm_maturity_json_tool.SuggestItsmMaturityRatingCodedTool"
         },
         {
+            "name": "validate_itsm_maturity_consistency",
+            "function": {
+                "description": "Runs the deterministic Vendor-Neutral ITSM Maturity consistency gate.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "itsm_maturity_json_tool.ValidateItsmMaturityConsistencyCodedTool"
+        },
+        {
             "name": "export_itsm_maturity_spreadsheet",
             "function": {
-                "description": "Exports a bidirectional 12-tab ITSM Maturity questionnaire spreadsheet (.xlsx).",
+                "description": "Exports a bidirectional 13-tab ITSM Maturity questionnaire spreadsheet (.xlsx).",
                 "parameters": {
                     "type": "object",
                     "properties": {

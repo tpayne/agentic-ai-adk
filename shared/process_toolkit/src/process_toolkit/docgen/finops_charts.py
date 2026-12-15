@@ -1140,11 +1140,15 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
 
             # Determine whether this capability was actually assessed
             legacy_maturity = legacy_dom.get("maturity") or legacy_dom.get("maturity_level")
+            override_raw = str((explicit or {}).get("assessor_override_maturity") or "").strip()
+            override_is_na = override_raw.lower() in ("n/a", "na", "not applicable")
             explicit_has_score = bool(
                 explicit
+                and not override_is_na
                 and (
                     explicit.get("current_score") is not None
                     or has_captured_value(explicit.get("current_maturity"))
+                    or has_captured_value(explicit.get("assessor_override_maturity"))
                 )
             )
             matrix_has_score = bool(
@@ -1157,7 +1161,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             legacy_has_maturity = bool(legacy_dom and has_captured_value(legacy_maturity))
 
             assessed = bool(explicit_has_score or lens_matches or matrix_has_score or legacy_has_maturity)
-            if explicit and explicit.get("assessed") is False:
+            if override_is_na or (explicit and explicit.get("assessed") is False):
                 assessed = False
 
             cap_w = float(cap_weight_map.get(cap_def["name"], 4.5))
@@ -2508,13 +2512,16 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
     work_dom = domains_blk.get("workload_optimization") or {}
     net_dom = domains_blk.get("network_and_data_transfer") or {}
 
+    from ..finops.simulation import _parse_percentage
+    from ..finops.validation import _is_zero_disk_count
+
     w_rate, w_work, w_idle, w_net = 0.36, 0.34, 0.17, 0.13
-    m_cov = re.search(r"(\d+(?:\.\d+)?)\s*%", str(rate_dom.get("commitment_coverage_percentage") or ""))
-    if m_cov and float(m_cov.group(1)) >= 80.0:
+    cov_pct = _parse_percentage(rate_dom.get("commitment_coverage_percentage"))
+    if cov_pct is not None and cov_pct >= 80.0:
         w_rate = 0.24  # Compute SPs mature; remaining opportunity shifts to DB/Spot/licensing
-    disks_zero = str(work_dom.get("unattached_disks_count") or "").strip().lower() in ("0", "0 volumes", "none")
-    m_sched = re.search(r"(\d+(?:\.\d+)?)\s*%", str(work_dom.get("non_prod_scheduling_percentage") or ""))
-    if disks_zero and m_sched and float(m_sched.group(1)) >= 80.0:
+    disks_zero = _is_zero_disk_count(work_dom.get("unattached_disks_count"))
+    sched_pct = _parse_percentage(work_dom.get("non_prod_scheduling_percentage"))
+    if disks_zero and sched_pct is not None and sched_pct >= 80.0:
         w_idle = 0.08  # Idle cleanup & scheduling already mature; residual storage/snapshot lifecycle only
         w_work = 0.48  # Primary opportunity sits in production compute rightsizing/autoscaling
     if str(net_dom.get("maturity") or "").strip().lower() == "crawl":

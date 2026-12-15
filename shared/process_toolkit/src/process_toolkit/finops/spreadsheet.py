@@ -87,46 +87,47 @@ from process_toolkit.schema.finops_json import (
 logger = logging.getLogger("ProcessArchitect.FinOpsSpreadsheet")
 
 
-def _normalized_formula(row: int, value_col: str = "G") -> str:
+def _normalized_formula(row: int, value_col: str = "G", *, is_percentage: bool = False) -> str:
     """Returns an Excel formula for the Normalized Value column that safely parses
     numbers/percentages from `value_col` (the Client Metric / Value column -- "G" on
     the standard 12-column tabs, "H" on tabs with an inserted leading Capability
-    column)."""
+    column). When `is_percentage=True`, real Excel numeric percentage entries stored
+    as 0–1 decimals (e.g. 0.84 for 84%) are scaled by 100 in-place while text entries
+    such as '0.8%' or '1%' stay 0.8 / 1 without mis-scaling."""
     v = f"{value_col}{row}"
-    return (
-        f'=IF({v}="","", '
+    parsed = (
         f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(LEFT(TRIM({v}),SEARCH(" ",TRIM({v})&" ")-1),"%",""),"$",""),",","")), '
-        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM({v}),"%",""),"$",""),",","")), {v})))'
+        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM({v}),"%",""),"$",""),",","")), {v}))'
     )
+    if is_percentage:
+        return f'=IF({v}="","", IF(AND(ISNUMBER({v}),{v}>0,{v}<=1),{v}*100, {parsed}))'
+    return f'=IF({v}="","", {parsed})'
 
 
 def _pct_formula(walk_thresh: float, run_thresh: float, norm_col: str = "H") -> str:
     """Returns an Excel formula string template with {row} for percentage-based maturity evaluation
-    on the Normalized Value column. Handles blank, N/A, non-numeric text (flagged as
-    'Invalid / Review' instead of silently grading as Run/Crawl), and real Excel percentage
-    entries stored as 0–1 decimals (e.g. 0.84 -> 84)."""
+    on the Normalized Value column (already normalized to 0-100 scale by `_normalized_formula`).
+    Handles blank, N/A, and non-numeric text (flagged as 'Invalid / Review')."""
     c = f"{norm_col}{{row}}"
-    val = f"IF(AND({c}>0,{c}<=1),{c}*100,{c})"
     return (
         f'=IF({c}="","", '
         f'IF(UPPER(TRIM({c}))="N/A","N/A",'
         f'IF(NOT(ISNUMBER({c})),"Invalid / Review",'
-        f'IF({val}>={run_thresh},"Run",'
-        f'IF({val}>={walk_thresh},"Walk","Crawl")))))'
+        f'IF({c}>={run_thresh},"Run",'
+        f'IF({c}>={walk_thresh},"Walk","Crawl")))))'
     )
 
 
 def _pct_lower_formula(run_thresh: float, walk_thresh: float, norm_col: str = "H") -> str:
     """Returns an Excel formula string template with {row} where lower percentage is higher maturity.
-    Safely guards N/A, non-numeric text, and Excel 0–1 percentage decimals."""
+    Safely guards blank, N/A, and non-numeric text."""
     c = f"{norm_col}{{row}}"
-    val = f"IF(AND({c}>0,{c}<=1),{c}*100,{c})"
     return (
         f'=IF({c}="","", '
         f'IF(UPPER(TRIM({c}))="N/A","N/A",'
         f'IF(NOT(ISNUMBER({c})),"Invalid / Review",'
-        f'IF({val}<={run_thresh},"Run",'
-        f'IF({val}<={walk_thresh},"Walk","Crawl")))))'
+        f'IF({c}<={run_thresh},"Run",'
+        f'IF({c}<={walk_thresh},"Walk","Crawl")))))'
     )
 
 
@@ -411,7 +412,7 @@ QUESTIONNAIRE_TABS = [
                 "target_field": "domains.cost_allocation_and_metadata.account_subscription_structure",
                 "maturity_field": None,
                 "choices": ["AWS Organizations OUs", "Azure Management Groups", "GCP Folders", "Multi-Cloud Hybrid", "Environment-Separated Accounts (Partial)", "Single Flat Account"],
-                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Single Flat Account","Crawl", IF(I{row}="Environment-Separated Accounts (Partial)","Walk", IF(OR(I{row}="AWS Organizations OUs",I{row}="Azure Management Groups",I{row}="Multi-Cloud Hybrid",I{row}="GCP Folders"),"Run","Invalid / Review"))))',
+                "maturity_formula": '=IF(I{row}="","", IF(UPPER(TRIM(I{row}))="N/A","N/A", IF(I{row}="Single Flat Account","Crawl", IF(I{row}="Environment-Separated Accounts (Partial)","Walk", IF(OR(I{row}="AWS Organizations OUs",I{row}="Azure Management Groups",I{row}="Multi-Cloud Hybrid",I{row}="GCP Folders"),"Run","Invalid / Review")))))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
                 "evidence_example": "Root management group diagram / AWS Organizations hierarchy export",
@@ -4442,7 +4443,8 @@ def export_finops_assessment_spreadsheet(
             if choices and len(choices) > 0:
                 norm_formula = f'=IF(TRIM({value_col_letter}{idx})="","",TRIM({value_col_letter}{idx}))'
             else:
-                norm_formula = _normalized_formula(idx, value_col=value_col_letter)
+                is_pct_item = "%" in str(item.get("metric_type") or "")
+                norm_formula = _normalized_formula(idx, value_col=value_col_letter, is_percentage=is_pct_item)
             c_h = ws.cell(row=idx, column=col_normalized, value=norm_formula)
             c_h.font = font_data
             c_h.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -4701,6 +4703,12 @@ def _eval_choice_maturity_formula(item: Dict[str, Any], answer: str) -> Optional
         return None
     body = m_outer.group(1).strip()
     while body.startswith("IF("):
+        m_na = re.match(r'^IF\(UPPER\(TRIM\([A-Z]+\{row\}\)\)="N/A","N/A",\s*(.*)\)$', body)
+        if m_na:
+            if ans.upper() == "N/A":
+                return "N/A"
+            body = m_na.group(1).strip()
+            continue
         # Quote-aware OR(...) matcher so parentheses inside quoted choice labels never truncate
         m_or = re.match(
             r'^IF\(OR\(((?:[A-Z]+\{row\}="[^"]+"(?:\s*,\s*)?)+)\),"([^"]+)",\s*(.*)\)$',
@@ -4756,14 +4764,30 @@ def _guard_choice_formula_for_excel(item: Dict[str, Any], formula: str) -> str:
     return formula.strip()[:m_tail.start()] + replacement
 
 
-def _eval_numeric_maturity_formula(item: Dict[str, Any], norm_num: Optional[float]) -> Optional[str]:
+def _eval_numeric_maturity_formula(
+    item: Dict[str, Any],
+    norm_num: Optional[float],
+    *,
+    raw_value: Any = None,
+    assume_decimal_pct: Optional[bool] = None,
+) -> Optional[str]:
     """Deterministically evaluates numeric Excel maturity_formula strings generated by
-    _pct_formula, _pct_lower_formula, _count_lower_formula, or _count_higher_formula."""
+    _pct_formula, _pct_lower_formula, _count_lower_formula, or _count_higher_formula.
+
+    Only scales ``0 < norm_num <= 1.0`` by 100 when ``assume_decimal_pct`` is True
+    (or omitted with a raw numeric ``raw_value`` / no ``raw_value``), preventing strings
+    such as ``'0.8%'`` or ``'1%'`` and already-scaled Excel imports from being mis-scaled.
+    """
     if norm_num is None or not math.isfinite(norm_num):
         return None
     formula = str(item.get("maturity_formula") or "").strip()
-    is_pct_formula = "I{row}*100" in formula or "H{row}*100" in formula
-    eval_num = (norm_num * 100.0) if (is_pct_formula and 0.0 < norm_num <= 1.0) else norm_num
+    is_pct_formula = "%" in str(item.get("metric_type") or "") or "I{row}*100" in formula or "H{row}*100" in formula
+    if assume_decimal_pct is None:
+        if raw_value is not None:
+            assume_decimal_pct = isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool)
+        else:
+            assume_decimal_pct = True
+    eval_num = (norm_num * 100.0) if (is_pct_formula and assume_decimal_pct and 0.0 < norm_num <= 1.0) else norm_num
     # Extract the two threshold comparisons (>= or <=) cleanly regardless of outer N/A / ISNUMBER / AND(c>0,c<=1) wrappers
     m_hi = re.search(
         r'>=([\d.]+),"([^"]+)",\s*IF\([^"]+>=([\d.]+),"([^"]+)","([^"]+)"\)',
@@ -5082,8 +5106,8 @@ def import_finops_assessment_spreadsheet(
             norm_num = _extract_clean_number(answer)
             known_item_pre = ID_TO_ITEM.get(row_id)
             if isinstance(answer_cell, (int, float)) and not isinstance(answer_cell, bool):
-                f_str_pre = str((known_item_pre or {}).get("maturity_formula") or "")
-                if ("*100" in f_str_pre) and 0.0 < float(answer_cell) <= 1.0:
+                is_pct_pre = "%" in str((known_item_pre or {}).get("metric_type") or "")
+                if is_pct_pre and 0.0 < float(answer_cell) <= 1.0:
                     norm_num = round(float(answer_cell) * 100.0, 2)
                     answer = f"{norm_num:g}%"
 
@@ -5117,13 +5141,23 @@ def import_finops_assessment_spreadsheet(
                 if known_item:
                     exact_mat = _eval_choice_maturity_formula(known_item, answer)
                     if exact_mat is None and norm_num is not None and not known_item.get("choices"):
-                        exact_mat = _eval_numeric_maturity_formula(known_item, norm_num)
+                        exact_mat = _eval_numeric_maturity_formula(
+                            known_item, norm_num, raw_value=answer, assume_decimal_pct=False
+                        )
                 if exact_mat in ("Crawl", "Walk", "Run"):
                     maturity = exact_mat
                     score_num = 1.5 if maturity == "Crawl" else (3.0 if maturity == "Walk" else 4.5)
                 elif exact_mat == "N/A":
                     maturity = "N/A"
                     score_num = None
+                elif known_item and known_item.get("choices"):
+                    ans_lower = answer.lower()
+                    if any(na in ans_lower for na in ("not applicable", "out of scope", "n/a")):
+                        maturity = "N/A"
+                        score_num = None
+                    else:
+                        maturity = "Invalid / Review"
+                        score_num = None
                 else:
                     # 2. Deterministic fallback evaluation for custom/legacy items not in QUESTIONNAIRE_TABS
                     ans_lower = answer.lower()
@@ -5182,23 +5216,25 @@ def import_finops_assessment_spreadsheet(
                 if len(parts) >= 2:
                     domain_maturity_scores.setdefault(parts[1], []).append(score_num)
 
-            # Append structured capability object
-            cap_record: Dict[str, Any] = {
-                "id": row_id,
-                "domain": ws.title,
-                "scope": scope_val,
-                "topic": topic,
-                "metric_raw": answer,
-                "metric_normalized": norm_num,
-                "maturity_level": maturity,
-                "score": score_num,
-                "confidence": confidence,
-                "evidence": evidence,
-                "target_field": target_path,
-            }
-            if cap_name:
-                cap_record["capability"] = cap_name
-            capabilities.append(cap_record)
+            # Append structured capability object only for answered rows (skip blank template rows
+            # so unanswered cells never pollute evidence confidence counts as 'Unverified').
+            if answer:
+                cap_record: Dict[str, Any] = {
+                    "id": row_id,
+                    "domain": ws.title,
+                    "scope": scope_val,
+                    "topic": topic,
+                    "metric_raw": answer,
+                    "metric_normalized": norm_num,
+                    "maturity_level": maturity,
+                    "score": score_num,
+                    "confidence": confidence,
+                    "evidence": evidence,
+                    "target_field": target_path,
+                }
+                if cap_name:
+                    cap_record["capability"] = cap_name
+                capabilities.append(cap_record)
 
     # Set each domain's maturity from the average of all scored questions in that domain
     for domain_key, scores in domain_maturity_scores.items():
@@ -5210,11 +5246,15 @@ def import_finops_assessment_spreadsheet(
         extracted_count += 1
 
     current_data["questionnaire_responses"] = capabilities
-    # Preserve existing 22-capability structured assessment entries (which use current_score/current_maturity)
+    # Preserve existing 22-capability structured assessment entries (which use current_score/current_maturity/override)
     # while keeping questionnaire rows accessible in capabilities[] for backwards compatibility when none exist.
     existing_22_caps = [
         c for c in (current_data.get("capabilities") or [])
-        if isinstance(c, dict) and (c.get("current_score") is not None or c.get("current_maturity") is not None)
+        if isinstance(c, dict) and (
+            c.get("current_score") is not None
+            or c.get("current_maturity") is not None
+            or c.get("assessor_override_maturity") is not None
+        )
     ]
     current_data["capabilities"] = existing_22_caps if existing_22_caps else capabilities
 
@@ -5361,19 +5401,36 @@ def import_finops_assessment_spreadsheet(
         if not rec.get("savings_classification"):
             rec["savings_classification"] = "Estimated" if rec.get("benefit_type") == "Direct Spend Reduction" else "Identified"
 
-    val_res = validate_finops_json(current_data)
+    from .validation import validate_finops_consistency
 
+    val_res = validate_finops_json(current_data)
+    consistency = validate_finops_consistency(current_data)
+
+    persisted = False
+    persist_error = None
     if persist:
-        persist_final_finops_json(current_data)
-        logger.info("Persisted imported spreadsheet data to finops_data.json")
+        persist_res = persist_final_finops_json(current_data)
+        if isinstance(persist_res, str) and persist_res.startswith("ERROR:"):
+            persist_error = persist_res
+            logger.error("Failed to persist imported FinOps spreadsheet data: %s", persist_res)
+        else:
+            persisted = True
+            logger.info("Persisted imported spreadsheet data to finops_data.json")
 
     return {
-        "status": "SUCCESS",
-        "message": f"Successfully extracted {extracted_count} fields across {len(tabs_scanned)} tabs from {file_path}.",
+        "status": "ERROR" if persist_error else "SUCCESS",
+        "message": (
+            f"Extracted {extracted_count} fields across {len(tabs_scanned)} tabs, but persistence failed: {persist_error}"
+            if persist_error
+            else f"Successfully extracted {extracted_count} fields across {len(tabs_scanned)} tabs from {file_path}."
+        ),
         "extracted_fields_count": extracted_count,
         "tabs_scanned": tabs_scanned,
+        "persisted": persisted,
+        "persist_error": persist_error,
         "is_valid": val_res.get("valid", False),
         "validation_issues": val_res.get("issues", []),
+        "consistency": consistency,
         "file_path": os.path.abspath(file_path),
         "data": current_data,
     }

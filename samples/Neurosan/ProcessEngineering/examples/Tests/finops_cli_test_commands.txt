@@ -59,6 +59,20 @@ documents relating to a baseline self-assessment that they did and my task is to
 that assessment, identify things that might need to change, and then give a backlog of new \
 recommendations.
 
+# A7. PRACTICAL CLIENT INTERVIEW PREP / BLIND VALIDATION (clean slate, unknown services):
+# Must NOT say "0% complete", must NOT demand Organization Name, must start with a 3-min
+# footprint warm-up, give 3-5 behavioral questions per area + "Show Me" evidence cues.
+I am running a partially blind interview session with a FinOps lead on Azure to independently \
+confirm or challenge their self-assessment. I don't know which Azure services they use yet. \
+Give me practical questions I should ask across FinOps domains.
+
+# A8. CLEAN-SLATE OBJECTIVE SUGGESTED MATURITY RATING FROM RAW INTERVIEW NOTES:
+# Must invoke suggest_finops_maturity_rating(interview_notes=...), grade evidenced domains,
+# and mark uncovered domains as Not Rated (Insufficient Evidence).
+Based on my discovery notes so far, give me an objective FinOps maturity rating: Azure spend is \
+about $8M/yr, tagging allocation is roughly 48% with manual cleanup, they have 35% reservation \
+coverage, forecast variance is 22%, and dev/test environments run 24/7. They think they are Walk.
+
 # A7. GENERAL (dual-mode consultant): purely general FinOps question with nothing saved yet
 What is a recommended compute commitment coverage target in FinOps, and how do the 5 Lenses score maturity?
 
@@ -84,6 +98,13 @@ billing export, and do not fabricate unassessed domains.
 What is in our saved FinOps assessment, and which source files did it come from?
 What gaps or missing domains remain in our FinOps assessment?
 What are the 5-Lens bottlenecks in our saved FinOps assessment?
+
+# B4b. Post-import objective vs. subjective rating calibration + consistency check
+Give me an objective suggested FinOps maturity rating for our saved assessment and compare it against their self-assessment.
+Run a FinOps consistency and financial reconciliation check on our saved assessment.
+
+# B4c. Inline chat visual generation (must emit fenced ```chart / ```diagram JSON blocks)
+Show me an inline maturity gauge, domain bar chart, and 5-lens radar chart right here in chat based on our saved FinOps assessment.
 
 # B5. Financial simulation over the imported Northwind Cloud Logistics baseline ($9.4M spend)
 Run a FinOps savings and commitment coverage simulation on our saved assessment.

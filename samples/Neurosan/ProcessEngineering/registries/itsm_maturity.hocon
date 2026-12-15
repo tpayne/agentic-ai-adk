@@ -3,7 +3,7 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Performs an end-to-end vendor-neutral IT Service Management (ITSM) maturity assessment (4 domains, 20 practices, 5 orthogonal dimensions), generates prioritized recommendations, and produces a client-ready Word report and executive deck.",
+        "description": "Performs an end-to-end vendor-neutral IT Service Management (ITSM) maturity assessment (4 domains, 24 practices, 5 orthogonal dimensions), generates prioritized recommendations, and produces a client-ready Word report and executive deck.",
         "tags": ["itsm_maturity", "process-engineering-port"],
         "sample_queries": [
             "Conduct a vendor-neutral ITSM maturity assessment for Apex Global IT Ops ($12M annual IT Ops spend, 95,000 tickets/yr, 54% FCR, 18% Change Failure Rate)."
@@ -14,7 +14,7 @@
         {
             "name": "ITSM_Maturity_Pipeline",
             "function": {
-                "description": "I orchestrate an end-to-end vendor-neutral ITSM Maturity Assessment: intake analysis, synthesis across 4 domains and 20 practices, automated quality/trademark audit loop, and Word report + executive deck generation.",
+                "description": "I orchestrate an end-to-end vendor-neutral ITSM Maturity Assessment: intake analysis, synthesis across 4 domains and 24 practices, automated quality/trademark audit loop, and Word report + executive deck generation.",
                 "parameters": {
                     "type": "object",
                     "properties": {

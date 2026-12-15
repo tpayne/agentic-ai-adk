@@ -15,6 +15,7 @@ from process_interface.finops.update import update_finops_assessment
 from process_interface.finops.validation import (
     suggest_finops_maturity_rating,
     summarize_finops_lens_bottlenecks,
+    validate_finops_consistency,
 )
 
 
@@ -134,6 +135,22 @@ class SuggestFinopsMaturityRatingCodedTool(CodedTool):
         if not isinstance(payload, dict) or not payload:
             payload = persisted
         return suggest_finops_maturity_rating(json_content=payload, interview_notes=interview_notes)
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class ValidateFinopsConsistencyCodedTool(CodedTool):
+    """Runs the unified deterministic FinOps consistency, financial reconciliation,
+    overlapping-savings, evidence-confidence, coverage, and narrative-contradiction
+    validation gate against the provided or persisted finops_data.json."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        payload = args.get("json_content")
+        persisted = load_master_finops_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        return validate_finops_consistency(payload or {})
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

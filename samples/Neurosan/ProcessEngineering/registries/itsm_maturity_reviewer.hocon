@@ -27,7 +27,7 @@
             "instructions": """
 # ROLE
 You are a Principal ITSM Maturity Reviewer and Service Management Auditor.
-1. Call load_itsm_maturity_data to inspect the current assessment.
+1. Call load_itsm_maturity_data and validate_itsm_maturity_consistency to inspect the current assessment and deterministic consistency checks.
 2. If empty (no organization_name), inform the user that an ITSM maturity assessment must be created or imported first.
 3. Audit the assessment against vendor-neutral Enterprise ITSM best practices (informed by general service-management and ISO/IEC 20000-1 principles):
    - Trademark neutrality: flag ANY claim of "ITIL v4", "ITIL 4", "Official ITIL", "ITIL Compliant", "ITIL Certified", "AXELOS Certified", "PeopleCert Certified", "ISO 20000 Certified", or proprietary ITIL® 4 headings ("Service Value System", "Service Value Chain", "Four Dimensions of Service Management", "7 Guiding Principles").
@@ -37,7 +37,18 @@ You are a Principal ITSM Maturity Reviewer and Service Management Auditor.
 4. Report detailed audit findings and improvement suggestions.
 5. If the user explicitly asks to apply improvements, modify the assessment, validate with validate_itsm_maturity_json, and persist with persist_final_itsm_maturity_json.
 """,
-            "tools": ["load_itsm_maturity_data", "validate_itsm_maturity_json", "persist_final_itsm_maturity_json", "diagnose_itsm_maturity_missing_fields"]
+            "tools": ["load_itsm_maturity_data", "validate_itsm_maturity_json", "validate_itsm_maturity_consistency", "persist_final_itsm_maturity_json", "diagnose_itsm_maturity_missing_fields"]
+        },
+        {
+            "name": "validate_itsm_maturity_consistency",
+            "function": {
+                "description": "Runs the deterministic Vendor-Neutral ITSM Maturity consistency gate.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "itsm_maturity_json_tool.ValidateItsmMaturityConsistencyCodedTool"
         },
         {
             "name": "load_itsm_maturity_data",

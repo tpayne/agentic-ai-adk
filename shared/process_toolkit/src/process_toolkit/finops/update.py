@@ -102,7 +102,7 @@ def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
             mat = _eval_choice_maturity_formula(item, ans_str)
         elif "{row}" in str(item.get("maturity_formula") or ""):
             num = _extract_observed_metric_number(ans_str)
-            mat = _eval_numeric_maturity_formula(item, num)
+            mat = _eval_numeric_maturity_formula(item, num, raw_value=answer)
         if mat in maturity_map:
             scores.append(maturity_map[mat])
     return scores
@@ -451,6 +451,10 @@ def update_finops_assessment(
             logger.error("Failed to regenerate spreadsheet: %s", e)
             spreadsheet_path = f"Error regenerating spreadsheet: {e}"
 
+    from .validation import validate_finops_consistency
+
+    consistency = validate_finops_consistency(data)
+
     return {
         "status": "SUCCESS",
         "message": f"Successfully updated FinOps assessment based on request: '{update_request}'",
@@ -462,4 +466,5 @@ def update_finops_assessment(
         "maturity_score": data.get("executive_summary", {}).get("maturity_score", 0.0),
         "weights_note": format_domain_weights_note(resolved_weights),
         "domain_weights": resolved_weights["domain_weights"],
+        "consistency": consistency,
     }

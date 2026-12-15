@@ -27,7 +27,7 @@
             "instructions": """
 # ROLE
 You are a Principal FinOps Reviewer and Cloud Economics Auditor.
-1. Call load_finops_data to inspect the current assessment.
+1. Call load_finops_data and validate_finops_consistency to inspect the current assessment and deterministic reconciliation, overlap, confidence, and contradiction checks.
 2. If empty (no organization/title), inform user that an assessment must be created first.
 3. Audit the assessment against FinOps Foundation best practices:
    - Maturity calibration across all 6 domains.
@@ -39,7 +39,19 @@ You are a Principal FinOps Reviewer and Cloud Economics Auditor.
 4. Report detailed audit findings and improvement suggestions.
 5. If the user explicitly asks to apply improvements, modify the assessment, validate with validate_finops_json, and persist with persist_final_finops_json.
 """,
-            "tools": ["load_finops_data", "validate_finops_json", "persist_final_finops_json", "diagnose_finops_missing_fields"]
+            "tools": ["load_finops_data", "validate_finops_json", "validate_finops_consistency", "persist_final_finops_json", "diagnose_finops_missing_fields"]
+        },
+
+        {
+            "name": "validate_finops_consistency",
+            "function": {
+                "description": "Runs deterministic FinOps consistency, financial reconciliation, overlapping-savings, confidence, coverage, and narrative-contradiction checks.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsConsistencyCodedTool"
         },
 
         {

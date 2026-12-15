@@ -15,6 +15,7 @@ from process_interface.itsm_maturity.update import update_itsm_maturity_assessme
 from process_interface.itsm_maturity.validation import (
     suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks,
+    validate_itsm_maturity_consistency,
 )
 
 
@@ -122,6 +123,21 @@ class SuggestItsmMaturityRatingCodedTool(CodedTool):
         if not isinstance(payload, dict) or not payload:
             payload = persisted
         return suggest_itsm_maturity_rating(json_content=payload, interview_notes=interview_notes)
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class ValidateItsmMaturityConsistencyCodedTool(CodedTool):
+    """Runs the deterministic Vendor-Neutral ITSM Maturity consistency gate
+    against the provided or persisted itsm_maturity_data.json."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        payload = args.get("json_content")
+        persisted = load_master_itsm_maturity_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        return validate_itsm_maturity_consistency(payload or {})
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

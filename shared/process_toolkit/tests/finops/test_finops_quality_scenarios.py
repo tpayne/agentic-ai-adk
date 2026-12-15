@@ -323,9 +323,11 @@ def test_scenario_g_excel_formulas_dropdowns_decimals_na_and_blank_confidence(tm
     # Blank template must NOT pre-populate High confidence or example evidence
     assert (ws_uuc.cell(row=5, column=11).value or "") == ""
     assert (ws_uuc.cell(row=5, column=12).value or "") == ""
-    # Numeric formula guards N/A, ISNUMBER, and 0..1 percentage scaling
+    # Normalized Value column scales Excel 0..1 numeric percentages; Maturity column guards N/A & ISNUMBER
+    f_norm01 = str(ws_uuc.cell(row=5, column=9).value or "")
     f_uuc01 = str(ws_uuc.cell(row=5, column=10).value or "")
-    assert "ISNUMBER" in f_uuc01 and "Invalid / Review" in f_uuc01 and "*100" in f_uuc01
+    assert "ISNUMBER(H5)" in f_norm01 and "*100" in f_norm01
+    assert "ISNUMBER" in f_uuc01 and "Invalid / Review" in f_uuc01
 
     # Import with Excel numeric decimal 0.88 and empty confidence -> Run + Unverified (not High!)
     ws_ov = wb["Overview & Scope"]
@@ -409,3 +411,60 @@ def test_scenario_i_narrative_contradictions_detected():
     codes = {i["code"] for i in issues}
     assert "CONTRADICTION-CARBON" in codes
     assert "CONTRADICTION-UNATTACHED-DISKS" in codes
+
+
+def test_blind_review_finops_edge_case_regressions(tmp_path):
+    # 1. Real 0.8% variance and 1% commitment coverage strings must NOT be scaled x100
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["QBV-05"], 0.8, raw_value="0.8%") == "Run"
+    assert _eval_numeric_maturity_formula(ID_TO_ITEM["OPT-RATE-04"], 1.0, raw_value="1%") == "Crawl"
+
+    # 2. Excel decimal 0.01 (1%) must NOT be double-scaled to 100% (Run) on import
+    xlsx_path = tmp_path / "one_pct.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(xlsx_path), blank_template=True)
+    wb = openpyxl.load_workbook(str(xlsx_path))
+    wb["Overview & Scope"].cell(row=5, column=7, value="OnePct Corp")
+    ws_rate = wb["Optimize - Rates & Commit"]
+    for r in range(5, ws_rate.max_row + 1):
+        if ws_rate.cell(row=r, column=1).value == "OPT-RATE-04":
+            ws_rate.cell(row=r, column=8, value=0.01)
+            break
+    wb.save(str(xlsx_path))
+    imp = import_finops_assessment_spreadsheet(str(xlsx_path), persist=False, seed_from_baseline=False)
+    assert imp["status"] == "SUCCESS"
+    opt04 = next(x for x in imp["data"]["questionnaire_responses"] if x["id"] == "OPT-RATE-04")
+    assert opt04["maturity_level"] == "Crawl"
+
+    # 3. Blank template import must NOT pollute evidence confidence with 156 Unverified rows
+    blank_xlsx = tmp_path / "blank_conf.xlsx"
+    export_finops_assessment_spreadsheet(output_path=str(blank_xlsx), blank_template=True)
+    imp_blank = import_finops_assessment_spreadsheet(str(blank_xlsx), persist=False, seed_from_baseline=False)
+    conf_blank = compute_finops_assessment_confidence(imp_blank["data"])
+    assert conf_blank["has_data"] is False
+    assert conf_blank["evidence_records"] == 0
+
+    # 4. assessor_override_maturity == "N/A" excludes capability from scoring & coverage
+    d_na = _load_canonical()
+    d_na["capabilities"][0]["assessor_override_maturity"] = "N/A"
+    prof_na = resolve_finops_framework_profile(d_na)
+    cap_11 = next(c for dom in prof_na["domains"] for c in dom["capabilities"] if c["id"] == "1.1")
+    assert cap_11["assessed"] is False
+    cov_na = compute_finops_coverage(d_na)
+    assert cov_na["na_count"] >= 1
+
+    # 5. Integer 0 unattached disks + string action_plan still triggers contradiction detection
+    d_zero = {
+        "domains": {"workload_optimization": {"unattached_disks_count": 0}},
+        "actionable_recommendations": [
+            {"id": "REC-01", "title": "Storage cleanup", "action_plan": "Delete unattached EBS disks immediately"}
+        ],
+    }
+    assert any(c["code"] == "CONTRADICTION-UNATTACHED-DISKS" for c in detect_finops_narrative_contradictions(d_zero))
+
+    # 6. estimated_savings_usd_max mismatch & inverted range detected by reconcile_finops_financials
+    d_bad_max = _load_canonical()
+    d_bad_max["executive_summary"]["estimated_savings_usd_max"] = 9_500_000
+    rec_max = reconcile_finops_financials(d_bad_max)
+    assert any(i["code"] == "FIN-SAVINGS-PCT-USD-MAX-MISMATCH" for i in rec_max["issues"])
+
+    # 7. UUC-06 Excel formula accepts N/A cleanly
+    assert 'UPPER(TRIM(I{row}))="N/A","N/A"' in ID_TO_ITEM["UUC-06"]["maturity_formula"]

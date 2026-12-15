@@ -12,6 +12,7 @@ from .validation import (
     ItsmMaturityMissingCriticalDataError,
     suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks,
+    validate_itsm_maturity_consistency,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "ItsmMaturityMissingCriticalDataError",
     "suggest_itsm_maturity_rating",
     "summarize_itsm_dimension_bottlenecks",
+    "validate_itsm_maturity_consistency",
 ]

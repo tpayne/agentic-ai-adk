@@ -718,7 +718,7 @@ Management (ITSM) maturity assessment / discovery (including requests phrased as
 
 CRITICAL DISAMBIGUATION vs. 1i (`Full_ITSM_Pipeline`):
 - `Full_ITSM_Pipeline` (1i) authors operational **ITSM Process Documents / SOPs** (how to run Incident/Problem/Change workflows, RACI, SLAs, CMDB).
-- `Full_ITSM_Maturity_Pipeline` / `ITSM_Maturity_*` (1k, 3i, 4r, 4s) evaluates **ITSM Maturity & Discovery** (scoring 4 domains, 20 practices, 5 orthogonal dimensions, FCR/MTTR/CFR telemetry, efficiency waterfall, maturity workbook, executive deck).
+- `Full_ITSM_Maturity_Pipeline` / `ITSM_Maturity_*` (1k, 3i, 4r, 4s) evaluates **ITSM Maturity & Discovery** (scoring 4 domains, 24 practices, 5 orthogonal dimensions, FCR/MTTR/CFR telemetry, efficiency waterfall, maturity workbook, executive deck).
 
 PRECEDENCE:
 - Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, exporting/importing the Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, or applying practice/domain weight presets (`regulated_banking`, `high_velocity_devops`, `enterprise_default`, `equal`) and quick telemetry updates -> route to 4r (`ITSM_Maturity_Consultant_Agent`).
@@ -1411,9 +1411,10 @@ Trigger on ANY of the following:
 - (b) Practical client discovery interview questions (including blind validation of a self-assessment),
   **objective/suggested ITSM maturity ratings** (Initial to Optimizing) based on partial assessment data
   or interview notes to compare against subjective self-ratings, diagnosing missing fields in
-  `itsm_maturity_data.json`, exporting a blank or populated 12-tab Excel questionnaire, importing a
+  `itsm_maturity_data.json`, exporting a blank or populated 13-tab Excel questionnaire, importing a
   completed questionnaire workbook, applying practice weighting presets (`enterprise_default`,
-  `regulated_banking`, `high_velocity_devops`, `equal`) or quick metric updates via
+  `regulated_banking`, `public_sector`, `healthcare`, `saas_digital_native`, `high_velocity_devops`,
+  `equal`), scope filtering (`filter_uncovered` / `exclude_areas`), or quick metric updates via
   `update_itsm_maturity_assessment`, or generating an executive PowerPoint deck (.pptx).
 - (c) Explaining maturity scores, **5-Dimension bottlenecks** (Governance & Policy, Process & Workflow,
   People & Culture, Technology & Automation, Metrics & Continual Improvement), or findings in a saved

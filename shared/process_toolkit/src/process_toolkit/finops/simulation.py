@@ -106,9 +106,10 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
         current_waste_rate = waste_rates[workload_maturity]
         projected_workload_savings_annual = annual_spend * current_waste_rate * 0.70  # Recapture 70% of waste
         # Tailor action wording to actual captured controls (never contradict 0 unattached disks or >=80% scheduling)
-        disks_raw = str(workload_domain.get("unattached_disks_count") or "").strip().lower()
+        from .validation import _is_zero_disk_count
+
         sched_pct = _parse_percentage(workload_domain.get("non_prod_scheduling_percentage"))
-        has_zero_disks = disks_raw in ("0", "0 volumes", "none")
+        has_zero_disks = _is_zero_disk_count(workload_domain.get("unattached_disks_count"))
         has_high_sched = sched_pct is not None and sched_pct >= 80.0
         if has_zero_disks and has_high_sched:
             action_text = (

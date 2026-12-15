@@ -103,7 +103,7 @@ def test_chat_auto_arrange_resets_resized_response_containers():
     assert "width: 88%" in bubble_rule
     assert "resize: both" in bubble_rule
     assert "resize:" not in visual_rule
-    assert app.count('bubble.classList.add("chat-response-resizable")') == 2
+    assert app.count('bubble.classList.add("chat-response-resizable")') == 3
 
     script = f"""
 const makeStyle = () => ({{

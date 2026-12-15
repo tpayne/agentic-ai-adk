@@ -120,17 +120,18 @@ WORKFLOW_DEFINITIONS: Dict[str, WorkflowDefinition] = {
     "finops_assessment_lifecycle": WorkflowDefinition(
         workflow="finops_assessment_lifecycle",
         name="FinOps Assessment & Cost Optimization Lifecycle",
-        description="End-to-end FinOps Foundation assessment lifecycle: guided questionnaire intake, asset import from directories, full maturity assessment across Inform/Optimize/Operate, peer quality and optimization audit, and client-ready Word report generation.",
-        version="1.0.0",
+        description="End-to-end FinOps Foundation assessment lifecycle: multi-asset directory/billing import, practical interview prep & objective Crawl/Walk/Run rating, full 22-capability & 5-lens maturity assessment, sequential-netting savings simulation, deterministic consistency & peer quality audit, and Word/PPTX/14-tab Excel deliverable generation.",
+        version="2.0.0",
         steps=[
             "finops_import",
             "finops_consultant",
             "finops",
+            "finops_simulation_query",
             "finops_reviewer",
             "finops_update",
         ],
         required_inputs=["finops_brief", "cloud_spend_data", "document_directory"],
-        produced_artifacts=["finops_artifacts"],
+        produced_artifacts=["finops_artifacts", "executive_deck", "simulation_report"],
     ),
     "itsm_maturity_assessment_lifecycle": WorkflowDefinition(
         workflow="itsm_maturity_assessment_lifecycle",

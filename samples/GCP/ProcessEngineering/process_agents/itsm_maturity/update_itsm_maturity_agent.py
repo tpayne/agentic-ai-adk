@@ -15,7 +15,7 @@ from .analysis_agent import (
     reset_itsm_maturity_pipeline_state,
 )
 from .itsm_maturity_agent import itsm_maturity_agent
-from .reviewer_agent import itsm_maturity_reviewer_agent
+from .reviewer_agent import itsm_maturity_loop_reviewer_agent
 from ..common.doc_creation_agent import build_doc_creation_agent
 from ..common.utils_agent import (
     stop_controller_agent,
@@ -76,15 +76,15 @@ itsm_maturity_agent_update_instance = ProcessLlmAgent(
 )
 
 itsm_maturity_reviewer_update_instance = ProcessLlmAgent(
-    name=itsm_maturity_reviewer_agent.name + "_Update",
-    model=itsm_maturity_reviewer_agent.model,
-    description=itsm_maturity_reviewer_agent.description,
-    instruction=itsm_maturity_reviewer_agent.instruction,
-    tools=itsm_maturity_reviewer_agent.tools,
-    generate_content_config=itsm_maturity_reviewer_agent.generate_content_config,
-    output_key=itsm_maturity_reviewer_agent.output_key,
-    before_model_callback=itsm_maturity_reviewer_agent.before_model_callback,
-    after_model_callback=itsm_maturity_reviewer_agent.after_model_callback,
+    name=itsm_maturity_loop_reviewer_agent.name + "_Update",
+    model=itsm_maturity_loop_reviewer_agent.model,
+    description=itsm_maturity_loop_reviewer_agent.description,
+    instruction=itsm_maturity_loop_reviewer_agent.instruction,
+    tools=itsm_maturity_loop_reviewer_agent.tools,
+    generate_content_config=itsm_maturity_loop_reviewer_agent.generate_content_config,
+    output_key=itsm_maturity_loop_reviewer_agent.output_key,
+    before_model_callback=itsm_maturity_loop_reviewer_agent.before_model_callback,
+    after_model_callback=itsm_maturity_loop_reviewer_agent.after_model_callback,
 )
 
 stop_controller_update_instance = ProcessAgent(

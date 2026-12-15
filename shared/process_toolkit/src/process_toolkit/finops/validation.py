@@ -591,7 +591,7 @@ def suggest_finops_maturity_rating(
                 mat = _eval_choice_maturity_formula(item, ans_str)
             elif "{row}" in str(item.get("maturity_formula") or ""):
                 num = _extract_observed_metric_number(ans_str)
-                mat = _eval_numeric_maturity_formula(item, num)
+                mat = _eval_numeric_maturity_formula(item, num, raw_value=answer)
             if mat in maturity_map:
                 scores.append(maturity_map[mat])
                 empirical_count += 1
@@ -768,6 +768,16 @@ _NON_FINANCIAL_BENEFIT_PATTERNS = (
 )
 
 
+def _is_zero_disk_count(val: Any) -> bool:
+    """True when an unattached-disk metric represents zero unattached volumes
+    (handling integer/float 0 as well as '0', '0 volumes', 'none' case-insensitively)."""
+    if val is None or isinstance(val, bool):
+        return False
+    if isinstance(val, (int, float)):
+        return math.isfinite(val) and float(val) == 0.0
+    return str(val).strip().lower() in ("0", "0 volumes", "0 disks", "none")
+
+
 def classify_recommendation_benefit_type(rec: Dict[str, Any]) -> str:
     """Returns canonical benefit type (distinguishing direct spend reduction from
     cost avoidance, allocation/governance, or operational efficiency)."""
@@ -785,6 +795,15 @@ def classify_recommendation_benefit_type(rec: Dict[str, Any]) -> str:
         k in fi for k in ("unallocated", "governed")
     ):
         return "Direct Spend Reduction"
+    est_usd = rec.get("estimated_annual_savings_usd")
+    if (
+        isinstance(est_usd, (int, float))
+        and not isinstance(est_usd, bool)
+        and math.isfinite(est_usd)
+        and float(est_usd) > 0
+        and not any(k in combined for k in ("esg", "carbon", "governance", "policy", "compliance", "tagging"))
+    ):
+        return "Direct Spend Reduction"
     if any(k in combined for k in ("esg", "carbon", "margin", "unit economics")):
         return "Business Value"
     if any(k in combined for k in ("governance", "policy", "compliance", "tagging")):
@@ -795,17 +814,52 @@ def classify_recommendation_benefit_type(rec: Dict[str, Any]) -> str:
 def compute_finops_assessment_confidence(data: Dict[str, Any]) -> Dict[str, Any]:
     """Computes evidence-backed confidence from captured questionnaire_responses
     (and any legacy capability rows carrying confidence/evidence) without inheriting
-    fake 'High' ratings from blank templates."""
+    fake 'High' ratings from blank templates or double-counting mirrored imports."""
     if not isinstance(data, dict):
         return {"has_data": False, "overall_confidence_pct": None, "overall_confidence_label": "Unverified", "counts": {}}
 
     records: List[Dict[str, Any]] = []
-    if isinstance(data.get("questionnaire_responses"), list):
-        records.extend(r for r in data["questionnaire_responses"] if isinstance(r, dict))
+    seen_keys: set = set()
+    has_q_responses = isinstance(data.get("questionnaire_responses"), list) and len(data["questionnaire_responses"]) > 0
+
+    def _is_answered_row(row: Dict[str, Any]) -> bool:
+        if "metric_raw" in row:
+            raw = str(row.get("metric_raw") or "").strip()
+            if not raw:
+                return False
+            if str(row.get("maturity_level") or "").strip().lower() in ("n/a", "na", "not applicable"):
+                return False
+        return True
+
+    if has_q_responses:
+        for r in data["questionnaire_responses"]:
+            if not isinstance(r, dict) or not _is_answered_row(r):
+                continue
+            key = (str(r.get("id") or "").strip(), str(r.get("target_field") or "").strip())
+            if key != ("", ""):
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+            records.append(r)
+
     if isinstance(data.get("capabilities"), list):
         for c in data["capabilities"]:
-            if isinstance(c, dict) and (c.get("confidence") or c.get("evidence") or c.get("evidence_source")):
-                records.append(c)
+            if not isinstance(c, dict):
+                continue
+            if not (c.get("confidence") or c.get("evidence") or c.get("evidence_source")):
+                continue
+            if not _is_answered_row(c):
+                continue
+            # Avoid double-counting when fresh Excel import mirrors questionnaire_responses into capabilities[]
+            if has_q_responses and "metric_raw" in c and c.get("current_score") is None and c.get("current_maturity") is None:
+                continue
+            key = (str(c.get("id") or "").strip(), str(c.get("target_field") or "").strip())
+            if key != ("", "") and key in seen_keys:
+                continue
+            if key != ("", ""):
+                seen_keys.add(key)
+            records.append(c)
+
     if isinstance(data.get("observations_and_findings"), list):
         for f in data["observations_and_findings"]:
             if isinstance(f, dict) and f.get("confidence"):
@@ -815,6 +869,8 @@ def compute_finops_assessment_confidence(data: Dict[str, Any]) -> Dict[str, Any]
     weights: List[float] = []
     for rec in records:
         conf_raw = str(rec.get("confidence") or "").strip().lower()
+        if conf_raw in ("n/a", "na", "not applicable"):
+            continue
         ev_raw = rec.get("evidence") or rec.get("evidence_source") or ""
         has_ev = has_captured_value(ev_raw)
         if not conf_raw:
@@ -1049,10 +1105,17 @@ def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
         spec = spec_by_id.get(cid) or spec_by_name.get(cname)
         if spec is None:
             continue
+        override_str = str(c.get("assessor_override_maturity") or "").strip().lower()
         status = str(c.get("status") or c.get("current_maturity") or c.get("maturity_level") or "").strip().lower()
-        if status in ("n/a", "na", "not applicable"):
+        if override_str in ("n/a", "na", "not applicable") or status in ("n/a", "na", "not applicable"):
             na_cap_ids.add(spec.id)
-        elif c.get("current_score") is not None or has_captured_value(c.get("current_maturity")):
+        elif c.get("assessed") is False:
+            continue
+        elif (
+            c.get("current_score") is not None
+            or has_captured_value(c.get("current_maturity"))
+            or has_captured_value(c.get("assessor_override_maturity"))
+        ):
             explicit_cap_ids.add(spec.id)
 
     # Only current-state lens evidence counts; target-only or named-but-empty rows do not.
@@ -1093,19 +1156,24 @@ def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
 
     # Legacy domains can contain evidence for several capabilities. Count only fields
     # specifically associated with each capability, never every non-empty field in its
-    # parent domain.
+    # parent domain. Support legacy domain aliases as well.
+    _legacy_domain_aliases = {
+        "cost_allocation_and_metadata": ("cost_allocation_and_metadata", "cost_allocation_and_visibility"),
+        "budgeting_and_forecasting": ("budgeting_and_forecasting", "forecasting_and_budgeting"),
+    }
     for spec in FINOPS_CAPABILITIES:
         if _cap_weight(spec) <= 0.0:
             na_cap_ids.add(spec.id)
             continue
         field_map = legacy_evidence_fields.get(spec.id, {})
-        values = [
-            domain.get(field)
-            for domain_key, fields in field_map.items()
-            if isinstance((domain := domains_blk.get(domain_key)), dict)
-            for field in fields
-            if field in domain
-        ]
+        values = []
+        for domain_key, fields in field_map.items():
+            for candidate_key in _legacy_domain_aliases.get(domain_key, (domain_key,)):
+                domain = domains_blk.get(candidate_key)
+                if isinstance(domain, dict):
+                    for field in fields:
+                        if field in domain:
+                            values.append(domain.get(field))
         if any(has_captured_value(value) for value in values):
             explicit_cap_ids.add(spec.id)
         elif any(
@@ -1192,11 +1260,12 @@ def reconcile_finops_financials(data: Dict[str, Any]) -> Dict[str, Any]:
         if 0.0 <= alloc_pct <= 100.0:
             unalloc_implied_usd = round(annual_usd * ((100.0 - alloc_pct) / 100.0), 2)
             unalloc_txt = str(alloc_dom.get("unallocated_spend_treatment") or "")
-            m_mo = re.search(r"\$\s*([\d,.]+)\s*([kKmM])?\s*/\s*mo", unalloc_txt)
-            if m_mo and unalloc_implied_usd > 0:
-                raw_n = float(m_mo.group(1).replace(",", ""))
-                mult = 1_000.0 if (m_mo.group(2) or "").lower() == "k" else (1_000_000.0 if (m_mo.group(2) or "").lower() == "m" else 1.0)
-                stated_annual = raw_n * mult * 12.0
+            m_amt = re.search(r"\$\s*([\d,.]+)\s*([kKmM])?\s*/\s*(mo|month|yr|year)\b", unalloc_txt, re.IGNORECASE)
+            if m_amt and unalloc_implied_usd > 0:
+                raw_n = float(m_amt.group(1).replace(",", ""))
+                mult = 1_000.0 if (m_amt.group(2) or "").lower() == "k" else (1_000_000.0 if (m_amt.group(2) or "").lower() == "m" else 1.0)
+                period_mult = 12.0 if m_amt.group(3).lower().startswith("mo") else 1.0
+                stated_annual = raw_n * mult * period_mult
                 if abs(stated_annual - unalloc_implied_usd) / unalloc_implied_usd > 0.25 and "subset" not in unalloc_txt.lower() and "platform" not in unalloc_txt.lower():
                     issues.append({
                         "code": "FIN-UNALLOCATED-SCOPE-GAP",
@@ -1235,7 +1304,7 @@ def reconcile_finops_financials(data: Dict[str, Any]) -> Dict[str, Any]:
     pct_min, pct_max = parse_savings_pct_range(es.get("estimated_savings_percentage"))
     usd_min = es.get("estimated_savings_usd_min")
     usd_max = es.get("estimated_savings_usd_max")
-    if annual_usd and pct_min is not None and isinstance(usd_min, (int, float)) and usd_min > 0:
+    if annual_usd and pct_min is not None and isinstance(usd_min, (int, float)) and not isinstance(usd_min, bool) and usd_min > 0:
         expected_min = annual_usd * (pct_min / 100.0)
         if abs(expected_min - float(usd_min)) / max(expected_min, 1.0) > 0.08:
             issues.append({
@@ -1246,6 +1315,27 @@ def reconcile_finops_financials(data: Dict[str, Any]) -> Dict[str, Any]:
                     f"{pct_min:g}% of annual spend (${expected_min:,.0f})."
                 ),
             })
+    if annual_usd and pct_max is not None and isinstance(usd_max, (int, float)) and not isinstance(usd_max, bool) and usd_max > 0:
+        expected_max = annual_usd * (pct_max / 100.0)
+        if abs(expected_max - float(usd_max)) / max(expected_max, 1.0) > 0.08:
+            issues.append({
+                "code": "FIN-SAVINGS-PCT-USD-MAX-MISMATCH",
+                "severity": "Warning",
+                "message": (
+                    f"estimated_savings_usd_max (${float(usd_max):,.0f}) does not match "
+                    f"{pct_max:g}% of annual spend (${expected_max:,.0f})."
+                ),
+            })
+    if (
+        isinstance(usd_min, (int, float)) and not isinstance(usd_min, bool)
+        and isinstance(usd_max, (int, float)) and not isinstance(usd_max, bool)
+        and float(usd_min) > float(usd_max)
+    ):
+        issues.append({
+            "code": "FIN-SAVINGS-RANGE-INVERTED",
+            "severity": "Error",
+            "message": f"estimated_savings_usd_min (${float(usd_min):,.0f}) exceeds estimated_savings_usd_max (${float(usd_max):,.0f}).",
+        })
 
     return {
         "reconciled": not any(i["severity"] == "Error" for i in issues),
@@ -1328,10 +1418,15 @@ def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[st
     recs = data.get("actionable_recommendations") if isinstance(data.get("actionable_recommendations"), list) else []
     findings = data.get("observations_and_findings") if isinstance(data.get("observations_and_findings"), list) else []
 
-    rec_blob = [
-        (str(r.get("id") or f"REC-{i+1}"), f"{r.get('title', '')} {r.get('description', '')} {' '.join(str(x) for x in (r.get('action_plan') or []))}".lower())
-        for i, r in enumerate(recs) if isinstance(r, dict)
-    ]
+    rec_blob: List[Tuple[str, str]] = []
+    for i, r in enumerate(recs):
+        if not isinstance(r, dict):
+            continue
+        ap = r.get("action_plan")
+        ap_txt = ap if isinstance(ap, str) else (" ".join(str(x) for x in ap) if isinstance(ap, list) else "")
+        rec_blob.append(
+            (str(r.get("id") or f"REC-{i+1}"), f"{r.get('title', '')} {r.get('description', '')} {ap_txt}".lower())
+        )
 
     # 1. Automated carbon reporting active vs. recommending implementing carbon reporting from scratch
     sust = domains.get("sustainability") or {}
@@ -1346,7 +1441,7 @@ def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[st
 
     # 2. Zero unattached disks vs. recommending purging unattached disks
     work = domains.get("workload_optimization") or {}
-    if str(work.get("unattached_disks_count") or "").strip() in ("0", "0 volumes", "none"):
+    if _is_zero_disk_count(work.get("unattached_disks_count")):
         for rid, txt in rec_blob:
             if "unattached" in txt and ("purge" in txt or "delete" in txt or "clean" in txt):
                 contradictions.append({
@@ -1356,7 +1451,7 @@ def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[st
                 })
 
     # 3. Kubecost/OpenCost claimed active in domains vs. findings/recs claiming it is missing
-    alloc = domains.get("cost_allocation_and_metadata") or {}
+    alloc = domains.get("cost_allocation_and_metadata") or domains.get("cost_allocation_and_visibility") or {}
     if "kubecost" in str(alloc.get("shared_cost_allocation_model") or "").lower() or "opencost" in str(alloc.get("shared_cost_allocation_model") or "").lower():
         for f in findings:
             if not isinstance(f, dict):

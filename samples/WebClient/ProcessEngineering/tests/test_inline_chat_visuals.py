@@ -213,6 +213,77 @@ const finSpecs = buildChartSpecsFromJsonArtifact("finops", {{
 }}, "dashboard");
 if (finSpecs.length !== 3) throw new Error("finops dashboard expected 3 specs, got " + finSpecs.length);
 
+// Regression 1: Double-quote attribute XSS breakout must be escaped
+const attrXss = renderChartBlock(JSON.stringify({{
+  type: "bar",
+  title: '" onmouseover="alert(1)',
+  data: [{{ label: "A", value: 1 }}],
+}}));
+if (attrXss.includes('" onmouseover=')) throw new Error("Attribute XSS breakout not escaped!");
+
+// Regression 2: Path traversal artifact embed must be rejected
+const traversal = renderChartBlock(JSON.stringify({{
+  type: "artifact",
+  artifact: "../auth/user/export#",
+}}));
+if (traversal.includes("markdown-artifact-embed")) throw new Error("Path traversal artifact was not rejected!");
+
+// Regression 3: Malformed array elements must never throw uncaught TypeErrors
+[
+  {{ type: "gauge", value: 3, min: 1, max: 5, bands: [null, {{}}] }},
+  {{ type: "swimlane", steps: [null], edges: [] }},
+  {{ type: "pert", nodes: [null], edges: [] }},
+  {{ type: "gantt", tasks: [null] }},
+  {{ type: "architecture", nodes: [null], zones: [null], edges: [null] }},
+].forEach((bad) => {{
+  const out = renderChartBlock(JSON.stringify(bad));
+  if (!out.includes("chart-error")) throw new Error("Malformed payload did not fall back cleanly: " + bad.type);
+}});
+
+// Regression 4: Waterfall negative prefix formatting (-$0.97M, never $-0.97M)
+const wfOut = renderChartBlock(JSON.stringify({{
+  type: "waterfall",
+  prefix: "$",
+  unit: "M",
+  steps: [
+    {{ label: "Base", value: 10, kind: "total" }},
+    {{ label: "Cut", value: -0.97, kind: "delta" }},
+    {{ label: "End", value: 9.03, kind: "total" }},
+  ],
+}}));
+if (!wfOut.includes("-$0.97M") || wfOut.includes("$-0.97M")) throw new Error("Waterfall negative prefix wrong: " + wfOut);
+
+// Regression 5: Heatmap RAG 2-column legend fits inside viewBox & non-overlapping middle range
+const hmOut = renderChartBlock(JSON.stringify({{
+  type: "heatmap",
+  colorScale: "rag",
+  rows: ["Incident"],
+  columns: ["Current", "Target"],
+  values: [[2.5, 4.0]],
+}}));
+if (!hmOut.includes("2.3–&lt;3") || hmOut.includes("2.3–3.0 Developing")) throw new Error("Heatmap range label wrong");
+const vbMatch = hmOut.match(/viewBox="0 0 (\\d+)/);
+if (!vbMatch || Number(vbMatch[1]) < 420) throw new Error("Heatmap viewBox too narrow for legend");
+
+// Regression 6: Gantt ISO start + end dates render distinct tick labels (not 1ms)
+const ganttIso = renderChartBlock(JSON.stringify({{
+  type: "gantt",
+  unit: "Days",
+  tasks: [{{ name: "Phase 1", start: "2026-05-01", end: "2026-05-20" }}],
+}}));
+if (!ganttIso.includes("May 20") && !ganttIso.includes("May 19")) throw new Error("Gantt ISO end date ignored");
+
+// Regression 7: Blank EA / ITSM / Design templates must NOT fabricate placeholder scores or nodes
+if (buildChartSpecsFromJsonArtifact("enterprise_architecture", {{ business_architecture: {{ capabilities: [{{ name: "Billing" }}] }} }}).length !== 0) {{
+  throw new Error("EA builder fabricated maturity score!");
+}}
+if (buildChartSpecsFromJsonArtifact("itsm", {{ incident_management: {{}}, change_management: {{}} }}).length !== 0) {{
+  throw new Error("ITSM builder fabricated swimlane from blank sections!");
+}}
+if (buildChartSpecsFromJsonArtifact("design", {{ high_level_design: {{ components: [{{ name: "" }}] }} }}).length !== 0) {{
+  throw new Error("Design builder fabricated component from blank template!");
+}}
+
 console.log("ALL_VISUALS_OK:" + cases.length);
 """
     proc = subprocess.run(["node", "-e", driver], capture_output=True, text=True, timeout=15)

@@ -52,6 +52,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
         suggest_finops_maturity_rating,
+        validate_finops_consistency,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
@@ -63,6 +64,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
         suggest_finops_maturity_rating,
+        validate_finops_consistency,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         update_finops_assessment,
@@ -114,16 +116,36 @@ def test_finops_import_agent_registers_directory_and_schema_tools():
 
 
 def test_finops_reviewer_agent_registers_context_and_feedback_tools():
-    from process_agents.finops.reviewer_agent import finops_reviewer_agent
+    from process_agents.finops.reviewer_agent import (
+        finops_loop_reviewer_agent,
+        finops_reviewer_agent,
+    )
     from process_agents.common.utils import (
+        diagnose_finops_missing_fields,
         load_full_finops_context,
+        persist_final_finops_json,
         save_iteration_feedback,
+        validate_finops_consistency,
+        validate_finops_json,
     )
 
+    # Standalone interactive reviewer (child of root_agent)
     assert set(finops_reviewer_agent.tools) == {
         load_full_finops_context,
+        validate_finops_json,
+        validate_finops_consistency,
+        diagnose_finops_missing_fields,
+        persist_final_finops_json,
+    }
+    assert "DO NOT chat" not in finops_reviewer_agent.instruction
+
+    # Pipeline-internal silent loop reviewer
+    assert set(finops_loop_reviewer_agent.tools) == {
+        load_full_finops_context,
+        validate_finops_consistency,
         save_iteration_feedback,
     }
+    assert "FINOPS_REVIEW_APPROVED" in finops_loop_reviewer_agent.instruction
 
 
 def test_full_finops_pipeline_steps_and_subagents():
