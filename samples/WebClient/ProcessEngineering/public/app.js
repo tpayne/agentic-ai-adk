@@ -8014,15 +8014,16 @@
   }
 
   function autoArrangeChat() {
-    if (el.chatScroll) {
-      el.chatScroll.scrollTop = el.chatScroll.scrollHeight;
-    }
     if (el.chatContainer) {
       el.chatContainer.style.removeProperty("width");
       el.chatContainer.style.removeProperty("height");
+      el.chatContainer.scrollLeft = 0;
+      el.chatContainer.scrollTop = 0;
       el.chatContainer.querySelectorAll(".chat-response-resizable, .markdown-chart").forEach((item) => {
         item.style.removeProperty("width");
         item.style.removeProperty("height");
+        item.scrollLeft = 0;
+        item.scrollTop = 0;
       });
     }
     document.querySelectorAll(".composer-inner").forEach((item) => {
@@ -8032,6 +8033,10 @@
     if (el.messageInput) {
       el.messageInput.style.height = "auto";
     }
+    if (el.chatScroll) {
+      el.chatScroll.scrollTop = el.chatScroll.scrollHeight;
+    }
+    updateJumpToLatestVisibility();
     toast("Chat view auto-arranged.");
   }
 

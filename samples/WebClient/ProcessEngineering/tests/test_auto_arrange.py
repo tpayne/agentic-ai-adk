@@ -94,10 +94,14 @@ def test_chat_auto_arrange_resets_resized_response_containers():
 
     chat_container_rule = css.split(".chat-container {", 1)[1].split("}", 1)[0]
     agent_column_rule = css.split(".message-row.agent .message-col {", 1)[1].split("}", 1)[0]
-    assert "resize: both" in chat_container_rule
+    assert "resize: horizontal" in chat_container_rule
     assert "max-width: 100%" in agent_column_rule
-    assert ".message-row.agent .bubble.chat-response-resizable" in css
-    assert ".bubble .markdown-chart" in css
+    bubble_rule = css.split(".message-row.agent .bubble.chat-response-resizable {", 1)[1].split("}", 1)[0]
+    visual_rule = css.split(".bubble .markdown-chart {", 1)[1].split("}", 1)[0]
+    assert "width: 88%" in bubble_rule
+    assert "resize: both" in bubble_rule
+    assert "width: 95%" in visual_rule
+    assert "resize: both" in visual_rule
     assert app.count('bubble.classList.add("chat-response-resizable")') == 2
 
     script = f"""
@@ -106,9 +110,14 @@ const makeStyle = () => ({{
   height: "280px",
   removeProperty(name) {{ delete this[name]; }}
 }});
-const resized = [{{ style: makeStyle() }}, {{ style: makeStyle() }}];
+const resized = [
+  {{ style: makeStyle(), scrollLeft: 12, scrollTop: 24 }},
+  {{ style: makeStyle(), scrollLeft: 18, scrollTop: 36 }}
+];
 const chatContainer = {{
   style: makeStyle(),
+  scrollLeft: 20,
+  scrollTop: 40,
   querySelectorAll(selector) {{
     if (selector !== ".chat-response-resizable, .markdown-chart") {{
       throw new Error(`Unexpected resize reset selector: ${{selector}}`);
@@ -129,11 +138,16 @@ const document = {{
   }}
 }};
 function toast() {{}}
+function updateJumpToLatestVisibility() {{}}
 {auto_arrange}
 autoArrangeChat();
 
 if (el.chatScroll.scrollTop !== 777 || el.messageInput.style.height !== "auto") {{
   throw new Error("Auto-arrange stopped restoring the chat viewport");
+}}
+if (chatContainer.scrollLeft !== 0 || chatContainer.scrollTop !== 0 ||
+    resized.some((item) => item.scrollLeft !== 0 || item.scrollTop !== 0)) {{
+  throw new Error("Auto-arrange did not reset nested scroll positions");
 }}
 for (const item of [chatContainer, ...resized, composer]) {{
   if ("width" in item.style || "height" in item.style) {{

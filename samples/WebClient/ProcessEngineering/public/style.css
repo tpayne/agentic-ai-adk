@@ -1844,8 +1844,8 @@ input[type="range"]:disabled {
   display: none;
 }
 
-/* Native resize grips mirror the composer; Auto-arrange chat clears the
-   browser-assigned inline sizes to restore these CSS defaults. */
+/* Keep the transcript's vertical scrolling on #chatScroll; individual
+   responses and visuals can be resized on both axes inside it. */
 .chat-container {
   width: 760px;
   max-width: 100%;
@@ -1856,7 +1856,7 @@ input[type="range"]:disabled {
   flex-direction: column;
   gap: 18px;
   min-height: 100%;
-  resize: both;
+  resize: horizontal;
   overflow: auto;
 }
 
@@ -1943,6 +1943,8 @@ input[type="range"]:disabled {
 }
 
 .message-row.agent .message-col {
+  flex: 1;
+  min-width: 0;
   max-width: 100%;
 }
 
@@ -1971,6 +1973,7 @@ input[type="range"]:disabled {
 }
 
 .message-row.agent .bubble.chat-response-resizable {
+  width: 88%;
   max-width: 100%;
   min-height: 56px;
   resize: both;
@@ -2090,6 +2093,7 @@ input[type="range"]:disabled {
 
 .bubble .markdown-chart {
   margin: 14px 0;
+  width: 95%;
   max-width: 100%;
   min-height: 120px;
   background: var(--bg);
