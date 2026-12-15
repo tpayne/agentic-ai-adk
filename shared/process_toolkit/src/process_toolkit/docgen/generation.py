@@ -1190,7 +1190,8 @@ def _strip_finops_doc_type_label(title: str) -> str:
 
 _FINOPS_CONSUMED_KEYS = {
     "schema_version", "framework_version", "focus_version",
-    "assessment_metadata", "capabilities", "lens_assessments",
+    "assessment_metadata", "assessment_confidence", "capabilities",
+    "questionnaire_responses", "lens_assessments",
     "adoption_playbook", "capability_weights",
     # CONFIRMED AS A REAL BUG: "scopes" and "prioritized_recommendations"
     # were marked consumed here even though no section anywhere renders
@@ -1266,7 +1267,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         doc.add_paragraph()
         p_kicker = doc.add_paragraph()
         p_kicker.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        rk = p_kicker.add_run("FINOPS FOUNDATION FRAMEWORK COMPLIANT")
+        rk = p_kicker.add_run("FINOPS FOUNDATION FRAMEWORK ALIGNED (ADAPTED — CC BY 4.0)")
         rk.bold = True
         rk.font.size = Pt(10.5)
         rk.font.color.rgb = RGBColor(30, 91, 136)
@@ -1357,55 +1358,112 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
                 p_el.getparent().remove(p_el)
             return False
 
-        _render_section(
+        sec_num = 1
+
+        if _render_section(
             _add_finops_executive_summary_section,
             doc,
             data.get("executive_summary"),
+            heading=f"{sec_num}.0 Executive Summary",
             chart_bundle=chart_bundle,
             data=data,
-        )
+        ):
+            sec_num += 1
 
         if chart_bundle and chart_bundle.get("full_dashboard"):
-            _render_section(_add_finops_maturity_dashboard_section, doc, chart_bundle)
+            if _render_section(
+                _add_finops_maturity_dashboard_section,
+                doc,
+                chart_bundle,
+                heading=f"{sec_num}.0 FinOps Maturity Dashboard",
+            ):
+                sec_num += 1
 
         if chart_bundle and chart_bundle.get("profile"):
-            _render_section(
+            if _render_section(
                 _add_finops_capability_details_section,
                 doc,
                 chart_bundle["profile"],
+                heading=f"{sec_num}.0 FinOps Capabilities Assessment Detail",
                 domain_charts=chart_bundle.get("domain_charts"),
-            )
+            ):
+                sec_num += 1
 
-        _render_section(_add_finops_domains_section, doc, data.get("domains"))
+        if _render_section(
+            _add_finops_domains_section,
+            doc,
+            data.get("domains"),
+            heading=f"{sec_num}.0 Technical Cloud Domain Evaluations",
+        ):
+            sec_num += 1
 
         # Maturity matrix & 5-lens share a page/section transition cleanly
-        matrix_rendered = _render_section(_add_finops_maturity_matrix_section, doc, data.get("maturity_matrix"))
+        matrix_rendered = _render_section(
+            _add_finops_maturity_matrix_section,
+            doc,
+            data.get("maturity_matrix"),
+            heading=f"{sec_num}.0 FinOps Capability Maturity Matrix",
+        )
         if matrix_rendered:
             _add_finops_lens_assessments_section(
                 doc,
                 data.get("lens_assessments"),
-                heading="5.1 FinOps Foundation 5-Lens Capability Assessment",
+                heading=f"{sec_num}.1 FinOps Foundation 5-Lens Capability Assessment",
                 chart_bundle=chart_bundle,
                 heading_level=2,
             )
+            sec_num += 1
         else:
-            _render_section(
+            if _render_section(
                 _add_finops_lens_assessments_section,
                 doc,
                 data.get("lens_assessments"),
-                heading="5.0 FinOps Foundation 5-Lens Capability Assessment",
+                heading=f"{sec_num}.0 FinOps Foundation 5-Lens Capability Assessment",
                 chart_bundle=chart_bundle,
                 heading_level=1,
-            )
+            ):
+                sec_num += 1
 
-        _render_section(_add_finops_findings_section, doc, data.get("observations_and_findings"))
-        _render_section(_add_finops_recommendations_section, doc, data.get("actionable_recommendations"), chart_bundle=chart_bundle)
-        _render_section(_add_finops_roadmap_section, doc, data.get("roadmap"))
-        _render_section(_add_finops_adoption_playbook_section, doc, data=data, chart_bundle=chart_bundle)
+        if _render_section(
+            _add_finops_findings_section,
+            doc,
+            data.get("observations_and_findings"),
+            heading=f"{sec_num}.0 Observations & Gap Analysis",
+        ):
+            sec_num += 1
+        if _render_section(
+            _add_finops_recommendations_section,
+            doc,
+            data.get("actionable_recommendations"),
+            heading=f"{sec_num}.0 Prioritized Recommendations",
+            chart_bundle=chart_bundle,
+        ):
+            sec_num += 1
+        if _render_section(
+            _add_finops_roadmap_section,
+            doc,
+            data.get("roadmap"),
+            heading=f"{sec_num}.0 Phased Implementation Roadmap",
+        ):
+            sec_num += 1
+        if _render_section(
+            _add_finops_adoption_playbook_section,
+            doc,
+            data=data,
+            heading=f"{sec_num}.0 FinOps Adoption Playbook & Operating Model",
+            chart_bundle=chart_bundle,
+        ):
+            sec_num += 1
 
         glossary = data.get("glossary_and_references")
         if glossary:
-            _render_section(_add_finops_glossary_section, doc, glossary)
+            if _render_section(
+                _add_finops_glossary_section,
+                doc,
+                glossary,
+                heading=f"{sec_num}.0 Glossary & Framework References",
+            ):
+                sec_num += 1
 
         _render_section(_add_additional_data_section, doc, data, consumed_keys)
 

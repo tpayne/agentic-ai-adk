@@ -17,27 +17,36 @@ from process_toolkit.schema.finops_json import load_master_finops_json
 
 
 def _parse_currency(val: Any) -> float:
-    if isinstance(val, (int, float)):
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
         return float(val)
     if not val or not isinstance(val, str):
         return 0.0
-    cleaned = re.sub(r"[^\d.]", "", val)
-    try:
-        return float(cleaned)
-    except ValueError:
-        return 0.0
+    from .spreadsheet import parse_spend_to_usd
+    parsed = parse_spend_to_usd(val)
+    if parsed is not None and math.isfinite(parsed) and parsed > 0:
+        return float(parsed)
+    return 0.0
 
 
 def _parse_percentage(val: Any) -> Optional[float]:
-    if isinstance(val, (int, float)):
-        return float(val)
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
+        num = float(val)
+        # Handle Excel decimal percentage storage (e.g. 0.82 -> 82.0) when strictly between 0 and 1
+        if 0.0 < num < 1.0:
+            return round(num * 100.0, 2)
+        return num
     if not val or not isinstance(val, str):
         return None
-    cleaned = re.sub(r"[^\d.]", "", val)
-    if not cleaned:
+    from .update import _extract_observed_metric_number
+    obs = _extract_observed_metric_number(val)
+    if obs is not None and math.isfinite(obs):
+        return float(obs)
+    # Fallback: first numeric token (never concatenating digits across ranges like "18% - 24%")
+    m = re.search(r"(\d+(?:\.\d+)?)\s*%?", val)
+    if not m:
         return None
     try:
-        return float(cleaned)
+        return float(m.group(1))
     except ValueError:
         return None
 
@@ -46,6 +55,9 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     """Simulates rate optimization, workload waste elimination, and 12-month
     cost trajectory scenarios for the active FinOps assessment baseline.
 
+    Applies sequential netting (workload waste reduction shrinks the addressable
+    compute spend pool BEFORE commitment coverage gap savings are computed) to
+    prevent double counting, and skips levers already at or above target.
     Never fabricates a default organization name, annual cloud spend, commitment
     coverage, or maturity level when those values have not been captured.
     """
@@ -79,27 +91,8 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     monthly_spend = annual_spend / 12.0
     simulated_recommendations: List[Dict[str, Any]] = []
 
-    # Rate Optimization Modeling (only when commitment coverage has been captured)
-    rate_domain = domains.get("rate_optimization") or {}
-    current_coverage = _parse_percentage(rate_domain.get("commitment_coverage_percentage"))
-    target_coverage = 80.0
-    projected_rate_savings_annual = 0.0
-    if current_coverage is not None:
-        coverage_gap = max(0.0, target_coverage - current_coverage)
-        # Steady state compute is typically ~60% of total cloud spend
-        compute_pool = annual_spend * 0.60
-        uncommitted_on_demand_compute = compute_pool * (coverage_gap / 100.0)
-        # 3-year commitment discount achieves ~35% average savings on on-demand
-        projected_rate_savings_annual = uncommitted_on_demand_compute * 0.35
-        simulated_recommendations.append({
-            "category": "Rate Optimization",
-            "action": f"Expand commitment coverage from {current_coverage}% to 80% with blended 1-year and 3-year term commitments.",
-            "projected_annual_savings": round(projected_rate_savings_annual, 2),
-            "payback_period": "Immediate (Month 1 onwards)",
-            "difficulty": "Low / Medium",
-        })
-
-    # Workload Optimization Modeling (only when workload or overall maturity has been captured)
+    # 1. Workload Optimization Modeling FIRST (so rightsized spend shrinks the compute pool
+    #    before commitment discounts are calculated -- preventing double counting!)
     workload_domain = domains.get("workload_optimization") or {}
     workload_maturity = (
         workload_domain.get("maturity_level")
@@ -112,15 +105,71 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     if workload_maturity in waste_rates:
         current_waste_rate = waste_rates[workload_maturity]
         projected_workload_savings_annual = annual_spend * current_waste_rate * 0.70  # Recapture 70% of waste
+        # Tailor action wording to actual captured controls (never contradict 0 unattached disks or >=80% scheduling)
+        disks_raw = str(workload_domain.get("unattached_disks_count") or "").strip().lower()
+        sched_pct = _parse_percentage(workload_domain.get("non_prod_scheduling_percentage"))
+        has_zero_disks = disks_raw in ("0", "0 volumes", "none")
+        has_high_sched = sched_pct is not None and sched_pct >= 80.0
+        if has_zero_disks and has_high_sched:
+            action_text = (
+                "Execute continuous compute rightsizing, autoscaling (HPA/VPA/Karpenter), and architecture "
+                "efficiency tuning across over-provisioned production workloads."
+            )
+            diff_text = "Medium"
+            payback_text = "60–90 Days"
+        elif has_zero_disks:
+            action_text = (
+                "Automate non-production instance scheduling and execute continuous compute rightsizing "
+                "across under-utilized workloads."
+            )
+            diff_text = "Low / Medium"
+            payback_text = "30–60 Days"
+        else:
+            action_text = (
+                "Automate non-production instance scheduling, purge unattached block storage volumes older "
+                "than 14 days, and rightsize over-provisioned compute."
+            )
+            diff_text = "Low / Medium"
+            payback_text = "30 Days"
+
         simulated_recommendations.append({
             "category": "Workload Optimization",
-            "action": "Automate non-production instance scheduling and purge unattached block storage volumes older than 14 days.",
+            "action": action_text,
             "projected_annual_savings": round(projected_workload_savings_annual, 2),
-            "payback_period": "30 Days",
-            "difficulty": "Low",
+            "savings_classification": "Estimated",
+            "benefit_type": "Direct Spend Reduction",
+            "payback_period": payback_text,
+            "difficulty": diff_text,
         })
 
-    # Total Potential Savings
+    # 2. Rate Optimization Modeling AFTER workload netting (only when coverage < target)
+    rate_domain = domains.get("rate_optimization") or {}
+    current_coverage = _parse_percentage(rate_domain.get("commitment_coverage_percentage"))
+    target_coverage = 80.0
+    projected_rate_savings_annual = 0.0
+    if current_coverage is not None:
+        coverage_gap = max(0.0, target_coverage - current_coverage)
+        if coverage_gap > 0.0:
+            # Sequential netting: apply 60% compute pool share to POST-rightsizing spend
+            net_spend_after_workload = max(0.0, annual_spend - projected_workload_savings_annual)
+            compute_pool = net_spend_after_workload * 0.60
+            uncommitted_on_demand_compute = compute_pool * (coverage_gap / 100.0)
+            # Blended 1-yr/3-yr commitment discount achieves ~35% average savings on on-demand
+            projected_rate_savings_annual = uncommitted_on_demand_compute * 0.35
+            simulated_recommendations.append({
+                "category": "Rate Optimization",
+                "action": (
+                    f"Expand commitment coverage from {current_coverage:g}% to {target_coverage:g}% "
+                    f"on post-rightsized steady-state compute using blended 1-year and 3-year commitments."
+                ),
+                "projected_annual_savings": round(projected_rate_savings_annual, 2),
+                "savings_classification": "Estimated",
+                "benefit_type": "Direct Spend Reduction",
+                "payback_period": "Immediate (Month 1 onwards)",
+                "difficulty": "Low / Medium",
+            })
+
+    # Total Potential Savings (netted)
     total_annual_savings = projected_rate_savings_annual + projected_workload_savings_annual
     total_monthly_savings = total_annual_savings / 12.0
     effective_savings_percentage = round((total_annual_savings / annual_spend) * 100, 1)
@@ -131,15 +180,12 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     run_rate = monthly_spend
 
     for month in range(1, 13):
-        # Month 1-3: Quick wins (Workload cleanup + initial 1-yr commitments)
         if month <= 3:
             monthly_gain = (total_monthly_savings * 0.35) / 3.0
             phase = "Phase 1: Quick Wins"
-        # Month 4-7: Foundations (3-year Savings Plans, automated instance scheduling)
         elif month <= 7:
             monthly_gain = (total_monthly_savings * 0.45) / 4.0
             phase = "Phase 2: Operational Foundations"
-        # Month 8-12: Scale & Unit Economics optimization
         else:
             monthly_gain = (total_monthly_savings * 0.20) / 5.0
             phase = "Phase 3: Scale & Continuous Governance"
@@ -157,11 +203,27 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
         })
 
     result: Dict[str, Any] = {
+        "scenario_name": "Conservative 12-Month What-If Efficiency Model (Workload + Commitment Coverage Only)",
+        "scenario_purpose": (
+            "Independent bottom-up stress test covering only post-rightsized commitment coverage gaps (to 80% target) "
+            "and maturity-band workload waste recapture — excludes database/licensing/network/architecture initiatives "
+            "captured in the broader Executive Summary range."
+        ),
+        "savings_classification": "Estimated",
+        "overlap_netting_applied": True,
+        "assumptions": {
+            "compute_pool_share_pct": 60.0,
+            "target_commitment_coverage_pct": target_coverage,
+            "blended_commitment_discount_pct": 35.0,
+            "workload_waste_rate_by_maturity": waste_rates,
+            "workload_recapture_factor": 0.70,
+            "phasing_ramp": "Months 1-3: 35% | Months 4-7: 45% | Months 8-12: 20%",
+        },
         "organization_name": org_name,
         "baseline_annual_spend": round(annual_spend, 2),
         "baseline_monthly_spend": round(monthly_spend, 2),
-        "current_commitment_coverage": f"{current_coverage}%" if current_coverage is not None else "Not provided",
-        "target_commitment_coverage": f"{target_coverage}%",
+        "current_commitment_coverage": f"{current_coverage:g}%" if current_coverage is not None else "Not provided",
+        "target_commitment_coverage": f"{target_coverage:g}%",
         "projected_annual_savings": round(total_annual_savings, 2),
         "projected_monthly_savings": round(total_monthly_savings, 2),
         "effective_savings_percentage": f"{effective_savings_percentage}%",
@@ -172,7 +234,7 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     }
     if not simulated_recommendations:
         result["note"] = (
-            "No commitment coverage percentage or workload maturity has been captured yet; "
-            "savings projections remain $0 until optimization inputs are provided."
+            "No actionable commitment coverage gap (below 80%) or workload waste maturity input was found; "
+            "what-if savings projections remain $0."
         )
     return result

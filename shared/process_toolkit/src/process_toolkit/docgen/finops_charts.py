@@ -839,7 +839,8 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
     },
     "1.4": {
         "signals": [
-            ("budgeting_and_forecasting", ("anomaly_detection_mechanism", "anomaly_detection_status"), "Anomaly detection"),
+            ("budgeting_and_forecasting", ("budget_alerting_mechanisms", "anomaly_detection_mechanism", "anomaly_detection_status"), "Anomaly detection"),
+            ("budgeting_and_forecasting", ("anomaly_resolution_sla_hours",), "Anomaly resolution SLA (hrs)"),
             ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Alert delivery"),
         ],
         "situation_intro": "Spend anomaly detection and triage operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
@@ -925,7 +926,7 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
     "3.5": {
         "signals": [
             ("unit_economics_and_kpis", ("primary_unit_metrics",), "Primary unit metric"),
-            ("unit_economics_and_kpis", ("secondary_unit_metrics",), "Secondary unit metric"),
+            ("unit_economics_and_kpis", ("additional_unit_metrics", "secondary_unit_metrics"), "Additional unit metrics"),
             ("unit_economics_and_kpis", ("cogs_vs_opex_classification",), "COGS/OPEX model"),
             ("ai_and_data_platforms", ("genai_unit_economics", "ai_unit_cost_metric"), "GenAI unit cost"),
         ],
@@ -983,15 +984,15 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
     "4.7": {
         "signals": [
             ("cost_allocation_and_metadata", ("focus_specification_alignment",), "Normalized billing platform"),
-            ("ai_and_data_platforms", ("llm_prompt_caching_and_gateway",), "AI gateway & cost controls"),
+            ("ai_and_data_platforms", ("llm_model_routing_and_token_efficiency", "llm_prompt_caching_and_gateway"), "AI gateway & cost controls"),
             ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Developer workflow tooling"),
         ],
-        "situation_intro": "FinOps tooling integration and platform coverage sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
-        "rec_body": "Consolidate multi-cloud, Kubernetes, and GenAI visibility onto unified FOCUS datasets, route optimization alerts directly into Jira/GitOps backlogs, and review annual tooling ROI against realized savings.",
+        "situation_intro": "FinOps tooling integration and platform coverage sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 framework reference benchmark).",
+        "rec_body": "Consolidate multi-cloud, Kubernetes, and GenAI visibility onto unified FOCUS datasets, route optimization alerts directly into engineering backlogs, and review annual tooling ROI against realized savings.",
     },
     "4.8": {
         "signals": [
-            ("ai_and_data_platforms", ("gpu_cluster_cost_attribution",), "AI/MLOps integration"),
+            ("ai_and_data_platforms", ("gpu_utilization_tracking", "gpu_cluster_cost_attribution"), "AI/MLOps integration"),
             ("sustainability", ("green_region_policy",), "GreenOps alignment"),
             ("organizational_governance_and_culture", ("cross_functional_alignment",), "Cross-discipline forum"),
         ],
@@ -1186,7 +1187,13 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 continue
 
             current_score: float
-            if explicit and explicit.get("current_score") is not None:
+            override_applied = False
+            override_rationale = ""
+            if explicit and has_captured_value(explicit.get("assessor_override_maturity")):
+                current_score = _maturity_label_to_score(explicit.get("assessor_override_maturity"), default=2.5)
+                override_applied = True
+                override_rationale = str(explicit.get("override_rationale") or "").strip()
+            elif explicit and explicit.get("current_score") is not None:
                 current_score = round(min(5.0, max(0.0, float(explicit["current_score"]))), 1)
             elif explicit and has_captured_value(explicit.get("current_maturity")):
                 current_score = _maturity_label_to_score(explicit.get("current_maturity"), default=2.5)
@@ -1197,9 +1204,9 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             elif matrix_match and has_captured_value(matrix_match.get("current_level")):
                 current_score = _maturity_label_to_score(matrix_match.get("current_level"), default=2.5)
             else:
+                # Use the exact captured legacy domain score — never inject synthetic index-based ±0.2 jitter.
                 base = _maturity_label_to_score(legacy_maturity, default=2.5)
-                offset = ((idx % 3) - 1) * 0.2
-                current_score = round(min(4.8, max(0.8, base + offset)), 1)
+                current_score = round(min(4.8, max(0.8, base)), 1)
 
             if explicit and explicit.get("target_score") is not None:
                 target_score = round(min(5.0, max(0.0, float(explicit["target_score"]))), 1)
@@ -1247,10 +1254,23 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                         parts.append(intro)
                 current_situation = " ".join(parts)
 
-            # Recommendation narrative (tailored per assessed capability)
+            if override_applied and override_rationale:
+                current_situation = (
+                    f"{current_situation} [Assessor override to {score_to_maturity(current_score)}: {override_rationale}]"
+                ).strip()
+
+            # Recommendation narrative (tailored per assessed capability; Run-maturity capabilities
+            # receive sustain & continuous-optimization guidance rather than Crawl/Walk implementation boilerplate)
             recommendation = ""
+            is_run_capability = current_score >= _MATURITY_RUN_THRESHOLD
             if explicit and explicit.get("recommendation"):
                 recommendation = str(explicit["recommendation"])
+            elif is_run_capability:
+                recommendation = (
+                    f"{cap_def['name']} is already operating at Run maturity ({current_score:.1f}/5.0). "
+                    f"Sustain existing operational controls, validate coverage across remaining non-production or newly "
+                    f"onboarded accounts/services, and review quarterly KPIs against the {target_score:.1f}/5.0 target."
+                )
             else:
                 synth = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_def["id"]) or {}
                 rec_core = synth.get("rec_body")
@@ -1272,8 +1292,16 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                         f"to {target_score:.1f}/5.0 ({score_to_maturity(target_score)}), prioritize: {action_heads}."
                     )
 
-            # Action items
-            raw_actions = explicit.get("action_items") if (explicit and explicit.get("action_items")) else cap_def["default_action_items"]
+            # Action items (avoid injecting Crawl/Walk "implement from scratch" defaults on Run capabilities)
+            if explicit and explicit.get("action_items"):
+                raw_actions = explicit.get("action_items")
+            elif is_run_capability:
+                raw_actions = [
+                    ("Sustain & Audit Coverage", f"Verify {cap_def['name']} controls remain active across newly onboarded accounts, clouds, and AI/SaaS services."),
+                    ("Continuous Tuning & Drift Prevention", f"Review {cap_def['name']} KPIs quarterly to prevent regression and close any residual non-production gaps."),
+                ]
+            else:
+                raw_actions = cap_def["default_action_items"]
             action_items: List[Tuple[str, str]] = []
             for item in raw_actions:
                 if isinstance(item, dict):
@@ -1288,8 +1316,15 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     else:
                         action_items.append(("", s.strip()))
 
-            # Benefits
-            raw_benefits = explicit.get("benefits") if (explicit and explicit.get("benefits")) else cap_def["default_benefits"]
+            # Benefits (avoid projecting Crawl/Walk percentage savings onto Run capabilities)
+            if explicit and explicit.get("benefits"):
+                raw_benefits = explicit.get("benefits")
+            elif is_run_capability:
+                raw_benefits = [
+                    ("Control Durability", f"Protects realized {cap_def['name']} efficiency gains against architecture drift and organic cloud growth."),
+                ]
+            else:
+                raw_benefits = cap_def["default_benefits"]
             benefits: List[Tuple[str, str]] = []
             for item in raw_benefits:
                 if isinstance(item, dict):
@@ -1323,6 +1358,8 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "recommendation": recommendation,
                 "action_items": action_items,
                 "benefits": benefits,
+                "override_applied": override_applied,
+                "override_rationale": override_rationale,
             }
             dom_caps.append(cap_entry)
             all_current_pairs.append((current_score, cap_w))
@@ -1446,8 +1483,8 @@ def _draw_semi_gauge(
         )
         ax.add_patch(val_wedge)
 
-    # Subtle segment dividers (Crawl / Walk / Run thresholds at ~1.67 and ~3.33)
-    for divider_val in (1.67, 3.33):
+    # Subtle segment dividers aligned with canonical Crawl / Walk / Run thresholds (2.3 and 3.8)
+    for divider_val in (2.3, 3.8):
         ang = math.radians(180.0 - (divider_val / max_val) * 180.0)
         x0 = cx + (radius - width) * math.cos(ang)
         y0 = cy + (radius - width) * math.sin(ang)
@@ -1621,13 +1658,13 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax_l.add_patch(card_l)
 
     ax_l.text(50, 74.5, "FINOPS MATURITY ASSESSMENT", ha="center", va="center", fontsize=11.5, fontweight="bold", color=HEX_DOMAIN_BLUE)
-    ax_l.text(50, 68.2, "OVERALL SCORE vs. PEER BENCHMARK", ha="center", va="center", fontsize=8.0, fontweight="bold", color=HEX_MUTED)
+    ax_l.text(50, 68.2, "OVERALL SCORE vs. FRAMEWORK REFERENCE BENCHMARK", ha="center", va="center", fontsize=7.6, fontweight="bold", color=HEX_MUTED)
 
-    # Crawl -> Walk -> Run visual chevron strip
+    # Crawl -> Walk -> Run visual chevron strip (aligned with canonical 2.3 / 3.8 thresholds)
     stages = [
-        ("CRAWL", "1.0 - 2.1", 19, "#EFF6FF", HEX_CURRENT_BLUE),
-        ("WALK", "2.2 - 3.5", 50, "#E0F2FE", HEX_DOMAIN_BLUE),
-        ("RUN", "3.6 - 5.0", 81, "#DCFCE7", HEX_RUN),
+        ("CRAWL", "1.0 - 2.2", 19, "#EFF6FF", HEX_CURRENT_BLUE),
+        ("WALK", "2.3 - 3.7", 50, "#E0F2FE", HEX_DOMAIN_BLUE),
+        ("RUN", "3.8 - 5.0", 81, "#DCFCE7", HEX_RUN),
     ]
     cur_mat = str(profile.get("overall_current_maturity", "Walk")).upper()
     for st_name, st_range, sx, bg, fg in stages:
@@ -1723,8 +1760,8 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
         fontweight="bold",
         color=HEX_SLATE,
     )
-    ax_r.axvline(2.2, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
-    ax_r.axvline(3.6, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
+    ax_r.axvline(2.3, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
+    ax_r.axvline(3.8, color=HEX_BORDER, linestyle="--", linewidth=0.8, zorder=1)
     ax_r.spines["top"].set_visible(False)
     ax_r.spines["right"].set_visible(False)
     ax_r.spines["bottom"].set_color(HEX_BORDER)
@@ -2157,7 +2194,7 @@ FINOPS_CLOUD_NATIVE_TOOLS: List[Dict[str, str]] = [
         "provider": "AWS",
         "service": "CloudWatch, CloudTrail & Trusted Advisor / Compute Optimizer",
         "capabilities": "1-second utilization metrics, governance/change audit trail, rightsizing checks, and idle resource detection.",
-        "compliance_note": "FedRAMP High (GovCloud) / Enterprise Security accredited; ideal baseline when 3rd-party tools are restricted.",
+        "compliance_note": "Native AWS telemetry & optimization services; confirm partition accreditation (e.g. GovCloud) with InfoSec/Compliance.",
     },
     {
         "provider": "AWS",
@@ -2167,15 +2204,15 @@ FINOPS_CLOUD_NATIVE_TOOLS: List[Dict[str, str]] = [
     },
     {
         "provider": "Azure",
-        "service": "Microsoft Cost Management & Billing (FOCUS 1.0/1.1 Export)",
+        "service": "Microsoft Cost Management & Billing (FOCUS 1.0/1.1+ Export)",
         "capabilities": "Unified EA/MCA spend tracking, management-group allocation, budgets, anomaly alerts, and automated ADLS exports.",
-        "compliance_note": "FedRAMP High / Enterprise banking compliant; supports native Azure Policy tagging and chargeback views.",
+        "compliance_note": "Native Azure cost management; confirm regulatory/sovereign-cloud compliance with InfoSec before enabling exports.",
     },
     {
         "provider": "Azure",
         "service": "Azure Advisor & Azure Policy",
         "capabilities": "Telemetry-driven VM/SQL rightsizing, Azure Hybrid Benefit tracking, Reservation guidance, and preventative SKU/tag policies.",
-        "compliance_note": "FedRAMP High accredited; targetable per subscription/resource group for federated business unit governance.",
+        "compliance_note": "Native Azure governance & advisory services; targetable per subscription/resource group for federated governance.",
     },
     {
         "provider": "GCP",
@@ -2459,20 +2496,41 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
     baseline_m = round(max(0.1, parsed_spend), 1)
     target_pct = min(45.0, max(1.0, parsed_pct))
 
-    # Reconcile at displayed 1-decimal $M precision so bar labels ALWAYS add up exactly
+    # Reconcile at displayed 1-decimal $M precision so bar labels ALWAYS add up exactly.
+    # Dynamically calibrate lever shares against captured operational reality (so already-mature
+    # controls like 0 unattached disks / >=80% scheduling or >=80% commitment coverage are
+    # appropriately down-weighted instead of using static 36/34/17/13% shares).
     total_sav_m = round(baseline_m * (target_pct / 100.0), 1)
-    l1 = round(total_sav_m * 0.36, 1)
-    l2 = round(total_sav_m * 0.34, 1)
-    l3 = round(total_sav_m * 0.17, 1)
+    domains_blk = data.get("domains") if isinstance(data.get("domains"), dict) else {}
+    rate_dom = domains_blk.get("rate_optimization") or {}
+    work_dom = domains_blk.get("workload_optimization") or {}
+    net_dom = domains_blk.get("network_and_data_transfer") or {}
+
+    w_rate, w_work, w_idle, w_net = 0.36, 0.34, 0.17, 0.13
+    m_cov = re.search(r"(\d+(?:\.\d+)?)\s*%", str(rate_dom.get("commitment_coverage_percentage") or ""))
+    if m_cov and float(m_cov.group(1)) >= 80.0:
+        w_rate = 0.24  # Compute SPs mature; remaining opportunity shifts to DB/Spot/licensing
+    disks_zero = str(work_dom.get("unattached_disks_count") or "").strip().lower() in ("0", "0 volumes", "none")
+    m_sched = re.search(r"(\d+(?:\.\d+)?)\s*%", str(work_dom.get("non_prod_scheduling_percentage") or ""))
+    if disks_zero and m_sched and float(m_sched.group(1)) >= 80.0:
+        w_idle = 0.08  # Idle cleanup & scheduling already mature; residual storage/snapshot lifecycle only
+        w_work = 0.48  # Primary opportunity sits in production compute rightsizing/autoscaling
+    if str(net_dom.get("maturity") or "").strip().lower() == "crawl":
+        w_net = 0.20
+
+    w_sum = w_rate + w_work + w_idle + w_net
+    l1 = round(total_sav_m * (w_rate / w_sum), 1)
+    l2 = round(total_sav_m * (w_work / w_sum), 1)
+    l3 = round(total_sav_m * (w_idle / w_sum), 1)
     l4 = round(total_sav_m - l1 - l2 - l3, 1)
     if l4 < 0.1 and total_sav_m >= 0.4:
         l4 = 0.1
-        l1 = round(total_sav_m - l2 - l3 - l4, 1)
+        l2 = round(total_sav_m - l1 - l3 - l4, 1)
 
     levers: List[Tuple[str, float]] = [
-        ("Rate &\nCommitments", l1),
+        ("Rate, DB &\nSpot Mix", l1),
         ("Workload\nRightsizing", l2),
-        ("Idle & Storage\nLifecycle", l3),
+        ("Storage &\nLifecycle", l3),
         ("Network &\nAI Efficiency", l4),
     ]
     total_sav_m = round(sum(v for _, v in levers), 1)
@@ -2480,20 +2538,25 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
     realized_pct = round((total_sav_m / baseline_m) * 100.0, 1) if baseline_m > 0 else 0.0
     top_two_pct = round(((l1 + l2) / total_sav_m) * 100.0) if total_sav_m > 0 else 70
 
-    # Quantify direct run-rate savings from actionable_recommendations (excluding governance/attribution-only rows)
+    # Quantify direct run-rate savings from actionable_recommendations (strictly excluding governance/allocation-only rows)
+    from ..finops.validation import classify_recommendation_benefit_type
     near_term_rec_savings_m = 0.0
     quantified_rec_ids: List[str] = []
     for rec in (data.get("actionable_recommendations") or []):
         if not isinstance(rec, dict):
             continue
-        imp = str(rec.get("financial_impact") or "")
-        imp_l = imp.lower()
-        if any(kw in imp_l for kw in ("saving", "reduction", "cut", "recapture")) and any(ch.isdigit() for ch in imp):
-            val_m = _parse_money_millions(imp, default_m=0.0)
-            if val_m > 0:
-                near_term_rec_savings_m += val_m
-                if rec.get("id"):
-                    quantified_rec_ids.append(str(rec["id"]))
+        if classify_recommendation_benefit_type(rec) != "Direct Spend Reduction":
+            continue
+        est_usd = rec.get("estimated_annual_savings_usd")
+        if isinstance(est_usd, (int, float)) and not isinstance(est_usd, bool) and est_usd > 0:
+            val_m = float(est_usd) / 1_000_000.0
+        else:
+            imp = str(rec.get("financial_impact") or "")
+            val_m = _parse_money_millions(imp, default_m=0.0) if any(ch.isdigit() for ch in imp) else 0.0
+        if val_m > 0:
+            near_term_rec_savings_m += val_m
+            if rec.get("id"):
+                quantified_rec_ids.append(str(rec["id"]))
     near_term_rec_savings_m = round(near_term_rec_savings_m, 2)
 
     return {
@@ -2643,8 +2706,8 @@ def render_efficiency_scenario_chart(data: Dict[str, Any], out_path: str) -> Opt
     # with the right-hand recommendations panel and overlapped its heading.
     # Wrap it to the left (chart) column's own width instead.
     subtitle_lines = textwrap.wrap(
-        "ILLUSTRATIVE WHAT-IF MODEL — independent simulation from captured baseline spend; "
-        "does not override the Executive Summary's own captured savings range.",
+        "CONSERVATIVE WHAT-IF STRESS TEST (Workload + Netted Commitment Coverage to 80% only) — "
+        "excludes DB/licensing/network/architecture initiatives in the broader Executive Summary range.",
         width=74,
     )
     ax_bg.text(
@@ -2678,8 +2741,8 @@ def render_efficiency_scenario_chart(data: Dict[str, Any], out_path: str) -> Opt
     ax.tick_params(labelsize=7.6, colors=HEX_MUTED)
     if cum_k:
         ax.annotate(
-            f"${cum_k[-1]:,.0f}K by Month 12", xy=(months[-1], cum_k[-1]), xytext=(-6, 12),
-            textcoords="offset points", ha="right", fontsize=8.4, fontweight="bold", color=HEX_NAVY,
+            f"${cum_k[-1]:,.0f}K Year-1 Cumul. Cash", xy=(months[-1], cum_k[-1]), xytext=(-6, 12),
+            textcoords="offset points", ha="right", fontsize=8.1, fontweight="bold", color=HEX_NAVY,
         )
     legend_handles = [
         patches.Patch(facecolor=col, alpha=0.55, label=lbl.split(": ", 1)[1])
@@ -2832,9 +2895,13 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     ax_bar.spines["bottom"].set_color(HEX_BORDER)
     ax_bar.spines["left"].set_color(HEX_BORDER)
 
-    # Bottom bottleneck callout pill inside right panel
-    weak_idx = min(range(len(cur_avgs)), key=lambda idx: cur_avgs[idx])
-    strong_idx = max(range(len(cur_avgs)), key=lambda idx: cur_avgs[idx])
+    # An uncaptured lens defaults cur_avgs to 0.0 (the minimum possible), so it must be
+    # excluded from "weakest assessed lens" selection -- otherwise a merely-unassessed
+    # lens always wins the Primary Bottleneck callout instead of the genuinely weakest
+    # scored one.
+    assessed_idxs = [i for i, uncaptured in enumerate(uncaptured_lenses) if not uncaptured] or list(range(len(cur_avgs)))
+    weak_idx = min(assessed_idxs, key=lambda idx: cur_avgs[idx])
+    strong_idx = max(assessed_idxs, key=lambda idx: cur_avgs[idx])
     gap_weak = round(tgt_avgs[weak_idx] - cur_avgs[weak_idx], 1)
     ax_rbg.add_patch(FancyBboxPatch(
         (3.5, 2.5), 93, 9.2,
@@ -2843,6 +2910,14 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     ))
     weak_lbl = lens_labels[weak_idx].replace("\n", " ")
     strong_lbl = lens_labels[strong_idx].replace("\n", " ")
+    _lens_remedy = {
+        "Knowledge": "Expand role-based FinOps enablement, practitioner training, and architecture cost-pattern guides.",
+        "Process": "Standardize monthly cadence, exception workflows, and clear Finance-Engineering RACI ownership.",
+        "Metrics": "Publish automated KPI/unit-cost dashboards and tie variance thresholds to business-unit owners.",
+        "Adoption": "Embed FinOps champions across product squads and integrate cost reviews into sprint rituals.",
+        "Automation": "Embed policy-as-code guardrails, automated rightsizing PRs, and CI/CD cost checks.",
+    }
+    remedy_txt = _lens_remedy.get(weak_lbl, f"Prioritize targeted improvements to close the {weak_lbl} gap.")
     ax_rbg.text(
         6.0, 8.8,
         f"PRIMARY BOTTLENECK: {weak_lbl.upper()} ({cur_avgs[weak_idx]:.1f} / 4.0  |  Gap +{gap_weak:.1f})",
@@ -2850,8 +2925,8 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     )
     ax_rbg.text(
         5.5, 5.2,
-        f"Strongest: {strong_lbl} ({cur_avgs[strong_idx]:.1f}/4.0). Embed policy-as-code to close the {weak_lbl} gap.",
-        ha="left", va="center", fontsize=6.6, color="#78350F", zorder=3,
+        f"Strongest: {strong_lbl} ({cur_avgs[strong_idx]:.1f}/4.0). {remedy_txt}",
+        ha="left", va="center", fontsize=6.4, color="#78350F", zorder=3,
     )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
@@ -2867,10 +2942,18 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
 
     def _effort_x(eff: Any, idx: int) -> float:
         s = str(eff or "medium").lower()
-        base = 2.0 if "low" in s else (7.6 if "high" in s else 4.8)
-        # Subtle deterministic spread so bubbles never stack on identical coordinates
-        jitter = ((idx % 3) - 1) * 0.85
-        return min(9.1, max(1.1, base + jitter))
+        # Keep Low strictly inside Quick Wins/Hygiene (<5.0) and Medium/High strictly >=5.2 (Strategic/Defer)
+        if "low" in s and "medium" not in s:
+            base = 2.4
+            jitter = ((idx % 3) - 1) * 0.75
+            return min(4.5, max(1.1, base + jitter))
+        if "high" in s:
+            base = 8.0
+            jitter = ((idx % 3) - 1) * 0.6
+            return min(9.2, max(6.8, base + jitter))
+        base = 6.0
+        jitter = ((idx % 3) - 1) * 0.55
+        return min(7.2, max(5.25, base + jitter))
 
     def _impact_y_text_fallback(imp: Any) -> str:
         """Used only when priority is missing/unrecognized -- "high"/

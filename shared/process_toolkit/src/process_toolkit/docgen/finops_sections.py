@@ -118,14 +118,16 @@ def _add_finops_attribution_notice_section(
     )
 
     p3 = doc.add_paragraph()
-    r3 = p3.add_run("Assessment Scope & Disclaimer: ")
+    r3 = p3.add_run("Assessment Scope, Methodology & Disclaimer: ")
     r3.bold = True
     p3.add_run(
-        "Maturity ratings (0.0–5.0), industry peer benchmarks, and estimated savings ranges represent "
-        "point-in-time evaluations derived from stakeholder interviews, billing telemetry, and cloud "
-        "governance reviews. Not all organizations target a full 'Run' maturity state across every "
-        "capability; target states are calibrated to organizational risk profile, regulatory obligations, "
-        "and business return on investment."
+        "The FinOps Foundation Framework taxonomy (4 Domains, 22 Capabilities, Crawl/Walk/Run terminology, and "
+        "5-Lens diagnostic concepts) is adapted under CC BY 4.0. The 1.0–5.0 weighted composite scale "
+        "(Crawl < 2.3, Walk 2.3–3.79, Run >= 3.8), configurable percentage weighting, illustrative framework "
+        "reference benchmarks, and financial scenarios are custom toolkit conventions — not an official FinOps "
+        "Foundation certification or scoring standard. Target states are calibrated to organizational risk "
+        "profile, governance needs, and return on investment; savings figures are indicative estimates rather "
+        "than guaranteed financial outcomes."
     )
     return True
 
@@ -146,12 +148,12 @@ def _add_finops_executive_summary_section(
     if profile is None and isinstance(data, dict):
         profile = resolve_finops_framework_profile(data)
 
-    # Opening framework methodology paragraph (FinOps Foundation compliant)
+    # Opening framework methodology paragraph (clear separation of CC BY 4.0 taxonomy vs custom toolkit model)
     doc.add_paragraph(
-        "This FinOps Maturity Assessment follows the framework and maturity model established by the "
-        "FinOps Foundation. The objective is to quantify captured cloud financial management maturity on "
-        "a 1.0 to 5.0 scale across the Crawl, Walk, and Run continuum, compare assessed areas against a "
-        "target state and industry peer benchmark, and provide actionable recommendations for the scope captured."
+        "This FinOps Maturity Assessment adapts the FinOps Foundation Framework (CC BY 4.0) into a structured "
+        "1.0 to 5.0 weighted composite scale across the Crawl (< 2.3), Walk (2.3–3.79), and Run (>= 3.8) "
+        "continuum. Assessed capabilities are compared against target states and illustrative framework "
+        "reference benchmarks to deliver prioritized, evidence-grounded recommendations for the scope captured."
     )
 
     takeaway = exec_sum.get("executive_takeaway")
@@ -194,6 +196,15 @@ def _add_finops_executive_summary_section(
         elif valid_max:
             raw_savings = f"{float(p_max):g}%"
 
+    from ..finops.validation import (
+        FINOPS_BENCHMARK_METADATA,
+        compute_finops_assessment_confidence,
+        compute_finops_coverage,
+        detect_overlapping_savings,
+    )
+    cov_info = compute_finops_coverage(data or {}) if isinstance(data, dict) else None
+    conf_info = compute_finops_assessment_confidence(data or {}) if isinstance(data, dict) else None
+
     kpi_pairs: List[tuple] = []
     if has_captured_value(overall_mat):
         kpi_pairs.append(("Overall Maturity", str(overall_mat)))
@@ -202,11 +213,15 @@ def _add_finops_executive_summary_section(
     if tgt_score is not None:
         kpi_pairs.append(("Target Score (1-5)", str(tgt_score)))
     if bench_score is not None:
-        kpi_pairs.append(("Industry Benchmark", str(bench_score)))
+        kpi_pairs.append(("Ref. Benchmark", str(bench_score)))
+    if cov_info and cov_info.get("assessed_count", 0) > 0:
+        kpi_pairs.append(("Coverage", f"{cov_info['weighted_coverage_pct']:.0f}% ({cov_info['assessed_count']}/{cov_info['applicable_count']})"))
+    if conf_info and conf_info.get("has_data") and conf_info.get("overall_confidence_pct") is not None:
+        kpi_pairs.append(("Evidence Confidence", f"{conf_info['overall_confidence_label']} ({conf_info['overall_confidence_pct']:.0f}%)"))
     if has_captured_value(raw_spend):
         kpi_pairs.append(("Annual Cloud Spend", str(raw_spend)))
     if has_captured_value(raw_savings):
-        kpi_pairs.append(("Target Savings", str(raw_savings)))
+        kpi_pairs.append(("Est. Opportunity Range", str(raw_savings)))
 
     if kpi_pairs:
         headers = [k for k, _ in kpi_pairs]
@@ -217,6 +232,21 @@ def _add_finops_executive_summary_section(
             row[idx_k].text = val_k
         apply_iso_table_formatting(table, doc)
         doc.add_paragraph()
+
+    # Assessment Coverage, Evidence Confidence & Benchmark Attribution Disclosure
+    p_gov = doc.add_paragraph()
+    rg_hdr = p_gov.add_run("Coverage, Confidence & Benchmark Transparency: ")
+    rg_hdr.bold = True
+    rg_hdr.font.color.rgb = _HEX_ACCENT_BLUE
+    cov_str = cov_info["summary_label"] if cov_info else "Assessment coverage reflects captured domains."
+    conf_str = (
+        f"Evidence Confidence: {conf_info['overall_confidence_label']} ({conf_info['overall_confidence_pct']:.0f}% across {conf_info['evidence_records']} evidence-tracked items)."
+        if (conf_info and conf_info.get("has_data") and conf_info.get("overall_confidence_pct") is not None)
+        else "Evidence Confidence: Unverified / Stakeholder-Reported (no per-item empirical verification artifacts attached yet)."
+    )
+    overlaps = detect_overlapping_savings(data or {}) if isinstance(data, dict) else []
+    overlap_str = f" Overlap Note: {overlaps[0]['warning']}" if overlaps else ""
+    p_gov.add_run(f"{cov_str}. {conf_str} Benchmark Basis: {FINOPS_BENCHMARK_METADATA['disclaimer']}{overlap_str}")
 
     # Scoring & Capability Weighting Disclosure Note (only when capabilities/domains or custom weights captured)
     has_assessed_caps = bool(profile and profile.get("assessed_capability_count", 0) > 0)
@@ -267,7 +297,7 @@ def _add_finops_executive_summary_section(
             doc,
             chart_bundle["savings_waterfall"],
             width_inches=6.3,
-            caption="Figure 3: CFO Cloud Spend & Addressable Savings Bridge (Annualized Run-Rate Reduction).",
+            caption="Figure 3: Illustrative Cloud Spend & Addressable Opportunity Bridge (Midpoint of Executive Range; Estimated, Non-Guaranteed).",
         )
 
     # Strengths and Gaps
@@ -465,10 +495,12 @@ def _add_finops_maturity_dashboard_section(
         ]
         table = doc.add_table(rows=1, cols=len(headers))
         _set_header_row(table, headers)
+        total_dom_w = sum(float(d.get("weight_pct", 0.0)) for d in domains) or 100.0
         for dom in domains:
             r = table.add_row().cells
             r[0].text = f"{dom['number']} {dom['title']}"
-            r[1].text = f"{float(dom.get('weight_pct', 25.0)):.1f}%"
+            eff_w = (float(dom.get("weight_pct", 25.0)) / total_dom_w) * 100.0
+            r[1].text = f"{eff_w:.1f}%"
             r[2].text = f"{dom['current_score']:.1f} / 5.0"
             r[3].text = str(dom.get("current_maturity") or "—")
             r[4].text = f"{dom['target_score']:.1f} / 5.0" if dom.get("target_score") is not None else "—"
@@ -481,7 +513,7 @@ def _add_finops_maturity_dashboard_section(
             r[7].text = f"{dom['industry_benchmark']:.1f}" if dom.get("industry_benchmark") is not None else "—"
         apply_iso_table_formatting(table, doc)
         w_note = profile.get("weights_note")
-        scale_note = "Maturity Scale Thresholds: Crawl = 1.0–2.1 | Walk = 2.2–3.5 | Run = 3.6–5.0."
+        scale_note = "Maturity Scale Thresholds: Crawl = 1.0–2.2 | Walk = 2.3–3.7 | Run = 3.8–5.0 (Illustrative Framework Reference Benchmarks)."
         note_text = (
             f"Note: {w_note}. Domain and overall ratings reflect percentage-weighted capability scores. {scale_note}"
             if w_note
@@ -888,10 +920,15 @@ def _add_finops_lens_assessments_section(
         # the rest of the report gave the same underlying score. Lens
         # totals are on a 0-20 scale (5 lenses x 0-4 each); divide by 4
         # to compare against the canonical 0-5 thresholds.
-        c_num = c_tot if isinstance(c_tot, (int, float)) else 0
-        t_num = t_tot if isinstance(t_tot, (int, float)) else 0
-        row[6].text = str(item.get("current_maturity") or score_to_maturity(c_num / 4))
-        row[7].text = str(item.get("target_maturity") or score_to_maturity(t_num / 4))
+        # Do not coerce missing (None) lens totals to 0 -> "Crawl"
+        if isinstance(c_tot, (int, float)):
+            row[6].text = str(item.get("current_maturity") or score_to_maturity(c_tot / 4.0))
+        else:
+            row[6].text = str(item.get("current_maturity") or "N/A")
+        if isinstance(t_tot, (int, float)):
+            row[7].text = str(item.get("target_maturity") or score_to_maturity(t_tot / 4.0))
+        else:
+            row[7].text = str(item.get("target_maturity") or "N/A")
         row[8].text = str(item.get("comments") or item.get("notes") or "")
 
     apply_iso_table_formatting(table, doc)
@@ -953,7 +990,8 @@ def _add_finops_recommendations_section(
             caption="ROI vs. Implementation Effort Prioritization Matrix (Quick Wins, Strategic Bets & Cost-to-Optimize Guardrails).",
         )
 
-    headers = ["Rec ID", "Priority", "Domain", "Title", "Effort", "Financial Impact", "Action Plan"]
+    from ..finops.validation import classify_recommendation_benefit_type
+    headers = ["Rec ID", "Priority", "Domain", "Title", "Effort", "Impact & Classification", "Action Plan"]
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
@@ -964,7 +1002,11 @@ def _add_finops_recommendations_section(
         row[2].text = str(item.get("domain", ""))
         row[3].text = str(item.get("title", ""))
         row[4].text = str(item.get("effort", ""))
-        row[5].text = str(item.get("financial_impact", ""))
+        btype = classify_recommendation_benefit_type(item)
+        sclass = str(item.get("savings_classification") or "").strip()
+        raw_imp = str(item.get("financial_impact", "") or "").strip()
+        tag = f"{btype}" + (f" ({sclass})" if sclass else "")
+        row[5].text = f"{raw_imp}\n[{tag}]" if raw_imp else f"[{tag}]"
         raw_plan = item.get("action_plan")
         if isinstance(raw_plan, str) and "\n" in raw_plan:
             plan_steps = [

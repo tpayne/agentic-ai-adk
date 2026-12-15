@@ -24,6 +24,7 @@
     "annual_cloud_spend_estimate": "$24,500,000",
     "annual_cloud_spend_usd": 24500000,
     "currency": "USD",
+    "cost_basis": "Amortized (FOCUS EffectiveCost)",
     "monthly_cloud_spend": "$2,041,667",
     "provider_distribution": "AWS 55% / Azure 30% / GCP 15%",
     "estimated_savings_percentage": "18% - 24% ($4.4M - $5.9M/yr)",
@@ -35,7 +36,7 @@
     "maturity_score": 3.4,
     "target_maturity_score": 4.5,
     "industry_benchmark_score": 2.7,
-    "executive_takeaway": "Acme HyperScale Cloud Corp operates at a solid Walk maturity level (3.4/5.0 percentage-weighted across 22 FinOps capabilities, ahead of the 2.7 financial services peer benchmark) with mature commitment rate optimization (82% coverage, 96% utilization) and a strong 5-person FOCP Center of Excellence. Closing the remaining gaps in preventative tag enforcement, automated workload rightsizing, shift-left CI/CD estimation, and real-time unit economics will advance the organization toward its 4.5/5.0 target state while recapturing $4.4M to $5.9M in annualized run-rate savings.",
+    "executive_takeaway": "Acme HyperScale Cloud Corp operates at a solid Walk maturity level (3.4/5.0 percentage-weighted across 22 FinOps capabilities, ahead of the 2.7 illustrative framework reference benchmark) with mature commitment rate optimization (82% coverage, 96% utilization) and a strong 5-person FOCP Center of Excellence. Closing the remaining gaps in non-production tag enforcement, automated workload rightsizing, shift-left CI/CD estimation, and real-time unit economics will advance the organization toward its 4.5/5.0 target state, with an indicative addressable opportunity of $4.4M to $5.9M/yr (subject to sequential netting and billing validation).",
     "key_strengths": [
       "Production FOCUS 1.1 billing normalization active across AWS, Azure, and GCP with 84% allocated spend",
       "High-performing commitment portfolio achieving 82% coverage and 96% utilization with quarterly laddered governance",
@@ -95,17 +96,28 @@
       "CAP-008": 20.0
     }
   },
+  "assessment_confidence": {
+    "overall_confidence_pct": 82.0,
+    "overall_confidence_label": "High",
+    "evidence_records": 24,
+    "counts": {
+      "High": 16,
+      "Medium": 6,
+      "Low": 2,
+      "Unverified": 0
+    }
+  },
   "domains": {
     "cost_allocation_and_metadata": {
       "allocation_percentage": "84%",
       "tagging_compliance_percentage": "91%",
       "tagging_policy_status": "CostCenter, Environment, Owner, ApplicationID, ServiceName",
       "enforcement_mechanism": "Cloud Policy Deny (SCPs/Azure Policy)",
-      "unallocated_spend_treatment": "$45k/mo absorbed as shared platform overhead",
+      "unallocated_spend_treatment": "$45k/mo ($540k/yr) core shared-platform overhead subset absorbed centrally; remaining $3.38M/yr sits in untagged non-prod accounts & partially instrumented shared clusters (total 16% / $3.92M/yr unallocated)",
       "account_subscription_structure": "Multi-Cloud Hybrid",
       "focus_specification_alignment": "Implemented (Production FOCUS 1.1)",
       "shared_cost_allocation_model": "Proportional to CPU/RAM (Kubecost/OpenCost)",
-      "billing_data_normalization": "Fully Automated End-to-End",
+      "billing_data_normalization": "Fully Automated Reconciliation & Amortized Reporting",
       "tbm_and_tagging_alignment": "Formally Defined Across Business/Ops/Security",
       "non_taggable_cost_handling": "Documented Manual Split Rules",
       "reseller_billing_access": "Direct Automated Console & Export Access",
@@ -117,18 +129,18 @@
     },
     "budgeting_and_forecasting": {
       "forecasting_cadence": "Monthly Rolling",
-      "forecast_driver_inputs": "Historical Spend + Business Forecasts + Project Plans + Seasonal Factors",
+      "forecast_driver_inputs": "Multi-Driver (Historical + Business + Projects + Growth + Seasonality + Capacity)",
       "forecast_horizon": "12 Months Rolling",
       "historical_variance_percentage": "6.8%",
       "budget_alerting_mechanisms": "Real-time ML Anomaly Detection (<2h)",
-      "anomaly_resolution_sla_hours": "6",
+      "anomaly_resolution_sla_hours": "Same Day (<8h)",
       "budget_governance_controls": "Budget Approval Process",
       "maturity": "Walk"
     },
     "unit_economics_and_kpis": {
       "primary_unit_metrics": "$0.0034 per Processed Order",
       "additional_unit_metrics": "$0.012 per Active User Session",
-      "unit_economic_tracking_maturity": "Automated Daily Pipeline",
+      "unit_economic_tracking_maturity": "Automated Daily Unit Telemetry",
       "cost_metrics_governance_and_usage": "Monitored & Reported to Management",
       "unit_cost_trend": "Decreasing / Improving (Last 12 Months)",
       "maturity": "Walk"
@@ -136,7 +148,7 @@
     "rate_optimization": {
       "commitment_coverage_percentage": "82%",
       "commitment_utilization_percentage": "96%",
-      "commitment_portfolio_mix": "Layered 3-Yr & 1-Yr Mix (Balanced)",
+      "commitment_portfolio_mix": "Layered 3-Yr/1-Yr Mix",
       "commitment_laddering_policy": "Staggered Quarterly Renewals",
       "spot_preemptible_adoption": "28%",
       "licensing_optimization": "Fully Utilized (>75%)",
@@ -178,17 +190,17 @@
       "maturity": "Run"
     },
     "organizational_governance_and_culture": {
-      "finops_operating_model": "Hybrid (Central CoE + Embedded Champions)",
-      "dedicated_finops_function_status": "Dedicated FinOps Team / CoE",
+      "finops_operating_model": "Dedicated Central FinOps Hub + Guild Champions",
+      "dedicated_finops_function_status": "Dedicated Chartered FinOps Function",
       "dedicated_finops_headcount": "5",
       "focp_certified_engineers_count": "5",
-      "executive_reporting_cadence": "Monthly Executive KPI Review",
-      "iac_cost_estimation_in_cicd": "Informational PR Comments Only",
-      "deployment_cost_approval_model": "Pre-Allocated Budget Thresholds / Escalation",
-      "cloud_policy_guardrails": "Partial IAM / Policy Controls",
-      "service_allowlist_denylist_guardrails": "Partial Allowlist / Denylist Controls",
-      "infosec_tool_vetting_status": "Security Approved (Cloud Native Tools Only)",
-      "ocm_and_federated_pacing": "Federated Pacing with Early-Adopter Waves",
+      "executive_reporting_cadence": "Monthly Executive Dashboard & Review",
+      "iac_cost_estimation_in_cicd": "Informational Cost Comments in PRs",
+      "deployment_cost_approval_model": "Pre-Approved Budget Model",
+      "cloud_policy_guardrails": "Automated Detective Remediation (AWS Config/CSPM)",
+      "service_allowlist_denylist_guardrails": "Partial Service Guardrails (Prod or High-Cost Only)",
+      "infosec_tool_vetting_status": "Native Cloud Tools Approved Only",
+      "ocm_and_federated_pacing": "Hub-and-Spoke OCM with Phased KPI Waves",
       "cross_functional_alignment": "Monthly FinOps Steering Committee (Finance + Eng + Product)",
       "maturity": "Run"
     },
@@ -475,7 +487,7 @@
       "capability": "Allocation",
       "severity": "High",
       "title": "16% Unallocated Multi-Cloud & Shared Kubernetes Spend",
-      "description": "Legacy non-production accounts and shared EKS/AKS clusters lack automated proportional allocation, leaving $3.9M annually in central IT overhead.",
+      "description": "Legacy non-production accounts and remaining uninstrumented shared EKS/AKS clusters outside the initial Kubecost/OpenCost rollout leave 16% ($3.92M/yr, including the $45k/mo core platform overhead subset) unallocated.",
       "business_impact": "Obscures true product-level gross margins and reduces engineering accountability for shared cluster growth."
     },
     {
@@ -519,11 +531,16 @@
       "finding_id": "FIND-002",
       "title": "Automate Rightsizing Pull Requests & Kubernetes VPA Bin-Packing",
       "effort": "Medium",
-      "financial_impact": "$1.4M/yr Savings",
+      "financial_impact": "$1.4M/yr Est. Savings",
+      "benefit_type": "Direct Spend Reduction",
+      "savings_classification": "Estimated",
+      "estimated_annual_savings_usd": 1400000,
+      "overlap_with": ["REC-003"],
+      "confidence": "Medium",
       "horizon": "30-90 Days",
       "action_plan": [
         "Connect AWS Compute Optimizer, Azure Advisor, and GCP Recommender into automated Terraform/Helm PR generation.",
-        "Deploy Kubernetes VPA and Karpenter bin-packing targeting >55% average compute utilization.",
+        "Deploy Kubernetes VPA and Karpenter bin-packing targeting >55% average compute utilization (sequenced before new commitment purchases to avoid stranding existing Savings Plans).",
         "Track weekly rightsizing closure velocity in FinOps Steering Committee."
       ]
     },
@@ -534,14 +551,17 @@
       "capability_id": "1.2",
       "capability": "Allocation",
       "finding_id": "FIND-001",
-      "title": "Deploy Preventative IaC Tag Linting & Automated Kubernetes Namespace Split",
-      "effort": "Low",
-      "financial_impact": "$3.9M Unallocated → Governed",
-      "horizon": "0-30 Days",
+      "title": "Extend Preventative IaC Tag Linting to Non-Prod & Expand Kubernetes Namespace Split",
+      "effort": "Medium",
+      "financial_impact": "$3.92M/yr Unallocated → Governed (Non-Cash)",
+      "benefit_type": "Allocation / Governance",
+      "savings_classification": "Identified",
+      "confidence": "High",
+      "horizon": "30-90 Days",
       "action_plan": [
-        "Enforce mandatory 5-tag schema in Terraform/Bicep CI checks across all dev, staging, and prod accounts.",
-        "Activate Kubecost/OpenCost proportional namespace chargeback for shared EKS/AKS/GKE clusters.",
-        "Drive allocated spend above 95% within 60 days."
+        "Extend mandatory 5-tag Terraform/Bicep CI checks to all remaining dev and staging repositories.",
+        "Expand Kubecost/OpenCost proportional namespace chargeback across remaining uninstrumented EKS/AKS/GKE clusters.",
+        "Drive allocated spend above 95% within 90 days (reduces unallocated pool without counting governance reallocation as cash savings)."
       ]
     },
     {
@@ -552,12 +572,17 @@
       "capability": "Rate Optimization",
       "finding_id": "FIND-003",
       "title": "Expand Database Reservations & Raise Stateless Spot Compute to 40%",
-      "effort": "Low",
-      "financial_impact": "$850k/yr Savings",
-      "horizon": "0-30 Days",
+      "effort": "Medium",
+      "financial_impact": "$850k/yr Est. Savings",
+      "benefit_type": "Direct Spend Reduction",
+      "savings_classification": "Estimated",
+      "estimated_annual_savings_usd": 850000,
+      "overlap_with": ["REC-001"],
+      "confidence": "High",
+      "horizon": "30-90 Days",
       "action_plan": [
-        "Purchase 1-year and 3-year reservations for steady-state RDS, Azure SQL, and Cloud SQL instances.",
-        "Shift stateless CI runners and batch analytics workers to Spot/Preemptible capacity.",
+        "Purchase 1-year and 3-year reservations for steady-state RDS, Azure SQL, and Cloud SQL instances (distinct from existing compute Savings Plans).",
+        "Shift stateless CI runners and batch analytics workers to Spot/Preemptible capacity after REC-001 rightsizing.",
         "Track Effective Savings Rate (ESR) monthly."
       ]
     },
@@ -568,14 +593,18 @@
       "capability_id": "2.1",
       "capability": "Architecting & Workload Placement",
       "finding_id": "FIND-004",
-      "title": "Enable Topology-Aware Routing to Cut Cross-AZ Egress",
-      "effort": "Low",
-      "financial_impact": "$200k/yr Savings",
+      "title": "Enable Topology-Aware Routing to Cut Cross-AZ & NAT Gateway Egress",
+      "effort": "Medium",
+      "financial_impact": "$150k-$200k/yr Est. Savings",
+      "benefit_type": "Direct Spend Reduction",
+      "savings_classification": "Estimated",
+      "estimated_annual_savings_usd": 175000,
+      "confidence": "Medium",
       "horizon": "30-90 Days",
       "action_plan": [
-        "Identify top 10 cross-AZ chatty services via VPC Flow Logs.",
-        "Enable Kubernetes Topology Aware Hints and local AZ read replicas.",
-        "Monitor monthly egress spend % targeting <4.5%."
+        "Identify top 10 cross-AZ chatty services via VPC Flow Logs against the $18.5k/mo ($222k/yr) NAT/cross-AZ baseline.",
+        "Enable Kubernetes Topology Aware Hints and evaluate local-AZ read replicas net of incremental instance cost.",
+        "Monitor monthly cross-AZ and total egress share targeting <5.4% (down from 6.2%)."
       ]
     },
     {
@@ -587,7 +616,10 @@
       "finding_id": null,
       "title": "Mandate Multi-Stage Estimation & 100% Infracost CI/CD Coverage",
       "effort": "Medium",
-      "financial_impact": "Preventative Avoidance",
+      "financial_impact": "Preventative Cost Avoidance",
+      "benefit_type": "Cost Avoidance",
+      "savings_classification": "Identified",
+      "confidence": "Medium",
       "horizon": "30-90 Days",
       "action_plan": [
         "Standardize pre-funding cloud TCO templates including shared and AI token costs.",
@@ -603,6 +635,9 @@
       "capability": "Unit Economics",
       "finding_id": null,
       "title": "Embed Unit Margin OKRs & Low-Carbon Region Architecture Gates",
+      "benefit_type": "Business Value",
+      "savings_classification": "Identified",
+      "confidence": "Medium",
       "effort": "Medium",
       "financial_impact": "Strategic Margin & ESG",
       "horizon": "90-180 Days",
