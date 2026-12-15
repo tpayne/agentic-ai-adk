@@ -77,6 +77,46 @@ def test_scenario_a_complete_assessment_validates_and_reconciles():
     assert res["confidence"]["overall_confidence_pct"] == 82.0
 
 
+def test_legacy_coverage_counts_capability_evidence_and_maturity_matrix_rows():
+    legacy_only = {
+        "domains": {
+            "cost_allocation_and_metadata": {
+                "allocation_percentage": "72%",
+            }
+        },
+        "lens_assessments": [{"capability": "Reporting & Analytics", "target_lenses": {"total": 16}}],
+    }
+    assert compute_finops_coverage(legacy_only)["assessed_count"] == 1
+
+    matrix_only = {
+        "maturity_matrix": [
+            {"capability_id": "1.3", "current_level": "Walk", "target_level": "Run"}
+        ]
+    }
+    assert compute_finops_coverage(matrix_only)["assessed_count"] == 1
+
+
+def test_spend_bridge_does_not_inflate_zero_or_unrepresentable_baselines():
+    zero_bridge = compute_spend_savings_bridge({
+        "executive_summary": {
+            "annual_cloud_spend_usd": 0,
+            "estimated_savings_pct_min": 20.0,
+        }
+    })
+    assert zero_bridge is not None
+    assert zero_bridge["baseline_m"] == 0.0
+    assert zero_bridge["total_savings_m"] == 0.0
+    assert zero_bridge["optimized_m"] == 0.0
+
+    small_spend_bridge = compute_spend_savings_bridge({
+        "executive_summary": {
+            "annual_cloud_spend_estimate": "$25,000",
+            "estimated_savings_percentage": "20%",
+        }
+    })
+    assert small_spend_bridge is None
+
+
 # ------------------------------------------------------------------------------
 # Scenario B: Partial Assessment (Coverage + Sequential Headings + Zero Fabrication)
 # ------------------------------------------------------------------------------

@@ -1390,6 +1390,14 @@
       ? chart.title.trim()
       : "Chart";
     const safeText = (value) => escapeHtml(String(value));
+    const safeColor = (value, fallback) => {
+      if (typeof value !== "string") return fallback;
+      const color = value.trim();
+      return /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(color) ||
+        /^(?:aqua|black|blue|fuchsia|gray|green|grey|lime|maroon|navy|olive|orange|purple|red|rebeccapurple|silver|teal|transparent|white|yellow)$/i.test(color)
+        ? color
+        : fallback;
+    };
     const numberText = (value) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
     const uid = `iv${++inlineVisualSeq}`;
     const trunc = (str, n) => {
@@ -1482,7 +1490,7 @@
         if (minValue === maxValue) { minValue -= 1; maxValue += 1; }
 
         const legendItems = series.map((s, idx) => {
-          const color = typeof s.color === "string" && s.color ? s.color : CHART_PALETTE[idx % CHART_PALETTE.length];
+          const color = safeColor(s.color, CHART_PALETTE[idx % CHART_PALETTE.length]);
           return { name: String(s.name || `Series ${idx + 1}`), color };
         });
         if (bench !== null) {
@@ -1636,7 +1644,7 @@
           const x1 = xOf(point.value);
           const bx = Math.min(base, x1);
           const bw = Math.max(2, Math.abs(x1 - base));
-          const fill = typeof point.color === "string" && point.color ? point.color : "#2563eb";
+          const fill = safeColor(point.color, "#2563eb");
           return `<text x="${left - 8}" y="${y0 + 18}" text-anchor="end" class="chart-axis-label"><title>${safeText(point.label)}</title>${safeText(trunc(point.label, 24))}</text>` +
             `<rect x="${bx}" y="${y0 + 5}" width="${bw}" height="18" rx="3" fill="${fill}"><title>${safeText(point.label)}: ${numberText(point.value)}${safeText(unit)}</title></rect>` +
             `<text x="${bx + bw + 6}" y="${y0 + 18}" class="chart-value">${numberText(point.value)}${safeText(unit)}</text>`;
@@ -1677,7 +1685,7 @@
           const barY = Math.min(valueY, baseline);
           const barHeight = Math.max(1, Math.abs(baseline - valueY));
           const barX = left + index * band + (band - barWidth) / 2;
-          const fill = typeof point.color === "string" && point.color ? point.color : "#2563eb";
+          const fill = safeColor(point.color, "#2563eb");
           return `<rect x="${barX}" y="${barY}" width="${barWidth}" height="${barHeight}" rx="3" fill="${fill}"><title>${safeText(point.label)}: ${numberText(point.value)}${safeText(unit)}</title></rect><text x="${barX + barWidth / 2}" y="${barY - 5}" text-anchor="middle" class="chart-value">${numberText(point.value)}${safeText(unit)}</text>`;
         }).join("");
         return svg(width, height, `${axes}${bars}${benchLine}${labels}`);
@@ -1826,7 +1834,7 @@
 
       let trackSvg = "";
       if (bands && bands.length) {
-        trackSvg = bands.map((b) => arcSegment(b.from, b.to, b.color || "#94a3b8", 24)).join("");
+        trackSvg = bands.map((b) => arcSegment(b.from, b.to, safeColor(b.color, "#94a3b8"), 24)).join("");
         const needleEnd = arcPt(chart.value, radius - 14);
         const needleSvg =
           `<line x1="${centerX}" y1="${centerY}" x2="${needleEnd.x.toFixed(1)}" y2="${needleEnd.y.toFixed(1)}" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round"/>` +
@@ -1910,7 +1918,7 @@
           `<text x="${lp.x.toFixed(1)}" y="${(lp.y + 4).toFixed(1)}" text-anchor="${anchor}" class="chart-axis-label" font-weight="600">${safeText(trunc(label, 20))}</text>`;
       }).join("");
       const polySvg = series.map((s, sIdx) => {
-        const color = typeof s.color === "string" && s.color ? s.color : CHART_PALETTE[sIdx % CHART_PALETTE.length];
+        const color = safeColor(s.color, CHART_PALETTE[sIdx % CHART_PALETTE.length]);
         const pts = s.values.map((v, i) => {
           const p = pt(i, v);
           return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
@@ -1922,7 +1930,7 @@
         return `<polygon points="${pts}" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="2.4"/>${dots}`;
       }).join("");
       const legendSvg = series.map((s, idx) => {
-        const color = typeof s.color === "string" && s.color ? s.color : CHART_PALETTE[idx % CHART_PALETTE.length];
+        const color = safeColor(s.color, CHART_PALETTE[idx % CHART_PALETTE.length]);
         const lx = 36 + idx * 140;
         return `<rect x="${lx}" y="12" width="11" height="11" rx="2" fill="${color}"/><text x="${lx + 16}" y="21" class="chart-legend-text">${safeText(trunc(s.name || `Series ${idx + 1}`, 18))}</text>`;
       }).join("");
@@ -2040,7 +2048,7 @@
         const px = xOf(p.x);
         const py = yOf(p.y);
         const r = typeof p.size === "number" && p.size > 0 ? Math.min(18, Math.max(5, p.size)) : 8;
-        const color = typeof p.color === "string" && p.color ? p.color : CHART_PALETTE[idx % CHART_PALETTE.length];
+        const color = safeColor(p.color, CHART_PALETTE[idx % CHART_PALETTE.length]);
         let ly = py - r - 5;
         if (placed.some((o) => Math.abs(o.x - px) < 75 && Math.abs(o.y - ly) < 15)) {
           ly = py + r + 13;
@@ -2077,7 +2085,7 @@
       items.forEach((d, idx) => {
         const frac = d.value / total;
         const endAngle = startAngle + frac * Math.PI * 2;
-        const color = typeof d.color === "string" && d.color ? d.color : CHART_PALETTE[idx % CHART_PALETTE.length];
+        const color = safeColor(d.color, CHART_PALETTE[idx % CHART_PALETTE.length]);
         if (frac >= 0.999) {
           slices += `<circle cx="${cx}" cy="${cy}" r="${rOut}" fill="${color}"/>`;
           if (rIn > 0) slices += `<circle cx="${cx}" cy="${cy}" r="${rIn}" fill="var(--bg, #ffffff)"/>`;
@@ -2490,7 +2498,7 @@
       const zones = Array.isArray(chart.zones) ? chart.zones.map((z, i) => (
         typeof z === "string"
           ? { id: z, label: z, color: CHART_PALETTE[i % CHART_PALETTE.length] }
-          : { id: String(z.id || z.label || `z${i}`), label: String(z.label || z.id || `Zone ${i + 1}`), color: z.color || CHART_PALETTE[i % CHART_PALETTE.length] }
+          : { id: String(z.id || z.label || `z${i}`), label: String(z.label || z.id || `Zone ${i + 1}`), color: safeColor(z.color, CHART_PALETTE[i % CHART_PALETTE.length]) }
       )) : [];
       const zoneMap = new Map(zones.map((z) => [z.id, z]));
       const byZone = new Map();

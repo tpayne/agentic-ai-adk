@@ -2493,7 +2493,9 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
         if parsed_pct < 0.0:
             return None
 
-    baseline_m = round(max(0.1, parsed_spend), 1)
+    baseline_m = round(parsed_spend, 1)
+    if parsed_spend > 0.0 and baseline_m == 0.0:
+        return None
     target_pct = min(45.0, max(1.0, parsed_pct))
 
     # Reconcile at displayed 1-decimal $M precision so bar labels ALWAYS add up exactly.
@@ -2640,7 +2642,7 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optio
     ax.bar(last_i, optimized_m, width=bar_w, color=HEX_CURRENT_BLUE, edgecolor="none", zorder=3)
     ax.text(last_i, optimized_m + baseline_m * 0.03, f"${optimized_m:.1f}M", ha="center", va="bottom", fontsize=9.0, fontweight="bold", color=HEX_DOMAIN_BLUE)
 
-    ax.set_ylim(0, baseline_m * 1.24)
+    ax.set_ylim(0, max(baseline_m * 1.24, 0.1))
     ax.set_xticks(x_idx)
     ax.set_xticklabels(labels, fontsize=8.2, fontweight="bold", color=HEX_SLATE)
     ax.set_ylabel("Annualized Spend ($M USD)", fontsize=8.2, fontweight="bold", color=HEX_MUTED)

@@ -874,7 +874,7 @@ def compute_finops_assessment_confidence(data: Dict[str, Any]) -> Dict[str, Any]
 def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
     """Computes explicit assessment coverage across the 22 FinOps capabilities,
     separating Assessed, Not Applicable (N/A / zero-weight), and Not Assessed."""
-    from .taxonomy import FINOPS_CAPABILITIES, FINOPS_SCORECARD_AREAS, LEGACY_DOMAIN_ROUTING
+    from .taxonomy import FINOPS_CAPABILITIES
     from .weights import resolve_weights
 
     if not isinstance(data, dict):
@@ -890,32 +890,150 @@ def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
     resolved_w = resolve_weights(data)
     cap_weights = resolved_w.get("capability_weights") or {}
     domains_blk = data.get("domains") if isinstance(data.get("domains"), dict) else {}
-
-    # Build capability -> legacy domain keys lookup via canonical FINOPS_SCORECARD_AREAS + LEGACY_DOMAIN_ROUTING
-    area_to_legacy: Dict[str, List[str]] = {}
-    for route in LEGACY_DOMAIN_ROUTING:
-        area_to_legacy.setdefault(route.scorecard_area_id, []).append(route.domain_key)
-    # CAP-002 has no LEGACY_DOMAIN_ROUTING row (it's a FOCUS-era scorecard area with no
-    # single legacy domain), and its two capability_names are captured in different
-    # domains.* blocks -- Data Ingestion under cost_allocation_and_metadata, Anomaly
-    # Management under budgeting_and_forecasting -- so they can't share one fallback.
-    cap_002_legacy_by_name = {
-        "data ingestion": ["cost_allocation_and_metadata"],
-        "anomaly management": ["budgeting_and_forecasting"],
+    legacy_evidence_fields: Dict[str, Dict[str, Tuple[str, ...]]] = {
+        "1.1": {
+            "cost_allocation_and_metadata": (
+                "focus_specification_alignment", "billing_data_normalization", "billing_data_granularity",
+                "billing_data_latency", "reseller_billing_access",
+            ),
+        },
+        "1.2": {
+            "cost_allocation_and_metadata": (
+                "allocation_percentage", "allocated_spend_percentage", "tagging_strategy_coverage",
+                "tagging_policy_status", "mandatory_tag_keys", "tagging_compliance_percentage",
+                "account_subscription_structure",
+            ),
+        },
+        "1.3": {
+            "cost_allocation_and_metadata": ("billing_data_normalization", "focus_specification_alignment"),
+            "unit_economics_and_kpis": ("executive_finops_reporting_cadence",),
+            "organizational_governance_and_culture": ("engineering_cost_visibility",),
+        },
+        "1.4": {
+            "budgeting_and_forecasting": (
+                "budget_alerting_mechanisms", "anomaly_detection_mechanism", "anomaly_detection_status",
+                "anomaly_resolution_sla_hours",
+            ),
+            "organizational_governance_and_culture": ("engineering_cost_visibility",),
+        },
+        "2.1": {
+            "workload_optimization": (
+                "modern_architecture_adoption", "architecture_modernization", "managed_vs_self_hosted_data_services",
+            ),
+            "network_and_data_transfer": (
+                "egress_spend_percentage", "cross_az_traffic_spend", "private_connectivity_status",
+            ),
+        },
+        "2.2": {
+            "workload_optimization": (
+                "average_cpu_utilization", "compute_rightsizing_cadence", "idle_resource_automation",
+                "idle_and_orphaned_resource_cleanup", "autoscaling_adoption", "modern_storage_volume_percentage",
+                "storage_lifecycle_policies", "unattached_disks_count", "non_prod_scheduling_percentage",
+            ),
+        },
+        "2.3": {
+            "rate_optimization": (
+                "license_cost_optimization", "licensing_optimization", "saas_license_reclamation",
+                "saas_spend_allocation",
+            ),
+            "ai_and_data_platforms": (
+                "data_warehouse_lakehouse_governance", "lakehouse_cost_governance",
+                "managed_vs_hosted_cost_governance",
+            ),
+        },
+        "2.4": {
+            "rate_optimization": (
+                "commitment_coverage_percentage", "commitment_utilization_percentage", "spot_preemptible_adoption",
+                "commitment_laddering_policy", "commitment_portfolio_mix",
+                "commitment_ownership_and_contract_model", "enterprise_commit_drawdown",
+            ),
+        },
+        "2.5": {"sustainability": ("emissions_tracking_status", "green_region_policy")},
+        "3.1": {
+            "organizational_governance_and_culture": (
+                "engineering_cost_visibility", "iac_cost_estimation_in_cicd", "deployment_cost_approval_model",
+            ),
+            "budgeting_and_forecasting": ("forecast_driver_inputs",),
+        },
+        "3.2": {
+            "budgeting_and_forecasting": (
+                "forecasting_cadence", "historical_variance_percentage", "variance_percentage",
+                "variance_threshold_percentage", "forecast_horizon", "forecast_driver_inputs",
+            ),
+        },
+        "3.3": {
+            "budgeting_and_forecasting": (
+                "budget_granularity", "budget_alert_thresholds", "budget_alerting_mechanisms",
+                "budget_governance_controls", "historical_variance_percentage",
+            ),
+        },
+        "3.4": {
+            "rate_optimization": ("commitment_coverage_percentage",),
+            "workload_optimization": ("average_cpu_utilization",),
+            "network_and_data_transfer": ("egress_spend_percentage",),
+        },
+        "3.5": {
+            "unit_economics_and_kpis": (
+                "primary_unit_metrics", "additional_unit_metrics", "secondary_unit_metrics",
+                "cogs_vs_opex_classification", "unit_cost_trend", "unit_economic_tracking_maturity",
+            ),
+            "ai_and_data_platforms": ("genai_unit_economics", "ai_unit_cost_metric"),
+        },
+        "4.1": {
+            "organizational_governance_and_culture": (
+                "finops_operating_model", "cross_functional_alignment",
+                "dedicated_finops_function_status", "dedicated_finops_headcount",
+            ),
+        },
+        "4.2": {
+            "organizational_governance_and_culture": (
+                "finops_certified_practitioners_count", "focp_certified_engineers_count",
+                "enablement_and_training", "finops_operating_model",
+            ),
+        },
+        "4.3": {
+            "cost_allocation_and_metadata": (
+                "enforcement_mechanism", "account_subscription_structure",
+            ),
+            "organizational_governance_and_culture": (
+                "cloud_policy_guardrails", "service_allowlist_denylist_guardrails",
+            ),
+        },
+        "4.4": {
+            "cost_allocation_and_metadata": (
+                "shared_cost_allocation_model", "unallocated_spend_treatment", "non_taggable_cost_handling",
+            ),
+        },
+        "4.5": {
+            "organizational_governance_and_culture": (
+                "cross_functional_alignment", "incentive_kpi_structures", "ocm_and_federated_pacing",
+            ),
+        },
+        "4.6": {
+            "organizational_governance_and_culture": (
+                "executive_reporting_cadence", "dedicated_finops_headcount", "finops_operating_model",
+            ),
+        },
+        "4.7": {
+            "cost_allocation_and_metadata": ("focus_specification_alignment",),
+            "ai_and_data_platforms": ("llm_model_routing_and_token_efficiency", "llm_prompt_caching_and_gateway"),
+            "organizational_governance_and_culture": ("engineering_cost_visibility", "infosec_tool_vetting_status"),
+        },
+        "4.8": {
+            "ai_and_data_platforms": ("gpu_utilization_tracking", "gpu_cluster_cost_attribution"),
+            "sustainability": ("green_region_policy",),
+            "organizational_governance_and_culture": ("cross_functional_alignment",),
+        },
     }
-    cap_name_to_legacy: Dict[str, List[str]] = {}
-    for area in FINOPS_SCORECARD_AREAS:
-        leg_keys = area_to_legacy.get(area.id)
-        for cname in area.capability_names:
-            cap_name_to_legacy[cname.lower()] = (
-                leg_keys if leg_keys is not None else cap_002_legacy_by_name.get(cname.lower(), [])
-            )
 
     # Identify explicitly assessed capabilities from capabilities[], lens_assessments[], or domains.*
     explicit_cap_ids: set = set()
     na_cap_ids: set = set()
     spec_by_id = {s.id: s for s in FINOPS_CAPABILITIES}
-    spec_by_name = {s.name.lower(): s for s in FINOPS_CAPABILITIES}
+    spec_by_name: Dict[str, Any] = {}
+    for spec in FINOPS_CAPABILITIES:
+        spec_by_name[spec.name.lower()] = spec
+        spec_by_name.update({alias.lower(): spec for alias in spec.legacy_aliases})
 
     def _cap_weight(spec: Any) -> float:
         w = cap_weights.get(spec.name)
@@ -937,35 +1055,64 @@ def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
         elif c.get("current_score") is not None or has_captured_value(c.get("current_maturity")):
             explicit_cap_ids.add(spec.id)
 
-    # Check lens_assessments
+    # Only current-state lens evidence counts; target-only or named-but-empty rows do not.
     for la in (data.get("lens_assessments") or []):
         if not isinstance(la, dict):
             continue
         cname = str(la.get("capability") or "").strip().lower()
         spec = spec_by_name.get(cname) or spec_by_id.get(cname)
-        if spec is not None:
+        if spec is None:
+            continue
+        current_lenses = la.get("current_lenses")
+        flat_current = ("knowledge_current", "process_current", "metrics_current", "adoption_current", "automation_current")
+        has_current_evidence = (
+            la.get("current_score") is not None
+            or (isinstance(current_lenses, dict) and has_captured_value(current_lenses))
+            or any(has_captured_value(la.get(key)) for key in flat_current)
+        )
+        status = str(la.get("status") or "").strip().lower()
+        if status in ("n/a", "na", "not applicable"):
+            na_cap_ids.add(spec.id)
+        elif has_current_evidence:
             explicit_cap_ids.add(spec.id)
 
-    # Check domains.* presence
+    # Check per-capability maturity-matrix rows.
+    for row in (data.get("maturity_matrix") or []):
+        if not isinstance(row, dict):
+            continue
+        cid = str(row.get("capability_id") or row.get("id") or "").strip()
+        cname = str(row.get("capability") or row.get("name") or "").strip().lower()
+        spec = spec_by_id.get(cid) or spec_by_name.get(cname)
+        if spec is None:
+            continue
+        status = str(row.get("status") or row.get("current_level") or row.get("current_maturity") or "").strip().lower()
+        if status in ("n/a", "na", "not applicable"):
+            na_cap_ids.add(spec.id)
+        elif row.get("score") is not None or has_captured_value(row.get("current_level")) or has_captured_value(row.get("current_maturity")):
+            explicit_cap_ids.add(spec.id)
+
+    # Legacy domains can contain evidence for several capabilities. Count only fields
+    # specifically associated with each capability, never every non-empty field in its
+    # parent domain.
     for spec in FINOPS_CAPABILITIES:
         if _cap_weight(spec) <= 0.0:
             na_cap_ids.add(spec.id)
             continue
-        leg_keys = cap_name_to_legacy.get(spec.name.lower(), [])
-        found_captured = False
-        all_na = True
-        for lk in leg_keys:
-            dom_val = domains_blk.get(lk)
-            if isinstance(dom_val, dict) and has_captured_value(dom_val):
-                found_captured = True
-                vals = [str(v).strip().lower() for v in dom_val.values() if has_captured_value(v)]
-                if not (vals and all(v in ("n/a", "na", "not applicable") or v.startswith("not applicable") for v in vals)):
-                    all_na = False
-        if found_captured:
-            if all_na:
-                na_cap_ids.add(spec.id)
-            else:
-                explicit_cap_ids.add(spec.id)
+        field_map = legacy_evidence_fields.get(spec.id, {})
+        values = [
+            domain.get(field)
+            for domain_key, fields in field_map.items()
+            if isinstance((domain := domains_blk.get(domain_key)), dict)
+            for field in fields
+            if field in domain
+        ]
+        if any(has_captured_value(value) for value in values):
+            explicit_cap_ids.add(spec.id)
+        elif any(
+            isinstance(value, str) and value.strip().lower() in ("n/a", "na", "not applicable")
+            for value in values
+        ):
+            na_cap_ids.add(spec.id)
 
     assessed_applicable = [s for s in FINOPS_CAPABILITIES if s.id in explicit_cap_ids and s.id not in na_cap_ids]
     applicable = [s for s in FINOPS_CAPABILITIES if s.id not in na_cap_ids]

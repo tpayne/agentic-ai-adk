@@ -198,12 +198,11 @@ def _add_finops_executive_summary_section(
 
     from ..finops.validation import (
         FINOPS_BENCHMARK_METADATA,
-        compute_finops_assessment_confidence,
-        compute_finops_coverage,
-        detect_overlapping_savings,
+        validate_finops_consistency,
     )
-    cov_info = compute_finops_coverage(data or {}) if isinstance(data, dict) else None
-    conf_info = compute_finops_assessment_confidence(data or {}) if isinstance(data, dict) else None
+    consistency = validate_finops_consistency(data) if isinstance(data, dict) else None
+    cov_info = consistency.get("coverage") if consistency else None
+    conf_info = consistency.get("confidence") if consistency else None
 
     kpi_pairs: List[tuple] = []
     if has_captured_value(overall_mat):
@@ -244,9 +243,18 @@ def _add_finops_executive_summary_section(
         if (conf_info and conf_info.get("has_data") and conf_info.get("overall_confidence_pct") is not None)
         else "Evidence Confidence: Unverified / Stakeholder-Reported (no per-item empirical verification artifacts attached yet)."
     )
-    overlaps = detect_overlapping_savings(data or {}) if isinstance(data, dict) else []
-    overlap_str = f" Overlap Note: {overlaps[0]['warning']}" if overlaps else ""
-    p_gov.add_run(f"{cov_str}. {conf_str} Benchmark Basis: {FINOPS_BENCHMARK_METADATA['disclaimer']}{overlap_str}")
+    p_gov.add_run(f"{cov_str}. {conf_str} Benchmark Basis: {FINOPS_BENCHMARK_METADATA['disclaimer']}")
+
+    if consistency and (consistency["errors"] or consistency["warnings"]):
+        p_review = doc.add_paragraph()
+        r_review = p_review.add_run("Consistency Review")
+        r_review.bold = True
+        for severity, messages in (("Error", consistency["errors"]), ("Warning", consistency["warnings"])):
+            for message in messages:
+                p_check = doc.add_paragraph(style="List Bullet")
+                r_check = p_check.add_run(f"{severity}: ")
+                r_check.bold = True
+                p_check.add_run(message)
 
     # Scoring & Capability Weighting Disclosure Note (only when capabilities/domains or custom weights captured)
     has_assessed_caps = bool(profile and profile.get("assessed_capability_count", 0) > 0)

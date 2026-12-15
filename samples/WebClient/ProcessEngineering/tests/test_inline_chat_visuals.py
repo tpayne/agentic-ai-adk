@@ -162,6 +162,28 @@ for (const [name, spec] of cases) {{
   }}
 }}
 
+const ganttHtml = renderChartBlock(JSON.stringify(cases.find(([name]) => name === "gantt")[1]));
+if (!ganttHtml.includes('fill="#1e3a8a"') || !ganttHtml.includes('fill="#2563eb"') || !ganttHtml.includes('fill="#d97706"')) {{
+  throw new Error("Gantt roadmap omitted a task bar or milestone");
+}}
+
+const unsafeColor = 'red" onload="alert(1)';
+const colorCases = [
+  {{ type: "bar", data: [{{ label: "A", value: 1, color: unsafeColor }}] }},
+  {{ type: "line", categories: ["A"], series: [{{ name: "A", values: [1], color: unsafeColor }}] }},
+  {{ type: "gauge", min: 0, max: 10, value: 5, bands: [{{ from: 0, to: 10, color: unsafeColor }}] }},
+  {{ type: "radar", axes: ["A", "B", "C"], max: 5, series: [{{ name: "A", values: [1, 2, 3], color: unsafeColor }}] }},
+  {{ type: "matrix", points: [{{ label: "A", x: 1, y: 2, color: unsafeColor }}] }},
+  {{ type: "donut", data: [{{ label: "A", value: 1, color: unsafeColor }}] }},
+  {{ type: "architecture", zones: [{{ id: "zone", label: "Zone", color: unsafeColor }}], nodes: [{{ id: "node", label: "Node", zone: "zone" }}] }},
+];
+for (const spec of colorCases) {{
+  const html = renderChartBlock(JSON.stringify(spec));
+  if (!html.includes("<svg") || html.includes('onload="') || html.includes("alert(1)")) {{
+    throw new Error(`Unsafe chart color was interpolated: ${{JSON.stringify(spec)}}`);
+  }}
+}}
+
 // Verify ```diagram fence works through renderMarkdownLite and XSS is escaped
 const md = "```diagram\\n" + JSON.stringify({{
   type: "swimlane",
