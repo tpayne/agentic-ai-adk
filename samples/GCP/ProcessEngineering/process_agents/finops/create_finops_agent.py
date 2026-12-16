@@ -90,7 +90,7 @@ full_finops_pipeline = SequentialAgent(
         "Use this tool ONLY when the user wants to CREATE or CONDUCT a FinOps assessment, "
         "evaluating cloud financial management practices against FinOps Foundation Framework "
         "standards, scoring maturity, suggesting optimization improvements, and generating a "
-        "client-ready Word report."
+        "client-ready Word report, PowerPoint executive deck, and Excel maturity workbook."
     ),
     sub_agents=[
         mute_agent_instance,

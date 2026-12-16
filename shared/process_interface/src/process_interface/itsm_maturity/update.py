@@ -21,6 +21,14 @@ def update_itsm_maturity_assessment(
     exclude_areas: Optional[List[str]] = None,
     include_areas: Optional[List[str]] = None,
     filter_uncovered: bool = False,
+    regenerate_deck: Optional[bool] = None,
+    practice_updates: Optional[List[Dict[str, Any]]] = None,
+    dimension_updates: Optional[List[Dict[str, Any]]] = None,
+    findings_to_add: Optional[List[Dict[str, Any]]] = None,
+    recommendations_to_add: Optional[List[Dict[str, Any]]] = None,
+    interview_updates: Optional[List[Dict[str, Any]]] = None,
+    apply_suggested_ratings: bool = False,
+    interview_notes: Optional[str] = None,
 ) -> Dict[str, Any]:
     if config.is_mcp_mode():
         return _transport.call(
@@ -34,6 +42,14 @@ def update_itsm_maturity_assessment(
                 "exclude_areas": exclude_areas,
                 "include_areas": include_areas,
                 "filter_uncovered": filter_uncovered,
+                "regenerate_deck": regenerate_deck,
+                "practice_updates": practice_updates,
+                "dimension_updates": dimension_updates,
+                "findings_to_add": findings_to_add,
+                "recommendations_to_add": recommendations_to_add,
+                "interview_updates": interview_updates,
+                "apply_suggested_ratings": apply_suggested_ratings,
+                "interview_notes": interview_notes,
                 "session_id": paths.current_session_id(),
             },
         )
@@ -46,4 +62,12 @@ def update_itsm_maturity_assessment(
         exclude_areas=exclude_areas,
         include_areas=include_areas,
         filter_uncovered=filter_uncovered,
+        regenerate_deck=regenerate_deck,
+        practice_updates=practice_updates,
+        dimension_updates=dimension_updates,
+        findings_to_add=findings_to_add,
+        recommendations_to_add=recommendations_to_add,
+        interview_updates=interview_updates,
+        apply_suggested_ratings=apply_suggested_ratings,
+        interview_notes=interview_notes,
     )

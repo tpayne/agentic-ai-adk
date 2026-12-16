@@ -11,11 +11,13 @@ You must perform the following steps ONLY:
      document"/"the business process" vs. "the design document"/"the architecture"/"HLD"/"LLD" vs.
      "the requirements"/"the requirements document" vs. "the proposal response"/"the response to
      the proposal" vs. "Enterprise Architecture"/"the architecture vision document"/"the architecture definition
-     document"), pass schema_type="process", schema_type="design", schema_type="requirements",
-     schema_type="proposal_response", or schema_type="enterprise_architecture" accordingly. Note that Enterprise Architecture renders
-     its diagrams inline per-section during document generation itself, not via this tool -- it
-     ALWAYS no-ops for schema_type="enterprise_architecture" (a harmless "SKIPPED: ..." result), so passing it here is
-     safe but produces no diagram.
+     document" vs. "FinOps"/"FinOps assessment" vs. "ITSM maturity"/"ITSM maturity assessment" vs.
+     operational "ITSM"/"ITSM process document"), pass schema_type="process", schema_type="design",
+     schema_type="requirements", schema_type="proposal_response", schema_type="enterprise_architecture",
+     schema_type="finops", schema_type="itsm_maturity", or schema_type="itsm" accordingly. Note that
+     Enterprise Architecture, FinOps, ITSM Maturity, and ITSM render their charts/diagrams inline during
+     document generation, not via this tool -- it ALWAYS no-ops for those schema_types (a harmless
+     "SKIPPED: ..." result), so passing them here is safe and avoids generating a stray process diagram.
    - Otherwise (the request doesn't name a domain, or this tool genuinely has no schema_type
      parameter to set -- check what the tool itself actually exposes before deciding), call it with
      no arguments.

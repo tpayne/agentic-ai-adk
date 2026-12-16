@@ -147,3 +147,100 @@ def test_recalculate_maturities_prefers_observed_over_claimed_metric():
     _recalculate_maturities_and_score(data)
     assert data["domains"]["cost_allocation_and_metadata"]["maturity"] == "Walk"
     assert data["domains"]["rate_optimization"]["maturity"] == "Crawl"
+
+
+def test_update_finops_assessment_from_chat_results_and_regenerates_all_assets(tmp_path):
+    from process_toolkit import paths
+    from process_toolkit.docgen.edge_inference import generate_clean_diagram
+    from process_toolkit.schema.finops_json import load_finops_template, persist_final_finops_json
+
+    old_out = paths.OUTPUT_DIR
+    paths.OUTPUT_DIR = str(tmp_path)
+    try:
+        # 1. Verify edge_inference safely skips finops instead of generating a stray process diagram
+        skip_msg = generate_clean_diagram(schema_type="finops")
+        assert skip_msg.startswith("SKIPPED:")
+
+        # 2. Seed baseline FinOps assessment
+        seed = load_finops_template()
+        seed["document_metadata"]["organization_name"] = "Contoso Cloud Ops"
+        seed["domains"]["cost_allocation_and_metadata"]["allocation_percentage"] = "70%"
+        seed["domains"]["rate_optimization"]["commitment_coverage_percentage"] = "50%"
+        assert persist_final_finops_json(seed).startswith("SUCCESS:")
+
+        # 3. Record structured chat results (capabilities, 5-Lens scores, findings, recommendations,
+        #    accepted objective ratings, scope exclusion) and regenerate Word + PowerPoint + Excel
+        res = update_finops_assessment(
+            update_request="Record interview results for Rate Optimization and Cost Allocation and regenerate all assets",
+            capability_updates=[
+                {
+                    "capability": "Rate Optimization",
+                    "current_score": 3.4,
+                    "target_score": 4.2,
+                    "confidence": "High",
+                    "evidence_source": "Azure Reservation Portal Walkthrough",
+                }
+            ],
+            lens_updates=[
+                {
+                    "capability": "Cost Allocation",
+                    "target_group": "Cloud Engineering",
+                    "knowledge": 3,
+                    "process": 2,
+                    "metrics": 3,
+                    "adoption": 2,
+                    "automation": 1,
+                }
+            ],
+            findings_to_add=[
+                {
+                    "title": "Non-prod tagging policy unenforced",
+                    "description": "Dev/test subscriptions lack Azure Policy deny rules.",
+                    "severity": "High",
+                }
+            ],
+            recommendations_to_add=[
+                {
+                    "title": "Enforce mandatory cost-center tags in CI/CD",
+                    "priority": "P1",
+                    "effort": "Medium",
+                    "impact": "High",
+                }
+            ],
+            apply_suggested_ratings=True,
+            interview_notes="Observed 74% commitment coverage and 82% allocation in portal.",
+            exclude_areas=["sustainability"],
+            regenerate_report=True,
+            regenerate_deck=True,
+            regenerate_spreadsheet=True,
+        )
+
+        assert res["status"] == "SUCCESS"
+        assert res["json_updated"] is True
+        assert res["report_path"] and res["report_path"].startswith("SUCCESS:")
+        assert res["deck_path"] and os.path.isfile(res["deck_path"]) and res["deck_path"].endswith(".pptx")
+        assert res["spreadsheet_path"] and os.path.isfile(res["spreadsheet_path"])
+        assert "sustainability" in (res["scope_filter_summary"] or {}).get("removed_domains", [])
+
+        # Confirm persisted JSON reflects all chat-derived updates
+        saved = load_master_finops_json()
+        assert any(c.get("capability") == "Rate Optimization" and c.get("current_score") == 3.4 for c in saved["capabilities"])
+        lens_row = next(r for r in saved["lens_assessments"] if r["capability"] == "Cost Allocation")
+        assert lens_row["current_lenses"]["total"] == 11
+        assert len(saved["observations_and_findings"]) == 1
+        assert len(saved["actionable_recommendations"]) == 1
+        assert "sustainability" not in saved["domains"]
+
+        # Confirm deduplication when same finding/recommendation is submitted again
+        res_dup = update_finops_assessment(
+            update_request="Re-confirm finding",
+            findings_to_add=[{"title": "Non-prod tagging policy unenforced", "severity": "Critical"}],
+            regenerate_report=False,
+            regenerate_spreadsheet=False,
+        )
+        assert res_dup["status"] == "SUCCESS"
+        saved2 = load_master_finops_json()
+        assert len(saved2["observations_and_findings"]) == 1
+        assert saved2["observations_and_findings"][0]["severity"] == "Critical"
+    finally:
+        paths.OUTPUT_DIR = old_out

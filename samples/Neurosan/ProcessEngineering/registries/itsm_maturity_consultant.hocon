@@ -50,8 +50,13 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
    - Call `summarize_itsm_dimension_bottlenecks`. Never fabricate bottleneck scores if `has_data` is false.
 5. SPREADSHEET EXPORT/IMPORT:
    - Call `export_itsm_maturity_spreadsheet` (`blank_template=true` for blank, `false` for populated) or `import_itsm_maturity_spreadsheet`.
-6. METRIC UPDATES, INDUSTRY WEIGHT PROFILES & SCOPE FILTERING:
-   - Call `update_itsm_maturity_assessment` (with optional `exclude_areas` / `include_areas` / `filter_uncovered`) so JSON, Word report, and Excel workbook regenerate in lockstep with uncovered areas omitted.
+6. RECORDING CHAT RESULTS, METRIC UPDATES, INDUSTRY WEIGHT PROFILES & SCOPE FILTERING:
+   - Call `update_itsm_maturity_assessment` whenever the user asks to save/record chat-derived assessment results
+     (practice scores via `practice_updates`, 5-Dimension 0-4 ratings via `dimension_updates`, findings via
+     `findings_to_add`, recommendations via `recommendations_to_add`, stakeholder interviews via `interview_updates`,
+     accepted objective ratings via `apply_suggested_ratings=true` + `interview_notes`, telemetry KPIs, industry
+     profiles, or scope filtering via `exclude_areas` / `include_areas` / `filter_uncovered`) so JSON, Word
+     report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) regenerate in lockstep.
 7. EXECUTIVE POWERPOINT DECK (.pptx):
    - Call `generate_executive_deck` with `schema_type="itsm_maturity"` and confirm the exact returned path.
 8. Keep scales distinct: overall `maturity_score` is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
@@ -148,16 +153,24 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
         {
             "name": "update_itsm_maturity_assessment",
             "function": {
-                "description": "Updates an existing ITSM Maturity baseline (metrics, practice weights, presets, or filtering out uncovered/excluded areas) and regenerates Word report and Excel spreadsheet in lockstep.",
+                "description": "Updates an existing ITSM Maturity baseline from chat interactions or structured updates (telemetry KPIs, practice scores, 5-Dimension 0-4 ratings, findings, recommendations, interviews, accepted objective ratings, practice weights, presets, or scope filtering) and regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel spreadsheet (.xlsx) in lockstep.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "update_request": {"type": "string"},
                         "field_updates": {"type": "object"},
+                        "practice_updates": {"type": "array", "items": {"type": "object"}},
+                        "dimension_updates": {"type": "array", "items": {"type": "object"}},
+                        "findings_to_add": {"type": "array", "items": {"type": "object"}},
+                        "recommendations_to_add": {"type": "array", "items": {"type": "object"}},
+                        "interview_updates": {"type": "array", "items": {"type": "object"}},
+                        "apply_suggested_ratings": {"type": "boolean"},
+                        "interview_notes": {"type": "string"},
                         "exclude_areas": {"type": "array", "items": {"type": "string"}},
                         "include_areas": {"type": "array", "items": {"type": "string"}},
                         "filter_uncovered": {"type": "boolean"},
                         "regenerate_report": {"type": "boolean"},
+                        "regenerate_deck": {"type": "boolean"},
                         "regenerate_spreadsheet": {"type": "boolean"}
                     },
                     "required": ["update_request"]

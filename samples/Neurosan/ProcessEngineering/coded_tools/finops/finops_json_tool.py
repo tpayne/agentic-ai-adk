@@ -157,22 +157,29 @@ class ValidateFinopsConsistencyCodedTool(CodedTool):
 
 
 class UpdateFinopsAssessmentCodedTool(CodedTool):
-    """Updates an existing FinOps assessment baseline based on specific requests,
-    re-evaluating maturity scores and updating the JSON state, Word document report,
-    and Excel questionnaire spreadsheet in lockstep."""
+    """Updates an existing FinOps assessment baseline from chat interactions or
+    structured requests, re-evaluating maturity scores and updating JSON, Word
+    report (.docx), PowerPoint executive deck (.pptx), and Excel workbook (.xlsx)
+    in lockstep."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         update_request = args.get("update_request") or args.get("request") or args.get("inquiry") or ""
-        field_updates = args.get("field_updates")
-        regenerate_report = args.get("regenerate_report", True)
-        regenerate_spreadsheet = args.get("regenerate_spreadsheet", True)
-        spreadsheet_output_path = args.get("spreadsheet_output_path")
         return update_finops_assessment(
             update_request=update_request,
-            field_updates=field_updates,
-            regenerate_report=regenerate_report,
-            regenerate_spreadsheet=regenerate_spreadsheet,
-            spreadsheet_output_path=spreadsheet_output_path,
+            field_updates=args.get("field_updates"),
+            regenerate_report=args.get("regenerate_report", True),
+            regenerate_spreadsheet=args.get("regenerate_spreadsheet", True),
+            spreadsheet_output_path=args.get("spreadsheet_output_path"),
+            regenerate_deck=args.get("regenerate_deck"),
+            capability_updates=args.get("capability_updates"),
+            lens_updates=args.get("lens_updates"),
+            findings_to_add=args.get("findings_to_add"),
+            recommendations_to_add=args.get("recommendations_to_add"),
+            apply_suggested_ratings=bool(args.get("apply_suggested_ratings", False)),
+            interview_notes=args.get("interview_notes"),
+            exclude_areas=args.get("exclude_areas"),
+            include_areas=args.get("include_areas"),
+            filter_uncovered=bool(args.get("filter_uncovered", False)),
         )
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:

@@ -79,7 +79,8 @@ full_itsm_maturity_pipeline = SequentialAgent(
         "Use this tool ONLY when the user wants to CREATE or CONDUCT a vendor-neutral "
         "ITSM / Service Management maturity assessment or discovery (evaluating service "
         "operations maturity, scoring 4 domains / 24 practices / 5 dimensions, suggesting "
-        "modernization improvements, and generating a client-ready Word report and executive deck). "
+        "modernization improvements, and generating a client-ready Word report, executive deck, "
+        "and Excel maturity workbook). "
         "Do NOT confuse with Full_ITSM_Pipeline (which authors operational ITSM SOP/process docs)."
     ),
     sub_agents=[

@@ -98,10 +98,15 @@ E. GENERAL FINOPS QUESTION:
 F. SPECIFIC ASSESSMENT EXPLANATION:
    - Call `load_full_finops_context` and answer strictly grounded in saved data. If blank, inform the user clearly.
 
-G. ASSESSMENT UPDATE / REVISION & CAPABILITY WEIGHTING REQUEST:
-   - Call `update_finops_assessment` to update metrics or capability/domain percentage weights (`enterprise_default`,
-     `regulated_banking`, `cost_reduction_sprint`, `equal`, or custom `capability_weights.*`) in lockstep across
-     JSON, Word report, and Excel workbook. Never claim updates were applied without invoking the tool.
+G. ASSESSMENT UPDATE / RECORDING CHAT RESULTS & CAPABILITY WEIGHTING REQUEST:
+   - Call `update_finops_assessment` whenever the user asks to record chat-derived assessment results
+     (capability scores via `capability_updates`, 5-Lens 0-4 ratings via `lens_updates`, findings via
+     `findings_to_add`, recommendations via `recommendations_to_add`, accepted objective ratings via
+     `apply_suggested_ratings=true` + `interview_notes`, scope filtering via `exclude_areas`/`include_areas`/
+     `filter_uncovered`, KPI metrics, or capability/domain percentage weights: `enterprise_default`,
+     `regulated_banking`, `cost_reduction_sprint`, `equal`, or custom `capability_weights.*`).
+   - This updates `finops_data.json` and regenerates Word report (.docx), PowerPoint executive deck (.pptx),
+     and Excel workbook (.xlsx) in lockstep. Never claim updates were applied without invoking the tool.
 
 H. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
    - When asked about lens ratings or bottlenecks IN THEIR SAVED ASSESSMENT:
@@ -214,14 +219,24 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
         {
             "name": "update_finops_assessment",
             "function": {
-                "description": "Updates an existing FinOps assessment baseline based on specific requests, re-evaluating maturity scores and updating JSON, Word report, and Excel spreadsheet in lockstep.",
+                "description": "Updates an existing FinOps assessment baseline from chat interactions or structured updates (metrics, capability scores, 5-Lens 0-4 ratings, findings, recommendations, accepted objective ratings, weights, or scope filtering) and regenerates JSON, Word report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) in lockstep.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "update_request": {"type": "string", "description": "Natural language description of requested updates."},
                         "field_updates": {"type": "object", "description": "Optional dictionary of field paths and new values."},
-                        "regenerate_report": {"type": "boolean", "description": "Whether to regenerate the Word report. Defaults to true so JSON, Word, and Excel stay synchronized in lockstep; only pass false if the user explicitly asks to skip report regeneration."},
-                        "regenerate_spreadsheet": {"type": "boolean", "description": "Whether to regenerate the Excel spreadsheet. Defaults to true so JSON, Word, and Excel stay synchronized in lockstep; only pass false if the user explicitly asks to skip spreadsheet regeneration."}
+                        "capability_updates": {"type": "array", "items": {"type": "object"}, "description": "Optional capability score/detail dicts to upsert into capabilities."},
+                        "lens_updates": {"type": "array", "items": {"type": "object"}, "description": "Optional 5-Lens dicts ({capability, target_group, knowledge, process, metrics, adoption, automation}) to upsert into lens_assessments."},
+                        "findings_to_add": {"type": "array", "items": {"type": "object"}, "description": "Optional findings to upsert into observations_and_findings."},
+                        "recommendations_to_add": {"type": "array", "items": {"type": "object"}, "description": "Optional recommendations to upsert into actionable_recommendations."},
+                        "apply_suggested_ratings": {"type": "boolean", "description": "If true, runs suggest_finops_maturity_rating and commits objective ratings into finops_data.json."},
+                        "interview_notes": {"type": "string", "description": "Optional raw chat/interview notes used when apply_suggested_ratings is true."},
+                        "exclude_areas": {"type": "array", "items": {"type": "string"}},
+                        "include_areas": {"type": "array", "items": {"type": "string"}},
+                        "filter_uncovered": {"type": "boolean"},
+                        "regenerate_report": {"type": "boolean", "description": "Whether to regenerate the Word report (.docx). Defaults to true."},
+                        "regenerate_deck": {"type": "boolean", "description": "Whether to regenerate the PowerPoint executive deck (.pptx). Defaults to matching regenerate_report (true)."},
+                        "regenerate_spreadsheet": {"type": "boolean", "description": "Whether to regenerate the Excel spreadsheet (.xlsx). Defaults to true."}
                     },
                     "required": ["update_request"]
                 }

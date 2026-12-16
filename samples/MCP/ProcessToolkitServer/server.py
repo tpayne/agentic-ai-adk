@@ -903,15 +903,24 @@ def update_finops_assessment(
     regenerate_report: bool = True,
     regenerate_spreadsheet: bool = True,
     spreadsheet_output_path: Optional[str] = None,
+    regenerate_deck: Optional[bool] = None,
+    capability_updates: Optional[list[dict]] = None,
+    lens_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    recommendations_to_add: Optional[list[dict]] = None,
+    apply_suggested_ratings: bool = False,
+    interview_notes: Optional[str] = None,
+    exclude_areas: Optional[list[str]] = None,
+    include_areas: Optional[list[str]] = None,
+    filter_uncovered: bool = False,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Updates the session's existing FinOps assessment baseline based on a natural-
-    language request and/or explicit field_updates — including percentage-normalized
-    capability, domain, and scorecard weighting changes or weighting presets
-    (enterprise_default, regulated_banking, cost_reduction_sprint, equal).
-    Re-evaluates domain maturities and the weighted composite score, and regenerates
-    the Word report and Excel questionnaire in lockstep. Returns status, updated
-    fields, active weights_note, file paths, and the overall maturity summary."""
+    """Updates the session's existing FinOps assessment baseline from chat interactions
+    or structured updates — including KPI metrics, capability scores, 5-Lens ratings
+    (0-4 each, auto-totalled 0-20), findings, recommendations, accepted objective ratings,
+    scope filters, and capability/domain weighting presets. Re-evaluates maturities and
+    regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx)
+    in lockstep."""
     with _session(session_id):
         return _update_finops_assessment(
             update_request=update_request,
@@ -919,6 +928,16 @@ def update_finops_assessment(
             regenerate_report=regenerate_report,
             regenerate_spreadsheet=regenerate_spreadsheet,
             spreadsheet_output_path=spreadsheet_output_path,
+            regenerate_deck=regenerate_deck,
+            capability_updates=capability_updates,
+            lens_updates=lens_updates,
+            findings_to_add=findings_to_add,
+            recommendations_to_add=recommendations_to_add,
+            apply_suggested_ratings=apply_suggested_ratings,
+            interview_notes=interview_notes,
+            exclude_areas=exclude_areas,
+            include_areas=include_areas,
+            filter_uncovered=filter_uncovered,
         )
 
 
@@ -1080,16 +1099,22 @@ def update_itsm_maturity_assessment(
     exclude_areas: Optional[list[str]] = None,
     include_areas: Optional[list[str]] = None,
     filter_uncovered: bool = False,
+    regenerate_deck: Optional[bool] = None,
+    practice_updates: Optional[list[dict]] = None,
+    dimension_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    recommendations_to_add: Optional[list[dict]] = None,
+    interview_updates: Optional[list[dict]] = None,
+    apply_suggested_ratings: bool = False,
+    interview_notes: Optional[str] = None,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Updates the session's existing ITSM maturity assessment baseline based on a
-    natural-language request and/or explicit field_updates — including percentage-
-    normalized practice/domain/scorecard weight changes or presets
-    (enterprise_default, regulated_banking, public_sector, healthcare,
-    saas_digital_native, high_velocity_devops, equal) AND optional scope filtering
-    to exclude uncovered/unassessed areas or specific domains/practices.
-    Re-evaluates domain maturities and composite score, and regenerates the Word
-    report and Excel questionnaire in lockstep."""
+    """Updates the session's existing ITSM maturity assessment baseline from chat
+    interactions or structured updates — including telemetry KPIs, practice assessments,
+    5-Dimension ratings (0-4 each, auto-totalled 0-20), findings, recommendations,
+    stakeholder interviews, accepted objective ratings, industry weight presets, and
+    scope filtering. Re-evaluates derived maturities and regenerates Word report (.docx),
+    PowerPoint deck (.pptx), and Excel workbook (.xlsx) in lockstep."""
     with _session(session_id):
         return _update_itsm_maturity_assessment(
             update_request=update_request,
@@ -1100,6 +1125,14 @@ def update_itsm_maturity_assessment(
             exclude_areas=exclude_areas,
             include_areas=include_areas,
             filter_uncovered=filter_uncovered,
+            regenerate_deck=regenerate_deck,
+            practice_updates=practice_updates,
+            dimension_updates=dimension_updates,
+            findings_to_add=findings_to_add,
+            recommendations_to_add=recommendations_to_add,
+            interview_updates=interview_updates,
+            apply_suggested_ratings=apply_suggested_ratings,
+            interview_notes=interview_notes,
         )
 
 

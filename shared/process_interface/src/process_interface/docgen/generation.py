@@ -19,6 +19,31 @@ from process_interface import config, paths, _transport, _artifacts
 __all__ = ["create_standard_doc_from_file"]
 
 
+def _refresh_companion_assets(process_name: str, resolved_type: Optional[str]) -> None:
+    """Regenerates companion deliverables after a successful Word build:
+    - Executive PowerPoint deck (.pptx) for all supported domains
+    - Synchronized multi-tab Excel workbook (.xlsx) for FinOps & ITSM Maturity
+    """
+    try:
+        from process_interface.docgen.presentation import create_executive_deck
+        create_executive_deck(process_name=process_name, schema_type=resolved_type)
+    except Exception:
+        pass
+
+    if resolved_type == "finops":
+        try:
+            from process_interface.finops.spreadsheet import export_finops_assessment_spreadsheet
+            export_finops_assessment_spreadsheet()
+        except Exception:
+            pass
+    elif resolved_type in ("itsm_maturity", "smm", "itsm_assessment"):
+        try:
+            from process_interface.itsm_maturity.spreadsheet import export_itsm_maturity_spreadsheet
+            export_itsm_maturity_spreadsheet()
+        except Exception:
+            pass
+
+
 def create_standard_doc_from_file(
     process_name: str = "Process",
     schema_type: Optional[str] = None,
@@ -36,16 +61,17 @@ def create_standard_doc_from_file(
         # *_Executive_Deck.pptx built from stale JSON, making a failed
         # run look like it delivered something real.
         if isinstance(msg, str) and msg.startswith("SUCCESS"):
-            try:
-                from process_interface.docgen.presentation import create_executive_deck
-                create_executive_deck(process_name=process_name, schema_type=schema_type)
-            except Exception:
-                pass
+            resolved_local = schema_type or detect_schema_type_from_disk()
+            if resolved_local in ("smm", "itsm_assessment"):
+                resolved_local = "itsm_maturity"
+            _refresh_companion_assets(process_name=process_name, resolved_type=resolved_local)
         return msg
 
     resolved_type = schema_type or detect_schema_type_from_disk()
     if resolved_type in ("togaf", "ea"):
         resolved_type = "enterprise_architecture"
+    elif resolved_type in ("smm", "itsm_assessment"):
+        resolved_type = "itsm_maturity"
     variant = (
         design_variant
         if resolved_type == "design"
@@ -70,9 +96,5 @@ def create_standard_doc_from_file(
     message = result["message"]
     if message.startswith("SUCCESS"):
         _artifacts.materialize(result.get("documents", []))
-        try:
-            from process_interface.docgen.presentation import create_executive_deck
-            create_executive_deck(process_name=process_name, schema_type=resolved_type)
-        except Exception:
-            pass
+        _refresh_companion_assets(process_name=process_name, resolved_type=resolved_type)
     return message

@@ -15,10 +15,11 @@ markdown, or chat in the normal case.
    captured assessment data), do NOT call `save_iteration_feedback` and do NOT invent a brand-new
    organization as a substitute. Respond with exactly:
    NO BASELINE TO UPDATE: no saved FinOps assessment exists yet.
-3. Compare the user's change request against the existing baseline:
+3. Compare the user's change request or chat/interview results against the existing baseline:
    - Identify the exact JSON paths and domains requiring modification (e.g. updated commitment
-     coverage, tagging compliance, 5-Lens scores, capability weights, recommendations, or roadmap).
-   - Recalculate any affected domain maturities or composite scores implied by the new metrics.
+     coverage, tagging compliance, capability scores, 5-Lens scores, accepted objective ratings,
+     new observations/findings, recommendations, capability weights, scope exclusions, or roadmap).
+   - Recalculate any affected domain maturities or composite scores implied by the new metrics/ratings.
    - Preserve all existing unimpacted sections and never invent uncaptured fields.
 4. Call `save_iteration_feedback` with channel="finops_analysis" and feedback=
    {"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location":

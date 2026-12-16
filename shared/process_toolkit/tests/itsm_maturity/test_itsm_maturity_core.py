@@ -414,10 +414,84 @@ class TestSimulationEtlAndUpdate:
             )
             assert res["status"] == "SUCCESS"
             assert res["report_result"] and res["report_result"].startswith("SUCCESS:")
+            assert res["deck_path"] and os.path.isfile(res["deck_path"]) and res["deck_path"].endswith(".pptx")
             assert res["spreadsheet_path"] and os.path.isfile(res["spreadsheet_path"])
             updated = json.loads((tmp_path / "itsm_maturity_data.json").read_text(encoding="utf-8"))
             assert updated["practice_weights"]["preset"] == "regulated_banking"
             assert updated["service_management_domains"]["change_and_release"]["change_failure_rate_percentage"] == "7.5%"
+        finally:
+            paths.OUTPUT_DIR = old_out
+
+    def test_update_itsm_maturity_from_chat_results_upserts_5d_findings_and_regenerates_all_assets(self, tmp_path):
+        old_out = paths.OUTPUT_DIR
+        paths.OUTPUT_DIR = str(tmp_path)
+        try:
+            data = _load_canonical_example()
+            persist_final_itsm_maturity_json(data)
+            res = update_itsm_maturity_assessment(
+                update_request="Record discovery interview results and 5-dimension scores and regenerate all assets",
+                practice_updates=[
+                    {
+                        "id": "2.1",
+                        "practice": "Incident Management",
+                        "confidence": "High",
+                        "evidence_source": "Major Incident PIR Review",
+                    }
+                ],
+                dimension_updates=[
+                    {
+                        "practice": "Incident Management",
+                        "target_group": "Service Desk / L1 Support",
+                        "governance": 3,
+                        "process": 3,
+                        "people": 3,
+                        "automation": 2,
+                        "metrics": 3,
+                    }
+                ],
+                findings_to_add=[
+                    {
+                        "title": "Fragmented CMDB cloud discovery",
+                        "description": "Kubernetes workloads are missing CI ownership links.",
+                        "severity": "High",
+                    }
+                ],
+                recommendations_to_add=[
+                    {
+                        "title": "Enable automated Kubernetes CI discovery",
+                        "priority": "P1",
+                        "effort": "Medium",
+                        "impact": "High",
+                    }
+                ],
+                interview_updates=[
+                    {
+                        "role": "Head of Service Operations",
+                        "summary": "Confirms strong incident response but weak change automation.",
+                    }
+                ],
+                apply_suggested_ratings=True,
+                interview_notes="Observed 76% FCR and 9% Change Failure Rate in Q3 ticket export.",
+                regenerate_report=True,
+                regenerate_deck=True,
+                regenerate_spreadsheet=True,
+            )
+            assert res["status"] == "SUCCESS"
+            assert res["json_updated"] is True
+            assert res["report_result"] and res["report_result"].startswith("SUCCESS:")
+            assert res["deck_path"] and os.path.isfile(res["deck_path"]) and res["deck_path"].endswith(".pptx")
+            assert res["spreadsheet_path"] and os.path.isfile(res["spreadsheet_path"])
+
+            saved = json.loads((tmp_path / "itsm_maturity_data.json").read_text(encoding="utf-8"))
+            inc_dim = next(
+                d for d in saved["dimension_assessments"]
+                if "incident" in d["practice"].lower()
+                and d["target_group"] == "Service Desk / L1 Support"
+            )
+            assert inc_dim["current_dimensions"]["total"] == 14
+            assert any(f.get("title") == "Fragmented CMDB cloud discovery" for f in saved["observations_and_findings"])
+            assert any(r.get("title") == "Enable automated Kubernetes CI discovery" for r in saved["actionable_recommendations"])
+            assert any(i.get("role") == "Head of Service Operations" for i in saved["stakeholder_interviews"])
         finally:
             paths.OUTPUT_DIR = old_out
 

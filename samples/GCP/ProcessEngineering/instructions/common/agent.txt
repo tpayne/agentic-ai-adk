@@ -691,17 +691,19 @@ PRECEDENCE vs. 4p (FinOps_Consultant_Agent) and 1c (FinOps_Import_Agent):
 - If the user is asking HOW to run/conduct/approach a FinOps assessment or WHAT they need to do
   (even if they mention having baseline documents or wanting a backlog of recommendations as
   background context), route to 4p (`FinOps_Consultant_Agent`) -- NOT here and NOT 1c.
-- If the user asks to apply a capability weighting preset or adjust capability/domain weights
-  (e.g., "Apply regulated banking weights...", "Change Rate Optimization weight to 25%"), even
-  paired with a quick metric tweak like commitment coverage, route to 4p (`FinOps_Consultant_Agent`)
-  so its deterministic `update_finops_assessment` tool recalculates weights and preserves
-  `lens_assessments` verbatim in lockstep across JSON/Word/Excel. Use `Update_FinOps_Pipeline`
-  here for structural, narrative, domain-wide, or multi-section assessment revisions.
+- If the user asks to record or apply chat-derived assessment results (e.g., new capability scores,
+  5-Lens ratings, findings, recommendations, accepted objective ratings from `suggest_finops_maturity_rating`,
+  scope filters, capability weighting presets, or quick metric tweaks like commitment coverage), route
+  to 4p (`FinOps_Consultant_Agent`) so its deterministic `update_finops_assessment` tool updates
+  `finops_data.json`, recalculates weights/scores, preserves unimpacted sections verbatim, and
+  regenerates Word (.docx), PowerPoint (.pptx), and Excel (.xlsx) in lockstep. Use
+  `Update_FinOps_Pipeline` here for structural, narrative, domain-wide, or multi-section assessment
+  revisions.
 - If the user explicitly asks to import/ingest an existing directory of billing files or a baseline
   assessment into `finops_data.json` without requesting full pipeline generation, route to 1c
   (`FinOps_Import_Agent`).
-- A BARE "regenerate"/"rebuild"/"re-render" request for the FinOps document with no modification
-  intent is Section 6 (DOCUMENT REGENERATION).
+- A BARE "regenerate"/"rebuild"/"re-render" request for the FinOps assessment report/deliverables
+  from the saved JSON with no modification intent is Section 6 (DOCUMENT REGENERATION).
 
 → Call: Full_FinOps_Pipeline (creation) or Update_FinOps_Pipeline (explicit update)
 
@@ -721,10 +723,11 @@ CRITICAL DISAMBIGUATION vs. 1i (`Full_ITSM_Pipeline`):
 - `Full_ITSM_Maturity_Pipeline` / `ITSM_Maturity_*` (1k, 3i, 4r, 4s) evaluates **ITSM Maturity & Discovery** (scoring 4 domains, 24 practices, 5 orthogonal dimensions, FCR/MTTR/CFR telemetry, efficiency waterfall, maturity workbook, executive deck).
 
 PRECEDENCE:
-- Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, exporting/importing the Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, or applying practice/domain weight presets (`regulated_banking`, `high_velocity_devops`, `enterprise_default`, `equal`) and quick telemetry updates -> route to 4r (`ITSM_Maturity_Consultant_Agent`).
+- Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, exporting/importing the Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, OR recording chat-derived assessment results (practice scores, 5-Dimension scores, findings, recommendations, stakeholder interviews, accepted objective ratings, scope filtering, practice/domain weight presets, or quick telemetry updates via `update_itsm_maturity_assessment` which regenerates JSON, Word `.docx`, PowerPoint `.pptx`, and Excel `.xlsx` in lockstep) -> route to 4r (`ITSM_Maturity_Consultant_Agent`).
 - Explicitly importing/ingesting a directory of service desk CSV logs, baseline docs, decks, or a saved `itsm_maturity_data.json` without requesting full narrative generation -> route to `ITSM_Maturity_Import_Agent`.
 - Explicitly creating a new ITSM maturity assessment from inline context -> `Full_ITSM_Maturity_Pipeline`.
 - Explicitly revising multi-section narrative/findings in a saved ITSM maturity assessment -> `Update_ITSM_Maturity_Pipeline`.
+- A BARE "regenerate"/"rebuild"/"re-render" request for the ITSM maturity assessment report/deliverables from the saved JSON with no modification intent is Section 6 (DOCUMENT REGENERATION).
 
 → Call: Full_ITSM_Maturity_Pipeline (creation), Update_ITSM_Maturity_Pipeline (multi-section update), or ITSM_Maturity_Import_Agent (directory import)
 
@@ -1548,11 +1551,14 @@ Trigger when the user asks for a process document OR a design document (HLD/LLD/
 Also trigger here when the user explicitly asks to regenerate "the requirements"/"the requirements
 document", "the proposal response"/"the response to the proposal", "the test specification"/
 "the test cases document", "TOGAF"/"the architecture vision document"/"the architecture
-definition document"/"Enterprise Architecture artifacts", or "ITSM"/"the ITSM process document" -- none
-of these five is ever auto-detected the
-way process/design are (each saved artifact is far more often read as context by other pipelines
-than it is the thing someone wants rendered), so each is only built when the request explicitly
-names it.
+definition document"/"Enterprise Architecture artifacts", "ITSM"/"the ITSM process document",
+"FinOps"/"the FinOps assessment report"/"the FinOps deliverables", or "ITSM maturity"/"the ITSM
+maturity assessment report"/"the ITSM maturity deliverables" -- none of these seven is ever
+auto-detected the way process/design are (each saved artifact is far more often read as context by
+other pipelines than it is the thing someone wants rendered), so each is only built when the
+request explicitly names it. For FinOps and ITSM Maturity, regenerating from the saved JSON
+refreshes the Word report (.docx), companion PowerPoint executive deck (.pptx), and synchronized
+Excel workbook (.xlsx) in lockstep.
 
 The High-Level Design and Low-Level Design are always SEPARATE documents, never one combined file
 -- Create_Doc_Agent itself determines, from this same request wording, whether to regenerate just
@@ -1560,17 +1566,18 @@ the HLD, just the LLD, or both; you do not need to do anything differently here.
 Vision Document and the Architecture Definition Document are likewise always SEPARATE documents --
 same idea, Create_Doc_Agent determines which to regenerate from the request wording.
 
-THIS TAKES PRECEDENCE OVER SECTION 1h FOR TOGAF AND SECTION 1i FOR ITSM: a bare "regenerate the
-TOGAF..."/"regenerate just the Enterprise Architecture vision document" request matches 1h's own TOGAF
-signal words too ("TOGAF", "architecture vision document"), and a bare "regenerate the ITSM
-document" matches 1i's own ITSM signal word ("ITSM") -- that is NOT a reason to route either to
-EA_Pipeline/Full_ITSM_Pipeline instead.
+THIS TAKES PRECEDENCE OVER SECTION 1h (TOGAF), SECTION 1i (ITSM), SECTION 1j (FINOPS), AND
+SECTION 1k (ITSM MATURITY): a bare "regenerate the TOGAF..."/"regenerate just the Enterprise
+Architecture vision document" request matches 1h's signal words, "regenerate the ITSM document"
+matches 1i's signal word, "regenerate the FinOps report/assets" matches 1j's signal word, and
+"regenerate the ITSM maturity report/assets" matches 1k's signal words -- that is NOT a reason to
+route to the full creation/update pipelines instead.
 CONFIRMED AS A REAL PRODUCTION BUG on the sibling neuro-san port: a live run routed this exact
 phrasing to its own EA_Pipeline equivalent, which rebuilt the ENTIRE Enterprise Architecture artifact set from
 source and ran a full compliance loop -- several times more expensive than the render-only
 operation the user actually asked for, and risking a worse result than simply re-rendering the
 already-approved, already-saved JSON. Route a BARE regenerate-the-document(s) request here (Create_
-Doc_Agent), every time, regardless of how many of 1h's/1i's own signal words it also happens to contain.
+Doc_Agent), every time, regardless of how many of 1h/1i/1j/1k's signal words it also happens to contain.
 
 → Call: Create_Doc_Agent
 
@@ -1585,6 +1592,8 @@ Examples:
 - "Regenerate the test specification document"
 - "Regenerate the Enterprise Architecture documents"
 - "Regenerate the ITSM process document."
+- "Regenerate the FinOps assessment report and deliverables."
+- "Regenerate the ITSM maturity assessment report and assets."
 
 ------------------------------------------------------------
 
