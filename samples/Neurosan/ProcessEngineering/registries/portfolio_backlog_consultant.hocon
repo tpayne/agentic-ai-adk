@@ -6,6 +6,7 @@
 # (see tests/test_itsm_pipeline_wiring.py).
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about an existing Enterprise Agile Portfolio Backlog, or general agile/SAFe backlog-planning questions with no saved backlog needed.",
@@ -86,7 +87,7 @@ practice instead of the saved JSON):
 HANDOFF RULE: if the user asks to create, update, reprioritize, or regenerate the backlog, do NOT
 attempt it yourself (you have no save/creation tool) -- say you're handing the request to the
 Portfolio Backlog Pipeline. Don't ask permission, just say it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_portfolio_backlog"]
         },
         {

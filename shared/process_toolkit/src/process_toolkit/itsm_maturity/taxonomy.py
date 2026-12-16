@@ -35,9 +35,10 @@ TRADEMARK_NOTICE_FULL = (
     "utility structured around vendor-neutral IT Service Management (ITSM) best practices "
     "(informed by general service-management principles and ISO/IEC 20000-1 concepts). "
     "ITIL® is a registered trademark of PeopleCert / AXELOS Limited; ISO® is a registered "
-    "trademark of the International Organization for Standardization. This utility and its "
-    "outputs are independent and are not affiliated with, endorsed by, sponsored by, or "
-    "certified by PeopleCert, AXELOS Limited, or ISO."
+    "trademark of the International Organization for Standardization; KCS® is a registered "
+    "service mark of the Consortium for Service Innovation. This utility and its outputs are "
+    "independent and are not affiliated with, endorsed by, sponsored by, or certified by "
+    "PeopleCert, AXELOS Limited, ISO, or the Consortium for Service Innovation."
 )
 
 TRADEMARK_NOTICE_FOOTER = (
@@ -171,7 +172,7 @@ DEFAULT_BENCHMARK_METADATA: Dict[str, Any] = {
     "population": "Cross-industry mid-to-large enterprise IT organizations (500–25,000 employees)",
     "is_external_sourced": False,
     "derivation_methodology": (
-        "Composite reference benchmark (e.g., 2.62/5.0 under enterprise_default) is computed deterministically "
+        "Composite reference benchmark (e.g., 2.63/5.0 under enterprise_default) is computed deterministically "
         "as the active-profile weighted average of all 24 individual practice benchmarks: Σ(practice_benchmark × practice_weight)."
     ),
     "sample_assumptions": (
@@ -182,17 +183,17 @@ DEFAULT_BENCHMARK_METADATA: Dict[str, Any] = {
         "Individual practice benchmarks are anchored to Level 2.0–3.0 observable evidence criteria: established operational "
         "practices (Incident/MIM 3.1, Service Desk 3.0, Security Ops 3.0) sit near Defined, while emerging/data-heavy practices "
         "(CMDB 2.2, AI Ops 2.2, Data & Reporting 2.4, Problem 2.4) reflect common enterprise maturity drag. Replaceable with "
-        "licensed external datasets (e.g., HDI, Gartner, or internal peer cohort) via benchmark_metadata."
+        "licensed third-party industry benchmark datasets or internal peer cohorts via benchmark_metadata."
     ),
     "target_calibration_rationale": (
         "12-month target scores vary intentionally by risk criticality and adoption realism: core stability and control practices "
-        "(Incident/MIM, Change Management, Service Design/ORR, Security Ops, SLA/XLA) target 4.0–4.2 (Managed) to eliminate P1/CFR exposure, "
-        "while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.5–3.8 (Defined/Managed) to avoid "
-        "unrealistic single-year jumps. Regulatory profiles (Banking, Healthcare, Public Sector) elevate mandatory control targets to 4.2–4.5."
+        "(Incident/MIM, Change Management, Service Design/ORR, Security Ops, SLA/XLA) target 4.0–4.4 (Managed/Optimizing) to eliminate P1/CFR exposure, "
+        "while emerging or multi-year cultural practices (AI Ops, Product Model, SRE, ITAM) target 3.8–4.0 (Defined/Managed) to avoid "
+        "unrealistic single-year jumps. Regulatory profiles (Banking, Healthcare, Public Sector) elevate advisory control targets to 4.2–4.5."
     ),
     "disclaimer": (
         "Reference values represent an internal vendor-neutral framework reference model unless "
-        "replaced with an explicitly licensed external dataset (e.g., HDI, Gartner, or internal peer cohort)."
+        "replaced with licensed third-party industry benchmark datasets or internal peer cohorts."
     ),
 }
 
@@ -210,7 +211,7 @@ LIFECYCLE_STAGE_RATIONALE: Tuple[Dict[str, str], ...] = (
     },
     {
         "stage": "Transition",
-        "practices": "3.2 Change Management, 3.3 Release & Deployment, 3.4 CMDB / CSDM, 3.5 ITAM",
+        "practices": "3.2 Change Management, 3.3 Release & Deployment, 3.4 CMDB & Service Data Model, 3.5 ITAM",
         "rationale": "Controls safe movement of changes, releases, configuration items, and assets from build pipelines into live production.",
     },
     {
@@ -896,7 +897,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
     ),
     PracticeSpec(
         id="3.4",
-        name="Service Configuration & CMDB / CSDM",
+        name="Service Configuration, CMDB & Service Data Model",
         domain_key="service_transition_and_change",
         default_weight=4.5,
         industry_benchmark=2.2,
@@ -904,7 +905,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         weighting_guidance="Foundational data backbone for change impact analysis, incident routing, and DR.",
         short_name="CMDB & Service Map",
         domain_data_key="cmdb_and_asset_mgmt",
-        aliases=("Service Configuration Management", "CMDB", "Configuration Management"),
+        aliases=("Service Configuration & CMDB / CSDM", "Service Configuration Management", "CMDB", "CSDM", "Configuration Management"),
         lifecycle_stage="Transition",
     ),
     PracticeSpec(
@@ -931,7 +932,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Knowledge & KCS",
         domain_data_key="service_desk_and_experience",
         aliases=("Knowledge Management", "KCS"),
-        lifecycle_stage="Improve",
+        lifecycle_stage="Operate",
     ),
     # Domain 4: Service Assurance, Reliability & Insights (25.0%)
     PracticeSpec(
@@ -945,7 +946,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="SLA / XLA / DEX",
         domain_data_key="service_levels_and_resilience",
         aliases=("Service Level & Experience Management (SLA / XLA)", "Service Level Management", "SLA Management", "XLA", "Experience Management"),
-        lifecycle_stage="Design",
+        lifecycle_stage="Assure",
     ),
     PracticeSpec(
         id="4.2",
@@ -984,7 +985,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Data & Reporting",
         domain_data_key="service_levels_and_resilience",
         aliases=("ITSM Data & Reporting Management", "Data & Reporting", "ITSM Analytics"),
-        lifecycle_stage="Improve",
+        lifecycle_stage="Assure",
     ),
     PracticeSpec(
         id="4.5",
@@ -997,7 +998,7 @@ ITSM_PRACTICES: Tuple[PracticeSpec, ...] = (
         short_name="Supplier & SIAM",
         domain_data_key="supplier_and_security_ops",
         aliases=("Supplier Management", "SIAM", "Vendor Management"),
-        lifecycle_stage="Strategize",
+        lifecycle_stage="Assure",
     ),
     PracticeSpec(
         id="4.6",
@@ -1129,7 +1130,7 @@ ITSM_SCORECARD_AREAS: Tuple[ScorecardAreaSpec, ...] = (
         phase="Transition",
         default_weight=7.5,
         practice_names=(
-            "Service Configuration & CMDB / CSDM",
+            "Service Configuration, CMDB & Service Data Model",
             "IT Asset Management (ITAM / HAM / SAM)",
         ),
         rubric_initial="Spreadsheet asset lists; no reliable CMDB or service dependency mapping; software compliance tracked ad-hoc.",

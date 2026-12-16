@@ -2115,6 +2115,64 @@ class ContentPartsForTurnTest(unittest.TestCase):
         self.assertEqual(content.role, "user")
         self.assertEqual(len(content.parts), 2)
 
+    def test_office_and_email_files_extract_to_text_parts_instead_of_unsupported_inline_data(self):
+        import io
+        import openpyxl
+        from pptx import Presentation
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Scores"
+        ws.append(["Practice", "Maturity"])
+        ws.append(["Incident Management", "3.2"])
+        xlsx_buf = io.BytesIO()
+        wb.save(xlsx_buf)
+
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[1])
+        slide.shapes.title.text = "Q4 Roadmap"
+        slide.placeholders[1].text = "Automate change approvals"
+        pptx_buf = io.BytesIO()
+        prs.save(pptx_buf)
+
+        eml_bytes = (
+            b"From: ops@example.com\r\n"
+            b"Subject: Outage Postmortem\r\n\r\n"
+            b"Root cause was DNS expiry.\r\n"
+        )
+
+        files = [
+            {
+                "name": "scores.xlsx",
+                "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "data": xlsx_buf.getvalue(),
+            },
+            {
+                "name": "roadmap.pptx",
+                "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "data": pptx_buf.getvalue(),
+            },
+            {
+                "name": "postmortem.eml",
+                "mime_type": "message/rfc822",
+                "data": eml_bytes,
+            },
+        ]
+        parts = self.agent._content_parts_for_turn(
+            "Review these files", files, staged_dir="/tmp/session/_attachments"
+        )
+        self.assertEqual(len(parts), 4)
+        self.assertIn("[ATTACHMENT DIRECTORY: /tmp/session/_attachments]", parts[0].text)
+        self.assertIn("scores.xlsx", parts[0].text)
+        # None of the Office/Email parts should be sent as unsupported raw inline_data
+        for part in parts[1:]:
+            self.assertIsNone(part.inline_data)
+            self.assertIsNotNone(part.text)
+        self.assertIn("Incident Management", parts[1].text)
+        self.assertIn("Q4 Roadmap", parts[2].text)
+        self.assertIn("Outage Postmortem", parts[3].text)
+        self.assertIn("Root cause was DNS expiry.", parts[3].text)
+
 
 class WebServiceAgenticWebDiscoveryRoutesTest(unittest.TestCase):
     """ProcessEngineering's own Agent Discovery API capability registry & discovery

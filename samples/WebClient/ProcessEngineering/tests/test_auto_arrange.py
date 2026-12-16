@@ -1,5 +1,8 @@
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 
 WEBCLIENT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,3 +82,73 @@ def test_diagrams_tab_auto_arrange_button_is_hidden_for_png_kind():
     # loadDiagram's png branch only ever sets d.imageUrl).
     app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
     assert 'el.cloudarchAutoArrangeBtn.hidden = kind === "png"' in app
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_chat_auto_arrange_resets_resized_response_containers():
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+    css = (WEBCLIENT_ROOT / "public" / "style.css").read_text(encoding="utf-8")
+    start = app.index("  function autoArrangeChat()")
+    end = app.index("\n\n  el.saveChatBtn", start)
+    auto_arrange = app[start:end]
+
+    chat_container_rule = css.split(".chat-container {", 1)[1].split("}", 1)[0]
+    agent_column_rule = css.split(".message-row.agent .message-col {", 1)[1].split("}", 1)[0]
+    assert "resize:" not in chat_container_rule
+    assert "width: 100%" in chat_container_rule
+    assert "max-width: 100%" in chat_container_rule
+    assert "max-width: 100%" in agent_column_rule
+    bubble_rule = css.split(".message-row.agent .bubble.chat-response-resizable {", 1)[1].split("}", 1)[0]
+    visual_rule = css.split(".bubble .markdown-chart {", 1)[1].split("}", 1)[0]
+    assert "width: 88%" in bubble_rule
+    assert "resize: both" in bubble_rule
+    assert "resize:" not in visual_rule
+    assert app.count('bubble.classList.add("chat-response-resizable")') == 3
+
+    script = f"""
+const makeStyle = () => ({{
+  width: "640px",
+  height: "280px",
+  removeProperty(name) {{ delete this[name]; }}
+}});
+const resized = [
+  {{ style: makeStyle(), scrollLeft: 12, scrollTop: 24 }}
+];
+const chatContainer = {{
+  querySelectorAll(selector) {{
+    if (selector !== ".chat-response-resizable") {{
+      throw new Error(`Unexpected resize reset selector: ${{selector}}`);
+    }}
+    return resized;
+  }}
+}};
+const composer = {{ style: makeStyle() }};
+const el = {{
+  chatScroll: {{ scrollTop: 0, scrollHeight: 777 }},
+  chatContainer,
+  messageInput: {{ style: {{ height: "120px" }} }}
+}};
+const document = {{
+  querySelectorAll(selector) {{
+    if (selector !== ".composer-inner") throw new Error(`Unexpected selector: ${{selector}}`);
+    return [composer];
+  }}
+}};
+function toast() {{}}
+function updateJumpToLatestVisibility() {{}}
+{auto_arrange}
+autoArrangeChat();
+
+if (el.chatScroll.scrollTop !== 777 || el.messageInput.style.height !== "auto") {{
+  throw new Error("Auto-arrange stopped restoring the chat viewport");
+}}
+if (resized.some((item) => item.scrollLeft !== 0 || item.scrollTop !== 0)) {{
+  throw new Error("Auto-arrange did not reset the response bubble scroll position");
+}}
+for (const item of [...resized, composer]) {{
+  if ("width" in item.style || "height" in item.style) {{
+    throw new Error("Auto-arrange did not reset a resized element");
+  }}
+}}
+"""
+    subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)

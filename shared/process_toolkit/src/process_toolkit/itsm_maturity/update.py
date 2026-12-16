@@ -327,6 +327,207 @@ def _parse_scope_filters_from_text(text: str) -> Dict[str, Any]:
     return out
 
 
+_ITSM_DIMENSION_KEYS = ("governance", "process", "people", "automation", "metrics")
+
+
+def _clamp_dim_int(val: Any) -> int:
+    try:
+        return max(0, min(4, int(round(float(val)))))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _canon_itsm_practice(raw_name: str) -> str:
+    clean = str(raw_name or "").strip()
+    if not clean:
+        return ""
+    for alias, canon in PRACTICE_ALIASES.items():
+        if alias.lower() == clean.lower():
+            return canon
+    for canon in DEFAULT_PRACTICE_WEIGHTS:
+        if canon.lower() == clean.lower():
+            return canon
+    return clean
+
+
+def _upsert_itsm_practices(
+    data: Dict[str, Any],
+    practice_updates: List[Dict[str, Any]],
+) -> List[str]:
+    """Upserts practice rows in `data['practice_assessments']` by id or practice name."""
+    practices = data.setdefault("practice_assessments", [])
+    if not isinstance(practices, list):
+        practices = []
+        data["practice_assessments"] = practices
+    applied: List[str] = []
+
+    for upd in practice_updates:
+        if not isinstance(upd, dict):
+            continue
+        upd_id = str(upd.get("id") or "").strip()
+        upd_name = _canon_itsm_practice(upd.get("practice") or upd.get("name") or "")
+        if not upd_id and not upd_name:
+            continue
+
+        target_row = None
+        for row in practices:
+            if not isinstance(row, dict):
+                continue
+            r_id = str(row.get("id") or "").strip()
+            r_name = _canon_itsm_practice(row.get("practice") or row.get("name") or "")
+            if (upd_id and r_id and r_id.lower() == upd_id.lower()) or (
+                upd_name and r_name and r_name.lower() == upd_name.lower()
+            ):
+                target_row = row
+                break
+
+        if target_row is None:
+            target_row = {
+                "id": upd_id or f"P-{len(practices) + 1:02d}",
+                "practice": upd_name or upd_id,
+                "assessed": True,
+            }
+            practices.append(target_row)
+
+        for k, v in upd.items():
+            if k == "name":
+                target_row["practice"] = _canon_itsm_practice(v)
+            elif k in ("current_score", "target_score", "industry_benchmark") and v is not None:
+                try:
+                    target_row[k] = round(max(1.0, min(5.0, float(v))), 2)
+                except (TypeError, ValueError):
+                    target_row[k] = v
+                if k == "current_score":
+                    target_row["assessed"] = True
+            else:
+                target_row[k] = v
+
+        applied.append(f"practice_assessments.{target_row.get('practice') or target_row.get('id')}")
+    return applied
+
+
+def _upsert_itsm_dimensions(
+    data: Dict[str, Any],
+    dimension_updates: List[Dict[str, Any]],
+) -> List[str]:
+    """Upserts 5-Dimension rows in `data['dimension_assessments']`, clamping 0-4
+    dimension scores and auto-calculating 0-20 totals."""
+    rows = data.setdefault("dimension_assessments", [])
+    if not isinstance(rows, list):
+        rows = []
+        data["dimension_assessments"] = rows
+    applied: List[str] = []
+
+    for upd in dimension_updates:
+        if not isinstance(upd, dict):
+            continue
+        p_name = _canon_itsm_practice(upd.get("practice") or upd.get("name") or "")
+        if not p_name:
+            continue
+        group = str(upd.get("target_group") or upd.get("stakeholder_group") or "ITSM Process Owners / CoE").strip()
+
+        target_row = None
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            r_p = _canon_itsm_practice(row.get("practice") or "").lower()
+            r_g = str(row.get("target_group") or "").strip().lower()
+            if r_p == p_name.lower() and r_g == group.lower():
+                target_row = row
+                break
+
+        if target_row is None:
+            target_row = {
+                "practice": p_name,
+                "target_group": group,
+                "current_dimensions": {k: 0 for k in _ITSM_DIMENSION_KEYS},
+                "target_dimensions": {k: 3 for k in _ITSM_DIMENSION_KEYS},
+            }
+            rows.append(target_row)
+
+        cur_src = upd.get("current_dimensions") if isinstance(upd.get("current_dimensions"), dict) else {}
+        tgt_src = upd.get("target_dimensions") if isinstance(upd.get("target_dimensions"), dict) else {}
+
+        cur_block = target_row.setdefault("current_dimensions", {k: 0 for k in _ITSM_DIMENSION_KEYS})
+        for dk in _ITSM_DIMENSION_KEYS:
+            if dk in cur_src:
+                cur_block[dk] = _clamp_dim_int(cur_src[dk])
+            elif dk in upd:
+                cur_block[dk] = _clamp_dim_int(upd[dk])
+            elif dk not in cur_block:
+                cur_block[dk] = 0
+        cur_block["total"] = sum(_clamp_dim_int(cur_block.get(dk, 0)) for dk in _ITSM_DIMENSION_KEYS)
+
+        if tgt_src or isinstance(target_row.get("target_dimensions"), dict):
+            tgt_block = target_row.setdefault("target_dimensions", {k: 3 for k in _ITSM_DIMENSION_KEYS})
+            for dk in _ITSM_DIMENSION_KEYS:
+                if dk in tgt_src:
+                    tgt_block[dk] = _clamp_dim_int(tgt_src[dk])
+                elif dk not in tgt_block:
+                    tgt_block[dk] = 3
+            tgt_block["total"] = sum(_clamp_dim_int(tgt_block.get(dk, 0)) for dk in _ITSM_DIMENSION_KEYS)
+
+        if upd.get("notes"):
+            target_row["notes"] = str(upd["notes"])
+        if upd.get("evidence_source"):
+            target_row["evidence_source"] = str(upd["evidence_source"])
+
+        applied.append(f"dimension_assessments.{p_name}({group})")
+    return applied
+
+
+def _upsert_itsm_list_records(
+    data: Dict[str, Any],
+    list_key: str,
+    records: List[Dict[str, Any]],
+    id_prefix: str,
+    title_keys: tuple = ("title", "finding", "recommendation", "role", "stakeholder_role"),
+) -> List[str]:
+    """Upserts findings, recommendations, or stakeholder interviews without duplicates."""
+    existing = data.setdefault(list_key, [])
+    if not isinstance(existing, list):
+        existing = []
+        data[list_key] = existing
+    applied: List[str] = []
+
+    def _pick_title(d: Dict[str, Any]) -> str:
+        for tk in title_keys:
+            if d.get(tk):
+                return str(d[tk]).strip()
+        return ""
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        rec_id = str(rec.get("id") or "").strip()
+        rec_title = _pick_title(rec)
+        if not rec_id and not rec_title:
+            continue
+
+        matched = None
+        for item in existing:
+            if not isinstance(item, dict):
+                continue
+            i_id = str(item.get("id") or "").strip()
+            i_title = _pick_title(item)
+            if (rec_id and i_id and i_id.lower() == rec_id.lower()) or (
+                rec_title and i_title and i_title.lower() == rec_title.lower()
+            ):
+                matched = item
+                break
+
+        if matched is None:
+            new_item = dict(rec)
+            if id_prefix and not new_item.get("id"):
+                new_item["id"] = f"{id_prefix}-{len(existing) + 1:02d}"
+            existing.append(new_item)
+            applied.append(f"{list_key}.{new_item.get('id') or rec_title}")
+        else:
+            matched.update(rec)
+            applied.append(f"{list_key}.{matched.get('id') or rec_title}")
+    return applied
+
+
 def update_itsm_maturity_assessment(
     update_request: str,
     field_updates: Optional[Dict[str, Any]] = None,
@@ -336,10 +537,20 @@ def update_itsm_maturity_assessment(
     exclude_areas: Optional[List[str]] = None,
     include_areas: Optional[List[str]] = None,
     filter_uncovered: bool = False,
+    regenerate_deck: Optional[bool] = None,
+    practice_updates: Optional[List[Dict[str, Any]]] = None,
+    dimension_updates: Optional[List[Dict[str, Any]]] = None,
+    findings_to_add: Optional[List[Dict[str, Any]]] = None,
+    recommendations_to_add: Optional[List[Dict[str, Any]]] = None,
+    interview_updates: Optional[List[Dict[str, Any]]] = None,
+    apply_suggested_ratings: bool = False,
+    interview_notes: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Updates the saved `itsm_maturity_data.json` baseline, optionally filters out
-    uncovered/unassessed or excluded areas, recalculates domain maturities and composite
-    score, and regenerates the Word report & Excel workbook."""
+    """Updates the saved `itsm_maturity_data.json` baseline from chat interactions or structured
+    updates (telemetry, practice assessments, 5-Dimension scores, findings, recommendations,
+    interviews, objective suggested ratings, industry profiles, or scope filters), recalculates
+    derived maturities, and regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel
+    workbook (.xlsx) in lockstep."""
     data = load_master_itsm_maturity_json()
     all_updates: Dict[str, Any] = {}
     weight_preset: Optional[str] = None
@@ -383,7 +594,15 @@ def update_itsm_maturity_assessment(
     has_scope_filter = bool(eff_filter_uncovered or eff_exclude or eff_include)
 
     has_weight_changes = bool(weight_preset or weight_practice or weight_domain or weight_sc or weight_rationale)
-    if not all_updates and not has_weight_changes and not has_scope_filter:
+    has_structured_updates = bool(
+        practice_updates
+        or dimension_updates
+        or findings_to_add
+        or recommendations_to_add
+        or interview_updates
+        or apply_suggested_ratings
+    )
+    if not all_updates and not has_weight_changes and not has_scope_filter and not has_structured_updates:
         return {
             "status": "NOOP",
             "message": "No ITSM maturity updates specified or detected.",
@@ -405,6 +624,41 @@ def update_itsm_maturity_assessment(
         resolved_path = ID_TO_TARGET_FIELD.get(path, path)
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
+
+    if practice_updates:
+        applied_keys.extend(_upsert_itsm_practices(data, practice_updates))
+
+    if dimension_updates:
+        applied_keys.extend(_upsert_itsm_dimensions(data, dimension_updates))
+
+    if findings_to_add:
+        applied_keys.extend(_upsert_itsm_list_records(data, "observations_and_findings", findings_to_add, "FIND"))
+
+    if recommendations_to_add:
+        applied_keys.extend(_upsert_itsm_list_records(data, "actionable_recommendations", recommendations_to_add, "REC"))
+
+    if interview_updates:
+        applied_keys.extend(_upsert_itsm_list_records(data, "stakeholder_interviews", interview_updates, ""))
+
+    suggested_summary: Optional[Dict[str, Any]] = None
+    if apply_suggested_ratings:
+        from .validation import suggest_itsm_maturity_rating
+
+        suggested_summary = suggest_itsm_maturity_rating(
+            json_content=data,
+            interview_notes=interview_notes or update_request,
+        )
+        if suggested_summary.get("has_data"):
+            domains_blk = data.setdefault("service_management_domains", {})
+            for dr in suggested_summary.get("domain_ratings") or []:
+                area_key = dr.get("area_key")
+                if area_key:
+                    dom_obj = domains_blk.setdefault(area_key, {})
+                    if isinstance(dom_obj, dict):
+                        dom_obj["maturity"] = dr.get("suggested_rating")
+                        if dr.get("confidence"):
+                            dom_obj["evidence_confidence"] = dr["confidence"]
+                        applied_keys.append(f"service_management_domains.{area_key}.maturity")
 
     # Mirror updated structured KPIs between `service_management_domains.<dom>.<kpi>` and `operational_kpis.<kpi>`
     from .taxonomy import OPERATIONAL_KPI_BENCHMARKS
@@ -478,15 +732,25 @@ def update_itsm_maturity_assessment(
             "json_updated": False,
         }
 
+    org = get_captured_organization_name(data) or "ITSM_Maturity"
     report_msg = None
     if regenerate_report:
         try:
             from process_toolkit.docgen.generation import create_standard_doc_from_file
 
-            org = get_captured_organization_name(data) or "ITSM_Maturity"
             report_msg = create_standard_doc_from_file(process_name=org, schema_type="itsm_maturity")
         except Exception as e:
             report_msg = f"ERROR: Report regeneration failed: {e}"
+
+    effective_regenerate_deck = regenerate_report if regenerate_deck is None else bool(regenerate_deck)
+    deck_path = None
+    if effective_regenerate_deck:
+        try:
+            from process_toolkit.docgen.presentation import create_executive_deck
+
+            deck_path = create_executive_deck(process_name=org, schema_type="itsm_maturity")
+        except Exception as e:
+            deck_path = f"ERROR: Deck regeneration failed: {e}"
 
     xlsx_path = None
     if regenerate_spreadsheet:
@@ -503,6 +767,8 @@ def update_itsm_maturity_assessment(
         "maturity_score": data.get("executive_summary", {}).get("maturity_score"),
         "weights_note": format_domain_weights_note(resolved_w),
         "scope_filter_summary": scope_filter_summary,
+        "suggested_rating_summary": suggested_summary,
         "report_result": report_msg,
+        "deck_path": deck_path,
         "spreadsheet_path": xlsx_path,
     }

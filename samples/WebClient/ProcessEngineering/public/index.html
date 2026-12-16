@@ -162,10 +162,14 @@
     </section>
 
     <div class="sidebar-footer">
-      <button id="themeToggleBtn" type="button" class="btn btn-ghost btn-block" title="Toggle light/dark theme">
-        <span id="themeToggleIcon">&#9789;</span>
-        <span id="themeToggleLabel">Dark mode</span>
-      </button>
+      <label class="field">
+        <span class="field-label">Theme mode</span>
+        <select id="themeSelect" class="artifact-select btn-block" aria-label="Theme mode">
+          <option value="system">Automatic (system setting)</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
       <div class="voice-controls">
         <button id="muteToggleBtn" type="button" class="btn btn-ghost btn-block"
                 title="Mute/unmute spoken replies and turn-completion sounds" aria-label="Toggle voice output">
@@ -338,14 +342,14 @@
               <line x1="7" y1="15" x2="17" y2="15"></line>
             </svg>
           </button>
-          <button type="button" class="toolbar-btn" id="attachFileBtn" title="Attach file(s)" aria-label="Attach file(s)">
+          <button type="button" class="toolbar-btn" id="attachFileBtn" title="Attach file(s) — Excel, PowerPoint, Word, PDF, Email, CSV/TSV, Visio, Text, JSON/XML, Images" aria-label="Attach file(s)">
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"
                  stroke-linecap="round" stroke-linejoin="round">
               <path d="M13.5 6.5l-6 6a2.5 2.5 0 0 0 3.54 3.54l6.5-6.5a4 4 0 0 0-5.66-5.66l-6.5 6.5a5.5 5.5 0 0 0 7.78 7.78"></path>
             </svg>
           </button>
           <input type="file" id="attachFileInput" multiple hidden
-                 accept="image/png,image/jpeg,image/gif,image/webp,.pdf,.txt,.md,.markdown,.docx,.xml,.json" />
+                 accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.png,.jpg,.jpeg,.gif,.webp,.bmp,.tiff,.tif,.pdf,.txt,.md,.markdown,.csv,.tsv,.docx,.xlsx,.xls,.pptx,.eml,.msg,.xml,.json,.vsdx,.vsdm" />
           <button type="button" class="toolbar-btn" id="micBtn" title="Voice input (click to record)" aria-label="Start voice input">
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"
                  stroke-linecap="round" stroke-linejoin="round">
@@ -855,6 +859,20 @@
     </div>
   </div>
 </div>
+
+<!-- Inline Chart & Diagram Lightbox Modal (native dialog with light-dismiss) -->
+<dialog id="visualLightboxDialog" class="visual-lightbox" closedby="any" aria-labelledby="visualLightboxTitle">
+  <div class="visual-lightbox-header">
+    <h2 id="visualLightboxTitle" class="visual-lightbox-title">Visual Preview</h2>
+    <div class="visual-lightbox-actions">
+      <button type="button" class="visual-action-btn" id="visualLightboxExportBtn" title="Export as PNG">Export PNG</button>
+      <form method="dialog">
+        <button type="submit" class="icon-btn visual-lightbox-close" title="Close" aria-label="Close preview" autofocus>&times;</button>
+      </form>
+    </div>
+  </div>
+  <div class="visual-lightbox-body" id="visualLightboxBody"></div>
+</dialog>
 
 <script src="app.js"></script>
 </body>

@@ -22,7 +22,7 @@ from .analysis_agent import (
     reset_finops_pipeline_state,
 )
 from .finops_agent import finops_agent
-from .reviewer_agent import finops_reviewer_agent
+from .reviewer_agent import finops_loop_reviewer_agent
 from ..common.doc_creation_agent import build_doc_creation_agent
 from ..common.utils_agent import (
     stop_controller_agent,
@@ -88,15 +88,15 @@ finops_agent_update_instance = ProcessLlmAgent(
 )
 
 finops_reviewer_update_instance = ProcessLlmAgent(
-    name=finops_reviewer_agent.name + "_Update",
-    model=finops_reviewer_agent.model,
-    description=finops_reviewer_agent.description,
-    instruction=finops_reviewer_agent.instruction,
-    tools=finops_reviewer_agent.tools,
-    generate_content_config=finops_reviewer_agent.generate_content_config,
-    output_key=finops_reviewer_agent.output_key,
-    before_model_callback=finops_reviewer_agent.before_model_callback,
-    after_model_callback=finops_reviewer_agent.after_model_callback,
+    name=finops_loop_reviewer_agent.name + "_Update",
+    model=finops_loop_reviewer_agent.model,
+    description=finops_loop_reviewer_agent.description,
+    instruction=finops_loop_reviewer_agent.instruction,
+    tools=finops_loop_reviewer_agent.tools,
+    generate_content_config=finops_loop_reviewer_agent.generate_content_config,
+    output_key=finops_loop_reviewer_agent.output_key,
+    before_model_callback=finops_loop_reviewer_agent.before_model_callback,
+    after_model_callback=finops_loop_reviewer_agent.after_model_callback,
 )
 
 stop_controller_update_instance = ProcessAgent(

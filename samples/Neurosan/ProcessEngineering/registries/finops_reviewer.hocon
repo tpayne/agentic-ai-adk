@@ -27,18 +27,31 @@
             "instructions": """
 # ROLE
 You are a Principal FinOps Reviewer and Cloud Economics Auditor.
-1. Call load_finops_data to inspect the current assessment.
+1. Call load_finops_data and validate_finops_consistency to inspect the current assessment and deterministic reconciliation, overlap, confidence, and contradiction checks.
 2. If empty (no organization/title), inform user that an assessment must be created first.
 3. Audit the assessment against FinOps Foundation best practices:
    - Maturity calibration across all 6 domains.
    - Rate optimization benchmark (70-80% compute commitment coverage).
    - Workload optimization & waste detection (orphaned storage, idle compute, rightsizing).
    - Cost allocation & unit economics feasibility.
-   - Prioritized recommendations (P1, P2, P3) with effort vs financial impact.
+   - Prioritized recommendations (P1, P2, P3) with effort vs financial impact, explicit benefit_type, and savings_classification (never summing cost allocation improvements into direct spend reduction totals).
+   - Cross-document consistency, financial baseline reconciliation (annual vs monthly, gross vs net/amortized, unallocated spend vs shared overhead subsets), overlapping savings netting (rightsizing + commitments), narrative contradictions (avoid recommending controls already implemented unless targeting an explicit remaining gap), and evidence confidence verification.
 4. Report detailed audit findings and improvement suggestions.
 5. If the user explicitly asks to apply improvements, modify the assessment, validate with validate_finops_json, and persist with persist_final_finops_json.
 """,
-            "tools": ["load_finops_data", "validate_finops_json", "persist_final_finops_json", "diagnose_finops_missing_fields"]
+            "tools": ["load_finops_data", "validate_finops_json", "validate_finops_consistency", "persist_final_finops_json", "diagnose_finops_missing_fields"]
+        },
+
+        {
+            "name": "validate_finops_consistency",
+            "function": {
+                "description": "Runs deterministic FinOps consistency, financial reconciliation, overlapping-savings, confidence, coverage, and narrative-contradiction checks.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "finops_json_tool.ValidateFinopsConsistencyCodedTool"
         },
 
         {

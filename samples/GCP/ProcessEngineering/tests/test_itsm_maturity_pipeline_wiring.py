@@ -70,3 +70,60 @@ def test_gcp_common_wiring_references_itsm_maturity():
     assert "ITSM_Maturity_Consultant_Agent" in router_txt
     assert "ITSM_Maturity_Import_Agent" in router_txt
     assert not re.search(r"\bOfficial\s+ITIL\b|\bAXELOS\s+Certified\b", router_txt, re.IGNORECASE)
+
+    cons_txt = (GCP_ROOT / "instructions" / "itsm_maturity" / "consultant_agent.txt").read_text(encoding="utf-8")
+    assert "PRACTICAL CLIENT INTERVIEW PREP" in cons_txt
+    assert "suggest_itsm_maturity_rating" in cons_txt
+
+
+def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
+    import os
+    os.environ.setdefault("GOOGLE_API_KEY", "test-key-unused")
+    from process_agents.itsm_maturity.consultant_agent import itsm_maturity_consultant_agent
+    from process_agents.itsm_maturity.reviewer_agent import (
+        itsm_maturity_loop_reviewer_agent,
+        itsm_maturity_reviewer_agent,
+    )
+    from process_agents.common.utils import (
+        create_executive_deck,
+        diagnose_itsm_maturity_missing_fields,
+        export_itsm_maturity_spreadsheet,
+        import_itsm_maturity_spreadsheet,
+        load_full_itsm_maturity_context,
+        next_itsm_maturity_assessment_question,
+        persist_final_itsm_maturity_json,
+        record_itsm_maturity_interview_response,
+        save_iteration_feedback,
+        suggest_itsm_maturity_rating,
+        summarize_itsm_dimension_bottlenecks,
+        update_itsm_maturity_assessment,
+        validate_itsm_maturity_consistency,
+        validate_itsm_maturity_json,
+    )
+
+    assert set(itsm_maturity_consultant_agent.tools) == {
+        load_full_itsm_maturity_context,
+        diagnose_itsm_maturity_missing_fields,
+        summarize_itsm_dimension_bottlenecks,
+        suggest_itsm_maturity_rating,
+        validate_itsm_maturity_consistency,
+        export_itsm_maturity_spreadsheet,
+        import_itsm_maturity_spreadsheet,
+        next_itsm_maturity_assessment_question,
+        record_itsm_maturity_interview_response,
+        update_itsm_maturity_assessment,
+        create_executive_deck,
+    }
+    assert set(itsm_maturity_reviewer_agent.tools) == {
+        load_full_itsm_maturity_context,
+        validate_itsm_maturity_json,
+        validate_itsm_maturity_consistency,
+        diagnose_itsm_maturity_missing_fields,
+        persist_final_itsm_maturity_json,
+    }
+    assert "DO NOT chat" not in itsm_maturity_reviewer_agent.instruction
+    assert set(itsm_maturity_loop_reviewer_agent.tools) == {
+        load_full_itsm_maturity_context,
+        validate_itsm_maturity_consistency,
+        save_iteration_feedback,
+    }

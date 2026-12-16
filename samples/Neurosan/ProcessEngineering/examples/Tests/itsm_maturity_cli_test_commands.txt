@@ -24,6 +24,11 @@
 #     executive PowerPoint deck generation.
 #   - Sole literal restore of an exported itsm_maturity_data.json.
 #   - Fresh inline ITSM maturity creation pipeline with iterative review loop.
+#   - Guided, agent-driven turn-by-turn self-assessment interview mode
+#     (record_itsm_maturity_interview_response / next_itsm_maturity_assessment_question):
+#     scoped interview with 'Not known' and 'N/A' honesty, cross-session resume
+#     without re-asking or fabricating resolved areas, finalize-and-generate
+#     (with Fragile Heroics detection), and a full-framework guided run.
 #
 # Test fixture (in this repo), referenced relative to
 # samples/Neurosan/ProcessEngineering:
@@ -64,6 +69,19 @@ what framework do you use, and how do the 5 Orthogonal Dimensions score maturity
 # A7. ANTI-BIAS BLANK STATE: checking missing fields with nothing saved must report 0% complete
 What information is missing from our ITSM maturity assessment?
 
+# A8. PRACTICAL CLIENT INTERVIEW PREP / BLIND VALIDATION (clean slate, unknown ITSM tooling):
+# Must NOT say "0% complete", must NOT assume ServiceNow, must give 3-5 behavioral questions
+# per area + "Show Me" evidence cues.
+I am running a partially blind ITSM discovery interview with an IT Operations head to validate \
+their self-assessment. I am not sure which ITSM platform they use yet. Give me practical questions \
+to ask across Incident, Change, Problem, CMDB, and Knowledge.
+
+# A9. CLEAN-SLATE OBJECTIVE SUGGESTED MATURITY RATING FROM RAW DISCOVERY NOTES:
+# Must invoke suggest_itsm_maturity_rating(interview_notes=...) and flag Fragile Heroics if present.
+Based on my discovery notes so far, give me an objective ITSM maturity rating: FCR is 54%, \
+Change Failure Rate is 16% with manual weekly CAB spreadsheets, CMDB accuracy is around 52%, \
+and self-service deflection is 12%. They self-rated as Defined (3.2/5.0).
+
 clear
 
 # ------------------------------------------------------------
@@ -83,6 +101,16 @@ and the ticket/change CSV telemetry export, and do not fabricate unassessed doma
 What is in our saved ITSM maturity assessment, and which source files did it come from?
 What gaps or missing domains remain in our ITSM maturity assessment?
 What are the 5-Dimension bottlenecks in our saved ITSM maturity assessment?
+
+# B4b. Post-import objective vs. subjective rating calibration + Fragile Heroics + consistency check
+Give me an objective suggested ITSM maturity rating for our saved assessment, compare it against their self-assessment, and flag any Fragile Heroics.
+Run an ITSM maturity consistency check on our saved assessment.
+
+# B4c. Inline chat visual generation (must emit fenced ```chart / ```diagram JSON blocks)
+Show me an inline ITSM maturity gauge, practice RAG heatmap, and 5-dimension radar chart in chat from our saved assessment.
+
+# B4d. Scope filtering (exclude uncovered/unassessed areas from generated assets)
+Filter out any uncovered areas from our ITSM maturity assessment and regenerate the Word report and Excel workbook.
 
 # B5. Operational efficiency simulation over the imported Apex ServiceDesk baseline
 Run an ITSM maturity operational efficiency simulation on our saved assessment.
@@ -131,6 +159,73 @@ with $6.8M annual IT Ops spend, 64,000 annual tickets, 61% First Contact Resolut
 automated standard changes, and CMDB discovery; omit unassessed domains.
 
 list
+
+clear
+
+# ------------------------------------------------------------
+# PART E -- Guided, agent-driven turn-by-turn self-assessment interview mode
+# (record_itsm_maturity_interview_response / next_itsm_maturity_assessment_question)
+# ------------------------------------------------------------
+
+$ rm -f output/itsm_maturity_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# E1. POSITIVE: start a SCOPED guided interview with org name & platform given up front -- must
+# ask ONLY ONE question (Incident & Major Incident Response; org/scope already satisfied).
+Please drive a guided, turn-by-turn ITSM maturity self-assessment interview for Meridian Health \
+Networks on ServiceNow, asking me one question at a time. Scope it to only Incident & Major \
+Incident Response, CMDB, and Supplier/SIAM & Security Ops.
+
+# E2. SME answers the first guided question normally -- must advance to exactly one next question.
+P1 Major Incidents go through an informal Teams bridge with no fixed commander role; average P1 \
+MTTR is around 88 minutes, and PIRs only happen about half the time after a P1.
+
+# E3. SME honestly says 'Not known' to the next guided question -- must NOT fabricate a CMDB
+# accuracy percentage or guess, must acknowledge the gap, and must move to the next question.
+Not known -- nobody owns CMDB reconciliation today so I genuinely don't have an accuracy number.
+
+# E4. SME marks the final scoped guided question 'N/A' -- must exclude it and report the guided
+# interview as complete/ready to finalize (no further scoped questions remaining).
+N/A -- we have no external MSPs or SIAM integration in scope for this assessment.
+
+clear
+
+# E5. RESUME ACROSS A NEW SESSION: re-opening the guided interview later must read the
+# already-persisted itsm_maturity_data.json guided-interview state and report nothing
+# outstanding left for the original scope, without re-asking or fabricating CMDB/Supplier values.
+Resume the guided ITSM maturity self-assessment interview we were running for Meridian Health \
+Networks and tell me what is left to ask, if anything.
+
+# E6. FINALIZE: compute the objective rating (flagging Fragile Heroics if present) and regenerate
+# Word/PowerPoint/Excel in lockstep, explicitly surfacing the 'Not Known' gap and 'N/A' exclusion.
+That is everything I know right now -- please finalize the guided assessment, give me the \
+objective rating, and generate the Word, PowerPoint, and Excel deliverables.
+
+list
+
+# E7. Confirm the persisted baseline: Incident & Major Incident Response recorded, CMDB left
+# unfabricated but flagged Not Known, and Supplier/SIAM excluded as N/A.
+What is in our saved ITSM maturity assessment, and which areas were marked Not Known or N/A \
+during the guided self-assessment interview?
+
+clear
+
+# ------------------------------------------------------------
+# PART F -- Guided interview across the FULL framework (no scope_areas given)
+# ------------------------------------------------------------
+
+$ rm -f output/itsm_maturity_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# F1. POSITIVE: starting a guided interview with NO scope mentioned must default to the full
+# vendor-neutral ITSM Maturity framework (all areas), asking about Organization/Scope first
+# since no org name or platform was given.
+Walk me through a full ITSM maturity self-assessment one question at a time -- don't skip anything.
+
+# F2. Provide organization, ITSM platform, and full-framework scope in one answer.
+Cascade Transit Authority, running Jira Service Management, please assess the full framework.
+
+list
+
+clear
 
 # Cleanup temporary test dirs
 $ rm -rf /tmp/itsm_mat_test_empty_dir /tmp/itsm_mat_literal_restore_dir

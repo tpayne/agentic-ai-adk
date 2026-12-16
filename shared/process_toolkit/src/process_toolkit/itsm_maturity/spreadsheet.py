@@ -1159,7 +1159,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "TC-11",
-                "practice": "Service Configuration & CMDB / CSDM",
+                "practice": "Service Configuration, CMDB & Service Data Model",
                 "topic": "CMDB Auto-Discovery & Reconciliation Maturity",
                 "question": "How is the Configuration Management Database (CMDB) populated and reconciled across on-premises and multi-cloud infrastructure?",
                 "description": "Evaluates whether configuration data stays fresh via automated discovery rather than decaying in stale spreadsheets.",
@@ -1184,7 +1184,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "TC-12",
-                "practice": "Service Configuration & CMDB / CSDM",
+                "practice": "Service Configuration, CMDB & Service Data Model",
                 "topic": "CMDB Configuration Item (CI) Accuracy & Health Score (%)",
                 "question": "What is the measured CMDB data health/accuracy score (completeness, correctness, and zero-duplicate compliance) for in-scope production CIs?",
                 "description": "Measures trustworthiness of the CMDB for automated incident routing, change collision detection, and audit reporting.",
@@ -1197,8 +1197,8 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
             },
             {
                 "id": "TC-13",
-                "practice": "Service Configuration & CMDB / CSDM",
-                "topic": "Business Service Dependency Mapping (CSDM Alignment)",
+                "practice": "Service Configuration, CMDB & Service Data Model",
+                "topic": "Business Service Dependency Mapping & Service Data Model",
                 "question": "Are business services dynamically mapped down to underlying applications, databases, and cloud/network dependencies?",
                 "description": "Checks whether teams can instantly determine business impact when a server, database, or cloud component fails or changes.",
                 "metric_type": "Choice: [Automated Dynamic Service Mapping Across All Tiers / Automated Mapping for Tier-1 Business Services / Manual Dependency Maps for Critical Apps / Flat CI Lists Without Dependencies / No Service Mapping]",
@@ -1218,7 +1218,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                     "Flat CI Lists Without Dependencies",
                 ),
                 "scope": "CMDB & Configuration",
-                "evidence_example": "Service Dependency Map Screenshots & CSDM Alignment Assessment",
+                "evidence_example": "Service Dependency Map Screenshots & Service Data Model Review",
             },
             {
                 "id": "TC-05",
@@ -2544,7 +2544,7 @@ def _create_5_dimension_assessment_tab(
         ).border = border
         ws.cell(
             row=r, column=19,
-            value=f'=IF(ISNUMBER(O{r}),IF(O{r}>=17,"Optimizing",IF(O{r}>=14,"Managed",IF(O{r}>=10,"Defined",IF(O{r}>=6,"Developing","Initial")))),"")',
+            value=f'=IF(COUNT(D{r}:H{r})>0,IF(ROUND(1+(SUM(D{r}:H{r})/(COUNT(D{r}:H{r})*4))*3.8,2)>=4.4,"Optimizing",IF(ROUND(1+(SUM(D{r}:H{r})/(COUNT(D{r}:H{r})*4))*3.8,2)>=3.6,"Managed",IF(ROUND(1+(SUM(D{r}:H{r})/(COUNT(D{r}:H{r})*4))*3.8,2)>=2.6,"Defined",IF(ROUND(1+(SUM(D{r}:H{r})/(COUNT(D{r}:H{r})*4))*3.8,2)>=1.6,"Developing","Initial")))),"")',
         ).border = border
         c_notes = ws.cell(row=r, column=20, value=str(rec.get("notes") or rec.get("comments") or "").strip() or None)
         c_notes.border = border
@@ -2933,29 +2933,31 @@ def _create_scorecard_tab(
             next_r = tbl_r + len(corrs) + 2
         else:
             next_r = info_r + 2
+    else:
+        next_r = summary_row + 2
 
-        # Section 3 on Scorecard: Assessment Assumptions & Limitations (Item 3)
-        assumptions = resolve_assumptions_and_limitations(data)
-        ws.merge_cells(f"A{next_r}:K{next_r}")
-        ws[f"A{next_r}"] = "ASSESSMENT ASSUMPTIONS, LIMITATIONS & SCORING BOUNDARIES (NOT AN ISO/IEC 20000 CERTIFICATION OR SECURITY AUDIT)"
-        ws[f"A{next_r}"].font = Font(name="Arial", size=9.5, bold=True, color="FFFFFF")
-        ws[f"A{next_r}"].fill = navy
-        ws[f"A{next_r}"].alignment = Alignment(horizontal="center", vertical="center")
-        ws.row_dimensions[next_r].height = 22
-        ar = next_r + 1
-        for cat, bullets in assumptions.items():
-            ws.row_dimensions[ar].height = 26
-            ws.merge_cells(f"A{ar}:B{ar}")
-            ws.merge_cells(f"C{ar}:K{ar}")
-            ws.cell(row=ar, column=1, value=cat).font = Font(name="Arial", size=8.5, bold=True, color="1E3A8A")
-            ws.cell(row=ar, column=3, value=" • ".join(bullets)).font = Font(name="Arial", size=8.5, color="334155")
-            for ci in range(1, 12):
-                cell = ws.cell(row=ar, column=ci)
-                cell.border = border
-                cell.fill = light_slate if ci <= 2 else PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
-                if ci in (1, 3):
-                    cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-            ar += 1
+    # Section 3 on Scorecard: Assessment Assumptions & Limitations (Item 3 — present on BOTH blank & populated workbooks!)
+    assumptions = resolve_assumptions_and_limitations(data if isinstance(data, dict) else None)
+    ws.merge_cells(f"A{next_r}:K{next_r}")
+    ws[f"A{next_r}"] = "ASSESSMENT ASSUMPTIONS, LIMITATIONS & SCORING BOUNDARIES (NOT AN ISO/IEC 20000 CERTIFICATION OR SECURITY AUDIT)"
+    ws[f"A{next_r}"].font = Font(name="Arial", size=9.5, bold=True, color="FFFFFF")
+    ws[f"A{next_r}"].fill = navy
+    ws[f"A{next_r}"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[next_r].height = 22
+    ar = next_r + 1
+    for cat, bullets in assumptions.items():
+        ws.row_dimensions[ar].height = 26
+        ws.merge_cells(f"A{ar}:B{ar}")
+        ws.merge_cells(f"C{ar}:K{ar}")
+        ws.cell(row=ar, column=1, value=cat).font = Font(name="Arial", size=8.5, bold=True, color="1E3A8A")
+        ws.cell(row=ar, column=3, value=" • ".join(bullets)).font = Font(name="Arial", size=8.5, color="334155")
+        for ci in range(1, 12):
+            cell = ws.cell(row=ar, column=ci)
+            cell.border = border
+            cell.fill = light_slate if ci <= 2 else PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
+            if ci in (1, 3):
+                cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ar += 1
 
     return {
         "start_row": start_row,

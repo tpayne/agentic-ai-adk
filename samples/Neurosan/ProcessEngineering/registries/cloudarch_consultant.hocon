@@ -1,6 +1,7 @@
 # Developed in tandem with samples/GCP/ProcessEngineering's own CloudArch_Consultant_Agent.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about an existing cloud architecture diagram.",
@@ -88,7 +89,7 @@ handing the request to the CloudArch Simulation Query agent. If the user asks to
 itself, say you're handing the request to the CloudArch Pipeline. If the user asks to simulate an
 attack, breach, or other adversarial scenario (pentest, red team, threat model), say you're handing
 the request to the CloudArch Attack Simulation agent. Don't ask permission, just say it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_drawio", "load_master_process_json", "load_requirements_summary"]
         },
         {

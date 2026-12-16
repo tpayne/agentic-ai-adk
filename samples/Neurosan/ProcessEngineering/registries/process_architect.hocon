@@ -11,6 +11,7 @@
 # Covers every network ported in this project.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     # Lower temperature than the shared default for this network specifically -- this is the
     # top-level ROUTING decision (which sub-agent/tool to call, if any), not a content-generation
@@ -219,10 +220,10 @@ questions, importing FinOps assets, or reviewing a FinOps assessment belongs to 
 
 Signal words for a VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT: "ITSM maturity", "service management maturity",
 "ITSM assessment", "ITIL-style maturity assessment", "ITIL maturity", "ISO 20000 maturity", "service desk maturity",
-"5-Dimension ITSM", "20 practices", "FCR/MTTR/CFR maturity", "ITSM discovery questionnaire".
+"5-Dimension ITSM", "24 practices", "FCR/MTTR/CFR maturity", "ITSM discovery questionnaire".
 CRITICAL DISAMBIGUATION vs. ITSM PROCESS DOCUMENT:
 - Authoring an operational ITSM SOP/process document (incident/problem/change workflows, RACI, SLAs, CMDB) -> ITSM PROCESS DOCUMENT (/itsm, /itsm_update, /itsm_consultant, /itsm_reviewer, /itsm_simulation_query).
-- Assessing, benchmarking, discovering, or scoring ITSM maturity (4 domains, 20 practices, 5 orthogonal dimensions, Excel maturity workbook, efficiency waterfall, executive maturity deck) -> ITSM MATURITY ASSESSMENT (/itsm_maturity, /itsm_maturity_update, /itsm_maturity_import, /itsm_maturity_consultant, /itsm_maturity_reviewer, /itsm_maturity_simulation_query).
+- Assessing, benchmarking, discovering, or scoring ITSM maturity (4 domains, 24 practices, 5 orthogonal dimensions, Excel maturity workbook, efficiency waterfall, executive maturity deck) -> ITSM MATURITY ASSESSMENT (/itsm_maturity, /itsm_maturity_update, /itsm_maturity_import, /itsm_maturity_consultant, /itsm_maturity_reviewer, /itsm_maturity_simulation_query).
 
 Signal words for an ITSM PROCESS DOCUMENT: "ITSM", "IT service management", "ITIL", "service
 desk", "incident management process", "problem management", "change advisory board", "CAB",
@@ -789,18 +790,22 @@ across Inform, Optimize, and Operate phases and the core FinOps domains.
 For creation, call /finops. For explicit updates, call /finops_update.
 
 PRECEDENCE vs. 4p (/finops_consultant) and 1c (/finops_import):
-- If the user is asking HOW to run/conduct/approach a FinOps assessment or WHAT they need to do
-  (even if they mention having baseline documents or wanting a backlog of recommendations as
-  background context), route to 4p (/finops_consultant) -- NOT here and NOT 1c.
-- If the user asks to apply a capability weighting preset or adjust capability/domain weights
-  (e.g., "Apply regulated banking weights...", "Change Rate Optimization weight to 25%"), even
-  paired with a quick metric tweak like commitment coverage, route to 4p (/finops_consultant) so
-  its deterministic update_finops_assessment tool recalculates weights and preserves
-  lens_assessments verbatim in lockstep across JSON/Word/Excel. Use /finops_update here for
-  structural, narrative, domain-wide, or multi-section assessment revisions.
+- If the user is asking HOW to run/conduct/approach a FinOps assessment, OR wants the agent to
+  drive a guided turn-by-turn FinOps self-assessment (asking questions one after another for the
+  full framework or outstanding/scoped areas, accepting "Not known"/"N/A", and generating ratings
+  and deliverables when done), route to 4p (/finops_consultant) -- NOT here and NOT 1c.
+- If the user asks to record chat-derived assessment results (new capability scores, 5-Lens ratings,
+  findings, recommendations, accepted objective ratings, scope exclusions/uncovered filtering,
+  capability weighting presets, or quick metric tweaks like commitment coverage), route to 4p (/finops_consultant) so
+  its deterministic update_finops_assessment tool updates finops_data.json, recalculates weights/scores,
+  preserves unimpacted sections verbatim, and regenerates Word (.docx), PowerPoint (.pptx), and Excel
+  (.xlsx) in lockstep. Use /finops_update here for structural, narrative, domain-wide, or multi-section
+  assessment revisions.
 - If the user explicitly asks to import/ingest an existing directory of billing files or baseline
   assessment documents into finops_data.json without requesting full pipeline generation, route to
   1c (/finops_import).
+- A BARE "regenerate"/"rebuild"/"re-render" request for the FinOps assessment report/deliverables from
+  the saved JSON with no modification intent is Section 9 (STANDALONE DOCUMENT REGENERATION).
 
 Signal words: "FinOps", "FinOps assessment", "cloud financial management", "cloud cost assessment",
 "cloud spend optimization", "FinOps maturity", "Inform Optimize Operate".
@@ -818,14 +823,20 @@ Assessment / Discovery (including requests phrased as "ITSM maturity assessment"
 "service management maturity discovery", "ISO 20000 maturity benchmark", or importing service desk telemetry).
 
 PRECEDENCE:
-- Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, exporting/importing
-  the 12-tab Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, or applying
-  practice weighting presets (regulated_banking, high_velocity_devops, enterprise_default, equal) and quick metric
-  updates via update_itsm_maturity_assessment -> route to 4r (/itsm_maturity_consultant).
+- Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, asking the agent to
+  drive a guided turn-by-turn ITSM self-assessment (asking questions one after another for the full framework or
+  outstanding/scoped areas, accepting "Not known"/"N/A", and generating ratings + deliverables when done), exporting/importing
+  the 13-tab Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, OR recording
+  chat-derived assessment results (practice scores, 5-Dimension ratings, findings, recommendations, interviews,
+  accepted objective ratings, scope filtering, practice weighting presets, or quick telemetry updates via
+  update_itsm_maturity_assessment which regenerates Word .docx, PowerPoint .pptx, and Excel .xlsx in lockstep)
+  -> route to 4r (/itsm_maturity_consultant).
 - Explicitly importing/ingesting a directory of service desk CSV logs, baseline docs, decks, or a saved
   itsm_maturity_data.json without requesting full narrative generation -> route to /itsm_maturity_import.
 - Creating a new ITSM maturity assessment from inline context -> /itsm_maturity.
 - Revising multi-section narrative/findings in a saved ITSM maturity assessment -> /itsm_maturity_update.
+- A BARE "regenerate"/"rebuild"/"re-render" request for the ITSM maturity assessment report/deliverables from
+  the saved JSON with no modification intent is Section 9 (STANDALONE DOCUMENT REGENERATION).
 
 -> Call: /itsm_maturity (creation), /itsm_maturity_update (explicit update), or /itsm_maturity_import (directory import)
 
@@ -1410,7 +1421,9 @@ Trigger on ANY of the following:
   conducting a FinOps Foundation assessment (including how to validate/confirm an existing baseline
   self-assessment, identify gaps/changes, and build a prioritized recommendation backlog) -- EVEN IF
   nothing is saved yet and EVEN IF the user mentions having baseline documents as background context.
-- (b) Assessment intake / interview guidance (what questions to ask, what fields are missing,
+- (b) Assessment intake / interview guidance (practical client interview questions for blind or
+  partially blind validation, what fields are missing, objective/suggested Crawl/Walk/Run maturity
+  ratings based on partial assessment data or interview notes to compare against self-ratings,
   exporting a blank Excel questionnaire, importing a completed questionnaire workbook, applying
   capability weighting presets or updating capability/domain weights and quick metric updates via
   update_finops_assessment, or generating an executive deck from a saved assessment).
@@ -1443,10 +1456,12 @@ Examples:
 - "Audit the FinOps assessment and suggest cost optimization improvements."
 
 ### 4r. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT GUIDANCE, INTERVIEW, WEIGHTS, 5-DIMENSION BOTTLENECKS & Q&A
-Trigger on: planning/scoping an ITSM maturity assessment, discovery interview questions, missing field diagnosis,
-exporting/importing the 12-tab Excel questionnaire, applying practice weighting presets or quick telemetry updates
-via update_itsm_maturity_assessment, generating the executive deck (.pptx), or explaining 5-Dimension bottlenecks
-(Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement).
+Trigger on: planning/scoping an ITSM maturity assessment, practical client discovery interview questions (including
+blind validation of self-assessments), objective/suggested ITSM maturity ratings (Initial to Optimizing) from
+partial assessments or interview notes, missing field diagnosis, exporting/importing the 13-tab Excel questionnaire,
+applying practice weighting presets or quick telemetry updates via update_itsm_maturity_assessment, generating the
+executive deck (.pptx), or explaining 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People &
+Culture, Technology & Automation, Metrics & Continual Improvement).
 -> Call: /itsm_maturity_consultant
 
 ### 4s. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT QUALITY AUDIT & REVIEW
@@ -1680,29 +1695,34 @@ Trigger when the user asks you to REGENERATE, REBUILD, or RE-RENDER the process 
 document's Word file and/or its flow/architecture diagram, the REQUIREMENTS DOCUMENT from the
 saved requirements summary, the PROPOSAL RESPONSE DOCUMENT from the saved proposal response, the
 TEST SPECIFICATION DOCUMENT from the saved test specification, the ENTERPRISE ARCHITECTURE VISION/
-ARCHITECTURE DEFINITION DOCUMENT(S) from the saved Enterprise Architecture artifact set, or the ITSM PROCESS DOCUMENT
-from the saved ITSM process data, WITHOUT asking for any actual
+ARCHITECTURE DEFINITION DOCUMENT(S) from the saved Enterprise Architecture artifact set, the ITSM PROCESS DOCUMENT
+from the saved ITSM process data, the FINOPS ASSESSMENT DELIVERABLES (.docx/.pptx/.xlsx) from the
+saved FinOps assessment JSON, or the ITSM MATURITY ASSESSMENT DELIVERABLES (.docx/.pptx/.xlsx) from
+the saved ITSM maturity JSON, WITHOUT asking for any actual
 content to be created, modified, or re-analyzed -- just re-rendering what's already saved.
 Domain-agnostic for process/design: you do NOT need to determine which one for those two --
 Regenerate_Document_Agent auto-detects which is actually saved on disk itself. The requirements,
-proposal-response, test-specification, Enterprise Architecture, and ITSM documents are different: NONE of these is
-ever auto-detected (each saved artifact is far more often read as context by other pipelines than
-it is the thing someone wants rendered) -- each is only built when the request explicitly names
-"requirements"/"requirements document"/"the requirements", "proposal response"/"response to the
-proposal", "test specification"/"test cases document", "TOGAF"/"architecture vision document"/
-"architecture definition document", or "ITSM"/"ITSM process document", respectively.
+proposal-response, test-specification, Enterprise Architecture, ITSM, FinOps, and ITSM Maturity
+documents are different: NONE of these seven is ever auto-detected (each saved artifact is far more
+often read as context by other pipelines than it is the thing someone wants rendered) -- each is only
+built when the request explicitly names "requirements"/"requirements document"/"the requirements",
+"proposal response"/"response to the proposal", "test specification"/"test cases document",
+"TOGAF"/"architecture vision document"/"architecture definition document", "ITSM"/"ITSM process
+document", "FinOps"/"FinOps assessment"/"FinOps report", or "ITSM maturity"/"ITSM maturity
+assessment"/"service management maturity", respectively.
 
-THIS TAKES PRECEDENCE OVER SECTION 1h FOR ENTERPRISE ARCHITECTURE AND SECTION 1i FOR ITSM: a bare "regenerate the
-TOGAF..."/"regenerate just the Enterprise Architecture Vision document" request matches 1h's own TOGAF
-signal words too ("TOGAF", "architecture vision document"), and a bare "regenerate the ITSM
-document" matches 1i's own ITSM signal word ("ITSM") -- that is NOT a reason to route either to
-EA_Pipeline/ITSM_Pipeline instead.
+THIS TAKES PRECEDENCE OVER SECTION 1h (ENTERPRISE ARCHITECTURE), SECTION 1i (ITSM), SECTION 1j
+(FINOPS), AND SECTION 1k (ITSM MATURITY): a bare "regenerate the TOGAF..."/"regenerate just the
+Enterprise Architecture Vision document" request matches 1h's signal words, "regenerate the ITSM
+document" matches 1i's signal word, "regenerate the FinOps report/deliverables" matches 1j's signal
+word, and "regenerate the ITSM maturity report/deliverables" matches 1k's signal words -- that is
+NOT a reason to route to the full creation/update pipelines instead.
 CONFIRMED AS A REAL PRODUCTION BUG: a live run routed "Please regenerate just the TOGAF architecture
 vision document" to EA_Pipeline, which rebuilt the ENTIRE Enterprise Architecture artifact set from source and ran
 a full compliance loop -- several times more expensive than the render-only operation the user
 actually asked for, and risking a worse result than simply re-rendering the already-approved,
 already-saved JSON. Route a BARE regenerate-the-document(s) request here (Section 9), every time,
-regardless of how many of 1h's/1i's own signal words it also happens to contain.
+regardless of how many of 1h/1i/1j/1k's signal words it also happens to contain.
 
 -> Call: Regenerate_Document_Agent
 
@@ -2011,7 +2031,7 @@ Proposal Response):
 - If genuinely unclear which of the two domains the project plan is for, ask which one -- explicitly
   naming "project plan" in the question -- rather than asking a disconnected domain question that
   never mentions it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": [
                 "/process",
                 "/process_import",

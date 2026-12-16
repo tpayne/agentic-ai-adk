@@ -30,6 +30,22 @@ class TestExecutiveSummarySection:
         assert "3.4" in table_texts
         assert "$10,000,000" in table_texts
 
+    def test_renders_unified_consistency_warnings(self):
+        doc = docx.Document()
+        finops_sections._add_finops_executive_summary_section(
+            doc,
+            {"overall_maturity": "Walk"},
+            data={
+                "domains": {"workload_optimization": {"unattached_disks_count": "0"}},
+                "actionable_recommendations": [
+                    {"id": "REC-01", "title": "Purge unattached disks"},
+                ],
+            },
+        )
+        text = "\n".join(p.text for p in doc.paragraphs)
+        assert "Consistency Review" in text
+        assert "REC-01 recommends purging unattached disks" in text
+
 
 class TestDomainsSection:
     def test_empty_input_is_a_no_op(self):

@@ -73,9 +73,24 @@
                 }
               ]
             }
-          }
+          },
+          "assessor_override_maturity": { "type": ["string", "null"], "enum": ["Crawl", "Walk", "Run", "N/A", "", null] },
+          "override_rationale": { "type": ["string", "null"] },
+          "original_computed_score": { "type": ["number", "null"] },
+          "evidence_source": { "type": ["string", "null"] },
+          "confidence": { "type": ["string", "null"], "enum": ["High", "Medium", "Low", "Unverified", "N/A", "", null] },
+          "source_question_ids": { "type": "array", "items": { "type": "string" } }
         }
       }
+    },
+    "questionnaire_responses": {
+      "type": "array",
+      "description": "Raw per-question responses imported from the Excel discovery workbook with evidence and confidence metadata.",
+      "items": { "type": "object" }
+    },
+    "assessment_confidence": {
+      "type": "object",
+      "description": "Evidence-grounded assessment confidence rollup (overall_confidence_pct, overall_confidence_label, counts)."
     },
     "lens_assessments": {
       "type": "array",
@@ -93,39 +108,39 @@
           "target_lenses": {
             "type": "object",
             "properties": {
-              "knowledge": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "process": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "metrics": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "adoption": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "automation": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "total": { "type": "integer", "minimum": 0, "maximum": 20 }
+              "knowledge": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "process": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "metrics": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "adoption": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "automation": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "total": { "type": ["integer", "null"], "minimum": 0, "maximum": 20 }
             }
           },
           "current_lenses": {
             "type": "object",
             "properties": {
-              "knowledge": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "process": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "metrics": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "adoption": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "automation": { "type": "integer", "minimum": 0, "maximum": 4 },
-              "total": { "type": "integer", "minimum": 0, "maximum": 20 }
+              "knowledge": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "process": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "metrics": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "adoption": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "automation": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+              "total": { "type": ["integer", "null"], "minimum": 0, "maximum": 20 }
             }
           },
           "lens_gaps": {
             "type": "object",
             "properties": {
-              "knowledge": { "type": "integer" },
-              "process": { "type": "integer" },
-              "metrics": { "type": "integer" },
-              "adoption": { "type": "integer" },
-              "automation": { "type": "integer" },
-              "relative_to_target": { "type": "integer" }
+              "knowledge": { "type": ["integer", "null"] },
+              "process": { "type": ["integer", "null"] },
+              "metrics": { "type": ["integer", "null"] },
+              "adoption": { "type": ["integer", "null"] },
+              "automation": { "type": ["integer", "null"] },
+              "relative_to_target": { "type": ["integer", "null"] }
             }
           },
-          "progress_percentage": { "type": "number" },
-          "current_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
-          "target_maturity": { "type": "string", "enum": ["Crawl", "Walk", "Run"] },
+          "progress_percentage": { "type": ["number", "null"] },
+          "current_maturity": { "type": ["string", "null"], "enum": ["Crawl", "Walk", "Run", "", null] },
+          "target_maturity": { "type": ["string", "null"], "enum": ["Crawl", "Walk", "Run", "", null] },
           "knowledge_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
           "process_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
           "metrics_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
@@ -229,6 +244,10 @@
         },
         "currency": {
           "type": ["string", "null"]
+        },
+        "cost_basis": {
+          "type": ["string", "null"],
+          "description": "Billing cost basis (e.g. Amortized / EffectiveCost, Billed, Unblended, Net Amortized)."
         },
         "monthly_cloud_spend": {
           "type": "string"
@@ -416,6 +435,20 @@
           "title": { "type": "string" },
           "effort": { "type": "string" },
           "financial_impact": { "type": "string" },
+          "benefit_type": {
+            "type": ["string", "null"],
+            "enum": ["Direct Spend Reduction", "Cost Avoidance", "Allocation / Governance", "Operational Efficiency", "Risk Reduction", "Business Value", null]
+          },
+          "savings_classification": {
+            "type": ["string", "null"],
+            "enum": ["Identified", "Estimated", "Validated", "Expected", null]
+          },
+          "estimated_annual_savings_usd": { "type": ["number", "null"] },
+          "addressable_spend_usd": { "type": ["number", "null"] },
+          "calculation_methodology": { "type": ["string", "null"] },
+          "evidence_source": { "type": ["string", "null"] },
+          "confidence": { "type": ["string", "null"], "enum": ["High", "Medium", "Low", "Unverified", null] },
+          "overlap_with": { "type": "array", "items": { "type": "string" } },
           "horizon": { "type": "string" },
           "action_plan": {
             "oneOf": [

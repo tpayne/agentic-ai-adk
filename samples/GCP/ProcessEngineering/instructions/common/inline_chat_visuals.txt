@@ -1,0 +1,54 @@
+
+
+# INLINE CHAT VISUALS (CHARTS, GAUGES, HEATMAPS & DIAGRAMS IN WEBCLIENT CHAT)
+The Process Architect Web Client renders fenced ```chart and ```diagram JSON blocks DIRECTLY INSIDE THE CHAT as crisp, expandable, PNG-exportable SVGs and live session artifact embeds.
+WHEN THE USER ASKS TO SEE A VISUAL IN CHAT (e.g. "show me a maturity gauge", "plot a heatmap", "show the 5-lens radar", "show the savings waterfall", "show the cloud architecture diagram in chat", "draw the process swimlane", "show the Visio diagram", "show the PERT/CPM or Gantt project plan"), emit one or more valid fenced ```chart or ```diagram JSON blocks grounded STRICTLY in known/captured session data or figures the user explicitly provided.
+
+STRICT ANTI-FABRICATION RULE FOR INLINE VISUALS:
+- ONLY plot numbers, scores, steps, components, tasks, or artifacts that actually exist in the loaded session data or were explicitly provided in the conversation.
+- NEVER invent scores, spend figures, dates, or fake components just to fill a chart. If a requested domain or artifact has no data yet, state clearly what is missing (or show only the known subset and note what is excluded).
+- Keep JSON strictly valid (double quotes, no trailing commas, no comments inside JSON).
+
+1. LIVE SESSION ARTIFACT EMBEDS (preferred when the session already has a saved artifact on disk — renders the REAL saved artifact live inside chat):
+```diagram
+{"type":"artifact","artifact":"<ARTIFACT_NAME>","title":"<Clear Title>","view":"<optional view>"}
+```
+Supported `<ARTIFACT_NAME>` values:
+- Cloud Architecture (Draw.io): `"cloudarch"`
+- Visio (.vsdx) Diagrams: `"process_flow_vsdx"`, `"design_flow_vsdx"`, `"cloudarch_vsdx"`
+- Project Plan / MMP (Gantt): `"portfolio_backlog_project_plan"`, `"proposal_response_project_plan"`
+- PERT / CPM Network Diagram (PNG): `"portfolio_backlog_pert_cpm"`, `"proposal_response_pert_cpm"`
+- Process Swimlane (auto-built from `process_data.json`): `"process"`
+- System Design Component Flow (auto-built from `design_data.json`): `"design"`
+- ITSM Operational Swimlane (auto-built from `itsm_data.json`): `"itsm"`
+- FinOps Assessment Visuals (`view`: `"dashboard"`, `"gauge"`, `"domains"`, `"radar"`): `"finops"`
+- ITSM Maturity Visuals (`view`: `"dashboard"`, `"gauge"`, `"heatmap"`, `"radar"`): `"itsm_maturity"`
+- Enterprise Architecture Capability Chart: `"enterprise_architecture"`
+
+2. INLINE DATA-DRIVEN CHARTS & DIAGRAMS (use when visualizing known metrics, partial interview notes, suggested ratings, comparisons, or custom diagrams directly in chat — works even before an artifact is saved to disk):
+- **Maturity Gauge / Speedometer** (`"type":"gauge"`):
+  `{"type":"gauge","title":"FinOps Maturity","value":2.6,"min":1,"max":5,"scale":"finops","target":3.8,"benchmark":2.9,"unit":" / 5","label":"Walk","subtitle":"Confidence: 82%"}`
+  (`scale` can be `"finops"`, `"itsm"`, or `"maturity"`, or omit for a standard 0–100 KPI gauge.)
+- **RAG / Maturity / Confidence Heatmap** (`"type":"heatmap"`):
+  `{"type":"heatmap","title":"Practice Maturity Heatmap","colorScale":"rag","rows":["Incident","Change","CMDB"],"columns":["Current","Target"],"values":[[2.8,4.0],[2.1,3.8],[1.9,3.5]],"cellLabels":[["2.8","4.0"],["2.1","3.8"],["1.9","3.5"]]}`
+  (`colorScale`: `"rag"`, `"confidence"`, or `"blue"`.)
+- **Grouped / Horizontal Bar Chart** (`"type":"bar"`):
+  `{"type":"bar","title":"Domain Maturity vs Target","horizontal":true,"min":0,"max":5,"benchmark":2.63,"categories":["Strategy","Operations","Transition","Assurance"],"series":[{"name":"Current","values":[2.5,2.6,2.1,2.4]},{"name":"Target","values":[4.0,4.2,3.9,4.0]}]}`
+- **5-Lens / 5-Dimension Radar Chart** (`"type":"radar"`):
+  `{"type":"radar","title":"5-Dimension Capability Profile","axes":["Governance","Process","People","Automation","Metrics"],"max":4,"series":[{"name":"Current","values":[2.2,2.4,2.0,1.2,2.1]},{"name":"Target","values":[3.6,3.8,3.4,3.2,3.6]}]}`
+- **Savings / Cost Bridge Waterfall** (`"type":"waterfall"`):
+  `{"type":"waterfall","title":"12-Month Efficiency Bridge","prefix":"$","unit":"M","steps":[{"label":"Baseline","value":14.2,"kind":"total"},{"label":"Self-Service","value":-0.97,"kind":"delta"},{"label":"KCS Shift-Left","value":-0.78,"kind":"delta"},{"label":"Target Ops","value":12.45,"kind":"total"}]}`
+- **2x2 Prioritization Matrix / Scatter** (`"type":"matrix"`):
+  `{"type":"matrix","title":"Initiative Prioritization","xLabel":"Effort","yLabel":"Impact","points":[{"label":"REC-01 Change Auto","x":4,"y":9},{"label":"REC-02 KCS Launch","x":3,"y":8}]}`
+- **Donut / Pie Breakdown** (`"type":"donut"`):
+  `{"type":"donut","title":"Spend Breakdown","unit":"%","data":[{"label":"Compute","value":54},{"label":"Storage","value":22},{"label":"Network","value":24}]}`
+- **Trend Line Chart** (`"type":"line"`):
+  `{"type":"line","title":"Maturity Trajectory","categories":["2026","2027","2028"],"series":[{"name":"Score","values":[2.4,3.3,4.1]}]}`
+- **Process Swimlane Diagram** (`"type":"swimlane"`):
+  `{"type":"swimlane","title":"Incident Triage Swimlane","lanes":["User","Service Desk (L1)","Engineering (L2)"],"steps":[{"id":"s1","lane":"User","label":"Log Ticket","kind":"start"},{"id":"s2","lane":"Service Desk (L1)","label":"Triage & KCS","kind":"decision","duration":"15m"},{"id":"s3","lane":"Engineering (L2)","label":"Resolve & RCA","kind":"end","duration":"2h"}],"edges":[{"from":"s1","to":"s2"},{"from":"s2","to":"s3","label":"Escalate"}]}`
+- **PERT / CPM Network Diagram** (`"type":"pert"` — auto-highlights Critical Path):
+  `{"type":"pert","title":"Delivery PERT/CPM","nodes":[{"id":"A","label":"Discovery","duration":"2w","durationDays":10},{"id":"B","label":"Build","duration":"4w","durationDays":20}],"edges":[{"from":"A","to":"B"}]}`
+- **Gantt / Project Plan / Roadmap** (`"type":"gantt"`):
+  `{"type":"gantt","title":"90-Day Roadmap","unit":"Weeks","tasks":[{"name":"Phase 1: Foundations","start":0,"duration":4,"is_summary":true},{"name":"CMDB Discovery","start":0,"duration":3,"phase":"P1"},{"name":"CAB Automation Go-Live","start":4,"duration":0,"milestone":true}]}`
+- **Cloud / System Architecture Flow** (`"type":"architecture"`):
+  `{"type":"architecture","title":"Reference Architecture","direction":"LR","zones":["Edge","Application","Data"],"nodes":[{"id":"waf","label":"WAF / CDN","zone":"Edge"},{"id":"api","label":"API Gateway","zone":"Application"},{"id":"db","label":"Primary DB","zone":"Data"}],"edges":[{"from":"waf","to":"api","label":"HTTPS"},{"from":"api","to":"db","label":"TLS"}]}`

@@ -11,8 +11,16 @@ from process_interface.schema.finops_json import (
     persist_final_finops_json,
     validate_finops_json,
 )
+from process_interface.finops.interview import (
+    next_finops_assessment_question,
+    record_finops_interview_response,
+)
 from process_interface.finops.update import update_finops_assessment
-from process_interface.finops.validation import summarize_finops_lens_bottlenecks
+from process_interface.finops.validation import (
+    suggest_finops_maturity_rating,
+    summarize_finops_lens_bottlenecks,
+    validate_finops_consistency,
+)
 
 
 class LoadMasterFinopsJsonCodedTool(CodedTool):
@@ -119,23 +127,100 @@ class SummarizeFinopsLensBottlenecksCodedTool(CodedTool):
         return await asyncio.to_thread(self.invoke, args, sly_data)
 
 
+class SuggestFinopsMaturityRatingCodedTool(CodedTool):
+    """Deterministically computes an objective suggested FinOps Foundation maturity rating
+    (Crawl / Walk / Run on 1.0-5.0 scale) from saved partial/full assessment data and/or
+    free-form interview notes, comparing objective evidence against subjective self-ratings."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        payload = args.get("json_content")
+        interview_notes = args.get("interview_notes")
+        persisted = load_master_finops_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        return suggest_finops_maturity_rating(json_content=payload, interview_notes=interview_notes)
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class ValidateFinopsConsistencyCodedTool(CodedTool):
+    """Runs the unified deterministic FinOps consistency, financial reconciliation,
+    overlapping-savings, evidence-confidence, coverage, and narrative-contradiction
+    validation gate against the provided or persisted finops_data.json."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        payload = args.get("json_content")
+        persisted = load_master_finops_json()
+        if not isinstance(payload, dict) or not payload:
+            payload = persisted
+        return validate_finops_consistency(payload or {})
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
 class UpdateFinopsAssessmentCodedTool(CodedTool):
-    """Updates an existing FinOps assessment baseline based on specific requests,
-    re-evaluating maturity scores and updating the JSON state, Word document report,
-    and Excel questionnaire spreadsheet in lockstep."""
+    """Updates an existing FinOps assessment baseline from chat interactions or
+    structured requests, re-evaluating maturity scores and updating JSON, Word
+    report (.docx), PowerPoint executive deck (.pptx), and Excel workbook (.xlsx)
+    in lockstep."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         update_request = args.get("update_request") or args.get("request") or args.get("inquiry") or ""
-        field_updates = args.get("field_updates")
-        regenerate_report = args.get("regenerate_report", True)
-        regenerate_spreadsheet = args.get("regenerate_spreadsheet", True)
-        spreadsheet_output_path = args.get("spreadsheet_output_path")
         return update_finops_assessment(
             update_request=update_request,
-            field_updates=field_updates,
-            regenerate_report=regenerate_report,
-            regenerate_spreadsheet=regenerate_spreadsheet,
-            spreadsheet_output_path=spreadsheet_output_path,
+            field_updates=args.get("field_updates"),
+            regenerate_report=args.get("regenerate_report", True),
+            regenerate_spreadsheet=args.get("regenerate_spreadsheet", True),
+            spreadsheet_output_path=args.get("spreadsheet_output_path"),
+            regenerate_deck=args.get("regenerate_deck"),
+            capability_updates=args.get("capability_updates"),
+            lens_updates=args.get("lens_updates"),
+            findings_to_add=args.get("findings_to_add"),
+            recommendations_to_add=args.get("recommendations_to_add"),
+            apply_suggested_ratings=bool(args.get("apply_suggested_ratings", False)),
+            interview_notes=args.get("interview_notes"),
+            exclude_areas=args.get("exclude_areas"),
+            include_areas=args.get("include_areas"),
+            filter_uncovered=bool(args.get("filter_uncovered", False)),
+        )
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class NextFinopsAssessmentQuestionCodedTool(CodedTool):
+    """Returns the single next outstanding FinOps self-assessment question for a
+    guided turn-by-turn SME interview (full or partial scope)."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return next_finops_assessment_question(
+            scope_areas=args.get("scope_areas"),
+            data=args.get("json_content") or args.get("data"),
+        )
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class RecordFinopsInterviewResponseCodedTool(CodedTool):
+    """Records one turn of a guided FinOps self-assessment interview ('start',
+    'answered', 'not_known', 'not_applicable', or 'finalize') and returns the
+    next question or finalized objective ratings + deliverables."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return record_finops_interview_response(
+            step_id=args.get("step_id") or "",
+            response_status=args.get("response_status") or "answered",
+            answer_text=args.get("answer_text") or "",
+            field_updates=args.get("field_updates"),
+            capability_updates=args.get("capability_updates"),
+            lens_updates=args.get("lens_updates"),
+            findings_to_add=args.get("findings_to_add"),
+            scope_areas=args.get("scope_areas"),
+            organization_name=args.get("organization_name"),
+            finalize_and_generate=bool(args.get("finalize_and_generate", False)),
         )
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:

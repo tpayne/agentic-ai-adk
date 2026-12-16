@@ -3137,12 +3137,18 @@ from process_interface.finops.spreadsheet import (  # noqa: E402,F401
     export_finops_assessment_spreadsheet as _shared_export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
 )
+from process_interface.finops.interview import (  # noqa: E402,F401
+    next_finops_assessment_question,
+    record_finops_interview_response,
+)
 from process_interface.finops.update import (  # noqa: E402,F401
     update_finops_assessment,
 )
 from process_interface.finops.validation import (  # noqa: E402
     FinOpsMissingCriticalDataError,
+    suggest_finops_maturity_rating,
     summarize_finops_lens_bottlenecks,
+    validate_finops_consistency,
 )
 
 
@@ -3191,12 +3197,18 @@ from process_interface.itsm_maturity.spreadsheet import (  # noqa: E402,F401
     export_itsm_maturity_spreadsheet as _shared_export_itsm_maturity_spreadsheet,
     import_itsm_maturity_spreadsheet,
 )
+from process_interface.itsm_maturity.interview import (  # noqa: E402,F401
+    next_itsm_maturity_assessment_question,
+    record_itsm_maturity_interview_response,
+)
 from process_interface.itsm_maturity.update import (  # noqa: E402,F401
     update_itsm_maturity_assessment,
 )
 from process_interface.itsm_maturity.validation import (  # noqa: E402
     ItsmMaturityMissingCriticalDataError,
+    suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks,
+    validate_itsm_maturity_consistency,
 )
 
 
@@ -3444,8 +3456,17 @@ def load_instruction(filename: str) -> str:
         instruction_path = os.path.join(PROJECT_ROOT, "instructions", filename)
         with open(instruction_path, "r", encoding="utf-8") as f:
             instruction = f.read()
-            logger.debug(f"Instruction content: {instruction[:100]}...")  # Log first 100 chars
-            return instruction
+        # Automatically equip user-facing consultant agents and the root orchestrator
+        # with WebClient inline chart/diagram rendering instructions (never internal
+        # JSON-only writers, normalizers, or reviewers).
+        norm_name = filename.replace("\\", "/").lower()
+        if ("consultant" in norm_name or norm_name == "common/agent.txt") and norm_name != "common/inline_chat_visuals.txt":
+            visuals_path = os.path.join(PROJECT_ROOT, "instructions", "common", "inline_chat_visuals.txt")
+            if os.path.isfile(visuals_path):
+                with open(visuals_path, "r", encoding="utf-8") as vf:
+                    instruction = instruction.rstrip() + "\n\n" + vf.read().lstrip()
+        logger.debug(f"Instruction content: {instruction[:100]}...")  # Log first 100 chars
+        return instruction
     except FileNotFoundError:
         logger.error(f"Instruction file {filename} not found.")
         raise

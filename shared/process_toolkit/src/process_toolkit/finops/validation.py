@@ -10,7 +10,57 @@ and chart generators so that:
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import math
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+# Single-source-of-truth maturity thresholds (1.0–5.0 scale) & framework metadata
+FINOPS_WALK_THRESHOLD: float = 2.3
+FINOPS_RUN_THRESHOLD: float = 3.8
+# 5-Lens 0–20 scale aligned with 0–5 (total / 4.0): Crawl 0–9 (<2.3), Walk 10–15 (2.3–3.79), Run 16–20 (>=3.8)
+FINOPS_LENS_WALK_MIN_20: int = 10
+FINOPS_LENS_RUN_MIN_20: int = 16
+
+FINOPS_SAVINGS_CLASSIFICATIONS = (
+    "Identified",
+    "Estimated",
+    "Validated",
+    "Expected",
+)
+
+FINOPS_BENEFIT_TYPES = (
+    "Direct Spend Reduction",
+    "Cost Avoidance",
+    "Allocation / Governance",
+    "Operational Efficiency",
+    "Risk Reduction",
+    "Business Value",
+)
+
+FINOPS_BENCHMARK_METADATA: Dict[str, Any] = {
+    "source": "Toolkit Framework Reference Model (Illustrative — NOT an official FinOps Foundation empirical survey)",
+    "date": "2026 Reference Calibration",
+    "population": "Illustrative multi-cloud enterprise baseline",
+    "disclaimer": (
+        "Reference benchmark scores (typically 2.0–3.0/5.0) are illustrative toolkit calibration baselines "
+        "used for directional comparison only, not official FinOps Foundation peer survey percentiles."
+    ),
+}
+
+FINOPS_SCORING_METHODOLOGY: Dict[str, Any] = {
+    "scale": "1.0–5.0 custom toolkit composite (Crawl < 2.3 | Walk 2.3–3.79 | Run >= 3.8)",
+    "questionnaire_scoring": "Scored questionnaire items map deterministically to Crawl (1.5), Walk (3.0), or Run (4.5); N/A and blank items are excluded from denominators.",
+    "five_lens_role": (
+        "Diagnostic & triangulation assessment across Knowledge, Process, Metrics, Adoption, and Automation (0–4 per lens, 0–20 total; "
+        "mapped to 0–5 via total/4.0: Crawl 0–9, Walk 10–15, Run 16–20). Questionnaire ratings remain the primary scored baseline; "
+        "5-Lens scores act as a diagnostic view and fallback only where explicit capability ratings are absent."
+    ),
+    "attribution": (
+        "FinOps Foundation Framework domain/capability taxonomy adapted under CC BY 4.0. "
+        "The 1.0–5.0 composite scale, 2.3/3.8 cutoffs, configurable percentage weighting, and financial models are "
+        "custom toolkit conventions — not an official FinOps Foundation certification or scoring standard."
+    ),
+}
 
 _PLACEHOLDER_STRINGS = frozenset({
     "",
@@ -305,3 +355,1167 @@ def validate_finops_critical_data(
 
     if missing:
         raise FinOpsMissingCriticalDataError(missing, artifact_label=artifact_label)
+
+
+# ==============================================================================
+# OBJECTIVE SUGGESTED MATURITY RATING ENGINE (CRAWL / WALK / RUN)
+# ==============================================================================
+
+_FINOPS_DOMAIN_LABELS: Dict[str, str] = {
+    "cost_allocation_and_metadata": "Cost Allocation, Tagging & Visibility",
+    "budgeting_and_forecasting": "Forecasting, Budgeting & Anomaly Management",
+    "unit_economics_and_kpis": "Unit Economics & Business Value KPIs",
+    "rate_optimization": "Rate Optimization (RIs / Savings Plans / CUDs)",
+    "workload_optimization": "Workload Rightsizing & Waste Elimination",
+    "network_and_data_transfer": "Network & Data Transfer Optimization",
+    "ai_and_data_platforms": "AI / GenAI & Data Platform Cost Governance",
+    "organizational_governance_and_culture": "FinOps Operating Model, Governance & Culture",
+    "sustainability": "Cloud Sustainability & Carbon Reporting",
+}
+
+_FINOPS_DOMAIN_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "cost_allocation_and_metadata": ("cost_allocation_and_metadata", "cost_allocation_and_visibility"),
+    "budgeting_and_forecasting": ("budgeting_and_forecasting", "forecasting_and_budgeting"),
+}
+
+_FINOPS_RATING_SCORE: Dict[str, float] = {
+    "crawl": 1.5,
+    "walk": 3.0,
+    "run": 4.5,
+}
+
+
+def _finops_score_to_rating(score: float) -> str:
+    if score >= FINOPS_RUN_THRESHOLD:
+        return "Run"
+    if score >= FINOPS_WALK_THRESHOLD:
+        return "Walk"
+    return "Crawl"
+
+
+def _parse_finops_subjective_score(label: Any) -> Optional[float]:
+    if not has_captured_value(label):
+        return None
+    s = str(label).strip().lower()
+    for key, val in _FINOPS_RATING_SCORE.items():
+        if key in s:
+            return val
+    try:
+        v = float(s)
+        if math.isfinite(v) and 1.0 <= v <= 5.0:
+            return round(v, 2)
+    except ValueError:
+        pass
+    return None
+
+
+def _compare_finops_objective_vs_subjective(
+    obj_score: float,
+    obj_rating: str,
+    subj_score: Optional[float],
+    subj_rating: Optional[str],
+) -> tuple:
+    if subj_score is None:
+        return None, "No Self-Rating Provided"
+    delta = round(subj_score - obj_score, 2)
+    if subj_rating and subj_rating.strip().lower() == obj_rating.strip().lower() and abs(delta) < 0.75:
+        return delta, "Confirmed (Aligned)"
+    if delta >= 0.75:
+        return delta, f"Likely Over-Rated / Optimism Bias (+{delta:.2f} vs. objective evidence)"
+    if delta <= -0.75:
+        return delta, f"Likely Under-Rated ({delta:.2f} vs. objective evidence)"
+    return delta, "Broadly Aligned (Minor Variance)"
+
+
+def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Extracts conservative, rubric-backed evidence signals from free-form interview notes
+    so consultants can get an objective Crawl/Walk/Run rating even before persisting JSON."""
+    if not notes or not isinstance(notes, str) or not notes.strip():
+        return {}
+    text = notes.strip()
+    low = text.lower()
+    signals: Dict[str, List[Dict[str, Any]]] = {}
+
+    def _add(dom: str, score: float, reason: str, conf: str = "Medium") -> None:
+        signals.setdefault(dom, []).append({"score": score, "reason": reason, "confidence": conf})
+
+    # 1. Cost Allocation & Tagging
+    m_tag = re.search(r"(?:tag(?:ging|ged)?|allocat(?:ed|ion))[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_tag:
+        pct = float(m_tag.group(1))
+        if pct >= 85:
+            _add("cost_allocation_and_metadata", 4.5, f"Tagging/allocation reported at {pct:g}% (>=85% Run threshold)")
+        elif pct >= 60:
+            _add("cost_allocation_and_metadata", 3.0, f"Tagging/allocation reported at {pct:g}% (60–84% Walk threshold)")
+        else:
+            _add("cost_allocation_and_metadata", 1.5, f"Tagging/allocation reported at {pct:g}% (<60% Crawl threshold)")
+    m_unalloc = re.search(r"unallocated[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_unalloc:
+        pct = float(m_unalloc.group(1))
+        if pct <= 10:
+            _add("cost_allocation_and_metadata", 4.5, f"Unallocated spend is {pct:g}% (<=10% Run threshold)")
+        elif pct <= 25:
+            _add("cost_allocation_and_metadata", 3.0, f"Unallocated spend is {pct:g}% (11–25% Walk threshold)")
+        else:
+            _add("cost_allocation_and_metadata", 1.5, f"Unallocated spend is {pct:g}% (>25% Crawl threshold)")
+    if re.search(r"manual(?:ly)?\s+(?:in\s+)?excel|spreadsheet\s+split|export\s+to\s+csv|monthly\s+pdf", low):
+        _add("cost_allocation_and_metadata", 1.5, "Manual Excel/CSV/PDF cost reporting indicates Crawl-level automation", "Low")
+    elif re.search(r"azure\s+policy\s+(?:deny|enforce)|scp\s+deny|automated\s+showback|automated\s+chargeback|focus\s+export", low):
+        _add("cost_allocation_and_metadata", 4.2, "Automated policy enforcement / automated showback-chargeback indicates Run capability", "Medium")
+
+    # 2. Forecasting & Budgeting
+    m_var = re.search(r"(?:forecast\s+)?variance[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_var:
+        pct = float(m_var.group(1))
+        if pct <= 10:
+            _add("budgeting_and_forecasting", 4.5, f"Forecast variance at {pct:g}% (<=10% Run threshold)")
+        elif pct <= 20:
+            _add("budgeting_and_forecasting", 3.0, f"Forecast variance at {pct:g}% (11–20% Walk threshold)")
+        else:
+            _add("budgeting_and_forecasting", 1.5, f"Forecast variance at {pct:g}% (>20% Crawl threshold)")
+    if re.search(r"no\s+anomal|manual\s+anomal|email\s+alert\s+only|soft\s+alert", low):
+        _add("budgeting_and_forecasting", 1.8, "Reactive/manual anomaly or soft-alert-only budget tracking (Crawl)", "Low")
+    elif re.search(r"automated\s+anomal|real[-\s]?time\s+anomal|automated\s+quota|driver[-\s]?based\s+forecast", low):
+        _add("budgeting_and_forecasting", 4.2, "Automated anomaly response / driver-based forecasting (Run)", "Medium")
+
+    # 3. Rate Optimization
+    m_ri = re.search(r"(?:commitment|ri|reservation|savings\s+plan|cud)[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_ri:
+        pct = float(m_ri.group(1))
+        if pct >= 75:
+            _add("rate_optimization", 4.5, f"Commitment coverage/utilization reported at {pct:g}% (>=75% Run threshold)")
+        elif pct >= 40:
+            _add("rate_optimization", 3.0, f"Commitment coverage/utilization reported at {pct:g}% (40–74% Walk threshold)")
+        else:
+            _add("rate_optimization", 1.5, f"Commitment coverage/utilization reported at {pct:g}% (<40% Crawl threshold)")
+    elif re.search(r"on[-\s]?demand\s+only|no\s+(?:ri|reservation|savings\s+plan)", low):
+        _add("rate_optimization", 1.5, "Mostly On-Demand / no active commitment portfolio (Crawl)", "Low")
+
+    # 4. Workload Optimization
+    if re.search(r"automated\s+rightsiz|auto[-\s]?scal|spot\s+(?:instance|vm)|scheduled\s+(?:stop|shutdown)", low):
+        _add("workload_optimization", 3.8, "Automated rightsizing, scheduling, or Spot adoption reported (Walk/Run)", "Medium")
+    elif re.search(r"rarely\s+rightsiz|never\s+rightsiz|ignore\s+advisor|manual\s+rightsiz|idle\s+resource", low):
+        _add("workload_optimization", 1.8, "Manual/infrequent rightsizing or persistent idle resources (Crawl)", "Low")
+
+    # 5. Unit Economics
+    if re.search(r"no\s+unit\s+(?:cost|econom)|don'?t\s+track\s+(?:unit|cogs)|not\s+tracking\s+cogs", low):
+        _add("unit_economics_and_kpis", 1.5, "No unit cost / COGS per customer or transaction tracked (Crawl)", "Low")
+    elif re.search(r"cost\s+per\s+(?:user|customer|transaction|build|request)|unit\s+econom.*dashboard|automated\s+cogs", low):
+        _add("unit_economics_and_kpis", 4.0, "Operational unit economics / COGS metrics actively tracked (Walk/Run)", "Medium")
+
+    # 6. Governance & Culture
+    if re.search(r"finance\s+only|engineering\s+(?:doesn'?t|never)\s+look|siloed\s+finops|one[-\s]?person\s+finops", low):
+        _add("organizational_governance_and_culture", 1.7, "Siloed FinOps / low engineering engagement (Crawl)", "Low")
+    elif re.search(r"cross[-\s]?functional\s+finops|engineering\s+reviews?\s+weekly|finops\s+coe|embedded\s+champion", low):
+        _add("organizational_governance_and_culture", 3.8, "Cross-functional FinOps CoE with active engineering cadence (Walk/Run)", "Medium")
+
+    return signals
+
+
+def suggest_finops_maturity_rating(
+    json_content: Optional[Dict[str, Any]] = None,
+    interview_notes: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Deterministically computes an objective suggested FinOps Foundation maturity rating
+    (Crawl / Walk / Run on 1.0–5.0 scale) from captured assessment data (partial or full)
+    and/or free-form interview notes, comparing objective evidence against any subjective
+    self-assessed ratings to highlight optimism bias or under-rating.
+
+    Never fabricates ratings for domains with no captured evidence.
+    """
+    from ..schema.finops_json import load_master_finops_json
+    from .spreadsheet import (
+        ID_TO_ITEM,
+        _eval_choice_maturity_formula,
+        _eval_numeric_maturity_formula,
+        _get_nested_val,
+    )
+    from .taxonomy import legacy_domain_effective_weight
+    from .update import _extract_observed_metric_number
+    from .weights import compute_weighted_average, resolve_weights
+
+    data: Dict[str, Any] = {}
+    if isinstance(json_content, dict) and json_content:
+        data = json_content
+    else:
+        persisted = load_master_finops_json()
+        if isinstance(persisted, dict):
+            data = persisted
+
+    note_signals = _extract_finops_signals_from_notes(interview_notes or "")
+    resolved_w = resolve_weights(data)
+    sc_weights = resolved_w.get("scorecard_area_weights") or {}
+    domains_blk = data.get("domains") if isinstance(data.get("domains"), dict) else {}
+
+    maturity_map = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
+    domain_ratings: List[Dict[str, Any]] = []
+    unassessed_domains: List[str] = []
+    weighted_pairs: List[tuple] = []
+
+    for dom_key, dom_label in _FINOPS_DOMAIN_LABELS.items():
+        alias_keys = _FINOPS_DOMAIN_ALIASES.get(dom_key, (dom_key,))
+        dom_dict: Dict[str, Any] = {}
+        for ak in alias_keys:
+            cand = domains_blk.get(ak)
+            if isinstance(cand, dict) and cand:
+                dom_dict = {**dom_dict, **cand}
+        subj_label = dom_dict.get("maturity") or dom_dict.get("maturity_level")
+        subj_score = _parse_finops_subjective_score(subj_label)
+        subj_clean = str(subj_label).strip() if has_captured_value(subj_label) else None
+
+        scores: List[float] = []
+        evidence_signals: List[str] = []
+        empirical_count = 0
+        verified_evidence_count = 0
+
+        # Evaluate every captured question in this domain via canonical FinOps Excel formulas
+        prefixes = tuple(f"domains.{ak}." for ak in alias_keys)
+        seen_ids: set = set()
+        for item in ID_TO_ITEM.values():
+            iid = item.get("id")
+            if iid in seen_ids:
+                continue
+            seen_ids.add(iid)
+            target = str(item.get("target_field") or "")
+            if not target.startswith(prefixes):
+                continue
+            field_leaf = target.split(".")[-1]
+            answer = _get_nested_val(data, target)
+            if not has_captured_value(answer) and field_leaf in dom_dict:
+                answer = dom_dict.get(field_leaf)
+            if not has_captured_value(answer):
+                continue
+            ans_str = str(answer).strip()
+            mat: Optional[str] = None
+            if item.get("choices"):
+                mat = _eval_choice_maturity_formula(item, ans_str)
+            elif "{row}" in str(item.get("maturity_formula") or ""):
+                num = _extract_observed_metric_number(ans_str)
+                mat = _eval_numeric_maturity_formula(item, num, raw_value=answer)
+            if mat in maturity_map:
+                scores.append(maturity_map[mat])
+                empirical_count += 1
+                q_lbl = str(item.get("topic") or field_leaf).strip()
+                evidence_signals.append(f"{q_lbl}: '{ans_str}' -> {mat} ({maturity_map[mat]:.1f})")
+
+        # Check explicit questionnaire_responses / legacy capabilities rows for verified evidence
+        q_rows = data.get("questionnaire_responses") if isinstance(data.get("questionnaire_responses"), list) else []
+        for row in q_rows:
+            if not isinstance(row, dict):
+                continue
+            tf = str(row.get("target_field") or "")
+            if tf.startswith(prefixes):
+                c_lbl = str(row.get("confidence") or "").strip().lower()
+                if c_lbl == "high" and has_captured_value(row.get("evidence")):
+                    verified_evidence_count += 1
+
+        # Incorporate any objective signals extracted from free-form interview notes
+        for ns in note_signals.get(dom_key, []):
+            scores.append(float(ns["score"]))
+            evidence_signals.append(f"Interview Note: {ns['reason']}")
+
+        if not scores:
+            unassessed_domains.append(dom_label)
+            continue
+
+        obj_score = round(sum(scores) / len(scores), 2)
+        obj_rating = _finops_score_to_rating(obj_score)
+        delta, verdict = _compare_finops_objective_vs_subjective(obj_score, obj_rating, subj_score, subj_clean)
+        w_pct = round(float(legacy_domain_effective_weight(dom_key, sc_weights)), 1)
+        weighted_pairs.append((obj_score, w_pct))
+
+        if verified_evidence_count >= 2 or (empirical_count >= 3 and verified_evidence_count >= 1):
+            conf = "High"
+        elif empirical_count >= 1 or len(scores) >= 2:
+            conf = "Medium"
+        else:
+            conf = "Low"
+
+        verif = (
+            "Cross-check claimed figures against raw FOCUS/billing export or live cloud portal view."
+            if conf != "High" or (delta is not None and abs(delta) >= 0.75)
+            else "Evidence-backed; re-verify at next quarterly FinOps review."
+        )
+        domain_ratings.append({
+            "area_key": dom_key,
+            "area_label": dom_label,
+            "weight_pct": w_pct,
+            "suggested_score": obj_score,
+            "suggested_rating": obj_rating,
+            "subjective_rating": subj_clean,
+            "subjective_score": subj_score,
+            "delta": delta,
+            "verdict": verdict,
+            "confidence": conf,
+            "evidence_count": len(scores),
+            "evidence_signals": evidence_signals[:5],
+            "verification_needed": verif,
+        })
+
+    # Include 5-Lens summary if captured
+    lens_summary = summarize_finops_lens_bottlenecks(data) if has_captured_lens_assessments(data) else {"has_data": False}
+
+    # If no domain metrics or notes were captured, fall back to lens_assessments if available
+    if not domain_ratings and lens_summary.get("has_data"):
+        lens_avgs = [
+            float(val)
+            for val in (lens_summary.get("lens_current_averages") or {}).values()
+            if isinstance(val, (int, float)) and not isinstance(val, bool)
+        ]
+        if lens_avgs:
+            # Align with finops_charts.py: total/4.0 == avg_per_lens * 1.25 (clamped to 1.0–5.0)
+            l_score = round(min(5.0, max(1.0, (sum(lens_avgs) / len(lens_avgs)) * 1.25)), 2)
+            l_rating = _finops_score_to_rating(l_score)
+            weighted_pairs.append((l_score, 100.0))
+            domain_ratings.append({
+                "area_key": "five_lens_composite",
+                "area_label": "5-Lens Capability Assessment Composite (Diagnostic Fallback)",
+                "weight_pct": 100.0,
+                "suggested_score": l_score,
+                "suggested_rating": l_rating,
+                "subjective_rating": None,
+                "subjective_score": None,
+                "delta": None,
+                "verdict": "Derived from 5-Lens Ratings",
+                "confidence": "Medium",
+                "evidence_count": int(lens_summary.get("capability_count") or 1),
+                "evidence_signals": [
+                    f"Strongest Lens: {lens_summary.get('strongest_lens')} | Bottleneck: {lens_summary.get('bottleneck_lens')}"
+                ],
+                "verification_needed": "Capture concrete billing/tagging/commitment KPIs to triangulate 5-Lens scores.",
+            })
+
+    if not domain_ratings:
+        return {
+            "has_data": False,
+            "framework": "FinOps Foundation (Crawl / Walk / Run)",
+            "scoring_scale": "1.0–5.0 (Crawl < 2.3 | Walk 2.3–3.79 | Run >= 3.8); 5 Lenses 0–4 each (0–20 total)",
+            "message": (
+                "No ratable FinOps metrics, questionnaire answers, 5-Lens scores, or interview notes have been "
+                "captured yet. Share partial interview notes or persist assessment inputs to generate an objective rating."
+            ),
+            "domain_ratings": [],
+            "unassessed_domains": list(_FINOPS_DOMAIN_LABELS.values()),
+        }
+
+    overall_score = compute_weighted_average(weighted_pairs)
+    overall_rating = _finops_score_to_rating(overall_score) if overall_score is not None else "Crawl"
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    subj_ov_label = str(es["overall_maturity"]).strip() if has_captured_value(es.get("overall_maturity")) else None
+    subj_ov_score: Optional[float] = None
+    if isinstance(es.get("maturity_score"), (int, float)) and not isinstance(es.get("maturity_score"), bool):
+        subj_ov_score = round(float(es["maturity_score"]), 2)
+    elif subj_ov_label:
+        subj_ov_score = _parse_finops_subjective_score(subj_ov_label)
+
+    ov_delta, ov_verdict = _compare_finops_objective_vs_subjective(
+        overall_score or 1.5, overall_rating, subj_ov_score, subj_ov_label
+    )
+
+    high_cnt = sum(1 for d in domain_ratings if d["confidence"] == "High")
+    med_cnt = sum(1 for d in domain_ratings if d["confidence"] == "Medium")
+    overall_conf = "High" if high_cnt >= max(1, len(domain_ratings) * 0.6) else ("Medium" if (high_cnt + med_cnt) >= max(1, len(domain_ratings) * 0.5) else "Low")
+    cov_pct = round((len(domain_ratings) / len(_FINOPS_DOMAIN_LABELS)) * 100.0, 1)
+
+    return {
+        "has_data": True,
+        "organization_name": get_captured_organization_name(data) or "Unassigned / Interview Notes",
+        "framework": "FinOps Foundation (Crawl / Walk / Run)",
+        "scoring_scale": "1.0–5.0 (Crawl < 2.3 | Walk 2.3–3.79 | Run >= 3.8); 5 Lenses 0–4 each (0–20 total)",
+        "overall_suggested_score": overall_score,
+        "overall_suggested_rating": overall_rating,
+        "overall_confidence": overall_conf,
+        "assessed_area_count": len(domain_ratings),
+        "total_area_count": len(_FINOPS_DOMAIN_LABELS),
+        "coverage_percentage": cov_pct,
+        "subjective_overall_rating": subj_ov_label,
+        "subjective_overall_score": subj_ov_score,
+        "overall_delta": ov_delta,
+        "overall_verdict": ov_verdict,
+        "domain_ratings": domain_ratings,
+        "unassessed_domains": unassessed_domains,
+        "lens_summary": lens_summary,
+    }
+
+
+# ==============================================================================
+# EVIDENCE CONFIDENCE, COVERAGE, FINANCIAL RECONCILIATION & CONSISTENCY GATE
+# ==============================================================================
+
+_CONFIDENCE_WEIGHT_MAP: Dict[str, float] = {
+    "high": 100.0,
+    "verified": 100.0,
+    "medium": 68.0,
+    "stakeholder-reported": 65.0,
+    "low": 35.0,
+    "assumed": 20.0,
+    "unverified": 25.0,
+}
+
+_NON_FINANCIAL_BENEFIT_PATTERNS = (
+    "unallocated",
+    "governed",
+    "allocation",
+    "visibility",
+    "showback",
+    "chargeback",
+    "governance",
+    "esg",
+    "carbon",
+    "compliance",
+    "avoidance",
+    "audit",
+)
+
+
+def _is_zero_disk_count(val: Any) -> bool:
+    """True when an unattached-disk metric represents zero unattached volumes
+    (handling integer/float 0 as well as '0', '0 volumes', 'none' case-insensitively)."""
+    if val is None or isinstance(val, bool):
+        return False
+    if isinstance(val, (int, float)):
+        return math.isfinite(val) and float(val) == 0.0
+    return str(val).strip().lower() in ("0", "0 volumes", "0 disks", "none")
+
+
+def classify_recommendation_benefit_type(rec: Dict[str, Any]) -> str:
+    """Returns canonical benefit type (distinguishing direct spend reduction from
+    cost avoidance, allocation/governance, or operational efficiency)."""
+    explicit = str(rec.get("benefit_type") or "").strip()
+    if explicit:
+        return explicit
+    fi = str(rec.get("financial_impact") or "").lower()
+    title = str(rec.get("title") or "").lower()
+    combined = f"{fi} {title}"
+    if any(k in fi for k in ("unallocated", "governed", "visibility", "allocation")):
+        return "Allocation / Governance"
+    if "avoidance" in combined or "preventative" in combined:
+        return "Cost Avoidance"
+    if any(k in fi for k in ("saving", "reduction", "cut", "recapture", "lower")) and not any(
+        k in fi for k in ("unallocated", "governed")
+    ):
+        return "Direct Spend Reduction"
+    est_usd = rec.get("estimated_annual_savings_usd")
+    if (
+        isinstance(est_usd, (int, float))
+        and not isinstance(est_usd, bool)
+        and math.isfinite(est_usd)
+        and float(est_usd) > 0
+        and not any(k in combined for k in ("esg", "carbon", "governance", "policy", "compliance", "tagging"))
+    ):
+        return "Direct Spend Reduction"
+    if any(k in combined for k in ("esg", "carbon", "margin", "unit economics")):
+        return "Business Value"
+    if any(k in combined for k in ("governance", "policy", "compliance", "tagging")):
+        return "Allocation / Governance"
+    return "Operational Efficiency"
+
+
+def compute_finops_assessment_confidence(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Computes evidence-backed confidence from captured questionnaire_responses
+    (and any legacy capability rows carrying confidence/evidence) without inheriting
+    fake 'High' ratings from blank templates or double-counting mirrored imports."""
+    if not isinstance(data, dict):
+        return {"has_data": False, "overall_confidence_pct": None, "overall_confidence_label": "Unverified", "counts": {}}
+
+    records: List[Dict[str, Any]] = []
+    seen_keys: set = set()
+    has_q_responses = isinstance(data.get("questionnaire_responses"), list) and len(data["questionnaire_responses"]) > 0
+
+    def _is_answered_row(row: Dict[str, Any]) -> bool:
+        if "metric_raw" in row:
+            raw = str(row.get("metric_raw") or "").strip()
+            if not raw:
+                return False
+            if str(row.get("maturity_level") or "").strip().lower() in ("n/a", "na", "not applicable"):
+                return False
+        return True
+
+    if has_q_responses:
+        for r in data["questionnaire_responses"]:
+            if not isinstance(r, dict) or not _is_answered_row(r):
+                continue
+            key = (str(r.get("id") or "").strip(), str(r.get("target_field") or "").strip())
+            if key != ("", ""):
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+            records.append(r)
+
+    if isinstance(data.get("capabilities"), list):
+        for c in data["capabilities"]:
+            if not isinstance(c, dict):
+                continue
+            if not (c.get("confidence") or c.get("evidence") or c.get("evidence_source")):
+                continue
+            if not _is_answered_row(c):
+                continue
+            # Avoid double-counting when fresh Excel import mirrors questionnaire_responses into capabilities[]
+            if has_q_responses and "metric_raw" in c and c.get("current_score") is None and c.get("current_maturity") is None:
+                continue
+            key = (str(c.get("id") or "").strip(), str(c.get("target_field") or "").strip())
+            if key != ("", "") and key in seen_keys:
+                continue
+            if key != ("", ""):
+                seen_keys.add(key)
+            records.append(c)
+
+    if isinstance(data.get("observations_and_findings"), list):
+        for f in data["observations_and_findings"]:
+            if isinstance(f, dict) and f.get("confidence"):
+                records.append(f)
+
+    counts = {"High": 0, "Medium": 0, "Low": 0, "Unverified": 0}
+    weights: List[float] = []
+    for rec in records:
+        conf_raw = str(rec.get("confidence") or "").strip().lower()
+        if conf_raw in ("n/a", "na", "not applicable"):
+            continue
+        ev_raw = rec.get("evidence") or rec.get("evidence_source") or ""
+        has_ev = has_captured_value(ev_raw)
+        if not conf_raw:
+            counts["Unverified"] += 1
+            weights.append(_CONFIDENCE_WEIGHT_MAP["unverified"])
+            continue
+        if conf_raw in ("high", "verified"):
+            # Do not grant High confidence without an evidence source cited
+            if has_ev:
+                counts["High"] += 1
+                weights.append(100.0)
+            else:
+                counts["Medium"] += 1
+                weights.append(65.0)
+        elif conf_raw in ("medium", "stakeholder-reported"):
+            counts["Medium"] += 1
+            weights.append(68.0)
+        elif conf_raw == "low":
+            counts["Low"] += 1
+            weights.append(35.0)
+        else:
+            counts["Unverified"] += 1
+            weights.append(25.0)
+
+    if not weights:
+        # Check explicit assessment_confidence override if present in JSON
+        ac = data.get("assessment_confidence")
+        if isinstance(ac, dict) and isinstance(ac.get("overall_confidence_pct"), (int, float)):
+            pct = round(float(ac["overall_confidence_pct"]), 1)
+            lbl = "High" if pct >= 80 else ("Medium" if pct >= 55 else "Low")
+            return {
+                "has_data": True,
+                "overall_confidence_pct": pct,
+                "overall_confidence_label": lbl,
+                "evidence_records": int(ac.get("evidence_records") or 0),
+                "counts": ac.get("counts") or counts,
+            }
+        return {
+            "has_data": False,
+            "overall_confidence_pct": None,
+            "overall_confidence_label": "Unverified (Stakeholder-Reported)",
+            "evidence_records": 0,
+            "counts": counts,
+        }
+
+    pct = round(sum(weights) / len(weights), 1)
+    lbl = "High" if pct >= 80.0 else ("Medium" if pct >= 55.0 else "Low")
+    return {
+        "has_data": True,
+        "overall_confidence_pct": pct,
+        "overall_confidence_label": lbl,
+        "evidence_records": len(weights),
+        "counts": counts,
+    }
+
+
+def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Computes explicit assessment coverage across the 22 FinOps capabilities,
+    separating Assessed, Not Applicable (N/A / zero-weight), and Not Assessed."""
+    from .taxonomy import FINOPS_CAPABILITIES
+    from .weights import resolve_weights
+
+    if not isinstance(data, dict):
+        return {
+            "assessed_count": 0,
+            "applicable_count": len(FINOPS_CAPABILITIES),
+            "na_count": 0,
+            "total_capabilities": len(FINOPS_CAPABILITIES),
+            "weighted_coverage_pct": 0.0,
+            "summary_label": f"Assessment Coverage: 0% (0/{len(FINOPS_CAPABILITIES)} applicable capabilities)",
+        }
+
+    resolved_w = resolve_weights(data)
+    cap_weights = resolved_w.get("capability_weights") or {}
+    domains_blk = data.get("domains") if isinstance(data.get("domains"), dict) else {}
+    legacy_evidence_fields: Dict[str, Dict[str, Tuple[str, ...]]] = {
+        "1.1": {
+            "cost_allocation_and_metadata": (
+                "focus_specification_alignment", "billing_data_normalization", "billing_data_granularity",
+                "billing_data_latency", "reseller_billing_access",
+            ),
+        },
+        "1.2": {
+            "cost_allocation_and_metadata": (
+                "allocation_percentage", "allocated_spend_percentage", "tagging_strategy_coverage",
+                "tagging_policy_status", "mandatory_tag_keys", "tagging_compliance_percentage",
+                "account_subscription_structure",
+            ),
+        },
+        "1.3": {
+            "cost_allocation_and_metadata": ("billing_data_normalization", "focus_specification_alignment"),
+            "unit_economics_and_kpis": ("executive_finops_reporting_cadence",),
+            "organizational_governance_and_culture": ("engineering_cost_visibility",),
+        },
+        "1.4": {
+            "budgeting_and_forecasting": (
+                "budget_alerting_mechanisms", "anomaly_detection_mechanism", "anomaly_detection_status",
+                "anomaly_resolution_sla_hours",
+            ),
+            "organizational_governance_and_culture": ("engineering_cost_visibility",),
+        },
+        "2.1": {
+            "workload_optimization": (
+                "modern_architecture_adoption", "architecture_modernization", "managed_vs_self_hosted_data_services",
+            ),
+            "network_and_data_transfer": (
+                "egress_spend_percentage", "cross_az_traffic_spend", "private_connectivity_status",
+            ),
+        },
+        "2.2": {
+            "workload_optimization": (
+                "average_cpu_utilization", "compute_rightsizing_cadence", "idle_resource_automation",
+                "idle_and_orphaned_resource_cleanup", "autoscaling_adoption", "modern_storage_volume_percentage",
+                "storage_lifecycle_policies", "unattached_disks_count", "non_prod_scheduling_percentage",
+            ),
+        },
+        "2.3": {
+            "rate_optimization": (
+                "license_cost_optimization", "licensing_optimization", "saas_license_reclamation",
+                "saas_spend_allocation",
+            ),
+            "ai_and_data_platforms": (
+                "data_warehouse_lakehouse_governance", "lakehouse_cost_governance",
+                "managed_vs_hosted_cost_governance",
+            ),
+        },
+        "2.4": {
+            "rate_optimization": (
+                "commitment_coverage_percentage", "commitment_utilization_percentage", "spot_preemptible_adoption",
+                "commitment_laddering_policy", "commitment_portfolio_mix",
+                "commitment_ownership_and_contract_model", "enterprise_commit_drawdown",
+            ),
+        },
+        "2.5": {"sustainability": ("emissions_tracking_status", "green_region_policy")},
+        "3.1": {
+            "organizational_governance_and_culture": (
+                "engineering_cost_visibility", "iac_cost_estimation_in_cicd", "deployment_cost_approval_model",
+            ),
+            "budgeting_and_forecasting": ("forecast_driver_inputs",),
+        },
+        "3.2": {
+            "budgeting_and_forecasting": (
+                "forecasting_cadence", "historical_variance_percentage", "variance_percentage",
+                "variance_threshold_percentage", "forecast_horizon", "forecast_driver_inputs",
+            ),
+        },
+        "3.3": {
+            "budgeting_and_forecasting": (
+                "budget_granularity", "budget_alert_thresholds", "budget_alerting_mechanisms",
+                "budget_governance_controls", "historical_variance_percentage",
+            ),
+        },
+        "3.4": {
+            "rate_optimization": ("commitment_coverage_percentage",),
+            "workload_optimization": ("average_cpu_utilization",),
+            "network_and_data_transfer": ("egress_spend_percentage",),
+        },
+        "3.5": {
+            "unit_economics_and_kpis": (
+                "primary_unit_metrics", "additional_unit_metrics", "secondary_unit_metrics",
+                "cogs_vs_opex_classification", "unit_cost_trend", "unit_economic_tracking_maturity",
+            ),
+            "ai_and_data_platforms": ("genai_unit_economics", "ai_unit_cost_metric"),
+        },
+        "4.1": {
+            "organizational_governance_and_culture": (
+                "finops_operating_model", "cross_functional_alignment",
+                "dedicated_finops_function_status", "dedicated_finops_headcount",
+            ),
+        },
+        "4.2": {
+            "organizational_governance_and_culture": (
+                "finops_certified_practitioners_count", "focp_certified_engineers_count",
+                "enablement_and_training", "finops_operating_model",
+            ),
+        },
+        "4.3": {
+            "cost_allocation_and_metadata": (
+                "enforcement_mechanism", "account_subscription_structure",
+            ),
+            "organizational_governance_and_culture": (
+                "cloud_policy_guardrails", "service_allowlist_denylist_guardrails",
+            ),
+        },
+        "4.4": {
+            "cost_allocation_and_metadata": (
+                "shared_cost_allocation_model", "unallocated_spend_treatment", "non_taggable_cost_handling",
+            ),
+        },
+        "4.5": {
+            "organizational_governance_and_culture": (
+                "cross_functional_alignment", "incentive_kpi_structures", "ocm_and_federated_pacing",
+            ),
+        },
+        "4.6": {
+            "organizational_governance_and_culture": (
+                "executive_reporting_cadence", "dedicated_finops_headcount", "finops_operating_model",
+            ),
+        },
+        "4.7": {
+            "cost_allocation_and_metadata": ("focus_specification_alignment",),
+            "ai_and_data_platforms": ("llm_model_routing_and_token_efficiency", "llm_prompt_caching_and_gateway"),
+            "organizational_governance_and_culture": ("engineering_cost_visibility", "infosec_tool_vetting_status"),
+        },
+        "4.8": {
+            "ai_and_data_platforms": ("gpu_utilization_tracking", "gpu_cluster_cost_attribution"),
+            "sustainability": ("green_region_policy",),
+            "organizational_governance_and_culture": ("cross_functional_alignment",),
+        },
+    }
+
+    # Identify explicitly assessed capabilities from capabilities[], lens_assessments[], or domains.*
+    explicit_cap_ids: set = set()
+    na_cap_ids: set = set()
+    spec_by_id = {s.id: s for s in FINOPS_CAPABILITIES}
+    spec_by_name: Dict[str, Any] = {}
+    for spec in FINOPS_CAPABILITIES:
+        spec_by_name[spec.name.lower()] = spec
+        spec_by_name.update({alias.lower(): spec for alias in spec.legacy_aliases})
+
+    def _cap_weight(spec: Any) -> float:
+        w = cap_weights.get(spec.name)
+        if w is None:
+            w = cap_weights.get(spec.id, 0.0)
+        return float(w or 0.0)
+
+    for c in (data.get("capabilities") or []):
+        if not isinstance(c, dict):
+            continue
+        cid = str(c.get("id") or "").strip()
+        cname = str(c.get("name") or c.get("capability") or "").strip().lower()
+        spec = spec_by_id.get(cid) or spec_by_name.get(cname)
+        if spec is None:
+            continue
+        override_str = str(c.get("assessor_override_maturity") or "").strip().lower()
+        status = str(c.get("status") or c.get("current_maturity") or c.get("maturity_level") or "").strip().lower()
+        if override_str in ("n/a", "na", "not applicable") or status in ("n/a", "na", "not applicable"):
+            na_cap_ids.add(spec.id)
+        elif c.get("assessed") is False:
+            continue
+        elif (
+            c.get("current_score") is not None
+            or has_captured_value(c.get("current_maturity"))
+            or has_captured_value(c.get("assessor_override_maturity"))
+        ):
+            explicit_cap_ids.add(spec.id)
+
+    # Only current-state lens evidence counts; target-only or named-but-empty rows do not.
+    for la in (data.get("lens_assessments") or []):
+        if not isinstance(la, dict):
+            continue
+        cname = str(la.get("capability") or "").strip().lower()
+        spec = spec_by_name.get(cname) or spec_by_id.get(cname)
+        if spec is None:
+            continue
+        current_lenses = la.get("current_lenses")
+        flat_current = ("knowledge_current", "process_current", "metrics_current", "adoption_current", "automation_current")
+        has_current_evidence = (
+            la.get("current_score") is not None
+            or (isinstance(current_lenses, dict) and has_captured_value(current_lenses))
+            or any(has_captured_value(la.get(key)) for key in flat_current)
+        )
+        status = str(la.get("status") or "").strip().lower()
+        if status in ("n/a", "na", "not applicable"):
+            na_cap_ids.add(spec.id)
+        elif has_current_evidence:
+            explicit_cap_ids.add(spec.id)
+
+    # Check per-capability maturity-matrix rows.
+    for row in (data.get("maturity_matrix") or []):
+        if not isinstance(row, dict):
+            continue
+        cid = str(row.get("capability_id") or row.get("id") or "").strip()
+        cname = str(row.get("capability") or row.get("name") or "").strip().lower()
+        spec = spec_by_id.get(cid) or spec_by_name.get(cname)
+        if spec is None:
+            continue
+        status = str(row.get("status") or row.get("current_level") or row.get("current_maturity") or "").strip().lower()
+        if status in ("n/a", "na", "not applicable"):
+            na_cap_ids.add(spec.id)
+        elif row.get("score") is not None or has_captured_value(row.get("current_level")) or has_captured_value(row.get("current_maturity")):
+            explicit_cap_ids.add(spec.id)
+
+    # Legacy domains can contain evidence for several capabilities. Count only fields
+    # specifically associated with each capability, never every non-empty field in its
+    # parent domain. Support legacy domain aliases as well.
+    _legacy_domain_aliases = {
+        "cost_allocation_and_metadata": ("cost_allocation_and_metadata", "cost_allocation_and_visibility"),
+        "budgeting_and_forecasting": ("budgeting_and_forecasting", "forecasting_and_budgeting"),
+    }
+    for spec in FINOPS_CAPABILITIES:
+        if _cap_weight(spec) <= 0.0:
+            na_cap_ids.add(spec.id)
+            continue
+        field_map = legacy_evidence_fields.get(spec.id, {})
+        values = []
+        for domain_key, fields in field_map.items():
+            for candidate_key in _legacy_domain_aliases.get(domain_key, (domain_key,)):
+                domain = domains_blk.get(candidate_key)
+                if isinstance(domain, dict):
+                    for field in fields:
+                        if field in domain:
+                            values.append(domain.get(field))
+        if any(has_captured_value(value) for value in values):
+            explicit_cap_ids.add(spec.id)
+        elif any(
+            isinstance(value, str) and value.strip().lower() in ("n/a", "na", "not applicable")
+            for value in values
+        ):
+            na_cap_ids.add(spec.id)
+
+    assessed_applicable = [s for s in FINOPS_CAPABILITIES if s.id in explicit_cap_ids and s.id not in na_cap_ids]
+    applicable = [s for s in FINOPS_CAPABILITIES if s.id not in na_cap_ids]
+    app_weight = sum(_cap_weight(s) for s in applicable)
+    ass_weight = sum(_cap_weight(s) for s in assessed_applicable)
+
+    if app_weight > 0:
+        w_cov_pct = round(min(100.0, (ass_weight / app_weight) * 100.0), 1)
+    else:
+        w_cov_pct = round((len(assessed_applicable) / len(applicable)) * 100.0, 1) if applicable else 0.0
+
+    return {
+        "assessed_count": len(assessed_applicable),
+        "applicable_count": len(applicable),
+        "na_count": len(na_cap_ids),
+        "total_capabilities": len(FINOPS_CAPABILITIES),
+        "weighted_coverage_pct": w_cov_pct,
+        "summary_label": (
+            f"Assessment Coverage: {w_cov_pct:.0f}% of applicable weighted capabilities "
+            f"({len(assessed_applicable)}/{len(applicable)} applicable; {len(na_cap_ids)} N/A)"
+        ),
+    }
+
+
+def reconcile_finops_financials(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Deterministically checks financial baseline consistency across annual vs. monthly
+    spend, allocated % vs. unallocated overhead, and Executive vs. Backlog vs. Simulation
+    savings scenarios. Flags discrepancies instead of silently inventing reconciliations."""
+    from .spreadsheet import parse_savings_pct_range, parse_spend_to_usd
+
+    issues: List[Dict[str, Any]] = []
+    if not isinstance(data, dict):
+        return {"reconciled": True, "issues": [], "metrics": {}}
+
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    domains = data.get("domains") if isinstance(data.get("domains"), dict) else {}
+
+    typed_annual = es.get("annual_cloud_spend_usd")
+    annual_from_str = parse_spend_to_usd(es.get("annual_cloud_spend_estimate") or es.get("annual_cloud_spend"))
+    annual_usd = (
+        float(typed_annual)
+        if isinstance(typed_annual, (int, float)) and not isinstance(typed_annual, bool) and typed_annual > 0
+        else annual_from_str
+    )
+
+    if typed_annual and annual_from_str and abs(float(typed_annual) - annual_from_str) / max(annual_from_str, 1.0) > 0.02:
+        issues.append({
+            "code": "FIN-SPEND-TYPED-MISMATCH",
+            "severity": "Error",
+            "message": (
+                f"annual_cloud_spend_usd (${float(typed_annual):,.0f}) diverges from "
+                f"annual_cloud_spend_estimate (${annual_from_str:,.0f})."
+            ),
+        })
+
+    monthly_usd = parse_spend_to_usd(es.get("monthly_cloud_spend"))
+    if annual_usd and monthly_usd:
+        implied_annual = monthly_usd * 12.0
+        diff_ratio = abs(implied_annual - annual_usd) / max(annual_usd, 1.0)
+        if diff_ratio > 0.05:
+            issues.append({
+                "code": "FIN-MONTHLY-ANNUAL-MISMATCH",
+                "severity": "Error",
+                "message": (
+                    f"Monthly spend (${monthly_usd:,.0f}/mo -> ${implied_annual:,.0f}/yr) "
+                    f"does not reconcile with annual spend (${annual_usd:,.0f}/yr; {diff_ratio * 100:.1f}% variance)."
+                ),
+            })
+
+    # Check allocated % implied unallocated spend vs stated unallocated_spend_treatment dollar amount
+    alloc_dom = domains.get("cost_allocation_and_metadata") or domains.get("cost_allocation_and_visibility") or {}
+    alloc_pct_str = str(alloc_dom.get("allocation_percentage") or "")
+    m_alloc = re.search(r"(\d+(?:\.\d+)?)\s*%", alloc_pct_str)
+    unalloc_implied_usd: Optional[float] = None
+    if annual_usd and m_alloc:
+        alloc_pct = float(m_alloc.group(1))
+        if 0.0 <= alloc_pct <= 100.0:
+            unalloc_implied_usd = round(annual_usd * ((100.0 - alloc_pct) / 100.0), 2)
+            unalloc_txt = str(alloc_dom.get("unallocated_spend_treatment") or "")
+            m_amt = re.search(r"\$\s*([\d,.]+)\s*([kKmM])?\s*/\s*(mo|month|yr|year)\b", unalloc_txt, re.IGNORECASE)
+            if m_amt and unalloc_implied_usd > 0:
+                raw_n = float(m_amt.group(1).replace(",", ""))
+                mult = 1_000.0 if (m_amt.group(2) or "").lower() == "k" else (1_000_000.0 if (m_amt.group(2) or "").lower() == "m" else 1.0)
+                period_mult = 12.0 if m_amt.group(3).lower().startswith("mo") else 1.0
+                stated_annual = raw_n * mult * period_mult
+                if abs(stated_annual - unalloc_implied_usd) / unalloc_implied_usd > 0.25 and "subset" not in unalloc_txt.lower() and "platform" not in unalloc_txt.lower():
+                    issues.append({
+                        "code": "FIN-UNALLOCATED-SCOPE-GAP",
+                        "severity": "Warning",
+                        "message": (
+                            f"Allocation % implies ${unalloc_implied_usd:,.0f}/yr unallocated spend, while "
+                            f"unallocated_spend_treatment cites ${stated_annual:,.0f}/yr — clarify whether the "
+                            f"smaller figure is a subset (e.g. shared platform overhead) vs. total unallocated spend."
+                        ),
+                    })
+
+    # Reconcile quantified direct-savings recommendations against executive summary range
+    direct_rec_savings_usd = 0.0
+    recs = data.get("actionable_recommendations") if isinstance(data.get("actionable_recommendations"), list) else []
+    for r in recs:
+        if not isinstance(r, dict):
+            continue
+        btype = classify_recommendation_benefit_type(r)
+        if btype != "Direct Spend Reduction":
+            continue
+        est = r.get("estimated_annual_savings_usd")
+        if isinstance(est, (int, float)) and not isinstance(est, bool) and est > 0:
+            direct_rec_savings_usd += float(est)
+        else:
+            parsed = parse_spend_to_usd(r.get("financial_impact"))
+            if parsed:
+                direct_rec_savings_usd += parsed
+
+    if annual_usd and direct_rec_savings_usd > annual_usd:
+        issues.append({
+            "code": "FIN-SAVINGS-EXCEEDS-SPEND",
+            "severity": "Error",
+            "message": f"Sum of direct recommendation savings (${direct_rec_savings_usd:,.0f}/yr) exceeds annual spend (${annual_usd:,.0f}/yr).",
+        })
+
+    pct_min, pct_max = parse_savings_pct_range(es.get("estimated_savings_percentage"))
+    usd_min = es.get("estimated_savings_usd_min")
+    usd_max = es.get("estimated_savings_usd_max")
+    if annual_usd and pct_min is not None and isinstance(usd_min, (int, float)) and not isinstance(usd_min, bool) and usd_min > 0:
+        expected_min = annual_usd * (pct_min / 100.0)
+        if abs(expected_min - float(usd_min)) / max(expected_min, 1.0) > 0.08:
+            issues.append({
+                "code": "FIN-SAVINGS-PCT-USD-MISMATCH",
+                "severity": "Warning",
+                "message": (
+                    f"estimated_savings_usd_min (${float(usd_min):,.0f}) does not match "
+                    f"{pct_min:g}% of annual spend (${expected_min:,.0f})."
+                ),
+            })
+    if annual_usd and pct_max is not None and isinstance(usd_max, (int, float)) and not isinstance(usd_max, bool) and usd_max > 0:
+        expected_max = annual_usd * (pct_max / 100.0)
+        if abs(expected_max - float(usd_max)) / max(expected_max, 1.0) > 0.08:
+            issues.append({
+                "code": "FIN-SAVINGS-PCT-USD-MAX-MISMATCH",
+                "severity": "Warning",
+                "message": (
+                    f"estimated_savings_usd_max (${float(usd_max):,.0f}) does not match "
+                    f"{pct_max:g}% of annual spend (${expected_max:,.0f})."
+                ),
+            })
+    if (
+        isinstance(usd_min, (int, float)) and not isinstance(usd_min, bool)
+        and isinstance(usd_max, (int, float)) and not isinstance(usd_max, bool)
+        and float(usd_min) > float(usd_max)
+    ):
+        issues.append({
+            "code": "FIN-SAVINGS-RANGE-INVERTED",
+            "severity": "Error",
+            "message": f"estimated_savings_usd_min (${float(usd_min):,.0f}) exceeds estimated_savings_usd_max (${float(usd_max):,.0f}).",
+        })
+
+    return {
+        "reconciled": not any(i["severity"] == "Error" for i in issues),
+        "issues": issues,
+        "metrics": {
+            "annual_spend_usd": annual_usd,
+            "monthly_spend_usd": monthly_usd,
+            "implied_unallocated_usd": unalloc_implied_usd,
+            "direct_recommendation_savings_usd": round(direct_rec_savings_usd, 2),
+            "exec_savings_pct_range": (pct_min, pct_max),
+            "exec_savings_usd_range": (usd_min, usd_max),
+            "cost_basis": es.get("cost_basis") or "Not explicitly specified (confirm Billed vs. Amortized / EffectiveCost)",
+        },
+    }
+
+
+def detect_overlapping_savings(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Detects overlapping optimization mechanisms across direct-savings recommendations
+    (e.g., compute rightsizing + RI/SP/CUD commitments + Spot/non-prod scheduling acting
+    on the same compute baseline) so gross additive totals are flagged."""
+    recs = data.get("actionable_recommendations") if isinstance(data.get("actionable_recommendations"), list) else []
+    buckets: Dict[str, List[str]] = {
+        "compute_rightsizing": [],
+        "compute_commitments": [],
+        "compute_spot_or_scheduling": [],
+        "storage_lifecycle": [],
+        "network_egress": [],
+    }
+    overlaps: List[Dict[str, Any]] = []
+
+    for r in recs:
+        if not isinstance(r, dict):
+            continue
+        if classify_recommendation_benefit_type(r) != "Direct Spend Reduction":
+            continue
+        rid = str(r.get("id") or r.get("title") or "REC")
+        txt = f"{r.get('title', '')} {r.get('description', '')} {r.get('financial_impact', '')}".lower()
+        if any(k in txt for k in ("rightsiz", "vpa", "karpenter", "autoscal", "graviton")):
+            buckets["compute_rightsizing"].append(rid)
+        if any(k in txt for k in ("savings plan", "reserved instance", "commitment", "cud", "ri ")):
+            buckets["compute_commitments"].append(rid)
+        if any(k in txt for k in ("spot", "preemptible", "non-prod", "scheduling", "shutdown")):
+            buckets["compute_spot_or_scheduling"].append(rid)
+        if any(k in txt for k in ("storage", "gp3", "s3", "tiering", "snapshot", "unattached")):
+            buckets["storage_lifecycle"].append(rid)
+        if any(k in txt for k in ("nat gateway", "egress", "cross-az", "data transfer")):
+            buckets["network_egress"].append(rid)
+
+    compute_groups = [
+        (name, ids)
+        for name, ids in (
+            ("Compute Rightsizing", buckets["compute_rightsizing"]),
+            ("Commitments (RI/SP/CUD)", buckets["compute_commitments"]),
+            ("Spot / Non-Prod Scheduling", buckets["compute_spot_or_scheduling"]),
+        )
+        if ids
+    ]
+    if len(compute_groups) >= 2:
+        involved = sorted({rid for _, ids in compute_groups for rid in ids})
+        overlaps.append({
+            "pool": "Compute Expenditure Baseline",
+            "mechanisms": [name for name, _ in compute_groups],
+            "recommendation_ids": involved,
+            "warning": (
+                "Multiple direct-savings levers target the same compute spend pool "
+                f"({', '.join(involved)}). Apply sequential netting (rightsize/schedule first, then size commitments) "
+                "and check for existing commitment stranding rather than adding gross estimates."
+            ),
+        })
+    return overlaps
+
+
+def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Deterministic detector for contradictions between captured operational controls /
+    KPIs and findings or recommendations."""
+    if not isinstance(data, dict):
+        return []
+    contradictions: List[Dict[str, Any]] = []
+    domains = data.get("domains") if isinstance(data.get("domains"), dict) else {}
+    recs = data.get("actionable_recommendations") if isinstance(data.get("actionable_recommendations"), list) else []
+    findings = data.get("observations_and_findings") if isinstance(data.get("observations_and_findings"), list) else []
+
+    rec_blob: List[Tuple[str, str]] = []
+    for i, r in enumerate(recs):
+        if not isinstance(r, dict):
+            continue
+        ap = r.get("action_plan")
+        ap_txt = ap if isinstance(ap, str) else (" ".join(str(x) for x in ap) if isinstance(ap, list) else "")
+        rec_blob.append(
+            (str(r.get("id") or f"REC-{i+1}"), f"{r.get('title', '')} {r.get('description', '')} {ap_txt}".lower())
+        )
+
+    # 1. Automated carbon reporting active vs. recommending implementing carbon reporting from scratch
+    sust = domains.get("sustainability") or {}
+    if "automated carbon reporting" in str(sust.get("emissions_tracking_status") or "").lower():
+        for rid, txt in rec_blob:
+            if any(p in txt for p in ("implement automated carbon reporting", "ingest cloud carbon telemetry", "enable carbon reporting")):
+                contradictions.append({
+                    "code": "CONTRADICTION-CARBON",
+                    "recommendation_id": rid,
+                    "message": f"{rid} recommends implementing carbon reporting/telemetry even though emissions_tracking_status is already Automated.",
+                })
+
+    # 2. Zero unattached disks vs. recommending purging unattached disks
+    work = domains.get("workload_optimization") or {}
+    if _is_zero_disk_count(work.get("unattached_disks_count")):
+        for rid, txt in rec_blob:
+            if "unattached" in txt and ("purge" in txt or "delete" in txt or "clean" in txt):
+                contradictions.append({
+                    "code": "CONTRADICTION-UNATTACHED-DISKS",
+                    "recommendation_id": rid,
+                    "message": f"{rid} recommends purging unattached disks even though unattached_disks_count is already 0.",
+                })
+
+    # 3. Kubecost/OpenCost claimed active in domains vs. findings/recs claiming it is missing
+    alloc = domains.get("cost_allocation_and_metadata") or domains.get("cost_allocation_and_visibility") or {}
+    if "kubecost" in str(alloc.get("shared_cost_allocation_model") or "").lower() or "opencost" in str(alloc.get("shared_cost_allocation_model") or "").lower():
+        for f in findings:
+            if not isinstance(f, dict):
+                continue
+            ftxt = f"{f.get('title', '')} {f.get('description', '')}".lower()
+            if "lack automated proportional allocation" in ftxt or "no kubecost" in ftxt:
+                contradictions.append({
+                    "code": "CONTRADICTION-KUBECOST",
+                    "finding_id": str(f.get("id") or "FIND"),
+                    "message": (
+                        "domains.cost_allocation_and_metadata.shared_cost_allocation_model reports Kubecost/OpenCost "
+                        "proportional allocation, but a finding claims clusters lack automated proportional allocation — "
+                        "clarify partial rollout coverage (e.g. non-prod/remaining clusters)."
+                    ),
+                })
+
+    # 4. Production tagging enforcement active vs. generic "implement tagging enforcement" without scope qualifier
+    if "deny" in str(alloc.get("enforcement_mechanism") or "").lower():
+        for rid, txt in rec_blob:
+            if "implement tagging enforcement" in txt and not any(q in txt for q in ("non-prod", "non-production", "dev", "staging", "extend", "remaining")):
+                contradictions.append({
+                    "code": "CONTRADICTION-TAG-ENFORCEMENT",
+                    "recommendation_id": rid,
+                    "message": f"{rid} recommends generic tagging enforcement despite active preventative deny policies — scope specifically to remaining non-prod/uncovered environments.",
+                })
+
+    # 5. Claimed Run maturity paired with Crawl-level KPIs (suggest_finops_maturity_rating delta)
+    rating_check = suggest_finops_maturity_rating(json_content=data)
+    for dr in (rating_check.get("domain_ratings") or []):
+        delta = dr.get("delta")
+        if isinstance(delta, (int, float)) and delta >= 1.25:
+            contradictions.append({
+                "code": "CONTRADICTION-MATURITY-KPI",
+                "area": dr.get("area_label"),
+                "message": (
+                    f"{dr.get('area_label')} self-rated as {dr.get('subjective_rating')} ({dr.get('subjective_score')}) "
+                    f"conflicts with objective metric evidence ({dr.get('suggested_rating')}, {dr.get('suggested_score')})."
+                ),
+            })
+
+    return contradictions
+
+
+def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Unified deterministic pre-generation consistency & quality gate for FinOps
+    assessments (analogous to ITSM Maturity's consistency gate)."""
+    confidence = compute_finops_assessment_confidence(data)
+    coverage = compute_finops_coverage(data)
+    financials = reconcile_finops_financials(data)
+    overlaps = detect_overlapping_savings(data)
+    contradictions = detect_finops_narrative_contradictions(data)
+
+    errors = [i["message"] for i in financials.get("issues", []) if i.get("severity") == "Error"]
+    warnings: List[str] = [i["message"] for i in financials.get("issues", []) if i.get("severity") != "Error"]
+    warnings.extend(o["warning"] for o in overlaps)
+    warnings.extend(c["message"] for c in contradictions)
+
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "warnings": warnings,
+        "confidence": confidence,
+        "coverage": coverage,
+        "financial_reconciliation": financials,
+        "overlapping_savings": overlaps,
+        "narrative_contradictions": contradictions,
+    }

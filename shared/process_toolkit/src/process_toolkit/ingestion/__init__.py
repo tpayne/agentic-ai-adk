@@ -1,6 +1,7 @@
 from process_toolkit.ingestion.extractors import (
     DIRECTORY_CONTEXT_EXTRACTORS,
     IMAGE_EXTENSIONS,
+    extract_attachment_text,
     load_directory_context,
     stage_attachments_to_directory,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "IMAGE_EXTENSIONS",
     "IMAGE_MIME_TYPES",
     "SUPPORTED_IMAGE_EXTENSIONS",
+    "extract_attachment_text",
     "import_image",
     "interpret_image_with_model",
     "load_directory_context",

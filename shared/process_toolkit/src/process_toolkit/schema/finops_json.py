@@ -378,8 +378,8 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
     """Inspects an existing or partial FinOps assessment JSON state and produces
     the structured gap analysis and questions to ask the client.
 
-    Reflects best-of-breed requirements from the FinOps Foundation Framework (2024/2025),
-    FOCUS 1.0 specification, and multi-cloud best practices from AWS, Azure, and Google Cloud.
+    Reflects best-of-breed requirements from the FinOps Foundation Framework (2026),
+    FOCUS 1.0/1.1+ specification, and multi-cloud best practices from AWS, Azure, and Google Cloud.
 
     Used by FinOps Consultant and Assessment Interview agents to methodically guide
     the client conversation towards populating the full target state.
@@ -464,18 +464,18 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
                 "What percentage of cloud spend is allocated back to business units/products? "
                 "Do you enforce mandatory cost-allocation tags/labels across AWS (Cost Allocation Tags / AWS Tag Policies), "
                 "Azure (Azure Policy tag governance), and GCP (Resource Manager label inheritance), "
-                "and are billing exports aligned with the FinOps Open Cost & Usage Specification (FOCUS 1.0)?"
+                "and are billing exports aligned with the FinOps Open Cost & Usage Specification (FOCUS 1.0/1.1+)?"
             ),
             "target_fields": [
                 "domains.cost_allocation_and_metadata.allocation_percentage",
                 "domains.cost_allocation_and_metadata.tagging_policy_status",
             ],
-            "rationale": "FinOps Foundation Inform phase: you cannot optimize or hold teams accountable for costs you cannot allocate. FOCUS 1.0 and tag governance provide unified cross-cloud visibility.",
+            "rationale": "FinOps Foundation Inform phase: you cannot optimize or hold teams accountable for costs you cannot allocate. FOCUS 1.0/1.1+ and tag governance provide unified cross-cloud visibility.",
             "provider_best_practices": {
                 "aws": "Activate User-Defined Cost Allocation Tags in Billing Console, enforce tags via AWS Organizations Tag Policies and Service Control Policies (SCPs).",
                 "azure": "Enforce mandatory tags (Owner, Environment, CostCenter, ApplicationID) via Azure Policy 'deny' or 'modify' effects across Resource Groups and resources.",
                 "gcp": "Define mandatory resource labels (env, cost_center, service, owner) and automate label propagation via Terraform / Resource Manager.",
-                "finops_foundation": "Adopt FOCUS 1.0 schema (ChargeCategory, ProviderName, BillingAccountId, ResourceId, EffectiveCost) for unified multi-cloud cost datasets.",
+                "finops_foundation": "Adopt FOCUS 1.0/1.1+ schema (ChargeCategory, ProviderName, BillingAccountId, ResourceId, EffectiveCost) for unified multi-cloud cost datasets.",
             },
         })
 

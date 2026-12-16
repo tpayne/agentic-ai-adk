@@ -60,6 +60,7 @@ from process_toolkit.finops.validation import (
 from process_toolkit.finops.taxonomy import (
     CAPABILITY_WEIGHTING_GUIDANCE,
     FINOPS_SCORECARD_AREAS,
+    LEGACY_DOMAIN_ROUTING,
     SCORECARD_AREA_BY_ID,
     build_rubric_capabilities_table,
     legacy_domain_effective_weight,
@@ -86,54 +87,73 @@ from process_toolkit.schema.finops_json import (
 logger = logging.getLogger("ProcessArchitect.FinOpsSpreadsheet")
 
 
-def _normalized_formula(row: int, value_col: str = "G") -> str:
+def _normalized_formula(row: int, value_col: str = "G", *, is_percentage: bool = False) -> str:
     """Returns an Excel formula for the Normalized Value column that safely parses
     numbers/percentages from `value_col` (the Client Metric / Value column -- "G" on
     the standard 12-column tabs, "H" on tabs with an inserted leading Capability
-    column)."""
+    column). When `is_percentage=True`, real Excel numeric percentage entries stored
+    as 0–1 decimals (e.g. 0.84 for 84%) are scaled by 100 in-place while text entries
+    such as '0.8%' or '1%' stay 0.8 / 1 without mis-scaling."""
     v = f"{value_col}{row}"
-    return (
-        f'=IF({v}="","", '
+    parsed = (
         f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(LEFT(TRIM({v}),SEARCH(" ",TRIM({v})&" ")-1),"%",""),"$",""),",","")), '
-        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM({v}),"%",""),"$",""),",","")), {v})))'
+        f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM({v}),"%",""),"$",""),",","")), {v}))'
     )
+    if is_percentage:
+        return f'=IF({v}="","", IF(AND(ISNUMBER({v}),{v}>0,{v}<=1),{v}*100, {parsed}))'
+    return f'=IF({v}="","", {parsed})'
 
 
-def _pct_formula(walk_thresh: int, run_thresh: int, norm_col: str = "H") -> str:
+def _pct_formula(walk_thresh: float, run_thresh: float, norm_col: str = "H") -> str:
     """Returns an Excel formula string template with {row} for percentage-based maturity evaluation
-    on the Normalized Value column ("H" on standard 12-column tabs, "I" on tabs with an inserted
-    leading Capability column)."""
+    on the Normalized Value column (already normalized to 0-100 scale by `_normalized_formula`).
+    Handles blank, N/A, and non-numeric text (flagged as 'Invalid / Review')."""
+    c = f"{norm_col}{{row}}"
     return (
-        f'=IF({norm_col}{{row}}="","", '
-        f'IF({norm_col}{{row}}>={run_thresh},"Run",'
-        f'IF({norm_col}{{row}}>={walk_thresh},"Walk","Crawl")))'
+        f'=IF({c}="","", '
+        f'IF(UPPER(TRIM({c}))="N/A","N/A",'
+        f'IF(NOT(ISNUMBER({c})),"Invalid / Review",'
+        f'IF({c}>={run_thresh},"Run",'
+        f'IF({c}>={walk_thresh},"Walk","Crawl")))))'
     )
 
 
-def _pct_lower_formula(run_thresh: int, walk_thresh: int, norm_col: str = "H") -> str:
-    """Returns an Excel formula string template with {row} where lower percentage is higher maturity."""
+def _pct_lower_formula(run_thresh: float, walk_thresh: float, norm_col: str = "H") -> str:
+    """Returns an Excel formula string template with {row} where lower percentage is higher maturity.
+    Safely guards blank, N/A, and non-numeric text."""
+    c = f"{norm_col}{{row}}"
     return (
-        f'=IF({norm_col}{{row}}="","", '
-        f'IF({norm_col}{{row}}<={run_thresh},"Run",'
-        f'IF({norm_col}{{row}}<={walk_thresh},"Walk","Crawl")))'
+        f'=IF({c}="","", '
+        f'IF(UPPER(TRIM({c}))="N/A","N/A",'
+        f'IF(NOT(ISNUMBER({c})),"Invalid / Review",'
+        f'IF({c}<={run_thresh},"Run",'
+        f'IF({c}<={walk_thresh},"Walk","Crawl")))))'
     )
 
 
-def _count_lower_formula(run_thresh: int, walk_thresh: int, norm_col: str = "H") -> str:
-    """Returns an Excel formula string template with {row} where lower integer count is higher maturity."""
+def _count_lower_formula(run_thresh: float, walk_thresh: float, norm_col: str = "H") -> str:
+    """Returns an Excel formula string template with {row} where lower count is higher maturity.
+    Safely guards N/A and non-numeric text."""
+    c = f"{norm_col}{{row}}"
     return (
-        f'=IF({norm_col}{{row}}="","", '
-        f'IF({norm_col}{{row}}<={run_thresh},"Run",'
-        f'IF({norm_col}{{row}}<={walk_thresh},"Walk","Crawl")))'
+        f'=IF({c}="","", '
+        f'IF(UPPER(TRIM({c}))="N/A","N/A",'
+        f'IF(NOT(ISNUMBER({c})),"Invalid / Review",'
+        f'IF({c}<={run_thresh},"Run",'
+        f'IF({c}<={walk_thresh},"Walk","Crawl")))))'
     )
 
 
-def _count_higher_formula(walk_thresh: int, run_thresh: int, norm_col: str = "H") -> str:
-    """Returns an Excel formula string template with {row} where higher integer count is higher maturity."""
+def _count_higher_formula(walk_thresh: float, run_thresh: float, norm_col: str = "H") -> str:
+    """Returns an Excel formula string template with {row} where higher count is higher maturity.
+    Safely guards N/A and non-numeric text."""
+    c = f"{norm_col}{{row}}"
     return (
-        f'=IF({norm_col}{{row}}="","", '
-        f'IF({norm_col}{{row}}>={run_thresh},"Run",'
-        f'IF({norm_col}{{row}}>={walk_thresh},"Walk","Crawl")))'
+        f'=IF({c}="","", '
+        f'IF(UPPER(TRIM({c}))="N/A","N/A",'
+        f'IF(NOT(ISNUMBER({c})),"Invalid / Review",'
+        f'IF({c}>={run_thresh},"Run",'
+        f'IF({c}>={walk_thresh},"Walk","Crawl")))))'
     )
 
 
@@ -391,8 +411,8 @@ QUESTIONNAIRE_TABS = [
                 "guidance": "Best practice: Strict account segregation by environment and business capability.",
                 "target_field": "domains.cost_allocation_and_metadata.account_subscription_structure",
                 "maturity_field": None,
-                "choices": ["AWS Organizations OUs", "Azure Management Groups", "GCP Folders", "Multi-Cloud Hybrid", "Single Flat Account"],
-                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Single Flat Account","Crawl", IF(OR(I{row}="AWS Organizations OUs",I{row}="Azure Management Groups",I{row}="Multi-Cloud Hybrid",I{row}="GCP Folders"),"Run","Walk")))',
+                "choices": ["AWS Organizations OUs", "Azure Management Groups", "GCP Folders", "Multi-Cloud Hybrid", "Environment-Separated Accounts (Partial)", "Single Flat Account"],
+                "maturity_formula": '=IF(I{row}="","", IF(UPPER(TRIM(I{row}))="N/A","N/A", IF(I{row}="Single Flat Account","Crawl", IF(I{row}="Environment-Separated Accounts (Partial)","Walk", IF(OR(I{row}="AWS Organizations OUs",I{row}="Azure Management Groups",I{row}="Multi-Cloud Hybrid",I{row}="GCP Folders"),"Run","Invalid / Review")))))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
                 "evidence_example": "Root management group diagram / AWS Organizations hierarchy export",
@@ -401,15 +421,15 @@ QUESTIONNAIRE_TABS = [
                 "id": "UUC-13",
                 "capability": "Data Ingestion",
                 "aliases": ["CA-07"],
-                "topic": "FOCUS 1.1 Standard Billing Data Format",
+                "topic": "FOCUS Billing Data Format Alignment",
                 "question": "Do you standardize your cloud billing data into the FOCUS format (FinOps Open Cost & Usage Specification — an open standard that puts AWS, Azure, and GCP bills into one consistent schema)?",
                 "description": "FOCUS (FinOps Open Cost & Usage Specification) is an open billing data format created to normalize billing and cost data across AWS, Azure, GCP, and SaaS providers into one consistent structure, making multi-cloud reporting much easier without provider-specific translation scripts.",
-                "metric_type": "Choice: [Implemented (Production FOCUS 1.1) / In Progress / Evaluating / Not Started]",
-                "guidance": "Crawl: Not started or evaluating | Walk: Normalization to FOCUS in progress | Run: Production FOCUS 1.1 dataset unifying multi-cloud billing.",
+                "metric_type": "Choice: [Implemented (Production FOCUS 1.1) / Implemented (Production FOCUS 1.0) / In Progress / Evaluating / Not Started]",
+                "guidance": "Crawl: Not started or evaluating | Walk: Normalization to FOCUS in progress | Run: Production FOCUS 1.0/1.1+ dataset unifying multi-cloud billing.",
                 "target_field": "domains.cost_allocation_and_metadata.focus_specification_alignment",
                 "maturity_field": None,
-                "choices": ["Implemented (Production FOCUS 1.1)", "In Progress", "Evaluating", "Not Started"],
-                "maturity_formula": '=IF(I{row}="","", IF(I{row}="Implemented (Production FOCUS 1.1)","Run", IF(I{row}="In Progress","Walk","Crawl")))',
+                "choices": ["Implemented (Production FOCUS 1.1)", "Implemented (Production FOCUS 1.0)", "In Progress", "Evaluating", "Not Started"],
+                "maturity_formula": '=IF(I{row}="","", IF(OR(I{row}="Implemented (Production FOCUS 1.1)",I{row}="Implemented (Production FOCUS 1.0)"),"Run", IF(I{row}="In Progress","Walk","Crawl")))',
                 "scope": "Cloud Infrastructure",
                 "confidence_default": "High",
                 "evidence_example": "Data warehouse schema or native cloud billing export matching FOCUS 1.1 columns",
@@ -908,10 +928,10 @@ QUESTIONNAIRE_TABS = [
                 "question": "How many full-time equivalents (FTEs) are dedicated to FinOps, cloud financial architecture, and rate optimization?",
                 "description": "Measures dedicated staffing capacity committed to running cloud financial operations, tooling, and rate/workload optimization programs.",
                 "metric_type": "Number [e.g. 2 FTEs]",
-                "guidance": "Crawl: 0 FTE | Walk: 0.5-1 FTE | Run: >=2 dedicated FTEs.",
+                "guidance": "Crawl: 0 FTE | Walk: 0.5-1 FTE | Run: >=2 dedicated FTEs (context-dependent; smaller orgs may override with rationale).",
                 "target_field": "domains.organizational_governance_and_culture.dedicated_finops_headcount",
                 "maturity_field": None,
-                "maturity_formula": _count_higher_formula(1, 2, norm_col="I"),
+                "maturity_formula": _count_higher_formula(0.5, 2, norm_col="I"),
                 "scope": "FinOps Practice & Culture",
                 "confidence_default": "High",
                 "evidence_example": "HR headcount allocation roster",
@@ -1706,7 +1726,7 @@ FINOPS_LENSES = {
         "1 / Identified Metrics",
         "2 / Baselined Metrics",
         "3 / Established & collecting Metric Targets data",
-        "4 / Mature, Global KPIs",
+        "4 / Mature — Global KPIs",
     ],
     "adoption": [
         "0 / No Adoption",
@@ -1728,6 +1748,7 @@ FINOPS_TARGET_GROUPS = [
     "Engineering",
     "Finance",
     "CloudOps / Platform",
+    "Central FinOps Team",
     "Product",
     "Executive Leadership",
     "Central IT",
@@ -1819,9 +1840,10 @@ def _create_5_lens_rubric_tab(wb: openpyxl.Workbook) -> None:
 
     ws.merge_cells("A5:D5")
     ws["A5"] = (
-        "The FinOps Foundation assesses organizational maturity across 5 orthogonal 'Lenses' (Knowledge, Process, Metrics, "
-        "Adoption, Automation) for each capability on a 0 - 4 scale. Summing the 5 lenses yields a Capability Score out of 20 points, "
-        "which translates into Framework maturity: Crawl (0 - 7 pts / 0-39%), Walk (8 - 15 pts / 40-79%), and Run (16 - 20 pts / 80-100%)."
+        "This adapted 5-Lens diagnostic (based on the FinOps Foundation Framework, CC BY 4.0) assesses organizational maturity across "
+        "5 orthogonal 'Lenses' (Knowledge, Process, Metrics, Adoption, Automation) for each capability on a 0 - 4 scale. Summing the "
+        "5 lenses yields a Capability Score out of 20 points, mapped to custom toolkit thresholds: Crawl (0 - 9 pts / 0-49%), "
+        "Walk (10 - 15 pts / 50-79%), and Run (16 - 20 pts / 80-100%)."
     )
     ws["A5"].font = font_regular
     ws["A5"].alignment = Alignment(wrap_text=True)
@@ -2002,7 +2024,7 @@ def _create_5_lens_assessment_tab(
 
     # Banner Rows
     ws.merge_cells("A1:Y1")
-    ws["A1"] = "OFFICIAL FINOPS FOUNDATION 5-LENS CAPABILITY MATURITY ASSESSMENT"
+    ws["A1"] = "FINOPS FOUNDATION 5-LENS CAPABILITY MATURITY ASSESSMENT (ADAPTED — CC BY 4.0)"
     ws["A1"].font = font_banner
     ws["A1"].fill = dark_navy_fill
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
@@ -2050,7 +2072,7 @@ def _create_5_lens_assessment_tab(
     ws["T3"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("U3:Y3")
-    ws["U3"] = "LENS SCORES RELATIVE TO TARGETS (CURRENT - TARGET)"
+    ws["U3"] = "LENS GAPS TO TARGET (TARGET - CURRENT; + = REMAINING GAP)"
     ws["U3"].font = font_group_hdr
     ws["U3"].fill = slate_fill
     ws["U3"].alignment = Alignment(horizontal="center", vertical="center")
@@ -2132,7 +2154,7 @@ def _create_5_lens_assessment_tab(
     sample_records = [r for r in raw_records if has_captured_value(r)]
 
     if blank_template:
-        total_rows = max(len(sample_records) + 8, 20)
+        total_rows = max(len(sample_records) + 8, 22)
     else:
         total_rows = max(len(sample_records), 1)
     end_row = start_row + total_rows - 1
@@ -2259,22 +2281,22 @@ def _create_5_lens_assessment_tab(
             ws.cell(row=idx, column=c).fill = input_fill
             ws.cell(row=idx, column=c).font = font_input
 
-        # Col N: Current Score (Sum of I..M)
-        f_c_score = f'=IF(COUNTA(I{idx}:M{idx})=0, "", (IF(I{idx}="","",VALUE(LEFT(I{idx},1))) + IF(J{idx}="","",VALUE(LEFT(J{idx},1))) + IF(K{idx}="","",VALUE(LEFT(K{idx},1))) + IF(L{idx}="","",VALUE(LEFT(L{idx},1))) + IF(M{idx}="","",VALUE(LEFT(M{idx},1)))))'
+        # Col N: Current Score (Sum of I..M; partial lenses sum cleanly without #VALUE!)
+        f_c_score = f'=IF(COUNTA(I{idx}:M{idx})=0, "", (IF(I{idx}="",0,VALUE(LEFT(I{idx},1))) + IF(J{idx}="",0,VALUE(LEFT(J{idx},1))) + IF(K{idx}="",0,VALUE(LEFT(K{idx},1))) + IF(L{idx}="",0,VALUE(LEFT(L{idx},1))) + IF(M{idx}="",0,VALUE(LEFT(M{idx},1)))))'
         c_n = ws.cell(row=idx, column=14, value=f_c_score)
         c_n.font = font_bold
         c_n.alignment = Alignment(horizontal="center", vertical="center")
         c_n.border = cell_border
 
-        # Col O: Target Score (Sum of D..H)
-        f_t_score = f'=IF(COUNTA(D{idx}:H{idx})=0, "", (IF(D{idx}="","",VALUE(LEFT(D{idx},1))) + IF(E{idx}="","",VALUE(LEFT(E{idx},1))) + IF(F{idx}="","",VALUE(LEFT(F{idx},1))) + IF(G{idx}="","",VALUE(LEFT(G{idx},1))) + IF(H{idx}="","",VALUE(LEFT(H{idx},1)))))'
+        # Col O: Target Score (Sum of D..H; partial lenses sum cleanly without #VALUE!)
+        f_t_score = f'=IF(COUNTA(D{idx}:H{idx})=0, "", (IF(D{idx}="",0,VALUE(LEFT(D{idx},1))) + IF(E{idx}="",0,VALUE(LEFT(E{idx},1))) + IF(F{idx}="",0,VALUE(LEFT(F{idx},1))) + IF(G{idx}="",0,VALUE(LEFT(G{idx},1))) + IF(H{idx}="",0,VALUE(LEFT(H{idx},1)))))'
         c_o = ws.cell(row=idx, column=15, value=f_t_score)
         c_o.font = font_bold
         c_o.alignment = Alignment(horizontal="center", vertical="center")
         c_o.border = cell_border
 
-        # Col P: Relative to Target (Gap = Current - Target)
-        f_gap = f'=IF(OR(N{idx}="",O{idx}=""), "", N{idx}-O{idx})'
+        # Col P: Relative to Target (Gap = Target - Current; positive = remaining gap)
+        f_gap = f'=IF(OR(N{idx}="",O{idx}=""), "", O{idx}-N{idx})'
         c_p = ws.cell(row=idx, column=16, value=f_gap)
         c_p.font = font_bold
         c_p.alignment = Alignment(horizontal="center", vertical="center")
@@ -2288,15 +2310,15 @@ def _create_5_lens_assessment_tab(
         c_q.alignment = Alignment(horizontal="center", vertical="center")
         c_q.border = cell_border
 
-        # Col R: Current Maturity
-        f_c_mat = f'=IF(N{idx}="","", IF(N{idx}>=16, "Run", IF(N{idx}>=8, "Walk", "Crawl")))'
+        # Col R: Current Maturity (Aligned with 2.3/3.8 on 0-5 scale: Crawl 0-9, Walk 10-15, Run 16-20)
+        f_c_mat = f'=IF(N{idx}="","", IF(N{idx}>=16, "Run", IF(N{idx}>=10, "Walk", "Crawl")))'
         c_r = ws.cell(row=idx, column=18, value=f_c_mat)
         c_r.font = font_bold
         c_r.alignment = Alignment(horizontal="center", vertical="center")
         c_r.border = cell_border
 
         # Col S: Target Maturity
-        f_t_mat = f'=IF(O{idx}="","", IF(O{idx}>=16, "Run", IF(O{idx}>=8, "Walk", "Crawl")))'
+        f_t_mat = f'=IF(O{idx}="","", IF(O{idx}>=16, "Run", IF(O{idx}>=10, "Walk", "Crawl")))'
         c_s = ws.cell(row=idx, column=19, value=f_t_mat)
         c_s.font = font_bold
         c_s.alignment = Alignment(horizontal="center", vertical="center")
@@ -2308,10 +2330,10 @@ def _create_5_lens_assessment_tab(
         c_t.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         c_t.border = cell_border
 
-        # Cols U-Y: Lens Gaps (Current - Target)
+        # Cols U-Y: Lens Gaps (Target - Current; positive = remaining gap)
         lens_cols = [("I", "D", 21), ("J", "E", 22), ("K", "F", 23), ("L", "G", 24), ("M", "H", 25)]
         for c_col, t_col, out_col in lens_cols:
-            f_l_gap = f'=IF(OR({c_col}{idx}="",{t_col}{idx}=""), "", VALUE(LEFT({c_col}{idx},1))-VALUE(LEFT({t_col}{idx},1)))'
+            f_l_gap = f'=IF(OR({c_col}{idx}="",{t_col}{idx}=""), "", VALUE(LEFT({t_col}{idx},1))-VALUE(LEFT({c_col}{idx},1)))'
             c_gap = ws.cell(row=idx, column=out_col, value=f_l_gap)
             c_gap.font = font_regular
             c_gap.alignment = Alignment(horizontal="center", vertical="center")
@@ -2347,8 +2369,8 @@ def _create_5_lens_assessment_tab(
     c_tot_tgt.number_format = "0.0"
     c_tot_tgt.border = cell_border
 
-    # Composite Gap
-    c_tot_gap = ws.cell(row=summary_row, column=16, value=f'=IF(OR(N{summary_row}="",O{summary_row}=""), "", N{summary_row}-O{summary_row})')
+    # Composite Gap (Target - Current)
+    c_tot_gap = ws.cell(row=summary_row, column=16, value=f'=IF(OR(N{summary_row}="",O{summary_row}=""), "", O{summary_row}-N{summary_row})')
     c_tot_gap.font = font_bold
     c_tot_gap.fill = amber_header_fill
     c_tot_gap.alignment = Alignment(horizontal="center", vertical="center")
@@ -2363,15 +2385,15 @@ def _create_5_lens_assessment_tab(
     c_tot_prog.number_format = "0.0%"
     c_tot_prog.border = cell_border
 
-    # Composite Current Maturity
-    c_tot_c_mat = ws.cell(row=summary_row, column=18, value=f'=IF(N{summary_row}="", "", IF(N{summary_row}>=16, "Run", IF(N{summary_row}>=8, "Walk", "Crawl")))')
+    # Composite Current Maturity (Aligned: Crawl 0-9, Walk 10-15, Run 16-20)
+    c_tot_c_mat = ws.cell(row=summary_row, column=18, value=f'=IF(N{summary_row}="", "", IF(N{summary_row}>=16, "Run", IF(N{summary_row}>=10, "Walk", "Crawl")))')
     c_tot_c_mat.font = font_bold
     c_tot_c_mat.fill = amber_header_fill
     c_tot_c_mat.alignment = Alignment(horizontal="center", vertical="center")
     c_tot_c_mat.border = cell_border
 
     # Composite Target Maturity
-    c_tot_t_mat = ws.cell(row=summary_row, column=19, value=f'=IF(O{summary_row}="", "", IF(O{summary_row}>=16, "Run", IF(O{summary_row}>=8, "Walk", "Crawl")))')
+    c_tot_t_mat = ws.cell(row=summary_row, column=19, value=f'=IF(O{summary_row}="", "", IF(O{summary_row}>=16, "Run", IF(O{summary_row}>=10, "Walk", "Crawl")))')
     c_tot_t_mat.font = font_bold
     c_tot_t_mat.fill = amber_header_fill
     c_tot_t_mat.alignment = Alignment(horizontal="center", vertical="center")
@@ -3244,7 +3266,7 @@ def _create_capability_weights_tab(
 
     cap_headers = [
         "FinOps Domain",
-        "FinOps Capability (Official 22)",
+        "FinOps Capability (22 Framework Capabilities)",
         "Default Weight (%)",
         "Configured Weight (%) [Edit]",
         "Effective Normalized (%)",
@@ -3315,7 +3337,7 @@ def _create_capability_weights_tab(
     tot_row = row_cursor  # 33
     ws.row_dimensions[tot_row].height = 24
     ws.cell(row=tot_row, column=1, value="TOTAL (ALL 22 CAPABILITIES)").font = font_bold
-    ws.cell(row=tot_row, column=2, value="22 Official Capabilities").font = font_bold
+    ws.cell(row=tot_row, column=2, value="22 Framework Capabilities").font = font_bold
     c_def_tot = ws.cell(row=tot_row, column=3, value="=SUM(C11:C32)")
     c_def_tot.number_format = "0.0%"
     c_cfg_tot = ws.cell(row=tot_row, column=4, value="=SUM(D11:D32)")
@@ -3562,12 +3584,12 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
 
     guide_sections = [
         ("OVERVIEW: WORKBOOK ARCHITECTURE & 2026 STANDARD ALIGNMENT", [
-            ("FinOps Framework 2026 Standard", "This workbook follows the official 2026 FinOps Foundation Framework (4 Domains x 22 Capabilities) and FOCUS 1.1. Key 2026 updates reflected in the Capability column, Rubric, and Weights include: Usage Optimization (formerly Workload Optimization), Architecting & Workload Placement (formerly Architecting for Cloud), Sustainability (formerly Cloud Sustainability, placed under Optimize Usage & Cost), KPIs & Benchmarking (formerly Benchmarking), Governance, Policy & Risk (formerly Cloud Policy & Governance), Automation, Tools & Services (formerly FinOps Tools & Services), Invoicing & Chargeback (placed under Manage the FinOps Practice), and Executive Strategy Alignment (replacing Onboarding Workloads, with onboarding folded into Planning & Estimating). Legacy 2024 capability names remain automatically accepted as aliases during import."),
-            ("14-Worksheet Architecture", "This workbook combines interview-based discovery with the FinOps Foundation 5-Lens capability scoring model (CC BY 4.0) and configurable percentage weighting: 1 Cover Page, 1 Overview tab, 6 Domain Question tabs (mapped strictly to their official 2026 FinOps Domains), 1 Rubric reference tab, 1 5-Lens Assessment tab, 1 Weighted Scorecard tab, 1 Capability Weights & Config tab, this Step-by-Step Guide, and 1 Visual Analytics Charts tab (the last page)."),
+            ("FinOps Framework 2026 Alignment", "This workbook adapts the 2026 FinOps Foundation Framework (4 Domains x 22 Capabilities, including 2026 updates: Usage Optimization, Architecting & Workload Placement, Licensing & SaaS, Governance, Policy & Risk, and Executive Strategy Alignment — CC BY 4.0) and FOCUS 1.0/1.1+. The 1.0–5.0 weighted composite scale, 2.3/3.8 Crawl/Walk/Run cutoffs, and configurable percentage weights are custom toolkit conventions (not an official FinOps Foundation certification or scoring standard). Legacy 2024 capability names (e.g., Workload Optimization) remain automatically accepted as aliases during import."),
+            ("14-Worksheet Architecture", "This workbook combines interview-based discovery with the adapted 5-Lens capability diagnostic model (CC BY 4.0) and configurable percentage weighting: 1 Cover Page, 1 Overview tab, 6 Domain Question tabs (mapped to the 4 FinOps Domains), 1 Rubric reference tab, 1 5-Lens Assessment tab, 1 Weighted Scorecard tab, 1 Capability Weights & Config tab, this Step-by-Step Guide, and 1 Visual Analytics Charts tab (the last page)."),
             ("Attribution & Non-Endorsement (CC BY 4.0)", "Framework taxonomy, 5-Lens model, and playbook concepts are adapted from the FinOps Foundation (https://www.finops.org/) under Creative Commons Attribution 4.0 International (CC BY 4.0). This workbook is an independent open-source tool and is not affiliated with, endorsed by, or certified by the FinOps Foundation."),
-            ("Configurable Capability Weighting", "Default enterprise percentage weights (Optimize 30%, Understand 25%, Business Value 25%, Practice 20%) can be tailored per client on the 'Capability Weights & Config' tab (22 capabilities) and 'Maturity Scorecard & Grading' Col I (8 scorecard areas). Weights auto-normalize to 100% and sync back to finops_data.json on import."),
-            ("Dual Assessment Tracks", "Track A (Interview Discovery): Detailed domain questions across Inform, Optimize, and Operate. Track B (5-Lens Model): Evaluates 22 Framework Capabilities across 5 orthogonal lenses (0-4) and stakeholder cohorts. Both tracks feed the automated Scorecard and Visual Charts."),
-            ("Multi-Cloud Alignment", "Aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.1 EffectiveCost specification."),
+            ("Configurable Capability Weighting", "Default enterprise percentage weights (Optimize 30%, Understand 25%, Business Value 25%, Practice 20%) can be tailored per client on the 'Capability Weights & Config' tab (22 capabilities) and 'Maturity Scorecard & Grading' Col I (8 scorecard areas). Weights auto-normalize to 100% across applicable assessed areas and sync back to finops_data.json on import."),
+            ("Dual Assessment Tracks (Explicit Relationship)", "Track A (Interview Discovery): Detailed domain questions feed the automated Weighted Scorecard (1.0–5.0 composite: Crawl <2.3, Walk 2.3–3.79, Run >=3.8). Track B (5-Lens Diagnostic): Evaluates up to 22 capabilities across 5 orthogonal lenses (0–4 each; 0–20 total) and stakeholder cohorts as an independent diagnostic & triangulation lens (not silently mixed into Excel Scorecard averages; used in downstream reports only as a diagnostic view or fallback when explicit capability ratings are absent)."),
+            ("Multi-Cloud Alignment", "Aligned with AWS, Azure, and GCP native billing, rate commitments (Savings Plans, RIs, GCP CUDs), shared cluster attribution (Kubecost, OpenCost), and the FOCUS 1.0/1.1+ EffectiveCost specification."),
         ]),
         ("STEP-BY-STEP GUIDE: HOW TO CONDUCT THE ASSESSMENT", [
             ("Step 1: Cover Page & Scoping (Tabs 1-2)", "Start on Tab 1 ('Cover Page') and enter the assessment Title, Organisation, Author, and Version. Then go to Tab 2 ('Overview & Scope') to capture Organization Name, Scope Boundaries, Stakeholders, Primary Cloud Providers (AWS/Azure/GCP), and Annual/Monthly Cloud Spend."),
@@ -3581,9 +3603,9 @@ def _create_instructions_tab(wb: openpyxl.Workbook) -> None:
             ("Step 9: Pipeline Ingestion & Reports", "Provide the completed workbook to FinOps_Consultant_Agent or run import_finops_assessment_spreadsheet. The agent ingests cover metadata, interview responses, capability weights, and 5-Lens ratings into finops_data.json and synchronizes the executive Word report (*_FinOps_Assessment.docx) in lockstep."),
         ]),
         ("MATURITY RATING BENCHMARKS & LENS DEFINITIONS", [
-            ("Crawl Maturity (0 - 7 pts / 0% - 39%)", "Basic cost visibility; manual static spreadsheets; ad-hoc waste cleanup; low commitment coverage (<40%); siloed engineering awareness."),
-            ("Walk Maturity (8 - 15 pts / 40% - 79%)", "Standardized multi-cloud tagging (>80%); rolling 12-month forecasts; commitment coverage 70%-80%; scheduled non-prod shutdowns; unit economics baselined."),
-            ("Run Maturity (16 - 20 pts / 80% - 100%)", "Automated policy-based tag enforcement; continuous FOCUS 1.1 normalization; commitment coverage >80% with staggered renewal governance; automated rightsizing and autoscaling; GenAI token attribution; ESG carbon tracking."),
+            ("Crawl Maturity (0 - 9 pts / Score < 2.3)", "Basic cost visibility; manual static spreadsheets; ad-hoc waste cleanup; low commitment coverage (<40%); siloed engineering awareness."),
+            ("Walk Maturity (10 - 15 pts / Score 2.3 - 3.79)", "Standardized multi-cloud tagging (60%-89%); rolling forecasts; commitment coverage 40%-74%; scheduled non-prod shutdowns; unit economics baselined."),
+            ("Run Maturity (16 - 20 pts / Score >= 3.8)", "Automated policy-based tag enforcement; continuous FOCUS normalization; commitment coverage >=75% with renewal governance; automated rightsizing and autoscaling; GenAI token attribution; ESG carbon tracking."),
             ("5 Lenses Scored (0 - 4 Continuum)", "Knowledge (0: None -> 4: Leader) | Process (0: None -> 4: Mature Agile) | Metrics (0: None -> 4: Global SMART KPIs) | Adoption (0: None -> 4: Full BAU) | Automation (0: None -> 4: Fully Automated)."),
         ]),
     ]
@@ -4421,7 +4443,8 @@ def export_finops_assessment_spreadsheet(
             if choices and len(choices) > 0:
                 norm_formula = f'=IF(TRIM({value_col_letter}{idx})="","",TRIM({value_col_letter}{idx}))'
             else:
-                norm_formula = _normalized_formula(idx, value_col=value_col_letter)
+                is_pct_item = "%" in str(item.get("metric_type") or "")
+                norm_formula = _normalized_formula(idx, value_col=value_col_letter, is_percentage=is_pct_item)
             c_h = ws.cell(row=idx, column=col_normalized, value=norm_formula)
             c_h.font = font_data
             c_h.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -4430,7 +4453,8 @@ def export_finops_assessment_spreadsheet(
             # Current Maturity (Formula or N/A)
             maturity_formula_tmpl = item.get("maturity_formula", '="N/A"')
             if "{row}" in maturity_formula_tmpl:
-                mat_val = maturity_formula_tmpl.format(row=idx)
+                guarded_tmpl = _guard_choice_formula_for_excel(item, maturity_formula_tmpl)
+                mat_val = guarded_tmpl.format(row=idx)
                 captured_cell_map[(tab_def["title"], item["id"])] = f"{maturity_col_letter}{idx}"
                 if tab_def["title"] not in tab_first_scored_cell:
                     tab_first_scored_cell[tab_def["title"]] = f"{maturity_col_letter}{idx}"
@@ -4442,11 +4466,13 @@ def export_finops_assessment_spreadsheet(
             c_i.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c_i.border = cell_border
 
-            # Evidence / Verification Source
+            # Evidence / Verification Source & Data Confidence:
+            # NEVER pre-populate "High" confidence or example verification artifacts into
+            # unanswered cells on a blank template -- leave blank until verified evidence is supplied.
             cap_meta = cap_meta_by_id.get(item["id"]) or cap_meta_by_path.get(target_path) or {}
             if blank_template:
-                ev_val = item.get("evidence_example", "")
-                conf_val = item.get("confidence_default", "High")
+                ev_val = ""
+                conf_val = ""
             else:
                 ev_val = str(cap_meta.get("evidence") or "").strip()
                 conf_val = str(cap_meta.get("confidence") or "").strip()
@@ -4677,6 +4703,12 @@ def _eval_choice_maturity_formula(item: Dict[str, Any], answer: str) -> Optional
         return None
     body = m_outer.group(1).strip()
     while body.startswith("IF("):
+        m_na = re.match(r'^IF\(UPPER\(TRIM\([A-Z]+\{row\}\)\)="N/A","N/A",\s*(.*)\)$', body)
+        if m_na:
+            if ans.upper() == "N/A":
+                return "N/A"
+            body = m_na.group(1).strip()
+            continue
         # Quote-aware OR(...) matcher so parentheses inside quoted choice labels never truncate
         m_or = re.match(
             r'^IF\(OR\(((?:[A-Z]+\{row\}="[^"]+"(?:\s*,\s*)?)+)\),"([^"]+)",\s*(.*)\)$',
@@ -4703,14 +4735,62 @@ def _eval_choice_maturity_formula(item: Dict[str, Any], answer: str) -> Optional
     return None
 
 
-def _eval_numeric_maturity_formula(item: Dict[str, Any], norm_num: Optional[float]) -> Optional[str]:
+def _guard_choice_formula_for_excel(item: Dict[str, Any], formula: str) -> str:
+    """Replaces an unconditional trailing '"Crawl"' else-branch on choice-based formulas
+    with an explicit check against the item's defined choices so unrecognized strings
+    evaluate to 'Invalid / Review' in Excel instead of silently grading as 'Crawl'."""
+    choices = item.get("choices") or []
+    if not choices or "Invalid / Review" in formula:
+        return formula
+    m_col = re.match(r'^=IF\(([A-Z]+)\{row\}="","",', formula.strip())
+    if not m_col:
+        return formula
+    col = m_col.group(1)
+    # Find choices already explicitly checked in the formula
+    checked = set(re.findall(rf'{col}\{{row\}}="([^"]+)"', formula))
+    remaining = [c for c in choices if c not in checked]
+    if not remaining:
+        return formula
+    m_tail = re.search(r',"([^"]+)"(\)+)$', formula.strip())
+    if not m_tail:
+        return formula
+    else_lbl = m_tail.group(1)
+    parens = m_tail.group(2)
+    if len(remaining) == 1:
+        cond = f'{col}{{row}}="{remaining[0]}"'
+    else:
+        cond = "OR(" + ",".join(f'{col}{{row}}="{c}"' for c in remaining) + ")"
+    replacement = f',IF(UPPER(TRIM({col}{{row}}))="N/A","N/A",IF({cond},"{else_lbl}","Invalid / Review")){parens}'
+    return formula.strip()[:m_tail.start()] + replacement
+
+
+def _eval_numeric_maturity_formula(
+    item: Dict[str, Any],
+    norm_num: Optional[float],
+    *,
+    raw_value: Any = None,
+    assume_decimal_pct: Optional[bool] = None,
+) -> Optional[str]:
     """Deterministically evaluates numeric Excel maturity_formula strings generated by
-    _pct_formula, _pct_lower_formula, _count_lower_formula, or _count_higher_formula."""
+    _pct_formula, _pct_lower_formula, _count_lower_formula, or _count_higher_formula.
+
+    Only scales ``0 < norm_num <= 1.0`` by 100 when ``assume_decimal_pct`` is True
+    (or omitted with a raw numeric ``raw_value`` / no ``raw_value``), preventing strings
+    such as ``'0.8%'`` or ``'1%'`` and already-scaled Excel imports from being mis-scaled.
+    """
     if norm_num is None or not math.isfinite(norm_num):
         return None
     formula = str(item.get("maturity_formula") or "").strip()
-    m_hi = re.match(
-        r'^=IF\([A-Z]+\{row\}="","",\s*IF\([A-Z]+\{row\}>=([\d.]+),"([^"]+)",\s*IF\([A-Z]+\{row\}>=([\d.]+),"([^"]+)","([^"]+)"\)\)\)$',
+    is_pct_formula = "%" in str(item.get("metric_type") or "") or "I{row}*100" in formula or "H{row}*100" in formula
+    if assume_decimal_pct is None:
+        if raw_value is not None:
+            assume_decimal_pct = isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool)
+        else:
+            assume_decimal_pct = True
+    eval_num = (norm_num * 100.0) if (is_pct_formula and assume_decimal_pct and 0.0 < norm_num <= 1.0) else norm_num
+    # Extract the two threshold comparisons (>= or <=) cleanly regardless of outer N/A / ISNUMBER / AND(c>0,c<=1) wrappers
+    m_hi = re.search(
+        r'>=([\d.]+),"([^"]+)",\s*IF\([^"]+>=([\d.]+),"([^"]+)","([^"]+)"\)',
         formula,
     )
     if m_hi:
@@ -4721,9 +4801,9 @@ def _eval_numeric_maturity_formula(item: Dict[str, Any], norm_num: Optional[floa
             m_hi.group(4),
             m_hi.group(5),
         )
-        return lbl1 if norm_num >= t1 else (lbl2 if norm_num >= t2 else lbl3)
-    m_lo = re.match(
-        r'^=IF\([A-Z]+\{row\}="","",\s*IF\([A-Z]+\{row\}<=([\d.]+),"([^"]+)",\s*IF\([A-Z]+\{row\}<=([\d.]+),"([^"]+)","([^"]+)"\)\)\)$',
+        return lbl1 if eval_num >= t1 else (lbl2 if eval_num >= t2 else lbl3)
+    m_lo = re.search(
+        r'<=([\d.]+),"([^"]+)",\s*IF\([^"]+<=([\d.]+),"([^"]+)","([^"]+)"\)',
         formula,
     )
     if m_lo:
@@ -4734,7 +4814,7 @@ def _eval_numeric_maturity_formula(item: Dict[str, Any], norm_num: Optional[floa
             m_lo.group(4),
             m_lo.group(5),
         )
-        return lbl1 if norm_num <= t1 else (lbl2 if norm_num <= t2 else lbl3)
+        return lbl1 if eval_num <= t1 else (lbl2 if eval_num <= t2 else lbl3)
     return None
 
 
@@ -4881,10 +4961,12 @@ def import_finops_assessment_spreadsheet(
 
                 t_total = sum(t_lens_vals) if t_lens_vals else None
                 c_total = sum(c_lens_vals) if c_lens_vals else None
-                rel_gap = (c_total - t_total) if (t_total is not None and c_total is not None) else None
+                # Standardize gap direction across Excel/JSON/Word/PPTX: Target - Current (positive = remaining gap)
+                rel_gap = (t_total - c_total) if (t_total is not None and c_total is not None) else None
                 progress = round(c_total / t_total, 3) if (t_total and t_total > 0 and c_total is not None) else None
-                c_mat = ("Run" if c_total >= 16 else ("Walk" if c_total >= 8 else "Crawl")) if c_total is not None else "Crawl"
-                t_mat = ("Run" if t_total >= 16 else ("Walk" if t_total >= 8 else "Crawl")) if t_total is not None else "Run"
+                # Aligned with 2.3/3.8 cutoffs on 0-5 scale (total/4.0): Crawl 0-9, Walk 10-15, Run 16-20
+                c_mat = ("Run" if c_total >= 16 else ("Walk" if c_total >= 10 else "Crawl")) if c_total is not None else None
+                t_mat = ("Run" if t_total >= 16 else ("Walk" if t_total >= 10 else "Crawl")) if t_total is not None else None
                 comments = str(ws.cell(row=row_idx, column=20).value or "").strip()
 
                 lens_records.append({
@@ -4908,11 +4990,11 @@ def import_finops_assessment_spreadsheet(
                         "total": c_total,
                     },
                     "lens_gaps": {
-                        "knowledge": (c_k - t_k) if (c_k is not None and t_k is not None) else None,
-                        "process": (c_p - t_p) if (c_p is not None and t_p is not None) else None,
-                        "metrics": (c_m - t_m) if (c_m is not None and t_m is not None) else None,
-                        "adoption": (c_a - t_a) if (c_a is not None and t_a is not None) else None,
-                        "automation": (c_auto - t_auto) if (c_auto is not None and t_auto is not None) else None,
+                        "knowledge": (t_k - c_k) if (c_k is not None and t_k is not None) else None,
+                        "process": (t_p - c_p) if (c_p is not None and t_p is not None) else None,
+                        "metrics": (t_m - c_m) if (c_m is not None and t_m is not None) else None,
+                        "adoption": (t_a - c_a) if (c_a is not None and t_a is not None) else None,
+                        "automation": (t_auto - c_auto) if (c_auto is not None and t_auto is not None) else None,
                         "relative_to_target": rel_gap,
                     },
                     "progress_percentage": progress,
@@ -5020,8 +5102,14 @@ def import_finops_assessment_spreadsheet(
             if not target_path and not answer:
                 continue
 
-            # Extract normalized numeric value
+            # Extract normalized numeric value (handling Excel real percentage decimals 0..1)
             norm_num = _extract_clean_number(answer)
+            known_item_pre = ID_TO_ITEM.get(row_id)
+            if isinstance(answer_cell, (int, float)) and not isinstance(answer_cell, bool):
+                is_pct_pre = "%" in str((known_item_pre or {}).get("metric_type") or "")
+                if is_pct_pre and 0.0 < float(answer_cell) <= 1.0:
+                    norm_num = round(float(answer_cell) * 100.0, 2)
+                    answer = f"{norm_num:g}%"
 
             # Ingestion validation: validate percentages (0-100)
             if "%" in answer and norm_num is not None:
@@ -5031,8 +5119,12 @@ def import_finops_assessment_spreadsheet(
                     norm_num = 0.0
 
             evidence = str(ws.cell(row=row, column=ev_col).value).strip() if ev_col and ws.cell(row=row, column=ev_col).value else ""
-            confidence = str(ws.cell(row=row, column=conf_col).value).strip() if conf_col and ws.cell(row=row, column=conf_col).value else "High"
-            if confidence not in ("High", "Medium", "Low", "N/A"):
+            raw_conf = str(ws.cell(row=row, column=conf_col).value).strip() if conf_col and ws.cell(row=row, column=conf_col).value else ""
+            if raw_conf in ("High", "Medium", "Low", "N/A", "Unverified"):
+                confidence = raw_conf
+            elif not raw_conf:
+                confidence = "Unverified"
+            else:
                 confidence = "Medium"
             scope_val = str(ws.cell(row=row, column=scope_col).value).strip() if scope_col and ws.cell(row=row, column=scope_col).value else "Cloud Infrastructure"
 
@@ -5049,13 +5141,23 @@ def import_finops_assessment_spreadsheet(
                 if known_item:
                     exact_mat = _eval_choice_maturity_formula(known_item, answer)
                     if exact_mat is None and norm_num is not None and not known_item.get("choices"):
-                        exact_mat = _eval_numeric_maturity_formula(known_item, norm_num)
+                        exact_mat = _eval_numeric_maturity_formula(
+                            known_item, norm_num, raw_value=answer, assume_decimal_pct=False
+                        )
                 if exact_mat in ("Crawl", "Walk", "Run"):
                     maturity = exact_mat
                     score_num = 1.5 if maturity == "Crawl" else (3.0 if maturity == "Walk" else 4.5)
                 elif exact_mat == "N/A":
                     maturity = "N/A"
                     score_num = None
+                elif known_item and known_item.get("choices"):
+                    ans_lower = answer.lower()
+                    if any(na in ans_lower for na in ("not applicable", "out of scope", "n/a")):
+                        maturity = "N/A"
+                        score_num = None
+                    else:
+                        maturity = "Invalid / Review"
+                        score_num = None
                 else:
                     # 2. Deterministic fallback evaluation for custom/legacy items not in QUESTIONNAIRE_TABS
                     ans_lower = answer.lower()
@@ -5114,23 +5216,25 @@ def import_finops_assessment_spreadsheet(
                 if len(parts) >= 2:
                     domain_maturity_scores.setdefault(parts[1], []).append(score_num)
 
-            # Append structured capability object
-            cap_record: Dict[str, Any] = {
-                "id": row_id,
-                "domain": ws.title,
-                "scope": scope_val,
-                "topic": topic,
-                "metric_raw": answer,
-                "metric_normalized": norm_num,
-                "maturity_level": maturity,
-                "score": score_num,
-                "confidence": confidence,
-                "evidence": evidence,
-                "target_field": target_path,
-            }
-            if cap_name:
-                cap_record["capability"] = cap_name
-            capabilities.append(cap_record)
+            # Append structured capability object only for answered rows (skip blank template rows
+            # so unanswered cells never pollute evidence confidence counts as 'Unverified').
+            if answer:
+                cap_record: Dict[str, Any] = {
+                    "id": row_id,
+                    "domain": ws.title,
+                    "scope": scope_val,
+                    "topic": topic,
+                    "metric_raw": answer,
+                    "metric_normalized": norm_num,
+                    "maturity_level": maturity,
+                    "score": score_num,
+                    "confidence": confidence,
+                    "evidence": evidence,
+                    "target_field": target_path,
+                }
+                if cap_name:
+                    cap_record["capability"] = cap_name
+                capabilities.append(cap_record)
 
     # Set each domain's maturity from the average of all scored questions in that domain
     for domain_key, scores in domain_maturity_scores.items():
@@ -5141,7 +5245,18 @@ def import_finops_assessment_spreadsheet(
         current_data.setdefault("domains", {}).setdefault(domain_key, {})["maturity"] = agg_mat
         extracted_count += 1
 
-    current_data["capabilities"] = capabilities
+    current_data["questionnaire_responses"] = capabilities
+    # Preserve existing 22-capability structured assessment entries (which use current_score/current_maturity/override)
+    # while keeping questionnaire rows accessible in capabilities[] for backwards compatibility when none exist.
+    existing_22_caps = [
+        c for c in (current_data.get("capabilities") or [])
+        if isinstance(c, dict) and (
+            c.get("current_score") is not None
+            or c.get("current_maturity") is not None
+            or c.get("assessor_override_maturity") is not None
+        )
+    ]
+    current_data["capabilities"] = existing_22_caps if existing_22_caps else capabilities
 
     # Cross-domain synthesis & fallback population
     domains = current_data.get("domains", {})
@@ -5185,7 +5300,14 @@ def import_finops_assessment_spreadsheet(
         # were always True on a pure reimport with zero user edits,
         # silently flipping the preset identity to "custom". Compare
         # against the ACTIVE preset's own weights instead.
-        active_preset_name = str((current_data.get("capability_weights") or {}).get("preset") or "enterprise_default")
+        # Prefer the workbook's declared preset when starting fresh (seed_from_baseline=False)
+        # so importing an unmodified non-default preset does not falsely flip to "custom".
+        existing_preset = str((current_data.get("capability_weights") or {}).get("preset") or "")
+        active_preset_name = (
+            excel_weight_preset
+            if (not seed_from_baseline and excel_weight_preset and excel_weight_preset in WEIGHTING_PRESETS)
+            else (existing_preset or excel_weight_preset or "enterprise_default")
+        )
         active_preset = WEIGHTING_PRESETS.get(active_preset_name, WEIGHTING_PRESETS["enterprise_default"])
         active_cap_weights = active_preset["capability_weights"]
         active_sc_weights = active_preset["scorecard_area_weights"]
@@ -5252,50 +5374,63 @@ def import_finops_assessment_spreadsheet(
             exec_summary["overall_maturity"] = "Crawl"
 
     # Keep maturity_matrix's current_level/score in sync with captured domain
-    # maturities without stamping "Crawl" onto unassessed domains.
-    matrix_map = {
-        "cost_allocation_and_metadata": "CAP-001",
-        "budgeting_and_forecasting": "CAP-002",
-        "rate_optimization": "CAP-003",
-        "workload_optimization": "CAP-004",
-        "unit_economics_and_kpis": "CAP-005",
-        "organizational_governance_and_culture": "CAP-006",
-    }
+    # maturities using the canonical taxonomy's legacy domain -> capability routing
+    # (the single source of truth also used for weighting), not a hand-maintained map.
+    routes_by_cap: Dict[str, List[Any]] = {}
+    for route in LEGACY_DOMAIN_ROUTING:
+        routes_by_cap.setdefault(route.scorecard_area_id, []).append(route)
     for m in current_data.get("maturity_matrix", []):
         cid = m.get("capability_id")
-        for d_key, mapped_cid in matrix_map.items():
-            if cid == mapped_cid:
-                d_mat = domains.get(d_key, {}).get("maturity") or domains.get(d_key, {}).get("maturity_level")
-                if d_mat in level_scores:
-                    m["current_level"] = d_mat
-                    m["score"] = level_scores[d_mat]
+        # When a capability is shared across legacy domains (e.g. CAP-001: cost
+        # allocation 88% / AI platforms 12%), prefer the majority-share domain's
+        # captured maturity and only fall back to the minority domain if unset.
+        for route in sorted(routes_by_cap.get(cid, []), key=lambda r: -r.share_of_area):
+            d_mat = domains.get(route.domain_key, {}).get("maturity") or domains.get(route.domain_key, {}).get("maturity_level")
+            if d_mat in level_scores:
+                m["current_level"] = d_mat
+                m["score"] = level_scores[d_mat]
+                break
 
-    # Enrich recommendations with metadata if present
+    # Normalize optional recommendation metadata without inventing fake capability IDs or prerequisites
     for rec in current_data.get("actionable_recommendations", []):
-        if not rec.get("capability_id"):
-            rec["capability_id"] = "OPT-RATE-04" if "Rate" in rec.get("domain", "") else "OPT-WORK-02"
         if not rec.get("implementation_effort"):
             rec["implementation_effort"] = rec.get("effort", "Medium")
-        if not rec.get("horizon"):
-            rec["horizon"] = "Quick Win" if rec.get("priority") == "P1" else "30-60-90d"
-        if not rec.get("prerequisites"):
-            rec["prerequisites"] = ["UUC-01 tagging baseline", "FinOps CoE sign-off"]
-        if not rec.get("estimated_impact"):
-            rec["estimated_impact"] = f"Target {rec.get('financial_impact', 'high')} efficiency enhancement"
+        if not rec.get("benefit_type"):
+            from .validation import classify_recommendation_benefit_type
+            rec["benefit_type"] = classify_recommendation_benefit_type(rec)
+        if not rec.get("savings_classification"):
+            rec["savings_classification"] = "Estimated" if rec.get("benefit_type") == "Direct Spend Reduction" else "Identified"
+
+    from .validation import validate_finops_consistency
 
     val_res = validate_finops_json(current_data)
+    consistency = validate_finops_consistency(current_data)
 
+    persisted = False
+    persist_error = None
     if persist:
-        persist_final_finops_json(current_data)
-        logger.info("Persisted imported spreadsheet data to finops_data.json")
+        persist_res = persist_final_finops_json(current_data)
+        if isinstance(persist_res, str) and persist_res.startswith("ERROR:"):
+            persist_error = persist_res
+            logger.error("Failed to persist imported FinOps spreadsheet data: %s", persist_res)
+        else:
+            persisted = True
+            logger.info("Persisted imported spreadsheet data to finops_data.json")
 
     return {
-        "status": "SUCCESS",
-        "message": f"Successfully extracted {extracted_count} fields across {len(tabs_scanned)} tabs from {file_path}.",
+        "status": "ERROR" if persist_error else "SUCCESS",
+        "message": (
+            f"Extracted {extracted_count} fields across {len(tabs_scanned)} tabs, but persistence failed: {persist_error}"
+            if persist_error
+            else f"Successfully extracted {extracted_count} fields across {len(tabs_scanned)} tabs from {file_path}."
+        ),
         "extracted_fields_count": extracted_count,
         "tabs_scanned": tabs_scanned,
+        "persisted": persisted,
+        "persist_error": persist_error,
         "is_valid": val_res.get("valid", False),
         "validation_issues": val_res.get("issues", []),
+        "consistency": consistency,
         "file_path": os.path.abspath(file_path),
         "data": current_data,
     }

@@ -78,7 +78,9 @@ from process_toolkit.finops.etl import (
     inspect_finops_directory_assets as _inspect_finops_directory_assets,
 )
 from process_toolkit.finops.validation import (
+    suggest_finops_maturity_rating as _suggest_finops_maturity_rating,
     summarize_finops_lens_bottlenecks as _summarize_finops_lens_bottlenecks,
+    validate_finops_consistency as _validate_finops_consistency,
 )
 from process_toolkit.finops.simulation import (
     simulate_finops_savings_and_risk as _simulate_finops_savings_and_risk,
@@ -86,6 +88,10 @@ from process_toolkit.finops.simulation import (
 from process_toolkit.finops.spreadsheet import (
     export_finops_assessment_spreadsheet as _export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet as _import_finops_assessment_spreadsheet,
+)
+from process_toolkit.finops.interview import (
+    next_finops_assessment_question as _next_finops_assessment_question,
+    record_finops_interview_response as _record_finops_interview_response,
 )
 from process_toolkit.finops.update import (
     update_finops_assessment as _update_finops_assessment,
@@ -98,7 +104,9 @@ from process_toolkit.itsm_maturity.etl import (
     inspect_itsm_maturity_directory_assets as _inspect_itsm_maturity_directory_assets,
 )
 from process_toolkit.itsm_maturity.validation import (
+    suggest_itsm_maturity_rating as _suggest_itsm_maturity_rating,
     summarize_itsm_dimension_bottlenecks as _summarize_itsm_dimension_bottlenecks,
+    validate_itsm_maturity_consistency as _validate_itsm_maturity_consistency,
 )
 from process_toolkit.itsm_maturity.simulation import (
     simulate_itsm_maturity_impact as _simulate_itsm_maturity_impact,
@@ -106,6 +114,10 @@ from process_toolkit.itsm_maturity.simulation import (
 from process_toolkit.itsm_maturity.spreadsheet import (
     export_itsm_maturity_spreadsheet as _export_itsm_maturity_spreadsheet,
     import_itsm_maturity_spreadsheet as _import_itsm_maturity_spreadsheet,
+)
+from process_toolkit.itsm_maturity.interview import (
+    next_itsm_maturity_assessment_question as _next_itsm_maturity_assessment_question,
+    record_itsm_maturity_interview_response as _record_itsm_maturity_interview_response,
 )
 from process_toolkit.itsm_maturity.update import (
     update_itsm_maturity_assessment as _update_itsm_maturity_assessment,
@@ -765,6 +777,34 @@ def summarize_finops_lens_bottlenecks(
 
 
 @mcp.tool
+def suggest_finops_maturity_rating(
+    data: Optional[dict] = None,
+    interview_notes: Optional[str] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Computes an objective suggested FinOps Foundation maturity rating (Crawl / Walk / Run,
+    1.0-5.0 scale) from the session's saved partial/full FinOps assessment and/or free-form
+    interview notes, comparing objective evidence against subjective self-ratings."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _suggest_finops_maturity_rating(json_content=data, interview_notes=interview_notes)
+
+
+@mcp.tool
+def validate_finops_consistency(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Runs the unified deterministic FinOps consistency, financial reconciliation,
+    overlapping-savings, evidence-confidence, coverage, and narrative-contradiction
+    validation gate against the provided or session-saved finops_data.json."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["finops"].load_context()
+        return _validate_finops_consistency(data)
+
+
+@mcp.tool
 def simulate_finops(
     data: Optional[dict] = None, session_id: Optional[str] = None
 ) -> dict:
@@ -871,15 +911,24 @@ def update_finops_assessment(
     regenerate_report: bool = True,
     regenerate_spreadsheet: bool = True,
     spreadsheet_output_path: Optional[str] = None,
+    regenerate_deck: Optional[bool] = None,
+    capability_updates: Optional[list[dict]] = None,
+    lens_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    recommendations_to_add: Optional[list[dict]] = None,
+    apply_suggested_ratings: bool = False,
+    interview_notes: Optional[str] = None,
+    exclude_areas: Optional[list[str]] = None,
+    include_areas: Optional[list[str]] = None,
+    filter_uncovered: bool = False,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Updates the session's existing FinOps assessment baseline based on a natural-
-    language request and/or explicit field_updates — including percentage-normalized
-    capability, domain, and scorecard weighting changes or weighting presets
-    (enterprise_default, regulated_banking, cost_reduction_sprint, equal).
-    Re-evaluates domain maturities and the weighted composite score, and regenerates
-    the Word report and Excel questionnaire in lockstep. Returns status, updated
-    fields, active weights_note, file paths, and the overall maturity summary."""
+    """Updates the session's existing FinOps assessment baseline from chat interactions
+    or structured updates — including KPI metrics, capability scores, 5-Lens ratings
+    (0-4 each, auto-totalled 0-20), findings, recommendations, accepted objective ratings,
+    scope filters, and capability/domain weighting presets. Re-evaluates maturities and
+    regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx)
+    in lockstep."""
     with _session(session_id):
         return _update_finops_assessment(
             update_request=update_request,
@@ -887,6 +936,62 @@ def update_finops_assessment(
             regenerate_report=regenerate_report,
             regenerate_spreadsheet=regenerate_spreadsheet,
             spreadsheet_output_path=spreadsheet_output_path,
+            regenerate_deck=regenerate_deck,
+            capability_updates=capability_updates,
+            lens_updates=lens_updates,
+            findings_to_add=findings_to_add,
+            recommendations_to_add=recommendations_to_add,
+            apply_suggested_ratings=apply_suggested_ratings,
+            interview_notes=interview_notes,
+            exclude_areas=exclude_areas,
+            include_areas=include_areas,
+            filter_uncovered=filter_uncovered,
+        )
+
+
+@mcp.tool
+def next_finops_assessment_question(
+    scope_areas: Optional[list[str]] = None,
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Returns the single next outstanding FinOps self-assessment question for an
+    agent-driven guided SME interview, honoring already-captured fields, optional
+    partial scope_areas, 'not_known' flags, and 'not_applicable' exclusions."""
+    with _session(session_id):
+        return _next_finops_assessment_question(scope_areas=scope_areas, data=data)
+
+
+@mcp.tool
+def record_finops_interview_response(
+    step_id: str = "",
+    response_status: str = "answered",
+    answer_text: str = "",
+    field_updates: Optional[dict] = None,
+    capability_updates: Optional[list[dict]] = None,
+    lens_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    scope_areas: Optional[list[str]] = None,
+    organization_name: Optional[str] = None,
+    finalize_and_generate: bool = False,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Records one turn of a guided FinOps self-assessment interview ('start',
+    'answered', 'not_known', 'not_applicable', or 'finalize'), persists the answer
+    to finops_data.json without fabricating missing info, and returns the next
+    question — or finalizes objective ratings and generates Word/PowerPoint/Excel."""
+    with _session(session_id):
+        return _record_finops_interview_response(
+            step_id=step_id,
+            response_status=response_status,
+            answer_text=answer_text,
+            field_updates=field_updates,
+            capability_updates=capability_updates,
+            lens_updates=lens_updates,
+            findings_to_add=findings_to_add,
+            scope_areas=scope_areas,
+            organization_name=organization_name,
+            finalize_and_generate=finalize_and_generate,
         )
 
 
@@ -919,6 +1024,35 @@ def summarize_itsm_dimension_bottlenecks(
 
 
 @mcp.tool
+def suggest_itsm_maturity_rating(
+    data: Optional[dict] = None,
+    interview_notes: Optional[str] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Computes an objective suggested Vendor-Neutral ITSM Maturity rating (Initial -> Optimizing,
+    1.0-5.0 scale) from the session's saved partial/full ITSM maturity assessment and/or free-form
+    discovery notes, comparing objective evidence against subjective self-ratings and flagging Fragile Heroics."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["itsm_maturity"].load_context()
+        return _suggest_itsm_maturity_rating(json_content=data, interview_notes=interview_notes)
+
+
+@mcp.tool
+def validate_itsm_maturity_consistency(
+    data: Optional[dict] = None, session_id: Optional[str] = None
+) -> dict:
+    """Runs the deterministic Vendor-Neutral ITSM Maturity consistency gate
+    (checking 5-dimension derived practice scores, KPI/SLA alignment, foreign-key
+    traceability, benefit ranges, and Fragile Heroics rules) against the provided
+    or session-saved itsm_maturity_data.json."""
+    with _session(session_id):
+        if not data:
+            data = dispatch.DOMAINS["itsm_maturity"].load_context()
+        return _validate_itsm_maturity_consistency(data)
+
+
+@mcp.tool
 def simulate_itsm_maturity(
     data: Optional[dict] = None, session_id: Optional[str] = None
 ) -> dict:
@@ -939,7 +1073,7 @@ def export_itsm_maturity_spreadsheet(
     session_id: Optional[str] = None,
     blank_template: bool = False,
 ) -> str:
-    """Exports a bidirectional 12-tab Vendor-Neutral ITSM Maturity Questionnaire
+    """Exports a bidirectional 13-tab Vendor-Neutral ITSM Maturity Questionnaire
     spreadsheet (.xlsx). Emits the blank template when `blank_template=True`
     (or when no baseline exists), otherwise validates critical data and exports
     captured sections."""
@@ -1019,16 +1153,22 @@ def update_itsm_maturity_assessment(
     exclude_areas: Optional[list[str]] = None,
     include_areas: Optional[list[str]] = None,
     filter_uncovered: bool = False,
+    regenerate_deck: Optional[bool] = None,
+    practice_updates: Optional[list[dict]] = None,
+    dimension_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    recommendations_to_add: Optional[list[dict]] = None,
+    interview_updates: Optional[list[dict]] = None,
+    apply_suggested_ratings: bool = False,
+    interview_notes: Optional[str] = None,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Updates the session's existing ITSM maturity assessment baseline based on a
-    natural-language request and/or explicit field_updates — including percentage-
-    normalized practice/domain/scorecard weight changes or presets
-    (enterprise_default, regulated_banking, public_sector, healthcare,
-    saas_digital_native, high_velocity_devops, equal) AND optional scope filtering
-    to exclude uncovered/unassessed areas or specific domains/practices.
-    Re-evaluates domain maturities and composite score, and regenerates the Word
-    report and Excel questionnaire in lockstep."""
+    """Updates the session's existing ITSM maturity assessment baseline from chat
+    interactions or structured updates — including telemetry KPIs, practice assessments,
+    5-Dimension ratings (0-4 each, auto-totalled 0-20), findings, recommendations,
+    stakeholder interviews, accepted objective ratings, industry weight presets, and
+    scope filtering. Re-evaluates derived maturities and regenerates Word report (.docx),
+    PowerPoint deck (.pptx), and Excel workbook (.xlsx) in lockstep."""
     with _session(session_id):
         return _update_itsm_maturity_assessment(
             update_request=update_request,
@@ -1039,6 +1179,62 @@ def update_itsm_maturity_assessment(
             exclude_areas=exclude_areas,
             include_areas=include_areas,
             filter_uncovered=filter_uncovered,
+            regenerate_deck=regenerate_deck,
+            practice_updates=practice_updates,
+            dimension_updates=dimension_updates,
+            findings_to_add=findings_to_add,
+            recommendations_to_add=recommendations_to_add,
+            interview_updates=interview_updates,
+            apply_suggested_ratings=apply_suggested_ratings,
+            interview_notes=interview_notes,
+        )
+
+
+@mcp.tool
+def next_itsm_maturity_assessment_question(
+    scope_areas: Optional[list[str]] = None,
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Returns the single next outstanding Vendor-Neutral ITSM Maturity
+    self-assessment question for an agent-driven guided SME interview, honoring
+    already-captured fields, partial scope_areas, 'not_known', and 'not_applicable'."""
+    with _session(session_id):
+        return _next_itsm_maturity_assessment_question(scope_areas=scope_areas, data=data)
+
+
+@mcp.tool
+def record_itsm_maturity_interview_response(
+    step_id: str = "",
+    response_status: str = "answered",
+    answer_text: str = "",
+    field_updates: Optional[dict] = None,
+    practice_updates: Optional[list[dict]] = None,
+    dimension_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    interview_updates: Optional[list[dict]] = None,
+    scope_areas: Optional[list[str]] = None,
+    organization_name: Optional[str] = None,
+    finalize_and_generate: bool = False,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Records one turn of a guided ITSM Maturity self-assessment interview ('start',
+    'answered', 'not_known', 'not_applicable', or 'finalize'), persists the answer
+    to itsm_maturity_data.json without fabricating missing info, and returns the next
+    question — or finalizes objective ratings and generates Word/PowerPoint/Excel."""
+    with _session(session_id):
+        return _record_itsm_maturity_interview_response(
+            step_id=step_id,
+            response_status=response_status,
+            answer_text=answer_text,
+            field_updates=field_updates,
+            practice_updates=practice_updates,
+            dimension_updates=dimension_updates,
+            findings_to_add=findings_to_add,
+            interview_updates=interview_updates,
+            scope_areas=scope_areas,
+            organization_name=organization_name,
+            finalize_and_generate=finalize_and_generate,
         )
 
 

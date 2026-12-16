@@ -199,12 +199,12 @@ ARTIFACT_CONTRACTS: Dict[str, ArtifactContract] = {
     "finops_artifacts": ArtifactContract(
         artifact_type="finops_artifacts",
         name="FinOps Assessment Document",
-        description="Comprehensive Cloud FinOps maturity and optimization assessment aligned with FinOps Foundation standards: Inform, Optimize, Operate, 9 domains, 5-lens capability scoring, observations, prioritized recommendations, and roadmap.",
-        version="1.0",
+        description="Comprehensive Cloud FinOps maturity and optimization assessment aligned with FinOps Foundation 2026 standards (adapted under CC BY 4.0): 4 domains, 22 capabilities, 5-lens diagnostic, configurable weights, evidence confidence, observations, prioritized recommendations with benefit types, and roadmap.",
+        version="2.0",
         producer="finops",
         file_format="json",
         canonical_filename="finops_data.json",
-        schema_fields=["document_metadata", "executive_summary", "domains", "maturity_matrix", "capability_scoring", "observations_and_findings", "actionable_recommendations", "roadmap", "glossary_and_references"],
+        schema_fields=["document_metadata", "executive_summary", "domains", "capabilities", "questionnaire_responses", "assessment_confidence", "lens_assessments", "capability_weights", "maturity_matrix", "observations_and_findings", "actionable_recommendations", "roadmap", "glossary_and_references"],
         mime_type="application/json",
     ),
     "itsm_maturity_artifacts": ArtifactContract(

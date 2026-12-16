@@ -16,9 +16,10 @@ the normal case.
    captured assessment data), do NOT call `save_iteration_feedback` and do NOT invent a brand-new
    organization as a substitute. Respond with exactly:
    NO BASELINE TO UPDATE: no saved ITSM maturity assessment exists yet.
-3. Compare the user's update request (new FCR, P1 MTTR, Change Failure Rate, CMDB accuracy, SLA
-   compliance, ticket volume, IT Ops spend, practice/domain weights, or new findings/
-   recommendations) against the existing baseline:
+3. Compare the user's update request or chat/discovery results (new FCR, P1 MTTR, Change Failure
+   Rate, CMDB accuracy, SLA compliance, ticket volume, IT Ops spend, practice scores, 5-Dimension
+   ratings, accepted objective ratings, stakeholder interview summaries, practice/domain weights,
+   or new findings/recommendations) against the existing baseline:
    - Identify the exact JSON paths and fields requiring modification (old value -> new value).
    - Weight preset or custom domain/practice weight adjustments requested, if any.
    - Any uncovered/unassessed areas or specific domains/practices the user requested to filter out,

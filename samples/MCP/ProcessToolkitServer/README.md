@@ -36,10 +36,19 @@ one tool per domain per operation:
 | `load_portfolio_backlog_json(session_id?)` | The currently saved portfolio backlog JSON. |
 | `simulate_itsm_risk(session_id?)` | Structural risk/coverage analysis over the currently saved ITSM process document -- role-concentration bottlenecks, missing escalation paths, missing SLA measurement fields, outsized CI blast radius, RACI coverage gaps. Not a timing/cost simulation; the `itsm` schema has no duration/date fields to model one from. |
 | `diagnose_finops_missing_fields(data?, session_id?)` | Diagnoses missing or incomplete domains and fields in a FinOps assessment JSON object and returns completion percentage and guided interview questions. Evaluates the saved `finops_data.json` if `data` is omitted. |
+| `summarize_finops_lens_bottlenecks(data?, session_id?)` | Computes real per-lens averages (Knowledge, Process, Metrics, Adoption, Automation) across captured `lens_assessments`, identifying bottleneck and strongest lenses. |
+| `suggest_finops_maturity_rating(data?, interview_notes?, session_id?)` | Computes an evidence-grounded objective suggested FinOps maturity rating (`Crawl` / `Walk` / `Run`, 1.0–5.0) from a partial or complete saved assessment and/or raw interview notes, comparing objective ratings against subjective self-ratings (`Confirmed` / `Likely Over-Rated` / `Likely Under-Rated`) and marking uncovered domains as `Not Rated (Insufficient Evidence)`. |
+| `validate_finops_consistency(data?, session_id?)` | Runs the deterministic FinOps consistency, financial reconciliation, overlapping-savings, evidence-confidence, coverage, and narrative-contradiction gate on `finops_data.json`. |
+| `simulate_finops(data?, session_id?)` | Runs a 12-month FinOps financial optimization and savings simulation with sequential netting (workload waste recapture first, then commitment coverage gap to 80%). |
+| `export_finops_spreadsheet(output_path?, data?, blank_template?, session_id?)` / `import_finops_spreadsheet(file_path?, persist?, session_id?)` | Exports or imports the bidirectional 14-tab FinOps discovery, 5-Lens, and weighted maturity Excel workbook (`.xlsx`). |
+| `inspect_finops_directory_assets(directory, ...)` / `etl_merge_finops_extractions(extractions, ...)` | Multi-asset FinOps discovery directory inspection (`.xlsx` pre-parse, deterministic FOCUS/billing CSV hints, chunking) and deterministic ETL merge into `finops_data.json`. |
+| `update_finops_assessment(update_request, field_updates?, regenerate_report?, regenerate_spreadsheet?, spreadsheet_output_path?, session_id?)` | Applies metric updates and capability/domain weighting presets (`enterprise_default`, `regulated_banking`, `cost_reduction_sprint`, `equal`), regenerating Word report and Excel workbook in lockstep. |
 | `diagnose_itsm_maturity_missing_fields(data?, session_id?)` | Diagnoses missing or incomplete domains and fields in a Vendor-Neutral ITSM Maturity assessment (`itsm_maturity_data.json`) and returns completion percentage and guided discovery interview questions. |
+| `suggest_itsm_maturity_rating(data?, interview_notes?, session_id?)` | Computes an evidence-grounded objective suggested Vendor-Neutral ITSM maturity rating (`Initial` / `Developing` / `Defined` / `Managed` / `Optimizing`, 1.0–5.0) from 5-Dimension practice assessments and/or raw interview notes, comparing objective vs. subjective ratings, flagging Fragile Heroics and low-confidence areas, and marking uncovered domains as `Not Rated (Insufficient Evidence)`. |
+| `validate_itsm_maturity_consistency(data?, session_id?)` | Runs the deterministic Vendor-Neutral ITSM Maturity consistency gate (5-dimension derived scores, KPI/SLA alignment, traceability, benefit ranges, and Fragile Heroics). |
 | `summarize_itsm_dimension_bottlenecks(data?, session_id?)` | Computes real per-dimension averages (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement) across captured `dimension_assessments`. |
 | `simulate_itsm_maturity(data?, session_id?)` | Runs a deterministic 12-month ITSM operational efficiency simulation (Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, Change Failure Rate reduction) strictly from captured baseline metrics. |
-| `export_itsm_maturity_spreadsheet(output_path?, data?, blank_template?, session_id?)` / `import_itsm_maturity_spreadsheet(file_path?, persist?, session_id?)` | Exports or imports the bidirectional 12-tab Vendor-Neutral ITSM Maturity discovery & scoring Excel workbook (`.xlsx`). |
+| `export_itsm_maturity_spreadsheet(output_path?, data?, blank_template?, session_id?)` / `import_itsm_maturity_spreadsheet(file_path?, persist?, session_id?)` | Exports or imports the bidirectional 13-tab Vendor-Neutral ITSM Maturity discovery & scoring Excel workbook (`.xlsx`). |
 | `inspect_itsm_maturity_directory_assets(directory, ...)` / `etl_merge_itsm_maturity_extractions(extractions, ...)` | Multi-asset ITSM discovery directory inspection (literal JSON restore, `.xlsx` pre-parse, deterministic CSV ticket/change telemetry hints, chunking) and deterministic ETL merge into `itsm_maturity_data.json`. |
 | `update_itsm_maturity_assessment(update_request, field_updates?, exclude_areas?, include_areas?, filter_uncovered?, regenerate_report?, regenerate_spreadsheet?, session_id?)` | Applies telemetry updates, practice weighting presets (`enterprise_default`, `regulated_banking`, `public_sector`, `healthcare`, `saas_digital_native`, `high_velocity_devops`, `equal`), or scope filtering to omit uncovered/excluded areas, regenerating Word report and Excel workbook in lockstep. |
 | `import_image(image_base64?, image_path?, filename?, target_type?, session_id?)` | Imports a JPG/PNG process diagram, flowchart, or architecture spec image, interprets it via multimodal model (or OCR fallback), translates to canonical `process_data.json`, `requirements_summary.json`, or `cloudarch_drawio.xml`, and persists it for `session_id`. `target_type` is `"process"`, `"requirements"`, or `"cloudarch"`. |
@@ -189,13 +198,14 @@ it and confirm it's a real, non-empty document.
 uv run pytest
 ```
 
-Three files, 79 tests total:
+Four test files covering unit, helper, dispatch, MCP protocol, and domain tool integration:
 
 | File | Level | Covers |
 | --- | --- | --- |
 | `tests/test_server.py` | Integration (real MCP protocol) | Every tool called through `fastmcp.Client`'s in-memory transport, plus tests that start the server with `transport="http"` on an ephemeral port and connect over a real Streamable HTTP socket (both plain and TLS, the latter against a locally-generated self-signed cert) -- proving the network path itself works, not just the tool functions in isolation. |
 | `tests/test_server_helpers.py` | Unit | `server.py`'s internal helpers (`_domain_or_error`, `_session`, `_snapshot_mtimes`/`_new_or_changed`, `_encode_file`, `_safe_artifact_path`, `_rate_limit_client_id`, `_rate_limiting_enabled`, `_parse_args`'s SSL-flag validation, `_uvicorn_ssl_config`) called directly as plain Python functions, plus the `ToolCallRateLimitingMiddleware` class exercised against short-lived, dedicated FastMCP instances (never the shared `server.mcp` singleton -- see `tests/conftest.py`'s own comment for why). |
 | `tests/test_dispatch.py` | Unit | `dispatch.py`'s `DOMAINS` table (every domain has the right callables, variant-kwarg/diagram flags match reality) and the `_validate_then_save`/`generate_document_for` composition helpers, using stub validate/save functions rather than real domain logic. |
+| `tests/test_new_tools.py` | Integration (domain tools) | FinOps, Vendor-Neutral ITSM Maturity, objective maturity rating (`suggest_*_maturity_rating`), consistency gates (`validate_*_consistency`), Visio/MSPDI export, image import, and Agentic Web discovery tools. |
 
 The unit layer caught a real bug during development: `_session`'s
 `try/except` originally wrapped the *call* to `paths.use_session(session_id)`
@@ -206,3 +216,14 @@ rather than its `__enter__` -- since `use_session` is itself a
 `ToolError`. `tests/test_server_helpers.py::TestSession::test_an_unsafe_session_id_raises_a_tool_error_not_a_raw_value_error`
 caught it; `tests/test_server.py`'s matching regression test proves the fix
 holds through the real tool-call path too.
+
+## Trademark & Non-Affiliation Notice
+
+This MCP server is an independent, MIT-licensed open-source integration layer.
+All referenced third-party frameworks, standards, and trademarks—including **ITIL®**
+(PeopleCert / AXELOS Limited), **ISO®** (International Organization for Standardization),
+**TOGAF®** (The Open Group), **FinOps®** (FinOps Foundation / The Linux Foundation),
+**SAFe®** (Scaled Agile, Inc.), and **KCS®** (Consortium for Service Innovation)—remain
+the property of their respective owners. This server and its generated outputs are not
+affiliated with, endorsed by, sponsored by, or certified by any of these organizations.
+See [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md) for full notices.

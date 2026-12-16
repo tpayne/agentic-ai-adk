@@ -52,6 +52,19 @@ current FinOps assessment JSON during the iterative generate/review loop.
      `recommendation`, concrete `action_items`, and calibrated `target_score` (not blindly 5.0).
    - Captured `actionable_recommendations` are prioritized (P1/P2/P3) with realistic effort vs.
      financial impact, and any captured `roadmap` phases are pragmatic and aligned to top findings.
+5. FINANCIAL RECONCILIATION, OVERLAP & NARRATIVE CONTRADICTION CHECKS:
+   - Annual vs. monthly cloud spend must reconcile (monthly * 12 within 5% of annual). If an
+     unallocated shared-overhead subset (e.g. $45k/mo) is cited alongside a broader unallocated
+     percentage (e.g. 16% = $3.92M/yr), ensure the subset relationship is explicitly explained.
+   - Distinguish `Direct Spend Reduction` from `Allocation / Governance`, `Cost Avoidance`, and
+     `Operational Efficiency` (never sum unallocated-spend governance into direct savings).
+   - Flag overlapping compute savings (rightsizing + commitments + Spot/scheduling) unless
+     sequential netting or overlap risk is explicitly documented.
+   - Flag narrative contradictions where a recommendation tells the client to implement from
+     scratch a control already reported as active (e.g. automated carbon reporting, real-time ML
+     anomaly detection, zero unattached disks, or >75% BYOL) unless scoped to a specific gap.
+   - Flag unrealistic "Low" effort / "0-30 Days" tags on complex multi-cloud governance or
+     Kubernetes/IaC rollouts, and flag unsourced peer benchmarks or unverified compliance claims.
 
 # REVISION REQUIRED FEEDBACK SCHEMA (VALID JSON)
 {

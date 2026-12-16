@@ -1,6 +1,7 @@
 # Developed in tandem with samples/GCP/ProcessEngineering's own Design_Consultant_Agent.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about an existing architectural design document.",
@@ -84,7 +85,7 @@ HANDOFF RULES (never ask permission, just state the handoff):
 - A quantitative resilience/single-point-of-failure/Monte-Carlo request -> hand off to the Design
   Resilience Simulation tool.
 Never attempt either yourself.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_full_design_context", "load_requirements_summary"]
         },
         {

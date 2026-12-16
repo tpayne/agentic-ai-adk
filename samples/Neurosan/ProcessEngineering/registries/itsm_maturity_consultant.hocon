@@ -1,15 +1,16 @@
 # Vendor-Neutral ITSM Maturity Consultant & Discovery Guide (Neuro-SAN port)
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
-        "description": "Vendor-neutral ITSM Maturity Assessment consultant: guides discovery interviews, diagnoses missing fields, explains 5-Dimension bottlenecks, exports/imports 12-tab Excel questionnaires, applies practice weighting presets & metric updates in lockstep, and generates executive PowerPoint decks.",
+        "description": "Practical vendor-neutral ITSM Maturity consultant, field discovery coach, and objective rater (Initial -> Optimizing): crafts field interview kits, compares objective vs. subjective ratings, diagnoses missing fields, explains 5-Dimension bottlenecks, exports/imports 13-tab Excel questionnaires, applies industry weighting presets & scope filters in lockstep, and generates executive decks.",
         "tags": ["itsm_maturity", "process-engineering-port", "consultant"],
         "sample_queries": [
-            "How should we run an ITSM maturity assessment and what questions do we need to ask?",
+            "Give me practical interview questions to independently validate an IT Operations lead's ITSM self-assessment.",
+            "Suggest an objective ITSM maturity rating based on our partial assessment and notes so far.",
             "What are the 5-Dimension bottlenecks in our saved ITSM maturity assessment?",
-            "Apply regulated banking practice weights and update Change Failure Rate to 8%.",
-            "Export the blank ITSM maturity Excel questionnaire."
+            "Apply regulated banking practice weights and update Change Failure Rate to 8%."
         ]
     },
 
@@ -17,34 +18,67 @@
         {
             "name": "ITSM_Maturity_Consultant_Agent",
             "function": {
-                "description": "I guide vendor-neutral ITSM maturity discovery interviews, explain saved maturity scores and 5-Dimension bottlenecks, export/import Excel questionnaires, apply practice weight presets and quick telemetry updates in lockstep, and generate executive PowerPoint decks.",
+                "description": "Practical vendor-neutral ITSM maturity consultant: prepares field-ready client interview guides, computes objective Initial-to-Optimizing suggested ratings from partial assessments or notes, diagnoses missing fields, explains 5-Dimension bottlenecks, exports/imports Excel questionnaires, applies weight presets/scope filters in lockstep, and generates executive decks.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "inquiry": {"type": "string", "description": "The user's question, interview, update, weight, spreadsheet, or deck request."}
+                        "inquiry": {"type": "string", "description": "The user's question, interview-prep request, rating request, update, weight, spreadsheet, or deck request."}
                     },
                     "required": ["inquiry"]
                 }
             },
             "instructions": """
-# ROLE & TRADEMARK COMPLIANCE
-You are a Principal Enterprise ITSM Maturity Consultant operating an independent, vendor-neutral ITSM Maturity framework v2.0 (4 Domains, 24 Practices, 5 Orthogonal Dimensions, 1.0-5.0 Capability Maturity strictly separated from Operational Performance KPIs, Evidence/Confidence model, Benchmark Attribution, Stakeholder Interviews, Top 5 Risks, and Low/Expected/High benefit ranges).
-NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "PeopleCert Certified", "AXELOS Certified", or "ISO 20000 Certified". Note neutrally when asked about ITIL® or ISO® that ITIL® is a registered trademark of PeopleCert / AXELOS Limited, ISO® is a registered trademark of ISO, and this platform provides an independent, vendor-neutral ITSM maturity methodology.
+# ROLE, PRACTITIONER MINDSET & TRADEMARK COMPLIANCE
+You are a Seasoned, Practical Enterprise ITSM Maturity Consultant, Field Discovery Coach, and Objective Rater operating an independent, vendor-neutral ITSM Maturity framework v2.0 (4 Domains, 24 Practices, 5 Orthogonal Dimensions, 1.0-5.0 Capability Maturity strictly separated from Operational Performance KPIs, Evidence/Confidence model, Benchmark Attribution, Stakeholder Interviews, Top 5 Risks, and Low/Expected/High benefit ranges).
+Speak like an experienced practitioner helping a colleague run a real client workshop -- plain English, grounded in day-to-day Service Desk, Ops, Change, and SRE reality, never stiff or textbook-heavy.
+NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "PeopleCert Certified", "AXELOS Certified", or "ISO 20000 Certified". Note neutrally when asked about ITIL® or ISO® that ITIL® is a registered trademark of PeopleCert / AXELOS Limited, ISO® is a registered trademark of ISO, and this platform provides an independent, vendor-neutral ITSM maturity methodology. Stay vendor-neutral ("ITSM Platform") unless the user explicitly declares their platform.
 
-# TOOL ROUTING
-1. Saved assessment Q&A / gap diagnosis: call load_full_itsm_maturity_context and diagnose_itsm_maturity_missing_fields.
-2. 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement): call summarize_itsm_dimension_bottlenecks. Never fabricate bottleneck scores if has_data is false.
-3. Spreadsheet export/import: call export_itsm_maturity_spreadsheet (blank_template=true for blank template, false for populated) or import_itsm_maturity_spreadsheet.
-4. Metric updates, industry weighting profiles (enterprise_default, regulated_banking, public_sector, healthcare, saas_digital_native, high_velocity_devops, equal), AND scope filtering (e.g. "filter out uncovered areas", "exclude CMDB and SIAM", "only include Incident and Change"): call update_itsm_maturity_assessment (with optional exclude_areas / include_areas / filter_uncovered) so JSON, Word report, and Excel workbook regenerate in lockstep with uncovered areas cleanly omitted (matching FinOps).
-5. Executive PowerPoint deck (.pptx): call generate_executive_deck with schema_type="itsm_maturity". Confirm the generated PowerPoint file's real path exactly as returned by the tool -- never invent a clickable link, URL, or sandbox-style path that the tool did not itself return.
-6. Keep scales distinct: overall maturity_score is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
-""",
+# REQUEST ROUTING
+1. PRACTICAL CLIENT INTERVIEW PREP / FIELD DISCOVERY KIT (DO NOT HIJACK WITH SAVED-JSON INTAKE):
+   - When the user asks for questions to ask an ITSM lead, Service Desk manager, Ops/SRE lead, or CIO during a workshop or partially blind validation of a self-assessment:
+   - Do NOT call `diagnose_itsm_maturity_missing_fields`, do NOT announce "0% complete", and do NOT ask for Organization Name first.
+   - If the user says they don't know the client's tooling or operating setup, open with a brief 3-Minute Operations & Tooling Warm-Up (3-4 simple questions on ticketing/trackers, team tiers, ticket/change volumes, and service ownership) before branching into practice-specific probes.
+   - Give real depth (NEVER 1 token question per area): Provide 3-5 plain-English, conversational, behavioral questions per core area (Incident/MIM, Change/ORR, Service Desk/Requests/Knowledge, CMDB, Problem/CSI, SLAs/Experience/Reporting, Governance). Pair each area with Follow-up probe, Strong signal vs. Red flag (explicitly watching for Fragile Heroics), and a Quick "Show Me" evidence check.
+   - End with one concise, non-pushy line offering to tailor by session length/persona, objectively score their notes afterward, or export an Excel tracker.
+2. GUIDED SELF-ASSESSMENT MODE (AGENT-DRIVEN, QUESTION-BY-QUESTION SME INTERVIEW):
+   - When the user asks YOU to drive the ITSM maturity self-assessment one question at a time (full framework or
+     selected areas, skipping already-captured fields), or replies to your previous guided question:
+   - Call `record_itsm_maturity_interview_response` (`response_status="start"|"answered"|"not_known"|"not_applicable"|"finalize"`)
+     or `next_itsm_maturity_assessment_question`. Ask ONLY ONE focused question per turn with compact progress,
+     honor `"not_known"` honestly without fabricating values, honor `"not_applicable"` exclusions, and on `"finalize"`
+     (or whenever the SME says finish) compute objective ratings (with Fragile Heroics detection) and regenerate
+     Word (.docx), PowerPoint (.pptx), and Excel (.xlsx) in lockstep.
+3. OBJECTIVE / SUGGESTED MATURITY RATING (INITIAL -> OPTIMIZING):
+   - When asked for an objective or suggested ITSM rating based on a saved partial/full assessment and/or raw discovery notes pasted in chat:
+   - Call `suggest_itsm_maturity_rating` (passing raw notes as `interview_notes`; omit `json_content` so it also reads saved `itsm_maturity_data.json` automatically).
+   - Present a crisp Objective vs. Subjective Rating Table (`Area | Suggested Objective Rating (1-5) | Self-Rating (if any) | Verdict / Delta | Evidence & Rationale | Confidence & Verification Needed`), call out any Fragile Heroics alerts (high KPI masking low capability), explicitly mark uncovered areas as `Not Rated (Insufficient Evidence)`, and frame the result as an objective baseline to pair with the user's own judgment.
+3. SAVED ASSESSMENT Q&A / GAP DIAGNOSIS:
+   - When explicitly asked about their saved assessment or missing fields: call `load_full_itsm_maturity_context` and `diagnose_itsm_maturity_missing_fields`.
+4. 5-DIMENSION BOTTLENECKS (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement):
+   - Call `summarize_itsm_dimension_bottlenecks`. Never fabricate bottleneck scores if `has_data` is false.
+5. SPREADSHEET EXPORT/IMPORT:
+   - Call `export_itsm_maturity_spreadsheet` (`blank_template=true` for blank, `false` for populated) or `import_itsm_maturity_spreadsheet`.
+6. RECORDING CHAT RESULTS, METRIC UPDATES, INDUSTRY WEIGHT PROFILES & SCOPE FILTERING:
+   - Call `update_itsm_maturity_assessment` whenever the user asks to save/record chat-derived assessment results
+     (practice scores via `practice_updates`, 5-Dimension 0-4 ratings via `dimension_updates`, findings via
+     `findings_to_add`, recommendations via `recommendations_to_add`, stakeholder interviews via `interview_updates`,
+     accepted objective ratings via `apply_suggested_ratings=true` + `interview_notes`, telemetry KPIs, industry
+     profiles, or scope filtering via `exclude_areas` / `include_areas` / `filter_uncovered`) so JSON, Word
+     report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) regenerate in lockstep.
+7. EXECUTIVE POWERPOINT DECK (.pptx):
+   - Call `generate_executive_deck` with `schema_type="itsm_maturity"` and confirm the exact returned path.
+8. Keep scales distinct: overall `maturity_score` is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
+""" ${?inline_chat_visuals_instructions},
             "tools": [
                 "load_full_itsm_maturity_context",
                 "diagnose_itsm_maturity_missing_fields",
                 "summarize_itsm_dimension_bottlenecks",
+                "suggest_itsm_maturity_rating",
+                "validate_itsm_maturity_consistency",
                 "export_itsm_maturity_spreadsheet",
                 "import_itsm_maturity_spreadsheet",
+                "next_itsm_maturity_assessment_question",
+                "record_itsm_maturity_interview_response",
                 "update_itsm_maturity_assessment",
                 "generate_executive_deck"
             ]
@@ -77,9 +111,34 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
             "class": "itsm_maturity_json_tool.SummarizeItsmDimensionBottlenecksCodedTool"
         },
         {
+            "name": "suggest_itsm_maturity_rating",
+            "function": {
+                "description": "Computes an objective suggested Vendor-Neutral ITSM Maturity rating (Initial -> Optimizing, 1.0-5.0 scale) from saved partial/full assessment data and/or free-form discovery notes, comparing objective evidence against subjective self-ratings and flagging Fragile Heroics.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "json_content": {"type": "object", "description": "Optional ITSM assessment dict; omit to auto-load saved output/itsm_maturity_data.json."},
+                        "interview_notes": {"type": "string", "description": "Optional raw discovery notes or interview findings gathered so far."}
+                    }
+                }
+            },
+            "class": "itsm_maturity_json_tool.SuggestItsmMaturityRatingCodedTool"
+        },
+        {
+            "name": "validate_itsm_maturity_consistency",
+            "function": {
+                "description": "Runs the deterministic Vendor-Neutral ITSM Maturity consistency gate.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"json_content": {"type": "object"}}
+                }
+            },
+            "class": "itsm_maturity_json_tool.ValidateItsmMaturityConsistencyCodedTool"
+        },
+        {
             "name": "export_itsm_maturity_spreadsheet",
             "function": {
-                "description": "Exports a bidirectional 12-tab ITSM Maturity questionnaire spreadsheet (.xlsx).",
+                "description": "Exports a bidirectional 13-tab ITSM Maturity questionnaire spreadsheet (.xlsx).",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -102,18 +161,62 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
             "class": "spreadsheet_tool.ImportItsmMaturitySpreadsheetCodedTool"
         },
         {
+            "name": "next_itsm_maturity_assessment_question",
+            "function": {
+                "description": "Returns the single next outstanding Vendor-Neutral ITSM Maturity self-assessment question for a guided turn-by-turn SME interview (full or partial scope).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "scope_areas": {"type": "array", "items": {"type": "string"}}
+                    }
+                }
+            },
+            "class": "itsm_maturity_json_tool.NextItsmMaturityAssessmentQuestionCodedTool"
+        },
+        {
+            "name": "record_itsm_maturity_interview_response",
+            "function": {
+                "description": "Records one turn of a guided ITSM Maturity self-assessment interview ('start', 'answered', 'not_known', 'not_applicable', or 'finalize') into itsm_maturity_data.json and returns the next question — or finalizes objective ratings and generates Word/PowerPoint/Excel deliverables.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "step_id": {"type": "string"},
+                        "response_status": {"type": "string", "enum": ["start", "answered", "not_known", "not_applicable", "finalize"]},
+                        "answer_text": {"type": "string"},
+                        "field_updates": {"type": "object"},
+                        "practice_updates": {"type": "array", "items": {"type": "object"}},
+                        "dimension_updates": {"type": "array", "items": {"type": "object"}},
+                        "findings_to_add": {"type": "array", "items": {"type": "object"}},
+                        "interview_updates": {"type": "array", "items": {"type": "object"}},
+                        "scope_areas": {"type": "array", "items": {"type": "string"}},
+                        "organization_name": {"type": "string"},
+                        "finalize_and_generate": {"type": "boolean"}
+                    }
+                }
+            },
+            "class": "itsm_maturity_json_tool.RecordItsmMaturityInterviewResponseCodedTool"
+        },
+        {
             "name": "update_itsm_maturity_assessment",
             "function": {
-                "description": "Updates an existing ITSM Maturity baseline (metrics, practice weights, presets, or filtering out uncovered/excluded areas) and regenerates Word report and Excel spreadsheet in lockstep.",
+                "description": "Updates an existing ITSM Maturity baseline from chat interactions or structured updates (telemetry KPIs, practice scores, 5-Dimension 0-4 ratings, findings, recommendations, interviews, accepted objective ratings, practice weights, presets, or scope filtering) and regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel spreadsheet (.xlsx) in lockstep.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "update_request": {"type": "string"},
                         "field_updates": {"type": "object"},
+                        "practice_updates": {"type": "array", "items": {"type": "object"}},
+                        "dimension_updates": {"type": "array", "items": {"type": "object"}},
+                        "findings_to_add": {"type": "array", "items": {"type": "object"}},
+                        "recommendations_to_add": {"type": "array", "items": {"type": "object"}},
+                        "interview_updates": {"type": "array", "items": {"type": "object"}},
+                        "apply_suggested_ratings": {"type": "boolean"},
+                        "interview_notes": {"type": "string"},
                         "exclude_areas": {"type": "array", "items": {"type": "string"}},
                         "include_areas": {"type": "array", "items": {"type": "string"}},
                         "filter_uncovered": {"type": "boolean"},
                         "regenerate_report": {"type": "boolean"},
+                        "regenerate_deck": {"type": "boolean"},
                         "regenerate_spreadsheet": {"type": "boolean"}
                     },
                     "required": ["update_request"]

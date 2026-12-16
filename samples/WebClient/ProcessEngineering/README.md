@@ -162,11 +162,12 @@ sending a new one) cancels whatever was already playing, reverting its button ba
 rather than queuing or overlapping. Nothing is spoken automatically — this is strictly on request,
 per reply.
 
-**Mute and volume**, in the sidebar footer (same spot as the light/dark theme toggle): the
-speaker button mutes/unmutes voice output entirely (muting instantly cancels anything currently
-speaking), and the slider sets playback volume from 0–100%. Both settings persist in this
-browser's `localStorage`, the same way the connection settings and theme choice do. This same
-toggle also gates the turn-completion chime/notification below — "voice off" means both.
+**Theme mode, mute and volume**, in the sidebar footer. Theme follows the system setting by
+default, with explicit Light and Dark options; the selection persists in this browser's
+`localStorage`. The speaker button mutes/unmutes voice output entirely (muting instantly cancels
+anything currently speaking), and the slider sets playback volume from 0–100%. Both voice
+preferences persist in `localStorage`. The mute setting also gates the turn-completion
+chime/notification below — "voice off" means both.
 
 ## Turn-completion notification
 
@@ -464,14 +465,31 @@ credential being carried cross-origin for a permissive CORS policy to leak.
   markdown-lite renderer in `app.js` (bold/italic/inline code/code blocks/links/lists/headings
   1–6/tables and chart blocks) is self-contained, so the page keeps working with no internet
   access beyond the REST calls themselves.
-- **Charts in agent replies.** A fenced `chart` block containing JSON renders locally as an SVG;
-  supported types are `bar`, `line`, `heatmap`, and `gauge`. Bar and line charts use `data` points
-  with `label` and numeric `value` fields; heatmaps use `rows`, `columns`, and a matching numeric
-  `values` matrix; gauges use `value`, with optional `min`, `max`, `label`, and `unit`. For example:
-  ```chart
-  {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}
-  ```
-  Invalid or unsupported chart blocks remain visible as source text.
+- **Inline charts, dashboards & diagrams in agent replies.** Fenced `chart` or `diagram` blocks
+  containing JSON render locally inside the chat bubble as safe, theme-aware SVGs with **Expand**
+  (native `<dialog closedby="any">` lightbox) and **PNG** (2× resolution export) controls.
+  - **Charts & executive visuals:** `bar` (single-series, multi-series grouped, horizontal, benchmark
+    line), `line` (single/multi-series), `heatmap` (`blue`, `rag` Red/Amber/Green, `confidence`, and
+    custom `cellLabels`), `gauge` (classic arc or multi-band FinOps/ITSM maturity speedometer with
+    `target` and `benchmark` markers), `radar` (5-Lens / 5-Dimension spider chart), `waterfall`
+    (cost/savings bridge), `matrix`/`scatter` (2×2 prioritization matrix), and `donut`/`pie`.
+  - **Process & architecture diagrams:** `swimlane` (actor lanes, tasks, decisions, handoff arrows),
+    `pert` (PERT/CPM activity network with automatic critical-path highlighting), `gantt` (project
+    plan/MMP timeline with summaries and milestones), and `architecture`/`flow` (zoned cloud/system
+    diagrams).
+  - **Live session artifact embeds (`"type": "artifact"`):** embeds the connected session's real
+    generated artifacts directly in chat (`cloudarch`, `process_flow_vsdx`, `design_flow_vsdx`,
+    `cloudarch_vsdx`, `portfolio_backlog_project_plan`, `proposal_response_project_plan`,
+    `portfolio_backlog_pert_cpm`, `proposal_response_pert_cpm`, plus auto-visualized `process`,
+    `design`, `itsm`, `finops`, `itsm_maturity`, and `enterprise_architecture` JSON artifacts) with
+    **Refresh** and **Diagrams Tab** shortcuts. For example:
+    ```chart
+    {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}
+    ```
+    Invalid or unsupported chart blocks remain visible as source text.
+- **Resizable chat replies.** The transcript spans the available page width. Drag the subtle
+  resize handle on an assistant reply bubble to adjust its width and height; **Auto-arrange chat**
+  restores the default size and returns to the latest message.
 - **Retry with backoff.** Used for the `/chat` fallback path (see Streaming above): a request that
   fails with a transient network error or a `429`/`502`/`503`/`504` is retried automatically (up to
   2 extra attempts, exponential backoff) — a `400`/`401` is not retried, since retrying the exact
@@ -481,7 +499,7 @@ credential being carried cross-origin for a permissive CORS policy to leak.
   API key is configured. `app.js` instead reads `/chat/stream`'s response body directly via
   `fetch()` + `ReadableStream`, parsing the same `data: {...}\n\n` framing SSE uses by hand — same
   wire format, just read manually instead of through `EventSource`.
-- **Light/dark theme**, following the OS preference by default, with a manual override saved
+- **Theme mode** — follows the OS preference by default, with Light and Dark selections saved
   locally.
 - **Responsive** — the sidebar collapses behind a menu button below ~860px wide.
 

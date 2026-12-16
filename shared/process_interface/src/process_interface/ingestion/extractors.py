@@ -11,6 +11,7 @@ import os
 from typing import Any, Dict, Optional
 
 from process_toolkit.ingestion.extractors import (
+    extract_attachment_text,
     import_image as _toolkit_import_image,
     interpret_image_with_model,
     load_directory_context,
@@ -23,6 +24,7 @@ from process_interface import _transport, config, paths
 from process_interface.schema._common import mirror_local_copy
 
 __all__ = [
+    "extract_attachment_text",
     "import_image",
     "interpret_image_with_model",
     "load_directory_context",

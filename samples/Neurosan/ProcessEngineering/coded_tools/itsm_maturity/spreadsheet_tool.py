@@ -11,7 +11,7 @@ from process_interface.itsm_maturity.validation import ItsmMaturityMissingCritic
 
 
 class ExportItsmMaturitySpreadsheetCodedTool(CodedTool):
-    """Exports a bidirectional 12-tab ITSM Maturity questionnaire spreadsheet (.xlsx)."""
+    """Exports a bidirectional 13-tab ITSM Maturity questionnaire spreadsheet (.xlsx)."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> str:
         output_path: Optional[str] = args.get("output_path") if isinstance(args, dict) else None

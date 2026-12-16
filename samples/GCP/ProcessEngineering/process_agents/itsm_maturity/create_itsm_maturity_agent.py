@@ -6,7 +6,7 @@ from google.adk.agents import LoopAgent, SequentialAgent
 from ..common.utils import getProperty
 from .analysis_agent import itsm_maturity_analysis_agent, reset_itsm_maturity_pipeline_state
 from .itsm_maturity_agent import itsm_maturity_agent
-from .reviewer_agent import itsm_maturity_reviewer_agent
+from .reviewer_agent import itsm_maturity_loop_reviewer_agent
 from ..common.doc_creation_agent import build_doc_creation_agent
 from ..common.utils_agent import (
     stop_controller_agent,
@@ -50,15 +50,15 @@ stop_controller_agent_instance = ProcessAgent(
 )
 
 itsm_maturity_reviewer_loop_instance = ProcessLlmAgent(
-    name=itsm_maturity_reviewer_agent.name + "_Loop_Inst",
-    model=itsm_maturity_reviewer_agent.model,
-    description=itsm_maturity_reviewer_agent.description,
-    instruction=itsm_maturity_reviewer_agent.instruction,
-    tools=itsm_maturity_reviewer_agent.tools,
-    generate_content_config=itsm_maturity_reviewer_agent.generate_content_config,
-    output_key=itsm_maturity_reviewer_agent.output_key,
-    before_model_callback=itsm_maturity_reviewer_agent.before_model_callback,
-    after_model_callback=itsm_maturity_reviewer_agent.after_model_callback,
+    name=itsm_maturity_loop_reviewer_agent.name + "_Loop_Inst",
+    model=itsm_maturity_loop_reviewer_agent.model,
+    description=itsm_maturity_loop_reviewer_agent.description,
+    instruction=itsm_maturity_loop_reviewer_agent.instruction,
+    tools=itsm_maturity_loop_reviewer_agent.tools,
+    generate_content_config=itsm_maturity_loop_reviewer_agent.generate_content_config,
+    output_key=itsm_maturity_loop_reviewer_agent.output_key,
+    before_model_callback=itsm_maturity_loop_reviewer_agent.before_model_callback,
+    after_model_callback=itsm_maturity_loop_reviewer_agent.after_model_callback,
 )
 
 itsm_maturity_review_loop = LoopAgent(
@@ -78,8 +78,9 @@ full_itsm_maturity_pipeline = SequentialAgent(
     description=(
         "Use this tool ONLY when the user wants to CREATE or CONDUCT a vendor-neutral "
         "ITSM / Service Management maturity assessment or discovery (evaluating service "
-        "operations maturity, scoring 4 domains / 20 practices / 5 dimensions, suggesting "
-        "modernization improvements, and generating a client-ready Word report and executive deck). "
+        "operations maturity, scoring 4 domains / 24 practices / 5 dimensions, suggesting "
+        "modernization improvements, and generating a client-ready Word report, executive deck, "
+        "and Excel maturity workbook). "
         "Do NOT confuse with Full_ITSM_Pipeline (which authors operational ITSM SOP/process docs)."
     ),
     sub_agents=[

@@ -591,7 +591,7 @@ def extract_top_risks(data: Optional[Dict[str, Any]], limit: int = 5) -> List[Di
                 sev = str(r.get("severity") or "High").strip()
                 pid = str(r.get("practice_id") or "").strip()
                 profile_elevated = bool(pid and pid in prio_pids)
-                if profile_elevated and sev.lower() == "high":
+                if ind_prof.get("canonical_profile") not in ("enterprise_default", "equal") and profile_elevated and sev.lower() == "high":
                     sev = "Critical"
                 out.append({
                     "rank": int(r.get("rank") or idx),
@@ -753,6 +753,8 @@ def apply_platform_terminology(text: str, data: Optional[Dict[str, Any]] = None)
         return text
     out = re.sub(r"\bServiceNow\s+(?:ITSM|Change\s+API|Change|KCS|Platform)\b", lambda m: "ITSM Platform " + m.group(0).split(" ", 1)[1] if "ITSM" not in m.group(0) and "Platform" not in m.group(0) else "ITSM Platform", text, flags=re.IGNORECASE)
     out = re.sub(r"\bServiceNow\b", "ITSM Platform", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bCMDB\s*/\s*CSDM\b", "CMDB & Service Data Model", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bCSDM\b", "Service Data Model", out, flags=re.IGNORECASE)
     return out
 
 
@@ -1808,6 +1810,13 @@ def synchronize_itsm_maturity_derived_scores(data: Dict[str, Any]) -> Dict[str, 
         conf = compute_assessment_confidence(data)
         if conf.get("has_data"):
             es["overall_confidence_pct"] = conf["overall_confidence_pct"]
+            ac_blk = data.get("assessment_confidence")
+            if isinstance(ac_blk, dict):
+                ac_blk["overall_confidence_pct"] = conf["overall_confidence_pct"]
+                ac_blk["overall_confidence_label"] = conf["overall_confidence_label"]
+            for mh in (data.get("maturity_history") or []):
+                if isinstance(mh, dict) and str(mh.get("status") or "").strip().lower() == "current":
+                    mh["confidence_pct"] = conf["overall_confidence_pct"]
     return prof
 
 
@@ -1858,3 +1867,316 @@ def enforce_itsm_maturity_consistency_gate(
     if strict and not pre_check["consistent"]:
         raise ItsmMaturityConsistencyError(pre_check["issues"], artifact_label=artifact_label)
     return {"data": working, "consistent": pre_check["consistent"], "issues": pre_check["issues"]}
+
+
+# ==============================================================================
+# OBJECTIVE SUGGESTED MATURITY RATING ENGINE (INITIAL -> OPTIMIZING)
+# ==============================================================================
+
+_ITSM_DOMAIN_KEY_LABELS: Dict[str, str] = {
+    "service_strategy_and_portfolio": "Service Strategy, Ownership, Portfolio & GRC",
+    "service_desk_and_experience": "Service Desk, Request Automation & Knowledge",
+    "incident_and_event_ops": "Incident, Major Incident, Event & AI Ops",
+    "problem_and_improvement": "Problem Management, Product Model & CSI",
+    "change_and_release": "Service Design (ORR), Change & Release",
+    "cmdb_and_asset_mgmt": "Configuration, CMDB & IT Asset Management",
+    "service_levels_and_resilience": "SLA/XLA/DEX, SRE, Continuity & Data Reporting",
+    "supplier_and_security_ops": "Supplier/SIAM & Security Access Operations",
+}
+
+
+def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Extracts conservative, evidence-based capability signals from free-form ITSM discovery
+    interview notes (strictly noting KPI vs. capability separation)."""
+    if not notes or not isinstance(notes, str) or not notes.strip():
+        return {}
+    text = notes.strip()
+    low = text.lower()
+    signals: Dict[str, List[Dict[str, Any]]] = {}
+
+    def _add(dom: str, score: float, reason: str, conf: str = "Medium") -> None:
+        signals.setdefault(dom, []).append({"score": score, "reason": reason, "confidence": conf})
+
+    # Change & ORR
+    if re.search(r"manual\s+(?:weekly\s+)?cab|spreadsheet\s+cab|no\s+(?:formal\s+)?orr|missing\s+orr", low):
+        _add("change_and_release", 2.0, "Manual CAB / missing Operational Readiness Reviews (ORR) indicates Developing capability (2.0)", "Low")
+    elif re.search(r"ci/?cd\s+change\s+(?:gate|auto)|policy[-\s]?as[-\s]?code\s+change|automated\s+orr", low):
+        _add("change_and_release", 4.1, "Automated CI/CD change gates / enforced ORR indicates Managed capability (4.1)", "Medium")
+    m_cfr = re.search(r"(?:cfr|change\s+failure\s+rate)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_cfr:
+        cfr = float(m_cfr.group(1))
+        if cfr > 12:
+            _add("change_and_release", 1.8, f"KPI signal: Change Failure Rate {cfr:g}% (>12% high-risk threshold)")
+        elif cfr > 6:
+            _add("change_and_release", 2.8, f"KPI signal: Change Failure Rate {cfr:g}% (6–12% moderate)")
+        else:
+            _add("change_and_release", 3.9, f"KPI signal: Change Failure Rate {cfr:g}% (<=6% target)")
+
+    # CMDB
+    m_cmdb = re.search(r"cmdb\s+accuracy[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_cmdb:
+        acc = float(m_cmdb.group(1))
+        if acc >= 90:
+            _add("cmdb_and_asset_mgmt", 4.0, f"CMDB accuracy reported at {acc:g}% (>=90% Managed)")
+        elif acc >= 75:
+            _add("cmdb_and_asset_mgmt", 3.0, f"CMDB accuracy reported at {acc:g}% (75–89% Defined)")
+        else:
+            _add("cmdb_and_asset_mgmt", 1.9, f"CMDB accuracy reported at {acc:g}% (<75% Developing/Initial)")
+    if re.search(r"manual\s+(?:ci|cmdb)|flat\s+ci\s+list|no\s+dependency\s+map|spreadsheet\s+asset", low):
+        _add("cmdb_and_asset_mgmt", 1.8, "Manual CI maintenance / missing service dependency mapping (Developing)", "Low")
+    elif re.search(r"auto(?:mated)?\s+discovery.*service\s+map|dynamic\s+service\s+map", low):
+        _add("cmdb_and_asset_mgmt", 4.0, "Automated discovery with service dependency mapping (Managed)", "Medium")
+
+    # Service Desk / Requests / Knowledge
+    m_fcr = re.search(r"(?:fcr|first[\s-]contact\s+resolution)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_fcr:
+        fcr = float(m_fcr.group(1))
+        if fcr >= 75:
+            _add("service_desk_and_experience", 4.0, f"FCR reported at {fcr:g}% (>=75% Managed)")
+        elif fcr >= 62:
+            _add("service_desk_and_experience", 3.0, f"FCR reported at {fcr:g}% (62–74% Defined)")
+        else:
+            _add("service_desk_and_experience", 2.0, f"FCR reported at {fcr:g}% (<62% Developing)")
+    if re.search(r"fragmented\s+wiki|no\s+kcs|siloed\s+knowledge|manual\s+request\s+approval", low):
+        _add("service_desk_and_experience", 2.0, "Fragmented wikis / manual request approvals (Developing)", "Low")
+    elif re.search(r"kcs\s+solve[-\s]?loop|automated\s+request\s+fulfill|virtual\s+agent\s+deflect", low):
+        _add("service_desk_and_experience", 4.0, "Embedded KCS / automated request fulfillment (Managed)", "Medium")
+
+    # Incident & Event Ops
+    m_mttr = re.search(r"(?:p1\s+)?mttr[^0-9\n]{0,20}(\d+(?:\.\d+)?)\s*(?:m|min)", text, re.IGNORECASE)
+    if m_mttr:
+        mins = float(m_mttr.group(1))
+        if mins <= 45:
+            _add("incident_and_event_ops", 4.1, f"P1 MTTR reported at {mins:g} min (<=45 min Managed)")
+        elif mins <= 90:
+            _add("incident_and_event_ops", 3.0, f"P1 MTTR reported at {mins:g} min (46–90 min Defined)")
+        else:
+            _add("incident_and_event_ops", 2.0, f"P1 MTTR reported at {mins:g} min (>90 min Developing)")
+    if re.search(r"alert\s+storm|noisy\s+alert|email\s+alert", low):
+        _add("incident_and_event_ops", 2.0, "Uncorrelated alert noise / email alerting (Developing)", "Low")
+    elif re.search(r"aiops\s+correlat|24x7\s+major\s+incident|automated\s+triage", low):
+        _add("incident_and_event_ops", 3.8, "Structured MIM / AIOps correlation (Defined/Managed)", "Medium")
+
+    # Problem & CSI
+    m_rep = re.search(r"repeat\s+incident[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    if m_rep:
+        rep = float(m_rep.group(1))
+        if rep <= 10:
+            _add("problem_and_improvement", 4.0, f"Repeat incident rate at {rep:g}% (<=10% Managed)")
+        elif rep <= 18:
+            _add("problem_and_improvement", 3.0, f"Repeat incident rate at {rep:g}% (11–18% Defined)")
+        else:
+            _add("problem_and_improvement", 2.0, f"Repeat incident rate at {rep:g}% (>18% Developing)")
+    if re.search(r"no\s+(?:proactive\s+)?problem|reactive\s+rca\s+only", low):
+        _add("problem_and_improvement", 2.0, "Reactive-only Problem management (Developing)", "Low")
+
+    # Assurance / SRE / Data Reporting
+    if re.search(r"manual\s+spreadsheet\s+report|conflicting\s+kpi|no\s+sre\s+error\s+budget|no\s+xla|watermelon\s+sla", low):
+        _add("service_levels_and_resilience", 2.1, "Manual KPI spreadsheets / no SRE error budgets or XLA telemetry (Developing)", "Low")
+    elif re.search(r"slo\s+error\s+budget|live\s+xla|dex\s+telemetry|single[-\s]?source\s+bi", low):
+        _add("service_levels_and_resilience", 4.0, "SRE error budgets / live XLA-DEX & governed BI reporting (Managed)", "Medium")
+
+    # Strategy & Ownership
+    if re.search(r"no\s+(?:named\s+)?service\s+owner|owners?\s+on\s+paper|manual\s+pre[-\s]?audit", low):
+        _add("service_strategy_and_portfolio", 2.1, "Unempowered Service Owners / manual audit evidence (Developing)", "Low")
+    elif re.search(r"empowered\s+service\s+owner|automated\s+grc\s+control", low):
+        _add("service_strategy_and_portfolio", 4.0, "Empowered Service Owners & automated GRC evidence (Managed)", "Medium")
+
+    return signals
+
+
+def suggest_itsm_maturity_rating(
+    json_content: Optional[Dict[str, Any]] = None,
+    interview_notes: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Deterministically computes an objective suggested Vendor-Neutral ITSM Maturity rating
+    (Initial / Developing / Defined / Managed / Optimizing on 1.0–5.0 scale) from captured
+    assessment data (partial or full) and/or free-form discovery notes, comparing objective
+    evidence against any subjective self-assessed ratings and flagging Fragile Heroics.
+
+    Never fabricates ratings for areas with no captured evidence.
+    """
+    from ..schema.itsm_maturity_json import load_master_itsm_maturity_json
+    from ..docgen.itsm_maturity_charts import resolve_itsm_maturity_profile
+    from .taxonomy import TRADEMARK_NOTICE_SHORT, domain_effective_weight
+    from .weights import compute_weighted_average, resolve_weights
+
+    data: Dict[str, Any] = {}
+    if isinstance(json_content, dict) and json_content:
+        data = json_content
+    else:
+        persisted = load_master_itsm_maturity_json()
+        if isinstance(persisted, dict):
+            data = persisted
+
+    note_signals = _extract_itsm_signals_from_notes(interview_notes or "")
+    has_saved = has_any_captured_assessment_data(data)
+    profile = resolve_itsm_maturity_profile(data) if has_saved else {"domains": [], "assessed_practice_count": 0}
+    conf_info = compute_assessment_confidence(data) if has_saved else {"has_data": False}
+    resolved_w = resolve_weights(data)
+    sc_weights = resolved_w.get("scorecard_area_weights") or {}
+    doms_blk = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else {}
+
+    # Index 5-dimension derived practice scores by domain_data_key
+    prac_by_id = {p.id: p for p in ITSM_PRACTICES}
+    practice_scores_by_dk: Dict[str, List[Dict[str, Any]]] = {}
+    for d in (profile.get("domains") or []):
+        for p in (d.get("practices") or []):
+            if p.get("assessed") and p.get("current_score") is not None:
+                spec = prac_by_id.get(p["id"])
+                if spec:
+                    practice_scores_by_dk.setdefault(spec.domain_data_key, []).append(p)
+
+    domain_ratings: List[Dict[str, Any]] = []
+    unassessed_areas: List[str] = []
+    weighted_pairs: List[tuple] = []
+
+    for dk, dk_label in _ITSM_DOMAIN_KEY_LABELS.items():
+        dom_dict = doms_blk.get(dk) if isinstance(doms_blk.get(dk), dict) else {}
+        subj_label = dom_dict.get("maturity") or dom_dict.get("maturity_level")
+        subj_clean = str(subj_label).strip() if has_captured_value(subj_label) else None
+        subj_score = maturity_label_to_score(subj_clean, default=-1.0) if subj_clean else None
+        if subj_score is not None and subj_score < 0:
+            subj_score = None
+
+        scores: List[float] = []
+        evidence_signals: List[str] = []
+        confs: List[str] = []
+
+        # 1. Authoritative 5-Dimension derived practice scores in this area
+        for p in practice_scores_by_dk.get(dk, []):
+            sc = float(p["current_score"])
+            scores.append(sc)
+            c_lbl = str(p.get("confidence") or "Medium")
+            confs.append(c_lbl)
+            evidence_signals.append(
+                f"{p['id']} {p['short_name']}: {p.get('score_display') or f'{sc:.1f}'} ({p['current_maturity']}, {p.get('scoring_basis') or 'Assessed'})"
+            )
+
+        # 2. Interview notes signals
+        for ns in note_signals.get(dk, []):
+            scores.append(float(ns["score"]))
+            confs.append(str(ns.get("confidence") or "Low"))
+            evidence_signals.append(f"Interview Note: {ns['reason']}")
+
+        if not scores:
+            unassessed_areas.append(dk_label)
+            continue
+
+        obj_score = round(sum(scores) / len(scores), 2)
+        obj_rating = score_to_maturity_level(obj_score)
+        w_pct = round(float(domain_effective_weight(dk, sc_weights)), 1)
+        weighted_pairs.append((obj_score, w_pct))
+
+        delta: Optional[float] = None
+        verdict = "No Self-Rating Provided"
+        if subj_score is not None:
+            delta = round(subj_score - obj_score, 2)
+            if subj_clean and subj_clean.lower() == obj_rating.lower() and abs(delta) < 0.6:
+                verdict = "Confirmed (Aligned)"
+            elif delta >= 0.6:
+                verdict = f"Likely Over-Rated / Optimism Bias (+{delta:.2f} vs. objective evidence)"
+            elif delta <= -0.6:
+                verdict = f"Likely Under-Rated ({delta:.2f} vs. objective evidence)"
+            else:
+                verdict = "Broadly Aligned (Minor Variance)"
+
+        area_conf = (
+            "Low" if any(c in ("Low", "Assumed") for c in confs)
+            else ("High" if confs and all(c == "High" for c in confs) else "Medium")
+        )
+        verif = (
+            "Validate via 90-day ITSM platform export & sampled ticket/change audit."
+            if area_conf == "Low" or (delta is not None and abs(delta) >= 0.6)
+            else "Evidence-backed; verify sustained trend at next quarterly review."
+        )
+        domain_ratings.append({
+            "area_key": dk,
+            "area_label": dk_label,
+            "weight_pct": w_pct,
+            "suggested_score": obj_score,
+            "suggested_rating": obj_rating,
+            "subjective_rating": subj_clean,
+            "subjective_score": subj_score,
+            "delta": delta,
+            "verdict": verdict,
+            "confidence": area_conf,
+            "evidence_count": len(scores),
+            "evidence_signals": evidence_signals[:5],
+            "verification_needed": verif,
+        })
+
+    if not domain_ratings:
+        return {
+            "has_data": False,
+            "framework": "Vendor-Neutral ITSM Maturity Model v2.0 (Initial / Developing / Defined / Managed / Optimizing)",
+            "scoring_scale": "1.0–5.0 (Initial < 1.6 | Developing 1.6–2.59 | Defined 2.6–3.59 | Managed 3.6–4.39 | Optimizing >= 4.4); 5 Dimensions 0–4 each (0–20 total)",
+            "trademark_notice": TRADEMARK_NOTICE_SHORT,
+            "message": (
+                "No ratable ITSM capability scores, 5-Dimension ratings, operational KPIs, or interview notes have been "
+                "captured yet. Share partial discovery notes or persist assessment inputs to generate an objective rating."
+            ),
+            "domain_ratings": [],
+            "unassessed_areas": list(_ITSM_DOMAIN_KEY_LABELS.values()),
+        }
+
+    # Prefer exact 24-practice weighted profile score when full/partial saved practices exist and no extra note overrides
+    if profile.get("overall_current") is not None and not note_signals:
+        overall_score = round(float(profile["overall_current"]), 2)
+    else:
+        overall_score = compute_weighted_average(weighted_pairs)
+    overall_rating = score_to_maturity_level(overall_score) if overall_score is not None else "Developing"
+
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    subj_ov_label = str(es["overall_maturity"]).strip() if has_captured_value(es.get("overall_maturity")) else None
+    subj_ov_score: Optional[float] = None
+    if isinstance(es.get("maturity_score"), (int, float)) and not isinstance(es.get("maturity_score"), bool):
+        subj_ov_score = round(float(es["maturity_score"]), 2)
+    elif subj_ov_label:
+        parsed_ov = maturity_label_to_score(subj_ov_label, default=-1.0)
+        subj_ov_score = parsed_ov if parsed_ov >= 0.0 else None
+
+    ov_delta: Optional[float] = None
+    ov_verdict = "No Self-Rating Provided"
+    if subj_ov_score is not None and overall_score is not None:
+        ov_delta = round(subj_ov_score - overall_score, 2)
+        if subj_ov_label and subj_ov_label.lower() == overall_rating.lower() and abs(ov_delta) < 0.5:
+            ov_verdict = "Confirmed (Aligned)"
+        elif ov_delta >= 0.5:
+            ov_verdict = f"Likely Over-Rated / Optimism Bias (+{ov_delta:.2f} vs. objective evidence)"
+        elif ov_delta <= -0.5:
+            ov_verdict = f"Likely Under-Rated ({ov_delta:.2f} vs. objective evidence)"
+        else:
+            ov_verdict = "Broadly Aligned (Minor Variance)"
+
+    heroics = detect_fragile_heroics(data) if has_saved else []
+    low_pracs = extract_low_confidence_practices(profile, include_medium_if_none=False) if has_saved else []
+    ov_conf = (
+        f"{conf_info['overall_confidence_label']} ({conf_info['overall_confidence_pct']:.0f}%)"
+        if conf_info.get("has_data")
+        else ("Medium" if any(d["confidence"] != "Low" for d in domain_ratings) else "Low")
+    )
+
+    return {
+        "has_data": True,
+        "organization_name": get_captured_organization_name(data) or "Unassigned / Interview Notes",
+        "framework": "Vendor-Neutral ITSM Maturity Model v2.0 (Initial / Developing / Defined / Managed / Optimizing)",
+        "scoring_scale": "1.0–5.0 (Initial < 1.6 | Developing 1.6–2.59 | Defined 2.6–3.59 | Managed 3.6–4.39 | Optimizing >= 4.4); 5 Dimensions 0–4 each (0–20 total)",
+        "overall_suggested_score": overall_score,
+        "overall_suggested_rating": overall_rating,
+        "confidence_weighted_score": profile.get("confidence_weighted_current"),
+        "uncertainty_band": profile.get("overall_uncertainty_band"),
+        "overall_confidence": ov_conf,
+        "assessed_area_count": len(domain_ratings),
+        "total_area_count": len(_ITSM_DOMAIN_KEY_LABELS),
+        "coverage_percentage": round((len(domain_ratings) / len(_ITSM_DOMAIN_KEY_LABELS)) * 100.0, 1),
+        "subjective_overall_rating": subj_ov_label,
+        "subjective_overall_score": subj_ov_score,
+        "overall_delta": ov_delta,
+        "overall_verdict": ov_verdict,
+        "domain_ratings": domain_ratings,
+        "unassessed_areas": unassessed_areas,
+        "fragile_heroics_alerts": heroics,
+        "low_confidence_practices": low_pracs[:5],
+        "trademark_notice": TRADEMARK_NOTICE_SHORT,
+    }

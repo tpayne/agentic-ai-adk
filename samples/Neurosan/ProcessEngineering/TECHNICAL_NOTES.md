@@ -1277,6 +1277,61 @@ design for resilience and scalability."
 
 ---
 
+## Sample Prompts — FinOps & ITSM Maturity Assessments & Inline Chat Graphics
+
+The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```diagram ```` JSON blocks directly inside chat replies as interactive, expandable, PNG-exportable SVG visuals — and can also hydrate live saved session artifacts (`finops`, `itsm_maturity`, `cloudarch`, Visio `.vsdx`, MMP/ProjectLibre Gantt, and PERT/CPM PNGs) inline.
+
+### FinOps Assessment & Inline Visuals
+
+- "I am running a partially blind interview with a FinOps lead on Azure (not sure which services they use yet) to validate their self-assessment. Give me practical behavioral questions and 'show me' checks."
+- "Give me an objective suggested Crawl/Walk/Run maturity rating based on the notes we gathered so far and compare it against their self-assessment."
+- "Show me our FinOps maturity gauge in chat."
+- "Plot our 4 FinOps Foundation domains vs. target and benchmark as a horizontal bar chart."
+- "Show our FinOps 5-Lens radar chart (Knowledge, Process, Metrics, Adoption, Automation) in chat."
+- "Show a RAG heatmap of our FinOps capabilities comparing current vs. target."
+- "Show our 12-month cloud spend savings waterfall bridge in chat."
+- "Plot our FinOps recommendations on an Effort vs. Impact 2x2 prioritization matrix."
+- "Show our cloud spend distribution as a donut chart."
+- "Show our saved FinOps dashboard visuals directly in chat." *(live session embed: `artifact: "finops"`, views: `dashboard`, `gauge`, `domains`, `radar`)*
+
+### Vendor-Neutral ITSM Maturity Assessment & Inline Visuals
+
+- "I am preparing for a discovery session with an ITSM lead and Service Desk manager to validate their maturity self-assessment. Give me practical field questions and Fragile Heroics red flags."
+- "Suggest an objective ITSM maturity rating (Initial to Optimizing) from our discovery notes so far and flag any Fragile Heroics."
+- "Show our ITSM maturity gauge in chat."
+- "Show the ITSM practice maturity and confidence RAG heatmap."
+- "Show our ITSM 5-Dimension radar chart (Governance, Process, People, Automation, Metrics)."
+- "Plot our 4 ITSM domains comparing current vs. target vs. benchmark."
+- "Show the 12-month IT Ops operational efficiency waterfall bridge."
+- "Show our 3-year ITSM maturity trajectory line chart (2026–2028)."
+- "Draw our Major Incident (P1) triage and escalation swimlane in chat."
+- "Show our ITSM modernization roadmap as a Gantt chart."
+- "Embed our saved ITSM maturity dashboard directly in chat." *(live session embed: `artifact: "itsm_maturity"`, views: `dashboard`, `gauge`, `heatmap`, `radar`)*
+
+### Cross-Domain Diagrams & Live Session Artifact Embeds
+
+- "Show our transformation plan as a PERT/CPM network diagram highlighting the critical path."
+- "Draw our FinOps & ITSM telemetry reference architecture in chat."
+- "Embed our saved cloud architecture diagram in chat." *(live session embed: `artifact: "cloudarch"`)*
+- "Show the Visio process diagram inline in chat." *(live session embed: `artifact: "process_flow_vsdx"` / `"design_flow_vsdx"` / `"cloudarch_vsdx"`)*
+- "Show our project plan Gantt and PERT/CPM diagram in chat." *(live session embed: `artifact: "portfolio_backlog_project_plan"` / `"portfolio_backlog_pert_cpm"`)*
+
+### Guided Turn-by-Turn Self-Assessment (Agent-Driven SME Interview)
+
+- "Start a guided FinOps self-assessment for Contoso Retail and ask me the questions one at a time."
+- "Walk me through just Cost Allocation, Rate Optimization, and Governance in our FinOps assessment — ask one question per turn."
+- "Start a guided ITSM maturity self-assessment for Apex Global and interview me step by step on what's still outstanding."
+- *(During any turn)*: Answer with what you know, say **"Not known"** to record an honest verification gap without guessing, say **"N/A"** to exclude an out-of-scope area, or say **"That's all I have — finish and generate the rating and deliverables"** at any point to compute objective ratings and build `.docx`, `.pptx`, and `.xlsx` in lockstep.
+
+### Updating Assessment JSON from Chat & Regenerating All Assets
+
+- "Record our agreed Rate Optimization score (3.4, High confidence), Cost Allocation 5-Lens scores (3/2/3/2/1), and the non-prod tagging finding into `finops_data.json`, and regenerate the Word report, PowerPoint deck, and Excel workbook."
+- "Commit the suggested objective ratings from our ITSM discovery notes, update Incident Management 5-Dimension scores to 3/3/3/2/3, exclude out-of-scope uncovered areas, and regenerate all ITSM deliverables."
+- "Regenerate the FinOps assessment report and deliverables from the saved JSON."
+- "Regenerate the ITSM maturity assessment report and assets from the saved JSON."
+
+---
+
 ## Running the document generator manually
 
 To regenerate only the diagram and final Word document from whatever process or design JSON is
@@ -1336,6 +1391,117 @@ The following are examples of sample cloud architecture diagrams created by this
 
 ### Hybrid Cloud Solution
 ![Hybrid Setup](../../GCP/ProcessEngineering/examples/XML/Hybrid/cloudarch_drawio.jpg)
+
+---
+
+## Sample WebClient Inline Graphics (FinOps, ITSM Maturity & Diagrams)
+
+The following SVGs are genuine outputs of the WebClient's inline chat renderer (`samples/WebClient/ProcessEngineering/public/app.js`). Every graphic supports click-to-expand lightbox viewing and one-click **PNG** export directly inside the chat stream.
+
+### FinOps Assessment Graphics
+
+#### 1. FinOps Maturity Gauge (`type: "gauge"`, `scale: "finops"`)
+> **Prompt:** *"Show me our FinOps maturity gauge in chat."*
+
+![FinOps Overall Maturity Gauge](../../GCP/ProcessEngineering/images/webclient_visuals/finops-gauge.svg)
+
+#### 2. 4-Domain Maturity vs. Target & Benchmark (`type: "bar"`, `horizontal: true`)
+> **Prompt:** *"Plot our 4 FinOps Foundation domains vs. target and benchmark."*
+
+![FinOps 4-Domain Maturity Bar Chart](../../GCP/ProcessEngineering/images/webclient_visuals/finops-domains.svg)
+
+#### 3. FinOps 5-Lens Capability Radar (`type: "radar"`)
+> **Prompt:** *"Show our FinOps 5-Lens radar chart (Knowledge, Process, Metrics, Adoption, Automation)."*
+
+![FinOps 5-Lens Capability Radar](../../GCP/ProcessEngineering/images/webclient_visuals/finops-radar.svg)
+
+#### 4. FinOps Capability Maturity RAG Heatmap (`type: "heatmap"`, `colorScale: "rag"`)
+> **Prompt:** *"Show a RAG heatmap of our FinOps capabilities (Current vs. Target)."*
+
+![FinOps Capability RAG Heatmap](../../GCP/ProcessEngineering/images/webclient_visuals/finops-heatmap.svg)
+
+#### 5. 12-Month Cloud Spend Optimization Waterfall (`type: "waterfall"`)
+> **Prompt:** *"Show our 12-month cloud spend savings waterfall bridge."*
+
+![FinOps 12-Month Savings Waterfall](../../GCP/ProcessEngineering/images/webclient_visuals/finops-waterfall.svg)
+
+#### 6. FinOps 2x2 Prioritization Matrix (`type: "matrix"`)
+> **Prompt:** *"Plot our FinOps recommendations on an Effort vs. Impact prioritization matrix."*
+
+![FinOps Prioritization Matrix](../../GCP/ProcessEngineering/images/webclient_visuals/finops-matrix.svg)
+
+#### 7. Cloud Spend Breakdown Donut (`type: "donut"`)
+> **Prompt:** *"Show our cloud spend distribution as a donut chart."*
+
+![FinOps Cloud Spend Donut](../../GCP/ProcessEngineering/images/webclient_visuals/finops-donut.svg)
+
+### ITSM Maturity Assessment Graphics
+
+#### 8. ITSM Capability Maturity Gauge (`type: "gauge"`, `scale: "itsm"`)
+> **Prompt:** *"Show our ITSM maturity gauge in chat."*
+
+![ITSM Capability Maturity Gauge](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-gauge.svg)
+
+#### 9. ITSM Practice Maturity & Confidence Heatmap (`type: "heatmap"`, `colorScale: "rag"`)
+> **Prompt:** *"Show the ITSM practice maturity RAG heatmap."*
+
+![ITSM Practice Maturity Heatmap](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-heatmap.svg)
+
+#### 10. ITSM 5-Dimension Capability Radar (`type: "radar"`)
+> **Prompt:** *"Show our ITSM 5-Dimension radar chart (Governance, Process, People, Automation, Metrics)."*
+
+![ITSM 5-Dimension Capability Radar](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-radar.svg)
+
+#### 11. ITSM 4-Domain Maturity vs. Target & Benchmark (`type: "bar"`, `horizontal: true`)
+> **Prompt:** *"Plot our 4 ITSM domains comparing current vs. target vs. benchmark."*
+
+![ITSM 4-Domain Maturity Bar Chart](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-domains.svg)
+
+#### 12. 12-Month IT Ops Efficiency Waterfall (`type: "waterfall"`)
+> **Prompt:** *"Show the ITSM operational efficiency waterfall bridge."*
+
+![ITSM Operational Efficiency Waterfall](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-waterfall.svg)
+
+#### 13. Multi-Year ITSM Maturity Trajectory (`type: "line"`)
+> **Prompt:** *"Show our 3-year ITSM maturity trajectory line chart."*
+
+![ITSM Maturity Trajectory Line Chart](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-trend.svg)
+
+#### 14. Major Incident (P1) Process Swimlane (`type: "swimlane"`)
+> **Prompt:** *"Draw our Major Incident triage and escalation swimlane in chat."*
+
+![Major Incident Process Swimlane](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-swimlane.svg)
+
+#### 15. ITSM Modernization Roadmap Gantt (`type: "gantt"`)
+> **Prompt:** *"Show our ITSM modernization roadmap as a Gantt chart."*
+
+![ITSM Modernization Roadmap Gantt](../../GCP/ProcessEngineering/images/webclient_visuals/itsm-gantt.svg)
+
+### Cross-Domain Diagrams & Live Session Artifact Embeds
+
+#### 16. PERT / CPM Critical Path Network (`type: "pert"`)
+> **Prompt:** *"Show our transformation plan as a PERT/CPM network diagram highlighting the critical path."*
+
+![Transformation PERT CPM Network](../../GCP/ProcessEngineering/images/webclient_visuals/bonus-pert.svg)
+
+#### 17. Cloud & Telemetry Reference Architecture (`type: "architecture"`)
+> **Prompt:** *"Draw our FinOps & ITSM telemetry reference architecture in chat."*
+
+![Telemetry Reference Architecture](../../GCP/ProcessEngineering/images/webclient_visuals/bonus-arch.svg)
+
+#### Live Session Artifact Embed Reference (`type: "artifact"`)
+
+When a session already has saved files on disk, agents can embed live artifacts directly in chat without copying raw numbers:
+
+| Artifact Name | Description | Example Prompt |
+| :--- | :--- | :--- |
+| `"finops"` (`view`: `dashboard` / `gauge` / `domains` / `radar`) | Hydrates live charts from `finops_data.json` | *"Show our saved FinOps dashboard visuals in chat."* |
+| `"itsm_maturity"` (`view`: `dashboard` / `gauge` / `heatmap` / `radar`) | Hydrates live charts from `itsm_maturity_data.json` | *"Embed our saved ITSM maturity dashboard in chat."* |
+| `"cloudarch"` | Live Draw.io cloud architecture XML | *"Show our cloud architecture diagram in chat."* |
+| `"process_flow_vsdx"` / `"design_flow_vsdx"` / `"cloudarch_vsdx"` | Live Visio `.vsdx` diagram viewer | *"Show the Visio diagram inline in chat."* |
+| `"portfolio_backlog_project_plan"` / `"proposal_response_project_plan"` | Live MMP / ProjectLibre Gantt chart | *"Display our project plan Gantt in chat."* |
+| `"portfolio_backlog_pert_cpm"` / `"proposal_response_pert_cpm"` | Live PERT / CPM network PNG | *"Embed our PERT/CPM critical path diagram in chat."* |
+| `"process"` / `"design"` / `"itsm"` / `"enterprise_architecture"` | Live swimlane, component flow, or EA capability charts | *"Draw our saved process swimlane in chat."* |
 
 ---
 

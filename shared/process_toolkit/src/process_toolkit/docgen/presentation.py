@@ -1627,17 +1627,18 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
         from process_toolkit.finops.taxonomy import legacy_domain_effective_weight
 
+        # Use each legacy domain's exact non-overlapping effective weight. CAP-002 (FOCUS 1.1
+        # Ingestion & Anomaly Management) has no legacy domain of its own, so its weight is
+        # folded into the "Cost Allocation & FOCUS" row -- dropping it would make the domain
+        # weight column fall short of 100%.
         w_uuc = round(
             legacy_domain_effective_weight("cost_allocation_and_metadata", sc_area_w)
             + float(sc_area_w.get("CAP-002", 10.0)),
             1,
         )
         w_ai = round(legacy_domain_effective_weight("ai_and_data_platforms", sc_area_w), 1)
-        w_qbv = round(
-            legacy_domain_effective_weight("budgeting_and_forecasting", sc_area_w)
-            + legacy_domain_effective_weight("unit_economics_and_kpis", sc_area_w),
-            1,
-        )
+        w_bud = round(legacy_domain_effective_weight("budgeting_and_forecasting", sc_area_w), 1)
+        w_ue = round(legacy_domain_effective_weight("unit_economics_and_kpis", sc_area_w), 1)
         w_rate = round(legacy_domain_effective_weight("rate_optimization", sc_area_w), 1)
         w_work = round(legacy_domain_effective_weight("workload_optimization", sc_area_w), 1)
         w_sust = round(legacy_domain_effective_weight("sustainability", sc_area_w), 1)
@@ -1649,24 +1650,24 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             d = domains["cost_allocation_and_metadata"]
             alloc_pct = d.get("allocation_percentage") or d.get("allocated_spend_percentage")
             baseline = f"{alloc_pct} Allocated" if has_captured_value(alloc_pct) else (
-                str(d.get("tagging_policy_status"))[:24] if has_captured_value(d.get("tagging_policy_status")) else "—"
+                _truncate_word_boundary(str(d.get("tagging_policy_status")), 28) if has_captured_value(d.get("tagging_policy_status")) else "—"
             )
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Understand Usage & Cost", "Cost Allocation & FOCUS 1.1", f"{w_uuc:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("allocation", "tagging", "understand"))])
+            domain_rows.append(["Understand Usage & Cost", "Cost Allocation & FOCUS", f"{w_uuc:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("allocation", "tagging", "understand"))])
         if "budgeting_and_forecasting" in domains:
             d = domains["budgeting_and_forecasting"]
             var_val = d.get("historical_variance_percentage") or d.get("variance_percentage") or d.get("variance_threshold_percentage")
             baseline = f"{var_val} Variance" if has_captured_value(var_val) else (
-                str(d.get("forecasting_cadence"))[:24] if has_captured_value(d.get("forecasting_cadence")) else "—"
+                _truncate_word_boundary(str(d.get("forecasting_cadence")), 28) if has_captured_value(d.get("forecasting_cadence")) else "—"
             )
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Quantify Business Value", "Forecasting & Budgeting", f"{w_qbv:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("forecast", "budget", "quantify"))])
-        if "unit_economics_and_kpis" in domains and "budgeting_and_forecasting" not in domains:
+            domain_rows.append(["Quantify Business Value", "Forecasting & Budgeting", f"{w_bud:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("forecast", "budget", "quantify"))])
+        if "unit_economics_and_kpis" in domains:
             d = domains["unit_economics_and_kpis"]
             ue_val = d.get("primary_unit_metrics") or d.get("unit_economic_tracking_maturity")
-            baseline = str(ue_val)[:24] if has_captured_value(ue_val) else "—"
+            baseline = _truncate_word_boundary(str(ue_val), 28) if has_captured_value(ue_val) else "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Quantify Business Value", "Unit Economics & KPIs", f"{w_qbv:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("unit", "value", "kpi"))])
+            domain_rows.append(["Quantify Business Value", "Unit Economics & KPIs", f"{w_ue:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("unit", "value", "kpi", "margin"))])
         if "rate_optimization" in domains:
             d = domains["rate_optimization"]
             baseline = f"{cov} Coverage" if cov else (f"{util} Util" if util else "—")
@@ -1676,7 +1677,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             d = domains["workload_optimization"]
             cpu = d.get("average_cpu_utilization")
             baseline = f"{cpu} Avg CPU" if has_captured_value(cpu) else (
-                str(d.get("compute_rightsizing_cadence"))[:24] if has_captured_value(d.get("compute_rightsizing_cadence")) else "—"
+                _truncate_word_boundary(str(d.get("compute_rightsizing_cadence")), 28) if has_captured_value(d.get("compute_rightsizing_cadence")) else "—"
             )
             mat = d.get("maturity") or d.get("maturity_level")
             domain_rows.append(["Optimize Usage & Cost", "Workload Rightsizing & Waste", f"{w_work:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("usage optimization", "workload", "rightsizing", "waste"))])
@@ -1684,16 +1685,16 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             d = domains["network_and_data_transfer"]
             egr = d.get("egress_spend_percentage")
             baseline = f"{egr} Egress" if has_captured_value(egr) else (
-                str(d.get("private_connectivity_status"))[:24] if has_captured_value(d.get("private_connectivity_status")) else "—"
+                _truncate_word_boundary(str(d.get("private_connectivity_status")), 28) if has_captured_value(d.get("private_connectivity_status")) else "—"
             )
             mat = d.get("maturity") or d.get("maturity_level")
             domain_rows.append(["Optimize Usage & Cost", "Network & Egress", f"{w_net:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("architecting", "network", "egress", "cross-az"))])
         if "ai_and_data_platforms" in domains:
             d = domains["ai_and_data_platforms"]
             ai_g = d.get("ai_spend_tracking_granularity") or d.get("ai_unit_cost_metric")
-            baseline = str(ai_g)[:24] if has_captured_value(ai_g) else "—"
+            baseline = _truncate_word_boundary(str(ai_g), 28) if has_captured_value(ai_g) else "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Understand Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "token", "data platform"))])
+            domain_rows.append(["Understand Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "token", "data platform", "infracost"))])
         if "organizational_governance_and_culture" in domains:
             d = domains["organizational_governance_and_culture"]
             focp_raw = d.get("focp_certified_engineers_count") or d.get("finops_certified_practitioners_count") or d.get("finops_operating_model")
@@ -1705,15 +1706,16 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 elif focp_str.isdigit() and (d.get("focp_certified_engineers_count") or d.get("finops_certified_practitioners_count")):
                     focp_display = f"{focp_str} FOCP Certified"
                 else:
-                    focp_display = focp_str[:24]
+                    focp_display = _truncate_word_boundary(focp_str, 28)
             else:
                 focp_display = "—"
             mat = d.get("maturity") or d.get("maturity_level")
-            domain_rows.append(["Manage the FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", str(mat) if has_captured_value(mat) else "—", focp_display, _domain_action_hint(d, ("governance", "culture", "practice"))])
+            domain_rows.append(["Manage the FinOps Practice", "Operating Model & Culture", f"{w_gov:.0f}%", str(mat) if has_captured_value(mat) else "—", focp_display, _domain_action_hint(d, ("governance", "culture", "practice", "tagging", "okr"))])
         if "sustainability" in domains:
             d = domains["sustainability"]
             em = d.get("emissions_tracking_status") or d.get("green_region_policy")
-            baseline = str(em)[:24] if has_captured_value(em) else "—"
+            em_s = str(em).strip() if has_captured_value(em) else ""
+            baseline = (em_s if len(em_s) <= 32 else em_s[:31].rsplit(" ", 1)[0].rstrip(",;:- ") + "…") if em_s else "—"
             mat = d.get("maturity") or d.get("maturity_level")
             domain_rows.append(["Optimize Usage & Cost", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green", "esg"))])
 
@@ -2184,17 +2186,19 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             b_rec = bridge.get("near_term_rec_savings_m", 0.0)
             savings_label = savings or bridge.get("savings_range_label") or f"{b_pct:.1f}%"
             s7_headline = (
-                f"BOTTOM-LINE IMPACT: Across 12 months, these four levers model -${b_sav:.1f}M/yr ({b_pct:.1f}% reduction, "
-                f"${b_base:.1f}M → ${b_opt:.1f}M) — the midpoint of the {savings_label} addressable range."
+                f"BOTTOM-LINE IMPACT (Illustrative Midpoint): -${b_sav:.1f}M/yr ({b_pct:.1f}% reduction, "
+                f"${b_base:.1f}M → ${b_opt:.1f}M) — midpoint of the {savings_label} addressable range."
             )
             if b_rec > 0:
                 s7_body = (
-                    f"Commitment discounts and rightsizing drive {b_top2}% of modeled savings. "
-                    f"Near-term quantified recommendations capture the first ${b_rec:.2f}M/yr directly, with full realization scaling across 12 months."
+                    f"Rate/DB/Spot mix and workload rightsizing represent {b_top2}% of modeled opportunity. "
+                    f"Quantified direct-savings backlog items total ${b_rec:.2f}M/yr (excluding governance/allocation items); "
+                    f"full realization requires sequential netting and commercial validation."
                 )
             else:
                 s7_body = (
-                    f"Commitment discounts and rightsizing drive {b_top2}% of the modeled savings — making them the top two financial priorities."
+                    f"Rate/DB/Spot mix and workload rightsizing represent {b_top2}% of modeled opportunity — "
+                    f"estimates are illustrative pending billing/utilization validation."
                 )
             callout_s7 = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s7_headline, s7_body)
             _add_dissolve_animations(slide, [([pic_s7], 1500)], click_steps=[[callout_s7]])
@@ -2212,13 +2216,16 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             pic_sc = _add_contained_picture(slide, chart_bundle["efficiency_scenario"], x, y - Inches(0.02), w, Inches(4.44))
             sim = simulate_finops_savings_and_risk(data)
             sim_pct = sim.get("effective_savings_percentage", "")
+            sim_cash_k = float(sim.get("total_first_year_cash_savings", 0) or 0) / 1_000.0
             sim_head = (
-                f"MODELED SCENARIO (Independent What-If Simulation): a phased rollout of the levers at right could reach "
-                f"${sim.get('projected_annual_savings', 0) / 1_000_000:.2f}M/yr ({sim_pct}) in modeled savings by Month 12."
+                f"CONSERVATIVE WHAT-IF MODEL (Independent What-If Simulation — Workload + Netted Commitments to 80% Only): "
+                f"${sim.get('projected_annual_savings', 0) / 1_000_000:.2f}M/yr exit run-rate ({sim_pct}) | "
+                f"${sim_cash_k:,.0f}K Year-1 cumulative cash."
             )
             sim_body = (
-                "Formula-driven simulation from captured commitment coverage/spend — illustrative, not a committed forecast, "
-                "and does not override the Executive Summary's own assessor-captured savings range shown earlier in this deck."
+                "Narrower scope than the Executive Summary's savings range: applies sequential netting (workload waste recapture first, "
+                "then commitment gap to 80%) and excludes DB reservations, licensing, network egress, and architecture initiatives. "
+                "Illustrative and does not override the Executive Summary's own assessor-captured savings range shown earlier in this deck."
             )
             callout_sc = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), sim_head, sim_body)
             _add_dissolve_animations(slide, [([pic_sc], 1500)], click_steps=[[callout_sc]])
@@ -2375,23 +2382,35 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # 5-LENS MATURITY RADAR & BOTTLENECK DASHBOARD (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
         if include_5lens_radar:
+            from process_toolkit.finops.validation import summarize_finops_lens_bottlenecks
+
             slide, x, y, w, h = _add_content_slide(
                 prs, "5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard", "5-LENS RADAR", _next_slide_num()
             )
-            lens_names = ("knowledge", "process", "metrics", "adoption", "automation")
-            lens_avgs_s10 = {
-                ln: round(sum(p[2][ln] for p in parsed_lenses) / len(parsed_lenses), 1)
-                for ln in lens_names
-            }
-            strongest_ln = max(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
-            weakest_ln = min(lens_avgs_s10, key=lambda k: lens_avgs_s10[k])
+            # Compute across ALL captured lens_assessments (never capped at [:6]) so callout matches the radar chart 100%
+            lens_sum_all = summarize_finops_lens_bottlenecks(data)
+            if lens_sum_all.get("has_data"):
+                strongest_lbl = str(lens_sum_all["strongest_lens"])
+                weakest_lbl = str(lens_sum_all["bottleneck_lens"])
+                strongest_val = round(float(lens_sum_all["strongest_current_score"]), 1)
+                weakest_val = round(float(lens_sum_all["bottleneck_current_score"]), 1)
+            else:
+                lens_names = ("knowledge", "process", "metrics", "adoption", "automation")
+                lens_avgs_s10 = {
+                    ln: round(sum(p[2][ln] for p in parsed_lenses) / len(parsed_lenses), 1)
+                    for ln in lens_names
+                }
+                strongest_lbl = max(lens_avgs_s10, key=lambda k: lens_avgs_s10[k]).capitalize()
+                weakest_lbl = min(lens_avgs_s10, key=lambda k: lens_avgs_s10[k]).capitalize()
+                strongest_val = lens_avgs_s10[strongest_lbl.lower()]
+                weakest_val = lens_avgs_s10[weakest_lbl.lower()]
 
             pic_s10 = _add_contained_picture(slide, chart_bundle["lens_radar"], x, y - Inches(0.02), w, Inches(4.34))
             callout_s10 = _add_executive_callout_banner(
                 slide, x, y + Inches(4.42), w, Inches(1.02),
-                f"STRATEGIC IMPLICATION: On the 0–4 Lens scale, {strongest_ln.capitalize()} leads ({lens_avgs_s10[strongest_ln]}/4.0), "
-                f"while {weakest_ln.capitalize()} ({lens_avgs_s10[weakest_ln]}/4.0) is the primary bottleneck.",
-                f"Focus remediation efforts on strengthening {weakest_ln.capitalize()} across the assessed capabilities to unlock the largest maturity gain.",
+                f"STRATEGIC IMPLICATION: Across all captured cohorts on the 0–4 Lens scale, {strongest_lbl} leads ({strongest_val}/4.0), "
+                f"while {weakest_lbl} ({weakest_val}/4.0) is the primary bottleneck.",
+                f"Focus remediation efforts on strengthening {weakest_lbl} across the assessed capabilities to unlock the largest maturity gain.",
             )
             _add_dissolve_animations(slide, [([pic_s10], 1500)], click_steps=[[callout_s10]])
 
@@ -2406,16 +2425,43 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # ROI vs. IMPLEMENTATION EFFORT PRIORITIZATION MATRIX (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
         if include_roi_matrix:
+            from process_toolkit.finops.validation import classify_recommendation_benefit_type
+
             slide, x, y, w, h = _add_content_slide(
                 prs, "ROI vs. Implementation Effort Prioritization Matrix", "PRIORITIZATION MATRIX", _next_slide_num()
             )
             pic_s12 = _add_contained_picture(slide, chart_bundle["roi_matrix"], x, y - Inches(0.02), w, Inches(4.34))
-            p1_ids = [str(r.get("id", "")) for r in recs_all if str(r.get("priority", "")).upper() == "P1" and r.get("id")][:3]
-            p1_str = ", ".join(p1_ids) if p1_ids else "top P1 initiatives"
+            qw_ids = [
+                str(r.get("id", ""))
+                for r in recs_all[:6]
+                if "low" in str(r.get("effort", "")).lower()
+                and "medium" not in str(r.get("effort", "")).lower()
+                and str(r.get("priority", "")).upper() in ("P1", "P2")
+                and r.get("id")
+            ][:3]
+            strat_ids = [
+                str(r.get("id", ""))
+                for r in recs_all[:6]
+                if str(r.get("id", "")) not in qw_ids
+                and str(r.get("priority", "")).upper() in ("P1", "P2")
+                and r.get("id")
+            ][:3]
+            if qw_ids and strat_ids:
+                s12_head = (
+                    f"STRATEGIC IMPLICATION — SEQUENCING PRIORITY: Launch Quick Wins ({', '.join(qw_ids)}) immediately while funding "
+                    f"Strategic Bets ({', '.join(strat_ids)}) for multi-quarter delivery."
+                )
+            elif strat_ids:
+                s12_head = (
+                    f"STRATEGIC IMPLICATION — SEQUENCING PRIORITY: Top initiatives ({', '.join(strat_ids)}) sit in Strategic Bets (Medium/High effort) — "
+                    f"require cross-functional engineering & governance sponsorship."
+                )
+            else:
+                s12_head = "STRATEGIC IMPLICATION — SEQUENCING PRIORITY: Prioritize high-impact direct-savings and foundational governance actions first."
             callout_s12 = _add_executive_callout_banner(
                 slide, x, y + Inches(4.42), w, Inches(1.02),
-                f"BOTTOM-LINE IMPACT: Start with the top-left Quick Wins ({p1_str}) — they deliver the highest savings for the least engineering work.",
-                "Sequence higher-effort initiatives behind quick wins to build early momentum and fund subsequent engineering phases.",
+                s12_head,
+                "Direct spend-reduction initiatives are separated from allocation/governance enablers; apply sequential netting across overlapping compute levers.",
             )
             _add_dissolve_animations(slide, [([pic_s12], 1500)], click_steps=[[callout_s12]])
 
@@ -2423,21 +2469,30 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # PRIORITIZED ACTIONABLE RECOMMENDATIONS (ONLY WHEN CAPTURED)
         # -------------------------------------------------------------------------
         if include_recs_table:
-            slide, x, y, w, h = _add_content_slide(prs, "Prioritized Recommendations Backlog", "ACTION PLAN", _next_slide_num())
+            from process_toolkit.finops.validation import classify_recommendation_benefit_type
 
-            rec_rows = [
-                [
+            rec_title = (
+                f"Prioritized Recommendations Backlog (Top 6 of {len(recs_all)})"
+                if len(recs_all) > 6
+                else "Prioritized Recommendations Backlog"
+            )
+            slide, x, y, w, h = _add_content_slide(prs, rec_title, "ACTION PLAN", _next_slide_num())
+
+            rec_rows = []
+            for i, r in enumerate(recs_all[:6], start=1):
+                btype = classify_recommendation_benefit_type(r)
+                raw_imp = str(r.get("financial_impact") or r.get("estimated_annual_savings") or "—")
+                imp_disp = raw_imp if btype == "Direct Spend Reduction" else f"{raw_imp} ({btype})"
+                rec_rows.append([
                     str(r.get("id") or f"REC-{i:02d}"),
                     str(r.get("priority") or "—"),
                     str(r.get("domain") or "FinOps"),
                     str(r.get("title") or ""),
                     str(r.get("effort") or "—"),
-                    str(r.get("financial_impact") or r.get("estimated_annual_savings") or "—"),
+                    _truncate_word_boundary(imp_disp, 42),
                     str(r.get("horizon") or "—"),
-                ]
-                for i, r in enumerate(recs_all[:6], start=1)
-            ]
-            r_headers = ["ID", "Priority", "Domain", "Action Title", "Effort", "Financial Impact", "Horizon"]
+                ])
+            r_headers = ["ID", "Priority", "Domain", "Action Title", "Effort", "Impact / Type", "Horizon"]
             r_widths = [Inches(0.95), Inches(0.85), Inches(2.05), Inches(3.75), Inches(0.95), Inches(1.95), Inches(1.2)]
             _add_styled_table(slide, x, y, w, Inches(4.7), r_headers, rec_rows, r_widths)
 
@@ -3758,7 +3813,7 @@ def generate_itsm_deck(
     - Slide 2: Agenda
     - Slide 3: Service Health & Operational KPIs (4 KPI metric cards + Health overview)
     - Slide 4: Core ITSM Practices Matrix (Incident, Problem, Change, Service Catalog, CMDB)
-    - Slide 5: ITIL Practice Maturity Gap Analysis (Native Clustered Column Chart)
+    - Slide 5: ITSM Practice Maturity Gap Analysis (Native Clustered Column Chart)
     - Slide 6: Multi-Tier Escalation & RACI Governance (4 Tier Cards)
     - Slide 7: Phased ITSM Modernization Roadmap (3 Phased Milestone Cards)
     - Slide 8: Operational Readiness & 14-Day Kickoff Plan (Gate Clearance & Immediate Actions)
@@ -3884,7 +3939,7 @@ def generate_itsm_deck(
         [Inches(2.2), Inches(2.8), Inches(3.2), Inches(2.3), Inches(1.2)]
     )
 
-    # Slide 4: ITIL Practice Maturity Gap Analysis
+    # Slide 4: ITSM Practice Maturity Gap Analysis
     slide, x, y, w, h = _add_content_slide(prs, "ITSM Practice Maturity Gap Analysis", "BENCHMARK & MATURITY", 5)
     chart_cats = ["Incident Mgmt", "Problem Mgmt", "Change Mgmt", "Service Catalog", "CMDB Health", "Continual Impr."]
     chart_series = [
@@ -4687,13 +4742,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             pq_h.font.size = Pt(8.2)
             pq_h.font.color.rgb = COLOR_ROYAL_BLUE if col_i == 0 else COLOR_TEAL
             pq_a = tf_q.add_paragraph()
-            pq_a.text = _truncate_word_boundary(qa["answer"], 165)
+            pq_a.text = str(qa["answer"]).strip()
             pq_a.font.name = "Arial"
-            pq_a.font.size = Pt(7.6)
+            pq_a.font.size = Pt(7.0)
             pq_a.font.color.rgb = COLOR_DARK_NAVY
             pq_a.space_before = Pt(2)
             qa_cards.append(card)
-        _autofit_card_group(qa_cards, min_body_pt=7.2, max_body_pt=8.4, max_header_pt=8.8, max_fill=0.90, allow_spacing_boost=False)
+        _autofit_card_group(qa_cards, min_body_pt=6.5, max_body_pt=7.8, max_header_pt=8.4, max_fill=0.92, allow_spacing_boost=False)
 
     # SLIDE: MATURITY OVERVIEW
     if include_maturity_overview:
@@ -4766,7 +4821,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         design_st = next((s for s in lc_stages if s["stage"] == "Design"), None)
         assure_st = next((s for s in lc_stages if s["stage"] == "Assure"), None)
         lc_head = (
-            f"LIFECYCLE BALANCE: Service Design ({design_st['avg_current']:.2f}/5: Catalog, ORR, SLA/XLA) & Assure ({assure_st['avg_current']:.2f}/5: SRE, DR, Security) mapped cleanly."
+            f"LIFECYCLE BALANCE: Service Design ({design_st['avg_current']:.2f}/5: Catalog, ORR) & Assure ({assure_st['avg_current']:.2f}/5: SLA/XLA, SRE, DR, Data, SIAM, Security) mapped cleanly."
             if (design_st and assure_st)
             else "LIFECYCLE BALANCE: Practices mapped across Strategize, Design, Transition, Operate, Assure, and Improve."
         )
@@ -4784,7 +4839,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
 
     # SLIDE: 3-HORIZON MATURITY JOURNEY VIEW (Item 14 & V2.1 Item 6)
     if include_journey:
-        slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current Baseline → 12-Month Target → Strategic Vision (Aspirational)", "MATURITY JOURNEY", _next_slide_num())
+        slide, x, y, w, h = _add_content_slide(prs, "Maturity Journey: Current → 12-Month Target → Strategic Vision", "MATURITY JOURNEY", _next_slide_num())
         pic = _add_contained_picture(slide, chart_bundle["maturity_journey"], x, y - Inches(0.02), w, Inches(4.46))
         fut_s = profile.get("overall_future") or 4.5
         callout = _add_executive_callout_banner(
@@ -4923,7 +4978,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             f"${b_base:.2f}M → ${b_opt:.2f}M) — midpoint of the {eff_lbl} addressable range."
         )
         s_body = (
-            f"Self-service deflection and shift-left FCR/KCS drive {b_top2}% of modeled value, complemented by proactive Problem elimination and lower Change Failure Rate."
+            f"Modeled Waterfall Levers 1–2 (Self-Service deflection and shift-left FCR/KCS) represent {b_top2}% of the 4-lever efficiency bridge, complemented by proactive Problem elimination and lower Change Failure Rate."
         )
         callout = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s_head, s_body)
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
@@ -4990,23 +5045,36 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         rx = x + left_w + Inches(0.25)
         rw = w - left_w - Inches(0.25)
         if corrs:
-            # CONFIRMED AS A REAL BUG: both fields were pre-truncated to a raw
-            # character count (24 / 14) before ever reaching the table, even
-            # though this table's cells already word-wrap cleanly (every other
-            # column in this same table already renders 2 wrapped lines). Full
-            # practice names here (e.g. "Incident Management & Major Incident
-            # Response") were cut to a generic shared prefix like "Service
-            # Desk…", making two different KPI rows for the same practice
-            # look identical and unreadable. Let the cell wrap instead.
+            # Prioritize divergent findings (Fragile Heroics & Execution Lag first, then Priority Gaps)
+            # so executive alerts referenced in the callout banner are always visible in the 6-row table.
+            def _corr_priority(cr_item: Dict[str, Any]) -> int:
+                st = str(cr_item.get("correlation_status") or "").lower()
+                if "fragile" in st:
+                    return 0
+                if "lag" in st:
+                    return 1
+                if "priority" in st or "gap" in st:
+                    return 2
+                return 3
+
+            def _fmt_kpi_obs(cr_item: Dict[str, Any]) -> str:
+                obs_v = str(cr_item.get("kpi_observed") or "").strip()
+                lbl_raw = str(cr_item.get("kpi_label") or "")
+                short_lbl = lbl_raw.split("(")[0].strip()
+                if "minutes" in lbl_raw.lower() and obs_v.replace(".", "", 1).isdigit():
+                    obs_v = f"{obs_v} min"
+                return f"{obs_v} ({short_lbl})"
+
+            ordered_corrs = sorted(corrs, key=_corr_priority)[:6]
             c_hdrs = ["Practice", "Maturity", "KPI Observed", "Status"]
             c_rows = [
                 [
                     cr["practice"],
                     f"{cr['capability_maturity']} ({cr['capability_score']:.1f})" if cr["capability_score"] is not None else cr["capability_maturity"],
-                    f"{cr['kpi_observed']} ({cr['kpi_label'].split('(')[0].strip()})",
+                    _fmt_kpi_obs(cr),
                     cr["correlation_status"],
                 ]
-                for cr in corrs[:6]
+                for cr in ordered_corrs
             ]
             c_widths = [Inches(1.85), Inches(1.0), Inches(1.45), rw - Inches(4.30)]
             _add_styled_table(slide, rx, y + Inches(0.05), rw, Inches(4.25), c_hdrs, c_rows, c_widths)
@@ -5321,10 +5389,10 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
                         parsed.append((t or d, d if t else ""))
                 elif isinstance(item, str) and item.strip():
                     txt = item.strip()
-                    if ": " in txt and txt.index(": ") <= 42:
+                    if ": " in txt and txt.index(": ") <= 58:
                         head, rest = txt.split(": ", 1)
                         parsed.append((head.strip(), rest.strip()))
-                    elif " — " in txt and txt.index(" — ") <= 42:
+                    elif " — " in txt and txt.index(" — ") <= 58:
                         head, rest = txt.split(" — ", 1)
                         parsed.append((head.strip(), rest.strip()))
                     else:

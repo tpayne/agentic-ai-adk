@@ -358,6 +358,91 @@ class TestItsmMaturityDocgenAndLegalCompliance:
         finally:
             paths.OUTPUT_DIR = old_out
 
+    def test_blind_review_legal_formula_lifecycle_and_objective_rating_engines(self, tmp_path):
+        """Regression guard for Blind Review fixes + Objective Suggested Maturity Rating engines:
+        1. Zero proprietary 'CSDM' in canonical practice names, Word, Excel, or PPTX; KCS® attributed in TRADEMARK_NOTICE_FULL
+        2. Blank Excel workbook includes Scope Limitations / Non-Certification block AND 5-Dimension Target Level uses 1-4.8 thresholds
+        3. Risk #4 keeps 'High' severity under enterprise_default; Lifecycle stages match LIFECYCLE_STAGE_RATIONALE
+        4. suggest_finops_maturity_rating & suggest_itsm_maturity_rating produce objective ratings on partial data + raw interview notes,
+           flagging optimism bias vs self-ratings and never fabricating ratings for uncovered areas."""
+        from process_toolkit.finops.validation import suggest_finops_maturity_rating
+        from process_toolkit.itsm_maturity.taxonomy import ITSM_PRACTICES
+        from process_toolkit.itsm_maturity.validation import (
+            apply_platform_terminology,
+            extract_top_risks,
+            suggest_itsm_maturity_rating,
+        )
+
+        # 1. Zero CSDM in canonical practices + KCS attribution in TRADEMARK_NOTICE_FULL
+        assert all("CSDM" not in p.name for p in ITSM_PRACTICES)
+        assert "KCS®" in TRADEMARK_NOTICE_FULL
+        assert "Consortium for Service Innovation" in TRADEMARK_NOTICE_FULL
+        assert "CSDM" not in apply_platform_terminology("Align CMDB / CSDM to ServiceNow", {})
+
+        # 2. Lifecycle stages aligned 100% with LIFECYCLE_STAGE_RATIONALE
+        by_id = {p.id: p for p in ITSM_PRACTICES}
+        assert by_id["3.6"].lifecycle_stage == "Operate"
+        assert by_id["4.1"].lifecycle_stage == "Assure"
+        assert by_id["4.4"].lifecycle_stage == "Assure"
+        assert by_id["4.5"].lifecycle_stage == "Assure"
+
+        # 3. Blank Excel includes Scope Limitations & 5-Dimension Col S derives from 1-4.8 thresholds (not >=17)
+        blank_xlsx = export_itsm_maturity_spreadsheet(output_path=str(tmp_path / "blank.xlsx"), blank_template=True)
+        blank_txt = _extract_xlsx_text(blank_xlsx)
+        assert "ASSESSMENT ASSUMPTIONS, LIMITATIONS & SCORING BOUNDARIES" in blank_txt
+        assert "NOT an ISO/IEC 20000-1 certification audit" in blank_txt
+        wb_b = openpyxl.load_workbook(blank_xlsx, data_only=False)
+        col_s_formula = str(wb_b["5-Dimension Assessment"]["S5"].value)
+        assert ">=4.4" in col_s_formula and ">=17" not in col_s_formula
+
+        # 4. Canonical Risk #4 preserves 'High' severity under enterprise_default & confidence is 81.2 consistently
+        data = json.loads(CANONICAL_EXAMPLE_JSON.read_text(encoding="utf-8"))
+        assert data["executive_summary"]["overall_confidence_pct"] == data["assessment_confidence"]["overall_confidence_pct"] == 81.2
+        risks = extract_top_risks(data, limit=5)
+        r4 = next(r for r in risks if r["rank"] == 4)
+        assert r4["severity"] == "High"
+
+        # 5. Objective FinOps Suggested Rating Engine (partial data + raw Azure interview notes + optimism bias)
+        finops_partial = {
+            "document_metadata": {"organization_name": "Contoso Azure Co"},
+            "executive_summary": {"overall_maturity": "Run", "maturity_score": 4.2},
+            "domains": {
+                "cost_allocation_and_visibility": {
+                    "tagging_compliance_percentage": "45%",
+                    "maturity": "Run",
+                },
+                "rate_optimization": {
+                    "commitment_coverage_percentage": "55%",
+                    "maturity": "Walk",
+                },
+            },
+        }
+        fin_res = suggest_finops_maturity_rating(
+            json_content=finops_partial,
+            interview_notes="They split shared Azure costs manually in Excel each month and don't track COGS or unit economics.",
+        )
+        assert fin_res["has_data"] is True
+        assert fin_res["overall_suggested_rating"] in ("Crawl", "Walk")
+        assert "Over-Rated" in fin_res["overall_verdict"]
+        assert len(fin_res["unassessed_domains"]) >= 4  # never fabricates uncovered domains
+        assert suggest_finops_maturity_rating(json_content={}, interview_notes="")["has_data"] is False
+
+        # 6. Objective ITSM Suggested Rating Engine (partial data + raw notes + Fragile Heroics on canonical)
+        itsm_notes_res = suggest_itsm_maturity_rating(
+            json_content={},
+            interview_notes="Manual weekly CAB with 15% CFR, CMDB accuracy 60% with manual CI updates, FCR 55% and fragmented wikis.",
+        )
+        assert itsm_notes_res["has_data"] is True
+        assert itsm_notes_res["overall_suggested_rating"] in ("Initial", "Developing")
+        assert len(itsm_notes_res["unassessed_areas"]) >= 4
+
+        itsm_full_res = suggest_itsm_maturity_rating(json_content=data)
+        assert itsm_full_res["has_data"] is True
+        assert itsm_full_res["overall_suggested_score"] == 2.43
+        assert itsm_full_res["overall_suggested_rating"] == "Developing"
+        assert len(itsm_full_res["fragile_heroics_alerts"]) >= 1
+        assert suggest_itsm_maturity_rating(json_content={}, interview_notes="")["has_data"] is False
+
     def test_modeled_efficiency_scenario_slide_is_additive_and_zero_fabrication(self):
         """The "12-Month Modeled Efficiency Scenario" slide wires
         simulate_itsm_maturity_impact into the deck as its own clearly-labeled,

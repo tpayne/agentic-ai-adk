@@ -5,6 +5,7 @@
 # previously-saved proposal response.
 {
     include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
 
     "metadata": {
         "description": "Answers questions about a previously-saved proposal response.",
@@ -107,7 +108,7 @@ or cloud architecture, you must NOT attempt to generate anything yourself (you h
 creation tool). Instead, tell them to make that request directly against the relevant network
 (e.g. "draft a proposal response using the saved requirements summary"). DO NOT ask permission to
 say this -- just say it.
-""",
+""" ${?inline_chat_visuals_instructions},
             "tools": ["load_proposal_response"]
         },
 

@@ -18,6 +18,8 @@ _LAZY_EXPORTS = {
     "simulate_itsm_maturity_impact": (".simulation", "simulate_itsm_maturity_impact"),
     "export_itsm_maturity_spreadsheet": (".spreadsheet", "export_itsm_maturity_spreadsheet"),
     "import_itsm_maturity_spreadsheet": (".spreadsheet", "import_itsm_maturity_spreadsheet"),
+    "next_itsm_maturity_assessment_question": (".interview", "next_itsm_maturity_assessment_question"),
+    "record_itsm_maturity_interview_response": (".interview", "record_itsm_maturity_interview_response"),
     "update_itsm_maturity_assessment": (".update", "update_itsm_maturity_assessment"),
     "ItsmMaturityMissingCriticalDataError": (".validation", "ItsmMaturityMissingCriticalDataError"),
     "compute_assessment_confidence": (".validation", "compute_assessment_confidence"),
@@ -25,7 +27,9 @@ _LAZY_EXPORTS = {
     "evaluate_operational_kpis": (".validation", "evaluate_operational_kpis"),
     "extract_top_risks": (".validation", "extract_top_risks"),
     "resolve_benchmark_metadata": (".validation", "resolve_benchmark_metadata"),
+    "suggest_itsm_maturity_rating": (".validation", "suggest_itsm_maturity_rating"),
     "summarize_itsm_dimension_bottlenecks": (".validation", "summarize_itsm_dimension_bottlenecks"),
+    "validate_itsm_maturity_consistency": (".validation", "validate_itsm_maturity_consistency"),
     "validate_itsm_maturity_critical_data": (".validation", "validate_itsm_maturity_critical_data"),
 }
 

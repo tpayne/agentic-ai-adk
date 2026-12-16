@@ -29,7 +29,7 @@ from .spreadsheet import (
     parse_savings_pct_range,
     parse_spend_to_usd,
 )
-from .taxonomy import legacy_domain_effective_weight
+from .taxonomy import CAPABILITY_BY_NAME, legacy_domain_effective_weight
 from .weights import (
     DEFAULT_CAPABILITY_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
@@ -102,7 +102,7 @@ def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
             mat = _eval_choice_maturity_formula(item, ans_str)
         elif "{row}" in str(item.get("maturity_formula") or ""):
             num = _extract_observed_metric_number(ans_str)
-            mat = _eval_numeric_maturity_formula(item, num)
+            mat = _eval_numeric_maturity_formula(item, num, raw_value=answer)
         if mat in maturity_map:
             scores.append(maturity_map[mat])
     return scores
@@ -279,16 +279,284 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     return inferred
 
 
+_FINOPS_LENS_KEYS = ("knowledge", "process", "metrics", "adoption", "automation")
+
+
+def _clamp_lens_int(val: Any) -> int:
+    try:
+        return max(0, min(4, int(round(float(val)))))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _upsert_finops_capabilities(
+    data: Dict[str, Any],
+    capability_updates: List[Dict[str, Any]],
+) -> List[str]:
+    """Upserts capability assessment rows in `data['capabilities']` by id or canonical name."""
+    caps = data.setdefault("capabilities", [])
+    if not isinstance(caps, list):
+        caps = []
+        data["capabilities"] = caps
+    applied: List[str] = []
+
+    def _canon_cap(raw_name: str) -> str:
+        clean = str(raw_name or "").strip()
+        if not clean:
+            return ""
+        for alias, target in LEGACY_CAPABILITY_ALIASES.items():
+            if alias.lower() == clean.lower():
+                return target
+        for canon in DEFAULT_CAPABILITY_WEIGHTS:
+            if canon.lower() == clean.lower():
+                return canon
+        return clean
+
+    for upd in capability_updates:
+        if not isinstance(upd, dict):
+            continue
+        upd_id = str(upd.get("id") or "").strip()
+        upd_name = _canon_cap(upd.get("capability") or upd.get("name") or "")
+        if not upd_id and not upd_name:
+            continue
+
+        target_row = None
+        for row in caps:
+            if not isinstance(row, dict):
+                continue
+            r_id = str(row.get("id") or "").strip()
+            r_name = _canon_cap(row.get("capability") or row.get("name") or "")
+            if (upd_id and r_id and r_id.lower() == upd_id.lower()) or (
+                upd_name and r_name and r_name.lower() == upd_name.lower()
+            ):
+                target_row = row
+                break
+
+        if target_row is None:
+            cap_spec = CAPABILITY_BY_NAME.get(upd_name)
+            dom_key = cap_spec.domain_key if cap_spec else ""
+            dom_label = DOMAIN_DISPLAY_NAMES.get(dom_key, upd.get("domain") or "Understand Cloud Usage & Cost")
+            target_row = {
+                "id": upd_id or f"CAP-{len(caps) + 1:02d}",
+                "domain": upd.get("domain") or dom_label,
+                "capability": upd_name or upd_id,
+            }
+            caps.append(target_row)
+
+        for k, v in upd.items():
+            if k == "name":
+                target_row["capability"] = _canon_cap(v)
+            elif k in ("current_score", "target_score", "industry_benchmark") and v is not None:
+                try:
+                    target_row[k] = round(max(1.0, min(5.0, float(v))), 2)
+                except (TypeError, ValueError):
+                    target_row[k] = v
+            else:
+                target_row[k] = v
+
+        applied.append(f"capabilities.{target_row.get('capability') or target_row.get('id')}")
+    return applied
+
+
+def _upsert_finops_lens_assessments(
+    data: Dict[str, Any],
+    lens_updates: List[Dict[str, Any]],
+) -> List[str]:
+    """Upserts 5-Lens assessment rows in `data['lens_assessments']`, clamping 0-4
+    scores and recalculating 0-20 totals automatically."""
+    rows = data.setdefault("lens_assessments", [])
+    if not isinstance(rows, list):
+        rows = []
+        data["lens_assessments"] = rows
+    applied: List[str] = []
+
+    for upd in lens_updates:
+        if not isinstance(upd, dict):
+            continue
+        cap_name = str(upd.get("capability") or upd.get("name") or "").strip()
+        if not cap_name:
+            continue
+        group = str(upd.get("target_group") or upd.get("stakeholder_group") or "FinOps / Engineering").strip()
+
+        target_row = None
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            r_cap = str(row.get("capability") or "").strip().lower()
+            r_grp = str(row.get("target_group") or "").strip().lower()
+            if r_cap == cap_name.lower() and r_grp == group.lower():
+                target_row = row
+                break
+
+        if target_row is None:
+            target_row = {
+                "capability": cap_name,
+                "target_group": group,
+                "current_lenses": {k: 0 for k in _FINOPS_LENS_KEYS},
+                "target_lenses": {k: 3 for k in _FINOPS_LENS_KEYS},
+            }
+            rows.append(target_row)
+
+        cur_src = upd.get("current_lenses") if isinstance(upd.get("current_lenses"), dict) else {}
+        tgt_src = upd.get("target_lenses") if isinstance(upd.get("target_lenses"), dict) else {}
+
+        cur_block = target_row.setdefault("current_lenses", {k: 0 for k in _FINOPS_LENS_KEYS})
+        for lk in _FINOPS_LENS_KEYS:
+            if lk in cur_src:
+                cur_block[lk] = _clamp_lens_int(cur_src[lk])
+            elif lk in upd:
+                cur_block[lk] = _clamp_lens_int(upd[lk])
+            elif lk not in cur_block:
+                cur_block[lk] = 0
+        cur_block["total"] = sum(_clamp_lens_int(cur_block.get(lk, 0)) for lk in _FINOPS_LENS_KEYS)
+
+        if tgt_src or isinstance(target_row.get("target_lenses"), dict):
+            tgt_block = target_row.setdefault("target_lenses", {k: 3 for k in _FINOPS_LENS_KEYS})
+            for lk in _FINOPS_LENS_KEYS:
+                if lk in tgt_src:
+                    tgt_block[lk] = _clamp_lens_int(tgt_src[lk])
+                elif lk not in tgt_block:
+                    tgt_block[lk] = 3
+            tgt_block["total"] = sum(_clamp_lens_int(tgt_block.get(lk, 0)) for lk in _FINOPS_LENS_KEYS)
+
+        if upd.get("notes"):
+            target_row["notes"] = str(upd["notes"])
+        if upd.get("evidence_source"):
+            target_row["evidence_source"] = str(upd["evidence_source"])
+
+        applied.append(f"lens_assessments.{cap_name}({group})")
+    return applied
+
+
+def _upsert_finops_list_records(
+    data: Dict[str, Any],
+    list_key: str,
+    records: List[Dict[str, Any]],
+    id_prefix: str,
+) -> List[str]:
+    """Upserts findings or recommendations by id or title without creating duplicates."""
+    existing = data.setdefault(list_key, [])
+    if not isinstance(existing, list):
+        existing = []
+        data[list_key] = existing
+    applied: List[str] = []
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        rec_id = str(rec.get("id") or "").strip()
+        rec_title = str(rec.get("title") or rec.get("finding") or rec.get("recommendation") or "").strip()
+        if not rec_id and not rec_title:
+            continue
+
+        matched = None
+        for item in existing:
+            if not isinstance(item, dict):
+                continue
+            i_id = str(item.get("id") or "").strip()
+            i_title = str(item.get("title") or item.get("finding") or item.get("recommendation") or "").strip()
+            if (rec_id and i_id and i_id.lower() == rec_id.lower()) or (
+                rec_title and i_title and i_title.lower() == rec_title.lower()
+            ):
+                matched = item
+                break
+
+        if matched is None:
+            new_item = dict(rec)
+            if not new_item.get("id"):
+                new_item["id"] = f"{id_prefix}-{len(existing) + 1:02d}"
+            existing.append(new_item)
+            applied.append(f"{list_key}.{new_item['id']}")
+        else:
+            matched.update(rec)
+            applied.append(f"{list_key}.{matched.get('id') or rec_title}")
+    return applied
+
+
+def _apply_finops_scope_filter(
+    data: Dict[str, Any],
+    exclude_areas: Optional[List[str]] = None,
+    include_areas: Optional[List[str]] = None,
+    filter_uncovered: bool = False,
+) -> Dict[str, Any]:
+    """Prunes uncovered or explicitly excluded FinOps domains/capabilities."""
+    domains = data.get("domains")
+    removed_domains: List[str] = []
+    removed_caps: List[str] = []
+
+    excl = [str(x).strip().lower() for x in (exclude_areas or []) if str(x).strip()]
+    incl = [str(x).strip().lower() for x in (include_areas or []) if str(x).strip()]
+
+    def _matches(name: str, terms: List[str]) -> bool:
+        n_low = str(name or "").lower().replace("_", " ")
+        return any(t.replace("_", " ") in n_low or n_low in t.replace("_", " ") for t in terms)
+
+    if isinstance(domains, dict):
+        for d_key in list(domains.keys()):
+            d_val = domains.get(d_key)
+            drop = False
+            if excl and _matches(d_key, excl):
+                drop = True
+            elif incl and not _matches(d_key, incl):
+                drop = True
+            elif filter_uncovered:
+                if not isinstance(d_val, dict):
+                    drop = True
+                else:
+                    meaningful = [
+                        v for k, v in d_val.items()
+                        if k != "maturity" and v is not None and str(v).strip() not in ("", "Not assessed", "N/A", "None")
+                    ]
+                    if not meaningful and not str(d_val.get("maturity") or "").strip():
+                        drop = True
+            if drop:
+                domains.pop(d_key, None)
+                removed_domains.append(d_key)
+
+    caps = data.get("capabilities")
+    if isinstance(caps, list):
+        kept_caps = []
+        for c in caps:
+            if not isinstance(c, dict):
+                continue
+            c_name = str(c.get("capability") or c.get("name") or "")
+            c_dom = str(c.get("domain") or "")
+            drop = False
+            if excl and (_matches(c_name, excl) or _matches(c_dom, excl)):
+                drop = True
+            elif incl and not (_matches(c_name, incl) or _matches(c_dom, incl)):
+                drop = True
+            elif filter_uncovered and c.get("current_score") is None and c.get("assessed") is False:
+                drop = True
+            if drop:
+                removed_caps.append(c_name or str(c.get("id")))
+            else:
+                kept_caps.append(c)
+        data["capabilities"] = kept_caps
+
+    return {"removed_domains": removed_domains, "removed_capabilities": removed_caps}
+
+
 def update_finops_assessment(
     update_request: str,
     field_updates: Optional[Dict[str, Any]] = None,
     regenerate_report: bool = True,
     regenerate_spreadsheet: bool = True,
     spreadsheet_output_path: Optional[str] = None,
+    regenerate_deck: Optional[bool] = None,
+    capability_updates: Optional[List[Dict[str, Any]]] = None,
+    lens_updates: Optional[List[Dict[str, Any]]] = None,
+    findings_to_add: Optional[List[Dict[str, Any]]] = None,
+    recommendations_to_add: Optional[List[Dict[str, Any]]] = None,
+    apply_suggested_ratings: bool = False,
+    interview_notes: Optional[str] = None,
+    exclude_areas: Optional[List[str]] = None,
+    include_areas: Optional[List[str]] = None,
+    filter_uncovered: bool = False,
 ) -> Dict[str, Any]:
-    """Updates an existing FinOps assessment baseline based on specific requests,
-    re-evaluating maturity scores and updating the JSON state, Word document report,
-    and Excel questionnaire spreadsheet in lockstep.
+    """Updates an existing FinOps assessment baseline from chat interactions or structured
+    assessment updates, re-evaluating maturity scores and updating the JSON state, Word report
+    (.docx), PowerPoint executive deck (.pptx), and Excel questionnaire (.xlsx) in lockstep.
 
     Args:
         update_request: Natural language description of the requested updates.
@@ -297,9 +565,24 @@ def update_finops_assessment(
         regenerate_report: Whether to regenerate the Word assessment report (.docx). Defaults to True.
         regenerate_spreadsheet: Whether to regenerate the Excel questionnaire (.xlsx). Defaults to True.
         spreadsheet_output_path: Optional custom path for the generated Excel file.
+        regenerate_deck: Whether to regenerate the PowerPoint executive deck (.pptx).
+                         Defaults to matching `regenerate_report` (True by default).
+        capability_updates: Optional list of capability dicts to upsert into `capabilities`.
+        lens_updates: Optional list of 5-Lens assessment dicts to upsert into `lens_assessments`
+                      (auto-computing 0-20 totals from 0-4 lens scores).
+        findings_to_add: Optional list of finding dicts to upsert into `observations_and_findings`.
+        recommendations_to_add: Optional list of recommendation dicts to upsert into `actionable_recommendations`.
+        apply_suggested_ratings: If True, runs `suggest_finops_maturity_rating` against the saved
+                                 assessment + optional `interview_notes` and commits the objective
+                                 ratings into the baseline JSON.
+        interview_notes: Optional raw chat/interview notes used when `apply_suggested_ratings=True`.
+        exclude_areas: Optional list of FinOps domains/capabilities to exclude from outputs.
+        include_areas: Optional list of FinOps domains/capabilities to restrict scope to.
+        filter_uncovered: If True, removes unassessed/uncovered domains & capabilities.
 
     Returns:
-        Dict containing status, updated fields, file paths, and overall maturity summary.
+        Dict containing status, updated fields, file paths (report, deck, spreadsheet),
+        consistency report, and overall maturity summary.
     """
     logger.info("Processing FinOps update request: %s", update_request)
 
@@ -362,7 +645,15 @@ def update_finops_assessment(
             all_updates[k] = v
 
     has_weight_changes = bool(weight_preset or weight_cap_updates or weight_dom_updates or weight_sc_updates or weight_rationale)
-    if not all_updates and not has_weight_changes and not update_request:
+    has_structured_updates = bool(
+        capability_updates
+        or lens_updates
+        or findings_to_add
+        or recommendations_to_add
+        or apply_suggested_ratings
+    )
+    has_scope_filter = bool(exclude_areas or include_areas or filter_uncovered)
+    if not all_updates and not has_weight_changes and not has_structured_updates and not has_scope_filter and not update_request:
         return {
             "status": "NOOP",
             "message": "No updates specified or detected in the update request.",
@@ -377,6 +668,48 @@ def update_finops_assessment(
         resolved_path = ID_TO_TARGET_FIELD.get(field_path, field_path)
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
+
+    if capability_updates:
+        applied_keys.extend(_upsert_finops_capabilities(data, capability_updates))
+
+    if lens_updates:
+        applied_keys.extend(_upsert_finops_lens_assessments(data, lens_updates))
+
+    if findings_to_add:
+        applied_keys.extend(_upsert_finops_list_records(data, "observations_and_findings", findings_to_add, "FIND"))
+
+    if recommendations_to_add:
+        applied_keys.extend(_upsert_finops_list_records(data, "actionable_recommendations", recommendations_to_add, "REC"))
+
+    suggested_summary: Optional[Dict[str, Any]] = None
+    if apply_suggested_ratings:
+        from .validation import suggest_finops_maturity_rating
+
+        suggested_summary = suggest_finops_maturity_rating(
+            json_content=data,
+            interview_notes=interview_notes or update_request,
+        )
+        if suggested_summary.get("has_data"):
+            domains_blk = data.setdefault("domains", {})
+            for dr in suggested_summary.get("domain_ratings") or []:
+                area_key = dr.get("area_key")
+                if area_key and area_key != "five_lens_composite":
+                    dom_obj = domains_blk.setdefault(area_key, {})
+                    if isinstance(dom_obj, dict):
+                        dom_obj["maturity"] = dr.get("suggested_rating")
+                        if dr.get("confidence"):
+                            dom_obj["evidence_confidence"] = dr["confidence"]
+                        applied_keys.append(f"domains.{area_key}.maturity")
+
+    scope_filter_summary: Optional[Dict[str, Any]] = None
+    if has_scope_filter:
+        scope_filter_summary = _apply_finops_scope_filter(
+            data,
+            exclude_areas=exclude_areas,
+            include_areas=include_areas,
+            filter_uncovered=filter_uncovered,
+        )
+        applied_keys.append("scope_filter")
 
     # Keep typed executive_summary financial metrics synchronized when display strings are updated
     es = data.setdefault("executive_summary", {})
@@ -439,6 +772,18 @@ def update_finops_assessment(
             logger.error("Failed to regenerate Word report: %s", e)
             report_path = f"Error regenerating report: {e}"
 
+    effective_regenerate_deck = regenerate_report if regenerate_deck is None else bool(regenerate_deck)
+    deck_path: Optional[str] = None
+    if effective_regenerate_deck:
+        try:
+            from ..docgen.presentation import create_executive_deck
+            org = (data.get("document_metadata") or {}).get("organization_name") or "FinOps Assessment"
+            deck_path = create_executive_deck(process_name=str(org), schema_type="finops")
+            logger.info("Regenerated FinOps PowerPoint executive deck: %s", deck_path)
+        except Exception as e:
+            logger.error("Failed to regenerate PowerPoint deck: %s", e)
+            deck_path = f"Error regenerating deck: {e}"
+
     spreadsheet_path: Optional[str] = None
     if regenerate_spreadsheet:
         try:
@@ -451,15 +796,23 @@ def update_finops_assessment(
             logger.error("Failed to regenerate spreadsheet: %s", e)
             spreadsheet_path = f"Error regenerating spreadsheet: {e}"
 
+    from .validation import validate_finops_consistency
+
+    consistency = validate_finops_consistency(data)
+
     return {
         "status": "SUCCESS",
         "message": f"Successfully updated FinOps assessment based on request: '{update_request}'",
         "updated_fields": applied_keys,
         "json_updated": True,
         "report_path": report_path,
+        "deck_path": deck_path,
         "spreadsheet_path": spreadsheet_path,
         "overall_maturity": data.get("executive_summary", {}).get("overall_maturity", "Unknown"),
         "maturity_score": data.get("executive_summary", {}).get("maturity_score", 0.0),
         "weights_note": format_domain_weights_note(resolved_weights),
         "domain_weights": resolved_weights["domain_weights"],
+        "scope_filter_summary": scope_filter_summary,
+        "suggested_rating_summary": suggested_summary,
+        "consistency": consistency,
     }
