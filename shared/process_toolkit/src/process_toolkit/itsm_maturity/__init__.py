@@ -18,6 +18,8 @@ _LAZY_EXPORTS = {
     "simulate_itsm_maturity_impact": (".simulation", "simulate_itsm_maturity_impact"),
     "export_itsm_maturity_spreadsheet": (".spreadsheet", "export_itsm_maturity_spreadsheet"),
     "import_itsm_maturity_spreadsheet": (".spreadsheet", "import_itsm_maturity_spreadsheet"),
+    "next_itsm_maturity_assessment_question": (".interview", "next_itsm_maturity_assessment_question"),
+    "record_itsm_maturity_interview_response": (".interview", "record_itsm_maturity_interview_response"),
     "update_itsm_maturity_assessment": (".update", "update_itsm_maturity_assessment"),
     "ItsmMaturityMissingCriticalDataError": (".validation", "ItsmMaturityMissingCriticalDataError"),
     "compute_assessment_confidence": (".validation", "compute_assessment_confidence"),

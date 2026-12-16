@@ -8,6 +8,8 @@ from ..common.utils import (
     validate_itsm_maturity_consistency,
     export_itsm_maturity_spreadsheet,
     import_itsm_maturity_spreadsheet,
+    next_itsm_maturity_assessment_question,
+    record_itsm_maturity_interview_response,
     update_itsm_maturity_assessment,
     create_executive_deck,
 )
@@ -19,7 +21,9 @@ itsm_maturity_consultant_agent = ProcessLlmAgent(
         "Practical Vendor-Neutral ITSM Maturity Consultant, Field Discovery Guide, and Objective Rater. "
         "Crafts practical, evidence-probing ITSM interview kits, suggests objective Initial-to-Optimizing "
         "ratings (with Fragile Heroics detection) from partial assessments or raw interview notes to "
-        "compare against subjective self-ratings, diagnoses missing fields, summarizes 5-Dimension "
+        "compare against subjective self-ratings, drives optional turn-by-turn guided self-assessments "
+        "(asking one question at a time, honoring 'Not known'/'N/A', and generating ratings + deliverables), "
+        "diagnoses missing fields, summarizes 5-Dimension "
         "bottlenecks, exports/imports Excel questionnaires (.xlsx), generates executive PowerPoint "
         "slide decks (.pptx), and applies lockstep updates across JSON, Word, and Excel."
     ),
@@ -32,6 +36,8 @@ itsm_maturity_consultant_agent = ProcessLlmAgent(
         validate_itsm_maturity_consistency,
         export_itsm_maturity_spreadsheet,
         import_itsm_maturity_spreadsheet,
+        next_itsm_maturity_assessment_question,
+        record_itsm_maturity_interview_response,
         update_itsm_maturity_assessment,
         create_executive_deck,
     ],

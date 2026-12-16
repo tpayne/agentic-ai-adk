@@ -89,6 +89,10 @@ from process_toolkit.finops.spreadsheet import (
     export_finops_assessment_spreadsheet as _export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet as _import_finops_assessment_spreadsheet,
 )
+from process_toolkit.finops.interview import (
+    next_finops_assessment_question as _next_finops_assessment_question,
+    record_finops_interview_response as _record_finops_interview_response,
+)
 from process_toolkit.finops.update import (
     update_finops_assessment as _update_finops_assessment,
 )
@@ -110,6 +114,10 @@ from process_toolkit.itsm_maturity.simulation import (
 from process_toolkit.itsm_maturity.spreadsheet import (
     export_itsm_maturity_spreadsheet as _export_itsm_maturity_spreadsheet,
     import_itsm_maturity_spreadsheet as _import_itsm_maturity_spreadsheet,
+)
+from process_toolkit.itsm_maturity.interview import (
+    next_itsm_maturity_assessment_question as _next_itsm_maturity_assessment_question,
+    record_itsm_maturity_interview_response as _record_itsm_maturity_interview_response,
 )
 from process_toolkit.itsm_maturity.update import (
     update_itsm_maturity_assessment as _update_itsm_maturity_assessment,
@@ -942,6 +950,52 @@ def update_finops_assessment(
 
 
 @mcp.tool
+def next_finops_assessment_question(
+    scope_areas: Optional[list[str]] = None,
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Returns the single next outstanding FinOps self-assessment question for an
+    agent-driven guided SME interview, honoring already-captured fields, optional
+    partial scope_areas, 'not_known' flags, and 'not_applicable' exclusions."""
+    with _session(session_id):
+        return _next_finops_assessment_question(scope_areas=scope_areas, data=data)
+
+
+@mcp.tool
+def record_finops_interview_response(
+    step_id: str = "",
+    response_status: str = "answered",
+    answer_text: str = "",
+    field_updates: Optional[dict] = None,
+    capability_updates: Optional[list[dict]] = None,
+    lens_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    scope_areas: Optional[list[str]] = None,
+    organization_name: Optional[str] = None,
+    finalize_and_generate: bool = False,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Records one turn of a guided FinOps self-assessment interview ('start',
+    'answered', 'not_known', 'not_applicable', or 'finalize'), persists the answer
+    to finops_data.json without fabricating missing info, and returns the next
+    question — or finalizes objective ratings and generates Word/PowerPoint/Excel."""
+    with _session(session_id):
+        return _record_finops_interview_response(
+            step_id=step_id,
+            response_status=response_status,
+            answer_text=answer_text,
+            field_updates=field_updates,
+            capability_updates=capability_updates,
+            lens_updates=lens_updates,
+            findings_to_add=findings_to_add,
+            scope_areas=scope_areas,
+            organization_name=organization_name,
+            finalize_and_generate=finalize_and_generate,
+        )
+
+
+@mcp.tool
 def diagnose_itsm_maturity_missing_fields(
     data: Optional[dict] = None, session_id: Optional[str] = None
 ) -> dict:
@@ -1133,6 +1187,54 @@ def update_itsm_maturity_assessment(
             interview_updates=interview_updates,
             apply_suggested_ratings=apply_suggested_ratings,
             interview_notes=interview_notes,
+        )
+
+
+@mcp.tool
+def next_itsm_maturity_assessment_question(
+    scope_areas: Optional[list[str]] = None,
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Returns the single next outstanding Vendor-Neutral ITSM Maturity
+    self-assessment question for an agent-driven guided SME interview, honoring
+    already-captured fields, partial scope_areas, 'not_known', and 'not_applicable'."""
+    with _session(session_id):
+        return _next_itsm_maturity_assessment_question(scope_areas=scope_areas, data=data)
+
+
+@mcp.tool
+def record_itsm_maturity_interview_response(
+    step_id: str = "",
+    response_status: str = "answered",
+    answer_text: str = "",
+    field_updates: Optional[dict] = None,
+    practice_updates: Optional[list[dict]] = None,
+    dimension_updates: Optional[list[dict]] = None,
+    findings_to_add: Optional[list[dict]] = None,
+    interview_updates: Optional[list[dict]] = None,
+    scope_areas: Optional[list[str]] = None,
+    organization_name: Optional[str] = None,
+    finalize_and_generate: bool = False,
+    session_id: Optional[str] = None,
+) -> dict:
+    """Records one turn of a guided ITSM Maturity self-assessment interview ('start',
+    'answered', 'not_known', 'not_applicable', or 'finalize'), persists the answer
+    to itsm_maturity_data.json without fabricating missing info, and returns the next
+    question — or finalizes objective ratings and generates Word/PowerPoint/Excel."""
+    with _session(session_id):
+        return _record_itsm_maturity_interview_response(
+            step_id=step_id,
+            response_status=response_status,
+            answer_text=answer_text,
+            field_updates=field_updates,
+            practice_updates=practice_updates,
+            dimension_updates=dimension_updates,
+            findings_to_add=findings_to_add,
+            interview_updates=interview_updates,
+            scope_areas=scope_areas,
+            organization_name=organization_name,
+            finalize_and_generate=finalize_and_generate,
         )
 
 

@@ -7,6 +7,10 @@ from .spreadsheet import (
     export_itsm_maturity_spreadsheet,
     import_itsm_maturity_spreadsheet,
 )
+from .interview import (
+    next_itsm_maturity_assessment_question,
+    record_itsm_maturity_interview_response,
+)
 from .update import update_itsm_maturity_assessment
 from .validation import (
     ItsmMaturityMissingCriticalDataError,
@@ -21,6 +25,8 @@ __all__ = [
     "simulate_itsm_maturity_impact",
     "export_itsm_maturity_spreadsheet",
     "import_itsm_maturity_spreadsheet",
+    "next_itsm_maturity_assessment_question",
+    "record_itsm_maturity_interview_response",
     "update_itsm_maturity_assessment",
     "ItsmMaturityMissingCriticalDataError",
     "suggest_itsm_maturity_rating",

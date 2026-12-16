@@ -71,7 +71,16 @@ B1. PRACTICAL CLIENT INTERVIEW PREP / FIELD DISCOVERY KIT (DO NOT HIJACK WITH SA
      - End with one concise, non-pushy optional offer (tailor by meeting length/persona, objectively rate their
        notes afterward, or export a tracking sheet).
 
-B2. SAVED ASSESSMENT INTAKE / MISSING-FIELD CHECK:
+B2. GUIDED SELF-ASSESSMENT MODE (AGENT-DRIVEN, QUESTION-BY-QUESTION SME INTERVIEW):
+   - Triggered when the user wants YOU to drive a FinOps self-assessment step by step (full framework or selected
+     areas, skipping anything already captured), or is answering your previous guided question.
+   - Call `record_finops_interview_response` (`response_status="start"|"answered"|"not_known"|"not_applicable"|"finalize"`)
+     or `next_finops_assessment_question`. Ask ONLY ONE focused question per turn with compact progress, honor
+     `"not_known"` honestly without fabricating values, honor `"not_applicable"` exclusions, and on `"finalize"`
+     (or when the SME says finish) compute objective ratings and regenerate Word (.docx), PowerPoint (.pptx),
+     and Excel (.xlsx) in lockstep.
+
+B3. SAVED ASSESSMENT INTAKE / MISSING-FIELD CHECK:
    - Triggered ONLY when the user explicitly asks what is missing from their saved assessment (`finops_data.json`),
      asks for intake completion %, or wants to fill in fields for their saved baseline.
    -> Run SAVED ASSESSMENT INTAKE WORKFLOW below.
@@ -134,6 +143,7 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
                 "summarize_finops_lens_bottlenecks", "suggest_finops_maturity_rating",
                 "validate_finops_consistency",
                 "export_finops_spreadsheet", "import_finops_spreadsheet",
+                "next_finops_assessment_question", "record_finops_interview_response",
                 "update_finops_assessment", "generate_executive_deck"
             ]
         },
@@ -215,6 +225,41 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
                 }
             },
             "class": "spreadsheet_tool.ImportFinopsSpreadsheetCodedTool"
+        },
+        {
+            "name": "next_finops_assessment_question",
+            "function": {
+                "description": "Returns the single next outstanding FinOps self-assessment question for a guided turn-by-turn SME interview (full or partial scope), skipping already-answered, not_known, and not_applicable areas.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "scope_areas": {"type": "array", "items": {"type": "string"}, "description": "Optional list of specific FinOps areas to assess; omit for full framework."}
+                    }
+                }
+            },
+            "class": "finops_json_tool.NextFinopsAssessmentQuestionCodedTool"
+        },
+        {
+            "name": "record_finops_interview_response",
+            "function": {
+                "description": "Records one turn of a guided FinOps self-assessment interview ('start', 'answered', 'not_known', 'not_applicable', or 'finalize') into finops_data.json and returns the next question — or finalizes objective ratings and generates Word/PowerPoint/Excel deliverables.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "step_id": {"type": "string"},
+                        "response_status": {"type": "string", "enum": ["start", "answered", "not_known", "not_applicable", "finalize"]},
+                        "answer_text": {"type": "string"},
+                        "field_updates": {"type": "object"},
+                        "capability_updates": {"type": "array", "items": {"type": "object"}},
+                        "lens_updates": {"type": "array", "items": {"type": "object"}},
+                        "findings_to_add": {"type": "array", "items": {"type": "object"}},
+                        "scope_areas": {"type": "array", "items": {"type": "string"}},
+                        "organization_name": {"type": "string"},
+                        "finalize_and_generate": {"type": "boolean"}
+                    }
+                }
+            },
+            "class": "finops_json_tool.RecordFinopsInterviewResponseCodedTool"
         },
         {
             "name": "update_finops_assessment",

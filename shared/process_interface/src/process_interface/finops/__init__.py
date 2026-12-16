@@ -7,6 +7,10 @@ from .spreadsheet import (
     export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
 )
+from .interview import (
+    next_finops_assessment_question,
+    record_finops_interview_response,
+)
 from .update import update_finops_assessment
 from .validation import (
     FinOpsMissingCriticalDataError,
@@ -27,6 +31,8 @@ __all__ = [
     "simulate_finops_savings_and_risk",
     "export_finops_assessment_spreadsheet",
     "import_finops_assessment_spreadsheet",
+    "next_finops_assessment_question",
+    "record_finops_interview_response",
     "update_finops_assessment",
     "FinOpsMissingCriticalDataError",
     "classify_recommendation_benefit_type",

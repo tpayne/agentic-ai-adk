@@ -1190,7 +1190,7 @@ def _strip_finops_doc_type_label(title: str) -> str:
 
 _FINOPS_CONSUMED_KEYS = {
     "schema_version", "framework_version", "focus_version",
-    "assessment_metadata", "assessment_confidence", "capabilities",
+    "assessment_metadata", "assessment_confidence", "assessment_interview_state", "capabilities",
     "questionnaire_responses", "lens_assessments",
     "adoption_playbook", "capability_weights",
     # CONFIRMED AS A REAL BUG: "scopes" and "prioritized_recommendations"

@@ -3137,6 +3137,10 @@ from process_interface.finops.spreadsheet import (  # noqa: E402,F401
     export_finops_assessment_spreadsheet as _shared_export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
 )
+from process_interface.finops.interview import (  # noqa: E402,F401
+    next_finops_assessment_question,
+    record_finops_interview_response,
+)
 from process_interface.finops.update import (  # noqa: E402,F401
     update_finops_assessment,
 )
@@ -3192,6 +3196,10 @@ from process_interface.itsm_maturity.simulation import (  # noqa: E402,F401
 from process_interface.itsm_maturity.spreadsheet import (  # noqa: E402,F401
     export_itsm_maturity_spreadsheet as _shared_export_itsm_maturity_spreadsheet,
     import_itsm_maturity_spreadsheet,
+)
+from process_interface.itsm_maturity.interview import (  # noqa: E402,F401
+    next_itsm_maturity_assessment_question,
+    record_itsm_maturity_interview_response,
 )
 from process_interface.itsm_maturity.update import (  # noqa: E402,F401
     update_itsm_maturity_assessment,

@@ -90,7 +90,9 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         export_itsm_maturity_spreadsheet,
         import_itsm_maturity_spreadsheet,
         load_full_itsm_maturity_context,
+        next_itsm_maturity_assessment_question,
         persist_final_itsm_maturity_json,
+        record_itsm_maturity_interview_response,
         save_iteration_feedback,
         suggest_itsm_maturity_rating,
         summarize_itsm_dimension_bottlenecks,
@@ -107,6 +109,8 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         validate_itsm_maturity_consistency,
         export_itsm_maturity_spreadsheet,
         import_itsm_maturity_spreadsheet,
+        next_itsm_maturity_assessment_question,
+        record_itsm_maturity_interview_response,
         update_itsm_maturity_assessment,
         create_executive_deck,
     }

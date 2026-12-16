@@ -11,6 +11,10 @@ from process_interface.schema.itsm_maturity_json import (
     persist_final_itsm_maturity_json,
     validate_itsm_maturity_json,
 )
+from process_interface.itsm_maturity.interview import (
+    next_itsm_maturity_assessment_question,
+    record_itsm_maturity_interview_response,
+)
 from process_interface.itsm_maturity.update import update_itsm_maturity_assessment
 from process_interface.itsm_maturity.validation import (
     suggest_itsm_maturity_rating,
@@ -169,6 +173,44 @@ class UpdateItsmMaturityAssessmentCodedTool(CodedTool):
             interview_updates=args.get("interview_updates"),
             apply_suggested_ratings=bool(args.get("apply_suggested_ratings", False)),
             interview_notes=args.get("interview_notes"),
+        )
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class NextItsmMaturityAssessmentQuestionCodedTool(CodedTool):
+    """Returns the single next outstanding Vendor-Neutral ITSM Maturity
+    self-assessment question for a guided turn-by-turn SME interview."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return next_itsm_maturity_assessment_question(
+            scope_areas=args.get("scope_areas"),
+            data=args.get("json_content") or args.get("data"),
+        )
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class RecordItsmMaturityInterviewResponseCodedTool(CodedTool):
+    """Records one turn of a guided ITSM Maturity self-assessment interview
+    ('start', 'answered', 'not_known', 'not_applicable', or 'finalize') and
+    returns the next question or finalized objective ratings + deliverables."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return record_itsm_maturity_interview_response(
+            step_id=args.get("step_id") or "",
+            response_status=args.get("response_status") or "answered",
+            answer_text=args.get("answer_text") or "",
+            field_updates=args.get("field_updates"),
+            practice_updates=args.get("practice_updates"),
+            dimension_updates=args.get("dimension_updates"),
+            findings_to_add=args.get("findings_to_add"),
+            interview_updates=args.get("interview_updates"),
+            scope_areas=args.get("scope_areas"),
+            organization_name=args.get("organization_name"),
+            finalize_and_generate=bool(args.get("finalize_and_generate", False)),
         )
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:

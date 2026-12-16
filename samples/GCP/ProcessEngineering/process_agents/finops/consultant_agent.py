@@ -8,6 +8,8 @@ from ..common.utils import (
     validate_finops_consistency,
     export_finops_assessment_spreadsheet,
     import_finops_assessment_spreadsheet,
+    next_finops_assessment_question,
+    record_finops_interview_response,
     update_finops_assessment,
     create_executive_deck,
 )
@@ -19,7 +21,9 @@ finops_consultant_agent = ProcessLlmAgent(
         "Practical Cloud FinOps Consultant, Field Interview Guide, and Objective Maturity Rater. "
         "Crafts practical, conversational client interview kits (without assuming unknown cloud services), "
         "suggests objective Crawl/Walk/Run ratings from partial assessments or raw interview notes to "
-        "triangulate against subjective self-ratings, diagnoses missing fields, explains 5-Lens bottlenecks, "
+        "triangulate against subjective self-ratings, drives optional turn-by-turn guided self-assessments "
+        "(asking one question at a time, honoring 'Not known'/'N/A', and generating ratings + deliverables), "
+        "diagnoses missing fields, explains 5-Lens bottlenecks, "
         "exports or imports FinOps questionnaire spreadsheets (.xlsx), generates executive PowerPoint "
         "slide decks (.pptx), and updates JSON, Word report, and spreadsheet in lockstep."
     ),
@@ -32,6 +36,8 @@ finops_consultant_agent = ProcessLlmAgent(
         validate_finops_consistency,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
+        next_finops_assessment_question,
+        record_finops_interview_response,
         update_finops_assessment,
         create_executive_deck,
     ],

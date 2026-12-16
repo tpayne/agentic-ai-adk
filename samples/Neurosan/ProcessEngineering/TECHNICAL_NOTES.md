@@ -1316,6 +1316,13 @@ The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```di
 - "Show the Visio process diagram inline in chat." *(live session embed: `artifact: "process_flow_vsdx"` / `"design_flow_vsdx"` / `"cloudarch_vsdx"`)*
 - "Show our project plan Gantt and PERT/CPM diagram in chat." *(live session embed: `artifact: "portfolio_backlog_project_plan"` / `"portfolio_backlog_pert_cpm"`)*
 
+### Guided Turn-by-Turn Self-Assessment (Agent-Driven SME Interview)
+
+- "Start a guided FinOps self-assessment for Contoso Retail and ask me the questions one at a time."
+- "Walk me through just Cost Allocation, Rate Optimization, and Governance in our FinOps assessment — ask one question per turn."
+- "Start a guided ITSM maturity self-assessment for Apex Global and interview me step by step on what's still outstanding."
+- *(During any turn)*: Answer with what you know, say **"Not known"** to record an honest verification gap without guessing, say **"N/A"** to exclude an out-of-scope area, or say **"That's all I have — finish and generate the rating and deliverables"** at any point to compute objective ratings and build `.docx`, `.pptx`, and `.xlsx` in lockstep.
+
 ### Updating Assessment JSON from Chat & Regenerating All Assets
 
 - "Record our agreed Rate Optimization score (3.4, High confidence), Cost Allocation 5-Lens scores (3/2/3/2/1), and the non-prod tagging finding into `finops_data.json`, and regenerate the Word report, PowerPoint deck, and Excel workbook."

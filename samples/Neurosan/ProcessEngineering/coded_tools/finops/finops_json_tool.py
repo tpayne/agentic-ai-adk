@@ -11,6 +11,10 @@ from process_interface.schema.finops_json import (
     persist_final_finops_json,
     validate_finops_json,
 )
+from process_interface.finops.interview import (
+    next_finops_assessment_question,
+    record_finops_interview_response,
+)
 from process_interface.finops.update import update_finops_assessment
 from process_interface.finops.validation import (
     suggest_finops_maturity_rating,
@@ -180,6 +184,43 @@ class UpdateFinopsAssessmentCodedTool(CodedTool):
             exclude_areas=args.get("exclude_areas"),
             include_areas=args.get("include_areas"),
             filter_uncovered=bool(args.get("filter_uncovered", False)),
+        )
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class NextFinopsAssessmentQuestionCodedTool(CodedTool):
+    """Returns the single next outstanding FinOps self-assessment question for a
+    guided turn-by-turn SME interview (full or partial scope)."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return next_finops_assessment_question(
+            scope_areas=args.get("scope_areas"),
+            data=args.get("json_content") or args.get("data"),
+        )
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class RecordFinopsInterviewResponseCodedTool(CodedTool):
+    """Records one turn of a guided FinOps self-assessment interview ('start',
+    'answered', 'not_known', 'not_applicable', or 'finalize') and returns the
+    next question or finalized objective ratings + deliverables."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return record_finops_interview_response(
+            step_id=args.get("step_id") or "",
+            response_status=args.get("response_status") or "answered",
+            answer_text=args.get("answer_text") or "",
+            field_updates=args.get("field_updates"),
+            capability_updates=args.get("capability_updates"),
+            lens_updates=args.get("lens_updates"),
+            findings_to_add=args.get("findings_to_add"),
+            scope_areas=args.get("scope_areas"),
+            organization_name=args.get("organization_name"),
+            finalize_and_generate=bool(args.get("finalize_and_generate", False)),
         )
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:

@@ -790,9 +790,10 @@ across Inform, Optimize, and Operate phases and the core FinOps domains.
 For creation, call /finops. For explicit updates, call /finops_update.
 
 PRECEDENCE vs. 4p (/finops_consultant) and 1c (/finops_import):
-- If the user is asking HOW to run/conduct/approach a FinOps assessment or WHAT they need to do
-  (even if they mention having baseline documents or wanting a backlog of recommendations as
-  background context), route to 4p (/finops_consultant) -- NOT here and NOT 1c.
+- If the user is asking HOW to run/conduct/approach a FinOps assessment, OR wants the agent to
+  drive a guided turn-by-turn FinOps self-assessment (asking questions one after another for the
+  full framework or outstanding/scoped areas, accepting "Not known"/"N/A", and generating ratings
+  and deliverables when done), route to 4p (/finops_consultant) -- NOT here and NOT 1c.
 - If the user asks to record chat-derived assessment results (new capability scores, 5-Lens ratings,
   findings, recommendations, accepted objective ratings, scope exclusions/uncovered filtering,
   capability weighting presets, or quick metric tweaks like commitment coverage), route to 4p (/finops_consultant) so
@@ -822,7 +823,9 @@ Assessment / Discovery (including requests phrased as "ITSM maturity assessment"
 "service management maturity discovery", "ISO 20000 maturity benchmark", or importing service desk telemetry).
 
 PRECEDENCE:
-- Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, exporting/importing
+- Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, asking the agent to
+  drive a guided turn-by-turn ITSM self-assessment (asking questions one after another for the full framework or
+  outstanding/scoped areas, accepting "Not known"/"N/A", and generating ratings + deliverables when done), exporting/importing
   the 13-tab Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, OR recording
   chat-derived assessment results (practice scores, 5-Dimension ratings, findings, recommendations, interviews,
   accepted objective ratings, scope filtering, practice weighting presets, or quick telemetry updates via

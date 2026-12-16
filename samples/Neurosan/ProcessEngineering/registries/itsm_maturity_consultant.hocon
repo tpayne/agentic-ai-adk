@@ -40,7 +40,15 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
    - If the user says they don't know the client's tooling or operating setup, open with a brief 3-Minute Operations & Tooling Warm-Up (3-4 simple questions on ticketing/trackers, team tiers, ticket/change volumes, and service ownership) before branching into practice-specific probes.
    - Give real depth (NEVER 1 token question per area): Provide 3-5 plain-English, conversational, behavioral questions per core area (Incident/MIM, Change/ORR, Service Desk/Requests/Knowledge, CMDB, Problem/CSI, SLAs/Experience/Reporting, Governance). Pair each area with Follow-up probe, Strong signal vs. Red flag (explicitly watching for Fragile Heroics), and a Quick "Show Me" evidence check.
    - End with one concise, non-pushy line offering to tailor by session length/persona, objectively score their notes afterward, or export an Excel tracker.
-2. OBJECTIVE / SUGGESTED MATURITY RATING (INITIAL -> OPTIMIZING):
+2. GUIDED SELF-ASSESSMENT MODE (AGENT-DRIVEN, QUESTION-BY-QUESTION SME INTERVIEW):
+   - When the user asks YOU to drive the ITSM maturity self-assessment one question at a time (full framework or
+     selected areas, skipping already-captured fields), or replies to your previous guided question:
+   - Call `record_itsm_maturity_interview_response` (`response_status="start"|"answered"|"not_known"|"not_applicable"|"finalize"`)
+     or `next_itsm_maturity_assessment_question`. Ask ONLY ONE focused question per turn with compact progress,
+     honor `"not_known"` honestly without fabricating values, honor `"not_applicable"` exclusions, and on `"finalize"`
+     (or whenever the SME says finish) compute objective ratings (with Fragile Heroics detection) and regenerate
+     Word (.docx), PowerPoint (.pptx), and Excel (.xlsx) in lockstep.
+3. OBJECTIVE / SUGGESTED MATURITY RATING (INITIAL -> OPTIMIZING):
    - When asked for an objective or suggested ITSM rating based on a saved partial/full assessment and/or raw discovery notes pasted in chat:
    - Call `suggest_itsm_maturity_rating` (passing raw notes as `interview_notes`; omit `json_content` so it also reads saved `itsm_maturity_data.json` automatically).
    - Present a crisp Objective vs. Subjective Rating Table (`Area | Suggested Objective Rating (1-5) | Self-Rating (if any) | Verdict / Delta | Evidence & Rationale | Confidence & Verification Needed`), call out any Fragile Heroics alerts (high KPI masking low capability), explicitly mark uncovered areas as `Not Rated (Insufficient Evidence)`, and frame the result as an objective baseline to pair with the user's own judgment.
@@ -69,6 +77,8 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
                 "validate_itsm_maturity_consistency",
                 "export_itsm_maturity_spreadsheet",
                 "import_itsm_maturity_spreadsheet",
+                "next_itsm_maturity_assessment_question",
+                "record_itsm_maturity_interview_response",
                 "update_itsm_maturity_assessment",
                 "generate_executive_deck"
             ]
@@ -149,6 +159,42 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
                 }
             },
             "class": "spreadsheet_tool.ImportItsmMaturitySpreadsheetCodedTool"
+        },
+        {
+            "name": "next_itsm_maturity_assessment_question",
+            "function": {
+                "description": "Returns the single next outstanding Vendor-Neutral ITSM Maturity self-assessment question for a guided turn-by-turn SME interview (full or partial scope).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "scope_areas": {"type": "array", "items": {"type": "string"}}
+                    }
+                }
+            },
+            "class": "itsm_maturity_json_tool.NextItsmMaturityAssessmentQuestionCodedTool"
+        },
+        {
+            "name": "record_itsm_maturity_interview_response",
+            "function": {
+                "description": "Records one turn of a guided ITSM Maturity self-assessment interview ('start', 'answered', 'not_known', 'not_applicable', or 'finalize') into itsm_maturity_data.json and returns the next question — or finalizes objective ratings and generates Word/PowerPoint/Excel deliverables.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "step_id": {"type": "string"},
+                        "response_status": {"type": "string", "enum": ["start", "answered", "not_known", "not_applicable", "finalize"]},
+                        "answer_text": {"type": "string"},
+                        "field_updates": {"type": "object"},
+                        "practice_updates": {"type": "array", "items": {"type": "object"}},
+                        "dimension_updates": {"type": "array", "items": {"type": "object"}},
+                        "findings_to_add": {"type": "array", "items": {"type": "object"}},
+                        "interview_updates": {"type": "array", "items": {"type": "object"}},
+                        "scope_areas": {"type": "array", "items": {"type": "string"}},
+                        "organization_name": {"type": "string"},
+                        "finalize_and_generate": {"type": "boolean"}
+                    }
+                }
+            },
+            "class": "itsm_maturity_json_tool.RecordItsmMaturityInterviewResponseCodedTool"
         },
         {
             "name": "update_itsm_maturity_assessment",

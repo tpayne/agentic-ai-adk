@@ -4,6 +4,8 @@ from coded_tools.itsm_maturity.itsm_maturity_json_tool import (
     SummarizeItsmDimensionBottlenecksCodedTool,
     SuggestItsmMaturityRatingCodedTool,
     ValidateItsmMaturityConsistencyCodedTool,
+    NextItsmMaturityAssessmentQuestionCodedTool,
+    RecordItsmMaturityInterviewResponseCodedTool,
     UpdateItsmMaturityAssessmentCodedTool,
 )
 
@@ -13,5 +15,7 @@ __all__ = [
     "SummarizeItsmDimensionBottlenecksCodedTool",
     "SuggestItsmMaturityRatingCodedTool",
     "ValidateItsmMaturityConsistencyCodedTool",
+    "NextItsmMaturityAssessmentQuestionCodedTool",
+    "RecordItsmMaturityInterviewResponseCodedTool",
     "UpdateItsmMaturityAssessmentCodedTool",
 ]

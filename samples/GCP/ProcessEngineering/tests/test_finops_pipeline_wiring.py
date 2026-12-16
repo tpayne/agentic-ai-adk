@@ -55,6 +55,8 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         validate_finops_consistency,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
+        next_finops_assessment_question,
+        record_finops_interview_response,
         update_finops_assessment,
         create_executive_deck,
     )
@@ -67,6 +69,8 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         validate_finops_consistency,
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
+        next_finops_assessment_question,
+        record_finops_interview_response,
         update_finops_assessment,
         create_executive_deck,
     }
