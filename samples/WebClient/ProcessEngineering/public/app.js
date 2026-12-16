@@ -521,16 +521,20 @@
     } else {
       root.removeAttribute("data-theme");
     }
-    el.themeSelect.value = state.theme;
+    if (el.themeSelect) {
+      el.themeSelect.value = state.theme;
+    }
   }
 
-  el.themeSelect.addEventListener("change", () => {
-    state.theme = ["system", "light", "dark"].includes(el.themeSelect.value)
-      ? el.themeSelect.value
-      : "system";
-    saveState({ theme: state.theme });
-    applyTheme();
-  });
+  if (el.themeSelect) {
+    el.themeSelect.addEventListener("change", () => {
+      state.theme = ["system", "light", "dark"].includes(el.themeSelect.value)
+        ? el.themeSelect.value
+        : "system";
+      saveState({ theme: state.theme });
+      applyTheme();
+    });
+  }
 
   // ---------------------------------------------------------------
   // Voice output (speak a reply on request) -- window.speechSynthesis,
@@ -9632,14 +9636,18 @@
       state.ssoEnabled = false;
       return false;
     }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutId = controller ? window.setTimeout(() => controller.abort(), 3000) : null;
     try {
-      const res = await fetch(`${baseUrl}/auth/providers`, {
+      const fetchOpts = {
         method: "GET",
         headers: authHeaders(),
-      });
+      };
+      if (controller) fetchOpts.signal = controller.signal;
+      const res = await fetch(`${baseUrl}/auth/providers`, fetchOpts);
       if (res.ok) {
         const data = await res.json();
-        const providers = data.providers || [];
+        const providers = Array.isArray(data.providers) ? data.providers : [];
         const ssoEnabled = Boolean(data.sso_enabled || providers.some((p) => p.configured));
         state.ssoEnabled = ssoEnabled;
         state.ssoProviders = providers;
@@ -9664,6 +9672,8 @@
       }
     } catch (err) {
       console.warn("Failed to query SSO providers:", err);
+    } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
     }
     state.ssoEnabled = false;
     return false;
@@ -10061,60 +10071,64 @@
   // Init
   // ---------------------------------------------------------------
   async function init() {
-    initTabVisibility();
-    applyTheme();
-    applyVoiceSettings();
-    el.faviconLink.setAttribute("href", faviconDataUri(false));
-    if (window.matchMedia) {
-      window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
-        if (state.theme === "system") applyTheme();
-      });
-    }
-
-    const detected = detectInitialOrigin();
-    const effectivePreset = state.preset && (PRESETS[state.preset] || state.preset === "custom")
-      ? state.preset
-      : detected.preset;
-    const effectiveBaseUrl = state.baseUrl || detected.baseUrl;
-
-    el.baseUrlInput.value = effectiveBaseUrl;
-    el.apiKeyInput.value = state.apiKey || "";
-    setPreset(effectivePreset);
-
-    // A ?session=<id> in the URL (a permalink someone shared, or this same
-    // browser's own address bar surviving a reload some other way than the
-    // usual settings-blob restore above) resumes that session server-side
-    // even when this browser has no local transcript for it -- the local
-    // history list is just a client-side cache, the live conversation
-    // state itself lives server-side keyed by session id.
-    let urlSessionId = null;
     try {
-      urlSessionId = new URLSearchParams(window.location.search).get("session") || null;
-    } catch {
-      // Ignore URL parsing errors.
-    }
-
-    if (state.sessionId) {
-      restoreSessionOnLoad(state.sessionId);
-    } else if (urlSessionId) {
-      const hasLocalHistory = loadSessionHistory().some((s) => s.sessionId === urlSessionId);
-      restoreSessionOnLoad(urlSessionId);
-      if (!hasLocalHistory) {
-        toast("Resuming a shared session — earlier messages aren't available in this browser.");
+      initTabVisibility();
+      applyTheme();
+      applyVoiceSettings();
+      if (el.faviconLink) el.faviconLink.setAttribute("href", faviconDataUri(false));
+      if (window.matchMedia) {
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+          if (state.theme === "system") applyTheme();
+        });
       }
-    } else {
-      const draftMarkers = loadDraftMarkers();
-      if (draftMarkers.length > 0) {
-        replayTranscriptIntoView([], draftMarkers);
-      }
-      renderSessionHistoryList();
-    }
 
-    setStatus("unknown", "Not connected");
-    renderNetwork();
-    renderUsageChart();
-    renderMarkersTimeline();
-    updateLogsSessionDisplay();
+      const detected = detectInitialOrigin();
+      const effectivePreset = state.preset && (PRESETS[state.preset] || state.preset === "custom")
+        ? state.preset
+        : detected.preset;
+      const effectiveBaseUrl = state.baseUrl || detected.baseUrl;
+
+      el.baseUrlInput.value = effectiveBaseUrl;
+      el.apiKeyInput.value = state.apiKey || "";
+      setPreset(effectivePreset);
+
+      // A ?session=<id> in the URL (a permalink someone shared, or this same
+      // browser's own address bar surviving a reload some other way than the
+      // usual settings-blob restore above) resumes that session server-side
+      // even when this browser has no local transcript for it -- the local
+      // history list is just a client-side cache, the live conversation
+      // state itself lives server-side keyed by session id.
+      let urlSessionId = null;
+      try {
+        urlSessionId = new URLSearchParams(window.location.search).get("session") || null;
+      } catch {
+        // Ignore URL parsing errors.
+      }
+
+      if (state.sessionId) {
+        restoreSessionOnLoad(state.sessionId);
+      } else if (urlSessionId) {
+        const hasLocalHistory = loadSessionHistory().some((s) => s.sessionId === urlSessionId);
+        restoreSessionOnLoad(urlSessionId);
+        if (!hasLocalHistory) {
+          toast("Resuming a shared session — earlier messages aren't available in this browser.");
+        }
+      } else {
+        const draftMarkers = loadDraftMarkers();
+        if (draftMarkers.length > 0) {
+          replayTranscriptIntoView([], draftMarkers);
+        }
+        renderSessionHistoryList();
+      }
+
+      setStatus("unknown", "Not connected");
+      renderNetwork();
+      renderUsageChart();
+      renderMarkersTimeline();
+      updateLogsSessionDisplay();
+    } catch (startupErr) {
+      console.error("WebClient startup hydration error:", startupErr);
+    }
 
     // Check for token or error in URL query (OAuth redirect callback)
     let hasUrlToken = false;
@@ -10169,5 +10183,10 @@
     checkCookieConsent();
   }
 
-  init().catch(console.error);
+  init().catch((err) => {
+    console.error(err);
+    if (!state.ssoEnabled) {
+      showMainApp();
+    }
+  });
 })();

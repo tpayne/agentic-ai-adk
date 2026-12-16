@@ -3041,19 +3041,19 @@ def build_web_app(https: bool = True):
         @web_app.route("/", methods=["GET"])
         @web_app.route("/index.html", methods=["GET"])
         def serve_index():
-            return send_from_directory(webclient_dir, "index.html")
+            return send_from_directory(webclient_dir, "index.html", max_age=0)
 
         @web_app.route("/style.css", methods=["GET"])
         def serve_style():
-            return send_from_directory(webclient_dir, "style.css")
+            return send_from_directory(webclient_dir, "style.css", max_age=0)
 
         @web_app.route("/app.js", methods=["GET"])
         def serve_app_js():
-            return send_from_directory(webclient_dir, "app.js")
+            return send_from_directory(webclient_dir, "app.js", max_age=0)
 
         @web_app.route("/favicon.ico", methods=["GET"])
         def serve_favicon():
-            return send_from_directory(webclient_dir, "favicon.ico")
+            return send_from_directory(webclient_dir, "favicon.ico", max_age=0)
 
     return web_app
 
