@@ -4145,24 +4145,28 @@ dialog.marker-dialog::backdrop {
 }
 
 .marker-field-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
+  align-items: end;
 }
 
 .marker-field-label {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
+  line-height: 1.3;
 }
 
 .marker-input,
 .marker-select,
 .marker-textarea {
   width: 100%;
-  padding: 8px 10px;
+  margin: 0;
+  box-sizing: border-box;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--text);
   font-size: 13px;
   font-family: inherit;
@@ -4170,17 +4174,41 @@ dialog.marker-dialog::backdrop {
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
+.marker-input,
+.marker-select {
+  height: 38px;
+  padding: 0 10px;
+  line-height: 1.4;
+}
+
+.marker-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%238a90a2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px 12px;
+}
+
+input[type="datetime-local"].marker-input {
+  display: flex;
+  align-items: center;
+}
+
+.marker-textarea {
+  padding: 8px 10px;
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+
 .marker-input:focus,
 .marker-select:focus,
 .marker-textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.marker-textarea {
-  resize: vertical;
-  min-height: 76px;
-  line-height: 1.45;
 }
 
 .marker-dialog-footer {
@@ -4236,7 +4264,7 @@ dialog.marker-dialog::backdrop {
     box-shadow: var(--shadow-md);
   }
   .marker-field-row {
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
 }
 
