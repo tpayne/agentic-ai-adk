@@ -21,6 +21,11 @@
 #     capability weight updates, and partial-data Word/Excel/PPT generation.
 #   - Sole literal restore of an exported finops_data.json.
 #   - Fresh inline FinOps creation pipeline with iterative review loop.
+#   - Guided, agent-driven turn-by-turn self-assessment interview mode
+#     (record_finops_interview_response / next_finops_assessment_question):
+#     scoped interview with 'Not known' and 'N/A' honesty, cross-session resume
+#     without re-asking or fabricating resolved areas, finalize-and-generate, and
+#     a full-framework (no scope_areas) guided run.
 #
 # Test fixture (already in this repo), referenced by path RELATIVE to
 # samples/Neurosan/ProcessEngineering:
@@ -150,5 +155,71 @@ Current state: 58% cost allocation via manual tags (Crawl), quarterly spreadshee
 19% variance (Crawl), 42% commitment coverage on AWS Savings Plans with no Azure Reservations (Crawl), \
 non-production environments run 24/7 with no automated scheduling (Crawl), and no formal FinOps CoE. \
 Do not fabricate unassessed domains such as Sustainability or AI & Data Platforms.
+
+list
+
+clear
+
+# ------------------------------------------------------------
+# PART E -- Guided, agent-driven turn-by-turn self-assessment interview mode
+# (record_finops_interview_response / next_finops_assessment_question)
+# ------------------------------------------------------------
+
+$ rm -f output/finops_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# E1. POSITIVE: start a SCOPED guided interview with the org name given up front -- must ask
+# ONLY ONE question (Cost Allocation; org/scope + spend are already satisfied) with progress shown.
+Please drive a guided, turn-by-turn self-assessment interview for Galloway Logistics, asking me \
+one question at a time. Our annual cloud spend is about $4M on AWS. Scope it to only Cost \
+Allocation, Rate Optimization, and Sustainability.
+
+# E2. SME answers the first guided question normally -- must advance to exactly one next question.
+About 61% of our spend is allocated to teams via AWS tags; shared networking costs are split \
+manually in a spreadsheet once a quarter, and we don't do chargeback yet, only showback.
+
+# E3. SME honestly says 'Not known' to the next guided question -- must NOT fabricate a coverage
+# number or guess, must acknowledge the gap, and must move straight to the next question.
+Not known -- Finance owns our Reservations and Savings Plans and I don't have visibility into our \
+current commitment coverage or utilization yet.
+
+# E4. SME marks the final scoped guided question 'N/A' -- must exclude it and report the guided
+# interview as complete/ready to finalize (no further scoped questions remaining).
+N/A -- Sustainability and carbon reporting are explicitly out of scope for this engagement.
+
+clear
+
+# E5. RESUME ACROSS A NEW SESSION: re-opening the guided interview later must read the
+# already-persisted finops_data.json guided-interview state and report nothing outstanding left
+# for the original scope, without re-asking Cost Allocation/Rate Optimization/Sustainability or
+# fabricating any values for them.
+Resume the guided FinOps self-assessment interview we were running for Galloway Logistics and tell \
+me what is left to ask, if anything.
+
+# E6. FINALIZE: compute the objective rating and regenerate Word/PowerPoint/Excel in lockstep,
+# explicitly flagging the 'Not Known' verification gap and the 'N/A' exclusion (no fabrication).
+That is everything I know right now -- please finalize the guided assessment, give me the \
+objective rating, and generate the Word, PowerPoint, and Excel deliverables.
+
+list
+
+# E7. Confirm the persisted baseline: Cost Allocation recorded, Rate Optimization left unfabricated
+# but flagged Not Known, and Sustainability excluded as N/A.
+What is in our saved FinOps assessment, and which areas were marked Not Known or N/A during the \
+guided self-assessment interview?
+
+clear
+
+# ------------------------------------------------------------
+# PART F -- Guided interview across the FULL framework (no scope_areas given)
+# ------------------------------------------------------------
+
+$ rm -f output/finops_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# F1. POSITIVE: starting a guided interview with NO scope mentioned must default to the full
+# FinOps framework (all areas), asking about Organization/Scope first since no org name was given.
+Walk me through a full FinOps self-assessment one question at a time -- don't skip anything.
+
+# F2. Provide organization, cloud footprint, and full-framework scope in one answer.
+Riverstone Manufacturing, Azure and AWS production workloads, please assess the full framework.
 
 list

@@ -4,6 +4,9 @@ import os
 
 from process_toolkit import paths
 from process_toolkit.itsm_maturity.interview import (
+    _matches_scope,
+    _normalize_scope_text,
+    ITSM_INTERVIEW_STEPS,
     next_itsm_maturity_assessment_question,
     record_itsm_maturity_interview_response,
 )
@@ -111,3 +114,21 @@ def test_itsm_guided_interview_skips_already_captured_areas(tmp_path):
         assert nxt["progress"]["answered_count"] == 3
     finally:
         paths.OUTPUT_DIR = old_out
+
+
+def test_itsm_guided_interview_scope_matching_is_punctuation_insensitive():
+    """A natural-language scope phrase ('Supplier/SIAM & Security Ops', no spaces
+    around the slash) must still match the step's area_label ('Supplier / SIAM &
+    Security Ops Integration...', spaces around the slash) -- punctuation spacing
+    differences between how a user phrases scope and how the step bank is worded
+    must never silently drop an intended area from a scoped guided interview."""
+    step = next(s for s in ITSM_INTERVIEW_STEPS if s["step_id"] == "supplier_siam_security")
+    assert _matches_scope(step, ["Supplier/SIAM & Security Ops"])
+    assert _matches_scope(step, ["SIAM"])
+    assert _matches_scope(step, ["supplier_siam_security"])
+    unrelated = next(s for s in ITSM_INTERVIEW_STEPS if s["step_id"] == "incident_ops")
+    assert not _matches_scope(unrelated, ["Supplier/SIAM & Security Ops"])
+    # The normalizer itself: punctuation-only differences must collapse to the same text.
+    assert _normalize_scope_text("Supplier/SIAM & Security Ops") == _normalize_scope_text(
+        "Supplier / SIAM & Security Ops"
+    )

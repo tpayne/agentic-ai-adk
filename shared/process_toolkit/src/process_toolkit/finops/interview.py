@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
@@ -244,12 +245,19 @@ def _step_has_captured_data(step: Dict[str, Any], data: Dict[str, Any]) -> bool:
     return False
 
 
+def _normalize_scope_text(text: str) -> str:
+    """Collapses any run of non-alphanumeric characters to a single space so
+    punctuation differences (e.g. 'Rate/Cost' vs. 'Rate / Cost', 'AI&Data' vs.
+    'AI & Data') never prevent an otherwise-matching scope term from hitting."""
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+
+
 def _matches_scope(step: Dict[str, Any], scope_terms: List[str]) -> bool:
     if step.get("always_include") or not scope_terms:
         return True
-    hay = f"{step['step_id']} {step['area_key']} {step['area_label']}".lower().replace("_", " ")
+    hay = _normalize_scope_text(f"{step['step_id']} {step['area_key']} {step['area_label']}")
     for term in scope_terms:
-        t = str(term or "").strip().lower().replace("_", " ")
+        t = _normalize_scope_text(term)
         if t and (t in hay or hay in t):
             return True
     return False

@@ -4,6 +4,9 @@ import os
 
 from process_toolkit import paths
 from process_toolkit.finops.interview import (
+    _matches_scope,
+    _normalize_scope_text,
+    FINOPS_INTERVIEW_STEPS,
     next_finops_assessment_question,
     record_finops_interview_response,
 )
@@ -97,3 +100,18 @@ def test_finops_guided_interview_skips_already_captured_areas(tmp_path):
         assert nxt["progress"]["answered_count"] == 3
     finally:
         paths.OUTPUT_DIR = old_out
+
+
+def test_finops_guided_interview_scope_matching_is_punctuation_insensitive():
+    """A natural-language scope phrase ('AI/Data Platforms', no spaces around the
+    slash) must still match the step's area_label ('AI, Data Platforms & Modern
+    Workloads...'). Punctuation spacing differences between how a user phrases
+    scope and how the step bank is worded must never silently drop an intended
+    area from a scoped guided interview."""
+    step = next(s for s in FINOPS_INTERVIEW_STEPS if s["step_id"] == "ai_and_data")
+    assert _matches_scope(step, ["AI/Data Platforms"])
+    assert _matches_scope(step, ["ai_and_data_platforms"])
+    unrelated = next(s for s in FINOPS_INTERVIEW_STEPS if s["step_id"] == "cost_allocation")
+    assert not _matches_scope(unrelated, ["AI/Data Platforms"])
+    # The normalizer itself: punctuation-only differences must collapse to the same text.
+    assert _normalize_scope_text("AI/Data Platforms") == _normalize_scope_text("AI, Data Platforms")
