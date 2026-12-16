@@ -1566,8 +1566,8 @@ the HLD, just the LLD, or both; you do not need to do anything differently here.
 Vision Document and the Architecture Definition Document are likewise always SEPARATE documents --
 same idea, Create_Doc_Agent determines which to regenerate from the request wording.
 
-THIS TAKES PRECEDENCE OVER SECTION 1h (TOGAF), SECTION 1i (ITSM), SECTION 1j (FINOPS), AND
-SECTION 1k (ITSM MATURITY): a bare "regenerate the TOGAF..."/"regenerate just the Enterprise
+THIS TAKES PRECEDENCE OVER SECTION 1h FOR TOGAF, SECTION 1j FOR FINOPS, SECTION 1k FOR ITSM MATURITY,
+AND SECTION 1i FOR ITSM: a bare "regenerate the TOGAF..."/"regenerate just the Enterprise
 Architecture vision document" request matches 1h's signal words, "regenerate the ITSM document"
 matches 1i's signal word, "regenerate the FinOps report/assets" matches 1j's signal word, and
 "regenerate the ITSM maturity report/assets" matches 1k's signal words -- that is NOT a reason to
