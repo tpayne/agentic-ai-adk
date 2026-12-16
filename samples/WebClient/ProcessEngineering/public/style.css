@@ -3550,6 +3550,665 @@ dialog.visual-lightbox::backdrop {
 }
 
 /* ------------------------------------------------------------------
+   Marker Notes (timeline bookmarks & annotations with date/time)
+   ------------------------------------------------------------------ */
+
+.toolbar-btn-markers {
+  position: relative;
+  width: auto;
+  min-width: 28px;
+  padding: 0 6px;
+  gap: 4px;
+}
+
+.toolbar-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.toolbar-badge[hidden] {
+  display: none;
+}
+
+/* Kind color pills (shared across inline dividers, pinned cards, and timeline drawer) */
+.marker-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.marker-kind-milestone {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.marker-kind-decision {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+}
+
+.marker-kind-idea {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
+.marker-kind-action {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.marker-kind-question {
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+  color: var(--text-muted);
+  border-color: var(--border-strong);
+}
+
+/* Standalone Timeline Marker Divider inside #chatContainer */
+.chat-marker-divider {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-strong);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.chat-marker-divider[data-marker-kind="decision"] { border-left-color: var(--success); }
+.chat-marker-divider[data-marker-kind="idea"] { border-left-color: var(--warning); }
+.chat-marker-divider[data-marker-kind="action"] { border-left-color: var(--danger); }
+.chat-marker-divider[data-marker-kind="question"] { border-left-color: var(--text-muted); }
+
+.chat-marker-divider-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.chat-marker-divider-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-marker-divider-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-marker-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.chat-marker-time {
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.chat-marker-note {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.marker-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 0.12s ease;
+}
+
+.chat-marker-divider:hover .marker-inline-actions,
+.message-marker-note:hover .marker-inline-actions,
+.marker-inline-actions:focus-within {
+  opacity: 1;
+}
+
+.marker-inline-btn {
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 550;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.marker-inline-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.marker-inline-btn.danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Message-anchored marker notes (pinned directly to a chat message) */
+.message-markers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  max-width: 100%;
+}
+
+.message-markers:empty {
+  display: none;
+}
+
+.message-marker-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+}
+
+.message-marker-note[data-marker-kind="decision"] { border-left-color: var(--success); }
+.message-marker-note[data-marker-kind="idea"] { border-left-color: var(--warning); }
+.message-marker-note[data-marker-kind="action"] { border-left-color: var(--danger); }
+.message-marker-note[data-marker-kind="question"] { border-left-color: var(--text-muted); }
+
+.message-marker-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.message-marker-note .chat-marker-time {
+  margin-left: auto;
+}
+
+.message-row.user .message-markers {
+  align-items: flex-end;
+}
+
+.message-row.user .message-marker-note {
+  width: min(460px, 100%);
+  text-align: left;
+}
+
+/* Jump highlight pulse when navigating from the Timeline drawer */
+@keyframes markerJumpPulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+    background: var(--accent-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 20%, transparent);
+    background: var(--accent-soft);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.marker-jump-highlight {
+  animation: markerJumpPulse 1.5s ease-out;
+  border-radius: var(--radius-md);
+}
+
+/* Collapsible Marker Notes Timeline Drawer docked beside #chatScroll */
+.markers-drawer {
+  width: 330px;
+  max-width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar-bg);
+  border-left: 1px solid var(--border);
+  min-height: 0;
+  z-index: 6;
+}
+
+.markers-drawer[hidden] {
+  display: none;
+}
+
+.markers-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.markers-drawer-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.markers-drawer-heading h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.markers-drawer-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.markers-drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.markers-add-inline-btn {
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.markers-add-inline-btn:hover {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.markers-drawer-controls {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.markers-search-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.markers-search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.markers-kind-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.marker-filter-chip {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 550;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.marker-filter-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.marker-filter-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.markers-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+
+.markers-empty {
+  padding: 16px 8px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.markers-empty p {
+  margin: 0 0 8px;
+}
+
+.markers-empty code {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.markers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.marker-timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-elevated);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
+}
+
+.marker-timeline-item[data-marker-kind="decision"] { border-left-color: var(--success); }
+.marker-timeline-item[data-marker-kind="idea"] { border-left-color: var(--warning); }
+.marker-timeline-item[data-marker-kind="action"] { border-left-color: var(--danger); }
+.marker-timeline-item[data-marker-kind="question"] { border-left-color: var(--text-muted); }
+
+.marker-timeline-item:hover,
+.marker-timeline-item:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+  outline: none;
+}
+
+.marker-timeline-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.marker-timeline-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.marker-timeline-item-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.marker-timeline-item-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.marker-timeline-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.marker-timeline-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Native Marker Note Modal Dialog */
+dialog.marker-dialog {
+  width: min(500px, calc(100vw - 32px));
+  max-height: min(85vh, 640px);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+dialog.marker-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.marker-dialog::backdrop {
+  background: rgba(15, 18, 28, 0.55);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.marker-dialog-form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(85vh, 640px);
+}
+
+.marker-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.marker-dialog-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.marker-dialog-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.marker-dialog-context {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border-left: 3px solid var(--accent);
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.marker-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.marker-field-row {
+  display: flex;
+  gap: 12px;
+}
+
+.marker-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.marker-input,
+.marker-select,
+.marker-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.marker-input:focus,
+.marker-select:focus,
+.marker-textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.marker-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+
+.marker-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar-bg);
+}
+
+.marker-btn-secondary,
+.marker-btn-primary {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.marker-btn-secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.marker-btn-secondary:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.marker-btn-primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.marker-btn-primary:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+@media (max-width: 900px) {
+  .markers-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 92vw);
+    box-shadow: var(--shadow-md);
+  }
+  .marker-field-row {
+    flex-direction: column;
+  }
+}
+
+/* ------------------------------------------------------------------
    Print stylesheet -- printing (or "Save as PDF" via the browser's own
    print dialog) previously printed the full app chrome: sidebar, topbar,
    tab bar, composer, popovers, and only whatever slice of the transcript
@@ -3567,6 +4226,8 @@ dialog.visual-lightbox::backdrop {
   .composer,
   .jump-to-latest-btn,
   .copy-btn,
+  .markers-drawer,
+  .marker-inline-actions,
   .documents-popover,
   .tab-visibility-dropdown,
   .sso-user-dropdown,

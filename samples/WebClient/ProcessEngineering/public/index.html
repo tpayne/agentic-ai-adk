@@ -326,6 +326,40 @@
             <path d="M5 8l5 5 5-5"></path>
           </svg>
         </button>
+
+        <aside class="markers-drawer" id="markersPanel" aria-label="Conversation marker notes timeline" hidden>
+          <div class="markers-drawer-header">
+            <div class="markers-drawer-heading">
+              <h3>Marker Notes</h3>
+              <span class="markers-drawer-count" id="markersPanelCount">0</span>
+            </div>
+            <div class="markers-drawer-header-actions">
+              <button type="button" class="markers-add-inline-btn" id="markersPanelAddBtn" title="Add timeline marker at current point (Alt+M)">
+                + Add
+              </button>
+              <button type="button" class="icon-btn" id="markersPanelCloseBtn" title="Close marker notes" aria-label="Close marker notes">&times;</button>
+            </div>
+          </div>
+          <div class="markers-drawer-controls">
+            <input type="search" id="markersSearchInput" class="markers-search-input"
+                   placeholder="Filter markers…" aria-label="Filter marker notes">
+            <div class="markers-kind-filters" id="markersKindFilters" role="group" aria-label="Filter by marker type">
+              <button type="button" class="marker-filter-chip active" data-marker-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="marker-filter-chip" data-marker-filter="milestone" aria-pressed="false">Milestone</button>
+              <button type="button" class="marker-filter-chip" data-marker-filter="decision" aria-pressed="false">Decision</button>
+              <button type="button" class="marker-filter-chip" data-marker-filter="idea" aria-pressed="false">Key Idea</button>
+              <button type="button" class="marker-filter-chip" data-marker-filter="action" aria-pressed="false">Action</button>
+              <button type="button" class="marker-filter-chip" data-marker-filter="question" aria-pressed="false">Question</button>
+            </div>
+          </div>
+          <div class="markers-drawer-body">
+            <div class="markers-empty" id="markersEmpty">
+              <p><strong>No marker notes yet.</strong></p>
+              <p>Drop a timeline marker with <strong>Add Marker</strong> (or <code>Alt+M</code>), or click <strong>Mark</strong> on any chat message to bookmark key ideas and jump back to them instantly.</p>
+            </div>
+            <div class="markers-list" id="markersList" role="list"></div>
+          </div>
+        </aside>
       </div>
 
       <form class="composer" id="composerForm">
@@ -360,6 +394,22 @@
             </svg>
           </button>
           <span class="toolbar-spacer"></span>
+          <button type="button" class="toolbar-btn" id="addMarkerBtn" title="Add marker note at this point (Alt+M)" aria-label="Add marker note">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 3.5h10a1 1 0 0 1 1 1v12.5l-6-3.5-6 3.5V4.5a1 1 0 0 1 1-1z"></path>
+              <line x1="10" y1="6.5" x2="10" y2="11.5"></line>
+              <line x1="7.5" y1="9" x2="12.5" y2="9"></line>
+            </svg>
+          </button>
+          <button type="button" class="toolbar-btn toolbar-btn-markers" id="markersPanelBtn"
+                  title="Open marker notes timeline" aria-label="Toggle marker notes timeline" aria-expanded="false" aria-controls="markersPanel">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 3.5h10a1 1 0 0 1 1 1v12.5l-6-3.5-6 3.5V4.5a1 1 0 0 1 1-1z"></path>
+            </svg>
+            <span class="toolbar-badge" id="markersCountBadge" hidden>0</span>
+          </button>
           <button type="button" class="toolbar-btn" id="chatAutoArrangeBtn" title="Auto-arrange chat" aria-label="Auto-arrange chat">
             <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <rect x="2" y="2" width="4" height="4" rx="1"></rect>
@@ -872,6 +922,52 @@
     </div>
   </div>
   <div class="visual-lightbox-body" id="visualLightboxBody"></div>
+</dialog>
+
+<!-- Marker Note Composer / Editor Modal (native dialog with light-dismiss) -->
+<dialog id="markerNoteDialog" class="marker-dialog" closedby="any" aria-labelledby="markerDialogTitle">
+  <form id="markerNoteForm" class="marker-dialog-form">
+    <div class="marker-dialog-header">
+      <h2 id="markerDialogTitle" class="marker-dialog-title">Add Marker Note</h2>
+      <button type="button" class="icon-btn" id="markerDialogCloseBtn" title="Close" aria-label="Close marker dialog">&times;</button>
+    </div>
+    <div class="marker-dialog-body">
+      <div class="marker-dialog-context" id="markerDialogContext" hidden></div>
+
+      <div class="marker-field">
+        <label for="markerTitleInput" class="marker-field-label">Marker Title <span aria-hidden="true">*</span></label>
+        <input type="text" id="markerTitleInput" class="marker-input" maxlength="120" required autofocus
+               placeholder="e.g., Agreed FinOps target maturity or Key architecture decision">
+      </div>
+
+      <div class="marker-field-row">
+        <div class="marker-field">
+          <label for="markerKindSelect" class="marker-field-label">Category</label>
+          <select id="markerKindSelect" class="marker-select">
+            <option value="milestone" selected>Milestone</option>
+            <option value="decision">Decision</option>
+            <option value="idea">Key Idea</option>
+            <option value="action">Action Item</option>
+            <option value="question">Question</option>
+          </select>
+        </div>
+        <div class="marker-field">
+          <label for="markerDateTimeInput" class="marker-field-label">Date &amp; Time</label>
+          <input type="datetime-local" id="markerDateTimeInput" class="marker-input" required>
+        </div>
+      </div>
+
+      <div class="marker-field">
+        <label for="markerNoteInput" class="marker-field-label">Annotation / Notes</label>
+        <textarea id="markerNoteInput" class="marker-textarea" rows="3" maxlength="1200"
+                  placeholder="Optional details, takeaways, or follow-up context to remember when returning to this point…"></textarea>
+      </div>
+    </div>
+    <div class="marker-dialog-footer">
+      <button type="button" class="marker-btn-secondary" id="markerDialogCancelBtn">Cancel</button>
+      <button type="submit" class="marker-btn-primary" id="markerDialogSaveBtn">Save Marker</button>
+    </div>
+  </form>
 </dialog>
 
 <script src="app.js"></script>

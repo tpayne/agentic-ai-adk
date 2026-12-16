@@ -174,6 +174,28 @@
     stopBtn: document.getElementById("stopBtn"),
     toolbarBtns: Array.from(document.querySelectorAll(".toolbar-btn[data-command]")),
     saveChatBtn: document.getElementById("saveChatBtn"),
+    addMarkerBtn: document.getElementById("addMarkerBtn"),
+    markersPanelBtn: document.getElementById("markersPanelBtn"),
+    markersCountBadge: document.getElementById("markersCountBadge"),
+    markersPanel: document.getElementById("markersPanel"),
+    markersPanelCount: document.getElementById("markersPanelCount"),
+    markersPanelAddBtn: document.getElementById("markersPanelAddBtn"),
+    markersPanelCloseBtn: document.getElementById("markersPanelCloseBtn"),
+    markersSearchInput: document.getElementById("markersSearchInput"),
+    markersKindFilters: document.getElementById("markersKindFilters"),
+    markersEmpty: document.getElementById("markersEmpty"),
+    markersList: document.getElementById("markersList"),
+    markerNoteDialog: document.getElementById("markerNoteDialog"),
+    markerNoteForm: document.getElementById("markerNoteForm"),
+    markerDialogTitle: document.getElementById("markerDialogTitle"),
+    markerDialogCloseBtn: document.getElementById("markerDialogCloseBtn"),
+    markerDialogContext: document.getElementById("markerDialogContext"),
+    markerTitleInput: document.getElementById("markerTitleInput"),
+    markerKindSelect: document.getElementById("markerKindSelect"),
+    markerDateTimeInput: document.getElementById("markerDateTimeInput"),
+    markerNoteInput: document.getElementById("markerNoteInput"),
+    markerDialogCancelBtn: document.getElementById("markerDialogCancelBtn"),
+    markerDialogSaveBtn: document.getElementById("markerDialogSaveBtn"),
     attachFileBtn: document.getElementById("attachFileBtn"),
     attachFileInput: document.getElementById("attachFileInput"),
     composerAttachments: document.getElementById("composerAttachments"),
@@ -382,6 +404,11 @@
   // only, like the visible transcript itself (neither survives a reload,
   // see loadState/saveState above -- only connection settings do).
   state.transcript = [];
+
+  // User-defined timeline bookmarks & annotations for the current chat.
+  // Persisted per session inside SESSION_HISTORY_KEY alongside transcript.
+  state.markers = [];
+  state.markerFilter = { query: "", kind: "all", activeId: null };
 
   // Sent-message history for the composer's Up/Down recall (see
   // recallHistory below) -- bash-style, oldest first, newest last. Runtime
@@ -1018,6 +1045,11 @@
     el.chatContainer.appendChild(el.emptyState);
     el.emptyState.style.display = "";
     state.transcript = [];
+    state.markers = [];
+    if (state.markerFilter) state.markerFilter.activeId = null;
+    if (typeof renderMarkersTimeline === "function") {
+      renderMarkersTimeline();
+    }
     resetNetwork();
     resetUsage();
     if (typeof clearLocalLogsView === "function") {
@@ -1150,6 +1182,16 @@
       createdAt: (existing && existing.createdAt) || Date.now(),
       lastActiveAt: Date.now(),
       transcript: state.transcript.map((t) => ({ role: t.role, text: t.text, timestamp: t.timestamp })),
+      markers: state.markers.map((m) => ({
+        id: m.id,
+        title: m.title,
+        note: m.note || "",
+        kind: m.kind || "milestone",
+        createdAt: m.createdAt,
+        anchorType: m.anchorType === "message" ? "message" : "timeline",
+        transcriptIndex: typeof m.transcriptIndex === "number" ? m.transcriptIndex : null,
+        afterTranscriptIndex: typeof m.afterTranscriptIndex === "number" ? m.afterTranscriptIndex : 0,
+      })),
     };
     const next = sessions.filter((s) => s.sessionId !== state.sessionId);
     next.push(entry);
@@ -1240,17 +1282,57 @@
   }
 
   // Shared by switchToSession/restoreSessionOnLoad below: replays a saved
-  // transcript into the (already-cleared) chat view, then sets
-  // state.transcript directly, with ORIGINAL timestamps preserved, rather
-  // than letting addMessage's own recordTranscript stamp each one with
-  // "now" (skipRecord=true on every call below avoids double-appending).
-  function replayTranscriptIntoView(transcript) {
-    if (!transcript || transcript.length === 0) return;
+  // transcript (and any saved marker notes) into the (already-cleared)
+  // chat view, then sets state.transcript and state.markers directly,
+  // with ORIGINAL timestamps preserved, rather than letting addMessage's
+  // own recordTranscript stamp each one with "now" (skipRecord=true on
+  // every call below avoids double-appending).
+  function replayTranscriptIntoView(transcript, markers = []) {
+    const safeTranscript = Array.isArray(transcript) ? transcript : [];
+    const safeMarkers = Array.isArray(markers)
+      ? sortMarkersChronologically(markers.map(normalizeMarkerRecord).filter(Boolean))
+      : [];
+    if (safeTranscript.length === 0 && safeMarkers.length === 0) {
+      state.markers = [];
+      if (typeof renderMarkersTimeline === "function") renderMarkersTimeline();
+      return;
+    }
+
     el.emptyState.style.display = "none";
-    transcript.forEach((turn) => {
-      addMessage(turn.role, turn.text, { isMarkdown: turn.role === "agent", skipRecord: true });
+    state.transcript = safeTranscript.map((t) => ({
+      role: t.role,
+      text: t.text,
+      timestamp: new Date(t.timestamp),
+    }));
+    state.markers = safeMarkers;
+
+    const timelineByPos = new Map();
+    const messageByIdx = new Map();
+    safeMarkers.forEach((marker) => {
+      if (marker.anchorType === "message" && typeof marker.transcriptIndex === "number" && marker.transcriptIndex >= 0 && marker.transcriptIndex < safeTranscript.length) {
+        if (!messageByIdx.has(marker.transcriptIndex)) messageByIdx.set(marker.transcriptIndex, []);
+        messageByIdx.get(marker.transcriptIndex).push(marker);
+      } else {
+        const pos = Math.max(0, Math.min(safeTranscript.length, marker.afterTranscriptIndex));
+        if (!timelineByPos.has(pos)) timelineByPos.set(pos, []);
+        timelineByPos.get(pos).push(marker);
+      }
     });
-    state.transcript = transcript.map((t) => ({ role: t.role, text: t.text, timestamp: new Date(t.timestamp) }));
+
+    (timelineByPos.get(0) || []).forEach((m) => appendTimelineMarkerElement(m, { skipScroll: true }));
+
+    safeTranscript.forEach((turn, idx) => {
+      const row = addMessage(turn.role, turn.text, {
+        isMarkdown: turn.role === "agent",
+        skipRecord: true,
+        transcriptIndex: idx,
+        timestamp: turn.timestamp,
+      });
+      (messageByIdx.get(idx) || []).forEach((m) => appendMessageMarkerElement(row, m));
+      (timelineByPos.get(idx + 1) || []).forEach((m) => appendTimelineMarkerElement(m, { skipScroll: true }));
+    });
+
+    if (typeof renderMarkersTimeline === "function") renderMarkersTimeline();
     // setSessionId (called just before this, by both callers) already set
     // the hover tooltip -- but from the EMPTY transcript at that point,
     // before this replay populated it. Refresh it now with the real one.
@@ -1271,7 +1353,7 @@
 
     clearLocalChatState();
     setSessionId(sessionId);
-    replayTranscriptIntoView(entry.transcript || []);
+    replayTranscriptIntoView(entry.transcript || [], entry.markers || []);
     renderSessionHistoryList();
   }
 
@@ -1286,7 +1368,7 @@
     const entry = loadSessionHistory().find((s) => s.sessionId === sessionId);
     setSessionId(sessionId);
     if (entry) {
-      replayTranscriptIntoView(entry.transcript || []);
+      replayTranscriptIntoView(entry.transcript || [], entry.markers || []);
     }
     renderSessionHistoryList();
   }
@@ -7089,26 +7171,672 @@
   }
 
   // Light-dismiss fallback for browsers without native <dialog closedby="any">
-  if (el.visualLightboxDialog && !("closedBy" in HTMLDialogElement.prototype)) {
-    const isOutsideDialog = (e, dlg) => {
-      const r = dlg.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  function attachDialogLightDismissFallback(dialogEl) {
+    if (!dialogEl) return;
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const isOutsideDialog = (e, dlg) => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      dialogEl.addEventListener("pointerdown", (e) => {
+        pressedOutside = isOutsideDialog(e, dialogEl);
+      });
+      dialogEl.addEventListener("pointerup", (e) => {
+        const shouldClose = pressedOutside && isOutsideDialog(e, dialogEl);
+        pressedOutside = false;
+        if (shouldClose) {
+          dialogEl.close("cancel");
+        }
+      });
+      dialogEl.addEventListener("pointercancel", () => {
+        pressedOutside = false;
+      });
+    }
+  }
+
+  attachDialogLightDismissFallback(el.visualLightboxDialog);
+  attachDialogLightDismissFallback(el.markerNoteDialog);
+
+  // ---------------------------------------------------------------
+  // Marker Notes (timeline bookmarks & annotations with date/time)
+  // ---------------------------------------------------------------
+  const MARKER_KIND_LABELS = {
+    milestone: "Milestone",
+    decision: "Decision",
+    idea: "Key Idea",
+    action: "Action Item",
+    question: "Question",
+  };
+
+  let markerDialogState = null;
+
+  function generateMarkerId() {
+    return `mk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function formatMarkerDateTime(isoString) {
+    const date = isoString ? new Date(isoString) : new Date();
+    if (Number.isNaN(date.getTime())) return "";
+    try {
+      return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+    } catch {
+      return date.toLocaleString();
+    }
+  }
+
+  function formatDateTimeLocalValue(isoString) {
+    const d = isoString ? new Date(isoString) : new Date();
+    const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+    const pad2 = (n) => String(n).padStart(2, "0");
+    return `${safe.getFullYear()}-${pad2(safe.getMonth() + 1)}-${pad2(safe.getDate())}T${pad2(safe.getHours())}:${pad2(safe.getMinutes())}`;
+  }
+
+  function parseDateTimeLocalValue(value) {
+    if (!value) return new Date().toISOString();
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+  }
+
+  function normalizeMarkerRecord(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const title = String(raw.title || "").trim();
+    if (!title) return null;
+    const kind = Object.prototype.hasOwnProperty.call(MARKER_KIND_LABELS, raw.kind) ? raw.kind : "milestone";
+    const parsedDate = raw.createdAt ? new Date(raw.createdAt) : new Date();
+    const createdAt = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+    const anchorType = raw.anchorType === "message" ? "message" : "timeline";
+    const transcriptIndex = anchorType === "message" && Number.isInteger(raw.transcriptIndex) && raw.transcriptIndex >= 0
+      ? raw.transcriptIndex
+      : null;
+    const afterTranscriptIndex = Number.isInteger(raw.afterTranscriptIndex) && raw.afterTranscriptIndex >= 0
+      ? raw.afterTranscriptIndex
+      : (transcriptIndex !== null ? transcriptIndex + 1 : 0);
+    return {
+      id: String(raw.id || generateMarkerId()),
+      title,
+      note: String(raw.note || "").trim(),
+      kind,
+      createdAt,
+      anchorType: transcriptIndex !== null ? "message" : "timeline",
+      transcriptIndex,
+      afterTranscriptIndex,
     };
-    let pressedOutside = false;
-    el.visualLightboxDialog.addEventListener("pointerdown", (e) => {
-      pressedOutside = isOutsideDialog(e, el.visualLightboxDialog);
-    });
-    el.visualLightboxDialog.addEventListener("pointerup", (e) => {
-      const shouldClose = pressedOutside && isOutsideDialog(e, el.visualLightboxDialog);
-      pressedOutside = false;
-      if (shouldClose) {
-        el.visualLightboxDialog.close();
-      }
-    });
-    el.visualLightboxDialog.addEventListener("pointercancel", () => {
-      pressedOutside = false;
+  }
+
+  function sortMarkersChronologically(markers) {
+    return [...(markers || [])].sort((a, b) => {
+      const posA = typeof a.afterTranscriptIndex === "number" ? a.afterTranscriptIndex : 0;
+      const posB = typeof b.afterTranscriptIndex === "number" ? b.afterTranscriptIndex : 0;
+      if (posA !== posB) return posA - posB;
+      const tA = new Date(a.createdAt || 0).getTime() || 0;
+      const tB = new Date(b.createdAt || 0).getTime() || 0;
+      if (tA !== tB) return tA - tB;
+      return String(a.id || "").localeCompare(String(b.id || ""));
     });
   }
+
+  function filterMarkers(markers, query = "", kind = "all") {
+    const q = String(query || "").trim().toLowerCase();
+    const k = String(kind || "all").toLowerCase();
+    return (markers || []).filter((m) => {
+      if (k !== "all" && m.kind !== k) return false;
+      if (!q) return true;
+      const kindLabel = (MARKER_KIND_LABELS[m.kind] || m.kind || "").toLowerCase();
+      return (
+        String(m.title || "").toLowerCase().includes(q)
+        || String(m.note || "").toLowerCase().includes(q)
+        || kindLabel.includes(q)
+        || formatMarkerDateTime(m.createdAt).toLowerCase().includes(q)
+      );
+    });
+  }
+
+  function buildMarkerTimeElement(isoString) {
+    const timeEl = document.createElement("time");
+    timeEl.className = "chat-marker-time";
+    timeEl.setAttribute("datetime", isoString);
+    timeEl.title = isoString;
+    timeEl.textContent = formatMarkerDateTime(isoString);
+    return timeEl;
+  }
+
+  function buildMarkerKindPill(kind) {
+    const pill = document.createElement("span");
+    const safeKind = Object.prototype.hasOwnProperty.call(MARKER_KIND_LABELS, kind) ? kind : "milestone";
+    pill.className = `marker-kind-pill marker-kind-${safeKind}`;
+    pill.textContent = MARKER_KIND_LABELS[safeKind];
+    return pill;
+  }
+
+  function buildMarkerInlineActions(marker) {
+    const actions = document.createElement("div");
+    actions.className = "marker-inline-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "marker-inline-btn";
+    editBtn.textContent = "Edit";
+    editBtn.title = "Edit marker note";
+    editBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openMarkerDialog({ mode: "edit", marker });
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "marker-inline-btn danger";
+    delBtn.textContent = "Delete";
+    delBtn.title = "Delete marker note";
+    delBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      deleteMarker(marker.id);
+    });
+
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+    return actions;
+  }
+
+  function createTimelineMarkerElement(marker) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "chat-marker-divider";
+    wrapper.dataset.markerId = marker.id;
+    wrapper.dataset.markerKind = marker.kind;
+    wrapper.setAttribute("role", "note");
+    wrapper.setAttribute("aria-label", `Marker note: ${marker.title}`);
+
+    const icon = document.createElement("span");
+    icon.className = "chat-marker-divider-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.innerHTML = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h10a1 1 0 0 1 1 1v12.5l-6-3.5-6 3.5V4.5a1 1 0 0 1 1-1z"></path></svg>';
+    wrapper.appendChild(icon);
+
+    const content = document.createElement("div");
+    content.className = "chat-marker-divider-content";
+
+    const top = document.createElement("div");
+    top.className = "chat-marker-divider-top";
+    top.appendChild(buildMarkerKindPill(marker.kind));
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "chat-marker-title";
+    titleEl.textContent = marker.title;
+    top.appendChild(titleEl);
+    top.appendChild(buildMarkerTimeElement(marker.createdAt));
+    top.appendChild(buildMarkerInlineActions(marker));
+    content.appendChild(top);
+
+    if (marker.note) {
+      const noteEl = document.createElement("p");
+      noteEl.className = "chat-marker-note";
+      noteEl.textContent = marker.note;
+      content.appendChild(noteEl);
+    }
+
+    wrapper.appendChild(content);
+    return wrapper;
+  }
+
+  function createMessageMarkerElement(marker) {
+    const card = document.createElement("div");
+    card.className = "message-marker-note";
+    card.dataset.markerId = marker.id;
+    card.dataset.markerKind = marker.kind;
+    card.setAttribute("role", "note");
+    card.setAttribute("aria-label", `Pinned marker note: ${marker.title}`);
+
+    const header = document.createElement("div");
+    header.className = "message-marker-header";
+    header.appendChild(buildMarkerKindPill(marker.kind));
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "chat-marker-title";
+    titleEl.textContent = marker.title;
+    header.appendChild(titleEl);
+    header.appendChild(buildMarkerTimeElement(marker.createdAt));
+    header.appendChild(buildMarkerInlineActions(marker));
+    card.appendChild(header);
+
+    if (marker.note) {
+      const noteEl = document.createElement("p");
+      noteEl.className = "chat-marker-note";
+      noteEl.textContent = marker.note;
+      card.appendChild(noteEl);
+    }
+
+    return card;
+  }
+
+  function appendTimelineMarkerElement(marker, { skipScroll = false } = {}) {
+    el.emptyState.style.display = "none";
+    const wasNearBottom = !skipScroll && isNearChatBottom();
+    const divider = createTimelineMarkerElement(marker);
+    el.chatContainer.appendChild(divider);
+    if (!skipScroll) finishScrollUpdate(wasNearBottom);
+    return divider;
+  }
+
+  function findMessageRowByTranscriptIndex(idx) {
+    if (typeof idx !== "number" || idx < 0) return null;
+    return el.chatContainer.querySelector(`.message-row[data-transcript-index="${idx}"]`);
+  }
+
+  function appendMessageMarkerElement(row, marker) {
+    if (!row) return appendTimelineMarkerElement(marker, { skipScroll: true });
+    let slot = row.querySelector(".message-markers");
+    if (!slot) {
+      const col = row.querySelector(".message-col") || row;
+      slot = document.createElement("div");
+      slot.className = "message-markers";
+      col.appendChild(slot);
+    }
+    const card = createMessageMarkerElement(marker);
+    slot.appendChild(card);
+    return card;
+  }
+
+  function findMarkerElementInChat(markerId) {
+    if (!markerId) return null;
+    const nodes = el.chatContainer.querySelectorAll("[data-marker-id]");
+    for (const node of nodes) {
+      if (node.dataset.markerId === markerId) return node;
+    }
+    return null;
+  }
+
+  function updateMarkersBadge() {
+    const count = state.markers.length;
+    if (el.markersCountBadge) {
+      el.markersCountBadge.textContent = String(count);
+      el.markersCountBadge.hidden = count === 0;
+    }
+    if (el.markersPanelCount) {
+      el.markersPanelCount.textContent = String(count);
+    }
+  }
+
+  function renderMarkersTimeline() {
+    updateMarkersBadge();
+    if (!el.markersList || !el.markersEmpty) return;
+
+    const ordered = sortMarkersChronologically(state.markers);
+    const filtered = filterMarkers(ordered, state.markerFilter.query, state.markerFilter.kind);
+
+    el.markersList.replaceChildren();
+
+    if (ordered.length === 0) {
+      el.markersEmpty.hidden = false;
+      el.markersEmpty.innerHTML =
+        "<p><strong>No marker notes yet.</strong></p>"
+        + "<p>Drop a timeline marker with <strong>Add Marker</strong> (or <code>Alt+M</code>), or click <strong>Mark</strong> on any chat message to bookmark key ideas and jump back to them instantly.</p>";
+      return;
+    }
+
+    if (filtered.length === 0) {
+      el.markersEmpty.hidden = false;
+      el.markersEmpty.innerHTML = "<p><strong>No matching markers.</strong></p><p>Try clearing the search filter or switching category.</p>";
+      return;
+    }
+
+    el.markersEmpty.hidden = true;
+
+    filtered.forEach((marker) => {
+      const item = document.createElement("div");
+      item.className = "marker-timeline-item" + (state.markerFilter.activeId === marker.id ? " active" : "");
+      item.dataset.markerId = marker.id;
+      item.dataset.markerKind = marker.kind;
+      item.setAttribute("role", "listitem");
+      item.tabIndex = 0;
+      item.title = "Jump to this point in the conversation";
+
+      const top = document.createElement("div");
+      top.className = "marker-timeline-item-top";
+      top.appendChild(buildMarkerKindPill(marker.kind));
+
+      const anchorTag = document.createElement("span");
+      anchorTag.className = "chat-marker-time";
+      anchorTag.textContent = marker.anchorType === "message" ? "Pinned to message" : "Timeline marker";
+      top.appendChild(anchorTag);
+      item.appendChild(top);
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "marker-timeline-item-title";
+      titleEl.textContent = marker.title;
+      item.appendChild(titleEl);
+
+      if (marker.note) {
+        const noteEl = document.createElement("div");
+        noteEl.className = "marker-timeline-item-note";
+        noteEl.textContent = marker.note;
+        item.appendChild(noteEl);
+      }
+
+      const meta = document.createElement("div");
+      meta.className = "marker-timeline-item-meta";
+      meta.appendChild(buildMarkerTimeElement(marker.createdAt));
+
+      const actions = document.createElement("span");
+      actions.className = "marker-timeline-item-actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "marker-inline-btn";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openMarkerDialog({ mode: "edit", marker });
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "marker-inline-btn danger";
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteMarker(marker.id);
+      });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      meta.appendChild(actions);
+      item.appendChild(meta);
+
+      item.addEventListener("click", () => jumpToMarker(marker.id));
+      item.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          jumpToMarker(marker.id);
+        }
+      });
+
+      el.markersList.appendChild(item);
+    });
+  }
+
+  function jumpToMarker(markerId) {
+    const markerEl = findMarkerElementInChat(markerId);
+    if (!markerEl) {
+      toast("That marker is no longer in the current chat view.");
+      return;
+    }
+    const highlightTarget = markerEl.closest(".message-row") || markerEl;
+    state.markerFilter.activeId = markerId;
+    renderMarkersTimeline();
+
+    markerEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    highlightTarget.classList.remove("marker-jump-highlight");
+    void highlightTarget.offsetWidth; // trigger reflow so repeated jumps replay pulse
+    highlightTarget.classList.add("marker-jump-highlight");
+    window.setTimeout(() => {
+      highlightTarget.classList.remove("marker-jump-highlight");
+    }, 1600);
+    window.setTimeout(updateJumpToLatestVisibility, 300);
+  }
+
+  function toggleMarkersPanel(forceOpen) {
+    if (!el.markersPanel) return;
+    const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : el.markersPanel.hidden;
+    el.markersPanel.hidden = !shouldOpen;
+    if (el.markersPanelBtn) {
+      el.markersPanelBtn.classList.toggle("active", shouldOpen);
+      el.markersPanelBtn.setAttribute("aria-expanded", String(shouldOpen));
+    }
+    if (shouldOpen) {
+      renderMarkersTimeline();
+      if (el.markersSearchInput && state.markers.length > 0) {
+        el.markersSearchInput.focus();
+      }
+    }
+  }
+
+  function openMarkerDialog({
+    mode = "create",
+    marker = null,
+    anchorType = "timeline",
+    transcriptIndex = null,
+    afterTranscriptIndex = null,
+  } = {}) {
+    if (!el.markerNoteDialog) return;
+    const isEdit = mode === "edit" && marker;
+    const resolvedAnchorType = isEdit ? marker.anchorType : (typeof transcriptIndex === "number" ? "message" : anchorType);
+    const resolvedTranscriptIndex = isEdit ? marker.transcriptIndex : (typeof transcriptIndex === "number" ? transcriptIndex : null);
+    const resolvedAfterIndex = isEdit
+      ? marker.afterTranscriptIndex
+      : (typeof afterTranscriptIndex === "number"
+        ? afterTranscriptIndex
+        : (resolvedTranscriptIndex !== null ? resolvedTranscriptIndex + 1 : state.transcript.length));
+
+    markerDialogState = {
+      mode: isEdit ? "edit" : "create",
+      markerId: isEdit ? marker.id : null,
+      anchorType: resolvedAnchorType,
+      transcriptIndex: resolvedTranscriptIndex,
+      afterTranscriptIndex: resolvedAfterIndex,
+    };
+
+    if (el.markerDialogTitle) {
+      el.markerDialogTitle.textContent = isEdit
+        ? "Edit Marker Note"
+        : (resolvedAnchorType === "message" ? "Bookmark Message with Marker Note" : "Add Timeline Marker Note");
+    }
+    if (el.markerDialogSaveBtn) {
+      el.markerDialogSaveBtn.textContent = isEdit ? "Update Marker" : "Save Marker";
+    }
+    if (el.markerDialogContext) {
+      if (resolvedAnchorType === "message" && resolvedTranscriptIndex !== null && state.transcript[resolvedTranscriptIndex]) {
+        const turn = state.transcript[resolvedTranscriptIndex];
+        const who = turn.role === "user" ? "You" : "Process Architect";
+        el.markerDialogContext.textContent = `Pinned to ${who}: "${truncateText(turn.text, 140)}"`;
+        el.markerDialogContext.hidden = false;
+      } else {
+        el.markerDialogContext.textContent = "";
+        el.markerDialogContext.hidden = true;
+      }
+    }
+
+    el.markerTitleInput.value = isEdit ? marker.title : "";
+    el.markerKindSelect.value = isEdit ? marker.kind : "milestone";
+    el.markerDateTimeInput.value = formatDateTimeLocalValue(isEdit ? marker.createdAt : new Date().toISOString());
+    el.markerNoteInput.value = isEdit ? (marker.note || "") : "";
+
+    el.markerNoteDialog.returnValue = "";
+    el.markerNoteDialog.showModal();
+    el.markerTitleInput.focus();
+  }
+
+  function saveMarkerFromDialog() {
+    if (!markerDialogState) return;
+    const title = (el.markerTitleInput.value || "").trim();
+    if (!title) {
+      el.markerTitleInput.focus();
+      return;
+    }
+    const kind = el.markerKindSelect.value || "milestone";
+    const createdAt = parseDateTimeLocalValue(el.markerDateTimeInput.value);
+    const note = (el.markerNoteInput.value || "").trim();
+
+    if (markerDialogState.mode === "edit" && markerDialogState.markerId) {
+      const existing = state.markers.find((m) => m.id === markerDialogState.markerId);
+      if (existing) {
+        existing.title = title;
+        existing.kind = Object.prototype.hasOwnProperty.call(MARKER_KIND_LABELS, kind) ? kind : "milestone";
+        existing.createdAt = createdAt;
+        existing.note = note;
+
+        const existingNode = findMarkerElementInChat(existing.id);
+        if (existingNode) {
+          const replacement = existing.anchorType === "message"
+            ? createMessageMarkerElement(existing)
+            : createTimelineMarkerElement(existing);
+          existingNode.replaceWith(replacement);
+        }
+        syncCurrentSessionToHistory();
+        renderMarkersTimeline();
+        toast("Marker note updated.");
+      }
+    } else {
+      const marker = normalizeMarkerRecord({
+        id: generateMarkerId(),
+        title,
+        note,
+        kind,
+        createdAt,
+        anchorType: markerDialogState.anchorType,
+        transcriptIndex: markerDialogState.transcriptIndex,
+        afterTranscriptIndex: markerDialogState.afterTranscriptIndex,
+      });
+      if (marker) {
+        state.markers.push(marker);
+        if (marker.anchorType === "message" && marker.transcriptIndex !== null) {
+          const row = findMessageRowByTranscriptIndex(marker.transcriptIndex);
+          appendMessageMarkerElement(row, marker);
+        } else {
+          appendTimelineMarkerElement(marker);
+        }
+        syncCurrentSessionToHistory();
+        renderMarkersTimeline();
+        toast("Marker note saved.");
+      }
+    }
+
+    el.markerNoteDialog.close("saved");
+  }
+
+  function deleteMarker(markerId) {
+    const idx = state.markers.findIndex((m) => m.id === markerId);
+    if (idx === -1) return;
+    state.markers.splice(idx, 1);
+    const node = findMarkerElementInChat(markerId);
+    if (node) node.remove();
+    if (state.markerFilter.activeId === markerId) {
+      state.markerFilter.activeId = null;
+    }
+    if (state.transcript.length === 0 && state.markers.length === 0) {
+      el.emptyState.style.display = "";
+    }
+    syncCurrentSessionToHistory();
+    renderMarkersTimeline();
+    toast("Marker note deleted.");
+  }
+
+  function addMessageMarkerButton(meta, row, transcriptIndex) {
+    if (typeof transcriptIndex !== "number" || transcriptIndex < 0) return;
+    const markBtn = document.createElement("button");
+    markBtn.type = "button";
+    markBtn.className = "copy-btn marker-btn";
+    markBtn.textContent = "Mark";
+    markBtn.title = "Pin a marker note to this message";
+    markBtn.addEventListener("click", () => {
+      openMarkerDialog({
+        mode: "create",
+        anchorType: "message",
+        transcriptIndex,
+        afterTranscriptIndex: transcriptIndex + 1,
+      });
+    });
+    meta.appendChild(markBtn);
+  }
+
+  if (el.addMarkerBtn) {
+    el.addMarkerBtn.addEventListener("click", () => {
+      openMarkerDialog({ mode: "create", anchorType: "timeline", afterTranscriptIndex: state.transcript.length });
+    });
+  }
+
+  if (el.markersPanelAddBtn) {
+    el.markersPanelAddBtn.addEventListener("click", () => {
+      openMarkerDialog({ mode: "create", anchorType: "timeline", afterTranscriptIndex: state.transcript.length });
+    });
+  }
+
+  if (el.markersPanelBtn) {
+    el.markersPanelBtn.addEventListener("click", () => toggleMarkersPanel());
+  }
+
+  if (el.markersPanelCloseBtn) {
+    el.markersPanelCloseBtn.addEventListener("click", () => toggleMarkersPanel(false));
+  }
+
+  if (el.markersSearchInput) {
+    el.markersSearchInput.addEventListener("input", () => {
+      state.markerFilter.query = el.markersSearchInput.value || "";
+      renderMarkersTimeline();
+    });
+  }
+
+  if (el.markersKindFilters) {
+    el.markersKindFilters.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-marker-filter]");
+      if (!chip) return;
+      const nextKind = chip.dataset.markerFilter || "all";
+      state.markerFilter.kind = nextKind;
+      el.markersKindFilters.querySelectorAll("[data-marker-filter]").forEach((btn) => {
+        const isActive = btn.dataset.markerFilter === nextKind;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
+      });
+      renderMarkersTimeline();
+    });
+  }
+
+  if (el.markerNoteForm) {
+    el.markerNoteForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveMarkerFromDialog();
+    });
+  }
+
+  // IME-safe Enter handling inside the marker note composer dialog
+  if (el.markerTitleInput) {
+    el.markerTitleInput.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (el.markerNoteForm) el.markerNoteForm.requestSubmit();
+      }
+    });
+  }
+
+  if (el.markerNoteInput) {
+    el.markerNoteInput.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        if (el.markerNoteForm) el.markerNoteForm.requestSubmit();
+      }
+    });
+  }
+
+  if (el.markerDialogCloseBtn) {
+    el.markerDialogCloseBtn.addEventListener("click", () => {
+      if (el.markerNoteDialog && el.markerNoteDialog.open) el.markerNoteDialog.close("cancel");
+    });
+  }
+
+  if (el.markerDialogCancelBtn) {
+    el.markerDialogCancelBtn.addEventListener("click", () => {
+      if (el.markerNoteDialog && el.markerNoteDialog.open) el.markerNoteDialog.close("cancel");
+    });
+  }
+
+  if (el.markerNoteDialog) {
+    el.markerNoteDialog.addEventListener("close", () => {
+      el.markerNoteDialog.returnValue = "";
+      markerDialogState = null;
+    });
+  }
+
+  // Keyboard shortcut: Alt+M opens Add Marker Note when on the Chat tab
+  document.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "m") {
+      if (state.activeTab !== "chat") return;
+      if (el.markerNoteDialog && el.markerNoteDialog.open) return;
+      e.preventDefault();
+      openMarkerDialog({ mode: "create", anchorType: "timeline", afterTranscriptIndex: state.transcript.length });
+    }
+  });
 
   // Copy + (if supported) Speak buttons for an agent message's meta row --
   // shared by addMessage and createLiveAgentMessage().finalize() below,
@@ -7131,7 +7859,7 @@
     }
   }
 
-  function addMessage(role, text, { isMarkdown = false, attachmentNames = [], skipRecord = false } = {}) {
+  function addMessage(role, text, { isMarkdown = false, attachmentNames = [], skipRecord = false, transcriptIndex = null, timestamp = null } = {}) {
     // skipRecord: true when replaying a past session's saved transcript
     // (see switchToSession) -- the caller restores state.transcript
     // directly afterward, with original timestamps preserved, instead of
@@ -7139,10 +7867,16 @@
     if (!skipRecord) {
       recordTranscript(role, text);
     }
+    const resolvedIndex = typeof transcriptIndex === "number"
+      ? transcriptIndex
+      : (!skipRecord ? state.transcript.length - 1 : null);
     el.emptyState.style.display = "none";
 
     const row = document.createElement("div");
     row.className = `message-row ${role}`;
+    if (resolvedIndex !== null) {
+      row.dataset.transcriptIndex = String(resolvedIndex);
+    }
 
     const avatar = document.createElement("div");
     avatar.className = "avatar";
@@ -7186,13 +7920,21 @@
     const meta = document.createElement("div");
     meta.className = "message-meta";
     const time = document.createElement("span");
-    time.textContent = formatTime(new Date());
+    const msgDate = timestamp ? new Date(timestamp) : new Date();
+    time.textContent = formatTime(Number.isNaN(msgDate.getTime()) ? new Date() : msgDate);
     meta.appendChild(time);
 
     if (role === "agent") {
       addMessageActionButtons(meta, text);
     }
+    if (role === "user" || role === "agent") {
+      addMessageMarkerButton(meta, row, resolvedIndex);
+    }
     col.appendChild(meta);
+
+    const markersSlot = document.createElement("div");
+    markersSlot.className = "message-markers";
+    col.appendChild(markersSlot);
 
     // Sending your own message always jumps you to it (matches Teams/
     // Copilot) -- everything else only auto-follows if you were already
@@ -7321,6 +8063,8 @@
       finalize(text) {
         const wasNearBottom = isNearChatBottom();
         recordTranscript("agent", text);
+        const resolvedIndex = state.transcript.length - 1;
+        row.dataset.transcriptIndex = String(resolvedIndex);
         replaceProgressNoteWithThinking();
         bubble.innerHTML = renderMarkdownLite(text);
         addCodeBlockCopyButtons(bubble);
@@ -7334,7 +8078,11 @@
           time.textContent = formatTime(new Date());
           meta.appendChild(time);
           addMessageActionButtons(meta, text);
+          addMessageMarkerButton(meta, row, resolvedIndex);
           col.appendChild(meta);
+          const markersSlot = document.createElement("div");
+          markersSlot.className = "message-markers";
+          col.appendChild(markersSlot);
         }
         finishScrollUpdate(wasNearBottom);
       },
@@ -7356,6 +8104,8 @@
       showStopped(text) {
         const wasNearBottom = isNearChatBottom();
         recordTranscript("agent", text || "(stopped before generating a response)");
+        const resolvedIndex = state.transcript.length - 1;
+        row.dataset.transcriptIndex = String(resolvedIndex);
         replaceProgressNoteWithThinking();
         row.classList.add("stopped");
         bubble.classList.add("chat-response-resizable");
@@ -7380,7 +8130,11 @@
           const time = document.createElement("span");
           time.textContent = formatTime(new Date());
           meta.appendChild(time);
+          addMessageMarkerButton(meta, row, resolvedIndex);
           col.appendChild(meta);
+          const markersSlot = document.createElement("div");
+          markersSlot.className = "message-markers";
+          col.appendChild(markersSlot);
         }
         finishScrollUpdate(wasNearBottom);
       },
@@ -8249,6 +9003,15 @@
   // ---------------------------------------------------------------
   // Save chat
   // ---------------------------------------------------------------
+  function formatMarkerMarkdownCallout(marker) {
+    const label = MARKER_KIND_LABELS[marker.kind] || marker.kind || "Milestone";
+    const dt = formatMarkerDateTime(marker.createdAt);
+    const header = `> **[Marker · ${label} — ${dt}] ${marker.title}**`;
+    if (!marker.note) return [header, ""];
+    const noteLines = String(marker.note).split(/\r?\n/).map((l) => `> ${l}`);
+    return [header, ...noteLines, ""];
+  }
+
   function buildTranscriptMarkdown() {
     const lines = [
       "# Process Architect — Chat Transcript",
@@ -8256,10 +9019,40 @@
       `_Exported ${new Date().toLocaleString()}_`,
       "",
     ];
-    const roleLabel = { user: "You", agent: "Process Architect", error: "Error" };
-    for (const entry of state.transcript) {
-      lines.push(`### ${roleLabel[entry.role] || entry.role} — ${formatTime(entry.timestamp)}`, "", entry.text, "");
+
+    const orderedMarkers = sortMarkersChronologically(state.markers);
+    if (orderedMarkers.length > 0) {
+      lines.push("## Timeline Markers & Annotations", "");
+      orderedMarkers.forEach((m, idx) => {
+        const label = MARKER_KIND_LABELS[m.kind] || m.kind || "Milestone";
+        const dt = formatMarkerDateTime(m.createdAt);
+        const noteSuffix = m.note ? ` — ${m.note.replace(/\s+/g, " ")}` : "";
+        lines.push(`${idx + 1}. **${m.title}** (${label}, ${dt})${noteSuffix}`);
+      });
+      lines.push("", "---", "");
     }
+
+    const timelineByPos = new Map();
+    const messageByIdx = new Map();
+    orderedMarkers.forEach((m) => {
+      if (m.anchorType === "message" && typeof m.transcriptIndex === "number" && m.transcriptIndex >= 0 && m.transcriptIndex < state.transcript.length) {
+        if (!messageByIdx.has(m.transcriptIndex)) messageByIdx.set(m.transcriptIndex, []);
+        messageByIdx.get(m.transcriptIndex).push(m);
+      } else {
+        const pos = Math.max(0, Math.min(state.transcript.length, m.afterTranscriptIndex));
+        if (!timelineByPos.has(pos)) timelineByPos.set(pos, []);
+        timelineByPos.get(pos).push(m);
+      }
+    });
+
+    (timelineByPos.get(0) || []).forEach((m) => lines.push(...formatMarkerMarkdownCallout(m)));
+
+    const roleLabel = { user: "You", agent: "Process Architect", error: "Error" };
+    state.transcript.forEach((entry, idx) => {
+      lines.push(`### ${roleLabel[entry.role] || entry.role} — ${formatTime(entry.timestamp)}`, "", entry.text, "");
+      (messageByIdx.get(idx) || []).forEach((m) => lines.push(...formatMarkerMarkdownCallout(m)));
+      (timelineByPos.get(idx + 1) || []).forEach((m) => lines.push(...formatMarkerMarkdownCallout(m)));
+    });
     return lines.join("\n");
   }
 
@@ -8301,7 +9094,7 @@
   }
 
   async function saveChat() {
-    if (state.transcript.length === 0) {
+    if (state.transcript.length === 0 && state.markers.length === 0) {
       toast("Nothing to save yet.");
       return;
     }
@@ -8596,6 +9389,7 @@
     renderSSOUserState();
     renderNetwork();
     renderUsageChart();
+    renderMarkersTimeline();
     updateLogsSessionDisplay();
     if (el.messageInput) el.messageInput.focus();
   }
@@ -9105,6 +9899,7 @@
     setStatus("unknown", "Not connected");
     renderNetwork();
     renderUsageChart();
+    renderMarkersTimeline();
     updateLogsSessionDisplay();
 
     // Check for token or error in URL query (OAuth redirect callback)
