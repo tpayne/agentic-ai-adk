@@ -32,7 +32,7 @@ from process_toolkit.requirements_summary.requirements_summary import (
 
 logger = logging.getLogger("ProcessArchitect.ImageInterpreter")
 
-SUPPORTED_IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff"})
+SUPPORTED_IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".tif"})
 
 IMAGE_MIME_TYPES = {
     ".png": "image/png",
@@ -42,6 +42,7 @@ IMAGE_MIME_TYPES = {
     ".webp": "image/webp",
     ".bmp": "image/bmp",
     ".tiff": "image/tiff",
+    ".tif": "image/tiff",
 }
 
 _PROCESS_INTERPRETATION_PROMPT = """You are a Principal Business Process Architect and Systems Analyst.

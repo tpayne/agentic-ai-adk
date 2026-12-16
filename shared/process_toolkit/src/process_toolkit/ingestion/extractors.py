@@ -293,8 +293,9 @@ def _extract_csv_file(path: str) -> str:
     accurate aggregates."""
     import csv
 
+    delimiter = "\t" if path.lower().endswith(".tsv") else ","
     with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
-        reader = csv.reader(f)
+        reader = csv.reader(f, delimiter=delimiter)
         rows = [row for row in reader if any(cell.strip() for cell in row)]
 
     if not rows:
@@ -413,7 +414,9 @@ def _extract_image_file(path: str) -> str:
 DIRECTORY_CONTEXT_EXTRACTORS = {
     ".txt": _extract_txt_file,
     ".md": _extract_txt_file,
+    ".markdown": _extract_txt_file,
     ".csv": _extract_csv_file,
+    ".tsv": _extract_csv_file,
     ".docx": _extract_docx_file,
     ".pptx": _extract_pptx_file,
     ".pdf": _extract_pdf_file,
@@ -432,6 +435,7 @@ DIRECTORY_CONTEXT_EXTRACTORS = {
     ".webp": _extract_image_file,
     ".bmp": _extract_image_file,
     ".tiff": _extract_image_file,
+    ".tif": _extract_image_file,
 }
 
 # Extensions load_directory_context ALSO base64-encodes into its own "images"
@@ -443,7 +447,7 @@ DIRECTORY_CONTEXT_EXTRACTORS = {
 # could apply) can use this for genuine visual understanding instead of
 # OCR-only text. A caller that ignores this field loses nothing -- the OCR'd
 # text above is unconditionally still part of combined_text/chunks either way.
-IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff"})
+IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".tif"})
 
 _IMAGE_MIME_TYPES = {
     ".png": "image/png",
@@ -453,6 +457,7 @@ _IMAGE_MIME_TYPES = {
     ".webp": "image/webp",
     ".bmp": "image/bmp",
     ".tiff": "image/tiff",
+    ".tif": "image/tiff",
 }
 
 
@@ -744,3 +749,82 @@ def stage_attachments_to_directory(
         files_written.append(safe_name)
 
     return {"status": "OK", "directory": staging_dir, "files_written": files_written}
+
+
+def extract_attachment_text(
+    name: str,
+    data: bytes,
+    mime_type: str = "",
+    max_chars: int = 80000,
+) -> dict:
+    """Extracts readable text from a single in-memory attachment (such as
+    .xlsx, .xls, .pptx, .docx, .eml, .msg, .vsdx, .csv, .tsv, .pdf, etc.)
+    using the same per-extension extractors as load_directory_context.
+
+    Used by runtimes whose multimodal API does not accept Office/Email/Visio
+    binary MIME types directly as inline_data (e.g. Google Gemini API rejects
+    .xlsx/.pptx/.docx/.eml/.msg/.vsdx with HTTP 400 Unsupported MIME type).
+
+    Returns:
+      {"status": "OK", "text": <str>, "truncated": <bool>, "char_count": <int>}
+      {"status": "UNSUPPORTED", "error": <str>}
+      {"status": "ERROR", "error": <str>}
+    """
+    raw_name = name or ""
+    if "/" in raw_name or "\\" in raw_name:
+        return {"status": "ERROR", "error": f"unsafe attachment filename: {name!r}"}
+    safe_name = os.path.basename(raw_name)
+    if not safe_name or safe_name in (".", "..") or os.sep in safe_name:
+        return {"status": "ERROR", "error": f"unsafe attachment filename: {name!r}"}
+
+    ext = os.path.splitext(safe_name)[1].lower()
+    extractor = DIRECTORY_CONTEXT_EXTRACTORS.get(ext)
+    mime_low = (mime_type or "").split(";", 1)[0].strip().lower()
+
+    if extractor is None:
+        if ext == ".doc":
+            return {
+                "status": "UNSUPPORTED",
+                "error": "legacy binary .doc format is not supported; please re-save as .docx",
+            }
+        if ext == ".ppt":
+            return {
+                "status": "UNSUPPORTED",
+                "error": "legacy binary .ppt format is not supported; please re-save as .pptx",
+            }
+        if mime_low.startswith("text/") or mime_low in ("application/json", "application/xml"):
+            try:
+                text = (data or b"").decode("utf-8-sig", errors="replace")
+            except Exception as e:
+                return {"status": "ERROR", "error": str(e)}
+        else:
+            return {
+                "status": "UNSUPPORTED",
+                "error": f"unsupported file type '{ext or mime_low or 'unknown'}'",
+            }
+    else:
+        try:
+            with tempfile.TemporaryDirectory(prefix="process_attachment_extract_") as tmp_dir:
+                tmp_path = os.path.join(tmp_dir, safe_name)
+                with open(tmp_path, "wb") as out:
+                    out.write(data or b"")
+                text = extractor(tmp_path) or ""
+        except Exception as e:
+            return {"status": "ERROR", "error": str(e)}
+
+    orig_len = len(text)
+    truncated = False
+    if max_chars > 0 and orig_len > max_chars:
+        truncated = True
+        text = (
+            text[:max_chars]
+            + f"\n\n[Truncated: showing first {max_chars:,} of {orig_len:,} characters. "
+            + "Full raw file is staged in the attachment directory.]"
+        )
+
+    return {
+        "status": "OK",
+        "text": text,
+        "truncated": truncated,
+        "char_count": orig_len,
+    }

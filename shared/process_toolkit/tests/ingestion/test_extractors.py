@@ -802,3 +802,111 @@ class TestStageAttachmentsToDirectory:
 
             assert result["status"] == "OK"
             assert (target / "keep-me" / "nested.txt").read_text() == "should survive"
+
+
+class TestExtractAttachmentText:
+    """Tests for extract_attachment_text (in-memory attachment extraction for
+    non-Gemini-native binary formats like .xlsx, .pptx, .docx, .eml, .tsv)."""
+
+    def test_extracts_xlsx_pptx_docx_eml_tsv_and_markdown(self):
+        import io
+        import openpyxl
+        from pptx import Presentation
+        import docx
+        from process_toolkit.ingestion.extractors import extract_attachment_text
+
+        # .xlsx
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "FinOps"
+        ws.append(["Capability", "Score"])
+        ws.append(["Allocation", 3.5])
+        xlsx_buf = io.BytesIO()
+        wb.save(xlsx_buf)
+        res = extract_attachment_text(
+            "assessment.xlsx",
+            xlsx_buf.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        assert res["status"] == "OK"
+        assert "FinOps" in res["text"]
+        assert "Allocation" in res["text"]
+        assert "3.5" in res["text"]
+
+        # .pptx
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[1])
+        slide.shapes.title.text = "Executive Summary"
+        slide.placeholders[1].text = "Key modernization milestone"
+        pptx_buf = io.BytesIO()
+        prs.save(pptx_buf)
+        res = extract_attachment_text(
+            "deck.pptx",
+            pptx_buf.getvalue(),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )
+        assert res["status"] == "OK"
+        assert "Executive Summary" in res["text"]
+        assert "Key modernization milestone" in res["text"]
+
+        # .docx
+        doc = docx.Document()
+        doc.add_paragraph("Incident Management SOP")
+        docx_buf = io.BytesIO()
+        doc.save(docx_buf)
+        res = extract_attachment_text(
+            "sop.docx",
+            docx_buf.getvalue(),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        assert res["status"] == "OK"
+        assert "Incident Management SOP" in res["text"]
+
+        # .eml
+        eml_bytes = (
+            b"From: lead@example.com\r\n"
+            b"To: architect@example.com\r\n"
+            b"Subject: Azure Spend Review\r\n"
+            b"\r\n"
+            b"Please review Q3 reservations.\r\n"
+        )
+        res = extract_attachment_text("review.eml", eml_bytes, "message/rfc822")
+        assert res["status"] == "OK"
+        assert "Azure Spend Review" in res["text"]
+        assert "Please review Q3 reservations." in res["text"]
+
+        # .tsv
+        tsv_bytes = b"Service\tMonthly Cost\nAKS\t1200\nSQL\t800\n"
+        res = extract_attachment_text("costs.tsv", tsv_bytes, "text/tab-separated-values")
+        assert res["status"] == "OK"
+        assert "AKS" in res["text"]
+        assert "2,000.00" in res["text"]
+
+        # .markdown
+        res = extract_attachment_text("notes.markdown", b"# Architecture\nDetails", "text/markdown")
+        assert res["status"] == "OK"
+        assert "# Architecture" in res["text"]
+
+    def test_rejects_unsafe_filename_and_reports_legacy_binary_office(self):
+        from process_toolkit.ingestion.extractors import extract_attachment_text
+
+        bad = extract_attachment_text("../../etc/passwd", b"x", "text/plain")
+        assert bad["status"] == "ERROR"
+        assert "unsafe" in bad["error"].lower()
+
+        legacy_doc = extract_attachment_text("old.doc", b"dummy", "application/msword")
+        assert legacy_doc["status"] == "UNSUPPORTED"
+        assert ".docx" in legacy_doc["error"]
+
+        legacy_ppt = extract_attachment_text("old.ppt", b"dummy", "application/vnd.ms-powerpoint")
+        assert legacy_ppt["status"] == "UNSUPPORTED"
+        assert ".pptx" in legacy_ppt["error"]
+
+    def test_truncates_large_extracted_text_cleanly(self):
+        from process_toolkit.ingestion.extractors import extract_attachment_text
+
+        res = extract_attachment_text("big.txt", b"A" * 500, "text/plain", max_chars=100)
+        assert res["status"] == "OK"
+        assert res["truncated"] is True
+        assert res["char_count"] == 500
+        assert "Truncated:" in res["text"]

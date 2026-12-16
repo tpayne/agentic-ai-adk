@@ -7428,22 +7428,41 @@
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  // Some browsers report an empty `file.type` for extensions they don't
-  // have a built-in mapping for (confirmed in practice for .md) -- fall
-  // back to guessing from the extension for the types this composer's
-  // own <input accept> list actually offers, rather than sending the
-  // backend a blank/wrong mime_type for an otherwise-valid attachment.
+  // Some browsers report an empty `file.type` (or generic
+  // "application/octet-stream") for extensions they don't have a built-in
+  // mapping for (confirmed in practice for .md, .eml, .msg, .vsdx, and
+  // Office files on some OSes) -- fall back to guessing from the extension
+  // for all types this composer's own <input accept> list offers, rather
+  // than sending the backend a blank/wrong mime_type for an otherwise-valid
+  // attachment.
   function guessMimeType(file) {
-    if (file.type) return file.type;
+    if (file.type && file.type !== "application/octet-stream") return file.type;
     const ext = (file.name.split(".").pop() || "").toLowerCase();
     const byExt = {
       md: "text/markdown",
       markdown: "text/markdown",
       txt: "text/plain",
+      csv: "text/csv",
+      tsv: "text/tab-separated-values",
       pdf: "application/pdf",
       docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      xls: "application/vnd.ms-excel",
+      pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      eml: "message/rfc822",
+      msg: "application/vnd.ms-outlook",
       xml: "application/xml",
       json: "application/json",
+      vsdx: "application/vnd.ms-visio.drawing",
+      vsdm: "application/vnd.ms-visio.drawing.macroEnabled.12",
+      png: "image/png",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      gif: "image/gif",
+      webp: "image/webp",
+      bmp: "image/bmp",
+      tiff: "image/tiff",
+      tif: "image/tiff",
     };
     return byExt[ext] || "application/octet-stream";
   }
