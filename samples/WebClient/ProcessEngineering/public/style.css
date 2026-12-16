@@ -1806,6 +1806,14 @@ input[type="range"]:disabled {
   min-height: 0;
 }
 
+.chat-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
 .chat-scroll {
   flex: 1;
   min-width: 0;
@@ -2397,8 +2405,14 @@ dialog.visual-lightbox::backdrop {
   transition: opacity 0.12s ease, color 0.12s ease;
 }
 
-.message-row:hover .copy-btn { opacity: 1; }
+.message-row:hover .copy-btn,
+.message-row:focus-within .copy-btn,
+.copy-btn:focus-visible { opacity: 1; }
 .copy-btn:hover { color: var(--accent); }
+
+@media (hover: none) {
+  .copy-btn { opacity: 1; }
+}
 
 /* While a reply is actively being spoken, its Speak button becomes a
    Cancel button -- stays visible regardless of hover (unlike .copy-btn's
@@ -3976,9 +3990,8 @@ dialog.visual-lightbox::backdrop {
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
   background: var(--bg-elevated);
-  cursor: pointer;
   text-align: left;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .marker-timeline-item[data-marker-kind="decision"] { border-left-color: var(--success); }
@@ -3987,15 +4000,34 @@ dialog.visual-lightbox::backdrop {
 .marker-timeline-item[data-marker-kind="question"] { border-left-color: var(--text-muted); }
 
 .marker-timeline-item:hover,
-.marker-timeline-item:focus-visible {
+.marker-timeline-item:focus-within {
   border-color: var(--accent);
   box-shadow: var(--shadow-sm);
-  outline: none;
 }
 
 .marker-timeline-item.active {
   background: var(--accent-soft);
   border-color: var(--accent);
+}
+
+.marker-timeline-jump-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.marker-timeline-jump-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .marker-timeline-item-top {
@@ -4246,6 +4278,7 @@ dialog.marker-dialog::backdrop {
   }
 
   .chat-scroll-wrap,
+  .chat-viewport,
   .chat-scroll,
   .tab-panel:not([hidden]) {
     position: static !important;
@@ -4328,6 +4361,31 @@ dialog.marker-dialog::backdrop {
   .markdown-chart .chart-gauge-value,
   .markdown-chart .chart-legend-text {
     fill: #000 !important;
+  }
+
+  .chat-marker-divider,
+  .message-marker-note {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #888 !important;
+    border-left: 3px solid #333 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .chat-marker-title {
+    color: #000 !important;
+  }
+
+  .chat-marker-note,
+  .chat-marker-time {
+    color: #333 !important;
+  }
+
+  .marker-kind-pill {
+    background: #eee !important;
+    color: #000 !important;
+    border: 1px solid #888 !important;
   }
 }
 

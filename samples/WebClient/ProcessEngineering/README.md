@@ -106,7 +106,7 @@ The message box is a rich-text editor, not a plain text field, with a small tool
 | *I* | Italicize the selection — `Ctrl`/`Cmd`+`I` also works. |
 | List icon | Toggle a bullet list. Enter adds a new item while inside one; Shift+Enter still works too. |
 | Mic icon | **Voice input** — see below. |
-| Bookmark+ icon (`Alt+M`) | **Add marker note** — drops a timestamped timeline marker & annotation at the current point in the chat (you can also click **Mark** on any individual message). |
+| Bookmark+ icon (`Alt+Shift+M`) | **Add marker note** — drops a timestamped timeline marker & annotation at the current point in the chat (you can also click **Mark** on any individual message). |
 | Bookmark icon (with badge) | **Marker Notes timeline** — opens the collapsible timeline drawer to search, filter by category, edit/delete, and click any marker to jump directly back to that point in the conversation. |
 | Download icon | **Save chat** — exports the transcript (including a Timeline Markers index and inline marker callouts) as Markdown. |
 

@@ -28,6 +28,7 @@
 
   const STORAGE_KEY = "processArchitect.webClient.v1";
   const SESSION_HISTORY_KEY = "processArchitect.webClient.sessionHistory.v1";
+  const DRAFT_MARKERS_KEY = "processArchitect.webClient.draftMarkers.v1";
   const SESSION_HISTORY_MAX_ENTRIES = 50;
   const SESSION_PURGE_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000; // 3 days, matches the server's own default purge window
   const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
@@ -1046,7 +1047,20 @@
     el.emptyState.style.display = "";
     state.transcript = [];
     state.markers = [];
-    if (state.markerFilter) state.markerFilter.activeId = null;
+    clearDraftMarkers();
+    if (state.markerFilter) {
+      state.markerFilter.query = "";
+      state.markerFilter.kind = "all";
+      state.markerFilter.activeId = null;
+    }
+    if (el.markersSearchInput) el.markersSearchInput.value = "";
+    if (el.markersKindFilters) {
+      el.markersKindFilters.querySelectorAll("[data-marker-filter]").forEach((btn) => {
+        const isAll = btn.dataset.markerFilter === "all";
+        btn.classList.toggle("active", isAll);
+        btn.setAttribute("aria-pressed", String(isAll));
+      });
+    }
     if (typeof renderMarkersTimeline === "function") {
       renderMarkersTimeline();
     }
@@ -1131,19 +1145,54 @@
     }
   }
 
+  let lastHistorySaveOk = true;
+
+  function loadDraftMarkers() {
+    try {
+      const raw = localStorage.getItem(DRAFT_MARKERS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveDraftMarkers(markers) {
+    try {
+      if (!markers || markers.length === 0) {
+        localStorage.removeItem(DRAFT_MARKERS_KEY);
+      } else {
+        localStorage.setItem(DRAFT_MARKERS_KEY, JSON.stringify(markers));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function clearDraftMarkers() {
+    try {
+      localStorage.removeItem(DRAFT_MARKERS_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
   function saveSessionHistory(sessions) {
     // Keep only the most recently active N entries -- bounds localStorage
     // usage regardless of how many chats accumulate over time.
     const trimmed = [...sessions].sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, SESSION_HISTORY_MAX_ENTRIES);
+    lastHistorySaveOk = true;
     try {
       localStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(trimmed));
     } catch {
       // Quota exceeded or unavailable -- drop the older half and retry
-      // once; otherwise give up silently, same philosophy as saveState.
+      // once; otherwise record failure so callers can warn the user.
       try {
         localStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(trimmed.slice(0, Math.ceil(trimmed.length / 2))));
       } catch {
-        /* history just won't persist this time */
+        lastHistorySaveOk = false;
       }
     }
     return trimmed;
@@ -1171,8 +1220,23 @@
   // finalized turn) and setSessionId (the moment a session id becomes
   // known, which for a brand-new chat happens slightly AFTER the first
   // user message is already recorded).
+  function serializeMarkersForStorage(markers) {
+    return (markers || []).map((m) => ({
+      id: m.id,
+      title: m.title,
+      note: m.note || "",
+      kind: m.kind || "milestone",
+      createdAt: m.createdAt,
+      anchorType: m.anchorType === "message" ? "message" : "timeline",
+      transcriptIndex: typeof m.transcriptIndex === "number" ? m.transcriptIndex : null,
+      afterTranscriptIndex: typeof m.afterTranscriptIndex === "number" ? m.afterTranscriptIndex : 0,
+    }));
+  }
+
   function syncCurrentSessionToHistory() {
-    if (!state.sessionId) return;
+    if (!state.sessionId) {
+      return saveDraftMarkers(serializeMarkersForStorage(state.markers));
+    }
     const sessions = loadSessionHistory();
     const existing = sessions.find((s) => s.sessionId === state.sessionId);
     const firstUser = state.transcript.find((t) => t.role === "user");
@@ -1182,21 +1246,14 @@
       createdAt: (existing && existing.createdAt) || Date.now(),
       lastActiveAt: Date.now(),
       transcript: state.transcript.map((t) => ({ role: t.role, text: t.text, timestamp: t.timestamp })),
-      markers: state.markers.map((m) => ({
-        id: m.id,
-        title: m.title,
-        note: m.note || "",
-        kind: m.kind || "milestone",
-        createdAt: m.createdAt,
-        anchorType: m.anchorType === "message" ? "message" : "timeline",
-        transcriptIndex: typeof m.transcriptIndex === "number" ? m.transcriptIndex : null,
-        afterTranscriptIndex: typeof m.afterTranscriptIndex === "number" ? m.afterTranscriptIndex : 0,
-      })),
+      markers: serializeMarkersForStorage(state.markers),
     };
     const next = sessions.filter((s) => s.sessionId !== state.sessionId);
     next.push(entry);
     saveSessionHistory(next);
+    if (lastHistorySaveOk) clearDraftMarkers();
     renderSessionHistoryList();
+    return lastHistorySaveOk;
   }
 
   function removeSessionHistoryEntry(sessionId) {
@@ -1319,7 +1376,7 @@
       }
     });
 
-    (timelineByPos.get(0) || []).forEach((m) => appendTimelineMarkerElement(m, { skipScroll: true }));
+    (timelineByPos.get(0) || []).forEach((m) => insertTimelineMarkerInOrder(m, { skipScroll: true }));
 
     safeTranscript.forEach((turn, idx) => {
       const row = addMessage(turn.role, turn.text, {
@@ -1328,8 +1385,8 @@
         transcriptIndex: idx,
         timestamp: turn.timestamp,
       });
-      (messageByIdx.get(idx) || []).forEach((m) => appendMessageMarkerElement(row, m));
-      (timelineByPos.get(idx + 1) || []).forEach((m) => appendTimelineMarkerElement(m, { skipScroll: true }));
+      (messageByIdx.get(idx) || []).forEach((m) => insertMessageMarkerInOrder(row, m));
+      (timelineByPos.get(idx + 1) || []).forEach((m) => insertTimelineMarkerInOrder(m, { skipScroll: true }));
     });
 
     if (typeof renderMarkersTimeline === "function") renderMarkersTimeline();
@@ -7175,6 +7232,7 @@
     if (!dialogEl) return;
     if (!("closedBy" in HTMLDialogElement.prototype)) {
       const isOutsideDialog = (e, dlg) => {
+        if (e.target !== dlg) return false;
         const r = dlg.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
@@ -7210,6 +7268,7 @@
   };
 
   let markerDialogState = null;
+  const markerHighlightTimers = new WeakMap();
 
   function generateMarkerId() {
     return `mk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -7240,7 +7299,7 @@
 
   function normalizeMarkerRecord(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const title = String(raw.title || "").trim();
+    const title = String(raw.title || "").replace(/\s+/g, " ").trim();
     if (!title) return null;
     const kind = Object.prototype.hasOwnProperty.call(MARKER_KIND_LABELS, raw.kind) ? raw.kind : "milestone";
     const parsedDate = raw.createdAt ? new Date(raw.createdAt) : new Date();
@@ -7264,16 +7323,18 @@
     };
   }
 
+  function compareMarkersChronologically(a, b) {
+    const posA = typeof a.afterTranscriptIndex === "number" ? a.afterTranscriptIndex : 0;
+    const posB = typeof b.afterTranscriptIndex === "number" ? b.afterTranscriptIndex : 0;
+    if (posA !== posB) return posA - posB;
+    const tA = new Date(a.createdAt || 0).getTime() || 0;
+    const tB = new Date(b.createdAt || 0).getTime() || 0;
+    if (tA !== tB) return tA - tB;
+    return String(a.id || "").localeCompare(String(b.id || ""));
+  }
+
   function sortMarkersChronologically(markers) {
-    return [...(markers || [])].sort((a, b) => {
-      const posA = typeof a.afterTranscriptIndex === "number" ? a.afterTranscriptIndex : 0;
-      const posB = typeof b.afterTranscriptIndex === "number" ? b.afterTranscriptIndex : 0;
-      if (posA !== posB) return posA - posB;
-      const tA = new Date(a.createdAt || 0).getTime() || 0;
-      const tB = new Date(b.createdAt || 0).getTime() || 0;
-      if (tA !== tB) return tA - tB;
-      return String(a.id || "").localeCompare(String(b.id || ""));
-    });
+    return [...(markers || [])].sort(compareMarkersChronologically);
   }
 
   function filterMarkers(markers, query = "", kind = "all") {
@@ -7290,6 +7351,10 @@
         || formatMarkerDateTime(m.createdAt).toLowerCase().includes(q)
       );
     });
+  }
+
+  function escapeMarkdownInline(text) {
+    return String(text || "").replace(/([\\*_[\]])/g, "\\$1");
   }
 
   function buildMarkerTimeElement(isoString) {
@@ -7318,6 +7383,7 @@
     editBtn.className = "marker-inline-btn";
     editBtn.textContent = "Edit";
     editBtn.title = "Edit marker note";
+    editBtn.setAttribute("aria-label", `Edit marker: ${marker.title}`);
     editBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       openMarkerDialog({ mode: "edit", marker });
@@ -7328,6 +7394,7 @@
     delBtn.className = "marker-inline-btn danger";
     delBtn.textContent = "Delete";
     delBtn.title = "Delete marker note";
+    delBtn.setAttribute("aria-label", `Delete marker: ${marker.title}`);
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       deleteMarker(marker.id);
@@ -7343,6 +7410,8 @@
     wrapper.className = "chat-marker-divider";
     wrapper.dataset.markerId = marker.id;
     wrapper.dataset.markerKind = marker.kind;
+    wrapper.dataset.afterTranscriptIndex = String(marker.afterTranscriptIndex);
+    wrapper.dataset.createdAt = marker.createdAt;
     wrapper.setAttribute("role", "note");
     wrapper.setAttribute("aria-label", `Marker note: ${marker.title}`);
 
@@ -7383,6 +7452,7 @@
     card.className = "message-marker-note";
     card.dataset.markerId = marker.id;
     card.dataset.markerKind = marker.kind;
+    card.dataset.createdAt = marker.createdAt;
     card.setAttribute("role", "note");
     card.setAttribute("aria-label", `Pinned marker note: ${marker.title}`);
 
@@ -7408,12 +7478,58 @@
     return card;
   }
 
-  function appendTimelineMarkerElement(marker, { skipScroll = false } = {}) {
+  // Inserts a timeline divider into #chatContainer at its exact chronological
+  // position (matching replayTranscriptIntoView and buildTranscriptMarkdown),
+  // even if a live streaming reply row is currently unindexed at the bottom
+  // or a marker's Date & Time was edited.
+  function insertTimelineMarkerInOrder(marker, { skipScroll = false, scrollIntoViewOnAdd = false } = {}) {
     el.emptyState.style.display = "none";
     const wasNearBottom = !skipScroll && isNearChatBottom();
     const divider = createTimelineMarkerElement(marker);
-    el.chatContainer.appendChild(divider);
-    if (!skipScroll) finishScrollUpdate(wasNearBottom);
+
+    let insertBeforeNode = null;
+    const children = Array.from(el.chatContainer.children);
+    for (const child of children) {
+      if (child === el.emptyState) continue;
+      if (child.classList && child.classList.contains("message-row")) {
+        const idxAttr = child.dataset ? child.dataset.transcriptIndex : undefined;
+        // Unindexed message-row = in-flight streaming reply (will get index >= marker.afterTranscriptIndex)
+        if (idxAttr === undefined || idxAttr === "") {
+          insertBeforeNode = child;
+          break;
+        }
+        const msgIdx = Number(idxAttr);
+        if (Number.isInteger(msgIdx) && msgIdx >= marker.afterTranscriptIndex) {
+          insertBeforeNode = child;
+          break;
+        }
+      } else if (child.classList && child.classList.contains("chat-marker-divider")) {
+        const siblingMeta = {
+          id: child.dataset.markerId || "",
+          afterTranscriptIndex: Number(child.dataset.afterTranscriptIndex || 0),
+          createdAt: child.dataset.createdAt || "",
+        };
+        if (compareMarkersChronologically(marker, siblingMeta) < 0) {
+          insertBeforeNode = child;
+          break;
+        }
+      }
+    }
+
+    if (insertBeforeNode) {
+      el.chatContainer.insertBefore(divider, insertBeforeNode);
+    } else {
+      el.chatContainer.appendChild(divider);
+    }
+
+    if (!skipScroll) {
+      if (scrollIntoViewOnAdd && typeof divider.scrollIntoView === "function") {
+        divider.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        updateJumpToLatestVisibility();
+      } else {
+        finishScrollUpdate(wasNearBottom);
+      }
+    }
     return divider;
   }
 
@@ -7422,8 +7538,8 @@
     return el.chatContainer.querySelector(`.message-row[data-transcript-index="${idx}"]`);
   }
 
-  function appendMessageMarkerElement(row, marker) {
-    if (!row) return appendTimelineMarkerElement(marker, { skipScroll: true });
+  function insertMessageMarkerInOrder(row, marker) {
+    if (!row) return insertTimelineMarkerInOrder(marker, { skipScroll: true });
     let slot = row.querySelector(".message-markers");
     if (!slot) {
       const col = row.querySelector(".message-col") || row;
@@ -7432,7 +7548,23 @@
       col.appendChild(slot);
     }
     const card = createMessageMarkerElement(marker);
-    slot.appendChild(card);
+    let insertBeforeNode = null;
+    for (const child of Array.from(slot.children)) {
+      const siblingMeta = {
+        id: child.dataset.markerId || "",
+        afterTranscriptIndex: marker.afterTranscriptIndex,
+        createdAt: child.dataset.createdAt || "",
+      };
+      if (compareMarkersChronologically(marker, siblingMeta) < 0) {
+        insertBeforeNode = child;
+        break;
+      }
+    }
+    if (insertBeforeNode) {
+      slot.insertBefore(card, insertBeforeNode);
+    } else {
+      slot.appendChild(card);
+    }
     return card;
   }
 
@@ -7456,6 +7588,13 @@
     }
   }
 
+  function syncActiveMarkerInDrawer(markerId) {
+    if (!el.markersList) return;
+    el.markersList.querySelectorAll(".marker-timeline-item").forEach((node) => {
+      node.classList.toggle("active", node.dataset.markerId === markerId);
+    });
+  }
+
   function renderMarkersTimeline() {
     updateMarkersBadge();
     if (!el.markersList || !el.markersEmpty) return;
@@ -7469,7 +7608,7 @@
       el.markersEmpty.hidden = false;
       el.markersEmpty.innerHTML =
         "<p><strong>No marker notes yet.</strong></p>"
-        + "<p>Drop a timeline marker with <strong>Add Marker</strong> (or <code>Alt+M</code>), or click <strong>Mark</strong> on any chat message to bookmark key ideas and jump back to them instantly.</p>";
+        + "<p>Drop a timeline marker with <strong>Add Marker</strong> (or <code>Alt+Shift+M</code>), or click <strong>Mark</strong> on any chat message to bookmark key ideas and jump back to them instantly.</p>";
       return;
     }
 
@@ -7487,8 +7626,14 @@
       item.dataset.markerId = marker.id;
       item.dataset.markerKind = marker.kind;
       item.setAttribute("role", "listitem");
-      item.tabIndex = 0;
-      item.title = "Jump to this point in the conversation";
+
+      // Dedicated <button> for jumping so sibling Edit/Delete buttons are never
+      // nested inside another focusable interactive element.
+      const jumpBtn = document.createElement("button");
+      jumpBtn.type = "button";
+      jumpBtn.className = "marker-timeline-jump-btn";
+      jumpBtn.title = "Jump to this point in the conversation";
+      jumpBtn.setAttribute("aria-label", `Jump to marker: ${marker.title}`);
 
       const top = document.createElement("div");
       top.className = "marker-timeline-item-top";
@@ -7498,19 +7643,22 @@
       anchorTag.className = "chat-marker-time";
       anchorTag.textContent = marker.anchorType === "message" ? "Pinned to message" : "Timeline marker";
       top.appendChild(anchorTag);
-      item.appendChild(top);
+      jumpBtn.appendChild(top);
 
       const titleEl = document.createElement("div");
       titleEl.className = "marker-timeline-item-title";
       titleEl.textContent = marker.title;
-      item.appendChild(titleEl);
+      jumpBtn.appendChild(titleEl);
 
       if (marker.note) {
         const noteEl = document.createElement("div");
         noteEl.className = "marker-timeline-item-note";
         noteEl.textContent = marker.note;
-        item.appendChild(noteEl);
+        jumpBtn.appendChild(noteEl);
       }
+
+      jumpBtn.addEventListener("click", () => jumpToMarker(marker.id));
+      item.appendChild(jumpBtn);
 
       const meta = document.createElement("div");
       meta.className = "marker-timeline-item-meta";
@@ -7523,6 +7671,7 @@
       editBtn.type = "button";
       editBtn.className = "marker-inline-btn";
       editBtn.textContent = "Edit";
+      editBtn.setAttribute("aria-label", `Edit marker: ${marker.title}`);
       editBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         openMarkerDialog({ mode: "edit", marker });
@@ -7532,6 +7681,7 @@
       delBtn.type = "button";
       delBtn.className = "marker-inline-btn danger";
       delBtn.textContent = "Delete";
+      delBtn.setAttribute("aria-label", `Delete marker: ${marker.title}`);
       delBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         deleteMarker(marker.id);
@@ -7542,41 +7692,54 @@
       meta.appendChild(actions);
       item.appendChild(meta);
 
-      item.addEventListener("click", () => jumpToMarker(marker.id));
-      item.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          jumpToMarker(marker.id);
-        }
-      });
-
       el.markersList.appendChild(item);
     });
   }
 
+  function pulseMarkerHighlight(targetEl) {
+    if (!targetEl) return;
+    const prevTimer = markerHighlightTimers.get(targetEl);
+    if (prevTimer) window.clearTimeout(prevTimer);
+    targetEl.classList.remove("marker-jump-highlight");
+    void targetEl.offsetWidth; // trigger reflow so repeated jumps replay pulse
+    targetEl.classList.add("marker-jump-highlight");
+    const timer = window.setTimeout(() => {
+      targetEl.classList.remove("marker-jump-highlight");
+      markerHighlightTimers.delete(targetEl);
+    }, 1600);
+    markerHighlightTimers.set(targetEl, timer);
+  }
+
   function jumpToMarker(markerId) {
+    if (state.activeTab !== "chat" && typeof switchTab === "function") {
+      switchTab("chat");
+    }
     const markerEl = findMarkerElementInChat(markerId);
     if (!markerEl) {
       toast("That marker is no longer in the current chat view.");
       return;
     }
-    const highlightTarget = markerEl.closest(".message-row") || markerEl;
+
     state.markerFilter.activeId = markerId;
-    renderMarkersTimeline();
+    syncActiveMarkerInDrawer(markerId);
+
+    if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
+      toggleMarkersPanel(false);
+    }
 
     markerEl.scrollIntoView({ behavior: "smooth", block: "center" });
-    highlightTarget.classList.remove("marker-jump-highlight");
-    void highlightTarget.offsetWidth; // trigger reflow so repeated jumps replay pulse
-    highlightTarget.classList.add("marker-jump-highlight");
-    window.setTimeout(() => {
-      highlightTarget.classList.remove("marker-jump-highlight");
-    }, 1600);
+    pulseMarkerHighlight(markerEl);
+    const parentRow = markerEl.closest(".message-row");
+    if (parentRow && parentRow !== markerEl) {
+      pulseMarkerHighlight(parentRow);
+    }
     window.setTimeout(updateJumpToLatestVisibility, 300);
   }
 
   function toggleMarkersPanel(forceOpen) {
     if (!el.markersPanel) return;
     const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : el.markersPanel.hidden;
+    const hadFocusInside = !shouldOpen && el.markersPanel.contains(document.activeElement);
     el.markersPanel.hidden = !shouldOpen;
     if (el.markersPanelBtn) {
       el.markersPanelBtn.classList.toggle("active", shouldOpen);
@@ -7587,6 +7750,8 @@
       if (el.markersSearchInput && state.markers.length > 0) {
         el.markersSearchInput.focus();
       }
+    } else if (hadFocusInside && el.markersPanelBtn) {
+      el.markersPanelBtn.focus();
     }
   }
 
@@ -7635,6 +7800,7 @@
       }
     }
 
+    el.markerTitleInput.setCustomValidity("");
     el.markerTitleInput.value = isEdit ? marker.title : "";
     el.markerKindSelect.value = isEdit ? marker.kind : "milestone";
     el.markerDateTimeInput.value = formatDateTimeLocalValue(isEdit ? marker.createdAt : new Date().toISOString());
@@ -7647,11 +7813,14 @@
 
   function saveMarkerFromDialog() {
     if (!markerDialogState) return;
-    const title = (el.markerTitleInput.value || "").trim();
+    const title = (el.markerTitleInput.value || "").replace(/\s+/g, " ").trim();
     if (!title) {
+      el.markerTitleInput.setCustomValidity("Please enter a marker title.");
+      el.markerTitleInput.reportValidity();
       el.markerTitleInput.focus();
       return;
     }
+    el.markerTitleInput.setCustomValidity("");
     const kind = el.markerKindSelect.value || "milestone";
     const createdAt = parseDateTimeLocalValue(el.markerDateTimeInput.value);
     const note = (el.markerNoteInput.value || "").trim();
@@ -7665,15 +7834,16 @@
         existing.note = note;
 
         const existingNode = findMarkerElementInChat(existing.id);
-        if (existingNode) {
-          const replacement = existing.anchorType === "message"
-            ? createMessageMarkerElement(existing)
-            : createTimelineMarkerElement(existing);
-          existingNode.replaceWith(replacement);
+        if (existingNode) existingNode.remove();
+        if (existing.anchorType === "message" && existing.transcriptIndex !== null) {
+          const row = findMessageRowByTranscriptIndex(existing.transcriptIndex);
+          insertMessageMarkerInOrder(row, existing);
+        } else {
+          insertTimelineMarkerInOrder(existing, { skipScroll: true });
         }
-        syncCurrentSessionToHistory();
+        const persisted = syncCurrentSessionToHistory();
         renderMarkersTimeline();
-        toast("Marker note updated.");
+        toast(persisted ? "Marker note updated." : "Marker updated, but browser storage is full — it may not survive a reload.");
       }
     } else {
       const marker = normalizeMarkerRecord({
@@ -7690,13 +7860,13 @@
         state.markers.push(marker);
         if (marker.anchorType === "message" && marker.transcriptIndex !== null) {
           const row = findMessageRowByTranscriptIndex(marker.transcriptIndex);
-          appendMessageMarkerElement(row, marker);
+          insertMessageMarkerInOrder(row, marker);
         } else {
-          appendTimelineMarkerElement(marker);
+          insertTimelineMarkerInOrder(marker, { scrollIntoViewOnAdd: true });
         }
-        syncCurrentSessionToHistory();
+        const persisted = syncCurrentSessionToHistory();
         renderMarkersTimeline();
-        toast("Marker note saved.");
+        toast(persisted ? "Marker note saved." : "Marker added, but browser storage is full — it may not survive a reload.");
       }
     }
 
@@ -7706,6 +7876,10 @@
   function deleteMarker(markerId) {
     const idx = state.markers.findIndex((m) => m.id === markerId);
     if (idx === -1) return;
+    const target = state.markers[idx];
+    if (typeof window.confirm === "function" && !window.confirm(`Delete marker note "${target.title}"?`)) {
+      return;
+    }
     state.markers.splice(idx, 1);
     const node = findMarkerElementInChat(markerId);
     if (node) node.remove();
@@ -7758,6 +7932,15 @@
     el.markersPanelCloseBtn.addEventListener("click", () => toggleMarkersPanel(false));
   }
 
+  if (el.markersPanel) {
+    el.markersPanel.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        toggleMarkersPanel(false);
+      }
+    });
+  }
+
   if (el.markersSearchInput) {
     el.markersSearchInput.addEventListener("input", () => {
       state.markerFilter.query = el.markersSearchInput.value || "";
@@ -7789,6 +7972,9 @@
 
   // IME-safe Enter handling inside the marker note composer dialog
   if (el.markerTitleInput) {
+    el.markerTitleInput.addEventListener("input", () => {
+      el.markerTitleInput.setCustomValidity("");
+    });
     el.markerTitleInput.addEventListener("keydown", (e) => {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Enter") {
@@ -7827,15 +8013,27 @@
     });
   }
 
-  // Keyboard shortcut: Alt+M opens Add Marker Note when on the Chat tab
-  document.addEventListener("keydown", (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "m") {
-      if (state.activeTab !== "chat") return;
-      if (el.markerNoteDialog && el.markerNoteDialog.open) return;
-      e.preventDefault();
-      openMarkerDialog({ mode: "create", anchorType: "timeline", afterTranscriptIndex: state.transcript.length });
+  function isMarkerShortcutEvent(e) {
+    if (!e || e.isComposing || e.keyCode === 229) return false;
+    if (!(e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey)) return false;
+    const isKeyM = e.code ? e.code === "KeyM" : (String(e.key || "").toLowerCase() === "m");
+    if (!isKeyM) return false;
+    if (el.app && el.app.hidden) return false;
+    if (state.activeTab !== "chat") return false;
+    if (el.markerNoteDialog && el.markerNoteDialog.open) return false;
+    if (el.visualLightboxDialog && el.visualLightboxDialog.open) return false;
+    if (el.complianceModal && !el.complianceModal.hidden) return false;
+    if (e.target && typeof e.target.closest === "function" && e.target.closest("input, textarea, select, [contenteditable='true']")) {
+      return false;
     }
+    return true;
+  }
+
+  // Keyboard shortcut: Alt+Shift+M opens Add Marker Note when on the Chat tab
+  document.addEventListener("keydown", (e) => {
+    if (!isMarkerShortcutEvent(e)) return;
+    e.preventDefault();
+    openMarkerDialog({ mode: "create", anchorType: "timeline", afterTranscriptIndex: state.transcript.length });
   });
 
   // Copy + (if supported) Speak buttons for an agent message's meta row --
@@ -8446,7 +8644,12 @@
             "The backend returned a different chat session. The selected chat was not switched."
           );
         }
-        if (event.session_id && !requestedSessionId) setSessionId(event.session_id);
+        if (event.session_id && !requestedSessionId) {
+          setSessionId(event.session_id);
+          if (state.transcript.length > 0 || state.markers.length > 0) {
+            syncCurrentSessionToHistory();
+          }
+        }
 
         if (event.status === "progress") {
           live.setProgress(event.origin, event.text || "");
@@ -8489,7 +8692,12 @@
                 "The backend returned a different chat session. The selected chat was not switched."
               );
             }
-            if (!requestedSessionId) setSessionId(data.session_id);
+            if (!requestedSessionId) {
+              setSessionId(data.session_id);
+              if (state.transcript.length > 0 || state.markers.length > 0) {
+                syncCurrentSessionToHistory();
+              }
+            }
             addMessage("agent", data.response || "(The assistant didn't return a reply for this turn. Please try again.)", { isMarkdown: true });
             recordUsageTurn(data.usage, text);
           } else {
@@ -9006,7 +9214,8 @@
   function formatMarkerMarkdownCallout(marker) {
     const label = MARKER_KIND_LABELS[marker.kind] || marker.kind || "Milestone";
     const dt = formatMarkerDateTime(marker.createdAt);
-    const header = `> **[Marker · ${label} — ${dt}] ${marker.title}**`;
+    const safeTitle = escapeMarkdownInline(marker.title);
+    const header = `> **[Marker · ${label} — ${dt}] ${safeTitle}**`;
     if (!marker.note) return [header, ""];
     const noteLines = String(marker.note).split(/\r?\n/).map((l) => `> ${l}`);
     return [header, ...noteLines, ""];
@@ -9026,8 +9235,9 @@
       orderedMarkers.forEach((m, idx) => {
         const label = MARKER_KIND_LABELS[m.kind] || m.kind || "Milestone";
         const dt = formatMarkerDateTime(m.createdAt);
+        const safeTitle = escapeMarkdownInline(m.title);
         const noteSuffix = m.note ? ` — ${m.note.replace(/\s+/g, " ")}` : "";
-        lines.push(`${idx + 1}. **${m.title}** (${label}, ${dt})${noteSuffix}`);
+        lines.push(`${idx + 1}. **${safeTitle}** (${label}, ${dt})${noteSuffix}`);
       });
       lines.push("", "---", "");
     }
@@ -9893,6 +10103,10 @@
         toast("Resuming a shared session — earlier messages aren't available in this browser.");
       }
     } else {
+      const draftMarkers = loadDraftMarkers();
+      if (draftMarkers.length > 0) {
+        replayTranscriptIntoView([], draftMarkers);
+      }
       renderSessionHistoryList();
     }
 
