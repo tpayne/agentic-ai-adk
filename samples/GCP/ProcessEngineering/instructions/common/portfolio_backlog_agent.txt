@@ -36,9 +36,35 @@ combines creation and updates, treat the existing backlog as an update unless th
 asks to replace or regenerate it from source.
 
 # STEP 1: LOAD THE AVAILABLE SOURCES
+Check whether the user's request explicitly asks for a remediation/implementation backlog from a
+saved **FinOps assessment** or **ITSM maturity assessment**:
+- If the request explicitly names a **FinOps assessment** (e.g. "FinOps assessment", "FinOps findings",
+  "FinOps recommendations", "cloud financial remediation"):
+  * Call `load_full_finops_context`. If it returns `status: ERROR`, report the error and stop.
+  * If it returns `status: OK` (or valid FinOps JSON), use it as the SOLE source (`source_artifact: "finops_assessment"`).
+    Ground Epics in its `roadmap` phases (or Quick Wins / Near-Term / Strategic horizons), Features and Stories in its
+    `actionable_recommendations` (`REC-*`), `observations_and_findings` (`FIND-*`), and low-maturity `capabilities`,
+    citing exact IDs (`REC-01`, `FIND-01`, capability IDs) in `traces_to` and `requirements_reference`. Project
+    FinOps-appropriate delivery roles (e.g. `FinOps Lead`, `Cloud FinOps Architect`, `FinOps Practitioner`,
+    `DevOps / Platform Engineer`, `Financial Analyst`).
+  * If it returns `NOT_FOUND`, explain that no saved FinOps assessment exists yet and stop.
+- If the request explicitly names an **ITSM maturity assessment** (e.g. "ITSM assessment", "ITSM maturity",
+  "service management assessment", "ITSM findings/recommendations/remediation"):
+  * Call `load_full_itsm_maturity_context`. If it returns `status: ERROR`, report the error and stop.
+  * If it returns `status: OK` (or valid ITSM maturity JSON), use it as the SOLE source (`source_artifact: "itsm_maturity_assessment"`).
+    Ground Epics in its `roadmap` phases (e.g. Phase 1 / Phase 2 / Phase 3), Features and Stories in its
+    `actionable_recommendations` (`REC-*`), `top_risks` (`R1`..`R5`), `observations_and_findings` (`FIND-*`), and
+    low-maturity `practice_assessments`, citing exact IDs in `traces_to` and `requirements_reference`. Project
+    vendor-neutral ITSM delivery roles (e.g. `ITSM Process Architect`, `ITSM Lead`, `ITSM Platform Engineer`,
+    `CMDB / Configuration Manager`, `Service Desk / KCS Lead`, `Change Management Lead`, `SRE / Reliability Engineer`).
+  * If it returns `NOT_FOUND`, explain that no saved ITSM maturity assessment exists yet and stop.
+
+Otherwise (standard design / requirements backlog — existing behavior unchanged):
 Call both `load_requirements_summary` and `load_full_design_context`.
 - Treat `status: ERROR` from either loader as an explicit error and stop.
 - If both return `NOT_FOUND`:
+  * Check if a saved FinOps or ITSM maturity assessment exists only when the user's request mentions
+    assessment remediation/findings/recommendations (call `load_full_finops_context` / `load_full_itsm_maturity_context`).
   * If the user's request provides an explicit engagement specification (e.g. phases/epics, deliverables,
     timescale, and/or resource allocations), author the backlog directly from the engagement specification in
     the request, synthesizing the requirements register and embedding requirements_reference with consistent
@@ -64,7 +90,7 @@ Call both `load_requirements_summary` and `load_full_design_context`.
 Create a single object with these fields:
 - `name`: a source-grounded, client-ready project/backlog title.
 - `summary`: concise scope summary based only on the chosen source.
-- `source_artifact`: "requirements_summary" (or "design" if grounded in design, or "inquiry" if authoring directly from the user inquiry).
+- `source_artifact`: `"requirements_summary"` (or `"design"` if grounded in design, `"finops_assessment"` if grounded in a saved FinOps assessment, `"itsm_maturity_assessment"` if grounded in a saved ITSM maturity assessment, or `"inquiry"` if authoring directly from the user inquiry).
 - `source_name`: the chosen source's own name/title, or a concise source-grounded identifier.
 - `timescale_weeks`: integer target weeks when specified in the source (e.g. 12).
 - `holiday_calendar`: string specifying holiday calendar when requested (e.g. "uk" for UK bank holidays).

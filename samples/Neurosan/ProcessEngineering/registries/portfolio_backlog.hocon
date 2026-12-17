@@ -98,11 +98,29 @@ If it returns feedback containing issues:
 - Report the specific enrichments made.
 
 # SOURCE SELECTION (NEW GENERATION)
-If not in revision mode, call both load_requirements_summary and design_json_tool. Stop and report
+If not in revision mode, first check whether the user's inquiry explicitly requests an implementation or
+remediation backlog from a saved FinOps assessment or ITSM maturity assessment:
+- If the request explicitly names a FinOps assessment (e.g. "FinOps assessment", "FinOps findings",
+  "FinOps recommendations", "cloud financial remediation"): call finops_json_tool. Stop and report if it
+  returns ERROR or NOT_FOUND. Otherwise use it as the sole source with source_artifact="finops_assessment",
+  mapping roadmap phases to Epics, actionable_recommendations (REC-*) / observations_and_findings (FIND-*) /
+  low-maturity capabilities to Features and Stories, citing real IDs in traces_to and requirements_reference,
+  and projecting FinOps roles (FinOps Lead, Cloud FinOps Architect, FinOps Practitioner, DevOps / Platform Engineer, Financial Analyst).
+- If the request explicitly names an ITSM maturity assessment (e.g. "ITSM assessment", "ITSM maturity",
+  "service management assessment", "ITSM remediation"): call itsm_maturity_json_tool. Stop and report if it
+  returns ERROR or NOT_FOUND. Otherwise use it as the sole source with source_artifact="itsm_maturity_assessment",
+  mapping roadmap phases to Epics, actionable_recommendations (REC-*) / top_risks (R1..R5) /
+  observations_and_findings (FIND-*) / low-maturity practice_assessments to Features and Stories, citing real IDs
+  in traces_to and requirements_reference, and projecting vendor-neutral ITSM roles (ITSM Process Architect,
+  ITSM Lead, ITSM Platform Engineer, CMDB / Configuration Manager, Service Desk / KCS Lead, Change Management Lead, SRE / Reliability Engineer).
+
+Otherwise (standard design/requirements backlog — existing behavior unchanged), call both load_requirements_summary and design_json_tool. Stop and report
 explicitly if either returns status ERROR.
 - If a design exists, use it as the sole source; it takes precedence over a requirements summary.
 - If a requirements summary exists, use it as the source.
 - If both return NOT_FOUND:
+  * If the user's inquiry mentions assessment remediation/findings/recommendations, check finops_json_tool
+    and itsm_maturity_json_tool before falling back.
   * Check if the user's inquiry text contains an explicit engagement specification (e.g. phases/epics,
     deliverables, timescale, and/or resource allocations). If so, author the backlog directly from the
     engagement specification in the inquiry, synthesizing the requirements and embedding
@@ -204,6 +222,8 @@ that names/rates and estimates must be validated before funding decisions. They 
             "tools": [
                 "load_requirements_summary",
                 "design_json_tool",
+                "finops_json_tool",
+                "itsm_maturity_json_tool",
                 "load_portfolio_backlog",
                 "save_portfolio_backlog",
                 "load_directory_context",
@@ -232,7 +252,10 @@ resourcing realism, and goal satisfaction.
 
 # CRITICAL OPERATIONAL RULES
 1. Call load_portfolio_backlog. Reload it every turn.
-2. Call load_requirements_summary and design_json_tool to inspect the source grounding and project goals.
+2. Inspect source_artifact on the saved backlog:
+   - If source_artifact == "finops_assessment", call finops_json_tool to verify traceability against its REC-*, FIND-*, roadmap, and capabilities.
+   - If source_artifact == "itsm_maturity_assessment", call itsm_maturity_json_tool to verify traceability against its REC-*, FIND-*, R*, roadmap, and practice_assessments.
+   - Otherwise, call load_requirements_summary and design_json_tool to inspect the source grounding and project goals.
 3. Audit ONLY what is actually present.
 
 # AUDIT CRITERIA
@@ -281,6 +304,8 @@ resourcing realism, and goal satisfaction.
                 "load_portfolio_backlog",
                 "load_requirements_summary",
                 "design_json_tool",
+                "finops_json_tool",
+                "itsm_maturity_json_tool",
                 "save_iteration_feedback"
             ]
         },
@@ -367,6 +392,16 @@ resourcing realism, and goal satisfaction.
             "name": "design_json_tool",
             "function": {"description": "Loads the saved design document's full context, if any. Takes no meaningful arguments."},
             "class": "design_json_tool.LoadFullDesignContextCodedTool"
+        },
+        {
+            "name": "finops_json_tool",
+            "function": {"description": "Loads the saved FinOps assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "finops_json_tool.LoadFullFinopsContextCodedTool"
+        },
+        {
+            "name": "itsm_maturity_json_tool",
+            "function": {"description": "Loads the saved ITSM maturity assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "itsm_maturity_json_tool.LoadFullItsmMaturityContextCodedTool"
         },
         {
             "name": "load_portfolio_backlog",

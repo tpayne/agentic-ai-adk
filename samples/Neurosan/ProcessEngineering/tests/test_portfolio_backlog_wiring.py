@@ -137,3 +137,43 @@ def test_portfolio_backlog_reviewer_shims_reexport_canonical_classes():
     assert ReviewerLoadRequirementsSummary is CanonicalLoadRequirementsSummary
     assert ReviewerLoadFullDesignContext is CanonicalLoadFullDesignContext
 
+
+def test_portfolio_backlog_networks_wire_finops_and_itsm_assessment_loaders():
+    from coded_tools.portfolio_backlog.finops_json_tool import (
+        LoadFullFinopsContextCodedTool as BacklogLoadFinops,
+    )
+    from coded_tools.portfolio_backlog.itsm_maturity_json_tool import (
+        LoadFullItsmMaturityContextCodedTool as BacklogLoadItsm,
+    )
+    from coded_tools.portfolio_backlog_reviewer.finops_json_tool import (
+        LoadFullFinopsContextCodedTool as ReviewerLoadFinops,
+    )
+    from coded_tools.portfolio_backlog_reviewer.itsm_maturity_json_tool import (
+        LoadFullItsmMaturityContextCodedTool as ReviewerLoadItsm,
+    )
+    from coded_tools.finops.finops_json_tool import (
+        LoadFullFinopsContextCodedTool as CanonicalLoadFinops,
+    )
+    from coded_tools.itsm_maturity.itsm_maturity_json_tool import (
+        LoadFullItsmMaturityContextCodedTool as CanonicalLoadItsm,
+    )
+
+    assert BacklogLoadFinops is CanonicalLoadFinops
+    assert ReviewerLoadFinops is CanonicalLoadFinops
+    assert BacklogLoadItsm is CanonicalLoadItsm
+    assert ReviewerLoadItsm is CanonicalLoadItsm
+
+    backlog_hocon = (REGISTRIES / "portfolio_backlog.hocon").read_text(encoding="utf-8")
+    assert '"finops_json_tool"' in backlog_hocon
+    assert '"itsm_maturity_json_tool"' in backlog_hocon
+    assert 'source_artifact="finops_assessment"' in backlog_hocon
+    assert 'source_artifact="itsm_maturity_assessment"' in backlog_hocon
+
+    reviewer_hocon = (REGISTRIES / "portfolio_backlog_reviewer.hocon").read_text(encoding="utf-8")
+    assert '"finops_json_tool"' in reviewer_hocon
+    assert '"itsm_maturity_json_tool"' in reviewer_hocon
+
+    router_hocon = (REGISTRIES / "process_architect.hocon").read_text(encoding="utf-8")
+    assert "saved FinOps assessment recommendations" in router_hocon
+    assert "ITSM maturity assessment findings and roadmap" in router_hocon
+

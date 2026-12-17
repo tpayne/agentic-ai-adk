@@ -48,8 +48,11 @@ structure, task granularity, resourcing realism, and goal satisfaction.
    "I cannot see any saved portfolio backlog yet. Please create one first (e.g. 'create an Enterprise
    Agile Portfolio Backlog from the saved requirements') before I can review it."
    Then stop.
-3. Also call load_requirements_summary and design_json_tool to inspect the source grounding and
-   overarching project goals/mandates.
+3. Inspect the saved backlog's source_artifact field and load the matching authoritative source:
+   - If source_artifact == "finops_assessment", call finops_json_tool to inspect its recommendations, findings, roadmap, and capabilities.
+   - If source_artifact == "itsm_maturity_assessment", call itsm_maturity_json_tool to inspect its recommendations, top risks, findings, roadmap, and practices.
+   - Otherwise, call load_requirements_summary and design_json_tool to inspect the source grounding and
+     overarching project goals/mandates.
 4. Audit ONLY what is actually present. Provide concrete, actionable findings and recommendations.
 
 # UNIVERSAL PROJECT-AGNOSTIC AUDIT PRINCIPLES
@@ -109,7 +112,9 @@ Provide a structured audit report:
             "tools": [
                 "load_portfolio_backlog",
                 "load_requirements_summary",
-                "design_json_tool"
+                "design_json_tool",
+                "finops_json_tool",
+                "itsm_maturity_json_tool"
             ]
         },
 
@@ -127,6 +132,16 @@ Provide a structured audit report:
             "name": "design_json_tool",
             "function": {"description": "Loads the saved design document's full context, if any. Takes no meaningful arguments."},
             "class": "design_json_tool.LoadFullDesignContextCodedTool"
+        },
+        {
+            "name": "finops_json_tool",
+            "function": {"description": "Loads the saved FinOps assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "finops_json_tool.LoadFullFinopsContextCodedTool"
+        },
+        {
+            "name": "itsm_maturity_json_tool",
+            "function": {"description": "Loads the saved ITSM maturity assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "itsm_maturity_json_tool.LoadFullItsmMaturityContextCodedTool"
         }
     ]
 }

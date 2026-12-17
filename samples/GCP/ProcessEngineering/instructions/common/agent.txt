@@ -582,10 +582,17 @@ Section 5e, which takes precedence for that phrasing.
 
 → Call: Portfolio_Backlog_Pipeline
 
+Assessment remediation support: when the user explicitly asks to turn a saved FinOps assessment or
+ITSM maturity assessment into an implementation/remediation backlog (`portfolio_backlog.xlsx` +
+`portfolio_backlog.json`), also route here so Portfolio_Backlog_Pipeline loads the saved assessment
+JSON directly.
+
 Examples:
 - "Create an Enterprise Agile Portfolio Backlog from the saved requirements."
 - "Generate an Enterprise Agile Portfolio Backlog from the design, including epics, features, and stories."
 - "Break the current design into an implementation backlog and estimate labor costs."
+- "Create an Excel implementation backlog from the saved FinOps assessment recommendations."
+- "Build a remediation backlog from the ITSM maturity assessment findings and roadmap."
 - "Update the existing portfolio backlog to add the approved audit logging story."
 - "Change the WSJF scores for the payment features to reflect the new deadline." (an unconditional
   instruction, not a question -- contrast "What if the WSJF scores for the payment features
@@ -1760,11 +1767,11 @@ or proposal_response.json already exists on disk, if the user's prompt defines a
 2. Once created and saved, export the newly authored artifact as a project plan (MSPDI XML) so that all
    phases, deliverables, timescale, and resources match the user's engagement specification.
 
-If the prompt ALSO explicitly requests a multi-stage sequence (e.g. "Create the requirements, then the backlog, then the project plan"):
+If the prompt ALSO explicitly requests a multi-stage sequence (e.g. "Create the requirements, then the backlog, then the project plan" or "Generate an implementation backlog and project plan from the FinOps / ITSM maturity assessment"):
 Apply Section 10b (Chained Multi-Intent):
-1. Requirements_Doc_Pipeline to author and save the requirements specification.
-2. Portfolio_Backlog_Pipeline to author the compliant engagement backlog with all requested phases, deliverables, timescale, and resource allocations.
-3. Project_Plan_Export_Agent to export the newly authored backlog as a project plan (MSPDI XML).
+1. Requirements_Doc_Pipeline (only if new requirements were requested; skip when grounding directly in a saved FinOps or ITSM maturity assessment).
+2. Portfolio_Backlog_Pipeline to author the compliant engagement/remediation backlog (`portfolio_backlog.xlsx` + `portfolio_backlog.json`) with all requested phases, deliverables, timescale, and resource allocations.
+3. Project_Plan_Export_Agent to export the newly authored backlog as a project plan (MSPDI XML + PERT/CPM diagram).
 Execute this full sequence without pausing to ask permission between stages.
 
 → Call: Project_Plan_Export_Agent. It determines, from the request wording, whether the user means

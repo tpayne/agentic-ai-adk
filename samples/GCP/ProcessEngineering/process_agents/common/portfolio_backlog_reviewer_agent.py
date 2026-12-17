@@ -15,6 +15,8 @@ from ..common.utils import (
     load_portfolio_backlog,
     load_requirements_summary,
     load_full_design_context,
+    load_full_finops_context,
+    load_full_itsm_maturity_context,
     save_iteration_feedback,
     load_iteration_feedback,
 )
@@ -26,14 +28,16 @@ portfolio_backlog_reviewer_agent = ProcessLlmAgent(
         "Audits the quality, granularity, and goal alignment of the saved Enterprise Agile "
         "Portfolio Backlog. Enforces realistic multi-tier WBS structure (no crude 1-to-1 dummy "
         "task repetitions), observable acceptance criteria, role allocations, WSJF components, "
-        "and traceability to requirements and primary goals. Persists review feedback and signals "
-        "PORTFOLIO_BACKLOG_REVIEW_APPROVED when all audit criteria are satisfied."
+        "and traceability to requirements, design, FinOps/ITSM assessment findings, and primary goals. "
+        "Persists review feedback and signals PORTFOLIO_BACKLOG_REVIEW_APPROVED when all audit criteria are satisfied."
     ),
     instruction_file="common/portfolio_backlog_reviewer_agent.txt",
     tools=[
         load_portfolio_backlog,
         load_requirements_summary,
         load_full_design_context,
+        load_full_finops_context,
+        load_full_itsm_maturity_context,
         save_iteration_feedback,
         load_iteration_feedback,
     ],

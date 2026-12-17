@@ -68,6 +68,15 @@ ROLE_BENCHMARK_RATES: dict[str, tuple[float, str]] = {
     "Consultant": (1000.0, "Consulting analysis benchmark; stakeholder workshops, data gathering, and deliverables."),
     "Financial Analyst": (1100.0, "Financial & commercial modeling benchmark; business case, ROI, and cost-benefit analysis."),
     "Change Management Lead": (1150.0, "Change management & organizational readiness benchmark; training and adoption."),
+    "FinOps Lead": (1300.0, "Cloud FinOps practice leadership benchmark; governance, commitment strategy, and executive showback/chargeback."),
+    "FinOps Practitioner": (1150.0, "Cloud FinOps practitioner benchmark; tagging, cost allocation, anomaly triage, and optimization tracking."),
+    "Cloud FinOps Architect": (1500.0, "Cloud FinOps architecture benchmark; multi-cloud billing pipelines (FOCUS), workload rightsizing, and commitment modeling."),
+    "ITSM Process Architect": (1400.0, "ITSM process architecture benchmark; service design, ORR, change enablement, and practice governance."),
+    "ITSM Lead": (1300.0, "ITSM transformation leadership benchmark; service ownership, governance cadence, and continual improvement."),
+    "ITSM Platform Engineer": (1250.0, "ITSM platform engineering benchmark; workflow automation, portal catalog, integrations, and API orchestration."),
+    "CMDB / Configuration Manager": (1200.0, "Configuration management benchmark; CMDB/service mapping, discovery reconciliation, and CI governance."),
+    "Service Desk / KCS Lead": (1150.0, "Service desk & KCS knowledge management benchmark; shift-left deflection, FCR, and self-service adoption."),
+    "SRE / Reliability Engineer": (1350.0, "Site Reliability Engineering benchmark; SLOs, error budgets, observability, and operational readiness."),
 }
 
 
@@ -99,6 +108,10 @@ def get_role_benchmark(role_name: str) -> tuple[float, str]:
         return (1350.0, f"Programme delivery benchmark for {clean}; standard 8hr daily basis.")
     if any(w in lower for w in ("lead", "senior")) and any(w in lower for w in ("consultant", "analyst")):
         return (1150.0, f"Senior consulting & analysis benchmark for {clean}; standard 8hr daily basis.")
+    if any(w in lower for w in ("finops", "cloud cost", "cloud financial")):
+        return (1300.0, f"Cloud FinOps benchmark for {clean}; standard 8hr daily basis.")
+    if any(w in lower for w in ("itsm", "service management", "cmdb", "kcs", "service desk", "change enablement")):
+        return (1250.0, f"ITSM delivery benchmark for {clean}; standard 8hr daily basis.")
     if any(w in lower for w in ("data engineer", "platform engineer", "sre", "devops", "cloud engineer")):
         return (1250.0, f"Cloud & platform engineering benchmark for {clean}; standard 8hr daily basis.")
     if any(w in lower for w in ("developer", "software engineer", "full stack", "backend", "frontend")):
@@ -1038,7 +1051,7 @@ def _write_assumptions_sheet(workbook, backlog: Dict[str, Any], end_role_row: in
             "Illustrative, not a quote or approved budget",
             "Confirm rates, velocity, scope, and delivery constraints before using for funding decisions.",
         ),
-        ("Source artifact", backlog.get("source_artifact", ""), "Exactly one saved requirements summary or design document."),
+        ("Source artifact", backlog.get("source_artifact", ""), "Exactly one saved source artifact (design, requirements summary, FinOps assessment, or ITSM maturity assessment)."),
         ("Source name", backlog.get("source_name", ""), "Artifact used to ground the generated backlog."),
         (
             "User-business value weight",
@@ -1460,6 +1473,10 @@ def save_portfolio_backlog(
         src_art_lower = src_art.lower()
         if "design" in src_art_lower:
             backlog["source_artifact"] = "design"
+        elif "finops" in src_art_lower:
+            backlog["source_artifact"] = "finops_assessment"
+        elif "itsm_maturity" in src_art_lower or "itsm maturity" in src_art_lower:
+            backlog["source_artifact"] = "itsm_maturity_assessment"
         elif "req" in src_art_lower or "summary" in src_art_lower:
             backlog["source_artifact"] = "requirements_summary"
         elif src_art:
@@ -1594,6 +1611,77 @@ def save_portfolio_backlog(
                                     invalid_traces.append({"item_id": item.get("id"), "unresolved_id": tid_clean})
                     if invalid_traces:
                         backlog["unresolved_traces"] = invalid_traces
+            except Exception:
+                pass
+        elif backlog.get("source_artifact") in ("finops_assessment", "itsm_maturity_assessment"):
+            try:
+                assessment_filename = (
+                    "finops_data.json"
+                    if backlog.get("source_artifact") == "finops_assessment"
+                    else "itsm_maturity_data.json"
+                )
+                assessment_path = paths.output_path(assessment_filename)
+                if os.path.isfile(assessment_path):
+                    with open(assessment_path, "r", encoding="utf-8") as af:
+                        assessment_data = json.load(af)
+                    if isinstance(assessment_data, dict):
+                        assessment_catalog: Dict[str, Dict[str, Any]] = {}
+                        for rec in assessment_data.get("actionable_recommendations") or []:
+                            if isinstance(rec, dict) and rec.get("id"):
+                                rid = _normalize_id_format(str(rec["id"]).strip())
+                                assessment_catalog[rid] = {
+                                    "id": rid,
+                                    "title": rec.get("title") or "",
+                                    "statement": rec.get("action_plan") or rec.get("financial_impact") or "",
+                                    "category": "actionable_recommendations",
+                                }
+                        for finding in assessment_data.get("observations_and_findings") or []:
+                            if isinstance(finding, dict) and finding.get("id"):
+                                fid = _normalize_id_format(str(finding["id"]).strip())
+                                assessment_catalog[fid] = {
+                                    "id": fid,
+                                    "title": finding.get("title") or "",
+                                    "statement": finding.get("description") or finding.get("business_impact") or "",
+                                    "category": "observations_and_findings",
+                                }
+                        for risk in assessment_data.get("top_risks") or []:
+                            if isinstance(risk, dict) and (risk.get("risk_id") or risk.get("id")):
+                                rkid = _normalize_id_format(str(risk.get("risk_id") or risk.get("id")).strip())
+                                assessment_catalog[rkid] = {
+                                    "id": rkid,
+                                    "title": risk.get("risk") or "",
+                                    "statement": risk.get("mitigation") or risk.get("exposure") or "",
+                                    "category": "top_risks",
+                                }
+                        for item_list_key in ("capabilities", "practice_assessments"):
+                            for cap in assessment_data.get(item_list_key) or []:
+                                if isinstance(cap, dict):
+                                    cid_raw = cap.get("id") or cap.get("capability_id") or cap.get("practice_id")
+                                    if cid_raw:
+                                        cid = _normalize_id_format(str(cid_raw).strip())
+                                        assessment_catalog[cid] = {
+                                            "id": cid,
+                                            "title": cap.get("name") or cap.get("capability") or cap.get("practice") or "",
+                                            "statement": cap.get("recommendation") or cap.get("current_situation") or "",
+                                            "category": item_list_key,
+                                        }
+
+                        if "requirements_reference" not in backlog and assessment_catalog:
+                            backlog["requirements_reference"] = {
+                                k: v for k, v in assessment_catalog.items() if "_" not in k or "-" in k
+                            }
+
+                        if assessment_catalog:
+                            invalid_traces = []
+                            for item, item_type, _ in work_items:
+                                traces = item.get("traces_to") or []
+                                if isinstance(traces, list):
+                                    for tid in traces:
+                                        tid_clean = _normalize_id_format(str(tid).strip())
+                                        if tid_clean not in assessment_catalog:
+                                            invalid_traces.append({"item_id": item.get("id"), "unresolved_id": tid_clean})
+                            if invalid_traces:
+                                backlog["unresolved_traces"] = invalid_traces
             except Exception:
                 pass
 

@@ -381,10 +381,10 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     # -------------------------------------------------------------
     "portfolio_backlog": AgentCard(
         name="portfolio_backlog",
-        description="Decomposes architecture and requirements into Enterprise Agile Epics, Features, and Stories with WSJF scoring and Excel workbook generation.",
+        description="Decomposes architecture, requirements, FinOps assessments, or ITSM maturity assessments into Enterprise Agile Epics, Features, and Stories with WSJF scoring and Excel workbook generation.",
         category="portfolio",
         agent_type="generator",
-        inputs=["requirements_summary", "high_level_design"],
+        inputs=["requirements_summary", "high_level_design", "finops_artifacts", "itsm_maturity_artifacts"],
         outputs=["portfolio_backlog", "portfolio_backlog_xlsx"],
         artifacts=["portfolio_backlog"],
         dependencies=[],
@@ -406,7 +406,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
         description="Audits the saved Enterprise Agile Portfolio Backlog for WBS breakdown realism, non-duplication, acceptance criteria rigor, resourcing realism, and goal satisfaction.",
         category="portfolio",
         agent_type="reviewer",
-        inputs=["portfolio_backlog", "requirements_summary"],
+        inputs=["portfolio_backlog", "requirements_summary", "finops_artifacts", "itsm_maturity_artifacts"],
         outputs=["review_feedback"],
         artifacts=["portfolio_backlog"],
         dependencies=["portfolio_backlog"],

@@ -157,3 +157,29 @@ def test_web_artifact_routes_expose_backlog_json_and_workbook():
 
     assert '"portfolio_backlog": "portfolio_backlog.json"' in text
     assert '"/artifacts/portfolio_backlog_workbook/download"' in text
+
+
+def test_portfolio_backlog_and_reviewer_wire_finops_and_itsm_assessment_loaders():
+    from process_agents.common.portfolio_backlog_agent import portfolio_backlog_agent
+    from process_agents.common.portfolio_backlog_reviewer_agent import portfolio_backlog_reviewer_agent
+    from process_agents.common.utils import (
+        load_full_finops_context,
+        load_full_itsm_maturity_context,
+    )
+
+    assert {load_full_finops_context, load_full_itsm_maturity_context} <= set(portfolio_backlog_agent.tools)
+    assert {load_full_finops_context, load_full_itsm_maturity_context} <= set(portfolio_backlog_reviewer_agent.tools)
+
+    backlog_instr = _read("instructions/common/portfolio_backlog_agent.txt")
+    assert "finops_assessment" in backlog_instr
+    assert "itsm_maturity_assessment" in backlog_instr
+    assert "load_full_finops_context" in backlog_instr
+    assert "load_full_itsm_maturity_context" in backlog_instr
+
+    reviewer_instr = _read("instructions/common/portfolio_backlog_reviewer_agent.txt")
+    assert "finops_assessment" in reviewer_instr
+    assert "itsm_maturity_assessment" in reviewer_instr
+
+    router_instr = _read("instructions/common/agent.txt")
+    assert "saved FinOps assessment recommendations" in router_instr
+    assert "ITSM maturity assessment findings and roadmap" in router_instr
