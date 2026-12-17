@@ -168,11 +168,18 @@ def test_finops_assessment_backlog_and_project_plan_end_to_end(tmp_path, monkeyp
     assert rec_ids[0] in loaded["requirements_reference"]
     assert find_ids[0] in loaded["requirements_reference"]
     assert "unresolved_traces" not in loaded
+    # Unreferenced capability IDs must NOT be auto-sprayed onto Epics
+    assert loaded["epics"][0]["traces_to"] == [rec_ids[0], find_ids[0]]
+    assert set(loaded["requirements_reference"]) == {rec_ids[0], rec_ids[1], find_ids[0]}
 
     xlsx_path = tmp_path / "portfolio_backlog.xlsx"
     assert xlsx_path.is_file()
     wb = load_workbook(xlsx_path, data_only=False)
     assert "Assumptions" in wb.sheetnames
+    backlog_sheet = wb["Enterprise Agile Backlog"]
+    assert backlog_sheet["B6"].alignment.wrap_text is True
+    assert backlog_sheet["C6"].alignment.wrap_text is True
+    assert backlog_sheet.row_dimensions[6].height >= 48
 
     # Export MSPDI XML + PERT/CPM directly from the saved FinOps remediation backlog
     plan_result = build_portfolio_backlog_project_plan()
@@ -209,11 +216,104 @@ def test_itsm_maturity_assessment_backlog_and_project_plan_end_to_end(tmp_path, 
     assert rec_ids[0] in loaded["requirements_reference"]
     assert risk_ids[0] in loaded["requirements_reference"]
     assert "unresolved_traces" not in loaded
+    # Unreferenced practice IDs must NOT be auto-sprayed onto Epics
+    assert loaded["epics"][0]["traces_to"] == [rec_ids[0], risk_ids[0]]
+    assert set(loaded["requirements_reference"]) == {rec_ids[0], rec_ids[1], risk_ids[0]}
 
     plan_result = build_portfolio_backlog_project_plan()
     assert "successfully exported" in plan_result.lower(), plan_result
     assert (tmp_path / "portfolio_backlog_project_plan.xml").is_file()
     assert (tmp_path / "portfolio_backlog_pert_cpm.png").is_file()
+
+
+def test_parallel_features_with_overlapping_timing_do_not_chain_serially(tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+
+    monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
+    backlog = {
+        "name": "Parallel Phase Plan",
+        "summary": "Verify overlapping explicit feature windows run in parallel.",
+        "source_artifact": "itsm_maturity_assessment",
+        "source_name": "ITSM Test",
+        "timescale_weeks": 8,
+        "epics": [
+            {
+                "id": "EPIC-001",
+                "title": "Phase 1: Parallel Tracks",
+                "description": "Two independent tracks in Weeks 1-4.",
+                "strategic_theme": "Stabilization",
+                "traces_to": ["REC-01"],
+                "dependencies": [],
+                "timing": "Weeks 1-4",
+                "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                "job_size": 13,
+                "features": [
+                    {
+                        "id": "FEAT-001",
+                        "title": "Track A",
+                        "description": "Track A workstream.",
+                        "strategic_theme": "Stabilization",
+                        "traces_to": ["REC-01"],
+                        "dependencies": [],
+                        "timing": "Weeks 1-4",
+                        "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                        "job_size": 8,
+                        "stories": [
+                            {
+                                "id": "STORY-001",
+                                "title": "Track A Story 1",
+                                "description": "d",
+                                "strategic_theme": "Stabilization",
+                                "traces_to": ["REC-01"],
+                                "dependencies": [],
+                                "timing": "Weeks 1-4",
+                                "duration_days": 20,
+                                "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                                "job_size": 13,
+                                "acceptance_criteria": ["done"],
+                            }
+                        ],
+                    },
+                    {
+                        "id": "FEAT-002",
+                        "title": "Track B",
+                        "description": "Track B workstream running in parallel.",
+                        "strategic_theme": "Stabilization",
+                        "traces_to": ["REC-01"],
+                        "dependencies": [],
+                        "timing": "Weeks 1-4",
+                        "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                        "job_size": 8,
+                        "stories": [
+                            {
+                                "id": "STORY-002",
+                                "title": "Track B Story 1",
+                                "description": "d",
+                                "strategic_theme": "Stabilization",
+                                "traces_to": ["REC-01"],
+                                "dependencies": [],
+                                "timing": "Weeks 1-4",
+                                "duration_days": 20,
+                                "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                                "job_size": 13,
+                                "acceptance_criteria": ["done"],
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    assert "successfully exported" in build_portfolio_backlog_project_plan(start_date="2027-01-04").lower()
+
+    ns = {"p": "http://schemas.microsoft.com/project"}
+    root = ET.parse(tmp_path / "portfolio_backlog_project_plan.xml").getroot()
+    tasks = {t.find("p:Name", ns).text: t for t in root.findall(".//p:Task", ns)}
+    # Both parallel tracks must start on 2027-01-04 and finish on 2027-01-29 (4 weeks, not 8!)
+    assert tasks["Track A Story 1"].find("p:Start", ns).text.startswith("2027-01-04")
+    assert tasks["Track B Story 1"].find("p:Start", ns).text.startswith("2027-01-04")
+    assert tasks["Phase 1: Parallel Tracks"].find("p:Finish", ns).text.startswith("2027-01-29")
 
 
 def test_assessment_role_benchmarks_resolve_cleanly_without_breaking_existing_roles():

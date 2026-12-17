@@ -1339,7 +1339,7 @@ def _render_workbook(backlog: Dict[str, Any], rows: list[tuple[dict[str, Any], s
         ]
         for column, value in enumerate(values, start=1):
             sheet.cell(row_number, column).value = value
-            if column >= 14:
+            if column in (2, 3) or column >= 14:
                 sheet.cell(row_number, column).alignment = Alignment(wrap_text=True, vertical="top")
             sheet.cell(row_number, column).fill = copy.copy(_DATA_ROW_FILL)
 
@@ -1405,7 +1405,10 @@ def _render_workbook(backlog: Dict[str, Any], rows: list[tuple[dict[str, Any], s
     )
     sheet.cell(summary_row, 17).number_format = f'"{currency_symbol}"#,##0.00'
     sheet.cell(summary_row, 18).value = "Portfolio total sums epics only to avoid double-counting features and stories."
+    sheet.cell(summary_row, 18).alignment = Alignment(wrap_text=True, vertical="center")
     sheet.cell(summary_row, 19).value = "Story costs use activity-based role allocations from the Role Rates tab."
+    sheet.cell(summary_row, 19).alignment = Alignment(wrap_text=True, vertical="center")
+    sheet.row_dimensions[summary_row].height = 32
 
     category_range, value_range = _write_epic_chart_data(sheet, rows)
     for chart in sheet._charts:
@@ -1421,8 +1424,8 @@ def _render_workbook(backlog: Dict[str, Any], rows: list[tuple[dict[str, Any], s
     sheet.auto_filter.ref = f"A5:S{last_data_row}"
     sheet.freeze_panes = "A6"
     sheet.column_dimensions["A"].width = 16
-    sheet.column_dimensions["B"].width = 34
-    sheet.column_dimensions["C"].width = 27
+    sheet.column_dimensions["B"].width = 42
+    sheet.column_dimensions["C"].width = 30
     sheet.column_dimensions["L"].width = 15
     sheet.column_dimensions["M"].width = 16
     sheet.column_dimensions["N"].width = 32
@@ -1431,8 +1434,18 @@ def _render_workbook(backlog: Dict[str, Any], rows: list[tuple[dict[str, Any], s
     sheet.column_dimensions["Q"].width = 22
     sheet.column_dimensions["R"].width = 38
     sheet.column_dimensions["S"].width = 64
+    wrapped_col_widths = {2: 40, 3: 28, 14: 30, 15: 52, 16: 52, 18: 36, 19: 60}
     for row_number in range(_DATA_START_ROW, last_data_row + 1):
-        sheet.row_dimensions[row_number].height = 48
+        max_lines = 3
+        for col_idx, char_cap in wrapped_col_widths.items():
+            raw_val = sheet.cell(row_number, col_idx).value
+            if isinstance(raw_val, str) and raw_val and not raw_val.startswith("="):
+                est_lines = 0
+                for para in raw_val.splitlines() or [""]:
+                    est_lines += max(1, (len(para) + char_cap - 1) // char_cap)
+                if est_lines > max_lines:
+                    max_lines = est_lines
+        sheet.row_dimensions[row_number].height = max(48, min(160, max_lines * 15 + 10))
 
     _write_assumptions_sheet(workbook, backlog, end_role_row)
     _write_role_rates_sheet(workbook, rate_card, currency_code=currency_code, currency_symbol=currency_symbol)
@@ -1666,22 +1679,29 @@ def save_portfolio_backlog(
                                             "category": item_list_key,
                                         }
 
-                        if "requirements_reference" not in backlog and assessment_catalog:
-                            backlog["requirements_reference"] = {
-                                k: v for k, v in assessment_catalog.items() if "_" not in k or "-" in k
-                            }
-
                         if assessment_catalog:
+                            cited_traces = set()
                             invalid_traces = []
                             for item, item_type, _ in work_items:
                                 traces = item.get("traces_to") or []
                                 if isinstance(traces, list):
                                     for tid in traces:
                                         tid_clean = _normalize_id_format(str(tid).strip())
+                                        cited_traces.add(tid_clean)
                                         if tid_clean not in assessment_catalog:
                                             invalid_traces.append({"item_id": item.get("id"), "unresolved_id": tid_clean})
                             if invalid_traces:
                                 backlog["unresolved_traces"] = invalid_traces
+
+                            # Populate requirements_reference strictly with cited assessment entries
+                            # so unreferenced practice/capability catalog IDs are never auto-sprayed
+                            # onto epics by the downstream orphan-requirement reconciliation loop.
+                            if "requirements_reference" not in backlog:
+                                backlog["requirements_reference"] = {
+                                    k: v
+                                    for k, v in assessment_catalog.items()
+                                    if k in cited_traces and ("_" not in k or "-" in k)
+                                }
             except Exception:
                 pass
 

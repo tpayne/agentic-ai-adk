@@ -1,0 +1,1178 @@
+{
+  "name": "Meridian Global Services — ITSM Maturity Modernization Backlog",
+  "summary": "180-day (26-week) vendor-neutral ITSM modernization backlog grounded in itsm_maturity_data.json (ITSM-MAT-MGS-2026-002) to advance Meridian Global Services from Developing (2.43/5.0) toward Managed (4.07/5.0). Addresses critical risks R1-R5, findings FIND-01 through FIND-05, and recommendations REC-01 through REC-06 across ORR/Change Automation, KCS Shift-Left, Proactive Problem Management, CMDB Discovery, Service Catalog Automation, and Governed ITSM Analytics/SRE.",
+  "source_artifact": "itsm_maturity_assessment",
+  "source_name": "Meridian Global Services — Enterprise ITSM Maturity Assessment v2.0 (ITSM-MAT-MGS-2026-002)",
+  "timescale_weeks": 26,
+  "roles": [
+    {
+      "name": "ITSM Process Architect",
+      "allocation_percent": 50
+    },
+    {
+      "name": "ITSM Lead",
+      "allocation_percent": 50
+    },
+    {
+      "name": "ITSM Platform Engineer",
+      "allocation_percent": 100
+    },
+    {
+      "name": "CMDB / Configuration Manager",
+      "allocation_percent": 50
+    },
+    {
+      "name": "Service Desk / KCS Lead",
+      "allocation_percent": 50
+    },
+    {
+      "name": "SRE / Reliability Engineer",
+      "allocation_percent": 50
+    }
+  ],
+  "rate_card": [
+    {
+      "person": "TBD",
+      "role": "ITSM Process Architect",
+      "effort_mix": 0.2,
+      "daily_rate": 1400.0,
+      "basis": "ITSM process architecture benchmark; service design, ORR, change enablement, and practice governance."
+    },
+    {
+      "person": "TBD",
+      "role": "ITSM Lead",
+      "effort_mix": 0.15,
+      "daily_rate": 1300.0,
+      "basis": "ITSM transformation leadership benchmark; service ownership, governance cadence, and continual improvement."
+    },
+    {
+      "person": "TBD",
+      "role": "ITSM Platform Engineer",
+      "effort_mix": 0.25,
+      "daily_rate": 1250.0,
+      "basis": "ITSM platform engineering benchmark; workflow automation, portal catalog, integrations, and API orchestration."
+    },
+    {
+      "person": "TBD",
+      "role": "CMDB / Configuration Manager",
+      "effort_mix": 0.15,
+      "daily_rate": 1200.0,
+      "basis": "Configuration management benchmark; CMDB/service mapping, discovery reconciliation, and CI governance."
+    },
+    {
+      "person": "TBD",
+      "role": "Service Desk / KCS Lead",
+      "effort_mix": 0.15,
+      "daily_rate": 1150.0,
+      "basis": "Service desk & KCS knowledge management benchmark; shift-left deflection, FCR, and self-service adoption."
+    },
+    {
+      "person": "TBD",
+      "role": "SRE / Reliability Engineer",
+      "effort_mix": 0.1,
+      "daily_rate": 1350.0,
+      "basis": "Site Reliability Engineering benchmark; SLOs, error budgets, observability, and operational readiness."
+    }
+  ],
+  "epics": [
+    {
+      "id": "EPIC-001",
+      "title": "Phase 1: Immediate Stabilization — ORR Gate, KCS Pilot & Repeat-Incident Sprints (Days 0-30)",
+      "description": "Stem production change failures (R1 / FIND-01 / REC-01), launch the KCS Solve-Loop & governed AI triage (R3 / FIND-03 / REC-02), and stand up proactive repeat-incident Problem sprints with named Service Owners (R4 / REC-05).",
+      "strategic_theme": "Operational Stabilization & Shift-Left",
+      "traces_to": [
+        "R1",
+        "R3",
+        "R4",
+        "FIND-01",
+        "FIND-03",
+        "REC-01",
+        "REC-02",
+        "REC-05"
+      ],
+      "dependencies": [],
+      "timing": "Weeks 1-4",
+      "priority_components": {
+        "user_business_value": 20,
+        "time_criticality": 20,
+        "risk_reduction": 20
+      },
+      "job_size": 13,
+      "features": [
+        {
+          "id": "FEAT-001",
+          "title": "Operational Readiness Review (ORR) Gate & Pre-Approved Standard Change Catalog",
+          "description": "Mandate ORR acceptance criteria before Tier-1 go-live and pre-approve the top 30 repeatable low-risk changes.",
+          "strategic_theme": "Change Enablement & Service Design",
+          "traces_to": [
+            "R1",
+            "FIND-01",
+            "REC-01"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-4",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 20,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-001",
+              "title": "Mandate Operational Readiness Review (ORR) gate",
+              "description": "Define and enforce the ORR checklist verifying support model, CMDB CI entry, monitoring alerts, KB articles, and SLA acceptance prior to production go-live.",
+              "strategic_theme": "Change Enablement & Service Design",
+              "traces_to": [
+                "R1",
+                "FIND-01",
+                "REC-01"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-2",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "ITSM Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Mandatory ORR checklist ratified and embedded in ITSM Platform release workflow",
+                "100% of Tier-1 production launches pass ORR verification across support, CMDB, monitoring, and KB",
+                "Baseline change failure rate (14.5%) tracked weekly against ORR adoption"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            },
+            {
+              "id": "STORY-002",
+              "title": "Publish top-30 pre-approved Standard Change templates",
+              "description": "Audit 90 days of CAB history to move routine zero-incident changes into pre-approved Standard Change templates with rollback runbooks.",
+              "strategic_theme": "Change Enablement & Service Design",
+              "traces_to": [
+                "R1",
+                "FIND-01",
+                "REC-01"
+              ],
+              "dependencies": [
+                "STORY-001"
+              ],
+              "timing": "Weeks 3-4",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "30 pre-approved Standard Change templates published in ITSM Platform with tested rollback steps",
+                "CAB meeting agenda volume drops by >=35% for routine operational changes",
+                "Standard Change failure rate stays below 2%"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 16,
+          "child_duration_days_sum": 20,
+          "child_effort_person_days_sum": 20.0
+        },
+        {
+          "id": "FEAT-002",
+          "title": "KCS Solve-Loop Launch & Governed AI-Assisted Knowledge/Triage",
+          "description": "Consolidate fragmented wikis into an ITSM Platform KCS solve-loop and deploy human-in-the-loop AI triage.",
+          "strategic_theme": "Knowledge Management & Shift-Left",
+          "traces_to": [
+            "R3",
+            "FIND-03",
+            "REC-02"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-4",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 13
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-003",
+              "title": "Migrate top-100 KB articles into KCS solve-loop",
+              "description": "Deduplicate fragmented wiki pages into structured KCS articles and enforce mandatory article attach-on-resolve for L1 Service Desk.",
+              "strategic_theme": "Knowledge Management & Shift-Left",
+              "traces_to": [
+                "R3",
+                "FIND-03",
+                "REC-02"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-2",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "Service Desk / KCS Lead",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Top 100 high-volume incident resolution articles published in KCS template with named owners",
+                "L1 ticket closure form enforces KCS link-or-flag workflow",
+                "Weekly KCS attach rate and L1 FCR (58% baseline) tracked by support queue"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            },
+            {
+              "id": "STORY-004",
+              "title": "Pilot governed AI triage & KB drafting with PII rules",
+              "description": "Deploy human-in-the-loop AI triage and article drafting across Service Desk queues with explicit PII redaction and approval controls.",
+              "strategic_theme": "Knowledge Management & Shift-Left",
+              "traces_to": [
+                "R3",
+                "FIND-03",
+                "REC-02"
+              ],
+              "dependencies": [
+                "STORY-003"
+              ],
+              "timing": "Weeks 3-4",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Service Desk / KCS Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "AI categorization achieves >=85% routing accuracy on pilot queues with human override logging",
+                "PII redaction and security governance checklist signed off before production rollout",
+                "Draft KCS articles require KCS coach approval prior to external self-service publication"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 16,
+          "child_duration_days_sum": 20,
+          "child_effort_person_days_sum": 20.0
+        },
+        {
+          "id": "FEAT-003",
+          "title": "Proactive Repeat-Incident Problem Sprints & Tier-1 Service Owner Charter",
+          "description": "Eliminate the 21% repeat incident rate through weekly Problem clustering and empowered Service Owners.",
+          "strategic_theme": "Problem Management & Service Ownership",
+          "traces_to": [
+            "R4",
+            "FIND-03",
+            "REC-05"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-4",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 13
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-005",
+              "title": "Charter Tier-1 Service Owners with RCA authority",
+              "description": "Publish formal Service Ownership RACI assigning named owners across top 25 Tier-0/Tier-1 business services with problem-remediation authority.",
+              "strategic_theme": "Problem Management & Service Ownership",
+              "traces_to": [
+                "R4",
+                "FIND-03",
+                "REC-05"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-2",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "ITSM Lead",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "100% of Tier-0 and Tier-1 services have a named Service Owner recorded in the service catalog",
+                "Service Owner charter defines KPI accountability, budget escalation, and 30-day RCA SLA",
+                "Monthly Service Owner review cadence scheduled with VP of IT Operations"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            },
+            {
+              "id": "STORY-006",
+              "title": "Launch repeat-incident Problem sprints & KEDB views",
+              "description": "Automate weekly clustering of recurring incident categories by CI/service and surface Known Error workarounds directly in L1 agent views.",
+              "strategic_theme": "Problem Management & Service Ownership",
+              "traces_to": [
+                "R4",
+                "FIND-03",
+                "REC-05"
+              ],
+              "dependencies": [
+                "STORY-005"
+              ],
+              "timing": "Weeks 3-4",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "Service Desk / KCS Lead",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Automated weekly incident-clustering report highlights top 10 repeat root causes by CI",
+                "Known Error workarounds embedded directly inside L1 Service Desk incident forms",
+                "Repeat incident rate trends down from 21% baseline toward <12% within 90 days"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 16,
+          "child_duration_days_sum": 20,
+          "child_effort_person_days_sum": 20.0
+        }
+      ],
+      "state": "In Analysis",
+      "child_job_size_sum": 48,
+      "child_duration_days_sum": 60,
+      "child_effort_person_days_sum": 60.0
+    },
+    {
+      "id": "EPIC-002",
+      "title": "Phase 2: Foundations — CI/CD Change Automation, Catalog Modernization & CMDB Discovery (Days 30-90)",
+      "description": "Connect CI/CD pipelines to automated Change risk scoring (R1 / REC-01), automate the top 25 service requests with Virtual Agent deflection (R3 / FIND-04 / REC-03), and deploy automated CMDB discovery & Tier-1 service mapping (R2 / FIND-02 / REC-04).",
+      "strategic_theme": "Service Transition, Request Automation & CMDB Integrity",
+      "traces_to": [
+        "R1",
+        "R2",
+        "R3",
+        "FIND-01",
+        "FIND-02",
+        "FIND-04",
+        "REC-01",
+        "REC-03",
+        "REC-04"
+      ],
+      "dependencies": [
+        "EPIC-001"
+      ],
+      "timing": "Weeks 5-13",
+      "priority_components": {
+        "user_business_value": 20,
+        "time_criticality": 13,
+        "risk_reduction": 20
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-004",
+          "title": "CI/CD Automated Change API Integration & Risk-Based Policy Gates",
+          "description": "Integrate engineering release pipelines with the ITSM Platform Change API using automated test/rollback risk scoring.",
+          "strategic_theme": "Automated Change Enablement",
+          "traces_to": [
+            "R1",
+            "FIND-01",
+            "REC-01"
+          ],
+          "dependencies": [
+            "FEAT-001"
+          ],
+          "timing": "Weeks 5-11",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 13,
+            "risk_reduction": 20
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-007",
+              "title": "Integrate CI/CD pipelines with Change API & risk score",
+              "description": "Connect build/deploy pipelines to auto-create Change records with policy-as-code checks on unit tests, security scans, and rollback artifacts.",
+              "strategic_theme": "Automated Change Enablement",
+              "traces_to": [
+                "R1",
+                "FIND-01",
+                "REC-01"
+              ],
+              "dependencies": [
+                "STORY-002"
+              ],
+              "timing": "Weeks 5-8",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "SRE / Reliability Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "CI/CD deployments automatically open, enrich, and close Change records via ITSM Platform API",
+                "Low-risk releases passing automated test and rollback checks auto-approve without manual CAB wait",
+                "High-risk Tier-0/Tier-1 changes automatically route to peer/CAB review with audit trail"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-008",
+              "title": "Deploy automated PIV & Change Failure Rate telemetry",
+              "description": "Link deployment timestamps with incident spikes to automatically score Change Failure Rate and trigger rollback alerts.",
+              "strategic_theme": "Automated Change Enablement",
+              "traces_to": [
+                "R1",
+                "FIND-01",
+                "REC-01"
+              ],
+              "dependencies": [
+                "STORY-007"
+              ],
+              "timing": "Weeks 9-11",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "SRE / Reliability Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Automated PIV checks run 30 minutes post-deployment for all Tier-1 releases",
+                "Change Failure Rate automatically calculated per service and pipeline without manual spreadsheets",
+                "CFR drops from 14.5% baseline toward <7% across onboarded product squads"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 21,
+          "child_duration_days_sum": 35,
+          "child_effort_person_days_sum": 35.0
+        },
+        {
+          "id": "FEAT-005",
+          "title": "Top-25 Request Catalog Automation & Virtual Agent Self-Service Deflection",
+          "description": "Replace manual request approvals with policy-driven auto-approvals, fulfillment orchestration, and conversational triage.",
+          "strategic_theme": "Request Fulfillment & Self-Service",
+          "traces_to": [
+            "R3",
+            "FIND-04",
+            "REC-03"
+          ],
+          "dependencies": [
+            "FEAT-002"
+          ],
+          "timing": "Weeks 5-12",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 13,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-009",
+              "title": "Automate top-25 service requests & auto-approvals",
+              "description": "Build automated fulfillment workflows (software provisioning, access approvals, cloud workspaces) with explicit fulfillment SLAs.",
+              "strategic_theme": "Request Fulfillment & Self-Service",
+              "traces_to": [
+                "R3",
+                "FIND-04",
+                "REC-03"
+              ],
+              "dependencies": [
+                "STORY-004"
+              ],
+              "timing": "Weeks 5-8",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 13,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Top 25 high-volume catalog items live with standardized intake forms and fulfillment SLAs",
+                "Policy-driven auto-approval eliminates manual manager bottlenecks for pre-authorized roles",
+                "Automated fulfillment cuts average request cycle time by >=50% on target items"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-010",
+              "title": "Launch Virtual Agent triage linked to KCS & catalog",
+              "description": "Connect employee self-service portal chat directly to KCS resolution articles and automated top-25 request fulfillment.",
+              "strategic_theme": "Request Fulfillment & Self-Service",
+              "traces_to": [
+                "R3",
+                "FIND-04",
+                "REC-03"
+              ],
+              "dependencies": [
+                "STORY-009"
+              ],
+              "timing": "Weeks 9-12",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 5
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "Service Desk / KCS Lead",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Virtual Agent resolves top 15 common employee issues via KCS guided flows without L1 escalation",
+                "Self-service deflection rises from 22% baseline toward >=40% within 90 days",
+                "Seamless transcript handoff preserves full user context when escalating to a live L1 agent"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 26,
+          "child_duration_days_sum": 40,
+          "child_effort_person_days_sum": 40.0
+        },
+        {
+          "id": "FEAT-006",
+          "title": "Automated Hybrid/Cloud CMDB Discovery & Tier-1 Service Dependency Mapping",
+          "description": "Close the 64% CMDB accuracy gap with automated discovery, reconciliation governance, and top-25 service maps.",
+          "strategic_theme": "Configuration Management & Service Mapping",
+          "traces_to": [
+            "R2",
+            "FIND-02",
+            "REC-04"
+          ],
+          "dependencies": [
+            "FEAT-003"
+          ],
+          "timing": "Weeks 5-13",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 20
+          },
+          "job_size": 20,
+          "stories": [
+            {
+              "id": "STORY-011",
+              "title": "Enable automated cloud, K8s & core subnet discovery",
+              "description": "Deploy agentless/API cloud and hybrid infrastructure discovery with authoritative reconciliation rules and CI ownership.",
+              "strategic_theme": "Configuration Management & Service Mapping",
+              "traces_to": [
+                "R2",
+                "FIND-02",
+                "REC-04"
+              ],
+              "dependencies": [
+                "STORY-006"
+              ],
+              "timing": "Weeks 5-9",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 20,
+              "resources": [
+                {
+                  "name": "CMDB / Configuration Manager",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Automated discovery schedules cover 100% of production cloud accounts and core infrastructure subnets",
+                "Identification and reconciliation rules prevent duplicate CIs across discovery sources",
+                "Weekly CMDB staleness, completeness, and orphan-CI health scorecard published"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            },
+            {
+              "id": "STORY-012",
+              "title": "Map dependencies for top-25 Tier-0/Tier-1 services",
+              "description": "Build live dependency maps linking applications, databases, and cloud infrastructure to power Change impact analysis and Major Incident triage.",
+              "strategic_theme": "Configuration Management & Service Mapping",
+              "traces_to": [
+                "R2",
+                "FIND-02",
+                "REC-04"
+              ],
+              "dependencies": [
+                "STORY-011"
+              ],
+              "timing": "Weeks 10-13",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 20
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "CMDB / Configuration Manager",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All 25 Tier-0/Tier-1 business services mapped with verified upstream/downstream CI relationships",
+                "CMDB accuracy verified >=90% across Tier-0/Tier-1 scope via automated audit sampling",
+                "Change and Major Incident forms automatically surface impacted business services from CMDB maps"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 33,
+          "child_duration_days_sum": 45,
+          "child_effort_person_days_sum": 45.0
+        }
+      ],
+      "state": "In Analysis",
+      "child_job_size_sum": 80,
+      "child_duration_days_sum": 120,
+      "child_effort_person_days_sum": 120.0
+    },
+    {
+      "id": "EPIC-003",
+      "title": "Phase 3: Scale & Culture — Governed ITSM Analytics, SRE Error Budgets & DEX/XLA (Days 90-180)",
+      "description": "Eliminate fragmented spreadsheet KPIs with a governed ITSM analytics warehouse and AIOps correlation (R5 / FIND-05 / REC-06), adopt SRE error budgets and DEX/XLA experience tracking, and complete internal ISO/IEC 20000-1 self-readiness review.",
+      "strategic_theme": "Service Assurance, Reliability & Experience",
+      "traces_to": [
+        "R5",
+        "FIND-05",
+        "REC-06"
+      ],
+      "dependencies": [
+        "EPIC-002"
+      ],
+      "timing": "Weeks 14-26",
+      "priority_components": {
+        "user_business_value": 13,
+        "time_criticality": 8,
+        "risk_reduction": 13
+      },
+      "job_size": 13,
+      "features": [
+        {
+          "id": "FEAT-007",
+          "title": "Governed ITSM KPI Warehouse, Executive BI Dashboards & AIOps Correlation",
+          "description": "Establish canonical KPI definitions, replace manual reporting packs, and suppress alert storms via AIOps event correlation.",
+          "strategic_theme": "Data & Reporting Governance",
+          "traces_to": [
+            "R5",
+            "FIND-05",
+            "REC-06"
+          ],
+          "dependencies": [
+            "FEAT-006"
+          ],
+          "timing": "Weeks 14-21",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 8,
+            "risk_reduction": 13
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-013",
+              "title": "Publish ITSM KPI dictionary & executive BI dashboards",
+              "description": "Ratify standard metric formulas (MTTR, FCR, CFR, Repeat Rate, SLA/XLA) with a named data owner and automated data-quality checks.",
+              "strategic_theme": "Data & Reporting Governance",
+              "traces_to": [
+                "R5",
+                "FIND-05",
+                "REC-06"
+              ],
+              "dependencies": [
+                "STORY-012"
+              ],
+              "timing": "Weeks 14-18",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 13
+              },
+              "job_size": 20,
+              "resources": [
+                {
+                  "name": "ITSM Lead",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Canonical ITSM KPI dictionary signed off by IT Ops Leadership and Service Owners",
+                "Live BI executive dashboard replaces 100% of manual monthly PowerPoint/spreadsheet packs",
+                "Automated data-quality assertions monitor missing CI links, uncategorized tickets, and SLA clock anomalies"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            },
+            {
+              "id": "STORY-014",
+              "title": "Deploy AIOps alert correlation for top-15 sources",
+              "description": "Correlate monitoring alerts against CMDB service topology to deduplicate alert storms and auto-enrich P1/P2 incident records.",
+              "strategic_theme": "Data & Reporting Governance",
+              "traces_to": [
+                "FIND-04",
+                "FIND-05",
+                "REC-06"
+              ],
+              "dependencies": [
+                "STORY-013"
+              ],
+              "timing": "Weeks 19-21",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "SRE / Reliability Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "AIOps correlation rules active across top 15 noisy infrastructure and cloud alert streams",
+                "Actionable incident-to-alert ratio improves with >=50% reduction in duplicate alert tickets",
+                "Correlated P1 incidents auto-populate probable root-cause CI from CMDB dependency maps"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 28,
+          "child_duration_days_sum": 40,
+          "child_effort_person_days_sum": 40.0
+        },
+        {
+          "id": "FEAT-008",
+          "title": "SRE Error Budgets, DEX/XLA Experience Telemetry & Internal Readiness Review",
+          "description": "Pair contractual SLAs with SLO error budgets and DEX sentiment analytics, and validate product-model alignment.",
+          "strategic_theme": "Reliability Engineering & Experience Management",
+          "traces_to": [
+            "R5",
+            "FIND-05",
+            "REC-06"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 19-26",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 5,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-015",
+              "title": "Establish SRE error budgets & DEX/XLA scorecards",
+              "description": "Define error-budget burn policies for Tier-1 services and pair SLA metrics with endpoint DEX telemetry and journey sentiment.",
+              "strategic_theme": "Reliability Engineering & Experience Management",
+              "traces_to": [
+                "R5",
+                "FIND-05",
+                "REC-06"
+              ],
+              "dependencies": [
+                "STORY-013"
+              ],
+              "timing": "Weeks 19-22",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 5,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "SRE / Reliability Engineer",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "Service Desk / KCS Lead",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "ITSM Lead",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "SLO targets and error-budget escalation rules active for top 10 Tier-1 customer-facing services",
+                "DEX/XLA experience dashboard integrates endpoint telemetry and post-ticket sentiment surveys",
+                "Quarterly business reviews evaluate both technical SLA attainment and employee XLA outcomes"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-016",
+              "title": "Validate Product ITSM guardrails & ISO readiness",
+              "description": "Verify product/platform squads operate within shared ITSM guardrails and conduct an internal non-certification readiness check.",
+              "strategic_theme": "Reliability Engineering & Experience Management",
+              "traces_to": [
+                "R5",
+                "REC-06"
+              ],
+              "dependencies": [
+                "STORY-015"
+              ],
+              "timing": "Weeks 23-26",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 5,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "ITSM Lead",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Product and platform teams verified against shared ORR, Change, and CMDB integration guardrails",
+                "Internal self-readiness gap log completed (explicitly labeled non-certification)",
+                "6-month ITSM maturity reassessment confirms progression from 2.43 baseline toward 4.07 target"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 26,
+          "child_duration_days_sum": 40,
+          "child_effort_person_days_sum": 40.0
+        }
+      ],
+      "state": "In Analysis",
+      "child_job_size_sum": 54,
+      "child_duration_days_sum": 80,
+      "child_effort_person_days_sum": 80.0
+    }
+  ],
+  "resources": [
+    {
+      "name": "ITSM Process Architect",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "ITSM Lead",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "ITSM Platform Engineer",
+      "allocation_percent": 100.0
+    },
+    {
+      "name": "CMDB / Configuration Manager",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "Service Desk / KCS Lead",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "SRE / Reliability Engineer",
+      "allocation_percent": 50.0
+    }
+  ],
+  "total_job_size": 182,
+  "total_duration_days": 260,
+  "total_effort_person_days": 260.0,
+  "total_effort_hours": 2080.0,
+  "schedule_duration_working_days": 130,
+  "team_fte": 3.5,
+  "total_capacity_person_days": 455.0,
+  "total_capacity_hours": 3640.0,
+  "capacity_utilization_percent": 57.1,
+  "capacity_notes": "Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 person-day team capacity across 26 weeks at 3.5 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
+  "requirements_reference": {
+    "REC-01": {
+      "id": "REC-01",
+      "title": "Mandate ORR Readiness Gates & Automate CI/CD Standard Change Controls",
+      "statement": [
+        "Institute mandatory Operational Readiness Review (ORR) gate checking support model, CMDB, monitoring, KB, and SLA before Tier-1 go-live.",
+        "Catalog the top 30 low-risk repeatable changes as pre-approved Standard Change templates.",
+        "Connect CI/CD release pipelines to ITSM Platform Change API with automated test & rollback gates."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-02": {
+      "id": "REC-02",
+      "title": "Launch KCS Solve-Loop & Governed AI-Assisted Knowledge/Triage",
+      "statement": [
+        "Migrate top 100 high-volume troubleshooting articles into ITSM Platform KCS with mandatory link-on-resolve.",
+        "Deploy governed AI ticket categorization and KB article drafting with human-in-the-loop review and PII guardrails.",
+        "Track article attach rate and FCR weekly by support queue."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-03": {
+      "id": "REC-03",
+      "title": "Automate Top-25 Service Requests, Auto-Approvals & Virtual Agent Deflection",
+      "statement": [
+        "Standardize top 25 service requests with policy-driven auto-approvals and explicit fulfillment SLAs.",
+        "Deploy conversational virtual agent guided triage linked directly to KCS knowledge articles.",
+        "Orchestrate automated fulfillment for software provisioning, access approvals, and cloud workspaces."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-04": {
+      "id": "REC-04",
+      "title": "Deploy Automated Cloud/Hybrid Discovery & Tier-1 Service Mapping",
+      "statement": [
+        "Enable automated discovery across cloud accounts, container orchestration clusters, and core data center subnets.",
+        "Establish CMDB CI ownership, reconciliation rules, and weekly staleness health scores.",
+        "Map upstream/downstream dependencies for the top 25 Tier-0/Tier-1 business services."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-05": {
+      "id": "REC-05",
+      "title": "Institute Proactive Repeat-Incident Problem Sprints & Empowered Service Owners",
+      "statement": [
+        "Run automated weekly clustering of top 10 recurring incident categories by CI and service.",
+        "Charter named Tier-1 Service Owners with KPI, budget, and 30-day permanent-fix backlog authority.",
+        "Publish Known Error workarounds directly into L1 Service Desk screens."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-06": {
+      "id": "REC-06",
+      "title": "Establish Governed ITSM KPI Warehouse, SRE Error Budgets & DEX/XLA Dashboards",
+      "statement": [
+        "Publish canonical ITSM KPI dictionary with named analytics data owner and automated data-quality checks.",
+        "Replace manual spreadsheet packs with live single-source executive SLA/XLA/DEX BI dashboards.",
+        "Implement SRE SLO error budgets and AIOps event correlation for top 15 infrastructure alerts."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "FIND-01": {
+      "id": "FIND-01",
+      "title": "Elevated Change Failure Rate (14.5%), Manual CAB & Missing ORR Gates",
+      "statement": "Weekly manual CAB reviews delay routine deployments and push 16% of changes through the Emergency Change path, while new services enter production without formal Operational Readiness Reviews (ORR).",
+      "category": "observations_and_findings"
+    },
+    "FIND-02": {
+      "id": "FIND-02",
+      "title": "Incomplete CMDB Accuracy (64%) & Flat CI Lists Without Dependency Mapping",
+      "statement": "More than half of cloud and hybrid CIs rely on manual updates, leaving service-dependency maps absent during Major Incident triage and Change collision detection.",
+      "category": "observations_and_findings"
+    },
+    "FIND-03": {
+      "id": "FIND-03",
+      "title": "High Repeat Incident Volume (21%) & Low L1 FCR (58%)",
+      "statement": "Knowledge articles are scattered across enterprise document portals, team wikis, and local runbooks without KCS solve-loop integration, causing frequent L1-to-L2 escalations and recurring known errors.",
+      "category": "observations_and_findings"
+    },
+    "FIND-04": {
+      "id": "FIND-04",
+      "title": "Manual Request Approvals, Alert Noise Storms & Low Self-Service Deflection (22%)",
+      "statement": "One-way email monitoring alerts create ~18,000 noisy incidents annually while manual request approvals and static portal forms deflect only 22% of routine end-user requests.",
+      "category": "observations_and_findings"
+    },
+    "FIND-05": {
+      "id": "FIND-05",
+      "title": "Inconsistent ITSM KPI Definitions, Manual Reporting & Missing DEX/SRE Practices",
+      "statement": "Operational and executive dashboards are compiled manually in spreadsheets with conflicting FCR/SLA definitions, no SRE error budgets, and no Digital Employee Experience (DEX) telemetry.",
+      "category": "observations_and_findings"
+    },
+    "R1": {
+      "id": "R1",
+      "title": "Elevated Change Failure Rate (14.5%) & Unchecked Production Launches (No ORR)",
+      "statement": "Mandate Operational Readiness Reviews (ORR) for Tier-1 launches and automate Standard Changes via CI/CD policy gates.",
+      "category": "top_risks"
+    },
+    "R2": {
+      "id": "R2",
+      "title": "Incomplete CMDB Accuracy (64%) & Missing Service Dependency Maps",
+      "statement": "Deploy continuous automated discovery and dynamic service mapping across top 25 Tier-0/Tier-1 services.",
+      "category": "top_risks"
+    },
+    "R3": {
+      "id": "R3",
+      "title": "Fragmented Knowledge Wikis & Low L1 FCR (58%) / Deflection (22%)",
+      "statement": "Consolidate wikis into ITSM Platform KCS solve-loop and deploy governed AI triage + self-service automation.",
+      "category": "top_risks"
+    },
+    "R4": {
+      "id": "R4",
+      "title": "Weak Proactive Problem Management (21% Repeat Incident Rate)",
+      "statement": "Institute bi-weekly Top-10 Repeat Incident Problem sprints with 30-day engineering fix commitments.",
+      "category": "top_risks"
+    },
+    "R5": {
+      "id": "R5",
+      "title": "Inconsistent ITSM KPI Definitions & Manual Executive Reporting",
+      "statement": "Establish canonical ITSM KPI dictionary, automated data-quality checks, and single-source SLA/XLA executive dashboards.",
+      "category": "top_risks"
+    }
+  },
+  "currency": "USD",
+  "currency_symbol": "$"
+}

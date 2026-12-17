@@ -272,6 +272,7 @@ class _Task:
         self.dependencies: List[str] = []
         self.start_week: Optional[int] = None
         self.end_week: Optional[int] = None
+        self.has_explicit_timing: bool = False
         self.is_milestone: bool = False
 
 
@@ -316,7 +317,25 @@ def _schedule_task_tree(
     target_duration_weeks: Optional[float] = None,
 ) -> _dt.date:
     all_tasks = _flatten([root])
-    has_explicit_deps = any(t.dependencies or t.predecessor_uids or (t.start_week and t.start_week > 1) for t in all_tasks)
+    has_parallel_explicit_siblings = any(
+        any(
+            i > 0
+            and child.is_summary
+            and parent.children[i - 1].is_summary
+            and child.has_explicit_timing
+            and parent.children[i - 1].has_explicit_timing
+            and child.start_week is not None
+            and parent.children[i - 1].end_week is not None
+            and child.start_week <= parent.children[i - 1].end_week
+            for i, child in enumerate(parent.children)
+        )
+        for parent in all_tasks
+        if parent.children
+    )
+    has_explicit_deps = (
+        has_parallel_explicit_siblings
+        or any(t.dependencies or t.predecessor_uids or (t.start_week and t.start_week > 1) for t in all_tasks)
+    )
     logger.info(
         "_schedule_task_tree: scheduling root %r (%d total tasks, %d leaves, has_explicit_deps=%s, target_duration_weeks=%s)",
         root.name, len(all_tasks), len([t for t in all_tasks if not t.children]), has_explicit_deps, target_duration_weeks,
@@ -371,11 +390,25 @@ def _schedule_task_tree(
         for i, child in enumerate(parent.children):
             if i > 0 and not child.dependencies and not child.predecessor_uids:
                 prev_sibling = parent.children[i - 1]
-                prev_leaves = _terminal_leaf_uids(prev_sibling)
-                for init_leaf in _initial_leaf_tasks(child):
-                    for p in prev_leaves:
-                        if p != init_leaf.uid and p not in init_leaf.predecessor_uids:
-                            init_leaf.predecessor_uids.append(p)
+                init_leaves = _initial_leaf_tasks(child)
+                has_explicit_leaf_pred = any(
+                    leaf.dependencies or leaf.predecessor_uids for leaf in init_leaves
+                )
+                has_overlapping_explicit_window = (
+                    child.is_summary
+                    and prev_sibling.is_summary
+                    and child.has_explicit_timing
+                    and prev_sibling.has_explicit_timing
+                    and child.start_week is not None
+                    and prev_sibling.end_week is not None
+                    and child.start_week <= prev_sibling.end_week
+                )
+                if not has_explicit_leaf_pred and not has_overlapping_explicit_window:
+                    prev_leaves = _terminal_leaf_uids(prev_sibling)
+                    for init_leaf in init_leaves:
+                        for p in prev_leaves:
+                            if p != init_leaf.uid and p not in init_leaf.predecessor_uids:
+                                init_leaf.predecessor_uids.append(p)
             if child.children:
                 _link_internal_siblings(child)
 
@@ -1389,6 +1422,7 @@ def build_portfolio_backlog_project_plan(
         if timing_w_epic[0] is not None:
             epic_task.start_week = timing_w_epic[0]
             epic_task.end_week = timing_w_epic[1]
+            epic_task.has_explicit_timing = True
         for feature in epic.get("features") or []:
             feature_task = _Task(
                 uid=next_uid(), name=feature.get("title") or feature.get("id") or "Feature",
@@ -1401,6 +1435,7 @@ def build_portfolio_backlog_project_plan(
             if timing_w_feat[0] is not None:
                 feature_task.start_week = timing_w_feat[0]
                 feature_task.end_week = timing_w_feat[1]
+                feature_task.has_explicit_timing = True
             else:
                 feature_task.start_week = epic_task.start_week
                 feature_task.end_week = epic_task.end_week
@@ -1438,6 +1473,7 @@ def build_portfolio_backlog_project_plan(
                 if timing_w_story[0] is not None:
                     story_task.start_week = timing_w_story[0]
                     story_task.end_week = timing_w_story[1]
+                    story_task.has_explicit_timing = True
                 else:
                     story_task.start_week = feature_task.start_week or epic_task.start_week
                     story_task.end_week = feature_task.end_week or epic_task.end_week

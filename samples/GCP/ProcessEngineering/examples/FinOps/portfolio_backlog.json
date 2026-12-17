@@ -1,0 +1,1010 @@
+{
+  "name": "Acme HyperScale Cloud Corp — FinOps Maturity Remediation Backlog",
+  "summary": "180-day (26-week) remediation and capability-uplift backlog grounded in finops_data.json (FINOPS-ACME-2026-001) to advance Acme HyperScale Cloud Corp from Walk (3.4/5.0) toward Run (4.5/5.0) across AWS, Azure, and GCP. Addresses FIND-001 through FIND-004 and REC-001 through REC-006 in sequential order (rightsizing before new commitment purchases to prevent stranded spend).",
+  "source_artifact": "finops_assessment",
+  "source_name": "Acme HyperScale Cloud Corp — FinOps Maturity Assessment (FINOPS-ACME-2026-001)",
+  "timescale_weeks": 26,
+  "roles": [
+    {
+      "name": "FinOps Lead",
+      "allocation_percent": 50
+    },
+    {
+      "name": "Cloud FinOps Architect",
+      "allocation_percent": 50
+    },
+    {
+      "name": "DevOps / Platform Engineer",
+      "allocation_percent": 100
+    },
+    {
+      "name": "FinOps Practitioner",
+      "allocation_percent": 100
+    },
+    {
+      "name": "Financial Analyst",
+      "allocation_percent": 50
+    }
+  ],
+  "rate_card": [
+    {
+      "person": "TBD",
+      "role": "FinOps Lead",
+      "effort_mix": 0.15,
+      "daily_rate": 1300.0,
+      "basis": "Cloud FinOps practice leadership benchmark; governance, commitment strategy, and executive showback/chargeback."
+    },
+    {
+      "person": "TBD",
+      "role": "Cloud FinOps Architect",
+      "effort_mix": 0.2,
+      "daily_rate": 1500.0,
+      "basis": "Cloud FinOps architecture benchmark; multi-cloud billing pipelines (FOCUS), workload rightsizing, and commitment modeling."
+    },
+    {
+      "person": "TBD",
+      "role": "DevOps / Platform Engineer",
+      "effort_mix": 0.35,
+      "daily_rate": 1200.0,
+      "basis": "Cloud platform & DevOps engineering benchmark; CI/CD, IaC, Kubernetes, and observability."
+    },
+    {
+      "person": "TBD",
+      "role": "FinOps Practitioner",
+      "effort_mix": 0.2,
+      "daily_rate": 1150.0,
+      "basis": "Cloud FinOps practitioner benchmark; tagging, cost allocation, anomaly triage, and optimization tracking."
+    },
+    {
+      "person": "TBD",
+      "role": "Financial Analyst",
+      "effort_mix": 0.1,
+      "daily_rate": 1100.0,
+      "basis": "Financial & commercial modeling benchmark; business case, ROI, ERP chargeback, and variance analysis."
+    }
+  ],
+  "epics": [
+    {
+      "id": "EPIC-001",
+      "title": "Phase 1: Quick Wins — Allocation Guardrails, DB Commitments & Spot Enablement (Days 0-30)",
+      "description": "Close the 16% unallocated multi-cloud/Kubernetes spend gap (FIND-001 / REC-002) and capture low-risk rate savings across steady-state databases and stateless CI/batch pools (FIND-003 / REC-003).",
+      "strategic_theme": "Understand Usage & Rate Quick Wins",
+      "traces_to": [
+        "FIND-001",
+        "FIND-003",
+        "REC-002",
+        "REC-003"
+      ],
+      "dependencies": [],
+      "timing": "Weeks 1-4",
+      "priority_components": {
+        "user_business_value": 20,
+        "time_criticality": 13,
+        "risk_reduction": 13
+      },
+      "job_size": 13,
+      "features": [
+        {
+          "id": "FEAT-001",
+          "title": "Non-Production IaC Tag Enforcement & Shared Kubernetes Cost Split",
+          "description": "Extend mandatory 5-tag linting across all dev/staging repos and activate Kubecost/OpenCost namespace attribution.",
+          "strategic_theme": "Cost Allocation & Governance",
+          "traces_to": [
+            "FIND-001",
+            "REC-002"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-4",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 13
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-001",
+              "title": "Enforce 5-tag IaC CI/CD linting in non-prod repos",
+              "description": "Roll out preventative policy-as-code tag validation (cost_center, owner, service, environment, data_class) across all dev and staging pipelines.",
+              "strategic_theme": "Cost Allocation & Governance",
+              "traces_to": [
+                "FIND-001",
+                "REC-002"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-2",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "100% of active dev and staging IaC repositories enforce the 5-tag schema in CI pull-request checks",
+                "Untagged resource deployments are blocked with actionable developer remediation guidance",
+                "Weekly tag compliance dashboard shows non-prod untagged spend trending below 5%"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            },
+            {
+              "id": "STORY-002",
+              "title": "Activate Kubecost/OpenCost namespace splits on K8s",
+              "description": "Deploy automated container cost allocation splits across remaining uninstrumented multi-cloud Kubernetes clusters and feed FOCUS allocation tags.",
+              "strategic_theme": "Cost Allocation & Governance",
+              "traces_to": [
+                "FIND-001",
+                "REC-002"
+              ],
+              "dependencies": [
+                "STORY-001"
+              ],
+              "timing": "Weeks 3-4",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 8
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Kubecost/OpenCost agents collect CPU, memory, and persistent-volume metrics on 100% of shared clusters",
+                "Shared cluster idle and system overhead costs are proportionally allocated to product cost centers",
+                "Total allocated multi-cloud spend exceeds 95% within 90 days (tracked separately from direct cash savings)"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 16,
+          "child_duration_days_sum": 20,
+          "child_effort_person_days_sum": 20.0
+        },
+        {
+          "id": "FEAT-002",
+          "title": "Database Reservation Baseline & Stateless Spot Compute Adoption",
+          "description": "Capture immediate rate optimization across steady-state managed databases and stateless CI/batch pools.",
+          "strategic_theme": "Rate Optimization",
+          "traces_to": [
+            "FIND-003",
+            "REC-003"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-4",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 13,
+            "risk_reduction": 8
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-003",
+              "title": "Execute 1y/3y reservations for steady-state DBs",
+              "description": "Analyze 90-day steady-state database utilization baselines and purchase staggered reservations distinct from compute Savings Plans.",
+              "strategic_theme": "Rate Optimization",
+              "traces_to": [
+                "FIND-003",
+                "REC-003"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-2",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 13,
+                "risk_reduction": 8
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "FinOps Lead",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "Financial Analyst",
+                  "allocation_percent": 30.0
+                }
+              ],
+              "acceptance_criteria": [
+                "90-day steady-state utilization verified for all candidate RDS, Azure SQL, and Cloud SQL instances",
+                "Purchase business case approved by FinOps Steering Committee with >=90% projected utilization",
+                "Effective Savings Rate (ESR) tracking updated in monthly FinOps scorecard"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            },
+            {
+              "id": "STORY-004",
+              "title": "Migrate stateless CI/CD & batch pools to Spot nodes",
+              "description": "Configure interruption-tolerant Spot/Preemptible node groups with graceful fallback targeting 40% stateless Spot penetration.",
+              "strategic_theme": "Rate Optimization",
+              "traces_to": [
+                "FIND-003",
+                "REC-003"
+              ],
+              "dependencies": [
+                "STORY-003"
+              ],
+              "timing": "Weeks 3-4",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 5
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 70.0
+                },
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 30.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Stateless CI/CD runners and batch worker pools configured with automated on-demand fallback on eviction",
+                "Spot/Preemptible coverage reaches >=40% of eligible stateless compute with <1% job failure increase",
+                "Monthly compute rate savings reconciled against baseline amortized FOCUS spend"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 16,
+          "child_duration_days_sum": 20,
+          "child_effort_person_days_sum": 20.0
+        }
+      ],
+      "state": "In Analysis",
+      "child_job_size_sum": 32,
+      "child_duration_days_sum": 40,
+      "child_effort_person_days_sum": 40.0
+    },
+    {
+      "id": "EPIC-002",
+      "title": "Phase 2: Foundations — Automated Rightsizing, Network Egress, FOCUS Warehouse & Shift-Left TCO (Days 30-90)",
+      "description": "Eliminate chronic compute over-provisioning (FIND-002 / REC-001) and cross-AZ egress waste (FIND-004 / REC-004), unify SaaS/AI billing into FOCUS 1.1, and embed shift-left Infracost PR estimation across 100% of squads (REC-005).",
+      "strategic_theme": "Usage Optimization & Engineering Enablement",
+      "traces_to": [
+        "FIND-002",
+        "FIND-004",
+        "REC-001",
+        "REC-004",
+        "REC-005"
+      ],
+      "dependencies": [
+        "EPIC-001"
+      ],
+      "timing": "Weeks 5-13",
+      "priority_components": {
+        "user_business_value": 20,
+        "time_criticality": 13,
+        "risk_reduction": 13
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-003",
+          "title": "Automated Multi-Cloud Rightsizing PRs & Kubernetes VPA/Karpenter Bin-Packing",
+          "description": "Replace manual rightsizing tickets with automated IaC pull requests and dynamic Kubernetes node/pod sizing.",
+          "strategic_theme": "Usage Optimization",
+          "traces_to": [
+            "FIND-002",
+            "REC-001"
+          ],
+          "dependencies": [
+            "FEAT-001"
+          ],
+          "timing": "Weeks 5-12",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 13,
+            "risk_reduction": 13
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-005",
+              "title": "Automate Terraform/Helm rightsizing PR pipeline",
+              "description": "Ingest AWS Compute Optimizer, Azure Advisor, and GCP Recommender telemetry and open owner-tagged Git pull requests with rollback safety.",
+              "strategic_theme": "Usage Optimization",
+              "traces_to": [
+                "FIND-002",
+                "REC-001"
+              ],
+              "dependencies": [
+                "STORY-002"
+              ],
+              "timing": "Weeks 5-8",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Automated PRs generated weekly for over-provisioned instances across AWS, Azure, and GCP",
+                "Each PR includes 14-day P95 CPU/memory headroom verification and estimated monthly savings",
+                "Weekly rightsizing PR closure velocity tracked on FinOps Steering Committee dashboard"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-006",
+              "title": "Deploy K8s VPA & Karpenter bin-packing (>55% CPU)",
+              "description": "Roll out Vertical Pod Autoscaler recommendations and Karpenter consolidation across production clusters before any new commitment renewals.",
+              "strategic_theme": "Usage Optimization",
+              "traces_to": [
+                "FIND-002",
+                "REC-001"
+              ],
+              "dependencies": [
+                "STORY-005"
+              ],
+              "timing": "Weeks 9-12",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 70.0
+                },
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 30.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Production compute cluster average CPU utilization increases from 24% baseline toward >=55%",
+                "Zero P1/P2 latency SLA regressions observed across canary and production rollouts",
+                "Post-rightsizing compute baseline published prior to next Savings Plan / CUD commitment review"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 26,
+          "child_duration_days_sum": 40,
+          "child_effort_person_days_sum": 40.0
+        },
+        {
+          "id": "FEAT-004",
+          "title": "Cross-AZ Topology-Aware Routing & NAT Egress Reduction",
+          "description": "Eliminate avoidable cross-AZ microservice traffic against the $18.5k/mo ($222k/yr) NAT/cross-AZ baseline.",
+          "strategic_theme": "Network Cost Optimization",
+          "traces_to": [
+            "FIND-004",
+            "REC-004"
+          ],
+          "dependencies": [
+            "FEAT-001"
+          ],
+          "timing": "Weeks 5-11",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 8,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-007",
+              "title": "Profile top-10 cross-AZ chatty services via VPC logs",
+              "description": "Baseline inter-AZ traffic pairs and NAT gateway egress hotspots against the $18.5k/mo baseline to prioritize topology tuning.",
+              "strategic_theme": "Network Cost Optimization",
+              "traces_to": [
+                "FIND-004",
+                "REC-004"
+              ],
+              "dependencies": [
+                "STORY-002"
+              ],
+              "timing": "Weeks 5-7",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 5
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Top 10 cross-AZ traffic pairs quantified with monthly GB volume and dollar cost attribution",
+                "Local-AZ read replica tradeoffs modeled net of incremental instance cost",
+                "Approved implementation target list signed off by platform engineering leads"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-008",
+              "title": "Enable K8s Topology Hints & PrivateLink routing",
+              "description": "Activate zone-preferential routing and private endpoints for top chatty services to cut cross-AZ transfer by >50%.",
+              "strategic_theme": "Network Cost Optimization",
+              "traces_to": [
+                "FIND-004",
+                "REC-004"
+              ],
+              "dependencies": [
+                "STORY-007"
+              ],
+              "timing": "Weeks 8-11",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 70.0
+                },
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 30.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Kubernetes Topology Aware Hints active on all top 10 high-egress production services",
+                "Cross-AZ data transfer reduced by >=50% and total egress share drops from 6.2% to <5.4%",
+                "Multi-AZ failover drills confirm high-availability resilience remains unaffected"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 21,
+          "child_duration_days_sum": 35,
+          "child_effort_person_days_sum": 35.0
+        },
+        {
+          "id": "FEAT-005",
+          "title": "Unified FOCUS 1.1 SaaS/AI Billing Warehouse & Shift-Left Infracost Coverage",
+          "description": "Onboard Snowflake, Datadog, and LLM vendor billing feeds into FOCUS 1.1 and enforce Infracost PR estimation across 100% of squads.",
+          "strategic_theme": "Data Ingestion & Shift-Left Estimation",
+          "traces_to": [
+            "FIND-001",
+            "REC-005"
+          ],
+          "dependencies": [
+            "FEAT-001"
+          ],
+          "timing": "Weeks 5-13",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 8,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-009",
+              "title": "Onboard SaaS/AI feeds into FOCUS 1.1 with dbt tests",
+              "description": "Build automated FOCUS 1.1 ingestion pipelines for major SaaS and AI providers with daily reconciliation and anomaly quality checks.",
+              "strategic_theme": "Data Ingestion & Shift-Left Estimation",
+              "traces_to": [
+                "FIND-001",
+                "REC-005"
+              ],
+              "dependencies": [
+                "STORY-002"
+              ],
+              "timing": "Weeks 5-9",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 20,
+              "resources": [
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Snowflake, Datadog, and LLM vendor invoices normalized to FOCUS 1.1 EffectiveCost schema daily",
+                "Automated dbt data-quality tests verify <0.5% variance against vendor monthly invoices",
+                "Unified cloud + SaaS + AI cost views live in executive BI dashboards"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            },
+            {
+              "id": "STORY-010",
+              "title": "Roll out Infracost PR checks & TCO templates (100%)",
+              "description": "Standardize pre-funding cloud/AI TCO templates, enforce Infracost PR comments across all IaC repos, and automate 60-day variance tracking.",
+              "strategic_theme": "Data Ingestion & Shift-Left Estimation",
+              "traces_to": [
+                "REC-005"
+              ],
+              "dependencies": [
+                "STORY-009"
+              ],
+              "timing": "Weeks 10-13",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "FinOps Lead",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Infracost pull-request cost diffs enabled across 100% of Terraform/Bicep repositories",
+                "Pre-funding TCO template adopted by ARB including shared-platform and GenAI token cost lines",
+                "Automated 60-day estimate-vs-actual report generated for all new funded initiatives"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 33,
+          "child_duration_days_sum": 45,
+          "child_effort_person_days_sum": 45.0
+        }
+      ],
+      "state": "In Analysis",
+      "child_job_size_sum": 80,
+      "child_duration_days_sum": 120,
+      "child_effort_person_days_sum": 120.0
+    },
+    {
+      "id": "EPIC-003",
+      "title": "Phase 3: Scale & Culture — Driver-Based Forecasting, Automated Chargeback & Unit Margin OKRs (Days 90-180)",
+      "description": "Embed real-time unit economics ($/order, $/1k AI tokens), driver-based ML forecasting (<5% variance), automated ERP chargeback, and low-carbon ARB architecture gates (REC-006).",
+      "strategic_theme": "Quantify Business Value & FinOps Culture",
+      "traces_to": [
+        "REC-006",
+        "REC-005"
+      ],
+      "dependencies": [
+        "EPIC-002"
+      ],
+      "timing": "Weeks 14-26",
+      "priority_components": {
+        "user_business_value": 13,
+        "time_criticality": 8,
+        "risk_reduction": 8
+      },
+      "job_size": 13,
+      "features": [
+        {
+          "id": "FEAT-006",
+          "title": "Driver-Based Rolling ML Forecasts & Automated ERP Chargeback",
+          "description": "Connect product/AI demand drivers into BigQuery ML forecasts and graduate monthly showback to automated GL chargeback.",
+          "strategic_theme": "Financial Integration & Forecasting",
+          "traces_to": [
+            "REC-005",
+            "REC-006"
+          ],
+          "dependencies": [
+            "FEAT-005"
+          ],
+          "timing": "Weeks 14-21",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 8,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-011",
+              "title": "Add demand & AI drivers to BigQuery ML forecasts",
+              "description": "Augment historical spend time-series with order volume and AI token demand drivers targeting <5% monthly forecast variance.",
+              "strategic_theme": "Financial Integration & Forecasting",
+              "traces_to": [
+                "REC-005",
+                "REC-006"
+              ],
+              "dependencies": [
+                "STORY-010"
+              ],
+              "timing": "Weeks 14-17",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 8,
+                "risk_reduction": 5
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "Financial Analyst",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Rolling 12-month forecast incorporates product transaction and GenAI query growth curves",
+                "Back-tested forecast accuracy demonstrates <5% variance across top 5 business units",
+                "Monthly variance commentary reviewed jointly by FP&A and FinOps Lead"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-012",
+              "title": "Graduate showback to automated ERP GL chargeback",
+              "description": "Build audited journal-entry export from FOCUS 1.1 allocated costs into enterprise ERP for P&L owners with dispute workflow.",
+              "strategic_theme": "Financial Integration & Forecasting",
+              "traces_to": [
+                "FIND-001",
+                "REC-006"
+              ],
+              "dependencies": [
+                "STORY-011"
+              ],
+              "timing": "Weeks 18-21",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 5,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "Financial Analyst",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "FinOps Lead",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Automated monthly ERP journal file reconciles 100% with Finance cloud GL accounts",
+                "Two parallel shadow-billing cycles completed with <1% unresolved BU disputes",
+                "CFO and BU P&L owners formally sign off transition from showback to chargeback"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 26,
+          "child_duration_days_sum": 40,
+          "child_effort_person_days_sum": 40.0
+        },
+        {
+          "id": "FEAT-007",
+          "title": "Executive Unit Margin OKRs & Low-Carbon ARB Architecture Gates",
+          "description": "Operationalize real-time unit economics scorecards and sustainability region-selection governance.",
+          "strategic_theme": "Unit Economics & Sustainability",
+          "traces_to": [
+            "REC-006"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 18-26",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 5,
+            "risk_reduction": 5
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-013",
+              "title": "Publish live $/order & $/1k-token margin scorecards",
+              "description": "Instrument automated unit-margin telemetry ($0.0034/order, $0.0018/1k AI tokens baselines) linked to quarterly OKRs.",
+              "strategic_theme": "Unit Economics & Sustainability",
+              "traces_to": [
+                "REC-006"
+              ],
+              "dependencies": [
+                "STORY-011"
+              ],
+              "timing": "Weeks 18-22",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 5,
+                "risk_reduction": 5
+              },
+              "job_size": 20,
+              "resources": [
+                {
+                  "name": "FinOps Lead",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "Financial Analyst",
+                  "allocation_percent": 20.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Live unit-cost dashboard publishes $/order and $/1k AI tokens updated daily from FOCUS warehouse",
+                "Product engineering VPs adopt quarterly unit-margin efficiency targets in OKR tracking",
+                "Automated alerts fire when unit cost degrades >10% week-over-week"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            },
+            {
+              "id": "STORY-014",
+              "title": "Embed low-carbon region & FinOps gates in ARB",
+              "description": "Update Architecture Review Board checklists with regional carbon-intensity criteria and FinOps Run-state maturity verification.",
+              "strategic_theme": "Unit Economics & Sustainability",
+              "traces_to": [
+                "REC-006"
+              ],
+              "dependencies": [
+                "STORY-013"
+              ],
+              "timing": "Weeks 23-26",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 5,
+                "risk_reduction": 5
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "FinOps Lead",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "ARB intake template mandates workload region carbon-intensity and FinOps unit-cost review",
+                "6-month post-remediation FinOps maturity reassessment completed confirming trajectory toward 4.5/5.0",
+                "Executive closeout readout delivered to VP of Cloud & Infrastructure"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "child_job_size_sum": 33,
+          "child_duration_days_sum": 45,
+          "child_effort_person_days_sum": 45.0
+        }
+      ],
+      "state": "In Analysis",
+      "child_job_size_sum": 59,
+      "child_duration_days_sum": 85,
+      "child_effort_person_days_sum": 85.0
+    }
+  ],
+  "resources": [
+    {
+      "name": "FinOps Lead",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "Cloud FinOps Architect",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "DevOps / Platform Engineer",
+      "allocation_percent": 100.0
+    },
+    {
+      "name": "FinOps Practitioner",
+      "allocation_percent": 100.0
+    },
+    {
+      "name": "Financial Analyst",
+      "allocation_percent": 50.0
+    }
+  ],
+  "total_job_size": 171,
+  "total_duration_days": 245,
+  "total_effort_person_days": 245.0,
+  "total_effort_hours": 1960.0,
+  "schedule_duration_working_days": 130,
+  "team_fte": 3.5,
+  "total_capacity_person_days": 455.0,
+  "total_capacity_hours": 3640.0,
+  "capacity_utilization_percent": 53.8,
+  "capacity_notes": "Direct delivery tasks account for 245.0 person-days (53.8% utilization of 455.0 person-day team capacity across 26 weeks at 3.5 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
+  "requirements_reference": {
+    "REC-001": {
+      "id": "REC-001",
+      "title": "Automate Rightsizing Pull Requests & Kubernetes VPA Bin-Packing",
+      "statement": [
+        "Connect AWS Compute Optimizer, Azure Advisor, and GCP Recommender into automated Terraform/Helm PR generation.",
+        "Deploy Kubernetes VPA and Karpenter bin-packing targeting >55% average compute utilization (sequenced before new commitment purchases to avoid stranding existing Savings Plans).",
+        "Track weekly rightsizing closure velocity in FinOps Steering Committee."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-002": {
+      "id": "REC-002",
+      "title": "Extend Preventative IaC Tag Linting to Non-Prod & Expand Kubernetes Namespace Split",
+      "statement": [
+        "Extend mandatory 5-tag Terraform/Bicep CI checks to all remaining dev and staging repositories.",
+        "Expand Kubecost/OpenCost proportional namespace chargeback across remaining uninstrumented EKS/AKS/GKE clusters.",
+        "Drive allocated spend above 95% within 90 days (reduces unallocated pool without counting governance reallocation as cash savings)."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-003": {
+      "id": "REC-003",
+      "title": "Expand Database Reservations & Raise Stateless Spot Compute to 40%",
+      "statement": [
+        "Purchase 1-year and 3-year reservations for steady-state RDS, Azure SQL, and Cloud SQL instances (distinct from existing compute Savings Plans).",
+        "Shift stateless CI runners and batch analytics workers to Spot/Preemptible capacity after REC-001 rightsizing.",
+        "Track Effective Savings Rate (ESR) monthly."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-004": {
+      "id": "REC-004",
+      "title": "Enable Topology-Aware Routing to Cut Cross-AZ & NAT Gateway Egress",
+      "statement": [
+        "Identify top 10 cross-AZ chatty services via VPC Flow Logs against the $18.5k/mo ($222k/yr) NAT/cross-AZ baseline.",
+        "Enable Kubernetes Topology Aware Hints and evaluate local-AZ read replicas net of incremental instance cost.",
+        "Monitor monthly cross-AZ and total egress share targeting <5.4% (down from 6.2%)."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-005": {
+      "id": "REC-005",
+      "title": "Mandate Multi-Stage Estimation & 100% Infracost CI/CD Coverage",
+      "statement": [
+        "Standardize pre-funding cloud TCO templates including shared and AI token costs.",
+        "Roll out Infracost PR comments across 100% of IaC repositories.",
+        "Automate 60-day estimate-vs-actual variance tracking."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "REC-006": {
+      "id": "REC-006",
+      "title": "Embed Unit Margin OKRs & Low-Carbon Region Architecture Gates",
+      "statement": [
+        "Publish real-time cost-per-order ($0.0034) and cost-per-1k-tokens ($0.0018) on product executive scorecards.",
+        "Integrate carbon intensity guidance into ARB region-selection policies."
+      ],
+      "category": "actionable_recommendations"
+    },
+    "FIND-001": {
+      "id": "FIND-001",
+      "title": "16% Unallocated Multi-Cloud & Shared Kubernetes Spend",
+      "statement": "Legacy non-production accounts and remaining uninstrumented shared EKS/AKS clusters outside the initial Kubecost/OpenCost rollout leave 16% ($3.92M/yr, including the $45k/mo core platform overhead subset) unallocated.",
+      "category": "observations_and_findings"
+    },
+    "FIND-002": {
+      "id": "FIND-002",
+      "title": "Low Production Compute Utilization (24% Avg CPU) Due to Manual Rightsizing",
+      "statement": "Rightsizing recommendations are reviewed manually once a month rather than automated via GitOps pull requests and Kubernetes VPA.",
+      "category": "observations_and_findings"
+    },
+    "FIND-003": {
+      "id": "FIND-003",
+      "title": "Database & Batch Workloads Under-Covered by Commitments and Spot",
+      "statement": "Compute Savings Plans are mature (82%), but managed databases (RDS/Cloud SQL) and stateless CI/batch pools remain largely on-demand.",
+      "category": "observations_and_findings"
+    },
+    "FIND-004": {
+      "id": "FIND-004",
+      "title": "Avoidable Cross-AZ Microservice Traffic ($18.5k/mo)",
+      "statement": "High-chatter internal Kubernetes services route across availability zones without topology-aware routing enabled.",
+      "category": "observations_and_findings"
+    }
+  },
+  "currency": "USD",
+  "currency_symbol": "$"
+}
