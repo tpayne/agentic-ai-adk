@@ -16,8 +16,10 @@
 
 ## Deterministic Regeneration (Zero LLM)
 
-Regenerate every file in this directory directly from `itsm_maturity_data.json` without any API keys:
+Regenerate the core assessment deliverables (`.docx`, `.pptx`, and blank/populated `.xlsx` workbooks) directly from `itsm_maturity_data.json` without any API keys:
 
 ```bash
 uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py --itsm-maturity-examples
 ```
+
+*(The companion remediation `portfolio_backlog.*` and `portfolio_backlog_project_plan.xml` / `portfolio_backlog_pert_cpm.png` files are generated via `save_portfolio_backlog(...)` and `build_portfolio_backlog_project_plan(...)`.)*

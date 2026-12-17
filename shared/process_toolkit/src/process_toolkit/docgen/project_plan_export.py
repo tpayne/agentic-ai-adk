@@ -354,30 +354,102 @@ def _schedule_task_tree(
             task_by_id[t.name.strip()] = t
             task_by_id[t.name.strip().lower()] = t
 
-    def _terminal_leaf_uids(task: "_Task") -> List[int]:
-        leaves = [l for l in _flatten([task]) if not l.children]
-        return [leaves[-1].uid] if leaves else []
+    def _siblings_overlap(prev_sibling: "_Task", child: "_Task") -> bool:
+        return (
+            child.is_summary
+            and prev_sibling.is_summary
+            and child.has_explicit_timing
+            and prev_sibling.has_explicit_timing
+            and child.start_week is not None
+            and prev_sibling.end_week is not None
+            and child.start_week <= prev_sibling.end_week
+        )
+
+    def _terminal_leaf_uids(task: "_Task", *, exclude_milestones: bool = False) -> List[int]:
+        leaves = [
+            l for l in _flatten([task])
+            if not l.children and (not exclude_milestones or not getattr(l, "is_milestone", False))
+        ]
+        if not leaves:
+            return []
+        leaf_uids = {l.uid for l in leaves}
+        has_internal_successor: Set[int] = set()
+        for l in leaves:
+            for p in l.predecessor_uids:
+                if p in leaf_uids:
+                    has_internal_successor.add(p)
+        terminals = [l.uid for l in leaves if l.uid not in has_internal_successor]
+        return terminals if terminals else [leaves[-1].uid]
 
     def _initial_leaf_tasks(task: "_Task") -> List["_Task"]:
-        if not task.children:
-            return [task]
-        return _initial_leaf_tasks(task.children[0])
+        leaves = [
+            l for l in _flatten([task])
+            if not l.children and not getattr(l, "is_milestone", False)
+        ]
+        if not leaves:
+            return [task] if not task.children else []
+        leaf_uids = {l.uid for l in leaves}
+        entries = [
+            l for l in leaves
+            if not any(p in leaf_uids for p in l.predecessor_uids)
+        ]
+        return entries if entries else [leaves[0]]
 
-    # Resolve dependencies into predecessor_uids
+    # 1. Resolve explicit leaf-to-leaf dependencies first
     for t in all_tasks:
         for dep in (t.dependencies or []):
             dep_clean = str(dep).strip()
             target = task_by_id.get(dep_clean) or task_by_id.get(dep_clean.lower())
-            if target:
-                if target.is_summary:
-                    for leaf_uid in _terminal_leaf_uids(target):
-                        if leaf_uid != t.uid and leaf_uid not in t.predecessor_uids:
-                            t.predecessor_uids.append(leaf_uid)
-                else:
-                    if target.uid != t.uid and target.uid not in t.predecessor_uids:
-                        t.predecessor_uids.append(target.uid)
+            if target and not target.is_summary:
+                if target.uid != t.uid and target.uid not in t.predecessor_uids:
+                    t.predecessor_uids.append(target.uid)
 
-    # Propagate summary task predecessors to initial leaf tasks
+    # 2. Link intra-branch siblings without explicit dependencies (bottom-up so
+    #    summary terminal/entry leaves reflect parallel vs sequential structure)
+    def _link_internal_siblings(parent: "_Task"):
+        for child in parent.children:
+            if child.children:
+                _link_internal_siblings(child)
+        for i, child in enumerate(parent.children):
+            if getattr(child, "is_milestone", False):
+                continue
+            if i > 0 and not child.dependencies and not child.predecessor_uids:
+                prev_sibling = parent.children[i - 1]
+                init_leaves = _initial_leaf_tasks(child)
+                has_explicit_leaf_pred = any(
+                    leaf.dependencies or leaf.predecessor_uids for leaf in init_leaves
+                )
+                if not has_explicit_leaf_pred and not _siblings_overlap(prev_sibling, child):
+                    prev_leaves = _terminal_leaf_uids(prev_sibling)
+                    for init_leaf in init_leaves:
+                        for p in prev_leaves:
+                            if p != init_leaf.uid and p not in init_leaf.predecessor_uids:
+                                init_leaf.predecessor_uids.append(p)
+
+    _link_internal_siblings(root)
+
+    # 3. Wire phase-gate milestones inside summary tasks to ALL non-gate terminal leaves
+    for t in all_tasks:
+        if t.is_summary and t.children:
+            gates = [c for c in t.children if getattr(c, "is_milestone", False) and (c.item_id or "").endswith("-GATE")]
+            if gates:
+                non_gate_terminals = _terminal_leaf_uids(t, exclude_milestones=True)
+                for gate in gates:
+                    for p in non_gate_terminals:
+                        if p != gate.uid and p not in gate.predecessor_uids:
+                            gate.predecessor_uids.append(p)
+
+    # 4. Resolve explicit summary dependencies (using all terminal leaves of target)
+    for t in all_tasks:
+        for dep in (t.dependencies or []):
+            dep_clean = str(dep).strip()
+            target = task_by_id.get(dep_clean) or task_by_id.get(dep_clean.lower())
+            if target and target.is_summary:
+                for leaf_uid in _terminal_leaf_uids(target):
+                    if leaf_uid != t.uid and leaf_uid not in t.predecessor_uids:
+                        t.predecessor_uids.append(leaf_uid)
+
+    # 5. Propagate summary task predecessors to ALL entry leaf tasks of that summary
     for t in all_tasks:
         if t.is_summary and t.predecessor_uids:
             for init_leaf in _initial_leaf_tasks(t):
@@ -385,44 +457,20 @@ def _schedule_task_tree(
                     if p != init_leaf.uid and p not in init_leaf.predecessor_uids:
                         init_leaf.predecessor_uids.append(p)
 
-    # Link intra-branch siblings without explicit dependencies
-    def _link_internal_siblings(parent: "_Task"):
-        for i, child in enumerate(parent.children):
-            if i > 0 and not child.dependencies and not child.predecessor_uids:
-                prev_sibling = parent.children[i - 1]
-                init_leaves = _initial_leaf_tasks(child)
-                has_explicit_leaf_pred = any(
-                    leaf.dependencies or leaf.predecessor_uids for leaf in init_leaves
-                )
-                has_overlapping_explicit_window = (
-                    child.is_summary
-                    and prev_sibling.is_summary
-                    and child.has_explicit_timing
-                    and prev_sibling.has_explicit_timing
-                    and child.start_week is not None
-                    and prev_sibling.end_week is not None
-                    and child.start_week <= prev_sibling.end_week
-                )
-                if not has_explicit_leaf_pred and not has_overlapping_explicit_window:
-                    prev_leaves = _terminal_leaf_uids(prev_sibling)
-                    for init_leaf in init_leaves:
-                        for p in prev_leaves:
-                            if p != init_leaf.uid and p not in init_leaf.predecessor_uids:
-                                init_leaf.predecessor_uids.append(p)
-            if child.children:
-                _link_internal_siblings(child)
-
-    _link_internal_siblings(root)
-
-    # At root level: ensure every top-level epic i > 0 has at least one predecessor
+    # 6. At root level: ensure non-overlapping top-level epics i > 0 have a predecessor
     if len(root.children) > 1:
-        phase1_leaves = _terminal_leaf_uids(root.children[0])
+        phase1_epic = root.children[0]
+        phase1_leaves = _terminal_leaf_uids(phase1_epic)
         for i in range(1, len(root.children)):
             epic = root.children[i]
+            if _siblings_overlap(phase1_epic, epic) or _siblings_overlap(root.children[i - 1], epic):
+                continue
             if not epic.predecessor_uids:
                 for init_leaf in _initial_leaf_tasks(epic):
                     if not init_leaf.predecessor_uids and phase1_leaves:
-                        init_leaf.predecessor_uids.append(phase1_leaves[-1])
+                        for p in phase1_leaves:
+                            if p != init_leaf.uid and p not in init_leaf.predecessor_uids:
+                                init_leaf.predecessor_uids.append(p)
 
     leaf_tasks = [t for t in all_tasks if not t.children]
     scheduled: Set[int] = set()
@@ -435,16 +483,30 @@ def _schedule_task_tree(
             target_finish_limit -= _dt.timedelta(days=1)
         total_target_working_days = _count_working_days(anchor_start, target_finish_limit, holidays)
 
-        # Compute longest sequential path in leaf DAG
+        # Compute longest sequential path in leaf DAG using topological memoized DFS
         longest_path: Dict[int, int] = {}
-        for leaf in leaf_tasks:
-            preds = [p for p in leaf.predecessor_uids if p in task_by_uid]
-            dur = 0 if (getattr(leaf, "is_milestone", False) or leaf.duration_days == 0) else max(leaf.duration_days, 1)
-            week_offset = ((leaf.start_week - 1) * 5) if (leaf.start_week and leaf.start_week > 1) else 0
+        visiting: Set[int] = set()
+
+        def _lp(uid: int) -> int:
+            if uid in longest_path:
+                return longest_path[uid]
+            if uid in visiting or uid not in task_by_uid:
+                return 0
+            visiting.add(uid)
+            node = task_by_uid[uid]
+            preds = [p for p in node.predecessor_uids if p in task_by_uid]
+            dur = 0 if (getattr(node, "is_milestone", False) or node.duration_days == 0) else max(node.duration_days, 1)
+            week_offset = ((node.start_week - 1) * 5) if (node.start_week and node.start_week > 1) else 0
             if preds:
-                longest_path[leaf.uid] = max(max(longest_path.get(p, task_by_uid[p].duration_days) for p in preds), week_offset) + dur
+                best = max(max(_lp(p) for p in preds), week_offset) + dur
             else:
-                longest_path[leaf.uid] = week_offset + dur
+                best = week_offset + dur
+            visiting.remove(uid)
+            longest_path[uid] = best
+            return best
+
+        for leaf in leaf_tasks:
+            _lp(leaf.uid)
         max_path_len = max(longest_path.values(), default=0)
 
         # Proportionally compress leaf task durations if total critical path overruns target
@@ -1526,6 +1588,25 @@ def build_portfolio_backlog_project_plan(
         root.notes = f"{root.notes}\n\n{overrun_warning}"
     if backlog.get("capacity_notes"):
         root.notes = f"{root.notes}\n\n{backlog['capacity_notes']}".strip()
+    source_artifact = str(backlog.get("source_artifact") or "").lower()
+    if source_artifact == "finops_assessment":
+        root.notes = (
+            f"{root.notes}\n\n"
+            "Cost Basis Reconciliation: MSPDI XML totals reflect unbuffered scheduled story duration_days at role daily rates, "
+            "whereas portfolio_backlog.xlsx prices story job_size at 1.5 person-days/point plus editable contingency (default 20%).\n"
+            "Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 under CC BY 4.0. "
+            "Independent open-source utility — not affiliated with, endorsed by, or certified by the FinOps Foundation."
+        ).strip()
+    elif source_artifact == "itsm_maturity_assessment":
+        root.notes = (
+            f"{root.notes}\n\n"
+            "Cost Basis Reconciliation: MSPDI XML totals reflect unbuffered scheduled story duration_days at role daily rates, "
+            "whereas portfolio_backlog.xlsx prices story job_size at 1.5 person-days/point plus editable contingency (default 20%).\n"
+            "Framework & Trademark Notice: Independent vendor-neutral ITSM utility informed by general service-management principles "
+            "and ISO/IEC 20000-1 concepts (not a certification audit). ITIL(R) is a registered trademark of PeopleCert / AXELOS Limited; "
+            "ISO(R) is a registered trademark of ISO; KCS(R) is a registered service mark of the Consortium for Service Innovation. "
+            "Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, ISO, or CSI."
+        ).strip()
 
     rates_by_name: Dict[str, float] = {}
     for entry in backlog.get("rate_card") or []:

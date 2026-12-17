@@ -161,6 +161,7 @@ def test_web_artifact_routes_expose_backlog_json_and_workbook():
 
 def test_portfolio_backlog_and_reviewer_wire_finops_and_itsm_assessment_loaders():
     from process_agents.common.portfolio_backlog_agent import portfolio_backlog_agent
+    from process_agents.common.portfolio_backlog_pipeline_agent import portfolio_backlog_reviewer_instance
     from process_agents.common.portfolio_backlog_reviewer_agent import portfolio_backlog_reviewer_agent
     from process_agents.common.utils import (
         load_full_finops_context,
@@ -169,12 +170,14 @@ def test_portfolio_backlog_and_reviewer_wire_finops_and_itsm_assessment_loaders(
 
     assert {load_full_finops_context, load_full_itsm_maturity_context} <= set(portfolio_backlog_agent.tools)
     assert {load_full_finops_context, load_full_itsm_maturity_context} <= set(portfolio_backlog_reviewer_agent.tools)
+    assert {load_full_finops_context, load_full_itsm_maturity_context} <= set(portfolio_backlog_reviewer_instance.tools)
 
     backlog_instr = _read("instructions/common/portfolio_backlog_agent.txt")
     assert "finops_assessment" in backlog_instr
     assert "itsm_maturity_assessment" in backlog_instr
     assert "load_full_finops_context" in backlog_instr
     assert "load_full_itsm_maturity_context" in backlog_instr
+    assert "BLANK TEMPLATE CHECK" in backlog_instr
 
     reviewer_instr = _read("instructions/common/portfolio_backlog_reviewer_agent.txt")
     assert "finops_assessment" in reviewer_instr
@@ -183,3 +186,14 @@ def test_portfolio_backlog_and_reviewer_wire_finops_and_itsm_assessment_loaders(
     router_instr = _read("instructions/common/agent.txt")
     assert "saved FinOps assessment recommendations" in router_instr
     assert "ITSM maturity assessment findings and roadmap" in router_instr
+
+
+def test_webclient_static_routes_disable_caching():
+    from process_agents.common.agent import build_web_app
+
+    client = build_web_app(https=False).test_client()
+    for route in ("/", "/index.html", "/app.js", "/style.css"):
+        resp = client.get(route)
+        assert resp.status_code == 200, f"{route} returned {resp.status_code}"
+        cc = (resp.headers.get("Cache-Control") or "").lower()
+        assert "no-cache" in cc or "max-age=0" in cc, f"{route} missing no-cache/max-age=0: {cc!r}"

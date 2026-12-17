@@ -2,7 +2,6 @@
 MS Project / PERT-CPM plans from saved FinOps and ITSM Maturity assessments."""
 
 import json
-import os
 import shutil
 from pathlib import Path
 
@@ -314,6 +313,180 @@ def test_parallel_features_with_overlapping_timing_do_not_chain_serially(tmp_pat
     assert tasks["Track A Story 1"].find("p:Start", ns).text.startswith("2027-01-04")
     assert tasks["Track B Story 1"].find("p:Start", ns).text.startswith("2027-01-04")
     assert tasks["Phase 1: Parallel Tracks"].find("p:Finish", ns).text.startswith("2027-01-29")
+
+
+def test_unequal_parallel_features_gate_downstream_epic_and_phase_milestone(tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+    from process_toolkit.docgen.project_plan_export import validate_mspdi_xml
+
+    monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
+    backlog = {
+        "name": "Unequal Parallel Tracks Plan",
+        "summary": "Downstream epic and phase gate must wait for the longest parallel track.",
+        "source_artifact": "finops_assessment",
+        "source_name": "FinOps Test",
+        "timescale_weeks": 12,
+        "epics": [
+            {
+                "id": "EPIC-001",
+                "title": "Phase 1",
+                "description": "Long track A (30d) + short track B (5d).",
+                "strategic_theme": "Stabilization",
+                "traces_to": ["REC-001"],
+                "dependencies": [],
+                "timing": "Weeks 1-6",
+                "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                "job_size": 13,
+                "features": [
+                    {
+                        "id": "FEAT-001",
+                        "title": "Long Track A",
+                        "description": "30-day track.",
+                        "strategic_theme": "Stabilization",
+                        "traces_to": ["REC-001"],
+                        "dependencies": [],
+                        "timing": "Weeks 1-6",
+                        "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                        "job_size": 13,
+                        "stories": [
+                            {
+                                "id": "STORY-001",
+                                "title": "Long Story A",
+                                "description": "d",
+                                "strategic_theme": "Stabilization",
+                                "traces_to": ["REC-001"],
+                                "dependencies": [],
+                                "timing": "Weeks 1-6",
+                                "duration_days": 30,
+                                "priority_components": {"user_business_value": 13, "time_criticality": 13, "risk_reduction": 13},
+                                "job_size": 20,
+                                "acceptance_criteria": ["done"],
+                            }
+                        ],
+                    },
+                    {
+                        "id": "FEAT-002",
+                        "title": "Short Track B",
+                        "description": "5-day track.",
+                        "strategic_theme": "Stabilization",
+                        "traces_to": ["REC-001"],
+                        "dependencies": [],
+                        "timing": "Weeks 1-2",
+                        "priority_components": {"user_business_value": 8, "time_criticality": 8, "risk_reduction": 8},
+                        "job_size": 5,
+                        "stories": [
+                            {
+                                "id": "STORY-002",
+                                "title": "Short Story B",
+                                "description": "d",
+                                "strategic_theme": "Stabilization",
+                                "traces_to": ["REC-001"],
+                                "dependencies": [],
+                                "timing": "Weeks 1-1",
+                                "duration_days": 5,
+                                "priority_components": {"user_business_value": 8, "time_criticality": 8, "risk_reduction": 8},
+                                "job_size": 3,
+                                "acceptance_criteria": ["done"],
+                            }
+                        ],
+                    },
+                ],
+            },
+            {
+                "id": "EPIC-002",
+                "title": "Phase 2",
+                "description": "Depends on Phase 1.",
+                "strategic_theme": "Scale",
+                "traces_to": ["REC-002"],
+                "dependencies": ["EPIC-001"],
+                "timing": "Weeks 7-8",
+                "priority_components": {"user_business_value": 13, "time_criticality": 8, "risk_reduction": 8},
+                "job_size": 8,
+                "features": [
+                    {
+                        "id": "FEAT-003",
+                        "title": "Phase 2 Track",
+                        "description": "Starts only after all Phase 1 tracks finish.",
+                        "strategic_theme": "Scale",
+                        "traces_to": ["REC-002"],
+                        "dependencies": [],
+                        "timing": "Weeks 7-8",
+                        "priority_components": {"user_business_value": 13, "time_criticality": 8, "risk_reduction": 8},
+                        "job_size": 8,
+                        "stories": [
+                            {
+                                "id": "STORY-003",
+                                "title": "Phase 2 Story",
+                                "description": "d",
+                                "strategic_theme": "Scale",
+                                "traces_to": ["REC-002"],
+                                "dependencies": [],
+                                "timing": "Weeks 7-8",
+                                "duration_days": 10,
+                                "priority_components": {"user_business_value": 13, "time_criticality": 8, "risk_reduction": 8},
+                                "job_size": 8,
+                                "acceptance_criteria": ["done"],
+                            }
+                        ],
+                    }
+                ],
+            },
+        ],
+    }
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    assert "successfully exported" in build_portfolio_backlog_project_plan(
+        start_date="2027-01-04", include_phase_gates=True
+    ).lower()
+
+    xml_path = tmp_path / "portfolio_backlog_project_plan.xml"
+    assert validate_mspdi_xml(str(xml_path)) == []
+
+    ns = {"p": "http://schemas.microsoft.com/project"}
+    root = ET.parse(xml_path).getroot()
+    tasks = {t.find("p:Name", ns).text: t for t in root.findall(".//p:Task", ns)}
+    long_finish = tasks["Long Story A"].find("p:Finish", ns).text[:10]
+    gate_finish = tasks["Phase 1 - Sign-Off & Gate"].find("p:Finish", ns).text[:10]
+    phase2_start = tasks["Phase 2 Story"].find("p:Start", ns).text[:10]
+    assert long_finish == "2027-02-12"
+    assert gate_finish == "2027-02-12"
+    assert phase2_start == "2027-02-15"
+
+
+def test_assessment_source_normalization_and_stale_unresolved_traces_clearing(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
+    shutil.copyfile(FINOPS_EXAMPLE, tmp_path / "finops_data.json")
+    with open(FINOPS_EXAMPLE, encoding="utf-8") as f:
+        finops_data = json.load(f)
+    rec_id = finops_data["actionable_recommendations"][0]["id"]
+
+    # 1. source_artifact containing "design" alongside "finops" must normalize to finops_assessment
+    #    and caller-supplied extra requirements_reference must NOT spray onto epics
+    backlog = _sample_assessment_backlog(
+        source_artifact="FinOps Design Remediation",
+        source_name="Acme FinOps",
+        traces_epic1=[rec_id, "BOGUS-999"],
+        traces_epic2=[rec_id],
+        roles=["FinOps Lead", "Cloud FinOps Architect"],
+    )
+    backlog["requirements_reference"] = {
+        "EXTRA-1": {"id": "EXTRA-1", "title": "Stabilization quick wins unrelated", "statement": "do not spray"},
+    }
+    state = {}
+    assert save_portfolio_backlog(backlog, state).startswith("SUCCESS")
+    loaded = load_portfolio_backlog(state)
+    assert loaded["source_artifact"] == "finops_assessment"
+    assert loaded.get("unresolved_traces")
+    assert "EXTRA-1" not in loaded["epics"][0]["traces_to"]
+    assert isinstance(loaded["requirements_reference"][rec_id]["statement"], str)
+
+    # 2. Fixing the invalid trace and re-saving MUST clear stale unresolved_traces
+    loaded.pop("status", None)
+    loaded["epics"][0]["traces_to"] = [rec_id]
+    loaded["epics"][0]["features"][0]["traces_to"] = [rec_id]
+    loaded["epics"][0]["features"][0]["stories"][1]["traces_to"] = [rec_id]
+    assert save_portfolio_backlog(loaded, state).startswith("SUCCESS")
+    reloaded = load_portfolio_backlog(state)
+    assert "unresolved_traces" not in reloaded
 
 
 def test_assessment_role_benchmarks_resolve_cleanly_without_breaking_existing_roles():

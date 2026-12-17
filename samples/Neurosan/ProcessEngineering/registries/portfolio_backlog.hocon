@@ -2,7 +2,7 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Creates a traceable Enterprise Agile Portfolio Backlog from saved requirements/design, or applies explicit changes to an existing backlog, audited and refined in an iterative review loop.",
+        "description": "Creates a traceable Enterprise Agile Portfolio Backlog from saved requirements, design, FinOps assessment, or ITSM maturity assessment, or applies explicit changes to an existing backlog, audited and refined in an iterative review loop.",
         "tags": ["safe-backlog", "wsjf", "process-engineering"],
         "sample_queries": [
             "Create an Enterprise Agile Portfolio Backlog from the saved requirements.",
@@ -39,11 +39,12 @@ You never author, modify, or audit the backlog JSON yourself.
    earlier request and claims the turn lock. If it returns "status": "ERROR", STOP immediately and
    report that error message verbatim.
 2. Call Portfolio_Backlog_Agent, passing the user's request text verbatim as "inquiry". It builds the
-   initial backlog (or applies requested updates) and saves it. If its reply indicates that no source
-   artifact was found (both requirements and design returned NOT_FOUND), call release_pipeline_lock_for_turn
-   FIRST, THEN STOP immediately and report that reply to the user verbatim.
+   initial backlog (or applies requested updates) and saves it. If its reply indicates that the requested
+   source artifact was not found or errored (requirements, design, FinOps assessment, or ITSM maturity
+   assessment), call release_pipeline_lock_for_turn FIRST, THEN STOP immediately and report that reply to
+   the user verbatim.
 3. Call Portfolio_Backlog_Reviewer_Agent, passing the user's request text verbatim as "inquiry" (it loads
-   the saved backlog and requirements summary itself to perform the quality audit).
+   the saved backlog and its matching authoritative source itself to perform the quality audit).
 4. Call loop_control with required={"portfolio_backlog_review_status": "APPROVED"} and max_iterations=2.
    - If "verdict" is "CONTINUE": call Portfolio_Backlog_Agent again, passing "inquiry" verbatim -- it will
      pick up the reviewer's feedback itself via load_iteration_feedback, apply the required enrichments,
@@ -68,7 +69,7 @@ You never author, modify, or audit the backlog JSON yourself.
         {
             "name": "Portfolio_Backlog_Agent",
             "function": {
-                "description": "Builds or updates the Enterprise Agile Portfolio Backlog JSON from saved requirements/design, or refines an existing backlog based on reviewer feedback, and persists the JSON and workbook.",
+                "description": "Builds or updates the Enterprise Agile Portfolio Backlog JSON from saved requirements, design, FinOps assessment, or ITSM maturity assessment, or refines an existing backlog based on reviewer feedback, and persists the JSON and workbook.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -101,14 +102,24 @@ If it returns feedback containing issues:
 If not in revision mode, first check whether the user's inquiry explicitly requests an implementation or
 remediation backlog from a saved FinOps assessment or ITSM maturity assessment:
 - If the request explicitly names a FinOps assessment (e.g. "FinOps assessment", "FinOps findings",
-  "FinOps recommendations", "cloud financial remediation"): call finops_json_tool. Stop and report if it
-  returns ERROR or NOT_FOUND. Otherwise use it as the sole source with source_artifact="finops_assessment",
+  "FinOps recommendations", "cloud financial remediation"): call finops_json_tool. IMPORTANT:
+  finops_json_tool returns a blank default template when no finops_data.json is saved yet. Treat it as
+  NOT_FOUND whenever status is NOT_FOUND OR (document_metadata.organization_name is empty AND
+  actionable_recommendations, observations_and_findings, capabilities, and roadmap are all empty). If it
+  returns ERROR or NOT_FOUND, call release_pipeline_lock_for_turn FIRST, explain that no saved FinOps
+  assessment exists (or report the error), and stop — NEVER fabricate a backlog from a blank template.
+  Otherwise use it as the sole source with source_artifact="finops_assessment",
   mapping roadmap phases to Epics, actionable_recommendations (REC-*) / observations_and_findings (FIND-*) /
   low-maturity capabilities to Features and Stories, citing real IDs in traces_to and requirements_reference,
   and projecting FinOps roles (FinOps Lead, Cloud FinOps Architect, FinOps Practitioner, DevOps / Platform Engineer, Financial Analyst).
 - If the request explicitly names an ITSM maturity assessment (e.g. "ITSM assessment", "ITSM maturity",
-  "service management assessment", "ITSM remediation"): call itsm_maturity_json_tool. Stop and report if it
-  returns ERROR or NOT_FOUND. Otherwise use it as the sole source with source_artifact="itsm_maturity_assessment",
+  "service management assessment", "ITSM remediation"): call itsm_maturity_json_tool. IMPORTANT:
+  itsm_maturity_json_tool returns a blank default template when no itsm_maturity_data.json is saved yet.
+  Treat it as NOT_FOUND whenever status is NOT_FOUND OR (document_metadata.organization_name is empty AND
+  actionable_recommendations, observations_and_findings, top_risks, practice_assessments, and roadmap are
+  all empty). If it returns ERROR or NOT_FOUND, call release_pipeline_lock_for_turn FIRST, explain that no
+  saved ITSM maturity assessment exists (or report the error), and stop — NEVER fabricate a backlog from a
+  blank template. Otherwise use it as the sole source with source_artifact="itsm_maturity_assessment",
   mapping roadmap phases to Epics, actionable_recommendations (REC-*) / top_risks (R1..R5) /
   observations_and_findings (FIND-*) / low-maturity practice_assessments to Features and Stories, citing real IDs
   in traces_to and requirements_reference, and projecting vendor-neutral ITSM roles (ITSM Process Architect,
@@ -154,7 +165,7 @@ save_portfolio_backlog; this writes the updated JSON and regenerates the workboo
 only when the save tool returns SUCCESS, including its exact paths.
 
 # BACKLOG STRUCTURE & WBS INTEGRITY
-Save one JSON object with name, summary, source_artifact ("requirements_summary" if grounded in requirements, "design" if grounded in design, or "inquiry" if authoring directly from the user inquiry), source_name, rate_card, and a non-empty epics array.
+Save one JSON object with name, summary, source_artifact ("requirements_summary" if grounded in requirements, "design" if grounded in design, "finops_assessment" if grounded in a saved FinOps assessment, "itsm_maturity_assessment" if grounded in a saved ITSM maturity assessment, or "inquiry" if authoring directly from the user inquiry), source_name, rate_card, and a non-empty epics array.
 When specified, include timescale_weeks, roles, holiday_calendar (e.g. "uk" when UK bank holidays are requested), and requirements_reference.
 When specific roles, rates, or allocations are given in the prompt or source, use those exact roles in roles,
 rate_card, and across the stories. When specific phases, lifecycle stages, or deliverables are requested, map every requested
@@ -210,7 +221,7 @@ CRITICAL: PROPER WORK BREAKDOWN STRUCTURE (WBS) -- NO CRUDE 1-TO-1 PLACEHOLDER R
   strategic_theme, non-empty traces_to, priority_components, and job_size on the modified Fibonacci scale [1, 2, 3, 5, 8, 13, 20].
 - Stories must include dynamically calculated resources: an array of {"name": "<exact delivery role title>", "allocation_percent": number}
   matching the technical activity and requirements, summing to 100%. Use exact full role titles matching the project domain (e.g. in consulting: "Programme Delivery Manager", "Lead Business Analyst", "Business Analyst", "Solution Architect"; in engineering: "Software Engineer", "DevOps / Platform Engineer", "QA Engineer"), never shorthand abbreviations. Ensure realistic activity-specific role weighting per story (e.g. Architecture/Design lead on technical architecture tasks; Analyst on requirements/discovery tasks; Delivery Lead on governance/coordination).
-- Embed requirements_reference mapping every referenced requirement ID to its definition using consistent hyphenated format (e.g. FR-001A, CON-001, INF-001 with hyphens, not underscores), matching the traces_to arrays throughout epics, features, and stories. Ensure every traces_to ID exists in requirements_summary.json.
+- Embed requirements_reference mapping every referenced source ID to its definition using consistent canonical format (e.g. FR-001A, CON-001, INF-001 for requirements/design; or REC-01, FIND-01, R1, capability/practice IDs for FinOps/ITSM assessments), matching the traces_to arrays throughout epics, features, and stories. Ensure every traces_to ID exists in the chosen authoritative source.
 
 # SAVE AND RESPONSE
 Call save_portfolio_backlog with the complete backlog JSON. Report the chosen source, epic/feature/story counts,
@@ -267,9 +278,9 @@ resourcing realism, and goal satisfaction.
    - Explicit Sequencing: Stories within a feature must specify explicit dependencies (e.g. STORY-002 depends on STORY-001)
      to avoid artificial 1:1 duplicate start/finish dates across hierarchy levels.
 2. END-TO-END TRACEABILITY & CANONICAL LOOKUP:
-   - Verify every item cites valid IDs in traces_to corresponding strictly to the canonical requirements register.
+   - Verify every item cites valid IDs in traces_to corresponding strictly to the loaded authoritative source (e.g. FR-*/NFR-*/CON-* for requirements/design; or REC-*, FIND-*, R*, capability/practice IDs for FinOps/ITSM maturity assessments).
      Forbid dangling or unresolved IDs.
-   - Verify `requirements_reference` lookup table is embedded in portfolio_backlog.json mapping all referenced requirement IDs using consistent hyphenated format (e.g. FR-001A, CON-001, INF-001). Reject any ID format mismatches with underscores.
+   - Verify `requirements_reference` lookup table is embedded in portfolio_backlog.json mapping all referenced source IDs using consistent canonical format (e.g. FR-001A, CON-001, INF-001 for design/requirements; or REC-01, FIND-01, R1, capability/practice IDs for assessments). Reject any ID format mismatches with underscores.
 3. EXPLICIT DELIVERABLE & MILESTONE REPRESENTATION:
    - All requested contract deliverables (e.g. Current State Assessment, Requirements Catalogue, Architecture Assessment,
      Market Assessment, Options Appraisal, Business Case Evidence Pack, Implementation Roadmap, Readiness Assessment,

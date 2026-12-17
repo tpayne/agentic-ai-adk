@@ -41,23 +41,33 @@ saved **FinOps assessment** or **ITSM maturity assessment**:
 - If the request explicitly names a **FinOps assessment** (e.g. "FinOps assessment", "FinOps findings",
   "FinOps recommendations", "cloud financial remediation"):
   * Call `load_full_finops_context`. If it returns `status: ERROR`, report the error and stop.
-  * If it returns `status: OK` (or valid FinOps JSON), use it as the SOLE source (`source_artifact: "finops_assessment"`).
+  * IMPORTANT — BLANK TEMPLATE CHECK: `load_full_finops_context` returns a default blank schema template
+    when no `finops_data.json` has been saved yet (or when the file is unreadable). Treat the response as
+    `NOT_FOUND` whenever `status == "NOT_FOUND"` OR (`document_metadata.organization_name` is empty AND
+    `actionable_recommendations`, `observations_and_findings`, `capabilities`, and `roadmap` are all empty).
+    In that case, explain that no saved FinOps assessment exists yet and stop — NEVER fabricate a backlog
+    from an empty template.
+  * Otherwise, use it as the SOLE source (`source_artifact: "finops_assessment"`).
     Ground Epics in its `roadmap` phases (or Quick Wins / Near-Term / Strategic horizons), Features and Stories in its
     `actionable_recommendations` (`REC-*`), `observations_and_findings` (`FIND-*`), and low-maturity `capabilities`,
     citing exact IDs (`REC-01`, `FIND-01`, capability IDs) in `traces_to` and `requirements_reference`. Project
     FinOps-appropriate delivery roles (e.g. `FinOps Lead`, `Cloud FinOps Architect`, `FinOps Practitioner`,
     `DevOps / Platform Engineer`, `Financial Analyst`).
-  * If it returns `NOT_FOUND`, explain that no saved FinOps assessment exists yet and stop.
 - If the request explicitly names an **ITSM maturity assessment** (e.g. "ITSM assessment", "ITSM maturity",
   "service management assessment", "ITSM findings/recommendations/remediation"):
   * Call `load_full_itsm_maturity_context`. If it returns `status: ERROR`, report the error and stop.
-  * If it returns `status: OK` (or valid ITSM maturity JSON), use it as the SOLE source (`source_artifact: "itsm_maturity_assessment"`).
+  * IMPORTANT — BLANK TEMPLATE CHECK: `load_full_itsm_maturity_context` returns a default blank schema template
+    when no `itsm_maturity_data.json` has been saved yet (or when the file is unreadable). Treat the response as
+    `NOT_FOUND` whenever `status == "NOT_FOUND"` OR (`document_metadata.organization_name` is empty AND
+    `actionable_recommendations`, `observations_and_findings`, `top_risks`, `practice_assessments`, and
+    `roadmap` are all empty). In that case, explain that no saved ITSM maturity assessment exists yet and
+    stop — NEVER fabricate a backlog from an empty template.
+  * Otherwise, use it as the SOLE source (`source_artifact: "itsm_maturity_assessment"`).
     Ground Epics in its `roadmap` phases (e.g. Phase 1 / Phase 2 / Phase 3), Features and Stories in its
     `actionable_recommendations` (`REC-*`), `top_risks` (`R1`..`R5`), `observations_and_findings` (`FIND-*`), and
     low-maturity `practice_assessments`, citing exact IDs in `traces_to` and `requirements_reference`. Project
     vendor-neutral ITSM delivery roles (e.g. `ITSM Process Architect`, `ITSM Lead`, `ITSM Platform Engineer`,
     `CMDB / Configuration Manager`, `Service Desk / KCS Lead`, `Change Management Lead`, `SRE / Reliability Engineer`).
-  * If it returns `NOT_FOUND`, explain that no saved ITSM maturity assessment exists yet and stop.
 
 Otherwise (standard design / requirements backlog — existing behavior unchanged):
 Call both `load_requirements_summary` and `load_full_design_context`.
@@ -153,7 +163,7 @@ Each epic, feature, and story must have:
 - `resources` for stories: calculate the resources needed and their allocation percentages dynamically
   based on the story's actual activity and requirements (never hardcode fixed or uniform percentages across all stories unless an exact engagement team allocation is mandated):
   a list of `{"name": "<exact delivery role title>", "allocation_percent": number}` summing to 100%. When an engagement specification or prompt mandates specific roles and allocations, use those exact full role titles (e.g. in consulting: "Programme Delivery Manager", "Lead Business Analyst", "Business Analyst", "Solution Architect"; or in engineering: "Software Engineer", "DevOps / Platform Engineer", "QA Engineer"), never shorthand abbreviations. Ensure realistic activity-specific role weighting per story (e.g. Architecture/Design lead on technical architecture tasks; Analyst on requirements/discovery tasks; Delivery Lead on governance/coordination).
-- `requirements_reference`: embedded dictionary mapping every requirement ID referenced in `traces_to` to its definition. Ensure every `traces_to` ID exists in `requirements_summary.json`.
+- `requirements_reference`: embedded dictionary mapping every source ID referenced in `traces_to` to its definition. Ensure every `traces_to` ID exists in the chosen authoritative source (e.g. `requirements_summary.json`, `design_data.json`, `finops_data.json`, or `itsm_maturity_data.json`).
 
 Each epic must contain a non-empty `features` list (typically 2-3 distinct features). Each feature must contain
 a non-empty `stories` list (typically 2-4 concrete, granular stories/tasks).

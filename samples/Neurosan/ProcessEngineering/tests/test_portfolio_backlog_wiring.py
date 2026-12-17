@@ -163,15 +163,20 @@ def test_portfolio_backlog_networks_wire_finops_and_itsm_assessment_loaders():
     assert BacklogLoadItsm is CanonicalLoadItsm
     assert ReviewerLoadItsm is CanonicalLoadItsm
 
+    from pyhocon import ConfigFactory
+
+    backlog_cfg = ConfigFactory.parse_file(str(REGISTRIES / "portfolio_backlog.hocon"), resolve=False)
+    backlog_tools_by_name = {t["name"]: set(t.get("tools", [])) for t in backlog_cfg["tools"]}
+    assert {"finops_json_tool", "itsm_maturity_json_tool"} <= backlog_tools_by_name["Portfolio_Backlog_Agent"]
+    assert {"finops_json_tool", "itsm_maturity_json_tool"} <= backlog_tools_by_name["Portfolio_Backlog_Reviewer_Agent"]
+
+    reviewer_cfg = ConfigFactory.parse_file(str(REGISTRIES / "portfolio_backlog_reviewer.hocon"), resolve=False)
+    reviewer_tools_by_name = {t["name"]: set(t.get("tools", [])) for t in reviewer_cfg["tools"]}
+    assert {"finops_json_tool", "itsm_maturity_json_tool"} <= reviewer_tools_by_name["Portfolio_Backlog_Reviewer_Agent"]
+
     backlog_hocon = (REGISTRIES / "portfolio_backlog.hocon").read_text(encoding="utf-8")
-    assert '"finops_json_tool"' in backlog_hocon
-    assert '"itsm_maturity_json_tool"' in backlog_hocon
     assert 'source_artifact="finops_assessment"' in backlog_hocon
     assert 'source_artifact="itsm_maturity_assessment"' in backlog_hocon
-
-    reviewer_hocon = (REGISTRIES / "portfolio_backlog_reviewer.hocon").read_text(encoding="utf-8")
-    assert '"finops_json_tool"' in reviewer_hocon
-    assert '"itsm_maturity_json_tool"' in reviewer_hocon
 
     router_hocon = (REGISTRIES / "process_architect.hocon").read_text(encoding="utf-8")
     assert "saved FinOps assessment recommendations" in router_hocon

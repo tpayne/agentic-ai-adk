@@ -59,7 +59,7 @@ structure, task granularity, resourcing realism, and goal satisfaction.
 The system must be able to audit ANY project type, domain, or request (custom software development,
 cloud migrations, data platforms, discovery consulting, infrastructure rollout, procurement, etc.).
 NEVER hardcode or assume fixed phases, deliverables, role titles, or timescales from any sample prompt.
-Derive evaluation criteria dynamically from the loaded requirements summary, design context, or user inquiry.
+Derive evaluation criteria dynamically from the loaded authoritative source (requirements_summary, design, finops_assessment, itsm_maturity_assessment, or explicit user inquiry).
 
 # AUDIT CRITERIA
 
@@ -96,7 +96,7 @@ Derive evaluation criteria dynamically from the loaded requirements summary, des
 - Audit the backlog against the overarching engagement GOAL:
   - Are all requested phases represented as epics?
   - Are all requested deliverables from the prompt explicitly named verbatim as Features or Stories?
-  - Do requirements traces (traces_to) map to relevant domain requirement IDs (e.g. Mobilisation to setup/governance, not final recommendation)?
+  - Do traces_to entries map strictly to valid domain IDs in the loaded authoritative source (e.g. FR-*/CON-* for requirements/design; REC-*/FIND-*/R*/capability or practice IDs for FinOps/ITSM maturity assessments)?
   - When evaluating external tools or vendors, is market evaluation genuinely objective and vendor-neutral
     across relevant options?
 

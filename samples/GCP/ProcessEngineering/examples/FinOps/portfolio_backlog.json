@@ -7,11 +7,11 @@
   "roles": [
     {
       "name": "FinOps Lead",
-      "allocation_percent": 50
+      "allocation_percent": 100
     },
     {
       "name": "Cloud FinOps Architect",
-      "allocation_percent": 50
+      "allocation_percent": 100
     },
     {
       "name": "DevOps / Platform Engineer",
@@ -23,7 +23,7 @@
     },
     {
       "name": "Financial Analyst",
-      "allocation_percent": 50
+      "allocation_percent": 100
     }
   ],
   "rate_card": [
@@ -66,14 +66,14 @@
   "epics": [
     {
       "id": "EPIC-001",
-      "title": "Phase 1: Quick Wins — Allocation Guardrails, DB Commitments & Spot Enablement (Days 0-30)",
-      "description": "Close the 16% unallocated multi-cloud/Kubernetes spend gap (FIND-001 / REC-002) and capture low-risk rate savings across steady-state databases and stateless CI/batch pools (FIND-003 / REC-003).",
-      "strategic_theme": "Understand Usage & Rate Quick Wins",
+      "title": "Phase 1: Quick Wins — Allocation Guardrails & Compute Rightsizing (Days 0-30)",
+      "description": "Close the 16% unallocated multi-cloud/Kubernetes spend gap (FIND-001 / REC-002) and eliminate chronic compute over-provisioning first (FIND-002 / REC-001) so subsequent commitment and Spot purchases lock onto a rightsized baseline.",
+      "strategic_theme": "Understand Usage & Rightsizing Quick Wins",
       "traces_to": [
         "FIND-001",
-        "FIND-003",
-        "REC-002",
-        "REC-003"
+        "FIND-002",
+        "REC-001",
+        "REC-002"
       ],
       "dependencies": [],
       "timing": "Weeks 1-4",
@@ -123,11 +123,11 @@
               "resources": [
                 {
                   "name": "DevOps / Platform Engineer",
-                  "allocation_percent": 60.0
+                  "allocation_percent": 50.0
                 },
                 {
                   "name": "FinOps Practitioner",
-                  "allocation_percent": 40.0
+                  "allocation_percent": 50.0
                 }
               ],
               "acceptance_criteria": [
@@ -190,33 +190,72 @@
         },
         {
           "id": "FEAT-002",
-          "title": "Database Reservation Baseline & Stateless Spot Compute Adoption",
-          "description": "Capture immediate rate optimization across steady-state managed databases and stateless CI/batch pools.",
-          "strategic_theme": "Rate Optimization",
+          "title": "Automated Multi-Cloud Rightsizing PRs & Kubernetes VPA/Karpenter Bin-Packing",
+          "description": "Replace manual rightsizing tickets with automated IaC pull requests and dynamic Kubernetes node/pod sizing prior to new commitments.",
+          "strategic_theme": "Usage Optimization",
           "traces_to": [
-            "FIND-003",
-            "REC-003"
+            "FIND-002",
+            "REC-001"
           ],
           "dependencies": [],
           "timing": "Weeks 1-4",
           "priority_components": {
             "user_business_value": 20,
             "time_criticality": 13,
-            "risk_reduction": 8
+            "risk_reduction": 13
           },
-          "job_size": 8,
+          "job_size": 13,
           "stories": [
             {
               "id": "STORY-003",
-              "title": "Execute 1y/3y reservations for steady-state DBs",
-              "description": "Analyze 90-day steady-state database utilization baselines and purchase staggered reservations distinct from compute Savings Plans.",
-              "strategic_theme": "Rate Optimization",
+              "title": "Automate Terraform/Helm rightsizing PR pipeline",
+              "description": "Ingest AWS Compute Optimizer, Azure Advisor, and GCP Recommender telemetry and open owner-tagged Git pull requests with rollback safety.",
+              "strategic_theme": "Usage Optimization",
               "traces_to": [
-                "FIND-003",
-                "REC-003"
+                "FIND-002",
+                "REC-001"
               ],
               "dependencies": [],
               "timing": "Weeks 1-2",
+              "duration_days": 10,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "DevOps / Platform Engineer",
+                  "allocation_percent": 50.0
+                },
+                {
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 50.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Automated PRs generated weekly for over-provisioned instances across AWS, Azure, and GCP",
+                "Each PR includes 14-day P95 CPU/memory headroom verification and estimated monthly savings",
+                "Weekly rightsizing PR closure velocity tracked on FinOps Steering Committee dashboard"
+              ],
+              "state": "In Analysis",
+              "effort_person_days": 10.0,
+              "effort_hours": 80.0
+            },
+            {
+              "id": "STORY-004",
+              "title": "Deploy K8s VPA & Karpenter bin-packing (>55% CPU)",
+              "description": "Roll out Vertical Pod Autoscaler recommendations and Karpenter consolidation across production clusters before any new commitment renewals.",
+              "strategic_theme": "Usage Optimization",
+              "traces_to": [
+                "FIND-002",
+                "REC-001"
+              ],
+              "dependencies": [
+                "STORY-003"
+              ],
+              "timing": "Weeks 3-4",
               "duration_days": 10,
               "priority_components": {
                 "user_business_value": 20,
@@ -226,61 +265,18 @@
               "job_size": 8,
               "resources": [
                 {
-                  "name": "FinOps Lead",
-                  "allocation_percent": 40.0
-                },
-                {
-                  "name": "Cloud FinOps Architect",
-                  "allocation_percent": 30.0
-                },
-                {
-                  "name": "Financial Analyst",
-                  "allocation_percent": 30.0
-                }
-              ],
-              "acceptance_criteria": [
-                "90-day steady-state utilization verified for all candidate RDS, Azure SQL, and Cloud SQL instances",
-                "Purchase business case approved by FinOps Steering Committee with >=90% projected utilization",
-                "Effective Savings Rate (ESR) tracking updated in monthly FinOps scorecard"
-              ],
-              "state": "In Analysis",
-              "effort_person_days": 10.0,
-              "effort_hours": 80.0
-            },
-            {
-              "id": "STORY-004",
-              "title": "Migrate stateless CI/CD & batch pools to Spot nodes",
-              "description": "Configure interruption-tolerant Spot/Preemptible node groups with graceful fallback targeting 40% stateless Spot penetration.",
-              "strategic_theme": "Rate Optimization",
-              "traces_to": [
-                "FIND-003",
-                "REC-003"
-              ],
-              "dependencies": [
-                "STORY-003"
-              ],
-              "timing": "Weeks 3-4",
-              "duration_days": 10,
-              "priority_components": {
-                "user_business_value": 13,
-                "time_criticality": 8,
-                "risk_reduction": 5
-              },
-              "job_size": 8,
-              "resources": [
-                {
                   "name": "DevOps / Platform Engineer",
-                  "allocation_percent": 70.0
+                  "allocation_percent": 50.0
                 },
                 {
                   "name": "Cloud FinOps Architect",
-                  "allocation_percent": 30.0
+                  "allocation_percent": 50.0
                 }
               ],
               "acceptance_criteria": [
-                "Stateless CI/CD runners and batch worker pools configured with automated on-demand fallback on eviction",
-                "Spot/Preemptible coverage reaches >=40% of eligible stateless compute with <1% job failure increase",
-                "Monthly compute rate savings reconciled against baseline amortized FOCUS spend"
+                "Production compute cluster average CPU utilization increases from 24% baseline toward >=55%",
+                "Zero P1/P2 latency SLA regressions observed across canary and production rollouts",
+                "Post-rightsizing compute baseline published prior to next Savings Plan / DB reservation purchase"
               ],
               "state": "In Analysis",
               "effort_person_days": 10.0,
@@ -300,13 +296,13 @@
     },
     {
       "id": "EPIC-002",
-      "title": "Phase 2: Foundations — Automated Rightsizing, Network Egress, FOCUS Warehouse & Shift-Left TCO (Days 30-90)",
-      "description": "Eliminate chronic compute over-provisioning (FIND-002 / REC-001) and cross-AZ egress waste (FIND-004 / REC-004), unify SaaS/AI billing into FOCUS 1.1, and embed shift-left Infracost PR estimation across 100% of squads (REC-005).",
-      "strategic_theme": "Usage Optimization & Engineering Enablement",
+      "title": "Phase 2: Foundations — Post-Rightsizing Commitments, Egress, FOCUS & Shift-Left TCO (Days 30-90)",
+      "description": "Execute post-rightsizing database reservations and stateless Spot pools (FIND-003 / REC-003), eliminate cross-AZ egress waste (FIND-004 / REC-004), unify SaaS/AI billing into FOCUS 1.1, and embed shift-left Infracost PR estimation across 100% of squads (REC-005).",
+      "strategic_theme": "Rate Optimization, Network & Engineering Enablement",
       "traces_to": [
-        "FIND-002",
+        "FIND-003",
         "FIND-004",
-        "REC-001",
+        "REC-003",
         "REC-004",
         "REC-005"
       ],
@@ -323,58 +319,62 @@
       "features": [
         {
           "id": "FEAT-003",
-          "title": "Automated Multi-Cloud Rightsizing PRs & Kubernetes VPA/Karpenter Bin-Packing",
-          "description": "Replace manual rightsizing tickets with automated IaC pull requests and dynamic Kubernetes node/pod sizing.",
-          "strategic_theme": "Usage Optimization",
+          "title": "Post-Rightsizing DB Reservations & Stateless Spot Compute Adoption",
+          "description": "Capture rate savings on rightsized steady-state managed databases and stateless CI/batch pools after REC-001 completes.",
+          "strategic_theme": "Rate Optimization",
           "traces_to": [
-            "FIND-002",
-            "REC-001"
+            "FIND-003",
+            "REC-003"
           ],
           "dependencies": [
-            "FEAT-001"
+            "FEAT-002"
           ],
           "timing": "Weeks 5-12",
           "priority_components": {
             "user_business_value": 20,
             "time_criticality": 13,
-            "risk_reduction": 13
+            "risk_reduction": 8
           },
           "job_size": 13,
           "stories": [
             {
               "id": "STORY-005",
-              "title": "Automate Terraform/Helm rightsizing PR pipeline",
-              "description": "Ingest AWS Compute Optimizer, Azure Advisor, and GCP Recommender telemetry and open owner-tagged Git pull requests with rollback safety.",
-              "strategic_theme": "Usage Optimization",
+              "title": "Execute 1y/3y reservations for steady-state DBs",
+              "description": "Analyze post-rightsizing steady-state database utilization baselines and purchase staggered reservations distinct from compute Savings Plans.",
+              "strategic_theme": "Rate Optimization",
               "traces_to": [
-                "FIND-002",
-                "REC-001"
+                "FIND-003",
+                "REC-003"
               ],
               "dependencies": [
-                "STORY-002"
+                "STORY-004"
               ],
               "timing": "Weeks 5-8",
               "duration_days": 20,
               "priority_components": {
                 "user_business_value": 20,
                 "time_criticality": 13,
-                "risk_reduction": 13
+                "risk_reduction": 8
               },
               "job_size": 13,
               "resources": [
                 {
-                  "name": "DevOps / Platform Engineer",
-                  "allocation_percent": 60.0
+                  "name": "FinOps Lead",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "Financial Analyst",
+                  "allocation_percent": 40.0
                 },
                 {
                   "name": "Cloud FinOps Architect",
-                  "allocation_percent": 40.0
+                  "allocation_percent": 20.0
                 }
               ],
               "acceptance_criteria": [
-                "Automated PRs generated weekly for over-provisioned instances across AWS, Azure, and GCP",
-                "Each PR includes 14-day P95 CPU/memory headroom verification and estimated monthly savings",
-                "Weekly rightsizing PR closure velocity tracked on FinOps Steering Committee dashboard"
+                "Post-rightsizing steady-state utilization verified for all candidate RDS, Azure SQL, and Cloud SQL instances",
+                "Purchase business case approved by FinOps Steering Committee with >=90% projected utilization",
+                "Effective Savings Rate (ESR) tracking updated in monthly FinOps scorecard"
               ],
               "state": "In Analysis",
               "effort_person_days": 20.0,
@@ -382,12 +382,12 @@
             },
             {
               "id": "STORY-006",
-              "title": "Deploy K8s VPA & Karpenter bin-packing (>55% CPU)",
-              "description": "Roll out Vertical Pod Autoscaler recommendations and Karpenter consolidation across production clusters before any new commitment renewals.",
-              "strategic_theme": "Usage Optimization",
+              "title": "Migrate stateless CI/CD & batch pools to Spot nodes",
+              "description": "Configure interruption-tolerant Spot/Preemptible node groups with graceful fallback targeting 40% stateless Spot penetration.",
+              "strategic_theme": "Rate Optimization",
               "traces_to": [
-                "FIND-002",
-                "REC-001"
+                "FIND-003",
+                "REC-003"
               ],
               "dependencies": [
                 "STORY-005"
@@ -395,25 +395,29 @@
               "timing": "Weeks 9-12",
               "duration_days": 20,
               "priority_components": {
-                "user_business_value": 20,
+                "user_business_value": 13,
                 "time_criticality": 8,
-                "risk_reduction": 8
+                "risk_reduction": 5
               },
               "job_size": 13,
               "resources": [
                 {
                   "name": "DevOps / Platform Engineer",
-                  "allocation_percent": 70.0
+                  "allocation_percent": 30.0
                 },
                 {
-                  "name": "Cloud FinOps Architect",
+                  "name": "FinOps Lead",
+                  "allocation_percent": 40.0
+                },
+                {
+                  "name": "Financial Analyst",
                   "allocation_percent": 30.0
                 }
               ],
               "acceptance_criteria": [
-                "Production compute cluster average CPU utilization increases from 24% baseline toward >=55%",
-                "Zero P1/P2 latency SLA regressions observed across canary and production rollouts",
-                "Post-rightsizing compute baseline published prior to next Savings Plan / CUD commitment review"
+                "Stateless CI/CD runners and batch worker pools configured with automated on-demand fallback on eviction",
+                "Spot/Preemptible coverage reaches >=40% of eligible stateless compute with <1% job failure increase",
+                "Monthly compute rate savings reconciled against baseline amortized FOCUS spend"
               ],
               "state": "In Analysis",
               "effort_person_days": 20.0,
@@ -467,12 +471,16 @@
               "job_size": 8,
               "resources": [
                 {
-                  "name": "Cloud FinOps Architect",
+                  "name": "DevOps / Platform Engineer",
                   "allocation_percent": 50.0
                 },
                 {
-                  "name": "DevOps / Platform Engineer",
-                  "allocation_percent": 50.0
+                  "name": "Cloud FinOps Architect",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 20.0
                 }
               ],
               "acceptance_criteria": [
@@ -507,10 +515,14 @@
               "resources": [
                 {
                   "name": "DevOps / Platform Engineer",
-                  "allocation_percent": 70.0
+                  "allocation_percent": 40.0
                 },
                 {
                   "name": "Cloud FinOps Architect",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "FinOps Practitioner",
                   "allocation_percent": 30.0
                 }
               ],
@@ -572,7 +584,7 @@
               "resources": [
                 {
                   "name": "Cloud FinOps Architect",
-                  "allocation_percent": 50.0
+                  "allocation_percent": 40.0
                 },
                 {
                   "name": "DevOps / Platform Engineer",
@@ -580,7 +592,7 @@
                 },
                 {
                   "name": "FinOps Practitioner",
-                  "allocation_percent": 20.0
+                  "allocation_percent": 30.0
                 }
               ],
               "acceptance_criteria": [
@@ -617,11 +629,11 @@
                   "allocation_percent": 50.0
                 },
                 {
-                  "name": "DevOps / Platform Engineer",
+                  "name": "FinOps Lead",
                   "allocation_percent": 30.0
                 },
                 {
-                  "name": "FinOps Lead",
+                  "name": "Financial Analyst",
                   "allocation_percent": 20.0
                 }
               ],
@@ -752,15 +764,11 @@
               "resources": [
                 {
                   "name": "Financial Analyst",
-                  "allocation_percent": 50.0
+                  "allocation_percent": 60.0
                 },
                 {
                   "name": "FinOps Lead",
-                  "allocation_percent": 30.0
-                },
-                {
-                  "name": "FinOps Practitioner",
-                  "allocation_percent": 20.0
+                  "allocation_percent": 40.0
                 }
               ],
               "acceptance_criteria": [
@@ -816,12 +824,12 @@
               "job_size": 20,
               "resources": [
                 {
-                  "name": "FinOps Lead",
-                  "allocation_percent": 40.0
+                  "name": "FinOps Practitioner",
+                  "allocation_percent": 50.0
                 },
                 {
-                  "name": "FinOps Practitioner",
-                  "allocation_percent": 40.0
+                  "name": "FinOps Lead",
+                  "allocation_percent": 30.0
                 },
                 {
                   "name": "Financial Analyst",
@@ -891,11 +899,11 @@
   "resources": [
     {
       "name": "FinOps Lead",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     },
     {
       "name": "Cloud FinOps Architect",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     },
     {
       "name": "DevOps / Platform Engineer",
@@ -907,7 +915,7 @@
     },
     {
       "name": "Financial Analyst",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     }
   ],
   "total_job_size": 171,
@@ -915,69 +923,46 @@
   "total_effort_person_days": 245.0,
   "total_effort_hours": 1960.0,
   "schedule_duration_working_days": 130,
-  "team_fte": 3.5,
-  "total_capacity_person_days": 455.0,
-  "total_capacity_hours": 3640.0,
-  "capacity_utilization_percent": 53.8,
-  "capacity_notes": "Direct delivery tasks account for 245.0 person-days (53.8% utilization of 455.0 person-day team capacity across 26 weeks at 3.5 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
+  "team_fte": 5.0,
+  "total_capacity_person_days": 650.0,
+  "total_capacity_hours": 5200.0,
+  "capacity_utilization_percent": 37.7,
+  "capacity_notes": "Direct delivery tasks account for 245.0 person-days (37.7% utilization of 650.0 person-day team capacity across 26 weeks at 5.0 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
   "requirements_reference": {
     "REC-001": {
       "id": "REC-001",
       "title": "Automate Rightsizing Pull Requests & Kubernetes VPA Bin-Packing",
-      "statement": [
-        "Connect AWS Compute Optimizer, Azure Advisor, and GCP Recommender into automated Terraform/Helm PR generation.",
-        "Deploy Kubernetes VPA and Karpenter bin-packing targeting >55% average compute utilization (sequenced before new commitment purchases to avoid stranding existing Savings Plans).",
-        "Track weekly rightsizing closure velocity in FinOps Steering Committee."
-      ],
+      "statement": "Connect AWS Compute Optimizer, Azure Advisor, and GCP Recommender into automated Terraform/Helm PR generation.; Deploy Kubernetes VPA and Karpenter bin-packing targeting >55% average compute utilization (sequenced before new commitment purchases to avoid stranding existing Savings Plans).; Track weekly rightsizing closure velocity in FinOps Steering Committee.",
       "category": "actionable_recommendations"
     },
     "REC-002": {
       "id": "REC-002",
       "title": "Extend Preventative IaC Tag Linting to Non-Prod & Expand Kubernetes Namespace Split",
-      "statement": [
-        "Extend mandatory 5-tag Terraform/Bicep CI checks to all remaining dev and staging repositories.",
-        "Expand Kubecost/OpenCost proportional namespace chargeback across remaining uninstrumented EKS/AKS/GKE clusters.",
-        "Drive allocated spend above 95% within 90 days (reduces unallocated pool without counting governance reallocation as cash savings)."
-      ],
+      "statement": "Extend mandatory 5-tag Terraform/Bicep CI checks to all remaining dev and staging repositories.; Expand Kubecost/OpenCost proportional namespace chargeback across remaining uninstrumented EKS/AKS/GKE clusters.; Drive allocated spend above 95% within 90 days (reduces unallocated pool without counting governance reallocation as cash savings).",
       "category": "actionable_recommendations"
     },
     "REC-003": {
       "id": "REC-003",
       "title": "Expand Database Reservations & Raise Stateless Spot Compute to 40%",
-      "statement": [
-        "Purchase 1-year and 3-year reservations for steady-state RDS, Azure SQL, and Cloud SQL instances (distinct from existing compute Savings Plans).",
-        "Shift stateless CI runners and batch analytics workers to Spot/Preemptible capacity after REC-001 rightsizing.",
-        "Track Effective Savings Rate (ESR) monthly."
-      ],
+      "statement": "Purchase 1-year and 3-year reservations for steady-state RDS, Azure SQL, and Cloud SQL instances (distinct from existing compute Savings Plans).; Shift stateless CI runners and batch analytics workers to Spot/Preemptible capacity after REC-001 rightsizing.; Track Effective Savings Rate (ESR) monthly.",
       "category": "actionable_recommendations"
     },
     "REC-004": {
       "id": "REC-004",
       "title": "Enable Topology-Aware Routing to Cut Cross-AZ & NAT Gateway Egress",
-      "statement": [
-        "Identify top 10 cross-AZ chatty services via VPC Flow Logs against the $18.5k/mo ($222k/yr) NAT/cross-AZ baseline.",
-        "Enable Kubernetes Topology Aware Hints and evaluate local-AZ read replicas net of incremental instance cost.",
-        "Monitor monthly cross-AZ and total egress share targeting <5.4% (down from 6.2%)."
-      ],
+      "statement": "Identify top 10 cross-AZ chatty services via VPC Flow Logs against the $18.5k/mo ($222k/yr) NAT/cross-AZ baseline.; Enable Kubernetes Topology Aware Hints and evaluate local-AZ read replicas net of incremental instance cost.; Monitor monthly cross-AZ and total egress share targeting <5.4% (down from 6.2%).",
       "category": "actionable_recommendations"
     },
     "REC-005": {
       "id": "REC-005",
       "title": "Mandate Multi-Stage Estimation & 100% Infracost CI/CD Coverage",
-      "statement": [
-        "Standardize pre-funding cloud TCO templates including shared and AI token costs.",
-        "Roll out Infracost PR comments across 100% of IaC repositories.",
-        "Automate 60-day estimate-vs-actual variance tracking."
-      ],
+      "statement": "Standardize pre-funding cloud TCO templates including shared and AI token costs.; Roll out Infracost PR comments across 100% of IaC repositories.; Automate 60-day estimate-vs-actual variance tracking.",
       "category": "actionable_recommendations"
     },
     "REC-006": {
       "id": "REC-006",
       "title": "Embed Unit Margin OKRs & Low-Carbon Region Architecture Gates",
-      "statement": [
-        "Publish real-time cost-per-order ($0.0034) and cost-per-1k-tokens ($0.0018) on product executive scorecards.",
-        "Integrate carbon intensity guidance into ARB region-selection policies."
-      ],
+      "statement": "Publish real-time cost-per-order ($0.0034) and cost-per-1k-tokens ($0.0018) on product executive scorecards.; Integrate carbon intensity guidance into ARB region-selection policies.",
       "category": "actionable_recommendations"
     },
     "FIND-001": {

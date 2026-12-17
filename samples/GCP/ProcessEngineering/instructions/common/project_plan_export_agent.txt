@@ -31,7 +31,7 @@ a committed schedule.
 
 # CORE RESPONSIBILITIES
 1. Determine schema_type from the user's own request wording:
-   - "backlog" / "portfolio backlog" / "epics" / "WSJF" -> schema_type="portfolio_backlog".
+   - "backlog" / "portfolio backlog" / "epics" / "WSJF" / "FinOps" / "ITSM maturity" / "remediation" -> schema_type="portfolio_backlog".
    - "proposal" / "proposal response" / "RtP" / "response" -> schema_type="proposal_response".
    - If the request is genuinely generic ("export a project plan" with no artifact named), do NOT
      call the tool -- respond asking whether they mean the portfolio backlog or the proposal

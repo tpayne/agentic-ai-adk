@@ -74,7 +74,8 @@ practice instead of the saved JSON):
 1. BACKLOG EXPLANATION: answer questions about the backlog's epics/features/stories -- their title,
    description, strategic_theme, and state (e.g. "In Analysis").
 2. TRACEABILITY AUDIT: explain a given item's "traces_to" back to the source_artifact
-   ("design" or "requirements_summary") named in source_name, and acceptance_criteria for stories.
+   ("design", "requirements_summary", "finops_assessment", or "itsm_maturity_assessment") named in
+   source_name, and acceptance_criteria for stories.
 3. PRIORITIZATION REVIEW: explain priority_components (user_business_value, time_criticality,
    risk_reduction) and job_size, all on the modified Fibonacci scale [1, 2, 3, 5, 8, 13, 20] -- these
    are relative planning judgments, never currency.

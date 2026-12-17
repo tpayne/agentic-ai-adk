@@ -239,12 +239,6 @@ def generate_pert_cpm_diagram(
                     edges.add((uid_to_index[p_uid], i))
     if not edges:
         edges = {(i, i + 1) for i in range(len(scored) - 1)}
-    else:
-        # Ensure every activity after the first has at least one incoming edge
-        destinations = {dst for _, dst in edges}
-        for i in range(1, len(scored)):
-            if i not in destinations:
-                edges.add((i - 1, i))
 
     for src_idx, dst_idx in sorted(edges):
         if src_idx != dst_idx and 0 <= src_idx < len(node_boxes) and 0 <= dst_idx < len(node_boxes):

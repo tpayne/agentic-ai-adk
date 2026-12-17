@@ -3,8 +3,8 @@
   <SaveVersion>14</SaveVersion>
   <Name>Meridian Global Services — ITSM Maturity Modernization Backlog</Name>
   <Title>Meridian Global Services — ITSM Maturity Modernization Backlog</Title>
-  <CreationDate>2026-12-17T13:14:21</CreationDate>
-  <LastSaved>2026-12-17T13:14:21</LastSaved>
+  <CreationDate>2026-12-17T13:50:31</CreationDate>
+  <LastSaved>2026-12-17T13:50:31</LastSaved>
   <ScheduleFromStart>1</ScheduleFromStart>
   <StartDate>2027-01-04T08:00:00</StartDate>
   <FinishDate>2027-07-02T16:00:00</FinishDate>
@@ -99,7 +99,7 @@
       <Name>Meridian Global Services — ITSM Maturity Modernization Backlog</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1</WBS>
       <OutlineNumber>1</OutlineNumber>
       <OutlineLevel>1</OutlineLevel>
@@ -110,8 +110,8 @@
       <DurationFormat>7</DurationFormat>
       <Work>PT2080H0M0S</Work>
       <RemainingWork>PT2080H0M0S</RemainingWork>
-      <Cost>333775.00</Cost>
-      <RemainingCost>333775.00</RemainingCost>
+      <Cost>335025.00</Cost>
+      <RemainingCost>335025.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -120,7 +120,10 @@
       <CalendarUID>1</CalendarUID>
       <Notes>Illustrative delivery schedule: 1 working day(s) per story point (job_size), sequenced strictly in epic -&gt; feature -&gt; story order. This is a planning estimate, not a committed schedule -- durations and sequencing must be validated and adjusted by the delivery team before being treated as a commitment.
 
-Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 person-day team capacity across 26 weeks at 3.5 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.</Notes>
+Direct delivery tasks account for 260.0 person-days (33.3% utilization of 780.0 person-day team capacity across 26 weeks at 6.0 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.
+
+Cost Basis Reconciliation: MSPDI XML totals reflect unbuffered scheduled story duration_days at role daily rates, whereas portfolio_backlog.xlsx prices story job_size at 1.5 person-days/point plus editable contingency (default 20%).
+Framework &amp; Trademark Notice: Independent vendor-neutral ITSM utility informed by general service-management principles and ISO/IEC 20000-1 concepts (not a certification audit). ITIL(R) is a registered trademark of PeopleCert / AXELOS Limited; ISO(R) is a registered trademark of ISO; KCS(R) is a registered service mark of the Consortium for Service Innovation. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, ISO, or CSI.</Notes>
     </Task>
     <Task>
       <UID>2</UID>
@@ -128,7 +131,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Phase 1: Immediate Stabilization — ORR Gate, KCS Pilot &amp; Repeat-Incident Sprints (Days 0-30)</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1</WBS>
       <OutlineNumber>1.1</OutlineNumber>
       <OutlineLevel>2</OutlineLevel>
@@ -139,8 +142,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT480H0M0S</Work>
       <RemainingWork>PT480H0M0S</RemainingWork>
-      <Cost>76250.00</Cost>
-      <RemainingCost>76250.00</RemainingCost>
+      <Cost>76700.00</Cost>
+      <RemainingCost>76700.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -154,7 +157,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Operational Readiness Review (ORR) Gate &amp; Pre-Approved Standard Change Catalog</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.1</WBS>
       <OutlineNumber>1.1.1</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -165,8 +168,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT160H0M0S</Work>
       <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>26850.00</Cost>
-      <RemainingCost>26850.00</RemainingCost>
+      <Cost>27000.00</Cost>
+      <RemainingCost>27000.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -180,7 +183,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Mandate Operational Readiness Review (ORR) gate</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.1.1</WBS>
       <OutlineNumber>1.1.1.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -207,7 +210,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Publish top-30 pre-approved Standard Change templates</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.1.2</WBS>
       <OutlineNumber>1.1.1.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -218,8 +221,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT80H0M0S</Work>
       <RemainingWork>PT80H0M0S</RemainingWork>
-      <Cost>13250.00</Cost>
-      <RemainingCost>13250.00</RemainingCost>
+      <Cost>13400.00</Cost>
+      <RemainingCost>13400.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
@@ -241,7 +244,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>KCS Solve-Loop Launch &amp; Governed AI-Assisted Knowledge/Triage</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.2</WBS>
       <OutlineNumber>1.1.2</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -252,8 +255,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT160H0M0S</Work>
       <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>24000.00</Cost>
-      <RemainingCost>24000.00</RemainingCost>
+      <Cost>24200.00</Cost>
+      <RemainingCost>24200.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -267,7 +270,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Migrate top-100 KB articles into KCS solve-loop</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.2.1</WBS>
       <OutlineNumber>1.1.2.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -294,7 +297,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Pilot governed AI triage &amp; KB drafting with PII rules</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.2.2</WBS>
       <OutlineNumber>1.1.2.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -305,8 +308,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT80H0M0S</Work>
       <RemainingWork>PT80H0M0S</RemainingWork>
-      <Cost>12100.00</Cost>
-      <RemainingCost>12100.00</RemainingCost>
+      <Cost>12300.00</Cost>
+      <RemainingCost>12300.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
@@ -328,7 +331,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Proactive Repeat-Incident Problem Sprints &amp; Tier-1 Service Owner Charter</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.3</WBS>
       <OutlineNumber>1.1.3</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -339,8 +342,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT160H0M0S</Work>
       <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>25400.00</Cost>
-      <RemainingCost>25400.00</RemainingCost>
+      <Cost>25500.00</Cost>
+      <RemainingCost>25500.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -354,7 +357,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Charter Tier-1 Service Owners with RCA authority</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.3.1</WBS>
       <OutlineNumber>1.1.3.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -381,7 +384,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Launch repeat-incident Problem sprints &amp; KEDB views</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.1.3.2</WBS>
       <OutlineNumber>1.1.3.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -392,8 +395,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT80H0M0S</Work>
       <RemainingWork>PT80H0M0S</RemainingWork>
-      <Cost>12000.00</Cost>
-      <RemainingCost>12000.00</RemainingCost>
+      <Cost>12100.00</Cost>
+      <RemainingCost>12100.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
@@ -415,7 +418,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Phase 2: Foundations — CI/CD Change Automation, Catalog Modernization &amp; CMDB Discovery (Days 30-90)</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2</WBS>
       <OutlineNumber>1.2</OutlineNumber>
       <OutlineLevel>2</OutlineLevel>
@@ -426,13 +429,27 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT960H0M0S</Work>
       <RemainingWork>PT960H0M0S</RemainingWork>
-      <Cost>152775.00</Cost>
-      <RemainingCost>152775.00</RemainingCost>
+      <Cost>153725.00</Cost>
+      <RemainingCost>153725.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>5</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>8</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
       <PredecessorLink>
         <PredecessorUID>11</PredecessorUID>
         <Type>1</Type>
@@ -448,7 +465,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>CI/CD Automated Change API Integration &amp; Risk-Based Policy Gates</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.1</WBS>
       <OutlineNumber>1.2.1</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -459,8 +476,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT280H0M0S</Work>
       <RemainingWork>PT280H0M0S</RemainingWork>
-      <Cost>46350.00</Cost>
-      <RemainingCost>46350.00</RemainingCost>
+      <Cost>46950.00</Cost>
+      <RemainingCost>46950.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -481,7 +498,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Integrate CI/CD pipelines with Change API &amp; risk score</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.1.1</WBS>
       <OutlineNumber>1.2.1.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -492,8 +509,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT160H0M0S</Work>
       <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>25800.00</Cost>
-      <RemainingCost>25800.00</RemainingCost>
+      <Cost>26400.00</Cost>
+      <RemainingCost>26400.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
@@ -501,6 +518,13 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
         <PredecessorUID>5</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>8</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
@@ -522,7 +546,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Deploy automated PIV &amp; Change Failure Rate telemetry</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.1.2</WBS>
       <OutlineNumber>1.2.1.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -556,7 +580,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Top-25 Request Catalog Automation &amp; Virtual Agent Self-Service Deflection</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.2</WBS>
       <OutlineNumber>1.2.2</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -567,8 +591,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT320H0M0S</Work>
       <RemainingWork>PT320H0M0S</RemainingWork>
-      <Cost>50200.00</Cost>
-      <RemainingCost>50200.00</RemainingCost>
+      <Cost>50800.00</Cost>
+      <RemainingCost>50800.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -589,7 +613,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Automate top-25 service requests &amp; auto-approvals</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.2.1</WBS>
       <OutlineNumber>1.2.2.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -600,8 +624,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT160H0M0S</Work>
       <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>26200.00</Cost>
-      <RemainingCost>26200.00</RemainingCost>
+      <Cost>26800.00</Cost>
+      <RemainingCost>26800.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
@@ -609,6 +633,20 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
         <PredecessorUID>8</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>5</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>11</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
@@ -623,7 +661,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Launch Virtual Agent triage linked to KCS &amp; catalog</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.2.2</WBS>
       <OutlineNumber>1.2.2.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -657,7 +695,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Automated Hybrid/Cloud CMDB Discovery &amp; Tier-1 Service Dependency Mapping</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.3</WBS>
       <OutlineNumber>1.2.3</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -668,8 +706,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT360H0M0S</Work>
       <RemainingWork>PT360H0M0S</RemainingWork>
-      <Cost>56225.00</Cost>
-      <RemainingCost>56225.00</RemainingCost>
+      <Cost>55975.00</Cost>
+      <RemainingCost>55975.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -690,7 +728,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Enable automated cloud, K8s &amp; core subnet discovery</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.3.1</WBS>
       <OutlineNumber>1.2.3.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -701,8 +739,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT200H0M0S</Work>
       <RemainingWork>PT200H0M0S</RemainingWork>
-      <Cost>30625.00</Cost>
-      <RemainingCost>30625.00</RemainingCost>
+      <Cost>30375.00</Cost>
+      <RemainingCost>30375.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
@@ -710,6 +748,20 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
         <PredecessorUID>11</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>5</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>8</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
@@ -724,7 +776,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Map dependencies for top-25 Tier-0/Tier-1 services</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.2.3.2</WBS>
       <OutlineNumber>1.2.3.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -758,7 +810,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Phase 3: Scale &amp; Culture — Governed ITSM Analytics, SRE Error Budgets &amp; DEX/XLA (Days 90-180)</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.3</WBS>
       <OutlineNumber>1.3</OutlineNumber>
       <OutlineLevel>2</OutlineLevel>
@@ -769,13 +821,27 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT640H0M0S</Work>
       <RemainingWork>PT640H0M0S</RemainingWork>
-      <Cost>104750.00</Cost>
-      <RemainingCost>104750.00</RemainingCost>
+      <Cost>104600.00</Cost>
+      <RemainingCost>104600.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>15</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>18</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
       <PredecessorLink>
         <PredecessorUID>21</PredecessorUID>
         <Type>1</Type>
@@ -791,7 +857,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Governed ITSM KPI Warehouse, Executive BI Dashboards &amp; AIOps Correlation</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.3.1</WBS>
       <OutlineNumber>1.3.1</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -802,8 +868,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT320H0M0S</Work>
       <RemainingWork>PT320H0M0S</RemainingWork>
-      <Cost>52150.00</Cost>
-      <RemainingCost>52150.00</RemainingCost>
+      <Cost>52000.00</Cost>
+      <RemainingCost>52000.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -824,7 +890,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Publish ITSM KPI dictionary &amp; executive BI dashboards</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.3.1.1</WBS>
       <OutlineNumber>1.3.1.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -849,6 +915,20 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
         <LinkLag>0</LinkLag>
         <LagFormat>7</LagFormat>
       </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>15</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>18</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
       <CalendarUID>1</CalendarUID>
       <Notes>job_size=20; illustrative duration only.</Notes>
     </Task>
@@ -858,7 +938,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Deploy AIOps alert correlation for top-15 sources</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.3.1.2</WBS>
       <OutlineNumber>1.3.1.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -869,8 +949,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <DurationFormat>7</DurationFormat>
       <Work>PT120H0M0S</Work>
       <RemainingWork>PT120H0M0S</RemainingWork>
-      <Cost>19650.00</Cost>
-      <RemainingCost>19650.00</RemainingCost>
+      <Cost>19500.00</Cost>
+      <RemainingCost>19500.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
@@ -892,7 +972,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>SRE Error Budgets, DEX/XLA Experience Telemetry &amp; Internal Readiness Review</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.3.2</WBS>
       <OutlineNumber>1.3.2</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -918,7 +998,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Establish SRE error budgets &amp; DEX/XLA scorecards</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.3.2.1</WBS>
       <OutlineNumber>1.3.2.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -949,10 +1029,10 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
     <Task>
       <UID>28</UID>
       <ID>28</ID>
-      <Name>Validate Product ITSM guardrails &amp; ISO readiness</Name>
+      <Name>Validate Product ITSM guardrails &amp; ISO self-readiness</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:14:21</CreateDate>
+      <CreateDate>2026-12-17T13:50:31</CreateDate>
       <WBS>1.3.2.2</WBS>
       <OutlineNumber>1.3.2.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -988,7 +1068,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>ITSM Process Architect</Name>
       <Type>1</Type>
       <IsNull>0</IsNull>
-      <MaxUnits>0.5</MaxUnits>
+      <MaxUnits>1</MaxUnits>
       <StandardRate>175.00</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
     </Resource>
@@ -998,7 +1078,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>ITSM Lead</Name>
       <Type>1</Type>
       <IsNull>0</IsNull>
-      <MaxUnits>0.5</MaxUnits>
+      <MaxUnits>1</MaxUnits>
       <StandardRate>162.50</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
     </Resource>
@@ -1018,7 +1098,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>CMDB / Configuration Manager</Name>
       <Type>1</Type>
       <IsNull>0</IsNull>
-      <MaxUnits>0.5</MaxUnits>
+      <MaxUnits>1</MaxUnits>
       <StandardRate>150.00</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
     </Resource>
@@ -1028,7 +1108,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>Service Desk / KCS Lead</Name>
       <Type>1</Type>
       <IsNull>0</IsNull>
-      <MaxUnits>0.5</MaxUnits>
+      <MaxUnits>1</MaxUnits>
       <StandardRate>143.75</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
     </Resource>
@@ -1038,7 +1118,7 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <Name>SRE / Reliability Engineer</Name>
       <Type>1</Type>
       <IsNull>0</IsNull>
-      <MaxUnits>0.5</MaxUnits>
+      <MaxUnits>1</MaxUnits>
       <StandardRate>168.75</StandardRate>
       <StandardRateFormat>2</StandardRateFormat>
     </Resource>
@@ -1082,14 +1162,14 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <TaskUID>5</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
+      <Units>0.6</Units>
+      <Work>PT48H0M0S</Work>
+      <RegularWork>PT48H0M0S</RegularWork>
+      <RemainingWork>PT48H0M0S</RemainingWork>
       <Start>2027-01-18T08:00:00</Start>
       <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>7000.00</Cost>
-      <RemainingCost>7000.00</RemainingCost>
+      <Cost>8400.00</Cost>
+      <RemainingCost>8400.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
@@ -1098,14 +1178,14 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <TaskUID>5</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
+      <Units>0.4</Units>
+      <Work>PT32H0M0S</Work>
+      <RegularWork>PT32H0M0S</RegularWork>
+      <RemainingWork>PT32H0M0S</RemainingWork>
       <Start>2027-01-18T08:00:00</Start>
       <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>6250.00</Cost>
-      <RemainingCost>6250.00</RemainingCost>
+      <Cost>5000.00</Cost>
+      <RemainingCost>5000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
@@ -1144,37 +1224,53 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <UID>7</UID>
       <ID>7</ID>
       <TaskUID>8</TaskUID>
-      <ResourceUID>3</ResourceUID>
+      <ResourceUID>5</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.6</Units>
-      <Work>PT48H0M0S</Work>
-      <RegularWork>PT48H0M0S</RegularWork>
-      <RemainingWork>PT48H0M0S</RemainingWork>
+      <Units>0.5</Units>
+      <Work>PT40H0M0S</Work>
+      <RegularWork>PT40H0M0S</RegularWork>
+      <RemainingWork>PT40H0M0S</RemainingWork>
       <Start>2027-01-18T08:00:00</Start>
       <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>7500.00</Cost>
-      <RemainingCost>7500.00</RemainingCost>
+      <Cost>5750.00</Cost>
+      <RemainingCost>5750.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
       <UID>8</UID>
       <ID>8</ID>
       <TaskUID>8</TaskUID>
-      <ResourceUID>5</ResourceUID>
+      <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT32H0M0S</Work>
-      <RegularWork>PT32H0M0S</RegularWork>
-      <RemainingWork>PT32H0M0S</RemainingWork>
+      <Units>0.3</Units>
+      <Work>PT24H0M0S</Work>
+      <RegularWork>PT24H0M0S</RegularWork>
+      <RemainingWork>PT24H0M0S</RemainingWork>
       <Start>2027-01-18T08:00:00</Start>
       <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>4600.00</Cost>
-      <RemainingCost>4600.00</RemainingCost>
+      <Cost>3750.00</Cost>
+      <RemainingCost>3750.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
       <UID>9</UID>
       <ID>9</ID>
+      <TaskUID>8</TaskUID>
+      <ResourceUID>1</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.2</Units>
+      <Work>PT16H0M0S</Work>
+      <RegularWork>PT16H0M0S</RegularWork>
+      <RemainingWork>PT16H0M0S</RemainingWork>
+      <Start>2027-01-18T08:00:00</Start>
+      <Finish>2027-01-29T16:00:00</Finish>
+      <Cost>2800.00</Cost>
+      <RemainingCost>2800.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>10</UID>
+      <ID>10</ID>
       <TaskUID>10</TaskUID>
       <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1189,8 +1285,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>10</UID>
-      <ID>10</ID>
+      <UID>11</UID>
+      <ID>11</ID>
       <TaskUID>10</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1205,8 +1301,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>11</UID>
-      <ID>11</ID>
+      <UID>12</UID>
+      <ID>12</ID>
       <TaskUID>11</TaskUID>
       <ResourceUID>5</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1221,56 +1317,72 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>12</UID>
-      <ID>12</ID>
+      <UID>13</UID>
+      <ID>13</ID>
       <TaskUID>11</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
+      <Units>0.3</Units>
+      <Work>PT24H0M0S</Work>
+      <RegularWork>PT24H0M0S</RegularWork>
+      <RemainingWork>PT24H0M0S</RemainingWork>
       <Start>2027-01-18T08:00:00</Start>
       <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>6250.00</Cost>
-      <RemainingCost>6250.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>13</UID>
-      <ID>13</ID>
-      <TaskUID>14</TaskUID>
-      <ResourceUID>3</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.6</Units>
-      <Work>PT96H0M0S</Work>
-      <RegularWork>PT96H0M0S</RegularWork>
-      <RemainingWork>PT96H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-26T16:00:00</Finish>
-      <Cost>15000.00</Cost>
-      <RemainingCost>15000.00</RemainingCost>
+      <Cost>3750.00</Cost>
+      <RemainingCost>3750.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
       <UID>14</UID>
       <ID>14</ID>
-      <TaskUID>14</TaskUID>
-      <ResourceUID>6</ResourceUID>
+      <TaskUID>11</TaskUID>
+      <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT64H0M0S</Work>
-      <RegularWork>PT64H0M0S</RegularWork>
-      <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-26T16:00:00</Finish>
-      <Cost>10800.00</Cost>
-      <RemainingCost>10800.00</RemainingCost>
+      <Units>0.2</Units>
+      <Work>PT16H0M0S</Work>
+      <RegularWork>PT16H0M0S</RegularWork>
+      <RemainingWork>PT16H0M0S</RemainingWork>
+      <Start>2027-01-18T08:00:00</Start>
+      <Finish>2027-01-29T16:00:00</Finish>
+      <Cost>2600.00</Cost>
+      <RemainingCost>2600.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
       <UID>15</UID>
       <ID>15</ID>
+      <TaskUID>14</TaskUID>
+      <ResourceUID>6</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.7</Units>
+      <Work>PT112H0M0S</Work>
+      <RegularWork>PT112H0M0S</RegularWork>
+      <RemainingWork>PT112H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-02-26T16:00:00</Finish>
+      <Cost>18900.00</Cost>
+      <RemainingCost>18900.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>16</UID>
+      <ID>16</ID>
+      <TaskUID>14</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.3</Units>
+      <Work>PT48H0M0S</Work>
+      <RegularWork>PT48H0M0S</RegularWork>
+      <RemainingWork>PT48H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-02-26T16:00:00</Finish>
+      <Cost>7500.00</Cost>
+      <RemainingCost>7500.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>17</UID>
+      <ID>17</ID>
       <TaskUID>15</TaskUID>
       <ResourceUID>6</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1285,8 +1397,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>16</UID>
-      <ID>16</ID>
+      <UID>18</UID>
+      <ID>18</ID>
       <TaskUID>15</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1301,10 +1413,10 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>17</UID>
-      <ID>17</ID>
+      <UID>19</UID>
+      <ID>19</ID>
       <TaskUID>17</TaskUID>
-      <ResourceUID>3</ResourceUID>
+      <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.6</Units>
       <Work>PT96H0M0S</Work>
@@ -1312,15 +1424,15 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <RemainingWork>PT96H0M0S</RemainingWork>
       <Start>2027-02-01T08:00:00</Start>
       <Finish>2027-02-26T16:00:00</Finish>
-      <Cost>15000.00</Cost>
-      <RemainingCost>15000.00</RemainingCost>
+      <Cost>16800.00</Cost>
+      <RemainingCost>16800.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>18</UID>
-      <ID>18</ID>
+      <UID>20</UID>
+      <ID>20</ID>
       <TaskUID>17</TaskUID>
-      <ResourceUID>1</ResourceUID>
+      <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.4</Units>
       <Work>PT64H0M0S</Work>
@@ -1328,13 +1440,13 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <RemainingWork>PT64H0M0S</RemainingWork>
       <Start>2027-02-01T08:00:00</Start>
       <Finish>2027-02-26T16:00:00</Finish>
-      <Cost>11200.00</Cost>
-      <RemainingCost>11200.00</RemainingCost>
+      <Cost>10000.00</Cost>
+      <RemainingCost>10000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>19</UID>
-      <ID>19</ID>
+      <UID>21</UID>
+      <ID>21</ID>
       <TaskUID>18</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1349,8 +1461,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>20</UID>
-      <ID>20</ID>
+      <UID>22</UID>
+      <ID>22</ID>
       <TaskUID>18</TaskUID>
       <ResourceUID>5</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1365,40 +1477,40 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>21</UID>
-      <ID>21</ID>
+      <UID>23</UID>
+      <ID>23</ID>
       <TaskUID>20</TaskUID>
       <ResourceUID>4</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT100H0M0S</Work>
-      <RegularWork>PT100H0M0S</RegularWork>
-      <RemainingWork>PT100H0M0S</RemainingWork>
+      <Units>0.7</Units>
+      <Work>PT140H0M0S</Work>
+      <RegularWork>PT140H0M0S</RegularWork>
+      <RemainingWork>PT140H0M0S</RemainingWork>
       <Start>2027-02-01T08:00:00</Start>
       <Finish>2027-03-05T16:00:00</Finish>
-      <Cost>15000.00</Cost>
-      <RemainingCost>15000.00</RemainingCost>
+      <Cost>21000.00</Cost>
+      <RemainingCost>21000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>22</UID>
-      <ID>22</ID>
+      <UID>24</UID>
+      <ID>24</ID>
       <TaskUID>20</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT100H0M0S</Work>
-      <RegularWork>PT100H0M0S</RegularWork>
-      <RemainingWork>PT100H0M0S</RemainingWork>
+      <Units>0.3</Units>
+      <Work>PT60H0M0S</Work>
+      <RegularWork>PT60H0M0S</RegularWork>
+      <RemainingWork>PT60H0M0S</RemainingWork>
       <Start>2027-02-01T08:00:00</Start>
       <Finish>2027-03-05T16:00:00</Finish>
-      <Cost>15625.00</Cost>
-      <RemainingCost>15625.00</RemainingCost>
+      <Cost>9375.00</Cost>
+      <RemainingCost>9375.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>23</UID>
-      <ID>23</ID>
+      <UID>25</UID>
+      <ID>25</ID>
       <TaskUID>21</TaskUID>
       <ResourceUID>4</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1413,8 +1525,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>24</UID>
-      <ID>24</ID>
+      <UID>26</UID>
+      <ID>26</ID>
       <TaskUID>21</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1429,8 +1541,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>25</UID>
-      <ID>25</ID>
+      <UID>27</UID>
+      <ID>27</ID>
       <TaskUID>24</TaskUID>
       <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1445,8 +1557,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>26</UID>
-      <ID>26</ID>
+      <UID>28</UID>
+      <ID>28</ID>
       <TaskUID>24</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1461,8 +1573,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>27</UID>
-      <ID>27</ID>
+      <UID>29</UID>
+      <ID>29</ID>
       <TaskUID>24</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1477,40 +1589,40 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>28</UID>
-      <ID>28</ID>
+      <UID>30</UID>
+      <ID>30</ID>
       <TaskUID>25</TaskUID>
       <ResourceUID>6</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.6</Units>
-      <Work>PT72H0M0S</Work>
-      <RegularWork>PT72H0M0S</RegularWork>
-      <RemainingWork>PT72H0M0S</RemainingWork>
+      <Units>0.5</Units>
+      <Work>PT60H0M0S</Work>
+      <RegularWork>PT60H0M0S</RegularWork>
+      <RemainingWork>PT60H0M0S</RemainingWork>
       <Start>2027-05-10T08:00:00</Start>
       <Finish>2027-05-28T16:00:00</Finish>
-      <Cost>12150.00</Cost>
-      <RemainingCost>12150.00</RemainingCost>
+      <Cost>10125.00</Cost>
+      <RemainingCost>10125.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>29</UID>
-      <ID>29</ID>
+      <UID>31</UID>
+      <ID>31</ID>
       <TaskUID>25</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT48H0M0S</Work>
-      <RegularWork>PT48H0M0S</RegularWork>
-      <RemainingWork>PT48H0M0S</RemainingWork>
+      <Units>0.5</Units>
+      <Work>PT60H0M0S</Work>
+      <RegularWork>PT60H0M0S</RegularWork>
+      <RemainingWork>PT60H0M0S</RemainingWork>
       <Start>2027-05-10T08:00:00</Start>
       <Finish>2027-05-28T16:00:00</Finish>
-      <Cost>7500.00</Cost>
-      <RemainingCost>7500.00</RemainingCost>
+      <Cost>9375.00</Cost>
+      <RemainingCost>9375.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>30</UID>
-      <ID>30</ID>
+      <UID>32</UID>
+      <ID>32</ID>
       <TaskUID>27</TaskUID>
       <ResourceUID>6</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1525,8 +1637,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>31</UID>
-      <ID>31</ID>
+      <UID>33</UID>
+      <ID>33</ID>
       <TaskUID>27</TaskUID>
       <ResourceUID>5</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1541,8 +1653,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>32</UID>
-      <ID>32</ID>
+      <UID>34</UID>
+      <ID>34</ID>
       <TaskUID>27</TaskUID>
       <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1557,8 +1669,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>33</UID>
-      <ID>33</ID>
+      <UID>35</UID>
+      <ID>35</ID>
       <TaskUID>28</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
@@ -1573,8 +1685,8 @@ Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>34</UID>
-      <ID>34</ID>
+      <UID>36</UID>
+      <ID>36</ID>
       <TaskUID>28</TaskUID>
       <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>

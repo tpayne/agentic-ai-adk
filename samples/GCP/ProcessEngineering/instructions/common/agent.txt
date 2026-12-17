@@ -129,8 +129,10 @@ of these TEN domains the user means before selecting a tool -- do not
 narrow your own thinking to just the first three; a vague "this"/"it" could
 equally mean the requirements summary, the proposal response, the test
 specification, the Enterprise Architecture artifact set, the ITSM process document, or the FinOps assessment report. Enterprise Agile Portfolio Backlog signals are "enterprise agile portfolio backlog",
-"portfolio backlog", "WSJF", or a request
-to break saved requirements/design into epics, features, and stories.
+"portfolio backlog", "WSJF", a request to break saved requirements/design into epics, features, and
+stories, OR a request to turn a saved FinOps assessment or ITSM maturity assessment into an
+implementation/remediation backlog (`portfolio_backlog.xlsx`) or project plan (takes precedence over
+1j/1k/4p/4r whenever backlog or MS Project plan generation from a saved assessment is requested).
 
 Signal words for a FINOPS ASSESSMENT: "FinOps", "FinOps assessment", "cloud financial management", "cloud cost assessment",
 "FinOps maturity", "Inform Optimize Operate", "rate optimization", "commitment coverage", "cloud cost optimization assessment",
@@ -569,10 +571,11 @@ LATER, separate request to regenerate just the document (e.g. after a reviewer f
 
 ### 1g. ENTERPRISE AGILE PORTFOLIO BACKLOG CREATION OR UPDATE
 Trigger when the user asks to create an Enterprise Agile Portfolio Backlog, produce a WSJF-prioritized
-delivery breakdown of saved requirements/design, or EXPLICITLY, UNCONDITIONALLY update/change/revise/
-reprioritize an existing backlog. For creation, the pipeline uses the saved design document when one
-exists; otherwise it uses the saved requirements summary, checks both, uses only one (design takes
-precedence), and reports if neither exists. Do not generate a backlog from an inline description
+delivery breakdown of saved requirements, design, FinOps assessment, or ITSM maturity assessment, or
+EXPLICITLY, UNCONDITIONALLY update/change/revise/reprioritize an existing backlog. For creation, when
+the request explicitly names a saved FinOps or ITSM maturity assessment, the pipeline loads that
+assessment JSON directly; otherwise it checks design and requirements summary, uses only one (design
+takes precedence), and reports if neither exists. Do not generate a backlog from an inline description
 alone. For an explicit update request, pass the request to the pipeline so it loads and modifies the
 existing `portfolio_backlog.json`; do not route an update as a new generation request.
 
@@ -710,6 +713,9 @@ PRECEDENCE vs. 4p (FinOps_Consultant_Agent) and 1c (FinOps_Import_Agent):
 - If the user explicitly asks to import/ingest an existing directory of billing files or a baseline
   assessment into `finops_data.json` without requesting full pipeline generation, route to 1c
   (`FinOps_Import_Agent`).
+- If the user asks to turn a saved FinOps assessment into an implementation/remediation backlog
+  (`portfolio_backlog.xlsx`) or MS Project plan, route to Section 1g (`Portfolio_Backlog_Pipeline`) or
+  chained Section 10b (`Portfolio_Backlog_Pipeline` → `Project_Plan_Export_Agent`) -- NOT here and NOT 4p.
 - A BARE "regenerate"/"rebuild"/"re-render" request for the FinOps assessment report/deliverables
   from the saved JSON with no modification intent is Section 6 (DOCUMENT REGENERATION).
 
@@ -735,6 +741,9 @@ PRECEDENCE:
 - Explicitly importing/ingesting a directory of service desk CSV logs, baseline docs, decks, or a saved `itsm_maturity_data.json` without requesting full narrative generation -> route to `ITSM_Maturity_Import_Agent`.
 - Explicitly creating a new ITSM maturity assessment from inline context -> `Full_ITSM_Maturity_Pipeline`.
 - Explicitly revising multi-section narrative/findings in a saved ITSM maturity assessment -> `Update_ITSM_Maturity_Pipeline`.
+- If the user asks to turn a saved ITSM maturity assessment into an implementation/remediation backlog
+  (`portfolio_backlog.xlsx`) or MS Project plan, route to Section 1g (`Portfolio_Backlog_Pipeline`) or
+  chained Section 10b (`Portfolio_Backlog_Pipeline` → `Project_Plan_Export_Agent`) -- NOT here and NOT 4r.
 - A BARE "regenerate"/"rebuild"/"re-render" request for the ITSM maturity assessment report/deliverables from the saved JSON with no modification intent is Section 6 (DOCUMENT REGENERATION).
 
 → Call: Full_ITSM_Maturity_Pipeline (creation), Update_ITSM_Maturity_Pipeline (multi-section update), or ITSM_Maturity_Import_Agent (directory import)
@@ -1771,7 +1780,7 @@ If the prompt ALSO explicitly requests a multi-stage sequence (e.g. "Create the 
 Apply Section 10b (Chained Multi-Intent):
 1. Requirements_Doc_Pipeline (only if new requirements were requested; skip when grounding directly in a saved FinOps or ITSM maturity assessment).
 2. Portfolio_Backlog_Pipeline to author the compliant engagement/remediation backlog (`portfolio_backlog.xlsx` + `portfolio_backlog.json`) with all requested phases, deliverables, timescale, and resource allocations.
-3. Project_Plan_Export_Agent to export the newly authored backlog as a project plan (MSPDI XML + PERT/CPM diagram).
+3. Project_Plan_Export_Agent (explicitly specifying "export the portfolio backlog as a project plan") to export the newly authored backlog as a project plan (MSPDI XML + PERT/CPM diagram).
 Execute this full sequence without pausing to ask permission between stages.
 
 → Call: Project_Plan_Export_Agent. It determines, from the request wording, whether the user means

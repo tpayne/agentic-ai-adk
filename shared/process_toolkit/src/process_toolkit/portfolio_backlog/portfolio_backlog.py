@@ -1124,9 +1124,22 @@ def _write_assumptions_sheet(workbook, backlog: Dict[str, Any], end_role_row: in
             (
                 "Direct task effort vs team capacity",
                 f"{backlog.get('total_effort_person_days', '')} person-days ({backlog.get('capacity_utilization_percent', '')}% utilization)",
-                "Direct delivery stories account for this effort; remaining capacity covers governance, cadence meetings, reviews, and risk buffer.",
+                "Direct delivery stories account for this scheduled duration_days effort (also used as the unbuffered base labor in MS Project XML); Excel cost totals price story job_size x 1.5 person-days/pt plus contingency uplift.",
             ),
         ])
+    src_artifact_norm = str(backlog.get("source_artifact") or "").lower()
+    if src_artifact_norm == "finops_assessment":
+        assumptions.append((
+            "Framework & Attribution Notice",
+            "FinOps Foundation Framework & FOCUS 1.1 (CC BY 4.0) — Independent Utility",
+            "Adapted from the FinOps Foundation Framework and FOCUS 1.1 under CC BY 4.0. Independent open-source utility — not affiliated with, endorsed by, or certified by the FinOps Foundation.",
+        ))
+    elif src_artifact_norm == "itsm_maturity_assessment":
+        assumptions.append((
+            "Framework & Trademark Notice",
+            "Vendor-Neutral ITSM Utility — Non-Endorsement & Non-Certification",
+            "Independent vendor-neutral utility informed by general service-management principles and ISO/IEC 20000-1 concepts (not a certification audit). ITIL(R) is a registered trademark of PeopleCert / AXELOS Limited; ISO(R) is a registered trademark of ISO; KCS(R) is a registered service mark of the Consortium for Service Innovation. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, ISO, or CSI.",
+        ))
     for assumption in assumptions:
         sheet.append(list(assumption))
 
@@ -1408,7 +1421,7 @@ def _render_workbook(backlog: Dict[str, Any], rows: list[tuple[dict[str, Any], s
     sheet.cell(summary_row, 18).alignment = Alignment(wrap_text=True, vertical="center")
     sheet.cell(summary_row, 19).value = "Story costs use activity-based role allocations from the Role Rates tab."
     sheet.cell(summary_row, 19).alignment = Alignment(wrap_text=True, vertical="center")
-    sheet.row_dimensions[summary_row].height = 32
+    sheet.row_dimensions[summary_row].height = 48
 
     category_range, value_range = _write_epic_chart_data(sheet, rows)
     for chart in sheet._charts:
@@ -1435,13 +1448,27 @@ def _render_workbook(backlog: Dict[str, Any], rows: list[tuple[dict[str, Any], s
     sheet.column_dimensions["R"].width = 38
     sheet.column_dimensions["S"].width = 64
     wrapped_col_widths = {2: 40, 3: 28, 14: 30, 15: 52, 16: 52, 18: 36, 19: 60}
-    for row_number in range(_DATA_START_ROW, last_data_row + 1):
+    for offset, (item, item_type, _) in enumerate(rows):
+        row_number = _DATA_START_ROW + offset
         max_lines = 3
         for col_idx, char_cap in wrapped_col_widths.items():
             raw_val = sheet.cell(row_number, col_idx).value
-            if isinstance(raw_val, str) and raw_val and not raw_val.startswith("="):
+            if col_idx == 19 and item_type == "Story":
+                story_res = item.get("resources") or calculate_story_resources(item)
+                display_roles = "; ".join(
+                    f"{(r.get('name') or r.get('role') or '').strip()} ({r.get('allocation_percent', 100)}%)"
+                    if isinstance(r, dict)
+                    else str(r).strip()
+                    for r in story_res
+                )
+                text_to_measure = display_roles
+            elif isinstance(raw_val, str) and raw_val and not raw_val.startswith("="):
+                text_to_measure = raw_val
+            else:
+                text_to_measure = ""
+            if text_to_measure:
                 est_lines = 0
-                for para in raw_val.splitlines() or [""]:
+                for para in text_to_measure.splitlines() or [""]:
                     est_lines += max(1, (len(para) + char_cap - 1) // char_cap)
                 if est_lines > max_lines:
                     max_lines = est_lines
@@ -1484,12 +1511,13 @@ def save_portfolio_backlog(
 
         src_art = str(backlog.get("source_artifact") or "").strip()
         src_art_lower = src_art.lower()
-        if "design" in src_art_lower:
-            backlog["source_artifact"] = "design"
-        elif "finops" in src_art_lower:
+        src_art_norm = src_art_lower.replace("-", "_")
+        if "finops" in src_art_norm:
             backlog["source_artifact"] = "finops_assessment"
-        elif "itsm_maturity" in src_art_lower or "itsm maturity" in src_art_lower:
+        elif any(tok in src_art_norm for tok in ("itsm_maturity", "itsm maturity", "itsm_assessment", "itsm assessment")):
             backlog["source_artifact"] = "itsm_maturity_assessment"
+        elif "design" in src_art_lower:
+            backlog["source_artifact"] = "design"
         elif "req" in src_art_lower or "summary" in src_art_lower:
             backlog["source_artifact"] = "requirements_summary"
         elif src_art:
@@ -1624,6 +1652,8 @@ def save_portfolio_backlog(
                                     invalid_traces.append({"item_id": item.get("id"), "unresolved_id": tid_clean})
                     if invalid_traces:
                         backlog["unresolved_traces"] = invalid_traces
+                    else:
+                        backlog.pop("unresolved_traces", None)
             except Exception:
                 pass
         elif backlog.get("source_artifact") in ("finops_assessment", "itsm_maturity_assessment"):
@@ -1642,10 +1672,15 @@ def save_portfolio_backlog(
                         for rec in assessment_data.get("actionable_recommendations") or []:
                             if isinstance(rec, dict) and rec.get("id"):
                                 rid = _normalize_id_format(str(rec["id"]).strip())
+                                raw_stmt = rec.get("action_plan") or rec.get("financial_impact") or ""
+                                if isinstance(raw_stmt, list):
+                                    stmt_text = "; ".join(str(s).strip() for s in raw_stmt if str(s).strip())
+                                else:
+                                    stmt_text = str(raw_stmt)
                                 assessment_catalog[rid] = {
                                     "id": rid,
-                                    "title": rec.get("title") or "",
-                                    "statement": rec.get("action_plan") or rec.get("financial_impact") or "",
+                                    "title": str(rec.get("title") or ""),
+                                    "statement": stmt_text,
                                     "category": "actionable_recommendations",
                                 }
                         for finding in assessment_data.get("observations_and_findings") or []:
@@ -1692,16 +1727,22 @@ def save_portfolio_backlog(
                                             invalid_traces.append({"item_id": item.get("id"), "unresolved_id": tid_clean})
                             if invalid_traces:
                                 backlog["unresolved_traces"] = invalid_traces
+                            else:
+                                backlog.pop("unresolved_traces", None)
 
-                            # Populate requirements_reference strictly with cited assessment entries
-                            # so unreferenced practice/capability catalog IDs are never auto-sprayed
-                            # onto epics by the downstream orphan-requirement reconciliation loop.
-                            if "requirements_reference" not in backlog:
+                            # Populate or backfill requirements_reference strictly with cited assessment
+                            # entries so unreferenced practice/capability catalog IDs are never
+                            # auto-sprayed onto epics and missing cited entries are always resolved.
+                            if "requirements_reference" not in backlog or not backlog["requirements_reference"]:
                                 backlog["requirements_reference"] = {
                                     k: v
                                     for k, v in assessment_catalog.items()
-                                    if k in cited_traces and ("_" not in k or "-" in k)
+                                    if k in cited_traces
                                 }
+                            elif isinstance(backlog["requirements_reference"], dict):
+                                for cid in cited_traces:
+                                    if cid in assessment_catalog and cid not in backlog["requirements_reference"]:
+                                        backlog["requirements_reference"][cid] = assessment_catalog[cid]
             except Exception:
                 pass
 
@@ -1712,42 +1753,47 @@ def save_portfolio_backlog(
                 all_referenced_traces.add(_normalize_id_format(str(t).strip()))
 
         if "requirements_reference" in backlog:
-            ref_entries = (
-                list(backlog["requirements_reference"].values())
-                if isinstance(backlog["requirements_reference"], dict)
-                else backlog["requirements_reference"]
-                if isinstance(backlog["requirements_reference"], list)
-                else []
+            is_assessment_source = backlog.get("source_artifact") in (
+                "finops_assessment",
+                "itsm_maturity_assessment",
             )
-            stop_words = {
-                "conduct", "assessment", "review", "analysis", "support",
-                "management", "definition", "planning", "deliverable", "objective",
-            }
-            for entry in ref_entries:
-                if isinstance(entry, dict) and entry.get("id"):
-                    ref_id = entry["id"]
-                    if ref_id not in all_referenced_traces:
-                        ref_text = str(
-                            entry.get("description")
-                            or entry.get("title")
-                            or entry.get("statement")
-                            or entry.get("name")
-                            or ""
-                        ).lower()
-                        ref_words = {w for w in re.findall(r"\b\w{4,}\b", ref_text) if w not in stop_words}
-                        if ref_words:
-                            for epic in backlog.get("epics") or []:
-                                epic_text = (
-                                    str(epic.get("title") or "")
-                                    + " "
-                                    + str(epic.get("description") or "")
-                                ).lower()
-                                epic_words = {w for w in re.findall(r"\b\w{4,}\b", epic_text) if w not in stop_words}
-                                if ref_words & epic_words:
-                                    epic.setdefault("traces_to", [])
-                                    if ref_id not in epic["traces_to"]:
-                                        epic["traces_to"].append(ref_id)
-                                    all_referenced_traces.add(ref_id)
+            if not is_assessment_source:
+                ref_entries = (
+                    list(backlog["requirements_reference"].values())
+                    if isinstance(backlog["requirements_reference"], dict)
+                    else backlog["requirements_reference"]
+                    if isinstance(backlog["requirements_reference"], list)
+                    else []
+                )
+                stop_words = {
+                    "conduct", "assessment", "review", "analysis", "support",
+                    "management", "definition", "planning", "deliverable", "objective",
+                }
+                for entry in ref_entries:
+                    if isinstance(entry, dict) and entry.get("id"):
+                        ref_id = entry["id"]
+                        if ref_id not in all_referenced_traces:
+                            ref_text = str(
+                                entry.get("description")
+                                or entry.get("title")
+                                or entry.get("statement")
+                                or entry.get("name")
+                                or ""
+                            ).lower()
+                            ref_words = {w for w in re.findall(r"\b\w{4,}\b", ref_text) if w not in stop_words}
+                            if ref_words:
+                                for epic in backlog.get("epics") or []:
+                                    epic_text = (
+                                        str(epic.get("title") or "")
+                                        + " "
+                                        + str(epic.get("description") or "")
+                                    ).lower()
+                                    epic_words = {w for w in re.findall(r"\b\w{4,}\b", epic_text) if w not in stop_words}
+                                    if ref_words & epic_words:
+                                        epic.setdefault("traces_to", [])
+                                        if ref_id not in epic["traces_to"]:
+                                            epic["traces_to"].append(ref_id)
+                                        all_referenced_traces.add(ref_id)
 
             # Prune any remaining completely untraced requirements from requirements_reference
             if isinstance(backlog["requirements_reference"], dict):

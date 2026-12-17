@@ -250,10 +250,12 @@ if (!/^\\d{{4}}-\\d{{2}}-\\d{{2}}T\\d{{2}}:\\d{{2}}$/.test(localStr)) {{
 const roundTrippedIso = parseDateTimeLocalValue(localStr);
 if (Number.isNaN(new Date(roundTrippedIso).getTime())) throw new Error("parseDateTimeLocalValue invalid");
 
-// 3. Mid-stream DOM insertion ordering: user msg (idx=0) + unindexed live streaming agent row
+// 3. Mid-stream DOM insertion ordering: user msg (idx=0) + settled error row + active streaming row
 const userRow0 = makeNode(["message-row", "user"], {{ transcriptIndex: "0" }});
-const streamingAgentRow = makeNode(["message-row", "agent"], {{}}); // no transcriptIndex yet!
+const settledErrorRow = makeNode(["message-row", "agent", "error"], {{}}); // settled error: no transcriptIndex, no streaming flag
+const streamingAgentRow = makeNode(["message-row", "agent"], {{ streaming: "true" }}); // live streaming reply
 chatContainerNode.appendChild(userRow0);
+chatContainerNode.appendChild(settledErrorRow);
 chatContainerNode.appendChild(streamingAgentRow);
 
 const midStreamMarker = normalizeMarkerRecord({{
@@ -266,9 +268,10 @@ const midStreamMarker = normalizeMarkerRecord({{
 }});
 insertTimelineMarkerInOrder(midStreamMarker, {{ skipScroll: true }});
 
-const orderedKinds = chatContainerNode.children.slice(1).map((n) => n.dataset.markerId || (n.dataset.transcriptIndex ? "msg-" + n.dataset.transcriptIndex : "streaming"));
-if (JSON.stringify(orderedKinds) !== JSON.stringify(["msg-0", "mk-mid", "streaming"])) {{
-  throw new Error("Mid-stream timeline marker must insert BEFORE unindexed streaming row, got: " + JSON.stringify(orderedKinds));
+const labelNode = (n) => n.dataset.markerId || (n.dataset.streaming === "true" ? "streaming" : (n.dataset.transcriptIndex ? "msg-" + n.dataset.transcriptIndex : "error"));
+const orderedKinds = chatContainerNode.children.slice(1).map(labelNode);
+if (JSON.stringify(orderedKinds) !== JSON.stringify(["msg-0", "error", "mk-mid", "streaming"])) {{
+  throw new Error("Mid-stream timeline marker must skip settled error row and insert BEFORE active streaming row, got: " + JSON.stringify(orderedKinds));
 }}
 
 // Insert an earlier-timestamp marker at the same afterTranscriptIndex=1 -> must precede mk-mid
@@ -281,8 +284,8 @@ const earlierMidMarker = normalizeMarkerRecord({{
   afterTranscriptIndex: 1,
 }});
 insertTimelineMarkerInOrder(earlierMidMarker, {{ skipScroll: true }});
-const orderedWithEdit = chatContainerNode.children.slice(1).map((n) => n.dataset.markerId || (n.dataset.transcriptIndex ? "msg-" + n.dataset.transcriptIndex : "streaming"));
-if (JSON.stringify(orderedWithEdit) !== JSON.stringify(["msg-0", "mk-mid-early", "mk-mid", "streaming"])) {{
+const orderedWithEdit = chatContainerNode.children.slice(1).map(labelNode);
+if (JSON.stringify(orderedWithEdit) !== JSON.stringify(["msg-0", "error", "mk-mid-early", "mk-mid", "streaming"])) {{
   throw new Error("Chronological sibling ordering failed: " + JSON.stringify(orderedWithEdit));
 }}
 

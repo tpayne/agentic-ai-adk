@@ -107,7 +107,7 @@ If it returns feedback containing issues:
 # DETERMINE schema_type FIRST (NEW GENERATION)
 If not in revision mode:
 Check whether "inquiry" itself names a domain:
-- If it explicitly says "backlog" / "portfolio backlog" / "epics" / "WSJF", schema_type = "portfolio_backlog".
+- If it explicitly says "backlog" / "portfolio backlog" / "epics" / "WSJF" / "FinOps" / "ITSM maturity" / "remediation", schema_type = "portfolio_backlog".
 - If it explicitly says "proposal" / "proposal response" / "RtP" / "response", schema_type = "proposal_response".
 - Otherwise, ask the user to clarify whether they mean the portfolio backlog or the proposal response.
 

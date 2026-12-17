@@ -7,11 +7,11 @@
   "roles": [
     {
       "name": "ITSM Process Architect",
-      "allocation_percent": 50
+      "allocation_percent": 100
     },
     {
       "name": "ITSM Lead",
-      "allocation_percent": 50
+      "allocation_percent": 100
     },
     {
       "name": "ITSM Platform Engineer",
@@ -19,15 +19,15 @@
     },
     {
       "name": "CMDB / Configuration Manager",
-      "allocation_percent": 50
+      "allocation_percent": 100
     },
     {
       "name": "Service Desk / KCS Lead",
-      "allocation_percent": 50
+      "allocation_percent": 100
     },
     {
       "name": "SRE / Reliability Engineer",
-      "allocation_percent": 50
+      "allocation_percent": 100
     }
   ],
   "rate_card": [
@@ -180,11 +180,11 @@
               "resources": [
                 {
                   "name": "ITSM Process Architect",
-                  "allocation_percent": 50.0
+                  "allocation_percent": 60.0
                 },
                 {
                   "name": "ITSM Platform Engineer",
-                  "allocation_percent": 50.0
+                  "allocation_percent": 40.0
                 }
               ],
               "acceptance_criteria": [
@@ -282,12 +282,16 @@
               "job_size": 8,
               "resources": [
                 {
-                  "name": "ITSM Platform Engineer",
-                  "allocation_percent": 60.0
+                  "name": "Service Desk / KCS Lead",
+                  "allocation_percent": 50.0
                 },
                 {
-                  "name": "Service Desk / KCS Lead",
-                  "allocation_percent": 40.0
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "ITSM Process Architect",
+                  "allocation_percent": 20.0
                 }
               ],
               "acceptance_criteria": [
@@ -390,7 +394,11 @@
                 },
                 {
                   "name": "ITSM Platform Engineer",
-                  "allocation_percent": 50.0
+                  "allocation_percent": 30.0
+                },
+                {
+                  "name": "ITSM Lead",
+                  "allocation_percent": 20.0
                 }
               ],
               "acceptance_criteria": [
@@ -485,12 +493,12 @@
               "job_size": 13,
               "resources": [
                 {
-                  "name": "ITSM Platform Engineer",
-                  "allocation_percent": 60.0
+                  "name": "SRE / Reliability Engineer",
+                  "allocation_percent": 70.0
                 },
                 {
-                  "name": "SRE / Reliability Engineer",
-                  "allocation_percent": 40.0
+                  "name": "ITSM Platform Engineer",
+                  "allocation_percent": 30.0
                 }
               ],
               "acceptance_criteria": [
@@ -592,11 +600,11 @@
               "job_size": 13,
               "resources": [
                 {
-                  "name": "ITSM Platform Engineer",
+                  "name": "ITSM Process Architect",
                   "allocation_percent": 60.0
                 },
                 {
-                  "name": "ITSM Process Architect",
+                  "name": "ITSM Platform Engineer",
                   "allocation_percent": 40.0
                 }
               ],
@@ -700,11 +708,11 @@
               "resources": [
                 {
                   "name": "CMDB / Configuration Manager",
-                  "allocation_percent": 50.0
+                  "allocation_percent": 70.0
                 },
                 {
                   "name": "ITSM Platform Engineer",
-                  "allocation_percent": 50.0
+                  "allocation_percent": 30.0
                 }
               ],
               "acceptance_criteria": [
@@ -878,11 +886,11 @@
               "resources": [
                 {
                   "name": "SRE / Reliability Engineer",
-                  "allocation_percent": 60.0
+                  "allocation_percent": 50.0
                 },
                 {
                   "name": "ITSM Platform Engineer",
-                  "allocation_percent": 40.0
+                  "allocation_percent": 50.0
                 }
               ],
               "acceptance_criteria": [
@@ -965,7 +973,7 @@
             },
             {
               "id": "STORY-016",
-              "title": "Validate Product ITSM guardrails & ISO readiness",
+              "title": "Validate Product ITSM guardrails & ISO self-readiness",
               "description": "Verify product/platform squads operate within shared ITSM guardrails and conduct an internal non-certification readiness check.",
               "strategic_theme": "Reliability Engineering & Experience Management",
               "traces_to": [
@@ -1018,11 +1026,11 @@
   "resources": [
     {
       "name": "ITSM Process Architect",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     },
     {
       "name": "ITSM Lead",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     },
     {
       "name": "ITSM Platform Engineer",
@@ -1030,15 +1038,15 @@
     },
     {
       "name": "CMDB / Configuration Manager",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     },
     {
       "name": "Service Desk / KCS Lead",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     },
     {
       "name": "SRE / Reliability Engineer",
-      "allocation_percent": 50.0
+      "allocation_percent": 100.0
     }
   ],
   "total_job_size": 182,
@@ -1046,70 +1054,46 @@
   "total_effort_person_days": 260.0,
   "total_effort_hours": 2080.0,
   "schedule_duration_working_days": 130,
-  "team_fte": 3.5,
-  "total_capacity_person_days": 455.0,
-  "total_capacity_hours": 3640.0,
-  "capacity_utilization_percent": 57.1,
-  "capacity_notes": "Direct delivery tasks account for 260.0 person-days (57.1% utilization of 455.0 person-day team capacity across 26 weeks at 3.5 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
+  "team_fte": 6.0,
+  "total_capacity_person_days": 780.0,
+  "total_capacity_hours": 6240.0,
+  "capacity_utilization_percent": 33.3,
+  "capacity_notes": "Direct delivery tasks account for 260.0 person-days (33.3% utilization of 780.0 person-day team capacity across 26 weeks at 6.0 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
   "requirements_reference": {
     "REC-01": {
       "id": "REC-01",
       "title": "Mandate ORR Readiness Gates & Automate CI/CD Standard Change Controls",
-      "statement": [
-        "Institute mandatory Operational Readiness Review (ORR) gate checking support model, CMDB, monitoring, KB, and SLA before Tier-1 go-live.",
-        "Catalog the top 30 low-risk repeatable changes as pre-approved Standard Change templates.",
-        "Connect CI/CD release pipelines to ITSM Platform Change API with automated test & rollback gates."
-      ],
+      "statement": "Institute mandatory Operational Readiness Review (ORR) gate checking support model, CMDB, monitoring, KB, and SLA before Tier-1 go-live.; Catalog the top 30 low-risk repeatable changes as pre-approved Standard Change templates.; Connect CI/CD release pipelines to ITSM Platform Change API with automated test & rollback gates.",
       "category": "actionable_recommendations"
     },
     "REC-02": {
       "id": "REC-02",
       "title": "Launch KCS Solve-Loop & Governed AI-Assisted Knowledge/Triage",
-      "statement": [
-        "Migrate top 100 high-volume troubleshooting articles into ITSM Platform KCS with mandatory link-on-resolve.",
-        "Deploy governed AI ticket categorization and KB article drafting with human-in-the-loop review and PII guardrails.",
-        "Track article attach rate and FCR weekly by support queue."
-      ],
+      "statement": "Migrate top 100 high-volume troubleshooting articles into ITSM Platform KCS with mandatory link-on-resolve.; Deploy governed AI ticket categorization and KB article drafting with human-in-the-loop review and PII guardrails.; Track article attach rate and FCR weekly by support queue.",
       "category": "actionable_recommendations"
     },
     "REC-03": {
       "id": "REC-03",
       "title": "Automate Top-25 Service Requests, Auto-Approvals & Virtual Agent Deflection",
-      "statement": [
-        "Standardize top 25 service requests with policy-driven auto-approvals and explicit fulfillment SLAs.",
-        "Deploy conversational virtual agent guided triage linked directly to KCS knowledge articles.",
-        "Orchestrate automated fulfillment for software provisioning, access approvals, and cloud workspaces."
-      ],
+      "statement": "Standardize top 25 service requests with policy-driven auto-approvals and explicit fulfillment SLAs.; Deploy conversational virtual agent guided triage linked directly to KCS knowledge articles.; Orchestrate automated fulfillment for software provisioning, access approvals, and cloud workspaces.",
       "category": "actionable_recommendations"
     },
     "REC-04": {
       "id": "REC-04",
       "title": "Deploy Automated Cloud/Hybrid Discovery & Tier-1 Service Mapping",
-      "statement": [
-        "Enable automated discovery across cloud accounts, container orchestration clusters, and core data center subnets.",
-        "Establish CMDB CI ownership, reconciliation rules, and weekly staleness health scores.",
-        "Map upstream/downstream dependencies for the top 25 Tier-0/Tier-1 business services."
-      ],
+      "statement": "Enable automated discovery across cloud accounts, container orchestration clusters, and core data center subnets.; Establish CMDB CI ownership, reconciliation rules, and weekly staleness health scores.; Map upstream/downstream dependencies for the top 25 Tier-0/Tier-1 business services.",
       "category": "actionable_recommendations"
     },
     "REC-05": {
       "id": "REC-05",
       "title": "Institute Proactive Repeat-Incident Problem Sprints & Empowered Service Owners",
-      "statement": [
-        "Run automated weekly clustering of top 10 recurring incident categories by CI and service.",
-        "Charter named Tier-1 Service Owners with KPI, budget, and 30-day permanent-fix backlog authority.",
-        "Publish Known Error workarounds directly into L1 Service Desk screens."
-      ],
+      "statement": "Run automated weekly clustering of top 10 recurring incident categories by CI and service.; Charter named Tier-1 Service Owners with KPI, budget, and 30-day permanent-fix backlog authority.; Publish Known Error workarounds directly into L1 Service Desk screens.",
       "category": "actionable_recommendations"
     },
     "REC-06": {
       "id": "REC-06",
       "title": "Establish Governed ITSM KPI Warehouse, SRE Error Budgets & DEX/XLA Dashboards",
-      "statement": [
-        "Publish canonical ITSM KPI dictionary with named analytics data owner and automated data-quality checks.",
-        "Replace manual spreadsheet packs with live single-source executive SLA/XLA/DEX BI dashboards.",
-        "Implement SRE SLO error budgets and AIOps event correlation for top 15 infrastructure alerts."
-      ],
+      "statement": "Publish canonical ITSM KPI dictionary with named analytics data owner and automated data-quality checks.; Replace manual spreadsheet packs with live single-source executive SLA/XLA/DEX BI dashboards.; Implement SRE SLO error budgets and AIOps event correlation for top 15 infrastructure alerts.",
       "category": "actionable_recommendations"
     },
     "FIND-01": {

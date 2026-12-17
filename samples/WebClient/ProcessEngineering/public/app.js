@@ -314,7 +314,7 @@
     logsEmptyText: document.getElementById("logsEmptyText"),
     logsList: document.getElementById("logsList"),
 
-    app: document.getElementById("app"),
+    startupLoading: document.getElementById("startupLoading"),
     loginScreen: document.getElementById("loginScreen"),
     loginBtnGoogle: document.getElementById("loginBtnGoogle"),
     loginBtnGitHub: document.getElementById("loginBtnGitHub"),
@@ -393,6 +393,7 @@
     voiceMuted: false,
     voiceVolume: 100,
     ssoToken: localStorage.getItem("pa_sso_token") || null,
+    ssoEnabled: null,
     authUser: null,
     tabVisibility: null,
     activeTab: "chat",
@@ -972,6 +973,18 @@
         // instead picked up per-turn from usage.model (see recordUsageTurn).
         const body = await res.json().catch(() => ({}));
         if (body && body.model) setDetectedModel(body.model);
+
+        // Re-verify SSO gate whenever connecting or switching backend URLs
+        const ssoCheck = await checkSSOProviders();
+        if (ssoCheck.enabled) {
+          const isAuth = await checkSSOSession();
+          if (!isAuth) {
+            showLoginScreen();
+          }
+        } else if (ssoCheck.ok) {
+          state.authUser = null;
+          renderSSOUserState();
+        }
       } else {
         setStatus("error", `Unreachable (${res.status})`);
       }
@@ -1043,7 +1056,7 @@
     inlineArtifactBlobUrls.clear();
   }
 
-  function clearLocalChatState() {
+  function clearLocalChatState({ preserveDraftMarkers = false } = {}) {
     revokeAllInlineArtifactBlobUrls();
     setSessionId(null);
     el.chatContainer.innerHTML = "";
@@ -1051,7 +1064,9 @@
     el.emptyState.style.display = "";
     state.transcript = [];
     state.markers = [];
-    clearDraftMarkers();
+    if (!preserveDraftMarkers) {
+      clearDraftMarkers();
+    }
     if (state.markerFilter) {
       state.markerFilter.query = "";
       state.markerFilter.kind = "all";
@@ -1083,6 +1098,11 @@
     if (state.isSending) {
       toast("Wait for the current response to finish before switching chats.");
       return;
+    }
+    if (!state.sessionId && state.markers.length > 0 && typeof window.confirm === "function") {
+      if (!window.confirm("Clear unsent draft marker notes and start a new chat?")) {
+        return;
+      }
     }
     clearLocalChatState();
     renderSessionHistoryList();
@@ -1375,6 +1395,11 @@
         messageByIdx.get(marker.transcriptIndex).push(marker);
       } else {
         const pos = Math.max(0, Math.min(safeTranscript.length, marker.afterTranscriptIndex));
+        if (marker.anchorType === "message") {
+          marker.anchorType = "timeline";
+          marker.transcriptIndex = null;
+          marker.afterTranscriptIndex = pos;
+        }
         if (!timelineByPos.has(pos)) timelineByPos.set(pos, []);
         timelineByPos.get(pos).push(marker);
       }
@@ -1412,7 +1437,7 @@
     const entry = loadSessionHistory().find((s) => s.sessionId === sessionId);
     if (!entry) return;
 
-    clearLocalChatState();
+    clearLocalChatState({ preserveDraftMarkers: true });
     setSessionId(sessionId);
     replayTranscriptIntoView(entry.transcript || [], entry.markers || []);
     renderSessionHistoryList();
@@ -7297,6 +7322,12 @@
 
   function parseDateTimeLocalValue(value) {
     if (!value) return new Date().toISOString();
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(value).trim());
+    if (match) {
+      const [, y, mo, day, h, min, sec] = match;
+      const d = new Date(Number(y), Number(mo) - 1, Number(day), Number(h), Number(min), Number(sec || 0));
+      if (!Number.isNaN(d.getTime())) return d.toISOString();
+    }
     const d = new Date(value);
     return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
   }
@@ -7358,7 +7389,7 @@
   }
 
   function escapeMarkdownInline(text) {
-    return String(text || "").replace(/([\\*_[\]])/g, "\\$1");
+    return String(text || "").replace(/([\\*_[\]`~<>])/g, "\\$1");
   }
 
   function buildMarkerTimeElement(isoString) {
@@ -7496,11 +7527,15 @@
     for (const child of children) {
       if (child === el.emptyState) continue;
       if (child.classList && child.classList.contains("message-row")) {
-        const idxAttr = child.dataset ? child.dataset.transcriptIndex : undefined;
-        // Unindexed message-row = in-flight streaming reply (will get index >= marker.afterTranscriptIndex)
-        if (idxAttr === undefined || idxAttr === "") {
+        // Explicit streaming flag marks an in-flight reply (which will get index >= marker.afterTranscriptIndex).
+        // Settled unindexed rows (such as past stream errors) are skipped rather than treated as streaming.
+        if (child.dataset && child.dataset.streaming === "true") {
           insertBeforeNode = child;
           break;
+        }
+        const idxAttr = child.dataset ? child.dataset.transcriptIndex : undefined;
+        if (idxAttr === undefined || idxAttr === "") {
+          continue;
         }
         const msgIdx = Number(idxAttr);
         if (Number.isInteger(msgIdx) && msgIdx >= marker.afterTranscriptIndex) {
@@ -7728,7 +7763,7 @@
     syncActiveMarkerInDrawer(markerId);
 
     if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
-      toggleMarkersPanel(false);
+      toggleMarkersPanel(false, { restoreFocus: false });
     }
 
     markerEl.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -7740,7 +7775,7 @@
     window.setTimeout(updateJumpToLatestVisibility, 300);
   }
 
-  function toggleMarkersPanel(forceOpen) {
+  function toggleMarkersPanel(forceOpen, { restoreFocus = true } = {}) {
     if (!el.markersPanel) return;
     const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : el.markersPanel.hidden;
     const hadFocusInside = !shouldOpen && el.markersPanel.contains(document.activeElement);
@@ -7754,7 +7789,7 @@
       if (el.markersSearchInput && state.markers.length > 0) {
         el.markersSearchInput.focus();
       }
-    } else if (hadFocusInside && el.markersPanelBtn) {
+    } else if (restoreFocus && hadFocusInside && el.markersPanelBtn) {
       el.markersPanelBtn.focus();
     }
   }
@@ -7776,12 +7811,15 @@
         ? afterTranscriptIndex
         : (resolvedTranscriptIndex !== null ? resolvedTranscriptIndex + 1 : state.transcript.length));
 
+    const initialDateTimeLocal = formatDateTimeLocalValue(isEdit ? marker.createdAt : new Date().toISOString());
     markerDialogState = {
       mode: isEdit ? "edit" : "create",
       markerId: isEdit ? marker.id : null,
       anchorType: resolvedAnchorType,
       transcriptIndex: resolvedTranscriptIndex,
       afterTranscriptIndex: resolvedAfterIndex,
+      initialDateTimeLocal,
+      originalCreatedAt: isEdit ? marker.createdAt : null,
     };
 
     if (el.markerDialogTitle) {
@@ -7807,7 +7845,7 @@
     el.markerTitleInput.setCustomValidity("");
     el.markerTitleInput.value = isEdit ? marker.title : "";
     el.markerKindSelect.value = isEdit ? marker.kind : "milestone";
-    el.markerDateTimeInput.value = formatDateTimeLocalValue(isEdit ? marker.createdAt : new Date().toISOString());
+    el.markerDateTimeInput.value = initialDateTimeLocal;
     el.markerNoteInput.value = isEdit ? (marker.note || "") : "";
 
     el.markerNoteDialog.returnValue = "";
@@ -7826,12 +7864,19 @@
     }
     el.markerTitleInput.setCustomValidity("");
     const kind = el.markerKindSelect.value || "milestone";
-    const createdAt = parseDateTimeLocalValue(el.markerDateTimeInput.value);
+    const dtUnchanged = markerDialogState.mode === "edit"
+      && markerDialogState.originalCreatedAt
+      && el.markerDateTimeInput.value === markerDialogState.initialDateTimeLocal;
+    const createdAt = dtUnchanged
+      ? markerDialogState.originalCreatedAt
+      : parseDateTimeLocalValue(el.markerDateTimeInput.value);
     const note = (el.markerNoteInput.value || "").trim();
+    let savedMarkerId = null;
 
     if (markerDialogState.mode === "edit" && markerDialogState.markerId) {
       const existing = state.markers.find((m) => m.id === markerDialogState.markerId);
       if (existing) {
+        savedMarkerId = existing.id;
         existing.title = title;
         existing.kind = Object.prototype.hasOwnProperty.call(MARKER_KIND_LABELS, kind) ? kind : "milestone";
         existing.createdAt = createdAt;
@@ -7861,6 +7906,7 @@
         afterTranscriptIndex: markerDialogState.afterTranscriptIndex,
       });
       if (marker) {
+        savedMarkerId = marker.id;
         state.markers.push(marker);
         if (marker.anchorType === "message" && marker.transcriptIndex !== null) {
           const row = findMessageRowByTranscriptIndex(marker.transcriptIndex);
@@ -7875,6 +7921,11 @@
     }
 
     el.markerNoteDialog.close("saved");
+    if (savedMarkerId) {
+      const updatedNode = findMarkerElementInChat(savedMarkerId);
+      const focusTarget = updatedNode && updatedNode.querySelector && updatedNode.querySelector(".marker-inline-btn");
+      if (focusTarget && typeof focusTarget.focus === "function") focusTarget.focus();
+    }
   }
 
   function deleteMarker(markerId) {
@@ -7884,6 +7935,7 @@
     if (typeof window.confirm === "function" && !window.confirm(`Delete marker note "${target.title}"?`)) {
       return;
     }
+    const focusWasInDrawer = Boolean(el.markersPanel && el.markersPanel.contains(document.activeElement));
     state.markers.splice(idx, 1);
     const node = findMarkerElementInChat(markerId);
     if (node) node.remove();
@@ -7895,6 +7947,14 @@
     }
     syncCurrentSessionToHistory();
     renderMarkersTimeline();
+    if (focusWasInDrawer) {
+      const nextBtn = el.markersList && el.markersList.querySelector && el.markersList.querySelector("button");
+      if (nextBtn && typeof nextBtn.focus === "function") {
+        nextBtn.focus();
+      } else if (el.markersSearchInput && typeof el.markersSearchInput.focus === "function") {
+        el.markersSearchInput.focus();
+      }
+    }
     toast("Marker note deleted.");
   }
 
@@ -8158,6 +8218,7 @@
 
     const row = document.createElement("div");
     row.className = "message-row agent";
+    row.dataset.streaming = "true";
 
     const avatar = document.createElement("div");
     avatar.className = "avatar";
@@ -8264,6 +8325,7 @@
 
       finalize(text) {
         const wasNearBottom = isNearChatBottom();
+        delete row.dataset.streaming;
         recordTranscript("agent", text);
         const resolvedIndex = state.transcript.length - 1;
         row.dataset.transcriptIndex = String(resolvedIndex);
@@ -8291,6 +8353,7 @@
 
       showError(message) {
         const wasNearBottom = isNearChatBottom();
+        delete row.dataset.streaming;
         replaceProgressNoteWithThinking();
         row.classList.add("error");
         const hasText = bubble.textContent && bubble.textContent.trim().length > 0;
@@ -8305,6 +8368,7 @@
       // instead of the usual timestamp/copy row.
       showStopped(text) {
         const wasNearBottom = isNearChatBottom();
+        delete row.dataset.streaming;
         recordTranscript("agent", text || "(stopped before generating a response)");
         const resolvedIndex = state.transcript.length - 1;
         row.dataset.transcriptIndex = String(resolvedIndex);
@@ -8648,7 +8712,7 @@
             "The backend returned a different chat session. The selected chat was not switched."
           );
         }
-        if (event.session_id && !requestedSessionId) {
+        if (event.session_id && !state.sessionId) {
           setSessionId(event.session_id);
           if (state.transcript.length > 0 || state.markers.length > 0) {
             syncCurrentSessionToHistory();
@@ -9240,7 +9304,7 @@
         const label = MARKER_KIND_LABELS[m.kind] || m.kind || "Milestone";
         const dt = formatMarkerDateTime(m.createdAt);
         const safeTitle = escapeMarkdownInline(m.title);
-        const noteSuffix = m.note ? ` — ${m.note.replace(/\s+/g, " ")}` : "";
+        const noteSuffix = m.note ? ` — ${escapeMarkdownInline(m.note.replace(/\s+/g, " "))}` : "";
         lines.push(`${idx + 1}. **${safeTitle}** (${label}, ${dt})${noteSuffix}`);
       });
       lines.push("", "---", "");
@@ -9578,7 +9642,8 @@
   // ---------------------------------------------------------------
   // Single Sign-On (SSO) & Regulatory Compliance
   // ---------------------------------------------------------------
-  function showLoginScreen() {
+  function showLoginScreen({ preserveError = false, errorMessage = null } = {}) {
+    if (el.startupLoading) el.startupLoading.hidden = true;
     if (el.app) {
       el.app.hidden = true;
       el.app.setAttribute("aria-hidden", "true");
@@ -9587,10 +9652,18 @@
       el.loginScreen.hidden = false;
       el.loginScreen.removeAttribute("aria-hidden");
     }
-    if (el.loginErrorMsg) el.loginErrorMsg.hidden = true;
+    if (el.loginErrorMsg) {
+      if (errorMessage) {
+        el.loginErrorMsg.textContent = errorMessage;
+        el.loginErrorMsg.hidden = false;
+      } else if (!preserveError) {
+        el.loginErrorMsg.hidden = true;
+      }
+    }
   }
 
   function showMainApp() {
+    if (el.startupLoading) el.startupLoading.hidden = true;
     if (el.loginScreen) {
       el.loginScreen.hidden = true;
       el.loginScreen.setAttribute("aria-hidden", "true");
@@ -9634,7 +9707,7 @@
     const baseUrl = currentBaseUrl();
     if (!baseUrl) {
       state.ssoEnabled = false;
-      return false;
+      return { ok: true, enabled: false, reason: "no_base_url", visibleCount: 0 };
     }
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timeoutId = controller ? window.setTimeout(() => controller.abort(), 3000) : null;
@@ -9659,61 +9732,97 @@
           { id: "microsoft", el: el.loginBtnMicrosoft },
           { id: "outlook", el: el.loginBtnOutlook },
         ];
+        let visibleCount = 0;
         for (const item of providerBtns) {
           if (item.el) {
             const p = providers.find((x) => x.id === item.id);
             const isConfigured = Boolean(p && p.configured);
             item.el.hidden = !isConfigured;
             item.el.style.display = isConfigured ? "" : "none";
+            if (isConfigured) visibleCount += 1;
           }
         }
 
-        return ssoEnabled;
+        return { ok: true, enabled: ssoEnabled, reason: "ok", visibleCount };
       }
+      // Server responded with HTTP error (e.g. 500/502/503): fail closed rather than bypassing auth
+      if (res.status >= 500) {
+        state.ssoEnabled = null;
+        return { ok: false, enabled: true, reason: "http_5xx", status: res.status, visibleCount: 0 };
+      }
+      state.ssoEnabled = false;
+      return { ok: false, enabled: false, reason: "http_4xx", status: res.status, visibleCount: 0 };
     } catch (err) {
       console.warn("Failed to query SSO providers:", err);
+      if (err && err.name === "AbortError") {
+        state.ssoEnabled = null;
+        return { ok: false, enabled: true, reason: "timeout", visibleCount: 0 };
+      }
+      // Network unreachable / backend offline in local standalone mode: open app so user can configure Base URL;
+      // connect() will immediately re-check SSO once any live backend responds.
+      state.ssoEnabled = false;
+      return { ok: false, enabled: false, reason: "offline", visibleCount: 0 };
     } finally {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
     }
-    state.ssoEnabled = false;
-    return false;
   }
 
   async function checkSSOSession() {
     const baseUrl = currentBaseUrl();
     const token = state.ssoToken || localStorage.getItem("pa_sso_token");
-    if (!baseUrl || !token) {
+    if (!baseUrl) {
+      state.authUser = null;
+      renderSSOUserState();
+      return false;
+    }
+    let isSameOrigin = false;
+    try {
+      isSameOrigin = new URL(baseUrl, window.location.href).origin === window.location.origin;
+    } catch {
+      isSameOrigin = false;
+    }
+    if (!token && !isSameOrigin) {
       state.authUser = null;
       renderSSOUserState();
       return false;
     }
     try {
-      const res = await fetch(`${baseUrl}/auth/session`, {
-        method: "GET",
-        headers: {
-          ...authHeaders(),
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const headers = { ...authHeaders() };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const fetchOpts = { method: "GET", headers };
+      if (isSameOrigin) fetchOpts.credentials = "include";
+      const res = await fetch(`${baseUrl}/auth/session`, fetchOpts);
       if (res.ok) {
         const data = await res.json();
         if (data.authenticated && data.user) {
           state.authUser = data.user;
-          state.ssoToken = data.token || token;
-          localStorage.setItem("pa_sso_token", state.ssoToken);
+          if (data.token || token) {
+            state.ssoToken = data.token || token;
+            localStorage.setItem("pa_sso_token", state.ssoToken);
+          }
           renderSSOUserState();
           return true;
         }
+        // Explicit unauthenticated response: clear stale token
+        state.authUser = null;
+        state.ssoToken = null;
+        localStorage.removeItem("pa_sso_token");
+        renderSSOUserState();
+        return false;
       }
+      if (res.status === 401 || res.status === 403) {
+        state.authUser = null;
+        state.ssoToken = null;
+        localStorage.removeItem("pa_sso_token");
+        renderSSOUserState();
+        return false;
+      }
+      // Transient 5xx: preserve stored token so a temporary outage doesn't force logout
+      return false;
     } catch (err) {
       console.warn("Failed to verify SSO session:", err);
+      return false;
     }
-
-    state.authUser = null;
-    state.ssoToken = null;
-    localStorage.removeItem("pa_sso_token");
-    renderSSOUserState();
-    return false;
   }
 
   // Set by startSSOFlow, checked by the message listener below
@@ -9774,18 +9883,28 @@
     if (!allowedOrigins.has(event.origin)) {
       return;
     }
+    if (!ssoPopupWindow || event.source !== ssoPopupWindow) {
+      return;
+    }
     if (event.data && event.data.type === "SSO_AUTH_SUCCESS") {
+      ssoPopupWindow = null;
       const { token, user } = event.data;
       if (token) {
         state.ssoToken = token;
         localStorage.setItem("pa_sso_token", token);
       }
-      state.authUser = user;
+      const verified = await checkSSOSession();
+      if (!verified) {
+        showLoginScreen({ errorMessage: "Authentication could not be verified. Please sign in again." });
+        return;
+      }
+      const displayUser = state.authUser || user || {};
       renderSSOUserState();
       showMainApp();
-      toast(`Signed in as ${user.name || user.email}`);
+      toast(`Signed in as ${displayUser.name || displayUser.email || "User"}`);
       connect().catch(() => {});
     } else if (event.data && event.data.type === "SSO_AUTH_ERROR") {
+      ssoPopupWindow = null;
       const err = event.data.error || "Authentication failed.";
       if (el.loginErrorMsg) {
         el.loginErrorMsg.textContent = err;
@@ -9804,8 +9923,6 @@
     state.authUser = null;
     localStorage.removeItem("pa_sso_token");
     sessionStorage.clear();
-    if (el.loginPasswordInput) el.loginPasswordInput.value = "";
-    if (el.loginEmailInput) el.loginEmailInput.value = "";
     if (el.loginErrorMsg) {
       el.loginErrorMsg.textContent = "";
       el.loginErrorMsg.hidden = true;
@@ -10132,32 +10249,36 @@
 
     // Check for token or error in URL query (OAuth redirect callback)
     let hasUrlToken = false;
+    let pendingSsoError = null;
     try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const token = urlParams.get("token");
-      const ssoError = urlParams.get("sso_error");
+      const urlObj = new URL(window.location.href);
+      const token = urlObj.searchParams.get("token");
+      const ssoError = urlObj.searchParams.get("sso_error");
       if (token) {
         hasUrlToken = true;
         state.ssoToken = token;
         localStorage.setItem("pa_sso_token", token);
-        window.history.replaceState({}, document.title, window.location.pathname);
+        urlObj.searchParams.delete("token");
+        window.history.replaceState({}, document.title, urlObj.pathname + urlObj.search + urlObj.hash);
       } else if (ssoError) {
+        pendingSsoError = ssoError;
         if (el.loginErrorMsg) {
           el.loginErrorMsg.textContent = ssoError;
           el.loginErrorMsg.hidden = false;
         }
         toast(ssoError);
-        window.history.replaceState({}, document.title, window.location.pathname);
+        urlObj.searchParams.delete("sso_error");
+        window.history.replaceState({}, document.title, urlObj.pathname + urlObj.search + urlObj.hash);
       }
     } catch {
       // Ignore URL parsing errors
     }
 
     // Check if the server has any OAuth / SSO providers configured
-    const ssoEnabled = await checkSSOProviders();
-    if (!ssoEnabled) {
-      // Server has no OAuth settings configured in config or environment.
-      // Bypass the login screen entirely and show the main app directly.
+    const ssoCheck = await checkSSOProviders();
+    if (!ssoCheck.enabled) {
+      // Server has no OAuth settings configured (or is offline for local standalone URL setup).
+      // Bypass the login screen and show the main app directly.
       state.authUser = null;
       renderSSOUserState();
       showMainApp();
@@ -10166,9 +10287,19 @@
       return;
     }
 
+    // Fail-closed when /auth/providers timed out or returned HTTP 5xx
+    if (!ssoCheck.ok) {
+      const msg = ssoCheck.reason === "timeout"
+        ? "Authentication service timed out. Please refresh to retry."
+        : `Authentication service unavailable (HTTP ${ssoCheck.status || "error"}). Please refresh to retry.`;
+      showLoginScreen({ errorMessage: msg });
+      checkCookieConsent();
+      return;
+    }
+
     // Determine initial view: verify active SSO session first
     const hasToken = hasUrlToken || Boolean(state.ssoToken) || Boolean(localStorage.getItem("pa_sso_token"));
-    if (hasToken) {
+    if (hasToken || !pendingSsoError) {
       const isAuthenticated = await checkSSOSession();
       if (isAuthenticated) {
         showMainApp();
@@ -10179,14 +10310,22 @@
     }
 
     // Default to gated full-page login screen if SSO is enabled but user is not authenticated
-    showLoginScreen();
+    const noProvidersMsg = ssoCheck.visibleCount === 0
+      ? "Single Sign-On is enabled on the server, but no supported login providers are configured."
+      : null;
+    showLoginScreen({
+      preserveError: Boolean(pendingSsoError),
+      errorMessage: pendingSsoError || noProvidersMsg,
+    });
     checkCookieConsent();
   }
 
   init().catch((err) => {
     console.error(err);
-    if (!state.ssoEnabled) {
+    if (state.ssoEnabled === false) {
       showMainApp();
+    } else {
+      showLoginScreen({ errorMessage: "Application failed to initialize. Please refresh the page." });
     }
   });
 })();
