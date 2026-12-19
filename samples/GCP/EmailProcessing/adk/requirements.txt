@@ -1,0 +1,7 @@
+# Runtime dependencies for `adk deploy agent_engine adk/` (Agent Engine installs
+# this file from the agent folder). Local development uses ../pyproject.toml + uv.lock.
+google-adk>=2.17.1,<3.0.0
+google-auth>=2.63.7
+httpx>=0.29.0
+jproperties>=2.1.2
+pydantic>=2.14.4

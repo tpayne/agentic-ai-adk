@@ -1,0 +1,33 @@
+[project]
+name = "email-processing"
+version = "2.0.0"
+description = "Google ADK multi-agent sample that triages IT support emails and drafts HTML replies, with an optional Agentspace (Vertex AI Search) knowledge base."
+requires-python = ">=3.12"
+dependencies = [
+    # ADK runtime (Gemini via google-genai)
+    "google-adk>=2.17.1,<3.0.0",
+    "google-auth>=2.63.7",
+    # Agentspace / Discovery Engine REST calls
+    "httpx>=0.29.0",
+    # resources/app.properties
+    "jproperties>=2.1.2",
+    "pydantic>=2.14.4",
+    # REST service (adk/adkCloudRunService.py)
+    "flask>=3.1.3",
+    "flask-cors>=6.0.5",
+    "gunicorn>=27.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+# An application, not a library: uv installs the dependencies and the `adk`
+# package runs from this directory.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

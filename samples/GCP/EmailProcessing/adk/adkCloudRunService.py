@@ -1,99 +1,95 @@
-from collections import OrderedDict
-from flask_cors import CORS
-from flask import Flask, render_template, request, jsonify
-from types import ClassMethodDescriptorType
-from typing import Any, NoReturn, Optional
+"""REST wrapper around the email agent (for Docker / Cloud Run).
 
-from . import agent
-from .agent import EmailContext, ValidationError, call_agent_async
-from . import utils
-from .utils import load_properties, getValue
+Endpoints:
+  GET  /version, /status
+  POST /query   {"query": {"fromEmailAddress": ..., "subject": ..., "body": ..., "dateTime": ...}}
+                or {"query": "plain email text"}
 
-import json
-import os, signal
-import sys
-import traceback
-import uuid
+Local:      python -m adk.adkCloudRunService
+Production: gunicorn --bind 0.0.0.0:$PORT adk.adkCloudRunService:app   (see Dockerfile)
+"""
+
 import asyncio
+import json
 import logging
+import os
+import signal
+import sys
+from typing import Any
+
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+
+from . import utils
+from .agent import EmailContext, call_agent_async
+from pydantic import ValidationError
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=utils.getValue("CORS_ORIGINS", "*").split(","))
 
-#
-# Utility functions
-#
+if utils.getBool("debug"):
+    logging.basicConfig(level=logging.DEBUG)
+    app.logger.setLevel(logging.DEBUG)
 
-# Signal handler for abnormal errors
-def handler(signum, frame):
-    signame= signal.Signals(signum).name
-    app.logger.debug("Trapped signal %d", signum)
-    sys.exit(1)
 
-#
-# Interact with ADK
-#
-def process_query(query_data: dict) -> str:
+def handler(signum, frame) -> None:
+    """Exit cleanly on termination signals."""
+    app.logger.debug("Trapped signal %s", signal.Signals(signum).name)
+    sys.exit(0 if signum == signal.SIGTERM else 1)
+
+
+def process_query(query_data: dict | str) -> dict:
+    """Runs the agent and returns its JSON result as a dict (raises on failure)."""
+    user_input = query_data if isinstance(query_data, str) else json.dumps(query_data)
+    final_response = asyncio.run(call_agent_async(user_input, app.logger))
     try:
-        app.logger.debug("Running query")
-        final_state_json = asyncio.run(call_agent_async(json.dumps(query_data), app.logger))
-        return final_state_json
-    except Exception as e:
-        app.logger.error("Exception fired - Cannot process query")
-        traceback.print_exc()
-        return "Sorry, I don't understand that"
+        return json.loads(final_response)
+    except (TypeError, json.JSONDecodeError):
+        # The agent stopped early with a plain-text message.
+        raise RuntimeError(final_response or "The agent returned no response.") from None
 
-#
-# Standard routines for handling URIs
-#
 
-# Version GET handler
 @app.route("/version")
 def version() -> Any:
-    return jsonify({"version":"1.0"})
+    return jsonify({"version": "2.0"})
 
-# Status GET probe handler
+
 @app.route("/status")
 def status() -> Any:
-    return jsonify({"status":"live"})
+    return jsonify({"status": "live"})
 
-# Chat POST handler
+
 @app.route("/query", methods=["POST"])
-def runquery():
-    request_data = request.get_json()
-    response_string = process_query(request_data["query"])
-    response_data = json.loads(response_string)
-    
-    return jsonify({"response": response_data})
+def runquery() -> Any:
+    request_data = request.get_json(silent=True)
+    if not isinstance(request_data, dict) or "query" not in request_data:
+        return jsonify({"error": 'Expected a JSON body like {"query": {"body": "..."}}'}), 400
 
-#
-# Main routine
-#
+    query = request_data["query"]
+    if isinstance(query, dict):
+        try:
+            EmailContext.model_validate(query)
+        except ValidationError as e:
+            return jsonify({"error": "Invalid query", "details": e.errors(include_url=False)}), 400
+    elif not isinstance(query, str) or not query.strip():
+        return jsonify({"error": "query must be an email object or a non-empty string"}), 400
+
+    try:
+        return jsonify({"response": process_query(query)})
+    except Exception as e:  # noqa: BLE001
+        app.logger.exception("Cannot process query")
+        return jsonify({"error": "Sorry, the email could not be processed.", "details": str(e)}), 500
+
+
 if __name__ == "__main__":
-    signal.signal(signal.SIGBUS, handler)
-    signal.signal(signal.SIGABRT, handler)
-    signal.signal(signal.SIGILL, handler)
-    signal.signal(signal.SIGTERM, handler)
+    for sig in (signal.SIGBUS, signal.SIGABRT, signal.SIGILL, signal.SIGTERM):
+        signal.signal(sig, handler)
 
-    # Retrieve values using getValue from the utils module
-    port_value = getValue("port")
-    port = int(port_value) if port_value is not None else 5000
-    
-    debug_value = getValue("debug")
-    isDebug = bool(debug_value == "true") if debug_value is not None else False
+    # Cloud Run sets PORT; otherwise use app.properties (port=), defaulting to 8080.
+    port = int(os.getenv("PORT") or utils.getValue("port", "8080"))
+    is_debug = utils.getBool("debug")
 
-    if isDebug:
-        logging.basicConfig(level=logging.DEBUG)
-    app.logger.debug("Listening on port %d", port)
-
-    # Check if the SSL certificate and key files exist
-    if os.path.exists("cert.pem") and os.path.exists("key.pem"):
-        ssl_context_tuple = ('cert.pem', 'key.pem')
-        app.logger.info("SSL certificate files found. Starting with HTTPS support.")
-    else:
-        ssl_context_tuple = None
-        app.logger.info("SSL certificate files not found. Starting with HTTP support.")
-        
-    app.run(debug=isDebug, host="0.0.0.0", port=port, ssl_context=ssl_context_tuple)
-    
-    sys.exit(0)
+    # Serve HTTPS if a certificate and key are present in the working directory.
+    ssl_context = ("cert.pem", "key.pem") if os.path.exists("cert.pem") and os.path.exists("key.pem") else None
+    app.logger.info("Listening on port %d (%s)", port, "HTTPS" if ssl_context else "HTTP")
+    app.run(debug=is_debug, host="0.0.0.0", port=port, ssl_context=ssl_context)
