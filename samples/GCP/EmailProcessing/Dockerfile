@@ -3,7 +3,7 @@
 # Python 3.14 matches .python-version; uv is pinned so a new uv release can't change the build.
 FROM python:3.14-slim
 
-COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
