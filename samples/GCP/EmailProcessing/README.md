@@ -6,11 +6,13 @@ This sample code demonstrates how to use the Agentic Development Kit (ADK) to pr
 
 For each incoming support email (JSON or plain text) the agent:
 
-1. Classifies sentiment, intention and urgency, extracts customer details, and rewrites the email as a knowledge-base question (`GenerateEmail`).
-2. Routes to a tool agent for the intention, which asks an Agentspace / Vertex AI Search app for an answer, if one is configured.
+1. Classifies sentiment, intention and urgency, extracts customer details, and rewrites the email as a knowledge-base question (`EmailSentimentReviewer`, `EmailParser`, `QueryRewriter`).
+2. Routes to a tool node for the intention (`RouteByIntention`), which asks an Agentspace / Vertex AI Search app for an answer, if one is configured.
 3. Drafts an HTML reply (`EmailGenerator`).
-4. Reviews and revises the draft until the reviewer says "No further comments." (`ReviewEmail`, at most `EMAIL_MAX_REVIEWS` rounds, default 3).
-5. Returns a JSON document with the parsed email, the draft, the tool result and the classification.
+4. Reviews the draft and revises it until the reviewer says "No further comments.", for at most `EMAIL_MAX_REVIEWS` reviews (default 3). The nodes are `EmailReviewer`, `ReviewGate` and `EmailReviser`.
+5. Returns a JSON document with the parsed email, the draft, the tool result and the classification (`BuildResult`).
+
+The steps are nodes of an ADK 2.x `Workflow` graph, defined in `build_workflow()` in `adk/agent.py`. This replaces the deprecated `SequentialAgent` and `LoopAgent`. Routing by intention and the review loop are routed edges in the graph.
 
 The sample does not connect to a mailbox: you pass the email in. It works with any mail source, such as Outlook (Microsoft Graph), Gmail or a mail-trigger workflow, that can POST to `/query`.
 
@@ -201,4 +203,4 @@ Then run the below command
 
 - For notes on ADK agents - see https://google.github.io/adk-docs/agents/
 - The REST service runs under gunicorn in the Docker image. `python -m adk.adkCloudRunService` starts the Flask development server, for local use only.
-- The workflow uses `SequentialAgent` and `LoopAgent`. ADK 2.x deprecates both in favour of `Workflow`, which cannot yet be used inside a custom agent like this one.
+- `Workflow` is new in ADK 2.x and still changing, so expect to adjust `build_workflow()` when upgrading ADK. A `Workflow` can't yet be used as a sub-agent of an `LlmAgent`, but here it is the root, so this doesn't apply.

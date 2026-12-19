@@ -4,14 +4,17 @@ Workflow for one incoming support email:
 
 1. Parse the input (JSON ``{"fromEmailAddress", "subject", "body", "dateTime"}``
    or plain text) into session state.
-2. ``GenerateEmail``: classify sentiment/intention/urgency, extract customer
-   fields, and rewrite the email into a knowledge-base question.
-3. Route to a tool agent for the intention, which queries an Agentspace
+2. Classify sentiment/intention/urgency, extract customer fields, and rewrite
+   the email into a knowledge-base question.
+3. Route to a tool node for the intention, which queries an Agentspace
    (Vertex AI Search / Discovery Engine) app if one is configured.
 4. Draft an HTML reply.
-5. ``ReviewEmail``: review -> (stop if "No further comments.") -> revise,
-   up to ``EMAIL_MAX_REVIEWS`` times.
+5. Review loop: review -> (finish if "No further comments." or after
+   ``EMAIL_MAX_REVIEWS`` reviews) -> revise -> review ...
 6. Emit the result as a JSON document.
+
+The steps are nodes of an ADK ``Workflow`` graph (see ``build_workflow``),
+which replaces the deprecated ``SequentialAgent`` / ``LoopAgent``.
 
 Run locally with ``python -m adk.agent ["email text or JSON"]``.
 """
@@ -23,20 +26,19 @@ import os
 import re
 import sys
 import uuid
-from collections.abc import AsyncGenerator
-from typing import Any, ClassVar
+from typing import Any
 
 import google.auth
 import google.auth.transport.requests
 import httpx
-from google.adk.agents import BaseAgent, LlmAgent, LoopAgent, SequentialAgent
-from google.adk.agents.invocation_context import InvocationContext
-from google.adk.events import Event, EventActions
+from google.adk.agents import LlmAgent
+from google.adk.agents.context import Context
+from google.adk.events import Event
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
+from google.adk.workflow import DEFAULT_ROUTE, START, Workflow, node
 from google.genai import types
 from pydantic import BaseModel, Field, ValidationError
-from typing_extensions import override
 
 from . import utils
 
@@ -88,19 +90,6 @@ class EmailParser(BaseModel):
 
 
 # --- Utility Functions ---
-def _text_event(ctx: InvocationContext, author: str, text: str, state_delta: dict[str, Any] | None = None) -> Event:
-    """Builds a model event; state changes go through ``state_delta`` so the
-    session service records them (direct ``ctx.session.state`` writes are not
-    persisted by ADK session services)."""
-    return Event(
-        invocation_id=ctx.invocation_id,
-        author=author,
-        branch=ctx.branch,
-        content=types.Content(role="model", parts=[types.Part(text=text)]) if text else None,
-        actions=EventActions(state_delta=state_delta or {}),
-    )
-
-
 def strip_code_fences(text: str | None) -> str | None:
     """Removes a surrounding ```html ... ``` (or plain ```) fence the model may add."""
     if not text:
@@ -259,254 +248,157 @@ async def query_agentspace(query: str | None) -> str:
         return f"Knowledge base unavailable: {e}"
 
 
-# --- Tool Agents ---
-class _BaseToolAgent(BaseAgent):
-    """Base class for the per-intention tool agents: asks the Agentspace app the
-    rewritten question and stores the answer in ``tool_result``."""
+# --- Workflow function nodes ---
+# Each node is a plain function. It reads session state through ``ctx`` and
+# returns an Event: ``state`` updates session state, ``route`` picks the next
+# edge, and ``message`` is the text shown for the step.
 
-    @override
-    async def _run_async_impl(self, ctx: InvocationContext) -> AsyncGenerator[Event, None]:
-        query = ctx.session.state.get("rewritten_query") or ctx.session.state.get("topic")
-        result = await query_agentspace(query)
-        yield _text_event(ctx, self.name, result, {"tool_result": result})
-
-
-class HardwareToolAgent(_BaseToolAgent):
-    pass
-
-
-class SoftwareToolAgent(_BaseToolAgent):
-    pass
-
-
-class GenericITToolAgent(_BaseToolAgent):
-    pass
-
-
-class WindowsToolAgent(_BaseToolAgent):
-    pass
-
-
-class UnixToolAgent(_BaseToolAgent):
-    pass
-
-
-class NetworkToolAgent(_BaseToolAgent):
-    pass
-
-
-class PolicyToolAgent(_BaseToolAgent):
-    pass
-
-
-class CustomerAccountToolAgent(_BaseToolAgent):
-    pass
-
-
-class FAQToolAgent(_BaseToolAgent):
-    pass
-
-
-class CustomerDataToolAgent(_BaseToolAgent):
-    pass
-
-
-class CustomerPaymentToolAgent(_BaseToolAgent):
-    pass
-
-
-class OtherToolAgent(_BaseToolAgent):
-    pass
-
-
-class CustomerMeterToolAgent(BaseAgent):
-    """Handles customer meter updates: checks the customer exists, then
-    acknowledges the update."""
-
-    @staticmethod
-    def _add_meter_update_acknowledgement(draft_response: str) -> str:
-        return draft_response + "\n\nNote: A meter update has been applied to the customer's record."
-
-    @override
-    async def _run_async_impl(self, ctx: InvocationContext) -> AsyncGenerator[Event, None]:
-        parsed = ctx.session.state.get("email_parser_obj") or {}
-        fields = [parsed.get(k) or "unknown" for k in ("customer_name", "customer_id", "date_range", "meter_reading")]
-
-        if any(str(v).strip().lower() == "unknown" for v in fields):
-            result = "You have not specified all the required customer name, id, meter reading or date range details."
-        elif not get_agentspace_url():
-            result = "The customer record could not be checked because no knowledge base is configured."
-        else:
-            answer = await query_agentspace(f"Is there a customer with the customer_id {fields[1]}?")
-            if answer.startswith(("An HTTP error occurred", "An unexpected error occurred", "Knowledge base unavailable")):
-                result = f"An error occurred while checking the customer ID: {answer}"
-            elif re.search(r"\byes\b", answer, flags=re.IGNORECASE):
-                result = self._add_meter_update_acknowledgement("The customer exists in the system.")
-            else:
-                result = "The customer specified does not exist in the system."
-
-        yield _text_event(ctx, self.name, result, {"tool_result": result})
-
-
-class ReviewGateAgent(BaseAgent):
-    """Ends the review loop (escalate) once the reviewer has nothing more to add,
-    so the reviser does not rewrite an already-approved draft."""
-
-    @override
-    async def _run_async_impl(self, ctx: InvocationContext) -> AsyncGenerator[Event, None]:
-        comments = str(ctx.session.state.get("email_review_comments") or "")
-        if NO_FURTHER_COMMENTS.lower() in comments.lower():
-            yield Event(
-                invocation_id=ctx.invocation_id,
-                author=self.name,
-                branch=ctx.branch,
-                actions=EventActions(escalate=True),
-            )
-
-
-# Intention label (from the sentiment agent) -> tool agent class.
-TOOL_AGENT_CLASSES: dict[str, type[BaseAgent]] = {
-    "Generic IT Issue": GenericITToolAgent,
-    "Hardware Issue": HardwareToolAgent,
-    "Software Issue": SoftwareToolAgent,
-    "Windows IT Issue": WindowsToolAgent,
-    "Unix IT Issue": UnixToolAgent,
-    "Network Issue": NetworkToolAgent,
-    "Policy Question": PolicyToolAgent,
-    "Customer Account Issue": CustomerAccountToolAgent,
-    "FAQ Request": FAQToolAgent,
-    "Customer Data Request": CustomerDataToolAgent,
-    "Customer Payment Request": CustomerPaymentToolAgent,
-    "Customer Meter Request": CustomerMeterToolAgent,
-    "Other": OtherToolAgent,
+# Intention labels the sentiment agent chooses from -> name of its tool node.
+INTENTION_TOOL_NODES = {
+    "Generic IT Issue": "GenericITToolAgent",
+    "Hardware Issue": "HardwareToolAgent",
+    "Software Issue": "SoftwareToolAgent",
+    "Windows IT Issue": "WindowsToolAgent",
+    "Unix IT Issue": "UnixToolAgent",
+    "Network Issue": "NetworkToolAgent",
+    "Policy Question": "PolicyToolAgent",
+    "Customer Account Issue": "CustomerAccountToolAgent",
+    "FAQ Request": "FAQToolAgent",
+    "Customer Data Request": "CustomerDataToolAgent",
+    "Customer Payment Request": "CustomerPaymentToolAgent",
+    "Customer Meter Request": "CustomerMeterToolAgent",
+    "Other": "OtherToolAgent",
 }
+DEFAULT_FROM = "a customer"
+DEFAULT_SUBJECT = "a new support request"
 
 
-# --- Custom Orchestrator Agent ---
-class CustomEmailProcessorAgent(BaseAgent):
-    """Orchestrates the multi-step workflow for processing IT support emails."""
+def parse_input(text: str | None) -> dict[str, str]:
+    """Turns the user message (JSON EmailContext or plain text) into state values."""
+    text = (text or "").strip()
+    state = {"from_email_address": DEFAULT_FROM, "subject": DEFAULT_SUBJECT, "topic": text}
+    if text.startswith("{"):
+        try:
+            email = EmailContext.model_validate_json(text)
+        except ValidationError as e:
+            logger.warning("Input looked like JSON but is not a valid email payload; using it as text: %s", e)
+        else:
+            state["from_email_address"] = email.fromEmailAddress or DEFAULT_FROM
+            state["subject"] = email.subject or DEFAULT_SUBJECT
+            state["topic"] = email.body
+    return state
 
-    DEFAULT_FROM: ClassVar[str] = "a customer"
-    DEFAULT_SUBJECT: ClassVar[str] = "a new support request"
 
-    emailGenerator: LlmAgent
-    sequential_agent: SequentialAgent
-    loop_agent: LoopAgent
-    tool_agents: dict[str, BaseAgent]
+def _content_text(content: Any) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, types.Content) and content.parts:
+        texts = [p.text for p in content.parts if p.text]
+        return "\n".join(texts) if texts else None
+    return None
 
-    model_config = {"arbitrary_types_allowed": True}
 
-    def __init__(
-        self,
-        name: str,
-        queryRewriter: LlmAgent,
-        sentimentReviewer: LlmAgent,
-        emailParser: LlmAgent,
-        emailGenerator: LlmAgent,
-        emailReviewer: LlmAgent,
-        emailReviser: LlmAgent,
-        max_reviews: int = MAX_REVIEWS,
-    ):
-        sequential_agent = SequentialAgent(
-            name="GenerateEmail", sub_agents=[sentimentReviewer, emailParser, queryRewriter]
-        )
-        loop_agent = LoopAgent(
-            name="ReviewEmail",
-            sub_agents=[emailReviewer, ReviewGateAgent(name="ReviewGate"), emailReviser],
-            max_iterations=max_reviews,
-        )
-        # One instance per intention, registered as sub-agents so they appear
-        # in the agent tree (adk web graph) and get a proper parent.
-        tool_agents = {label: cls(name=cls.__name__) for label, cls in TOOL_AGENT_CLASSES.items()}
-
-        super().__init__(
-            name=name,
-            emailGenerator=emailGenerator,
-            sequential_agent=sequential_agent,
-            loop_agent=loop_agent,
-            tool_agents=tool_agents,
-            sub_agents=[sequential_agent, *tool_agents.values(), emailGenerator, loop_agent],
-        )
-
-    @classmethod
-    def parse_input(cls, text: str | None) -> dict[str, str]:
-        """Turns the user message (JSON EmailContext or plain text) into state values."""
-        text = (text or "").strip()
-        state = {"from_email_address": cls.DEFAULT_FROM, "subject": cls.DEFAULT_SUBJECT, "topic": text}
-        if text.startswith("{"):
-            try:
-                email = EmailContext.model_validate_json(text)
-            except ValidationError as e:
-                logger.warning("Input looked like JSON but is not a valid email payload; using it as text: %s", e)
-            else:
-                state["from_email_address"] = email.fromEmailAddress or cls.DEFAULT_FROM
-                state["subject"] = email.subject or cls.DEFAULT_SUBJECT
-                state["topic"] = email.body
-        return state
-
-    @staticmethod
-    def _user_text(ctx: InvocationContext) -> str | None:
-        content = ctx.user_content
-        if content and content.parts:
-            texts = [p.text for p in content.parts if p.text]
-            if texts:
-                return "\n".join(texts)
-        return ctx.session.state.get("topic")
-
-    @override
-    async def _run_async_impl(self, ctx: InvocationContext) -> AsyncGenerator[Event, None]:
-        email_state = self.parse_input(self._user_text(ctx))
-        if not email_state["topic"]:
-            yield _text_event(ctx, self.name, "Please provide the email text to process.")
-            return
-
+def parse_email(ctx: Context, node_input: Any) -> Event:
+    """START -> parse the incoming email and reset per-email state."""
+    email_state = parse_input(_content_text(node_input) or _content_text(ctx.user_content))
+    if not email_state["topic"]:
+        return Event(route="empty", message="Please provide the email text to process.")
+    return Event(
+        route="ok",
         # Reset per-email values so a reused session does not leak old results.
-        yield _text_event(
-            ctx,
-            self.name,
-            "",
-            {**email_state, "tool_result": "", "email_draft": "", "email_review_comments": ""},
-        )
+        state={**email_state, "tool_result": "", "email_draft": "", "email_review_comments": "", "review_count": 0},
+    )
 
-        async for event in self.sequential_agent.run_async(ctx):
-            yield event
 
-        sentiment = ctx.session.state.get("email_sentiment_obj") or {}
-        tool_agent = self.tool_agents.get(sentiment.get("intention"), self.tool_agents["Generic IT Issue"])
-        async for event in tool_agent.run_async(ctx):
-            yield event
+def route_by_intention(ctx: Context) -> Event:
+    """Routes to the tool node for the intention the sentiment agent chose."""
+    sentiment = ctx.state.get("email_sentiment_obj") or {}
+    return Event(route=sentiment.get("intention") or "Generic IT Issue")
 
-        async for event in self.emailGenerator.run_async(ctx):
-            yield event
 
-        if not str(ctx.session.state.get("email_draft") or "").strip():
-            yield _text_event(ctx, self.name, "No email draft could be generated.")
-            return
+def _knowledge_base_lookup(name: str):
+    """Builds a tool node that asks the Agentspace app the rewritten question.
 
-        async for event in self.loop_agent.run_async(ctx):
-            yield event
+    One node per intention, so each can be specialised (a different data store,
+    an API call, ...) without touching the graph."""
 
-        state = ctx.session.state
-        review_comments = str(state.get("email_review_comments") or "").strip()
-        result = {
-            "email_data": {
-                "fromEmailAddress": state.get("from_email_address"),
-                "subject": state.get("subject"),
-                "body": state.get("topic"),
-            },
-            "answer": {
-                "email_draft": strip_code_fences(state.get("email_draft")),
-                "tool_results": state.get("tool_result") or "",
-            },
-            "metadata": {
-                "email_sentiment": sentiment.get("sentiment"),
-                "email_intention": sentiment.get("intention"),
-                "email_urgency": sentiment.get("urgency"),
-                "email_keystatements": sentiment.get("keystatement"),
-                "email_review_comments": review_comments.split("\n\n")[-1].strip() if review_comments else "",
-            },
-        }
-        yield _text_event(ctx, self.name, json.dumps(result, indent=2))
+    async def lookup(ctx: Context) -> Event:
+        query = ctx.state.get("rewritten_query") or ctx.state.get("topic")
+        result = await query_agentspace(query)
+        return Event(state={"tool_result": result}, message=result or None)
+
+    return node(lookup, name=name)
+
+
+def _add_meter_update_acknowledgement(draft_response: str) -> str:
+    return draft_response + "\n\nNote: A meter update has been applied to the customer's record."
+
+
+async def customer_meter_lookup(ctx: Context) -> Event:
+    """Customer meter updates: checks the customer exists, then acknowledges the update."""
+    parsed = ctx.state.get("email_parser_obj") or {}
+    fields = [parsed.get(k) or "unknown" for k in ("customer_name", "customer_id", "date_range", "meter_reading")]
+
+    if any(str(v).strip().lower() == "unknown" for v in fields):
+        result = "You have not specified all the required customer name, id, meter reading or date range details."
+    elif not get_agentspace_url():
+        result = "The customer record could not be checked because no knowledge base is configured."
+    else:
+        answer = await query_agentspace(f"Is there a customer with the customer_id {fields[1]}?")
+        if answer.startswith(("An HTTP error occurred", "An unexpected error occurred", "Knowledge base unavailable")):
+            result = f"An error occurred while checking the customer ID: {answer}"
+        elif re.search(r"\byes\b", answer, flags=re.IGNORECASE):
+            result = _add_meter_update_acknowledgement("The customer exists in the system.")
+        else:
+            result = "The customer specified does not exist in the system."
+    return Event(state={"tool_result": result}, message=result)
+
+
+def check_draft(ctx: Context) -> Event:
+    """Only review a draft if one was generated."""
+    if str(ctx.state.get("email_draft") or "").strip():
+        return Event(route="review")
+    return Event(route="empty", message="No email draft could be generated.")
+
+
+def review_gate(ctx: Context) -> Event:
+    """Finishes once the reviewer approves or MAX_REVIEWS reviews have run;
+    otherwise sends the draft to the reviser (which loops back to the reviewer)."""
+    count = int(ctx.state.get("review_count") or 0) + 1
+    comments = str(ctx.state.get("email_review_comments") or "")
+    approved = NO_FURTHER_COMMENTS.lower() in comments.lower()
+    return Event(route="done" if approved or count >= MAX_REVIEWS else "revise", state={"review_count": count})
+
+
+def build_result(ctx: Context) -> Event:
+    """Emits the final JSON document."""
+    state = ctx.state
+    sentiment = state.get("email_sentiment_obj") or {}
+    review_comments = str(state.get("email_review_comments") or "").strip()
+    result = {
+        "email_data": {
+            "fromEmailAddress": state.get("from_email_address"),
+            "subject": state.get("subject"),
+            "body": state.get("topic"),
+        },
+        "answer": {
+            "email_draft": strip_code_fences(state.get("email_draft")),
+            "tool_results": state.get("tool_result") or "",
+        },
+        "metadata": {
+            "email_sentiment": sentiment.get("sentiment"),
+            "email_intention": sentiment.get("intention"),
+            "email_urgency": sentiment.get("urgency"),
+            "email_keystatements": sentiment.get("keystatement"),
+            "email_review_comments": review_comments.split("\n\n")[-1].strip() if review_comments else "",
+        },
+    }
+    return Event(output=result, message=json.dumps(result, indent=2))
+
+
+def stop(ctx: Context) -> None:
+    """Terminal node for the early exits; their message was already emitted."""
+    return None
 
 
 # --- LLM Agent Instructions ---
@@ -545,7 +437,7 @@ sentiment_instruction = (
     "Output ONLY the following: "
     "1. A single word sentiment label (e.g. 'Positive', 'Neutral', 'Negative'). "
     "2. The intention: categorize the action this email needs into exactly one of these categories: "
-    + ", ".join(f"'{label}'" for label in TOOL_AGENT_CLASSES)
+    + ", ".join(f"'{label}'" for label in INTENTION_TOOL_NODES)
     + ". "
     "3. A single urgency label: 'Low', 'Medium', 'High' or 'Critical' if the email is clearly urgent or high "
     "priority; if not clearly specified, return 'Normal'. "
@@ -634,20 +526,49 @@ emailParser = LlmAgent(
     output_key="email_parser_obj",
 )
 
-# --- Create the custom agent instance (discovered by `adk web` / `adk deploy`) ---
-root_agent = CustomEmailProcessorAgent(
-    name="CustomEmailProcessorAgent",
-    queryRewriter=queryRewriter,
-    sentimentReviewer=sentimentReviewer,
-    emailParser=emailParser,
-    emailGenerator=emailGenerator,
-    emailReviewer=emailReviewer,
-    emailReviser=emailReviser,
-)
+# --- The workflow graph (discovered by `adk web` / `adk deploy` as root_agent) ---
+def build_workflow() -> Workflow:
+    parse = node(parse_email, name="ParseEmail")
+    router = node(route_by_intention, name="RouteByIntention")
+    draft_check = node(check_draft, name="CheckDraft")
+    gate = node(review_gate, name="ReviewGate")
+    finish = node(build_result, name="BuildResult")
+    end = node(stop, name="Stop")
+
+    tool_nodes = {
+        label: (
+            node(customer_meter_lookup, name=name)
+            if label == "Customer Meter Request"
+            else _knowledge_base_lookup(name)
+        )
+        for label, name in INTENTION_TOOL_NODES.items()
+    }
+
+    return Workflow(
+        name="EmailProcessingWorkflow",
+        edges=[
+            (START, parse),
+            (parse, {"ok": sentimentReviewer, "empty": end}),
+            # Classify, extract and rewrite (was the GenerateEmail SequentialAgent).
+            (sentimentReviewer, emailParser, queryRewriter, router),
+            # Pick the tool node for the intention; anything unexpected goes to Generic IT.
+            (router, {**tool_nodes, DEFAULT_ROUTE: tool_nodes["Generic IT Issue"]}),
+            *[(tool, emailGenerator) for tool in tool_nodes.values()],
+            (emailGenerator, draft_check),
+            (draft_check, {"review": emailReviewer, "empty": end}),
+            # Review loop (was the ReviewEmail LoopAgent): review -> gate -> revise -> review ...
+            (emailReviewer, gate),
+            (gate, {"revise": emailReviser, "done": finish}),
+            (emailReviser, emailReviewer),
+        ],
+    )
+
+
+root_agent = build_workflow()
 
 
 # --- Local runner ---
-async def call_agent_async(user_input: str, log: logging.Logger | None = None, agent: BaseAgent | None = None) -> str:
+async def call_agent_async(user_input: str, log: logging.Logger | None = None) -> str:
     """Runs the workflow for one email (JSON EmailContext string or plain text)
     in a fresh in-memory session and returns the final JSON result string."""
     log = log or logger
@@ -656,7 +577,7 @@ async def call_agent_async(user_input: str, log: logging.Logger | None = None, a
 
     session_service = InMemorySessionService()
     await session_service.create_session(app_name=APP_NAME, user_id=user_id, session_id=session_id)
-    runner = Runner(agent=agent or root_agent, app_name=APP_NAME, session_service=session_service)
+    runner = Runner(node=root_agent, app_name=APP_NAME, session_service=session_service)
 
     content = types.Content(role="user", parts=[types.Part(text=user_input)])
     final_response = ""

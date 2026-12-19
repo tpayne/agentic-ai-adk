@@ -51,18 +51,12 @@ class ScriptedLlm(BaseLlm):
         yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
 
 
-def _llm_agents(agent):
-    if isinstance(agent, LlmAgent):
-        yield agent
-    for sub in agent.sub_agents:
-        yield from _llm_agents(sub)
-
-
 @pytest.fixture
 def fake_llm(monkeypatch):
     llm = ScriptedLlm(calls=[], instructions={})
-    for a in _llm_agents(email_agent.root_agent):
-        monkeypatch.setattr(a, "model", llm)
+    for a in email_agent.root_agent.graph.nodes:
+        if isinstance(a, LlmAgent):
+            monkeypatch.setattr(a, "model", llm)
     # No knowledge base configured: tool agents must not need GCP credentials.
     monkeypatch.setenv("AGENTSPACE_AI_URL", "")
     return llm
@@ -154,6 +148,29 @@ def test_url_parsing(monkeypatch):
     assert asyncio.run(email_agent.run_agentspace_url_query(client, url, "q")) == "Use the policy."
     assert client.urls[1] == ("https://eu-discoveryengine.googleapis.com/v1alpha/projects/p1/locations/eu/"
                               "collections/default_collection/engines/e1/servingConfigs/default_search:answer")
+
+
+def test_empty_input_stops_early(fake_llm):
+    assert asyncio.run(email_agent.call_agent_async("   ")) == "Please provide the email text to process."
+    assert fake_llm.calls == []
+
+
+def test_unknown_intention_falls_back_to_generic(fake_llm, monkeypatch):
+    fake_llm.intention = "Something New"
+    seen = []
+
+    async def fake_query(query):
+        seen.append(query)
+        return "generic answer"
+
+    monkeypatch.setattr(email_agent, "query_agentspace", fake_query)
+    result = run("Odd request.")
+    assert result["answer"]["tool_results"] == "generic answer" and len(seen) == 1
+
+
+def test_workflow_replaces_deprecated_agents():
+    from google.adk.agents import LoopAgent, SequentialAgent
+    assert not any(isinstance(n, (LoopAgent, SequentialAgent)) for n in email_agent.root_agent.graph.nodes)
 
 
 def test_strip_code_fences():
