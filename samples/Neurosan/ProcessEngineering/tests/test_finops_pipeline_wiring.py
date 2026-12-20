@@ -305,4 +305,28 @@ def test_finops_import_and_chunk_extractor_shape_lens_assessments_entries():
     assert "SEPARATE" in chunk_text
 
 
+def test_finops_what_if_and_baselines_are_wired(monkeypatch):
+    import importlib
 
+    from pyhocon import ConfigFactory
+
+    registries = Path(__file__).resolve().parents[1] / "registries"
+    monkeypatch.chdir(registries.parent)
+    consultant = ConfigFactory.parse_file(str(registries / "finops_consultant.hocon"))
+    tools = {t["name"]: t for t in consultant["tools"]}
+    front_man = consultant["tools"][0]
+    baselines = importlib.import_module("coded_tools.finops_consultant.assessment_baseline_tool")
+    for name in ("save_finops_baseline", "list_finops_baselines", "compare_finops_to_baseline"):
+        assert name in front_man["tools"] and name in front_man["instructions"]
+        assert getattr(baselines, tools[name]["class"].rsplit(".", 1)[1]).SCHEMA_TYPE == "finops"
+
+    # Every percentage offered to the model is one the coded tool passes on.
+    module = importlib.import_module("coded_tools.finops.simulation_tool")
+    query = ConfigFactory.parse_file(str(registries / "finops_simulation_query.hocon"))
+    simulate = next(t for t in query["tools"] if t["name"].startswith("simulate_"))
+    assert set(simulate["function"]["parameters"]["properties"]) == set(module._ASSUMPTION_ARGS)
+    sent = []
+    monkeypatch.setattr(module, "simulate_finops_savings_and_risk", lambda assumptions: sent.append(assumptions) or {})
+    tool = next(v for v in vars(module).values() if isinstance(v, type) and v.__module__ == module.__name__)
+    tool().invoke({"target_commitment_coverage_pct": 90, "other": 1}, {})
+    assert sent == [{"target_commitment_coverage_pct": 90}]

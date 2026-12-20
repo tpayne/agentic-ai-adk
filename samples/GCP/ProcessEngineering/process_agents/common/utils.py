@@ -3177,6 +3177,36 @@ def export_finops_assessment_spreadsheet(
         return f"ERROR: {e}"
 
 
+from process_interface.assessment.baselines import (  # noqa: E402
+    compare_assessment_to_baseline,
+    list_assessment_baselines,
+    save_assessment_baseline,
+)
+
+
+def save_finops_baseline(label: str = "") -> dict:
+    """Saves a copy of the current FinOps assessment as a named baseline to compare against later.
+
+    Args:
+        label: Short name for the baseline, e.g. "Q1 2027".
+    """
+    return save_assessment_baseline("finops", label)
+
+
+def list_finops_baselines() -> dict:
+    """Lists the FinOps assessment baselines saved in this session, newest first."""
+    return list_assessment_baselines("finops")
+
+
+def compare_finops_to_baseline(baseline_id: str = "") -> dict:
+    """Compares the current FinOps assessment with a saved baseline.
+
+    Args:
+        baseline_id: Baseline id or label. Leave empty for the most recent baseline.
+    """
+    return compare_assessment_to_baseline("finops", baseline_id)
+
+
 # Vendor-Neutral ITSM Maturity assessment persistence & helpers
 from process_interface.schema.itsm_maturity_json import (  # noqa: E402,F401
     load_itsm_maturity_template,
@@ -3231,6 +3261,29 @@ def export_itsm_maturity_spreadsheet(
         return _shared_export_itsm_maturity_spreadsheet(output_path, data, blank_template=blank_template)
     except ItsmMaturityMissingCriticalDataError as e:
         return f"ERROR: {e}"
+
+
+def save_itsm_maturity_baseline(label: str = "") -> dict:
+    """Saves a copy of the current ITSM maturity assessment as a named baseline to compare against later.
+
+    Args:
+        label: Short name for the baseline, e.g. "Q1 2027".
+    """
+    return save_assessment_baseline("itsm_maturity", label)
+
+
+def list_itsm_maturity_baselines() -> dict:
+    """Lists the ITSM maturity assessment baselines saved in this session, newest first."""
+    return list_assessment_baselines("itsm_maturity")
+
+
+def compare_itsm_maturity_to_baseline(baseline_id: str = "") -> dict:
+    """Compares the current ITSM maturity assessment with a saved baseline.
+
+    Args:
+        baseline_id: Baseline id or label. Leave empty for the most recent baseline.
+    """
+    return compare_assessment_to_baseline("itsm_maturity", baseline_id)
 
 
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:

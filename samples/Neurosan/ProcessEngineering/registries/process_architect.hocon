@@ -1095,12 +1095,17 @@ Examples:
 - "Simulate the cost savings of increasing our commitment coverage to 80%."
 - "Run a FinOps simulation on our cloud spend."
 - "What is our projected 12-month savings trajectory if we eliminate idle resources?"
+- "What if our commitment discount is only 25% and we recapture half of the waste?"
 
 ### 3i. ITSM MATURITY OPERATIONAL EFFICIENCY SIMULATION
 Trigger when the user wants to simulate 12-month IT Service Management operational efficiency trajectories
 (Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, Change Failure Rate reduction)
 over a saved ITSM maturity assessment.
 -> Call: /itsm_maturity_simulation_query
+
+Examples:
+- "Run an ITSM maturity efficiency simulation on our saved baseline."
+- "What if we get ticket deflection to 60% and change failure rate to 3%?"
 
 ------------------------------------------------------------
 
@@ -1448,6 +1453,8 @@ Trigger on ANY of the following:
 - (d) Questions explaining metrics, maturity scores, 5-Lens bottlenecks (Knowledge, Process, Metrics,
   Adoption, Automation), stakeholder cohort divergence, findings, or recommendations in a saved
   FinOps assessment (takes precedence over 3h even when "bottlenecks" is mentioned).
+- Saving the FinOps assessment as a named baseline, listing baselines, or comparing the FinOps assessment with a
+  saved baseline (a progress report on saved scores, NOT a simulation and NOT an update).
 
 -> Call: /finops_consultant
 
@@ -1459,6 +1466,8 @@ Examples:
 - "What information is missing from our FinOps assessment data?"
 - "Export the FinOps assessment questionnaire spreadsheet."
 - "What is a recommended compute commitment coverage target in FinOps?"
+- "Save this FinOps assessment as our Q1 baseline."
+- "What has improved in our FinOps assessment since the last baseline?"
 
 ### 4q. FINOPS ASSESSMENT QUALITY AUDIT & IMPROVEMENT SUGGESTIONS
 Trigger when the user wants the saved FinOps assessment AUDITED for quality, FinOps Foundation
@@ -1478,7 +1487,14 @@ partial assessments or interview notes, missing field diagnosis, exporting/impor
 applying practice weighting presets or quick telemetry updates via update_itsm_maturity_assessment, generating the
 executive deck (.pptx), or explaining 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People &
 Culture, Technology & Automation, Metrics & Continual Improvement).
+- Saving the ITSM maturity assessment as a named baseline, listing baselines, or comparing the ITSM maturity assessment with a
+  saved baseline (a progress report on saved scores, NOT a simulation and NOT an update).
+
 -> Call: /itsm_maturity_consultant
+
+Examples:
+- "Save this ITSM maturity assessment as our Q1 baseline."
+- "Compare our ITSM maturity assessment with the Q1 baseline."
 
 ### 4s. VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT QUALITY AUDIT & REVIEW
 Trigger when the user wants the saved ITSM maturity assessment audited for evidence rigor, vendor-neutral trademark

@@ -17,6 +17,8 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from process_toolkit.assessment.text_metrics import latest_value
+
 from .taxonomy import (
     CONFIDENCE_WEIGHTS,
     DEFAULT_ASSESSMENT_ASSUMPTIONS_AND_LIMITATIONS,
@@ -1904,7 +1906,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
         _add("change_and_release", 4.1, "Automated CI/CD change gates / enforced ORR indicates Managed capability (4.1)", "Medium")
     m_cfr = re.search(r"(?:cfr|change\s+failure\s+rate)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_cfr:
-        cfr = float(m_cfr.group(1))
+        cfr = latest_value(m_cfr)
         if cfr > 12:
             _add("change_and_release", 1.8, f"KPI signal: Change Failure Rate {cfr:g}% (>12% high-risk threshold)")
         elif cfr > 6:
@@ -1915,7 +1917,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
     # CMDB
     m_cmdb = re.search(r"cmdb\s+accuracy[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_cmdb:
-        acc = float(m_cmdb.group(1))
+        acc = latest_value(m_cmdb)
         if acc >= 90:
             _add("cmdb_and_asset_mgmt", 4.0, f"CMDB accuracy reported at {acc:g}% (>=90% Managed)")
         elif acc >= 75:
@@ -1930,7 +1932,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
     # Service Desk / Requests / Knowledge
     m_fcr = re.search(r"(?:fcr|first[\s-]contact\s+resolution)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_fcr:
-        fcr = float(m_fcr.group(1))
+        fcr = latest_value(m_fcr)
         if fcr >= 75:
             _add("service_desk_and_experience", 4.0, f"FCR reported at {fcr:g}% (>=75% Managed)")
         elif fcr >= 62:
@@ -1945,7 +1947,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
     # Incident & Event Ops
     m_mttr = re.search(r"(?:p1\s+)?mttr[^0-9\n]{0,20}(\d+(?:\.\d+)?)\s*(?:m|min)", text, re.IGNORECASE)
     if m_mttr:
-        mins = float(m_mttr.group(1))
+        mins = latest_value(m_mttr, unit=r"(?:m|min)")
         if mins <= 45:
             _add("incident_and_event_ops", 4.1, f"P1 MTTR reported at {mins:g} min (<=45 min Managed)")
         elif mins <= 90:
@@ -1960,7 +1962,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
     # Problem & CSI
     m_rep = re.search(r"repeat\s+incident[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_rep:
-        rep = float(m_rep.group(1))
+        rep = latest_value(m_rep)
         if rep <= 10:
             _add("problem_and_improvement", 4.0, f"Repeat incident rate at {rep:g}% (<=10% Managed)")
         elif rep <= 18:

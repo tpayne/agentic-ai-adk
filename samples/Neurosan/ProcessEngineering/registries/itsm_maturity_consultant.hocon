@@ -65,6 +65,18 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
      accepted objective ratings via `apply_suggested_ratings=true` + `interview_notes`, telemetry KPIs, industry
      profiles, or scope filtering via `exclude_areas` / `include_areas` / `filter_uncovered`) so JSON, Word
      report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) regenerate in lockstep.
+6b. PROGRESS AGAINST A SAVED BASELINE (RE-ASSESSMENT):
+   - "Save this as our Q1 baseline" -> call `save_itsm_maturity_baseline(label=...)`.
+   - "What has changed / improved since the baseline?" -> call `compare_itsm_maturity_to_baseline(baseline_id=...)`, passing the
+     label the user named, or nothing for the most recent one. Use `list_itsm_maturity_baselines` when asked what is saved.
+   - Before a re-assessment or a large update, if no baseline exists, offer once to save one: updating overwrites the
+     previous state. Never save one without being asked.
+   - Report ONLY what the comparison returned, and always include its `caveats`. `not_comparable` means captured on one
+     side only, and `rescored` means the rating changed while its inputs did not: neither is progress.
+   - Updating re-rates only the domains whose scored answers the update changes; every other domain keeps its saved
+     rating, and a rating the user states always stands. The overall score always reflects the saved ratings.
+   - Baselines last only as long as this session. For a longer gap, tell the user to download the assessment JSON from the
+     web client's Artefact Browser and use its Compare button next time.
 7. EXECUTIVE POWERPOINT DECK (.pptx):
    - Call `generate_executive_deck` with `schema_type="itsm_maturity"` and confirm the exact returned path.
 8. Keep scales distinct: overall `maturity_score` is 1.0-5.0 (Initial/Developing/Defined/Managed/Optimizing); individual 5-Dimension scores are 0-4 each (0-20 total).
@@ -80,7 +92,10 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
                 "next_itsm_maturity_assessment_question",
                 "record_itsm_maturity_interview_response",
                 "update_itsm_maturity_assessment",
-                "generate_executive_deck"
+                "generate_executive_deck",
+                "save_itsm_maturity_baseline",
+                "list_itsm_maturity_baselines",
+                "compare_itsm_maturity_to_baseline"
             ]
         },
         {
@@ -237,6 +252,33 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
                 }
             },
             "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool"
+        },
+        {
+            "name": "save_itsm_maturity_baseline",
+            "function": {
+                "description": "Saves a copy of the current ITSM maturity assessment as a named baseline, so progress can be measured after later updates.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"label": {"type": "string", "description": "Short name for the baseline, e.g. 'Q1 2027'."}}
+                }
+            },
+            "class": "assessment_baseline_tool.SaveItsmMaturityBaselineCodedTool"
+        },
+        {
+            "name": "list_itsm_maturity_baselines",
+            "function": {"description": "Lists the ITSM maturity assessment baselines saved in this session, newest first."},
+            "class": "assessment_baseline_tool.ListItsmMaturityBaselinesCodedTool"
+        },
+        {
+            "name": "compare_itsm_maturity_to_baseline",
+            "function": {
+                "description": "Compares the current ITSM maturity assessment with a saved baseline: overall score, domain ratings, scored items, KPIs, recommendations, and caveats on comparability.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"baseline_id": {"type": "string", "description": "Baseline id or label. Omit to use the most recent baseline."}}
+                }
+            },
+            "class": "assessment_baseline_tool.CompareItsmMaturityToBaselineCodedTool"
         }
     ]
 }

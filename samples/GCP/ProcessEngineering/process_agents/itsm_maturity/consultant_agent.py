@@ -12,6 +12,9 @@ from ..common.utils import (
     record_itsm_maturity_interview_response,
     update_itsm_maturity_assessment,
     create_executive_deck,
+    save_itsm_maturity_baseline,
+    list_itsm_maturity_baselines,
+    compare_itsm_maturity_to_baseline,
 )
 from ..common.agent_wrappers import ProcessLlmAgent
 
@@ -40,5 +43,8 @@ itsm_maturity_consultant_agent = ProcessLlmAgent(
         record_itsm_maturity_interview_response,
         update_itsm_maturity_assessment,
         create_executive_deck,
+        save_itsm_maturity_baseline,
+        list_itsm_maturity_baselines,
+        compare_itsm_maturity_to_baseline,
     ],
 )

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import copy
 import csv
-import io
 import json
 import logging
 import os
@@ -108,10 +107,12 @@ def _extract_csv_itsm_telemetry_hints(file_path: str) -> Dict[str, Any]:
     repeat incident rate %, and ticket volume)."""
     hints: Dict[str, Any] = {}
     try:
-        with open(file_path, "r", encoding="utf-8", errors="replace") as f:
-            raw = f.read(250_000)
-        reader = csv.DictReader(io.StringIO(raw))
-        rows = list(reader)
+        # utf-8-sig: Excel writes a BOM that would otherwise become part of the first header.
+        # Every row is read, since exports are usually date-ordered and a head sample would
+        # report an unrepresentative slice as the observed KPI.
+        with open(file_path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
         if not rows:
             return hints
         headers_low = {h.strip().lower(): h for h in (reader.fieldnames or []) if h}

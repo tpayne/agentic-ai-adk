@@ -4,6 +4,24 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
 
 ---
 
+## [Unreleased]
+### Added
+* **Assessment baselines (FinOps and ITSM maturity)**: save a named copy of an assessment and compare the current one with it: overall score, domain ratings, scored items, KPIs and recommendations, with caveats where the two are not comparable. Available on both ProcessEngineering ports and as three MCP tools.
+* **What-if simulation assumptions**: the FinOps and ITSM maturity simulations accept overrides for their target percentages and report the assumptions used.
+* **WebClient assessment overview**: export recommendations as CSV, and compare with a previously downloaded assessment JSON.
+
+### Fixed
+* **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.
+* **Assessment updates from free text**: "from 60% to 75%" stored the old value, "$18.5M" was stored as "$18", and lookalike words (e.g. "unallocated", "CPU utilization") were recorded as a different metric.
+* **ITSM updates deleting a domain**: "drop change failure rate to 8%" was read as a request to remove Change Management from scope.
+* **FinOps scope exclusions** removed every capability that had no domain set.
+* **Duplicate recommendation and finding IDs** after earlier records had been deleted.
+* **ITSM ticket CSV import** used only the first 250 KB of an export, and misread files with a byte order mark.
+* **ITSM savings ranges** could show the same value for both ends; the simulation now also says when its ticket cost is a default.
+* **WebClient ITSM heatmap** left out practices after the 18th, and did not appear at all for practices scored through the five dimensions.
+
+---
+
 ## [1.4.0] - 2026-11-15
 ### Added
 * **`process_interface` Compliance Chokepoint**: Introduced `shared/process_interface`, a new package mirroring `shared/process_toolkit`'s module layout 1:1 that both the Neuro-San and GCP/ADK ProcessEngineering ports now import exclusively — neither port's production code (`coded_tools/`, `process_agents/`) references `process_toolkit` directly anymore. Each switchable call resolves per-request, via `PROCESS_TOOLKIT_MODE`/`PROCESS_TOOLKIT_MCP_URL`/`PROCESS_TOOLKIT_MCP_TIMEOUT` environment variables, to either in-process execution or a real call to the `ProcessToolkitServer` MCP server. Session-local control state (`run_lock`, `loop_control`, `session_purge`, `paths`, `filenames`) always stays local regardless of mode.

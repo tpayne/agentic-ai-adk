@@ -9,9 +9,11 @@ import datetime
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from process_toolkit import paths
+from ..assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
+from ..assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
 from ..schema.finops_json import (
     load_master_finops_json,
     load_finops_template,
@@ -115,17 +117,25 @@ def _set_domain_maturity_from_scores(domain: Dict[str, Any], scores: List[float]
     domain["maturity"] = "Run" if avg >= 3.8 else ("Walk" if avg >= 2.3 else "Crawl")
 
 
-def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
-    """Recalculates domain-level maturities across ALL 9 domains using multi-question
-    averaging matching the Excel Scorecard, keeps typed financial metrics in sync,
-    and updates the executive composite maturity score."""
+def _snapshot_ratings(data: Dict[str, Any]) -> Dict[str, RatingSnapshot]:
+    return snapshot_ratings(data, "domains", _domain_field_scores)
+
+
+def _recalculate_maturities_and_score(
+    data: Dict[str, Any],
+    before: Optional[Dict[str, RatingSnapshot]] = None,
+    updated_fields: Iterable[str] = (),
+) -> None:
+    """Recalculates domain-level maturities using multi-question averaging matching the
+    Excel Scorecard, and updates the executive composite maturity score.
+
+    Every domain is re-rated unless `before` (from `_snapshot_ratings`) is given, in which
+    case only those the update affected are; see `domains_to_rerate`."""
     domains = data.setdefault("domains", {})
 
-    # Re-evaluate every domain present in `data["domains"]` from all scored choice + numeric fields
-    for d_key, d_val in domains.items():
-        if isinstance(d_val, dict):
-            scores = _domain_field_scores(data, d_key)
-            _set_domain_maturity_from_scores(d_val, scores)
+    scores = {k: _domain_field_scores(data, k) for k, v in domains.items() if isinstance(v, dict)}
+    for d_key in domains_to_rerate(data, "domains", scores, ("Crawl", "Walk", "Run"), before, updated_fields):
+        _set_domain_maturity_from_scores(domains[d_key], scores[d_key])
 
     # Calculate weighted composite average score across domains using capability_weights
     resolved_w = resolve_weights(data)
@@ -230,44 +240,41 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     if not text:
         return inferred
 
-    # Guard: avoid mis-parsing "Rate Optimization weight to 20%" or "Allocation weight to 15%"
-    # as metric values, WITHOUT stripping sibling metric clauses joined by "and"/"with"/"then"
-    # (e.g. "Apply regulated banking weights to our FinOps assessment and update commitment coverage to 72%.").
-    clauses = re.split(r"[.,;\n]+|\b(?:and|then)\b", text, flags=re.IGNORECASE)
-    metric_text = "; ".join(
-        c.strip() for c in clauses
-        if c.strip() and not re.search(r"\bweight(?:s|ed|ing)?\b", c, re.IGNORECASE)
+    # Drops weight clauses ("Rate Optimization weight to 20%") without losing sibling
+    # metric clauses ("apply banking weights and update commitment coverage to 72%").
+    metric_text = metric_clauses(text)
+
+    def _set_pct(path: str, label: str, not_after: Optional[str] = None) -> None:
+        value = find_metric(label, metric_text, not_after=not_after)
+        if value is not None:
+            inferred[path] = f"{value}%"
+
+    _set_pct(
+        "domains.rate_optimization.commitment_coverage_percentage",
+        r"commitment coverage|coverage percentage|coverage",
+        not_after=r"tag|tags|tagging|label|labels|labell?ing|test|monitoring|policy|allocation",
+    )
+    _set_pct(
+        "domains.rate_optimization.commitment_utilization_percentage",
+        r"commitment utilization|utilization percentage|utilization",
+        not_after=r"cpu|gpu|compute|memory|disk|storage|cluster|node|resource|instance|license|capacity",
+    )
+    _set_pct(
+        "domains.cost_allocation_and_metadata.allocation_percentage",
+        r"cost allocation|allocation percentage|allocation|allocated",
+    )
+    _set_pct(
+        "domains.budgeting_and_forecasting.historical_variance_percentage",
+        r"forecast variance|budget variance|variance",
+    )
+    _set_pct(
+        "domains.network_and_data_transfer.egress_spend_percentage",
+        r"egress spend|egress percentage|egress",
     )
 
-    # Commitment coverage: e.g. "commitment coverage to 85%"
-    m = re.search(r"(?:commitment coverage|coverage percentage|coverage)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["domains.rate_optimization.commitment_coverage_percentage"] = f"{m.group(1)}%"
-
-    # Commitment utilization: e.g. "commitment utilization to 95%"
-    m = re.search(r"(?:commitment utilization|utilization percentage|utilization)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["domains.rate_optimization.commitment_utilization_percentage"] = f"{m.group(1)}%"
-
-    # Cost allocation: e.g. "allocation to 88%" or "allocated percentage 88%"
-    m = re.search(r"(?:cost allocation|allocation percentage|allocation|allocated)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["domains.cost_allocation_and_metadata.allocation_percentage"] = f"{m.group(1)}%"
-
-    # Annual cloud spend: e.g. "annual spend of $18,500,000"
-    m = re.search(r"(?:annual cloud spend|annual spend|total cloud spend|total spend)[\s\w:]*?(\$[\d,]+(?:\.\d+)?(?:k|m|b)?)", metric_text, re.IGNORECASE)
-    if m:
-        inferred["executive_summary.annual_cloud_spend_estimate"] = m.group(1)
-
-    # Forecast variance: e.g. "forecast variance to 6%"
-    m = re.search(r"(?:forecast variance|budget variance|variance)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["domains.budgeting_and_forecasting.historical_variance_percentage"] = f"{m.group(1)}%"
-
-    # Egress spend: e.g. "egress to 5.2%"
-    m = re.search(r"(?:egress spend|egress percentage|egress)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["domains.network_and_data_transfer.egress_spend_percentage"] = f"{m.group(1)}%"
+    spend = find_money(r"annual cloud spend|annual spend|total cloud spend|total spend", metric_text)
+    if spend:
+        inferred["executive_summary.annual_cloud_spend_estimate"] = spend
 
     # Organization name: e.g. "organization name Acme Corp" or "legal name to Acme Global"
     m = re.search(r"(?:organization name|company name|legal name)[\s:to]+([A-Za-z0-9\s,\.\-&]+?)(?:\.|$|\n|,)", text, re.IGNORECASE)
@@ -337,7 +344,7 @@ def _upsert_finops_capabilities(
             dom_key = cap_spec.domain_key if cap_spec else ""
             dom_label = DOMAIN_DISPLAY_NAMES.get(dom_key, upd.get("domain") or "Understand Cloud Usage & Cost")
             target_row = {
-                "id": upd_id or f"CAP-{len(caps) + 1:02d}",
+                "id": upd_id or next_record_id(caps, "CAP"),
                 "domain": upd.get("domain") or dom_label,
                 "capability": upd_name or upd_id,
             }
@@ -464,7 +471,7 @@ def _upsert_finops_list_records(
         if matched is None:
             new_item = dict(rec)
             if not new_item.get("id"):
-                new_item["id"] = f"{id_prefix}-{len(existing) + 1:02d}"
+                new_item["id"] = next_record_id(existing, id_prefix)
             existing.append(new_item)
             applied.append(f"{list_key}.{new_item['id']}")
         else:
@@ -488,7 +495,9 @@ def _apply_finops_scope_filter(
     incl = [str(x).strip().lower() for x in (include_areas or []) if str(x).strip()]
 
     def _matches(name: str, terms: List[str]) -> bool:
-        n_low = str(name or "").lower().replace("_", " ")
+        n_low = str(name or "").lower().replace("_", " ").strip()
+        if not n_low:
+            return False  # "" is a substring of every term, so a blank name would match anything
         return any(t.replace("_", " ") in n_low or n_low in t.replace("_", " ") for t in terms)
 
     if isinstance(domains, dict):
@@ -591,6 +600,7 @@ def update_finops_assessment(
     if not data or not isinstance(data, dict) or not data.get("domains"):
         logger.info("No master FinOps data found; loading template fallback.")
         data = load_finops_template()
+    ratings_before = _snapshot_ratings(data)
 
     # 2. Collect field updates and capability weight updates
     all_updates: Dict[str, Any] = {}
@@ -736,8 +746,8 @@ def update_finops_assessment(
         )
         applied_keys.append("capability_weights")
 
-    # 4. Re-calculate domain maturities and weighted composite score
-    _recalculate_maturities_and_score(data)
+    # 4. Re-calculate affected domain maturities and the weighted composite score
+    _recalculate_maturities_and_score(data, ratings_before, applied_keys)
     resolved_weights = resolve_weights(data)
 
     # 5. Append revision record
@@ -800,9 +810,17 @@ def update_finops_assessment(
 
     consistency = validate_finops_consistency(data)
 
+    message = (
+        f"Successfully updated FinOps assessment based on request: '{update_request}'"
+        if applied_keys
+        else (
+            "No specific value was recognised in the request, so no assessment input was changed. "
+            "Scores were recalculated and the requested deliverables regenerated from the saved data."
+        )
+    )
     return {
         "status": "SUCCESS",
-        "message": f"Successfully updated FinOps assessment based on request: '{update_request}'",
+        "message": message,
         "updated_fields": applied_keys,
         "json_updated": True,
         "report_path": report_path,

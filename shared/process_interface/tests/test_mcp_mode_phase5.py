@@ -343,3 +343,22 @@ class TestSubprocessJsonBothModes:
 
         steps = subprocess_json.load_process_steps()
         assert [s["step_name"] for s in steps] == ["Step A"]
+
+
+class TestAssessmentBaselinesAndWhatIf:
+    def test_mcp_mode_saves_compares_and_passes_assumptions(self, mcp_mode):
+        from process_interface.assessment.baselines import (
+            compare_assessment_to_baseline,
+            list_assessment_baselines,
+            save_assessment_baseline,
+        )
+        from process_interface.finops.simulation import simulate_finops_savings_and_risk
+        from process_interface.itsm_maturity.simulation import simulate_itsm_maturity_impact
+
+        with paths.use_session("baseline-s1"):
+            for schema_type in ("finops", "itsm_maturity"):
+                assert save_assessment_baseline(schema_type, "Q1")["status"] == "NO_DATA"
+                assert list_assessment_baselines(schema_type)["count"] == 0
+                assert compare_assessment_to_baseline(schema_type)["status"] == "NO_BASELINE"
+            for simulate in (simulate_finops_savings_and_risk, simulate_itsm_maturity_impact):
+                assert "supported_assumptions" in simulate(assumptions={"unknown": 1})

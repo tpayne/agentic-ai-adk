@@ -4115,6 +4115,7 @@
     // node.
     state.dataExplorer.expandedPaths = new Set(["$"]);
     state.dataExplorer.selectedPath = null;
+    state.dataExplorer.comparison = null;
     closeArtifactDetail();
     renderArtifactsPanel();
     try {
@@ -4239,6 +4240,263 @@
     container.appendChild(section);
   }
 
+  // Recommendations as CSV, one row each, for import into a tracker. Text that a
+  // spreadsheet would run as a formula is prefixed with an apostrophe.
+  function assessmentActionsCsv(data) {
+    const rows = Array.isArray(data?.actionable_recommendations)
+      ? data.actionable_recommendations.filter((row) => row && typeof row === "object") : [];
+    if (rows.length === 0) return "";
+    const currency = assessmentValue(data.executive_summary?.currency) || "USD";
+    const columns = [
+      ["ID", (row) => row.id],
+      ["Priority", (row) => row.priority],
+      ["Action", (row) => row.title ?? row.recommendation ?? row.action],
+      ["Domain", (row) => row.domain],
+      ["Capability / practice", (row) => row.capability ?? row.practice],
+      ["Horizon", (row) => row.horizon],
+      ["Effort", (row) => row.effort],
+      ["Financial impact", (row) => row.financial_impact],
+      ["Operational impact", (row) => row.operational_impact],
+      [`Estimated annual benefit (${currency})`, (row) => row.estimated_annual_savings_usd ?? row.benefit_expected_usd],
+      ["Confidence", (row) => row.confidence],
+      ["Finding ID", (row) => row.finding_id],
+      ["Action plan", (row) => row.action_plan],
+    ];
+    const cell = (value) => {
+      if (value === null || value === undefined) return "";
+      if (typeof value === "number") return String(value);
+      let text = Array.isArray(value) ? value.map(assessmentItemText).join("\n")
+        : typeof value === "object" ? JSON.stringify(value) : String(value);
+      if (/^\s*[=+\-@]/.test(text) || /^[\t\r]/.test(text)) text = `'${text}`;
+      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const lines = [columns.map(([label]) => cell(label))];
+    for (const row of rows) lines.push(columns.map(([, read]) => cell(read(row))));
+    return lines.map((line) => line.join(",")).join("\r\n") + "\r\n";
+  }
+
+  function assessmentLabel(key) {
+    return key.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  // Which assessment a parsed JSON file holds, or "" if it isn't one.
+  function assessmentKind(data) {
+    const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
+    if (!isObject(data) || !isObject(data.executive_summary)) return "";
+    if (isObject(data.service_management_domains)) return "itsm_maturity";
+    if (isObject(data.domains)) return "finops";
+    return "";
+  }
+
+  // What changed between two assessments of the same kind. Mirrors the server's
+  // compare_assessment_to_baseline: a value present on one side only is
+  // "not comparable", and a rating that moved while the captured inputs did not
+  // is "re-rated" -- neither is progress.
+  function compareAssessments(before, after, artifact) {
+    const isFinOps = artifact === "finops";
+    const object = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+    const score = (value) => (value === null || value === undefined || value === "" ? null : maturityLabelToNum(value));
+    const change = (from, to) => {
+      if (from === null || to === null) return "not comparable";
+      if (from === to) return "unchanged";
+      return to > from ? "improved" : "declined";
+    };
+    const canonical = (value) => {
+      if (Array.isArray(value)) return value.map(canonical);
+      if (!value || typeof value !== "object") return value;
+      return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+    };
+    const inputs = (domain) => JSON.stringify(canonical(Object.fromEntries(Object.entries(domain).filter(([key, value]) =>
+      !["maturity", "evidence_confidence"].includes(key) && value !== null && value !== ""
+      && !(Array.isArray(value) && value.length === 0)))));
+    const union = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])];
+
+    const oldSummary = object(before.executive_summary);
+    const newSummary = object(after.executive_summary);
+    const overall = {
+      name: "Overall score", before: oldSummary.maturity_score, after: newSummary.maturity_score,
+      change: change(score(oldSummary.maturity_score), score(newSummary.maturity_score)),
+    };
+
+    const domainsKey = isFinOps ? "domains" : "service_management_domains";
+    const oldDomains = object(before[domainsKey]);
+    const newDomains = object(after[domainsKey]);
+    const domains = [];
+    for (const key of union(oldDomains, newDomains)) {
+      const from = object(oldDomains[key]);
+      const to = object(newDomains[key]);
+      if (!assessmentValue(from.maturity) && !assessmentValue(to.maturity)) continue;
+      let result = change(score(from.maturity), score(to.maturity));
+      if (["improved", "declined"].includes(result) && inputs(from) === inputs(to)) result = "re-rated";
+      domains.push({ name: assessmentLabel(key), before: from.maturity, after: to.maturity, change: result });
+    }
+
+    const scores = (data) => {
+      const found = {};
+      const rows = data[isFinOps ? "capabilities" : "practice_assessments"];
+      for (const row of Array.isArray(rows) ? rows : []) {
+        const name = assessmentValue(row?.[isFinOps ? "capability" : "practice"]) || assessmentValue(row?.name);
+        const value = assessedItemScore(row, "current");
+        if (name && value !== null) found[name] = value;
+      }
+      return found;
+    };
+    const oldScores = scores(before);
+    const newScores = scores(after);
+    const items = union(oldScores, newScores)
+      .map((name) => ({
+        name, before: oldScores[name], after: newScores[name],
+        change: change(score(oldScores[name]), score(newScores[name])),
+      }))
+      .filter((entry) => entry.change !== "unchanged");
+
+    // Shown as plain before/after: whether a higher value is better differs per KPI.
+    const kpiValues = (data) => {
+      const found = {};
+      const blocks = isFinOps ? Object.values(object(data.domains)) : [object(data.operational_kpis)];
+      for (const block of blocks) {
+        for (const [key, value] of Object.entries(object(block))) {
+          if (isFinOps && !/_(percentage|count)$/.test(key)) continue;
+          const text = assessmentValue(value);
+          if (text) found[key] = text;
+        }
+      }
+      return found;
+    };
+    const oldKpis = kpiValues(before);
+    const newKpis = kpiValues(after);
+    const kpis = union(oldKpis, newKpis)
+      .filter((key) => oldKpis[key] !== newKpis[key])
+      .map((key) => ({ name: assessmentLabel(key), before: oldKpis[key], after: newKpis[key], change: "" }));
+
+    const caveats = [];
+    const organization = (data) => assessmentValue(object(data.document_metadata).organization_name);
+    if (organization(before).toLowerCase() !== organization(after).toLowerCase()) {
+      caveats.push(`Organization differs: "${organization(before)}" in the file, "${organization(after)}" now.`);
+    }
+    const weights = (data) => JSON.stringify(canonical(object(data[isFinOps ? "capability_weights" : "practice_weights"])));
+    if (weights(before) !== weights(after)) {
+      caveats.push("Scoring weights changed, so part of the overall score change may come from weighting.");
+    }
+    if (domains.some((entry) => entry.change === "not comparable")) {
+      caveats.push("Some domains are rated on one side only, which affects the overall score.");
+    }
+    if (domains.some((entry) => entry.change === "re-rated")) {
+      caveats.push("Domains marked re-rated changed rating without any change to their captured inputs, "
+        + "which may also move the overall score.");
+    }
+    return { overall, domains, items, kpis, caveats };
+  }
+
+  function appendAssessmentChanges(container, title, entries) {
+    if (entries.length === 0) return;
+    const section = document.createElement("section");
+    section.className = "assessment-overview-section assessment-domain-scores assessment-changes";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    const list = document.createElement("ul");
+    for (const entry of entries) {
+      const row = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = entry.name;
+      const value = document.createElement("strong");
+      const beforeText = assessmentValue(entry.before) || "not captured";
+      const afterText = assessmentValue(entry.after) || "not captured";
+      value.textContent = (beforeText === afterText ? afterText : `${beforeText} → ${afterText}`)
+        + (entry.change ? ` (${entry.change})` : "");
+      if (entry.change === "improved" || entry.change === "declined") value.className = `assessment-${entry.change}`;
+      row.append(name, value);
+      list.appendChild(row);
+    }
+    section.append(heading, list);
+    container.appendChild(section);
+  }
+
+  function appendAssessmentComparison(overview, data, artifact) {
+    const comparison = state.dataExplorer.comparison;
+    if (!comparison) return;
+    const result = compareAssessments(comparison.data, data, artifact);
+    const panel = document.createElement("div");
+    panel.className = "assessment-comparison";
+    const heading = document.createElement("h2");
+    heading.textContent = `Changes since ${comparison.filename}`;
+    panel.appendChild(heading);
+    for (const caveat of result.caveats) {
+      const note = document.createElement("p");
+      note.className = "assessment-caveat";
+      note.textContent = caveat;
+      panel.appendChild(note);
+    }
+    appendAssessmentChanges(panel, "Overall and domains", [result.overall, ...result.domains]);
+    appendAssessmentChanges(panel, artifact === "finops" ? "Capability scores that changed" : "Practice scores that changed", result.items);
+    appendAssessmentChanges(panel, "Metrics that changed", result.kpis);
+    overview.appendChild(panel);
+  }
+
+  async function exportAssessmentActions() {
+    const { raw, artifact } = state.dataExplorer;
+    const csv = assessmentActionsCsv(raw);
+    if (!csv) return;
+    // The byte order mark makes Excel read the file as UTF-8.
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const result = await saveFile(blob, `${artifact}_actions.csv`, {
+      description: "CSV file", accept: { "text/csv": [".csv"] },
+    });
+    if (result) toast("Actions exported.");
+  }
+
+  function chooseAssessmentToCompare() {
+    const { artifact, raw } = state.dataExplorer;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      let data = null;
+      try {
+        data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      } catch {
+        toast("That file isn't valid JSON.");
+        return;
+      }
+      if (state.dataExplorer.raw !== raw) return; // another artifact was loaded meanwhile
+      if (assessmentKind(data) !== artifact) {
+        toast(`That file isn't ${artifact === "finops" ? "a FinOps" : "an ITSM maturity"} assessment.`);
+        return;
+      }
+      state.dataExplorer.comparison = { filename: file.name, data };
+      renderAssessmentOverview(raw, artifact);
+      el.assessmentOverview.scrollTop = 0;
+    });
+    input.click();
+  }
+
+  function appendAssessmentActions(overview, data) {
+    const bar = document.createElement("div");
+    bar.className = "assessment-actions";
+    const addButton = (label, title, onClick) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-secondary";
+      button.textContent = label;
+      button.title = title;
+      button.addEventListener("click", onClick);
+      bar.appendChild(button);
+    };
+    if (assessmentActionsCsv(data)) {
+      addButton("Export actions (CSV)", "Save the recommendations as a spreadsheet", exportAssessmentActions);
+    }
+    addButton("Compare…", "Compare with an assessment JSON you downloaded earlier", chooseAssessmentToCompare);
+    if (state.dataExplorer.comparison) {
+      addButton("Clear comparison", "Hide the comparison", () => {
+        state.dataExplorer.comparison = null;
+        renderAssessmentOverview(data, state.dataExplorer.artifact);
+      });
+    }
+    overview.appendChild(bar);
+  }
+
   function renderAssessmentOverview(data, artifact) {
     const overview = el.assessmentOverview;
     overview.replaceChildren();
@@ -4258,6 +4516,11 @@
       organization.className = "assessment-overview-organization";
       organization.textContent = metadata.organization_name;
       overview.appendChild(organization);
+    }
+
+    if (assessmentKind(data) === artifact) {
+      appendAssessmentActions(overview, data);
+      appendAssessmentComparison(overview, data, artifact);
     }
 
     const metrics = document.createElement("div");
@@ -4311,7 +4574,7 @@
     if (domains && typeof domains === "object" && !Array.isArray(domains)) {
       const scoredDomains = Object.entries(domains)
         .map(([name, details]) => ({
-          name: name.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+          name: assessmentLabel(name),
           maturity: details && typeof details === "object"
             ? details.maturity ?? details.current_maturity ?? details.maturity_score : null,
         }))
@@ -6635,6 +6898,24 @@
     return null;
   }
 
+  // A practice's or capability's "current" or "target" score. An ITSM practice
+  // may be scored through its five 0-4 dimensions instead of a stored score; the
+  // 1.0-4.8 scale matches the server's derive_maturity_from_5_dimensions.
+  function assessedItemScore(item, side) {
+    if (!item || typeof item !== "object" || item.assessed === false) return null;
+    const stored = maturityLabelToNum(item[`${side}_score`] ?? item[`${side}_maturity`]);
+    if (stored !== null) return stored;
+    const dimensions = item[`${side}_dimensions`];
+    if (!dimensions || typeof dimensions !== "object") return null;
+    const values = ["governance", "process", "people", "automation", "metrics"]
+      .map((key) => dimensions[key])
+      .filter((value) => typeof value === "number" && Number.isFinite(value))
+      .map((value) => Math.min(4, Math.max(0, value)));
+    if (values.length === 0) return null;
+    const ratio = values.reduce((sum, value) => sum + value, 0) / (4 * values.length);
+    return Math.round((1 + ratio * 3.8) * 100) / 100;
+  }
+
   function buildChartSpecsFromJsonArtifact(artifactName, data, view = "default") {
     if (!data || typeof data !== "object") return [];
     const specs = [];
@@ -6857,14 +7138,15 @@
       }
       const practices = Array.isArray(data.practice_assessments) ? data.practice_assessments : [];
       if ((wantAll || normView === "heatmap") && practices.length) {
-        const hasAnyTarget = practices.some((p) => p && maturityLabelToNum(p.target_score ?? p.target_maturity) !== null);
+        const hasAnyTarget = practices.some((p) => assessedItemScore(p, "target") !== null);
         const rows = [];
         const values = [];
         const cellLabels = [];
-        practices.slice(0, 18).forEach((p) => {
-          if (!p || typeof p !== "object") return;
-          const cur = maturityLabelToNum(p.current_score ?? p.current_maturity);
-          const tgt = maturityLabelToNum(p.target_score ?? p.target_maturity);
+        const scored = practices.filter((p) => assessedItemScore(p, "current") !== null);
+        const maxRows = 24; // the renderer rejects larger heatmaps
+        scored.slice(0, maxRows).forEach((p) => {
+          const cur = assessedItemScore(p, "current");
+          const tgt = assessedItemScore(p, "target");
           if (cur !== null) {
             rows.push(String(p.practice || p.name || "Practice"));
             if (hasAnyTarget && tgt !== null) {
@@ -6882,7 +7164,8 @@
         if (rows.length) {
           specs.push({
             type: "heatmap",
-            title: "ITSM Practice Maturity RAG Heatmap",
+            title: "ITSM Practice Maturity RAG Heatmap"
+              + (scored.length > maxRows ? ` (first ${maxRows} of ${scored.length})` : ""),
             colorScale: "rag",
             rows,
             columns: hasAnyTarget ? ["Current", "Target"] : ["Current"],

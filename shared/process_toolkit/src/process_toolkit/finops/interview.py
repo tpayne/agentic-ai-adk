@@ -28,6 +28,7 @@ from .spreadsheet import _set_nested_val
 from .update import (
     _parse_metrics_from_text,
     _recalculate_maturities_and_score,
+    _snapshot_ratings,
     update_finops_assessment,
 )
 from .validation import (
@@ -463,6 +464,7 @@ def record_finops_interview_response(
         _save_interview_json_safe(data)
 
     elif status_norm == "answered":
+        ratings_before = _snapshot_ratings(data)
         sid = step_id or (next_finops_assessment_question(data=data).get("next_question") or {}).get("step_id") or ""
         step = _FINOPS_STEP_BY_ID.get(sid)
         if answer_text:
@@ -498,7 +500,7 @@ def record_finops_interview_response(
             if findings_to_add:
                 recorded_fields.extend(_upsert_finops_list_records(data, "observations_and_findings", findings_to_add, "FIND"))
 
-        _recalculate_maturities_and_score(data)
+        _recalculate_maturities_and_score(data, ratings_before, recorded_fields)
         state["status"] = "in_progress"
         _save_interview_json_safe(data)
 

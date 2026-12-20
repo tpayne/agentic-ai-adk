@@ -299,6 +299,12 @@ generated yet" apart from "here's an empty template".
   corresponding values are present: maturity/target/benchmark scores, confidence, spend or savings,
   domain maturity, strengths, gaps, and priority actions. The full assessment remains available in
   the tree below; missing summary fields are omitted rather than inferred.
+  - **Export actions (CSV)** saves the recommendations, one per row, for a spreadsheet or tracker.
+  - **Compare…** takes an assessment JSON you downloaded earlier (it is read in the browser, not
+    uploaded) and shows what changed: overall score, domain ratings, capability or practice scores,
+    and metrics. Values captured on one side only are marked *not comparable*, and ratings that moved
+    without any change to their inputs are marked *re-rated*. Use this to measure progress
+    across sessions: server-side baselines are removed with their session.
 - Switching the artifact, or hitting refresh, clears any open detail panel and resets the tree back
   to just the root expanded, since an expand/selection state built against one artifact's shape has
   no guaranteed correspondence to the other's (or to a re-run pipeline's updated shape).

@@ -13,6 +13,7 @@ import math
 import re
 
 from .validation import get_captured_organization_name
+from process_toolkit.assessment.what_if import invalid_assumptions_result, resolve_assumptions
 from process_toolkit.schema.finops_json import load_master_finops_json
 
 
@@ -51,7 +52,18 @@ def _parse_percentage(val: Any) -> Optional[float]:
         return None
 
 
-def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+DEFAULT_ASSUMPTIONS: Dict[str, float] = {
+    "target_commitment_coverage_pct": 80.0,
+    "blended_commitment_discount_pct": 35.0,
+    "compute_pool_share_pct": 60.0,
+    "workload_recapture_pct": 70.0,
+}
+
+
+def simulate_finops_savings_and_risk(
+    data: Optional[Dict[str, Any]] = None,
+    assumptions: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Simulates rate optimization, workload waste elimination, and 12-month
     cost trajectory scenarios for the active FinOps assessment baseline.
 
@@ -60,7 +72,13 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     prevent double counting, and skips levers already at or above target.
     Never fabricates a default organization name, annual cloud spend, commitment
     coverage, or maturity level when those values have not been captured.
+
+    `assumptions` overrides any of `DEFAULT_ASSUMPTIONS` (percentages, 0-100) for a
+    what-if run; the saved assessment is never changed.
     """
+    model, overridden, problems = resolve_assumptions(DEFAULT_ASSUMPTIONS, assumptions)
+    if problems:
+        return invalid_assumptions_result(problems, DEFAULT_ASSUMPTIONS)
     if data is None:
         data = load_master_finops_json()
 
@@ -104,7 +122,7 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     projected_workload_savings_annual = 0.0
     if workload_maturity in waste_rates:
         current_waste_rate = waste_rates[workload_maturity]
-        projected_workload_savings_annual = annual_spend * current_waste_rate * 0.70  # Recapture 70% of waste
+        projected_workload_savings_annual = annual_spend * current_waste_rate * (model["workload_recapture_pct"] / 100.0)
         # Tailor action wording to actual captured controls (never contradict 0 unattached disks or >=80% scheduling)
         from .validation import _is_zero_disk_count
 
@@ -146,17 +164,18 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     # 2. Rate Optimization Modeling AFTER workload netting (only when coverage < target)
     rate_domain = domains.get("rate_optimization") or {}
     current_coverage = _parse_percentage(rate_domain.get("commitment_coverage_percentage"))
-    target_coverage = 80.0
+    target_coverage = model["target_commitment_coverage_pct"]
     projected_rate_savings_annual = 0.0
     if current_coverage is not None:
         coverage_gap = max(0.0, target_coverage - current_coverage)
         if coverage_gap > 0.0:
-            # Sequential netting: apply 60% compute pool share to POST-rightsizing spend
+            # Sequential netting: apply the compute pool share to POST-rightsizing spend
             net_spend_after_workload = max(0.0, annual_spend - projected_workload_savings_annual)
-            compute_pool = net_spend_after_workload * 0.60
+            compute_pool = net_spend_after_workload * (model["compute_pool_share_pct"] / 100.0)
             uncommitted_on_demand_compute = compute_pool * (coverage_gap / 100.0)
-            # Blended 1-yr/3-yr commitment discount achieves ~35% average savings on on-demand
-            projected_rate_savings_annual = uncommitted_on_demand_compute * 0.35
+            projected_rate_savings_annual = uncommitted_on_demand_compute * (
+                model["blended_commitment_discount_pct"] / 100.0
+            )
             simulated_recommendations.append({
                 "category": "Rate Optimization",
                 "action": (
@@ -204,22 +223,27 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
         })
 
     result: Dict[str, Any] = {
-        "scenario_name": "Conservative 12-Month What-If Efficiency Model (Workload + Commitment Coverage Only)",
+        "scenario_name": (
+            "Custom 12-Month What-If Efficiency Model (User-Supplied Assumptions)"
+            if overridden
+            else "Conservative 12-Month What-If Efficiency Model (Workload + Commitment Coverage Only)"
+        ),
         "scenario_purpose": (
-            "Independent bottom-up stress test covering only post-rightsized commitment coverage gaps (to 80% target) "
-            "and maturity-band workload waste recapture — excludes database/licensing/network/architecture initiatives "
+            "Independent bottom-up stress test covering only post-rightsized commitment coverage gaps "
+            f"(to {target_coverage:g}% target) and maturity-band workload waste recapture — excludes database/licensing/network/architecture initiatives "
             "captured in the broader Executive Summary range."
         ),
         "savings_classification": "Estimated",
         "overlap_netting_applied": True,
         "assumptions": {
-            "compute_pool_share_pct": 60.0,
+            "compute_pool_share_pct": model["compute_pool_share_pct"],
             "target_commitment_coverage_pct": target_coverage,
-            "blended_commitment_discount_pct": 35.0,
+            "blended_commitment_discount_pct": model["blended_commitment_discount_pct"],
             "workload_waste_rate_by_maturity": waste_rates,
-            "workload_recapture_factor": 0.70,
+            "workload_recapture_factor": round(model["workload_recapture_pct"] / 100.0, 4),
             "phasing_ramp": "Months 1-3: 35% | Months 4-7: 45% | Months 8-12: 20%",
         },
+        "overridden_assumptions": overridden,
         "organization_name": org_name,
         "baseline_annual_spend": round(annual_spend, 2),
         "baseline_monthly_spend": round(monthly_spend, 2),
@@ -235,7 +259,7 @@ def simulate_finops_savings_and_risk(data: Optional[Dict[str, Any]] = None) -> D
     }
     if not simulated_recommendations:
         result["note"] = (
-            "No actionable commitment coverage gap (below 80%) or workload waste maturity input was found; "
+            f"No actionable commitment coverage gap (below {target_coverage:g}%) or workload waste maturity input was found; "
             "what-if savings projections remain $0."
         )
     return result

@@ -81,6 +81,37 @@ class TestUpdateFinopsAssessment:
         assert result["overall_maturity"] in ("Run", "Walk", "Crawl")
 
 
+class TestAssessmentBaselines:
+    async def test_save_update_and_compare_stay_within_the_session(self):
+        async with Client(server.mcp) as client:
+            async def call(name, **args):
+                return (await client.call_tool(name, args)).data
+
+            template = await call("load_template", schema_type="finops")
+            template["document_metadata"].update(organization_name="Northwind Cloud", title="FinOps Assessment")
+            template["domains"]["rate_optimization"].update(commitment_coverage_percentage="55%", maturity="Walk")
+            await call("persist_json", schema_type="finops", data=template, session_id="base-1")
+
+            saved = await call("save_assessment_baseline", schema_type="finops", label="Q1", session_id="base-1")
+            assert saved["status"] == "SUCCESS"
+            await call(
+                "update_finops_assessment", update_request="move commitment coverage from 55% to 90%",
+                regenerate_report=False, regenerate_spreadsheet=False, session_id="base-1",
+            )
+            result = await call("compare_assessment_to_baseline", schema_type="finops", baseline_id="Q1", session_id="base-1")
+            kpi = next(k for k in result["kpis"] if k["field"] == "commitment_coverage_percentage")
+            assert (kpi["before"], kpi["after"], kpi["direction"]) == (55, 90, "improved")
+
+            other = await call("list_assessment_baselines", schema_type="finops", session_id="base-2")
+            assert other["count"] == 0
+
+    @pytest.mark.parametrize("tool_name", ["simulate_finops", "simulate_itsm_maturity"])
+    async def test_simulations_refuse_unknown_assumptions(self, tool_name):
+        async with Client(server.mcp) as client:
+            result = (await client.call_tool(tool_name, {"assumptions": {"unknown": 1}, "session_id": "s1"})).data
+        assert result["supported_assumptions"]
+
+
 class TestLoadMasterJson:
     async def test_returns_empty_dict_when_nothing_saved(self):
         async with Client(server.mcp) as client:

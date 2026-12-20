@@ -140,7 +140,9 @@ skip/xfail markers.
    dataset, refreshed periodically, would materially strengthen the peer-comparison
    deliverable. **Effort: M** — mostly a data-sourcing problem, not a code problem; the
    rendering/override plumbing already exists and would barely change.
-3. **Parameterized/interactive what-if scenario comparison.** §2.2 wires the simulation
+3. **Parameterized/interactive what-if scenario comparison.** *Partly done (December 2026):* both
+   simulation engines take an `assumptions` override, exposed as arguments on both ports' simulation
+   agents. Still open: rendering scenarios side by side in the deck. Original note: §2.2 wires the simulation
    engine in as one fixed scenario. `simulate_finops_savings_and_risk` hardcodes its own
    targets (80% coverage, 35% discount rate, fixed waste-rate table). A natural next step:
    let the assessor vary those assumptions and render 2–3 scenarios side by side on the same
@@ -183,7 +185,11 @@ make the relevant slide disappear, not render with zeros).
    Confirmed absent by the same method as the FinOps equivalent — only local CSV ingestion
    exists, and platform *names* appear only as free-text questionnaire choices. Same
    priority/effort/security caveats as §3.2 item 1. **Effort: L**.
-2. **Automated multi-period snapshot diffing.** `maturity_history` already exists in the
+2. **Automated multi-period snapshot diffing.** *Done (December 2026) for FinOps and ITSM:*
+   `process_toolkit/assessment/baselines.py` saves named baselines and compares the current
+   assessment with one; the WebClient compares with a previously downloaded JSON, which covers gaps
+   longer than a session. Still open: a chart/slide of the differences, and feeding
+   `maturity_history` automatically. Original note: `maturity_history` already exists in the
    schema and renders as a trend chart, but it's populated manually/by the LLM — there's no
    tool that saves a dated snapshot of the current assessment and auto-diffs it against the
    prior persisted run for a governed quarterly re-assessment cycle. **Effort: M**. Sketch:
@@ -210,6 +216,10 @@ make the relevant slide disappear, not render with zeros).
    text only; no statistically-rolled-up CSAT/eNPS-style survey scoring. **Effort: S**.
 
 ### 3.5 Shared backlog item — ticketing-export CSV (FinOps + ITSM)
+
+*Partly done (December 2026):* the WebClient's Artefact Browser exports
+`actionable_recommendations` as CSV for either backend, built in the browser so no port needs new
+wiring. Roadmap items and a server-side or tool-specific export are still open.
 
 Both products' `actionable_recommendations`/`roadmap` are rendered into documents only —
 there's no export path into a Jira/ServiceNow/Asana-importable backlog, so turning a

@@ -14,6 +14,8 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from process_toolkit.assessment.text_metrics import latest_value
+
 # Single-source-of-truth maturity thresholds (1.0–5.0 scale) & framework metadata
 FINOPS_WALK_THRESHOLD: float = 2.3
 FINOPS_RUN_THRESHOLD: float = 3.8
@@ -440,9 +442,9 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
         signals.setdefault(dom, []).append({"score": score, "reason": reason, "confidence": conf})
 
     # 1. Cost Allocation & Tagging
-    m_tag = re.search(r"(?:tag(?:ging|ged)?|allocat(?:ed|ion))[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    m_tag = re.search(r"\b(?:tag(?:ging|ged|s)?\b|allocat(?:ed|ion))[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_tag:
-        pct = float(m_tag.group(1))
+        pct = latest_value(m_tag)
         if pct >= 85:
             _add("cost_allocation_and_metadata", 4.5, f"Tagging/allocation reported at {pct:g}% (>=85% Run threshold)")
         elif pct >= 60:
@@ -451,7 +453,7 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
             _add("cost_allocation_and_metadata", 1.5, f"Tagging/allocation reported at {pct:g}% (<60% Crawl threshold)")
     m_unalloc = re.search(r"unallocated[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_unalloc:
-        pct = float(m_unalloc.group(1))
+        pct = latest_value(m_unalloc)
         if pct <= 10:
             _add("cost_allocation_and_metadata", 4.5, f"Unallocated spend is {pct:g}% (<=10% Run threshold)")
         elif pct <= 25:
@@ -466,7 +468,7 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
     # 2. Forecasting & Budgeting
     m_var = re.search(r"(?:forecast\s+)?variance[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_var:
-        pct = float(m_var.group(1))
+        pct = latest_value(m_var)
         if pct <= 10:
             _add("budgeting_and_forecasting", 4.5, f"Forecast variance at {pct:g}% (<=10% Run threshold)")
         elif pct <= 20:
@@ -479,9 +481,9 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
         _add("budgeting_and_forecasting", 4.2, "Automated anomaly response / driver-based forecasting (Run)", "Medium")
 
     # 3. Rate Optimization
-    m_ri = re.search(r"(?:commitment|ri|reservation|savings\s+plan|cud)[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
+    m_ri = re.search(r"\b(?:commitments?|ris?|reservations?|savings\s+plans?|cuds?)\b[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_ri:
-        pct = float(m_ri.group(1))
+        pct = latest_value(m_ri)
         if pct >= 75:
             _add("rate_optimization", 4.5, f"Commitment coverage/utilization reported at {pct:g}% (>=75% Run threshold)")
         elif pct >= 40:

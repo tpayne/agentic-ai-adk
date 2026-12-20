@@ -39,13 +39,29 @@ scenarios and explain financial impact trajectories for the saved FinOps assessm
    - WORKLOAD WASTE RECLAMATION: Savings from non-production scheduling, orphaned storage purge, and rightsizing.
    - 12-MONTH TRAJECTORY & CASH IMPACT: Walk through Phase 1 Quick Wins, Phase 2 Foundations, and Phase 3 Scale.
    - SUMMARY: First-year cash savings and year-end run-rate reduction.
+
+WHAT-IF ASSUMPTIONS: if the user names a target or assumption (e.g. "what if we reach 90% coverage"), pass it as the matching
+percentage argument; otherwise omit the arguments and use the defaults. To compare scenarios, call the tool once per
+scenario and show them side by side. Always state the assumptions used (from `assumptions`), naming any in
+`overridden_assumptions` as the user's own. If status is ERROR, relay the reason instead of estimating.
 """,
             "tools": ["simulate_finops_savings", "load_full_finops_context"]
         },
 
         {
             "name": "simulate_finops_savings",
-            "function": {"description": "Runs the quantitative FinOps cost and savings simulation over the current assessment baseline."},
+            "function": {
+                "description": "Runs the quantitative FinOps cost and savings simulation over the current assessment baseline. Optional percentages (0-100) run a what-if scenario without changing the saved assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "target_commitment_coverage_pct": {"type": "number", "description": "Commitment coverage to aim for (default 80)."},
+                        "blended_commitment_discount_pct": {"type": "number", "description": "Average discount commitments achieve over on-demand (default 35)."},
+                        "compute_pool_share_pct": {"type": "number", "description": "Share of spend that is commitment-eligible compute (default 60)."},
+                        "workload_recapture_pct": {"type": "number", "description": "Share of identified waste recovered within the year (default 70)."}
+                    }
+                }
+            },
             "class": "simulation_tool.SimulateFinopsSavingsCodedTool"
         },
         {

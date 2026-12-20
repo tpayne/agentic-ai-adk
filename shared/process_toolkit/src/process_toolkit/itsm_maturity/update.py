@@ -15,8 +15,10 @@ from __future__ import annotations
 import datetime
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
+from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
+from process_toolkit.assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
 from process_toolkit.schema.itsm_maturity_json import (
     load_master_itsm_maturity_json,
     persist_final_itsm_maturity_json,
@@ -111,19 +113,37 @@ def _domain_field_scores(data: Dict[str, Any], domain_key: str) -> List[float]:
     return cap_scores
 
 
-def _recalculate_maturities_and_score(data: Dict[str, Any]) -> None:
-    """Recalculates all 8 domain maturities via multi-question averaging and
+def _snapshot_ratings(data: Dict[str, Any]) -> Dict[str, RatingSnapshot]:
+    return snapshot_ratings(data, "service_management_domains", _domain_field_scores)
+
+
+def _recalculate_maturities_and_score(
+    data: Dict[str, Any],
+    before: Optional[Dict[str, RatingSnapshot]] = None,
+    updated_fields: Iterable[str] = (),
+) -> None:
+    """Recalculates domain maturities via multi-question averaging and
     updates `executive_summary.maturity_score` and `overall_maturity` using
-    continuous domain averages (matching Excel Scorecard K10:K17 exactly)."""
+    continuous domain averages (matching Excel Scorecard K10:K17 exactly).
+
+    Every domain is re-rated unless `before` (from `_snapshot_ratings`) is given, in which
+    case only those the update affected are; see `domains_to_rerate`."""
     domains = data.setdefault("service_management_domains", {})
     continuous_domain_scores: Dict[str, float] = {}
-    for d_key, d_val in domains.items():
-        if isinstance(d_val, dict):
-            scores = _domain_field_scores(data, d_key)
-            if scores:
-                mean_score = sum(scores) / len(scores)
-                continuous_domain_scores[d_key] = mean_score
-                d_val["maturity"] = score_to_maturity_level(mean_score)
+    scores = {k: _domain_field_scores(data, k) for k, v in domains.items() if isinstance(v, dict)}
+    rerate = domains_to_rerate(
+        data, "service_management_domains", scores, MATURITY_SCORE_MAP, before, updated_fields
+    )
+    for d_key, d_scores in scores.items():
+        if not d_scores:
+            continue
+        mean_score = sum(d_scores) / len(d_scores)
+        level = score_to_maturity_level(mean_score)
+        if d_key in rerate:
+            domains[d_key]["maturity"] = level
+        # A kept rating that differs from the calculated one counts at its own value below.
+        if domains[d_key].get("maturity") == level:
+            continuous_domain_scores[d_key] = mean_score
 
     resolved_w = resolve_weights(data)
     sc_weights = resolved_w["scorecard_area_weights"]
@@ -216,47 +236,29 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     if not text:
         return inferred
 
-    clauses = re.split(r"[.,;\n]+|\b(?:and|then)\b", text, flags=re.IGNORECASE)
-    metric_text = "; ".join(
-        c.strip() for c in clauses
-        if c.strip() and not re.search(r"\bweight(?:s|ed|ing)?\b", c, re.IGNORECASE)
+    metric_text = metric_clauses(text)
+
+    def _set_metric(path: str, label: str, unit: str = "%") -> None:
+        value = find_metric(label, metric_text, unit=unit)
+        if value is not None:
+            inferred[f"service_management_domains.{path}"] = f"{value}%" if unit == "%" else value
+
+    _set_metric("service_desk_and_experience.first_contact_resolution_percentage", r"fcr|first[\s-]contact\s+resolution")
+    _set_metric("service_desk_and_experience.self_service_deflection_percentage", r"self[\s-]service\s+deflection|deflection")
+    _set_metric(
+        "incident_and_event_ops.p1_mttr_minutes",
+        r"p1\s+mttr|major\s+incident\s+mttr|mttr",
+        unit=r"(?:minutes?|mins?|m)\b",
     )
+    _set_metric("change_and_release.change_failure_rate_percentage", r"cfr|change\s+failure\s+rate")
+    _set_metric("change_and_release.standard_automated_change_percentage", r"standard\s+(?:automated\s+)?change")
+    _set_metric("cmdb_and_asset_mgmt.cmdb_accuracy_percentage", r"cmdb\s+(?:accuracy|health)")
+    _set_metric("service_levels_and_resilience.sla_attainment_percentage", r"sla\s+attainment|sla\s+compliance")
+    _set_metric("problem_and_improvement.repeat_incident_rate_percentage", r"repeat\s+incident")
 
-    m = re.search(r"(?:fcr|first[\s-]contact\s+resolution)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.service_desk_and_experience.first_contact_resolution_percentage"] = f"{m.group(1)}%"
-
-    m = re.search(r"(?:deflection|self[\s-]service\s+deflection)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.service_desk_and_experience.self_service_deflection_percentage"] = f"{m.group(1)}%"
-
-    m = re.search(r"(?:p1\s+mttr|major\s+incident\s+mttr|mttr)[\s\w]*?(\d+(?:\.\d+)?)\s*(?:min|minutes?|m\b)", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.incident_and_event_ops.p1_mttr_minutes"] = m.group(1)
-
-    m = re.search(r"(?:cfr|change\s+failure\s+rate)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.change_and_release.change_failure_rate_percentage"] = f"{m.group(1)}%"
-
-    m = re.search(r"(?:standard\s+(?:automated\s+)?change)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.change_and_release.standard_automated_change_percentage"] = f"{m.group(1)}%"
-
-    m = re.search(r"(?:cmdb\s+(?:accuracy|health))[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.cmdb_and_asset_mgmt.cmdb_accuracy_percentage"] = f"{m.group(1)}%"
-
-    m = re.search(r"(?:sla\s+attainment|sla\s+compliance)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.service_levels_and_resilience.sla_attainment_percentage"] = f"{m.group(1)}%"
-
-    m = re.search(r"(?:repeat\s+incident)[\s\w]*?(\d+(?:\.\d+)?)\s*%", metric_text, re.IGNORECASE)
-    if m:
-        inferred["service_management_domains.problem_and_improvement.repeat_incident_rate_percentage"] = f"{m.group(1)}%"
-
-    m = re.search(r"(?:annual\s+(?:it\s+)?ops\s+spend|it\s+operations\s+spend|annual\s+spend)[\s\w:]*?(\$[\d,]+(?:\.\d+)?(?:k|m|b)?)", metric_text, re.IGNORECASE)
-    if m:
-        inferred["executive_summary.annual_it_ops_spend_estimate"] = m.group(1)
+    spend = find_money(r"annual\s+(?:it\s+)?ops\s+spend|it\s+operations\s+spend|annual\s+spend", metric_text)
+    if spend:
+        inferred["executive_summary.annual_it_ops_spend_estimate"] = spend
 
     m = re.search(r"(?:organization name|company name|legal name)[\s:to]+([A-Za-z0-9\s,\.\-&]+?)(?:\.|$|\n|,)", text, re.IGNORECASE)
     if m:
@@ -265,6 +267,17 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
             inferred["document_metadata.organization_name"] = org
 
     return inferred
+
+
+# "Drop CFR to 8%" and "remove the finding about CAB" use the same verbs as "drop CMDB", but
+# neither asks for an area of the assessment to be deleted.
+_NOT_A_SCOPE_AREA_RE = re.compile(
+    r"\d\s*%|\b(?:to|by|from|below|under)\s+\$?\d"
+    r"|\b(?:findings?|recommendations?|risks|actions|roadmap)\b"
+    r"|\b(?:mttr|fcr|cfr|rates?|percentage|deflection|accuracy|attainment|spend|costs?|volume)\b"
+    r"|^(?:update|set|add|increase|decrease|raise|lower|reduce|improve|apply|record|save|regenerate|change\s+the)\b",
+    re.IGNORECASE,
+)
 
 
 def _parse_scope_filters_from_text(text: str) -> Dict[str, Any]:
@@ -303,7 +316,7 @@ def _parse_scope_filters_from_text(text: str) -> Dict[str, Any]:
         terms = []
         for p in parts:
             t = p.strip(" .;,\"'")
-            if t and len(t) >= 2 and t.lower() not in skip_generic:
+            if t and len(t) >= 2 and t.lower() not in skip_generic and not _NOT_A_SCOPE_AREA_RE.search(t):
                 terms.append(t)
         return terms
 
@@ -383,7 +396,7 @@ def _upsert_itsm_practices(
 
         if target_row is None:
             target_row = {
-                "id": upd_id or f"P-{len(practices) + 1:02d}",
+                "id": upd_id or next_record_id(practices, "P"),
                 "practice": upd_name or upd_id,
                 "assessed": True,
             }
@@ -519,7 +532,7 @@ def _upsert_itsm_list_records(
         if matched is None:
             new_item = dict(rec)
             if id_prefix and not new_item.get("id"):
-                new_item["id"] = f"{id_prefix}-{len(existing) + 1:02d}"
+                new_item["id"] = next_record_id(existing, id_prefix)
             existing.append(new_item)
             applied.append(f"{list_key}.{new_item.get('id') or rec_title}")
         else:
@@ -552,6 +565,7 @@ def update_itsm_maturity_assessment(
     derived maturities, and regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel
     workbook (.xlsx) in lockstep."""
     data = load_master_itsm_maturity_json()
+    ratings_before = _snapshot_ratings(data)
     all_updates: Dict[str, Any] = {}
     weight_preset: Optional[str] = None
     weight_practice: Dict[str, float] = {}
@@ -713,7 +727,7 @@ def update_itsm_maturity_assessment(
         )
         applied_keys.append("practice_weights")
 
-    _recalculate_maturities_and_score(data)
+    _recalculate_maturities_and_score(data, ratings_before, applied_keys)
     resolved_w = resolve_weights(data)
 
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()

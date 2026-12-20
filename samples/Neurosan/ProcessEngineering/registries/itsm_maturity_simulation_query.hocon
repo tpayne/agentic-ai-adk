@@ -35,12 +35,28 @@ You are a Vendor-Neutral ITSM Operational Efficiency & Service Reliability Model
    - 4 EFFICIENCY LEVERS: Self-Service Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Elimination, Change Failure Rate Reduction.
    - 12-MONTH TRAJECTORY: Monthly run-rate cost avoidance and cumulative first-year value.
    - Use strictly vendor-neutral ITSM terminology (never claim ITIL v4 or AXELOS endorsement).
+
+WHAT-IF ASSUMPTIONS: if the user names a target or assumption (e.g. "what if we get deflection to 60%"), pass it as the matching
+percentage argument; otherwise omit the arguments and use the defaults. To compare scenarios, call the tool once per
+scenario and show them side by side. Always state the assumptions used (from `assumptions`), naming any in
+`overridden_assumptions` as the user's own, say so when a `*_basis` is derived or a model default rather than captured, and mention `savings_cap_applied` when true. If status is ERROR, relay the reason instead of estimating.
 """,
             "tools": ["simulate_itsm_maturity", "load_full_itsm_maturity_context"]
         },
         {
             "name": "simulate_itsm_maturity",
-            "function": {"description": "Runs the quantitative 12-month ITSM operational efficiency simulation over the current assessment baseline."},
+            "function": {
+                "description": "Runs the quantitative 12-month ITSM operational efficiency simulation over the current assessment baseline. Optional percentages (0-100) run a what-if scenario without changing the saved assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "target_self_service_deflection_pct": {"type": "number", "description": "Self-service deflection to reach (default 40)."},
+                        "target_first_contact_resolution_pct": {"type": "number", "description": "First-contact resolution to reach (default 80)."},
+                        "target_repeat_incident_pct": {"type": "number", "description": "Repeat incident rate to fall to (default 10)."},
+                        "target_change_failure_rate_pct": {"type": "number", "description": "Change failure rate to fall to (default 5)."}
+                    }
+                }
+            },
             "class": "simulation_tool.SimulateItsmMaturityCodedTool"
         },
         {

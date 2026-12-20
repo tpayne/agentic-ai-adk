@@ -85,6 +85,9 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         itsm_maturity_reviewer_agent,
     )
     from process_agents.common.utils import (
+        save_itsm_maturity_baseline,
+        list_itsm_maturity_baselines,
+        compare_itsm_maturity_to_baseline,
         create_executive_deck,
         diagnose_itsm_maturity_missing_fields,
         export_itsm_maturity_spreadsheet,
@@ -113,6 +116,9 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         record_itsm_maturity_interview_response,
         update_itsm_maturity_assessment,
         create_executive_deck,
+        save_itsm_maturity_baseline,
+        list_itsm_maturity_baselines,
+        compare_itsm_maturity_to_baseline,
     }
     assert set(itsm_maturity_reviewer_agent.tools) == {
         load_full_itsm_maturity_context,
@@ -127,3 +133,20 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         validate_itsm_maturity_consistency,
         save_iteration_feedback,
     }
+
+
+def test_itsm_maturity_what_if_and_baselines_are_wired(monkeypatch):
+    from pathlib import Path
+
+    from process_agents.itsm_maturity import simulation_agent
+
+    sent = []
+    monkeypatch.setattr(simulation_agent, "simulate_itsm_maturity_impact", lambda data, assumptions: sent.append(assumptions) or {})
+    simulation_agent.simulate_itsm_maturity_efficiency(target_self_service_deflection_pct=90)
+    assert {k: v for k, v in sent[0].items() if v is not None} == {"target_self_service_deflection_pct": 90}
+
+    instructions = Path(__file__).resolve().parents[1] / "instructions"
+    consultant = (instructions / "itsm_maturity/consultant_agent.txt").read_text(encoding="utf-8")
+    for tool in ("save_itsm_maturity_baseline", "list_itsm_maturity_baselines", "compare_itsm_maturity_to_baseline"):
+        assert tool in consultant
+    assert "WHAT-IF ASSUMPTIONS" in (instructions / "itsm_maturity/simulation_query_agent.txt").read_text(encoding="utf-8")

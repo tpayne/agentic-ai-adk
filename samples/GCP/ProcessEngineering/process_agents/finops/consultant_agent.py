@@ -12,6 +12,9 @@ from ..common.utils import (
     record_finops_interview_response,
     update_finops_assessment,
     create_executive_deck,
+    save_finops_baseline,
+    list_finops_baselines,
+    compare_finops_to_baseline,
 )
 from ..common.agent_wrappers import ProcessLlmAgent
 
@@ -40,5 +43,8 @@ finops_consultant_agent = ProcessLlmAgent(
         record_finops_interview_response,
         update_finops_assessment,
         create_executive_deck,
+        save_finops_baseline,
+        list_finops_baselines,
+        compare_finops_to_baseline,
     ],
 )

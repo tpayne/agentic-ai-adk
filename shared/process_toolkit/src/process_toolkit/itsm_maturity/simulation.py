@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Optional
 
+from process_toolkit.assessment.what_if import invalid_assumptions_result, resolve_assumptions
 from process_toolkit.schema.itsm_maturity_json import load_master_itsm_maturity_json
 
 from .spreadsheet import parse_money_to_usd, parse_ticket_count
@@ -24,28 +25,45 @@ from .validation import get_captured_organization_name
 def format_benefit_range(low_usd: float, high_usd: float) -> str:
     """Formats a defensible executive benefit range (e.g. '$400K - $800K/yr' or '$1.4M - $2.6M/yr')."""
     def _fmt(val: float) -> str:
-        if val >= 1_000_000:
-            return f"${val / 1_000_000:.2f}M".rstrip("0").rstrip(".") + ("M" if not f"${val / 1_000_000:.2f}".endswith("M") and False else "")
+        if val >= 995_000:
+            millions = f"{val / 1_000_000:.2f}".rstrip("0").rstrip(".")
+            return f"${millions}M"
+        # Two significant figures: coarse enough to avoid false precision, fine enough that
+        # a range such as 15.1K-24K does not collapse to a single value.
+        if val >= 100_000:
+            return f"${round(val / 10_000) * 10}K"
         if val >= 10_000:
-            return f"${round(val / 10_000) * 10:,.0f}".replace(",000", "K")
-        return f"${round(val / 1_000) * 1_000:,.0f}"
+            return f"${round(val / 1_000)}K"
+        return f"${round(val / 1_000) * 1_000:,}" if val >= 1_000 else f"${round(val):,}"
 
-    def _clean(val: float) -> str:
-        if val >= 1_000_000:
-            s = f"{val / 1_000_000:.2f}".rstrip("0").rstrip(".")
-            return f"${s}M"
-        if val >= 10_000:
-            k = int(round(val / 10_000.0) * 10)
-            return f"${k}K"
-        return f"${int(round(val / 1_000.0) * 1_000):,}"
-
-    return f"{_clean(min(low_usd, high_usd))} - {_clean(max(low_usd, high_usd))}/yr"
+    return f"{_fmt(min(low_usd, high_usd))} - {_fmt(max(low_usd, high_usd))}/yr"
 
 
-def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+DEFAULT_ASSUMPTIONS: Dict[str, float] = {
+    "target_self_service_deflection_pct": 40.0,
+    "target_first_contact_resolution_pct": 80.0,
+    "target_repeat_incident_pct": 10.0,
+    "target_change_failure_rate_pct": 5.0,
+}
+
+_FALLBACK_COST_PER_TICKET_USD = 28.0
+_TICKET_SHARE_OF_OPS_SPEND = 0.55
+
+
+def simulate_itsm_maturity_impact(
+    data: Optional[Dict[str, Any]] = None,
+    assumptions: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Simulates ITSM modernization labor recapture, incident reduction, and 12-month
     operational trajectory from captured `itsm_maturity_data.json` metrics using
-    Low (0.70x) / Expected (1.00x) / High (1.30x) benefit ranges."""
+    Low (0.70x) / Expected (1.00x) / High (1.30x) benefit ranges.
+
+    `assumptions` overrides any of `DEFAULT_ASSUMPTIONS` (percentages, 0-100) for a
+    what-if run; the saved assessment is never changed. The default run limits how far each
+    KPI moves in a year, while an overridden target is modelled in full."""
+    model, overridden, problems = resolve_assumptions(DEFAULT_ASSUMPTIONS, assumptions)
+    if problems:
+        return invalid_assumptions_result(problems, DEFAULT_ASSUMPTIONS)
     if data is None:
         data = load_master_itsm_maturity_json()
 
@@ -73,10 +91,18 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
     else:
         annual_ops_spend = parse_money_to_usd(exec_sum.get("annual_it_ops_spend_estimate")) or 0.0
 
+    ops_spend_basis = "captured" if annual_ops_spend > 0 else "derived (ticket volume x cost per ticket)"
+    cost_per_ticket_basis = (
+        "captured" if cost_per_ticket > 0 else f"model default (${_FALLBACK_COST_PER_TICKET_USD:g}; not captured)"
+    )
+    ticket_volume_basis = (
+        "captured" if annual_tickets > 0 else "derived (55% of captured IT Ops spend / cost per ticket)"
+    )
     if annual_ops_spend <= 0.0 and annual_tickets > 0 and cost_per_ticket > 0.0:
         annual_ops_spend = round(annual_tickets * cost_per_ticket, 2)
     elif cost_per_ticket <= 0.0 and annual_ops_spend > 0.0 and annual_tickets > 0:
-        cost_per_ticket = round((annual_ops_spend * 0.55) / annual_tickets, 2)
+        cost_per_ticket = round((annual_ops_spend * _TICKET_SHARE_OF_OPS_SPEND) / annual_tickets, 2)
+        cost_per_ticket_basis = "derived (55% of captured IT Ops spend / captured ticket volume)"
 
     missing: List[str] = []
     if not org_name:
@@ -93,8 +119,8 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
             "missing_fields": missing,
         }
 
-    effective_cpt = cost_per_ticket if cost_per_ticket > 0 else 28.0
-    effective_tickets = annual_tickets if annual_tickets > 0 else int(round((annual_ops_spend * 0.55) / effective_cpt))
+    effective_cpt = cost_per_ticket if cost_per_ticket > 0 else _FALLBACK_COST_PER_TICKET_USD
+    effective_tickets = annual_tickets if annual_tickets > 0 else int(round((annual_ops_spend * _TICKET_SHARE_OF_OPS_SPEND) / effective_cpt))
     effective_spend = annual_ops_spend if annual_ops_spend > 0 else round(effective_tickets * effective_cpt, 2)
 
     sd = domains.get("service_desk_and_experience") or {}
@@ -127,10 +153,13 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
             rec.update(extra)
         simulated_levers.append(rec)
 
-    # Lever 1: Self-Service Deflection & Request Automation (target 40% deflection)
+    # Lever 1: Self-Service Deflection & Request Automation
+    target_defl = model["target_self_service_deflection_pct"]
     cur_defl = _extract_observed_metric_number(sd.get("self_service_deflection_percentage"))
-    if cur_defl is not None and cur_defl < 40.0:
-        uplift_pct = min(20.0, 40.0 - cur_defl)
+    if cur_defl is not None and cur_defl < target_defl:
+        uplift_pct = target_defl - cur_defl
+        if "target_self_service_deflection_pct" not in overridden:
+            uplift_pct = min(20.0, uplift_pct)
         deflected = int(round(effective_tickets * (uplift_pct / 100.0)))
         sav = deflected * effective_cpt * 0.85
         total_tickets_deflected += deflected
@@ -140,10 +169,13 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
             sav, "3-6 Months", "Low / Medium", {"projected_tickets_deflected": deflected},
         )
 
-    # Lever 2: First-Contact Resolution (FCR) Shift-Left (target 80%)
+    # Lever 2: First-Contact Resolution (FCR) Shift-Left
+    target_fcr = model["target_first_contact_resolution_pct"]
     cur_fcr = _extract_observed_metric_number(sd.get("first_contact_resolution_percentage"))
-    if cur_fcr is not None and cur_fcr < 80.0:
-        fcr_gain = min(15.0, 80.0 - cur_fcr)
+    if cur_fcr is not None and cur_fcr < target_fcr:
+        fcr_gain = target_fcr - cur_fcr
+        if "target_first_contact_resolution_pct" not in overridden:
+            fcr_gain = min(15.0, fcr_gain)
         shifted_tickets = int(round(effective_tickets * 0.65 * (fcr_gain / 100.0)))
         sav = shifted_tickets * max(12.0, effective_cpt * 0.65)
         _append_lever(
@@ -152,33 +184,38 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
             sav, "2-4 Months", "Low", {"projected_tickets_shifted": shifted_tickets},
         )
 
-    # Lever 3: Proactive Problem Management (Repeat Incident Reduction -> target 10%)
+    # Lever 3: Proactive Problem Management (Repeat Incident Reduction)
+    target_repeat = model["target_repeat_incident_pct"]
     cur_repeat = _extract_observed_metric_number(prb.get("repeat_incident_rate_percentage"))
-    if cur_repeat is not None and cur_repeat > 10.0:
-        cut_pct = min(14.0, (cur_repeat - 10.0) * 0.65)
+    if cur_repeat is not None and cur_repeat > target_repeat:
+        cut_pct = cur_repeat - target_repeat
+        if "target_repeat_incident_pct" not in overridden:
+            cut_pct = min(14.0, cut_pct * 0.65)
         eliminated = int(round(effective_tickets * 0.55 * (cut_pct / 100.0)))
         sav = eliminated * effective_cpt * 1.15
         total_tickets_deflected += eliminated
         _append_lever(
             "Problem Management & Root-Cause Elimination",
-            f"Cut repeat incident rate from {cur_repeat:g}% toward {max(8.0, cur_repeat - cut_pct):.1f}% via proactive RCA & KEDB.",
+            f"Cut repeat incident rate from {cur_repeat:g}% toward {cur_repeat - cut_pct:.1f}% via proactive RCA & KEDB.",
             sav, "3-6 Months", "Medium", {"projected_tickets_eliminated": eliminated},
         )
 
-    # Lever 4: Change Failure Rate (CFR) Reduction (target <=5%)
+    # Lever 4: Change Failure Rate (CFR) Reduction
+    target_cfr = model["target_change_failure_rate_pct"]
     cur_cfr = _extract_observed_metric_number(chg.get("change_failure_rate_percentage"))
-    if cur_cfr is not None and cur_cfr > 5.0:
-        cfr_drop = cur_cfr - 5.0
+    if cur_cfr is not None and cur_cfr > target_cfr:
+        cfr_drop = cur_cfr - target_cfr
         sav = effective_spend * min(0.08, (cfr_drop / 100.0) * 0.55)
         _append_lever(
             "Change Management & CI/CD Gates",
-            f"Lower Change Failure Rate from {cur_cfr:g}% to 5.0% via pre-approved standard changes & automated CI/CD risk gates.",
+            f"Lower Change Failure Rate from {cur_cfr:g}% to {target_cfr:.1f}% via pre-approved standard changes & automated CI/CD risk gates.",
             sav, "3-9 Months", "Medium",
         )
 
     # Cap modeled expected efficiency recapture at 35% of baseline ops spend for realism
     max_cap = round(effective_spend * 0.35, 2)
-    if total_annual_savings > max_cap and total_annual_savings > 0:
+    cap_applied = total_annual_savings > max_cap and total_annual_savings > 0
+    if cap_applied:
         scale = max_cap / total_annual_savings
         for lv in simulated_levers:
             exp_v = round(lv["projected_annual_savings_expected"] * scale, 2)
@@ -220,6 +257,16 @@ def simulate_itsm_maturity_impact(data: Optional[Dict[str, Any]] = None) -> Dict
     p1_mttr = _extract_observed_metric_number(inc.get("p1_mttr_minutes"))
     result: Dict[str, Any] = {
         "status": "SUCCESS",
+        "assumptions": {
+            **model,
+            "benefit_range_factors": "Low 0.70x | Expected 1.00x | High 1.30x",
+            "savings_cap_pct_of_ops_spend": 35.0,
+            "ops_spend_basis": ops_spend_basis,
+            "ticket_volume_basis": ticket_volume_basis,
+            "cost_per_ticket_basis": cost_per_ticket_basis,
+        },
+        "overridden_assumptions": overridden,
+        "savings_cap_applied": cap_applied,
         "organization_name": org_name,
         "baseline_annual_ops_spend": round(effective_spend, 2),
         "baseline_annual_tickets": effective_tickets,

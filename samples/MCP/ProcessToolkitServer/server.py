@@ -70,6 +70,11 @@ from process_toolkit.docgen.project_plan_export import (
     parse_mspdi_project,
 )
 from process_toolkit.itsm.simulation import simulate_itsm_risk_and_coverage as _simulate_itsm_risk_and_coverage
+from process_toolkit.assessment.baselines import (
+    compare_assessment_to_baseline as _compare_assessment_to_baseline,
+    list_assessment_baselines as _list_assessment_baselines,
+    save_assessment_baseline as _save_assessment_baseline,
+)
 from process_toolkit.schema.finops_json import (
     diagnose_finops_missing_fields as _diagnose_finops_missing_fields,
 )
@@ -746,6 +751,32 @@ def simulate_itsm_risk(session_id: Optional[str] = None) -> dict:
 
 
 @mcp.tool
+def save_assessment_baseline(schema_type: str, label: str = "", session_id: Optional[str] = None) -> dict:
+    """Saves a copy of the session's current maturity assessment as a named baseline to
+    measure progress against later. `schema_type` is "finops" or "itsm_maturity"."""
+    with _session(session_id):
+        return _save_assessment_baseline(dispatch.resolve_schema_type(schema_type), label)
+
+
+@mcp.tool
+def list_assessment_baselines(schema_type: str, session_id: Optional[str] = None) -> dict:
+    """Lists the session's saved baselines for "finops" or "itsm_maturity", newest first."""
+    with _session(session_id):
+        return _list_assessment_baselines(dispatch.resolve_schema_type(schema_type))
+
+
+@mcp.tool
+def compare_assessment_to_baseline(
+    schema_type: str, baseline_id: str = "", session_id: Optional[str] = None
+) -> dict:
+    """Compares the session's current "finops" or "itsm_maturity" assessment with a saved
+    baseline (by id or label; the most recent if omitted). Returns changes in overall score,
+    domain ratings, scored items, KPIs and recommendations, with caveats on comparability."""
+    with _session(session_id):
+        return _compare_assessment_to_baseline(dispatch.resolve_schema_type(schema_type), baseline_id)
+
+
+@mcp.tool
 def diagnose_finops_missing_fields(
     data: Optional[dict] = None, session_id: Optional[str] = None
 ) -> dict:
@@ -806,17 +837,25 @@ def validate_finops_consistency(
 
 @mcp.tool
 def simulate_finops(
-    data: Optional[dict] = None, session_id: Optional[str] = None
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+    assumptions: Optional[dict] = None,
 ) -> dict:
     """Runs a FinOps financial optimization and savings simulation over the
     session's saved FinOps assessment baseline (or provided `data`), calculating
     rate optimization sensitivity (commitment coverage vs on-demand), workload
     waste reclamation (idle resources and rightsizing), and 12-month spend
-    trajectory."""
+    trajectory.
+
+    `assumptions` runs a what-if scenario by overriding any of these percentages (0-100):
+    `target_commitment_coverage_pct`,
+    `blended_commitment_discount_pct`,
+    `compute_pool_share_pct`,
+    `workload_recapture_pct`."""
     with _session(session_id):
         if not data:
             data = dispatch.DOMAINS["finops"].load_context()
-        return _simulate_finops_savings_and_risk(data)
+        return _simulate_finops_savings_and_risk(data, assumptions)
 
 
 @mcp.tool
@@ -1054,16 +1093,24 @@ def validate_itsm_maturity_consistency(
 
 @mcp.tool
 def simulate_itsm_maturity(
-    data: Optional[dict] = None, session_id: Optional[str] = None
+    data: Optional[dict] = None,
+    session_id: Optional[str] = None,
+    assumptions: Optional[dict] = None,
 ) -> dict:
     """Runs a 12-month ITSM operational efficiency simulation over the session's
     saved ITSM maturity baseline (or provided `data`), modeling Self-Service
     Deflection, FCR/KCS Shift-Left, Proactive Problem Repeat Reduction, and
-    Change Failure Rate Reduction strictly from captured baseline metrics."""
+    Change Failure Rate Reduction strictly from captured baseline metrics.
+
+    `assumptions` runs a what-if scenario by overriding any of these percentages (0-100):
+    `target_self_service_deflection_pct`,
+    `target_first_contact_resolution_pct`,
+    `target_repeat_incident_pct`,
+    `target_change_failure_rate_pct`."""
     with _session(session_id):
         if not data:
             data = dispatch.DOMAINS["itsm_maturity"].load_context()
-        return _simulate_itsm_maturity_impact(data)
+        return _simulate_itsm_maturity_impact(data, assumptions)
 
 
 @mcp.tool

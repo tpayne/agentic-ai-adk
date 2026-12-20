@@ -48,6 +48,9 @@ def test_finops_agent_registers_load_validate_persist_tools():
 def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
     from process_agents.finops.consultant_agent import finops_consultant_agent
     from process_agents.common.utils import (
+        save_finops_baseline,
+        list_finops_baselines,
+        compare_finops_to_baseline,
         load_full_finops_context,
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
@@ -73,6 +76,9 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         record_finops_interview_response,
         update_finops_assessment,
         create_executive_deck,
+        save_finops_baseline,
+        list_finops_baselines,
+        compare_finops_to_baseline,
     }
 
 
@@ -380,3 +386,18 @@ def test_finops_chunk_extractor_instructions_shape_lens_assessments_entries():
     assert "SEPARATE" in text
 
 
+def test_finops_what_if_and_baselines_are_wired(monkeypatch):
+    from pathlib import Path
+
+    from process_agents.finops import simulation_agent
+
+    sent = []
+    monkeypatch.setattr(simulation_agent, "simulate_finops_savings_and_risk", lambda data, assumptions: sent.append(assumptions) or {})
+    simulation_agent.simulate_finops_savings(target_commitment_coverage_pct=90)
+    assert {k: v for k, v in sent[0].items() if v is not None} == {"target_commitment_coverage_pct": 90}
+
+    instructions = Path(__file__).resolve().parents[1] / "instructions"
+    consultant = (instructions / "finops/consultant_agent.txt").read_text(encoding="utf-8")
+    for tool in ("save_finops_baseline", "list_finops_baselines", "compare_finops_to_baseline"):
+        assert tool in consultant
+    assert "WHAT-IF ASSUMPTIONS" in (instructions / "finops/simulation_query_agent.txt").read_text(encoding="utf-8")

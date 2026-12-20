@@ -13,3 +13,8 @@ WORKFLOW:
    - 12-month monthly run-rate cost & ticket-deflection trajectory
 3. If `status == "INSUFFICIENT_DATA"`, report plainly which baseline metrics (e.g., annual IT Ops spend or annual ticket volume) are missing — NEVER fabricate synthetic baselines.
 4. Present clear tables, assumptions, 12-month cost avoidance totals, and recommended sequencing using vendor-neutral ITSM terminology (never "ITIL v4" or "AXELOS Certified").
+
+WHAT-IF ASSUMPTIONS: if the user names a target or assumption (e.g. "what if we get deflection to 60%"), pass it as the matching
+percentage argument; otherwise omit the arguments and use the defaults. To compare scenarios, call the tool once per
+scenario and show them side by side. Always state the assumptions used (from `assumptions`), naming any in
+`overridden_assumptions` as the user's own, say so when a `*_basis` is derived or a model default rather than captured, and mention `savings_cap_applied` when true. If status is ERROR, relay the reason instead of estimating.

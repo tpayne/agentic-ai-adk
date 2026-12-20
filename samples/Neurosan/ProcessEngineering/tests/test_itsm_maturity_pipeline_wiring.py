@@ -82,3 +82,30 @@ def test_neurosan_itsm_consultant_practical_interview_and_objective_rating():
     assert res["has_data"] is True
     assert res["overall_suggested_rating"] in ("Initial", "Developing")
     assert len(res["unassessed_areas"]) > 0
+
+
+def test_itsm_maturity_what_if_and_baselines_are_wired(monkeypatch):
+    import importlib
+
+    from pyhocon import ConfigFactory
+
+    registries = Path(__file__).resolve().parents[1] / "registries"
+    monkeypatch.chdir(registries.parent)
+    consultant = ConfigFactory.parse_file(str(registries / "itsm_maturity_consultant.hocon"))
+    tools = {t["name"]: t for t in consultant["tools"]}
+    front_man = consultant["tools"][0]
+    baselines = importlib.import_module("coded_tools.itsm_maturity_consultant.assessment_baseline_tool")
+    for name in ("save_itsm_maturity_baseline", "list_itsm_maturity_baselines", "compare_itsm_maturity_to_baseline"):
+        assert name in front_man["tools"] and name in front_man["instructions"]
+        assert getattr(baselines, tools[name]["class"].rsplit(".", 1)[1]).SCHEMA_TYPE == "itsm_maturity"
+
+    # Every percentage offered to the model is one the coded tool passes on.
+    module = importlib.import_module("coded_tools.itsm_maturity.simulation_tool")
+    query = ConfigFactory.parse_file(str(registries / "itsm_maturity_simulation_query.hocon"))
+    simulate = next(t for t in query["tools"] if t["name"].startswith("simulate_"))
+    assert set(simulate["function"]["parameters"]["properties"]) == set(module._ASSUMPTION_ARGS)
+    sent = []
+    monkeypatch.setattr(module, "simulate_itsm_maturity_impact", lambda assumptions: sent.append(assumptions) or {})
+    tool = next(v for v in vars(module).values() if isinstance(v, type) and v.__module__ == module.__name__)
+    tool().invoke({"target_self_service_deflection_pct": 90, "other": 1}, {})
+    assert sent == [{"target_self_service_deflection_pct": 90}]

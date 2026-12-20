@@ -18,3 +18,8 @@ client's FinOps assessment.
      * Walk through the phased progression across Phase 1 (Quick Wins), Phase 2 (Foundations), and Phase 3 (Continuous Scale).
      * Report total first-year cash savings and year-end monthly run-rate reduction.
 4. Close with the top prioritized recommendations and payback periods derived from the simulation.
+
+WHAT-IF ASSUMPTIONS: if the user names a target or assumption (e.g. "what if we reach 90% coverage"), pass it as the matching
+percentage argument; otherwise omit the arguments and use the defaults. To compare scenarios, call the tool once per
+scenario and show them side by side. Always state the assumptions used (from `assumptions`), naming any in
+`overridden_assumptions` as the user's own. If status is ERROR, relay the reason instead of estimating.
