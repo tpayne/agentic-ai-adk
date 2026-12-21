@@ -935,6 +935,30 @@ class TestChatSessionSendStreaming:
         assert not any(e["status"] == "progress" for e in events)
         assert not any("<structure:" in str(e.get("text", "")) for e in events)
 
+    def test_announces_a_long_job_when_it_starts_and_finishes(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path / "output"))
+
+        class _LongJobSession:
+            def streaming_chat(self, chat_request):
+                yield {"response": {
+                    "type": "progress", "origin": [{"tool": "front"}], "text": "Invoking: `__portfolio_backlog` with:",
+                    "structure": {"invoking_start": True, "invoked_agent_name": "__portfolio_backlog"},
+                }}
+                yield {"response": {
+                    "type": "progress", "origin": [{"tool": "front"}, {"tool": "__portfolio_backlog"}],
+                    "text": "Got result:", "structure": {"tool_end": True, "tool_output": "ok"},
+                }}
+                yield {"response": {"type": "answer", "origin": [], "text": "Done"}}
+
+        session = _make_streaming_session()
+        session.session = _LongJobSession()
+        events = list(session.send_streaming("hello"))
+        assert [e["status"] for e in events] == [
+            "job_started", "progress", "job_finished", "progress", "delta", "done",
+        ]
+        assert events[0]["job"] == "portfolio_backlog"
+        assert events[0]["estimated_seconds"] > 0
+
     def test_no_duplicate_delta_for_an_unchanged_compiled_answer(self):
         class _RepeatingSession:
             def streaming_chat(self, chat_request):

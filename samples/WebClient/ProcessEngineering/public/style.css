@@ -2342,6 +2342,62 @@ dialog.visual-lightbox::backdrop {
   animation: rise 0.15s ease;
 }
 
+/* ---------- Long-job progress ----------
+   Shown above a streaming reply while a slow job runs -- see
+   createJobProgress in app.js. Removed when the turn ends. */
+
+.job-progress {
+  width: min(420px, 100%);
+  padding: 2px;
+  font-size: 12.5px;
+  color: var(--text);
+  animation: rise 0.15s ease;
+}
+
+.job-progress[hidden] {
+  display: none;
+}
+
+.job-progress-track {
+  height: 6px;
+  margin: 6px 0 4px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.job-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 1s linear;
+}
+
+.job-progress-track.indeterminate .job-progress-fill {
+  width: 30%;
+  transition: none;
+  animation: job-progress-slide 1.6s ease-in-out infinite;
+}
+
+.job-progress-detail {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes job-progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(334%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .job-progress-track.indeterminate .job-progress-fill {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
 /* ---------- Thinking disclosure ----------
    Replaces .progress-note once a streamed turn finishes (see
    replaceProgressNoteWithThinking in app.js) -- same spot, just above the

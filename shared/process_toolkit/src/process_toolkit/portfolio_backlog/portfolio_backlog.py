@@ -600,19 +600,28 @@ _HEADERS = [
 ]
 
 
-def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location: str) -> None:
-    if not isinstance(item, dict):
-        raise ValueError(f"{location} must be a JSON object.")
+def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location: str) -> List[str]:
+    """Normalizes one work item in place and returns EVERY problem found.
 
+    Deliberately collects rather than raising on the first problem: the caller
+    is normally an LLM that has to regenerate the whole backlog to retry, so
+    reporting one defect per attempt costs a full regeneration per defect.
+    """
+    if not isinstance(item, dict):
+        return [f"{location} must be a JSON object."]
+
+    errors: List[str] = []
     for field in ("id", "title", "description"):
         val = item.get(field)
         if not isinstance(val, str) or not val.strip():
-            raise ValueError(f"{location}.{field} must be a non-empty string.")
+            errors.append(f"{location}.{field} must be a non-empty string.")
 
-    item["id"] = _normalize_id_format(item["id"])
-    if item["id"] in seen_ids:
-        raise ValueError(f"Duplicate work item id: {item['id']}.")
-    seen_ids.add(item["id"])
+    item_id = item.get("id")
+    if isinstance(item_id, str) and item_id.strip():
+        item["id"] = item_id = _normalize_id_format(item_id)
+        if item_id in seen_ids:
+            errors.append(f"Duplicate work item id: {item_id} (at {location}).")
+        seen_ids.add(item_id)
 
     deps = item.get("dependencies") or item.get("predecessors")
     if deps is not None:
@@ -620,40 +629,45 @@ def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location:
             deps = [deps]
         if isinstance(deps, list):
             item["dependencies"] = [_normalize_id_format(str(d).strip()) for d in deps if str(d).strip()]
-            if item["id"] in item["dependencies"]:
-                raise ValueError(f"Work item {item['id']} cannot depend on itself.")
+            if item_id in item["dependencies"]:
+                errors.append(f"Work item {item_id} cannot depend on itself.")
         else:
             item["dependencies"] = []
 
     traces_to = item.get("traces_to")
     if isinstance(traces_to, str) and traces_to.strip():
         traces_to = [traces_to.strip()]
-    if not isinstance(traces_to, list) or not traces_to:
-        raise ValueError(f"{location}.traces_to must contain at least one source reference.")
-    normalized_traces = [_normalize_id_format(str(trace).strip()) for trace in traces_to if str(trace).strip()]
-    if not normalized_traces:
-        raise ValueError(f"{location}.traces_to must contain at least one source reference.")
-    item["traces_to"] = normalized_traces
+    normalized_traces = [
+        _normalize_id_format(str(trace).strip())
+        for trace in (traces_to if isinstance(traces_to, list) else [])
+        if str(trace).strip()
+    ]
+    if normalized_traces:
+        item["traces_to"] = normalized_traces
+    else:
+        errors.append(f"{location}.traces_to must contain at least one source reference.")
 
     components = item.get("priority_components")
     if not isinstance(components, dict):
-        raise ValueError(
+        errors.append(
             f"{location}.priority_components must be a JSON object with user_business_value, "
             "time_criticality, and risk_reduction."
         )
-    for field in ("user_business_value", "time_criticality", "risk_reduction"):
+        components = None
+    for field in ("user_business_value", "time_criticality", "risk_reduction") if components is not None else ():
         val = components.get(field)
         try:
             val_int = int(float(val)) if val is not None else None
         except (ValueError, TypeError):
             val_int = None
         if val_int is None:
-            raise ValueError(f"{location}.priority_components.{field} must be a number.")
+            errors.append(f"{location}.priority_components.{field} must be a number.")
+            continue
         if val_int not in FIBONACCI_SIZES:
             # A genuinely-provided but off-scale value (e.g. 4) is snapped
             # to the nearest valid size -- coercing real input onto this
             # system's discrete scale, not fabricating a value that was
-            # never provided at all (that case raises above).
+            # never provided at all (that case is rejected above).
             val_int = min(FIBONACCI_SIZES, key=lambda x: abs(x - val_int))
         components[field] = val_int
 
@@ -662,22 +676,32 @@ def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location:
         item["job_size"] = 13 if item_type == "Epic" else 3
     elif isinstance(js, (str, float)):
         try:
-            item["job_size"] = int(float(js))
-        except (ValueError, TypeError):
+            # A fraction below 1 must not truncate to 0 and pass as a milestone.
+            if float(js) == 0 or abs(float(js)) >= 1:
+                item["job_size"] = int(float(js))
+        except (ValueError, TypeError, OverflowError):
             pass
-    if type(item.get("job_size")) is not int or item["job_size"] not in FIBONACCI_SIZES:
-        raise ValueError(f"{location}.job_size must be one of {sorted(FIBONACCI_SIZES)}.")
+    if item_type == "Story" and type(item.get("job_size")) is int and item["job_size"] == 0:
+        # A zero-size story is a milestone: the generator is told to emit phase
+        # gates this way, and project_plan_export already reads size 0 as one.
+        item["is_milestone"] = True
+    elif type(item.get("job_size")) is not int or item["job_size"] not in FIBONACCI_SIZES:
+        hint = " (or 0 for a milestone)" if item_type == "Story" else ""
+        errors.append(f"{location}.job_size must be one of {sorted(FIBONACCI_SIZES)}{hint}.")
 
     if item_type == "Story":
         criteria = item.get("acceptance_criteria")
         if isinstance(criteria, str) and criteria.strip():
             criteria = [criteria.strip()]
-        if not isinstance(criteria, list) or not criteria:
-            raise ValueError(f"{location}.acceptance_criteria must contain at least one non-empty string.")
-        norm_criteria = [str(c).strip() for c in criteria if str(c).strip()]
-        if not norm_criteria:
-            raise ValueError(f"{location}.acceptance_criteria must contain at least one non-empty string.")
-        item["acceptance_criteria"] = norm_criteria
+        norm_criteria = [
+            str(c).strip() for c in (criteria if isinstance(criteria, list) else []) if str(c).strip()
+        ]
+        if norm_criteria:
+            item["acceptance_criteria"] = norm_criteria
+        else:
+            errors.append(f"{location}.acceptance_criteria must contain at least one non-empty string.")
+
+    return errors
 
 
 def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
@@ -725,6 +749,7 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                     available_roles.append(r.strip())
 
     seen_ids: set[str] = set()
+    errors: List[str] = []
     rows = []
     for epic_index, epic in enumerate(epics, start=1):
         epic_location = f"epics[{epic_index - 1}]"
@@ -746,14 +771,17 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                 "features": [],
             }
             epics[epic_index - 1] = epic
-        _validate_work_item(epic, "Epic", seen_ids, epic_location)
+        errors.extend(_validate_work_item(epic, "Epic", seen_ids, epic_location))
+        # An invalid id is already in `errors`; the fallback only lets the rest
+        # of the tree be checked in the same pass.
+        epic_id = str(epic.get("id") or f"EPIC-{epic_index:03d}")
         epic.setdefault("state", "In Analysis")
         rows.append((epic, "Epic", ""))
 
         features = epic.get("features")
         if not isinstance(features, list) or not features:
             features = [{
-                "id": f"FEAT-{epic['id'].split('-')[-1]}01",
+                "id": f"FEAT-{epic_id.split('-')[-1]}01",
                 "title": f"{epic.get('title', 'Feature')} Delivery",
                 "description": epic.get("description", "Feature delivery"),
                 "job_size": 3,
@@ -772,7 +800,7 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                 else:
                     title = f"{epic.get('title', 'Feature')} Delivery {feature_index}"
                 feature = {
-                    "id": f"FEAT-{epic['id'].split('-')[-1]}{feature_index:02d}",
+                    "id": f"FEAT-{epic_id.split('-')[-1]}{feature_index:02d}",
                     "title": title,
                     "description": title,
                     "job_size": 3,
@@ -781,14 +809,14 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                     "stories": [],
                 }
                 features[feature_index - 1] = feature
-            _validate_work_item(feature, "Feature", seen_ids, feature_location)
+            errors.extend(_validate_work_item(feature, "Feature", seen_ids, feature_location))
             feature.setdefault("state", "In Analysis")
-            rows.append((feature, "Feature", epic["id"]))
+            rows.append((feature, "Feature", epic_id))
 
             stories = feature.get("stories")
             if not isinstance(stories, list) or not stories:
                 stories = [{
-                    "id": f"STORY-{epic['id'].split('-')[-1]}{feature_index:02d}01",
+                    "id": f"STORY-{epic_id.split('-')[-1]}{feature_index:02d}01",
                     "title": f"Execute {feature.get('title', 'work package')}",
                     "description": feature.get("description", "Work package execution"),
                     "job_size": 3,
@@ -807,7 +835,7 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                     else:
                         title = f"Story {story_index} for {feature.get('title', 'feature')}"
                     story = {
-                        "id": f"STORY-{epic['id'].split('-')[-1]}{feature_index:02d}{story_index:02d}",
+                        "id": f"STORY-{epic_id.split('-')[-1]}{feature_index:02d}{story_index:02d}",
                         "title": title,
                         "description": title,
                         "job_size": 3,
@@ -816,10 +844,24 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                         "acceptance_criteria": [f"Successfully complete {title}."],
                     }
                     stories[story_index - 1] = story
-                _validate_work_item(story, "Story", seen_ids, story_location)
+                errors.extend(_validate_work_item(story, "Story", seen_ids, story_location))
                 story.setdefault("state", "In Analysis")
                 story["resources"] = calculate_story_resources(story, available_roles=available_roles or None)
-                rows.append((story, "Story", feature["id"]))
+                rows.append((story, "Story", str(feature.get("id") or "")))
+
+    if errors:
+        raise ValueError(
+            f"{len(errors)} problem(s) found; fix ALL of them before saving again: " + " | ".join(errors)
+        )
+
+    # Same formula as the workbook's WSJF column at its default weights of 1, so
+    # anything quoting a score has a real one to quote.
+    for item, _, _ in rows:
+        cost_of_delay = sum(
+            item["priority_components"][field]
+            for field in ("user_business_value", "time_criticality", "risk_reduction")
+        )
+        item["wsjf_score"] = round(cost_of_delay / item["job_size"], 2) if item["job_size"] else 0.0
 
     # Reconcile job_size, duration_days, and effort_person_days rollups
     for epic in epics:
@@ -836,7 +878,9 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                 except (ValueError, TypeError):
                     story_points = 3
                 explicit_days = story.get("duration_days") or story.get("duration_working_days")
-                if explicit_days:
+                if story_points == 0:
+                    story["duration_days"] = 0  # milestone: a date, not work
+                elif explicit_days:
                     try:
                         story["duration_days"] = max(1, int(explicit_days))
                     except (ValueError, TypeError):
@@ -1679,8 +1723,8 @@ def save_portfolio_backlog(
                                     stmt_text = str(raw_stmt)
                                 assessment_catalog[rid] = {
                                     "id": rid,
-                                    "title": str(rec.get("title") or ""),
-                                    "statement": stmt_text,
+                                    "title": str(rec.get("title") or rec.get("recommendation") or ""),
+                                    "statement": stmt_text or str(rec.get("description") or rec.get("recommendation") or ""),
                                     "category": "actionable_recommendations",
                                 }
                         for finding in assessment_data.get("observations_and_findings") or []:
@@ -1688,8 +1732,12 @@ def save_portfolio_backlog(
                                 fid = _normalize_id_format(str(finding["id"]).strip())
                                 assessment_catalog[fid] = {
                                     "id": fid,
-                                    "title": finding.get("title") or "",
-                                    "statement": finding.get("description") or finding.get("business_impact") or "",
+                                    "title": finding.get("title") or finding.get("finding") or "",
+                                    "statement": (
+                                        finding.get("description") or finding.get("observation")
+                                        or finding.get("finding") or finding.get("business_impact")
+                                        or finding.get("impact") or ""
+                                    ),
                                     "category": "observations_and_findings",
                                 }
                         for risk in assessment_data.get("top_risks") or []:
@@ -1741,8 +1789,16 @@ def save_portfolio_backlog(
                                 }
                             elif isinstance(backlog["requirements_reference"], dict):
                                 for cid in cited_traces:
-                                    if cid in assessment_catalog and cid not in backlog["requirements_reference"]:
+                                    if cid not in assessment_catalog:
+                                        continue
+                                    current = backlog["requirements_reference"].get(cid)
+                                    if current is None:
                                         backlog["requirements_reference"][cid] = assessment_catalog[cid]
+                                    elif isinstance(current, dict):
+                                        # Fill blanks only; never overwrite supplied text.
+                                        for key in ("title", "statement"):
+                                            if not current.get(key) and assessment_catalog[cid].get(key):
+                                                current[key] = assessment_catalog[cid][key]
             except Exception:
                 pass
 
@@ -1854,13 +1910,25 @@ def save_portfolio_backlog(
                 os.remove(temp_json_path)
         if state is not None:
             state[STATE_KEY] = backlog
+        counts = {
+            kind: sum(1 for _, item_type, _ in work_items if item_type == kind)
+            for kind in ("Feature", "Story")
+        }
+        ranked_epics = "; ".join(
+            f"{epic['id']} {epic['title']} (WSJF {epic['wsjf_score']})"
+            for epic in sorted(backlog["epics"], key=lambda e: e["wsjf_score"], reverse=True)
+        )
         return (
             f"SUCCESS: Enterprise Agile Portfolio Backlog saved to {json_path}; "
             f"workbook generated at {workbook_path} "
-            f"({len(work_items)} work items, {len(backlog['epics'])} epics)."
+            f"({len(work_items)} work items, {len(backlog['epics'])} epics, "
+            f"{counts['Feature']} features, {counts['Story']} stories). "
+            f"Epics by WSJF: {ranked_epics}."
         )
     except (ValueError, KeyError, TypeError, AttributeError) as error:
-        logger.debug("save_portfolio_backlog: validation rejected (transient): %s", error)
+        # WARNING, not DEBUG: every rejection costs the caller a full regeneration,
+        # so a run of them has to be visible in a default-level session log.
+        logger.warning("save_portfolio_backlog: rejected, nothing saved: %s", error)
         return f"ERROR: Could not save Enterprise Agile Portfolio Backlog: {error}"
     except (OSError, Exception) as error:
         logger.error("save_portfolio_backlog failed: %s", error, exc_info=True)

@@ -2,6 +2,8 @@ import json
 import os
 import copy
 
+import pytest
+
 from openpyxl import load_workbook
 
 from process_toolkit import paths
@@ -948,3 +950,80 @@ def test_save_handles_plain_string_epics_features_stories(tmp_path, monkeypatch)
 
 
 
+
+
+def test_save_reports_every_problem_at_once(caplog):
+    """The caller is an LLM that regenerates the whole backlog per retry, so one
+    problem per attempt cost a full regeneration each (seen in a real session)."""
+    backlog = _sample_backlog()
+    epic = backlog["epics"][0]
+    epic["job_size"] = 4
+    epic["features"][0].pop("priority_components")
+    epic["features"][0]["stories"][0]["acceptance_criteria"] = []
+
+    with caplog.at_level("WARNING", logger="ProcessArchitect.PortfolioBacklog"):
+        result = save_portfolio_backlog(backlog)
+
+    assert result.startswith("ERROR:")
+    assert "3 problem(s) found" in result
+    for expected in ("epics[0].job_size", "features[0].priority_components", "acceptance_criteria"):
+        assert expected in result
+    assert "rejected, nothing saved" in caplog.text
+
+
+def test_zero_size_story_is_saved_as_a_milestone_with_no_effort():
+    backlog = _sample_backlog()
+    stories = backlog["epics"][0]["features"][0]["stories"]
+    milestone = copy.deepcopy(stories[0])
+    milestone.update({"id": "STORY-900", "title": "Sign-off", "job_size": 0})
+    stories.append(milestone)
+
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS:")
+    saved = load_portfolio_backlog()["epics"][0]["features"][0]["stories"][-1]
+    assert saved["is_milestone"] is True
+    assert saved["duration_days"] == 0
+    assert saved["effort_person_days"] == 0
+    assert saved["wsjf_score"] == 0
+
+
+def test_zero_size_epic_is_still_rejected():
+    backlog = _sample_backlog()
+    backlog["epics"][0]["job_size"] = 0
+    assert "epics[0].job_size" in save_portfolio_backlog(backlog)
+
+
+def test_save_computes_wsjf_and_reports_it():
+    backlog = _sample_backlog()
+    result = save_portfolio_backlog(backlog)
+    epic = load_portfolio_backlog()["epics"][0]
+    expected = round(sum(epic["priority_components"].values()) / epic["job_size"], 2)
+    assert epic["wsjf_score"] == expected
+    assert f"{epic['id']} {epic['title']} (WSJF {expected})" in result
+
+
+def test_blank_finops_references_are_filled_from_finding_and_recommendation_fields():
+    with open(paths.output_path("finops_data.json"), "w", encoding="utf-8") as file:
+        json.dump({
+            "observations_and_findings": [{"id": "FIND-01", "finding": "Forecasts are six-monthly.", "impact": "Variance"}],
+            "actionable_recommendations": [{"id": "REC-01", "recommendation": "Centralize commitments."}],
+        }, file)
+    backlog = _sample_backlog()
+    backlog["source_artifact"] = "finops_assessment"
+    backlog["epics"][0]["traces_to"] = ["FIND-01", "REC-01"]
+    backlog["requirements_reference"] = {
+        "FIND-01": {"id": "FIND-01", "title": "", "statement": ""},
+        "REC-01": {"id": "REC-01", "title": "Kept as supplied", "statement": ""},
+    }
+
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS:")
+    reference = load_portfolio_backlog()["requirements_reference"]
+    assert reference["FIND-01"]["title"] == reference["FIND-01"]["statement"] == "Forecasts are six-monthly."
+    assert reference["REC-01"]["title"] == "Kept as supplied"
+    assert reference["REC-01"]["statement"] == "Centralize commitments."
+
+
+@pytest.mark.parametrize("size", [0.5, "0.4", -0.5, float("inf")])
+def test_a_fractional_story_size_is_rejected_not_turned_into_a_milestone(size):
+    backlog = _sample_backlog()
+    backlog["epics"][0]["features"][0]["stories"][0]["job_size"] = size
+    assert "stories[0].job_size" in save_portfolio_backlog(backlog)

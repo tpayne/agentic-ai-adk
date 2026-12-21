@@ -8491,6 +8491,129 @@
     return row;
   }
 
+  // A turn with no announced job still gets an indicator once it has been
+  // quiet this long, so nothing slow -- expected or not, on either backend --
+  // ever looks like a crash.
+  const SLOW_TURN_MS = 20000;
+
+  function formatDuration(seconds) {
+    const whole = Math.max(0, Math.round(seconds));
+    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+  }
+
+  function describeTimeLeft(seconds) {
+    if (seconds > 90) return `about ${Math.round(seconds / 60)} minutes left`;
+    if (seconds > 45) return "about a minute left";
+    if (seconds > 10) return `about ${Math.ceil(seconds / 10) * 10} seconds left`;
+    return "almost done";
+  }
+
+  // What the bar should show `elapsed` seconds into a job expected to take
+  // `estimate` seconds (null when unknown). `fraction` is null for an
+  // indeterminate bar: an overrun or unestimated job must not sit at 100%, nor
+  // claim a time left that nothing supports.
+  function jobProgressState(elapsed, estimate, isRough) {
+    const elapsedText = `${formatDuration(elapsed)} elapsed`;
+    if (!estimate) return { fraction: null, detail: elapsedText };
+    if (elapsed >= estimate) {
+      return { fraction: null, detail: `${elapsedText} · taking longer than ${isRough ? "expected" : "usual"}, still working` };
+    }
+    return {
+      fraction: elapsed / estimate,
+      detail: `${elapsedText} · ${describeTimeLeft(estimate - elapsed)}${isRough ? " (rough guess)" : ""}`,
+    };
+  }
+
+  // The long-job notice shown above a streaming reply: what is running, a
+  // progress bar and the estimated time left. Driven by "job_started"/
+  // "job_finished" events (estimates come from the backend's own history of
+  // that job), or by SLOW_TURN_MS alone when the backend announces nothing.
+  function createJobProgress(row) {
+    const element = document.createElement("div");
+    element.className = "job-progress";
+    element.hidden = true;
+
+    const text = document.createElement("div");
+    text.className = "job-progress-text";
+    text.setAttribute("role", "status");
+    const track = document.createElement("div");
+    track.className = "job-progress-track";
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-label", "Estimated progress");
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    const fill = document.createElement("div");
+    fill.className = "job-progress-fill";
+    track.appendChild(fill);
+    const detail = document.createElement("div");
+    detail.className = "job-progress-detail";
+    element.append(text, track, detail);
+
+    const turnStarted = Date.now();
+    let job = null; // the one shown: {name, text, estimate, isRough, started}
+    const running = new Map(); // every announced job still running, by name
+
+    function show(next) {
+      job = next;
+      text.textContent = next.text;
+      render();
+      if (element.hidden) {
+        const wasNearBottom = isNearChatBottom();
+        element.hidden = false;
+        finishScrollUpdate(wasNearBottom);
+      }
+    }
+
+    function render() {
+      const { fraction, detail: detailText } = jobProgressState((Date.now() - job.started) / 1000, job.estimate, job.isRough);
+      track.classList.toggle("indeterminate", fraction === null);
+      if (fraction === null) {
+        fill.style.width = "";
+        track.removeAttribute("aria-valuenow");
+      } else {
+        const percent = Math.round(fraction * 100);
+        fill.style.width = `${percent}%`;
+        track.setAttribute("aria-valuenow", String(percent));
+      }
+      detail.textContent = detailText;
+    }
+
+    const timer = setInterval(() => {
+      if (!row.isConnected) {
+        clearInterval(timer);
+      } else if (job) {
+        render();
+      } else if (Date.now() - turnStarted >= SLOW_TURN_MS) {
+        show({ name: null, text: "Still working on this. It's taking a little while.", estimate: null, isRough: false, started: turnStarted });
+      }
+    }, 1000);
+
+    return {
+      element,
+      start(event) {
+        const next = {
+          name: event.job,
+          text: event.text || "This may take a while.",
+          estimate: Number(event.estimated_seconds) || null,
+          isRough: event.estimate_basis !== "history",
+          started: Date.now(),
+        };
+        running.set(next.name, next);
+        show(next);
+      },
+      finish(name) {
+        running.delete(name);
+        if (!job || job.name !== name) return;
+        const stillRunning = [...running.values()].pop();
+        show(stillRunning || { name: null, text: "Finishing up and writing the reply.", estimate: null, isRough: false, started: turnStarted });
+      },
+      remove() {
+        clearInterval(timer);
+        element.remove();
+      },
+    };
+  }
+
   // A message row that starts as a typing indicator and is updated in
   // place as a streamed turn progresses -- see streamChat/sendMessage.
   // Kept deliberately separate from addMessage (which is one-shot: full
@@ -8527,6 +8650,9 @@
     finishScrollUpdate(wasNearBottomOnOpen);
 
     let metaAdded = false;
+
+    const jobProgress = createJobProgress(row);
+    col.insertBefore(jobProgress.element, bubble);
 
     // Every "progress" SSE event seen during this turn, in order -- kept
     // around (not just the latest one, which is all progressNote itself
@@ -8585,6 +8711,8 @@
 
     return {
       row,
+      startJob: jobProgress.start,
+      finishJob: jobProgress.finish,
 
       setProgress(origin, text) {
         const wasNearBottom = isNearChatBottom();
@@ -8608,6 +8736,7 @@
 
       finalize(text) {
         const wasNearBottom = isNearChatBottom();
+        jobProgress.remove();
         delete row.dataset.streaming;
         recordTranscript("agent", text);
         const resolvedIndex = state.transcript.length - 1;
@@ -8636,6 +8765,7 @@
 
       showError(message) {
         const wasNearBottom = isNearChatBottom();
+        jobProgress.remove();
         delete row.dataset.streaming;
         replaceProgressNoteWithThinking();
         row.classList.add("error");
@@ -8651,6 +8781,7 @@
       // instead of the usual timestamp/copy row.
       showStopped(text) {
         const wasNearBottom = isNearChatBottom();
+        jobProgress.remove();
         delete row.dataset.streaming;
         recordTranscript("agent", text || "(stopped before generating a response)");
         const resolvedIndex = state.transcript.length - 1;
@@ -9006,6 +9137,10 @@
           live.setProgress(event.origin, event.text || "");
           recordInvocation(event.origin, event.text);
           renderNetwork();
+        } else if (event.status === "job_started") {
+          live.startJob(event);
+        } else if (event.status === "job_finished") {
+          live.finishJob(event.job);
         } else if (event.status === "delta") {
           live.setText(event.text || "");
         } else if (event.status === "done") {

@@ -202,6 +202,10 @@ events arrive:
   (which agent/tool, and what it reported), so the trace that led to the response stays inspectable
   after the fact instead of vanishing the moment the reply lands. Collapsed by default to keep the
   transcript uncluttered; dropped entirely for a turn that had no progress events at all.
+- **`job_started`** events (sent when a job is expected to be slow) show a progress bar above the
+  reply with the time elapsed and an estimate of the time left. If the job overruns, the bar says so
+  instead of sitting at 100%. Any turn still running after 20 seconds with no such event gets a plain
+  "Still working" indicator, so a slow turn never looks like a crash.
 - **`delta`** events update the reply's text as it's produced. While streaming, this is rendered
   as **plain text**, deliberately not run through the markdown-lite renderer — a delta is an
   in-progress fragment (e.g. an unclosed &#96;&#96;&#96;code block&#96;&#96;&#96;), and parsing

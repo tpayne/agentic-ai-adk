@@ -192,6 +192,8 @@ from coded_tools.common.artifact_downloads import (  # noqa: E402
     safe_output_file_path,
 )
 from process_interface.iac.generation import IAC_ZIP_FILENAME, iac_zip_exists  # noqa: E402
+from process_interface.docgen.derived_artifacts import ensure_derived_artifact  # noqa: E402
+from coded_tools.common.long_running_jobs import JobTracker  # noqa: E402
 from coded_tools.common.pipeline_lock import PIPELINE_LOCK_TOKEN_KEY  # noqa: E402
 from process_interface.agentic_web import (  # noqa: E402
     get_agent_card,
@@ -867,6 +869,11 @@ class ChatSession:
 
         Yields dicts shaped like one of:
           {"status": "progress", "origin": "<agent>", "text": "<short note>"}
+          {"status": "job_started", "job": "<network>", "label": "...",
+           "text": "<note for the user>", "estimated_seconds": N,
+           "estimate_basis": "history" | "default"}  -- a job expected to be
+                          slow has begun (see common/long_running_jobs.py)
+          {"status": "job_finished", "job": "<network>"}
           {"status": "delta", "text": "<compiled answer SO FAR -- always
                                          the full current text, not a
                                          fragment to append, so a client
@@ -921,11 +928,17 @@ class ChatSession:
             self.input_processor.reset()
 
             last_compiled_answer = None
+            job_tracker = JobTracker()
             try:
                 try:
                     for chat_response in self.session.streaming_chat(chat_request):
                         response = chat_response.get("response") or {}
                         processor.process_message(response)
+
+                        job_event = job_tracker.observe(response)
+                        if job_event:
+                            _web_logger.info("send_streaming: %s", job_event)
+                            yield job_event
 
                         compiled_answer = processor.get_compiled_answer()
                         compiled_answer = _friendly_llm_failure_message(compiled_answer) or compiled_answer
@@ -2835,7 +2848,7 @@ def build_web_app(agent_name: str, https: bool = True):
         _web_logger.info("GET /artifacts/%s requested (session=%s)", name, session_id)
         with paths.use_session(session_id):
             path = os.path.join(paths.output_dir(), filename)
-            if not os.path.exists(path):
+            if not ensure_derived_artifact(filename):
                 _web_logger.debug("GET /artifacts/%s: file not found at %s (session=%s)", name, path, session_id)
                 missing_guidance = {
                     "cloudarch": "run the cloud architecture pipeline or ask to design a cloud architecture first.",
@@ -3000,7 +3013,7 @@ def build_web_app(agent_name: str, https: bool = True):
 
         with paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(paths.output_dir(), PROCESS_FLOW_VSDX_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PROCESS_FLOW_VSDX_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -3020,7 +3033,7 @@ def build_web_app(agent_name: str, https: bool = True):
 
         with paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(paths.output_dir(), DESIGN_FLOW_VSDX_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(DESIGN_FLOW_VSDX_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -3043,7 +3056,7 @@ def build_web_app(agent_name: str, https: bool = True):
 
         with paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(paths.output_dir(), CLOUDARCH_VSDX_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(CLOUDARCH_VSDX_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -3066,7 +3079,7 @@ def build_web_app(agent_name: str, https: bool = True):
         _web_logger.info("GET /artifacts/portfolio_backlog_project_plan/download requested (session=%s)", session_id)
         with paths.use_session(session_id):
             path = os.path.join(paths.output_dir(), PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
         if not exists:
             _web_logger.debug("GET /artifacts/portfolio_backlog_project_plan/download: not found at %s (session=%s)", path, session_id)
             return jsonify({
@@ -3091,7 +3104,7 @@ def build_web_app(agent_name: str, https: bool = True):
         _web_logger.info("GET /artifacts/proposal_response_project_plan/download requested (session=%s)", session_id)
         with paths.use_session(session_id):
             path = os.path.join(paths.output_dir(), PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
         if not exists:
             _web_logger.debug("GET /artifacts/proposal_response_project_plan/download: not found at %s (session=%s)", path, session_id)
             return jsonify({
@@ -3120,7 +3133,7 @@ def build_web_app(agent_name: str, https: bool = True):
         _web_logger.info("GET /artifacts/portfolio_backlog_pert_cpm/download requested (session=%s)", session_id)
         with paths.use_session(session_id):
             path = os.path.join(paths.output_dir(), PORTFOLIO_BACKLOG_PERT_CPM_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PORTFOLIO_BACKLOG_PERT_CPM_FILENAME)
         if not exists:
             _web_logger.debug("GET /artifacts/portfolio_backlog_pert_cpm/download: not found at %s (session=%s)", path, session_id)
             return jsonify({
@@ -3145,7 +3158,7 @@ def build_web_app(agent_name: str, https: bool = True):
         _web_logger.info("GET /artifacts/proposal_response_pert_cpm/download requested (session=%s)", session_id)
         with paths.use_session(session_id):
             path = os.path.join(paths.output_dir(), PROPOSAL_RESPONSE_PERT_CPM_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PROPOSAL_RESPONSE_PERT_CPM_FILENAME)
         if not exists:
             _web_logger.debug("GET /artifacts/proposal_response_pert_cpm/download: not found at %s (session=%s)", path, session_id)
             return jsonify({

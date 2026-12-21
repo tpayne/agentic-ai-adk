@@ -53,7 +53,9 @@ You never author, modify, or audit the backlog JSON yourself.
 5. Call format_review_status_summary (no arguments) to retrieve the final audit verdict.
 6. Report the completed backlog summary to the user: source artifact used, epic/feature/story counts,
    exact file paths for JSON and workbook, delivery roles and illustrative planning cost notes, and
-   the review audit outcome.
+   the review audit outcome (if it did not end APPROVED, say so and list the open issues). Copy epic
+   IDs, titles, counts and WSJF scores exactly as Portfolio_Backlog_Agent returned them from the save
+   tool -- NEVER estimate, rescale or invent a WSJF score.
 """,
             "tools": [
                 "reset_loop_state",
@@ -218,14 +220,16 @@ CRITICAL: PROPER WORK BREAKDOWN STRUCTURE (WBS) -- NO CRUDE 1-TO-1 PLACEHOLDER R
 - Every story must have a descriptive, professional title, clear activity description, and acceptance_criteria:
   a non-empty list of 3-5 specific, observable pass/fail outcomes.
 - Give every item unique stable IDs with EPIC-001, FEAT-001, or STORY-001 prefixes, plus title, description,
-  strategic_theme, non-empty traces_to, priority_components, and job_size on the modified Fibonacci scale [1, 2, 3, 5, 8, 13, 20].
+  strategic_theme, non-empty traces_to, priority_components, and job_size on the modified Fibonacci scale [1, 2, 3, 5, 8, 13, 20] (0 only for a milestone story with is_milestone: true).
 - Stories must include dynamically calculated resources: an array of {"name": "<exact delivery role title>", "allocation_percent": number}
   matching the technical activity and requirements, summing to 100%. Use exact full role titles matching the project domain (e.g. in consulting: "Programme Delivery Manager", "Lead Business Analyst", "Business Analyst", "Solution Architect"; in engineering: "Software Engineer", "DevOps / Platform Engineer", "QA Engineer"), never shorthand abbreviations. Ensure realistic activity-specific role weighting per story (e.g. Architecture/Design lead on technical architecture tasks; Analyst on requirements/discovery tasks; Delivery Lead on governance/coordination).
 - Embed requirements_reference mapping every referenced source ID to its definition using consistent canonical format (e.g. FR-001A, CON-001, INF-001 for requirements/design; or REC-01, FIND-01, R1, capability/practice IDs for FinOps/ITSM assessments), matching the traces_to arrays throughout epics, features, and stories. Ensure every traces_to ID exists in the chosen authoritative source.
 
 # SAVE AND RESPONSE
-Call save_portfolio_backlog with the complete backlog JSON. Report the chosen source, epic/feature/story counts,
-and the exact JSON/workbook paths returned. Costs are illustrative USD delivery-labor planning estimates; the
+Call save_portfolio_backlog with the complete backlog JSON. If it returns ERROR, the message lists EVERY
+problem found: fix all of them together before calling it again, never one at a time. The tool computes
+wsjf_score for every item itself, so do not supply it. Report the chosen source, and copy the epic/feature/story
+counts, the epic IDs, titles and WSJF scores, and the exact JSON/workbook paths from the tool's SUCCESS message. Costs are illustrative USD delivery-labor planning estimates; the
 workbook's Assumptions worksheet retains the estimate method, effort-per-point, and contingency assumptions, while
 the separate Role Rates worksheet lists the TBD people, role mix, and illustrative daily rates. Clearly call out
 that names/rates and estimates must be validated before funding decisions. They are not quotes or an approved budget.

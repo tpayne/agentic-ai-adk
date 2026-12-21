@@ -62,7 +62,8 @@ Evaluate the loaded backlog against the following strict quality criteria:
    - REJECT uncalibrated backlogs where sum of story job_sizes inflates into hundreds of days (e.g. 264 days) for a 12-week plan.
    - Individual stories should typically be 2 to 5 working days (job_size 2, 3, or 5).
    - Each story must define valid WSJF `priority_components` (`user_business_value`, `time_criticality`,
-     `risk_reduction`) and `job_size` using modified Fibonacci numbers (1, 2, 3, 5, 8, 13, 20).
+     `risk_reduction`) and `job_size` using modified Fibonacci numbers (1, 2, 3, 5, 8, 13, 20);
+     the one exception is that a milestone story with `is_milestone: true` may use `job_size` 0; do not reject it.
    - Verify explicit `dependencies` across epics and stories modeling real concurrent workstreams and sequence handoffs.
 
 5. CONSISTENT ROLE ALLOCATIONS & SINGLE SOURCE OF TRUTH FOR COSTS

@@ -327,6 +327,8 @@ signal.signal(signal.SIGTERM, handler)
 # ---------------------------------------------------------
 from .agent_wrappers import ProcessLlmAgent  # DefaultLlmAgent shortcut
 from .utils_agent import clear_pipeline_lock, download_artifact
+from .long_running_jobs import JobTracker
+from process_interface.docgen.derived_artifacts import ensure_derived_artifact
 
 root_agent = ProcessLlmAgent(
     name="Process_Architect_Orchestrator",
@@ -1273,6 +1275,11 @@ async def _stream_chat_turn(
 
     Pushed dicts are shaped like one of:
       {"status": "progress", "origin": "<agent>", "text": "<short note>"}
+      {"status": "job_started", "job": "<agent>", "label": "...",
+       "text": "<note for the user>", "estimated_seconds": N,
+       "estimate_basis": "history" | "default"}  -- a job expected to be slow
+                                     has begun (see long_running_jobs.py)
+      {"status": "job_finished", "job": "<agent>"}
       {"status": "delta", "text": "<answer text SO FAR -- always the full
                                      current state, not a fragment, so a
                                      client can just replace what it
@@ -1297,6 +1304,7 @@ async def _stream_chat_turn(
     last_progress_author: Optional[str] = None
     usage_totals = _new_usage_totals()
     turn_started = time.monotonic()
+    job_tracker = JobTracker()
     try:
         async for event in _web_runner.run_async(
             user_id=user_id,
@@ -1321,6 +1329,8 @@ async def _stream_chat_turn(
                 continue
 
             function_calls = event.get_function_calls()
+            for job_event in job_tracker.observe(function_calls):
+                event_queue.put(job_event)
             if function_calls:
                 names = ", ".join(fc.name for fc in function_calls if fc.name)
                 event_queue.put({
@@ -1367,6 +1377,7 @@ async def _stream_chat_turn(
         # LOGLEVEL (WARNING) or even at INFO -- only exceptions were ever
         # visible by default, so diagnosing "why did this session behave
         # oddly" after the fact (without reproducing it) had no trail.
+        job_tracker.finish()
         logger.info(
             "Chat stream turn completed: session=%s user=%s query_len=%d files=%d duration=%.2fs usage=%s",
             session_id, user_id, len(query), len(files or []), time.monotonic() - turn_started, usage_totals,
@@ -2630,7 +2641,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), filename)
-            if not os.path.exists(path):
+            if not ensure_derived_artifact(filename):
                 missing_guidance = {
                     "cloudarch": "run the cloud architecture pipeline or ask to design a cloud architecture first.",
                     "process_flow_vsdx": "export the process flow to Visio first (e.g. 'export process flow to visio').",
@@ -2809,7 +2820,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), PROCESS_FLOW_VSDX_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PROCESS_FLOW_VSDX_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -2830,7 +2841,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), DESIGN_FLOW_VSDX_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(DESIGN_FLOW_VSDX_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -2854,7 +2865,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), CLOUDARCH_VSDX_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(CLOUDARCH_VSDX_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -2876,7 +2887,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -2898,7 +2909,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -2924,7 +2935,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), PORTFOLIO_BACKLOG_PERT_CPM_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PORTFOLIO_BACKLOG_PERT_CPM_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",
@@ -2946,7 +2957,7 @@ def build_web_app(https: bool = True):
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = os.path.join(toolkit_paths.output_dir(), PROPOSAL_RESPONSE_PERT_CPM_FILENAME)
-            exists = os.path.isfile(path)
+            exists = ensure_derived_artifact(PROPOSAL_RESPONSE_PERT_CPM_FILENAME)
         if not exists:
             return jsonify({
                 "status": "error",

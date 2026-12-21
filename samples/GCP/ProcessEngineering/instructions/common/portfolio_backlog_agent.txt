@@ -154,7 +154,8 @@ Each epic, feature, and story must have:
 - `timing`: timing window string (e.g. "Weeks 1-2", "Weeks 2-5", "Weeks 3-6", "Weeks 5-8");
 - `priority_components`: integer `user_business_value`, `time_criticality`, and `risk_reduction`
   scores, each selected from the modified Fibonacci scale `[1, 2, 3, 5, 8, 13, 20]`;
-- `job_size`: one modified Fibonacci value from that same scale (calibrated to story complexity and timescale);
+- `job_size`: one modified Fibonacci value from that same scale (calibrated to story complexity and timescale).
+  A milestone story (e.g. a phase sign-off) uses `job_size: 0` and `is_milestone: true` instead;
 - `duration_days`: calibrated working-day duration for the story (typically 2 to 5 days);
 - optional `state` only when the source explicitly states a lifecycle state. Otherwise the workbook
   defaults the item to `In Analysis`, never `Approved`;
@@ -190,7 +191,7 @@ Before calling `save_portfolio_backlog`, verify:
    source scope.
 4. Scores reflect relative prioritization and uncertainty in the source; they are not currency.
    Avoid asserting WSJF priority is objectively certain when the source lacks evidence.
-5. IDs are unique, all scores and sizes use the allowed scale, and each story has testable
+5. IDs are unique, all scores and sizes use the allowed scale (0 only for a milestone story's `job_size`), and each story has testable
    acceptance criteria.
 6. Every story has realistic, activity-tailored role allocations in `resources` summing to 100%.
 7. The `rate_card` projects sensible market estimations for resource costing and bases for all project delivery roles.
@@ -198,10 +199,13 @@ Before calling `save_portfolio_backlog`, verify:
    costs.
 
 # STEP 4: SAVE AND RESPOND
-Call `save_portfolio_backlog` with the complete JSON object. If its result starts with `ERROR`,
-report that error plainly and do not claim success. If it starts with `SUCCESS`, state which single
-source artifact was used, give the generated counts of epics/features/stories, and report the exact
-JSON and XLSX paths returned by the tool.
+Call `save_portfolio_backlog` with the complete JSON object. If its result starts with `ERROR`, the
+message lists EVERY problem found: fix all of them together, never one at a time, and save again. If
+it still cannot be saved, report that error plainly and do not claim success. The tool computes
+`wsjf_score` for every item itself, so do not supply it. If the result starts with `SUCCESS`, state
+which single source artifact was used, and copy the epic/feature/story counts, the epic IDs, titles
+and WSJF scores, and the JSON and XLSX paths exactly as the tool returned them. NEVER estimate,
+rescale or invent a WSJF score.
 
 The generated costs are illustrative labor-planning estimates in USD, not quotes or an approved
 budget. The `Assumptions` worksheet retains the estimate method, effort-per-point, and contingency

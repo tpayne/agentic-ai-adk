@@ -1096,6 +1096,12 @@ data: {"status": "done", "response": "Here's a **3-step onboarding process**:\n\
 - `"progress"` events report which sub-agent is currently active, or which tool it's calling --
   useful for showing the user something is actually happening during a long multi-agent turn
   instead of total silence.
+- `"job_started"` / `"job_finished"` events announce a job expected to be slow:
+  `{"status": "job_started", "job": "Portfolio_Backlog_Pipeline", "label": "...", "text": "...",
+  "estimated_seconds": 240, "estimate_basis": "default"}`. The estimate is the median of that job's
+  last 10 real durations (`output/job_durations.json`, `"estimate_basis": "history"`); until it has
+  run once it is a rough 4-minute default. A job counts as long at 30 seconds or more. The web client
+  shows these as a progress bar with the estimated time left.
 - `"delta"` events carry the answer text **so far** -- always the full current state, not a
   fragment to append -- so a client can just replace whatever it's showing with the latest `text`.
   Genuine typewriter-effect partial chunks come through here when the underlying model streams
