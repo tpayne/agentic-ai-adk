@@ -898,7 +898,9 @@ def test_save_handles_string_roles_with_percentages(tmp_path, monkeypatch):
     assert backlog["resources"][3]["allocation_percent"] == 50.0
 
 
-def test_save_handles_plain_string_epics_features_stories(tmp_path, monkeypatch):
+def test_save_rejects_plain_string_epics_features_stories(tmp_path, monkeypatch):
+    """A bare title is not a work item: saving it would need a made-up
+    reference, scores and size, so each is reported and nothing is written."""
     monkeypatch.setattr(paths, "output_path", lambda name: str(tmp_path / name))
     backlog = {
         "name": "String Backlog",
@@ -939,10 +941,16 @@ def test_save_handles_plain_string_epics_features_stories(tmp_path, monkeypatch)
         ],
     }
     res = save_portfolio_backlog(backlog)
-    assert res.startswith("SUCCESS:")
-    assert len(backlog["epics"]) == 2
-    assert backlog["total_job_size"] > 0
-    assert backlog["total_duration_days"] > 0
+    assert res.startswith("ERROR:"), res
+    for expected in (
+        "epics[0] must be a JSON object",
+        "epics[1].features[0] must be a JSON object",
+        "epics[1].features[1].stories[0] must be a JSON object",
+        "epics[1].job_size must be one of",
+        "epics[1].features[1].stories[1].job_size must be one of",
+    ):
+        assert expected in res
+    assert list(tmp_path.iterdir()) == []
 
 
 
@@ -1070,3 +1078,30 @@ def test_parent_traces_are_not_filled_when_no_child_has_any():
     assert result.startswith("ERROR:")
     assert "epics[0].features[0].traces_to must contain at least one source reference" in result
     assert "stories[0].traces_to" in result
+
+
+def test_save_never_invents_items_references_scores_or_sizes():
+    """Malformed or missing work items used to be replaced by placeholders with a
+    made-up REQ-001 reference, priority scores of 3 and a default job_size; they
+    are now reported with every other problem, and nothing is saved."""
+    backlog = _sample_backlog()
+    epic = backlog["epics"][0]
+    feature = epic["features"][0]
+    feature["stories"][0].pop("job_size")
+    feature["stories"].append("Just a story title")
+    epic["features"].append({**feature, "id": "FEAT-099", "stories": []})
+    backlog["epics"].append("Just an epic title")
+    backlog["epics"].append({**epic, "id": "EPIC-099", "features": []})
+
+    result = save_portfolio_backlog(backlog)
+
+    assert result.startswith("ERROR:"), result
+    for expected in (
+        "epics[0].features[0].stories[0].job_size must be one of",
+        "epics[0].features[0].stories[1] must be a JSON object",
+        "epics[0].features[1].stories must be a non-empty list",
+        "epics[1] must be a JSON object",
+        "epics[2].features must be a non-empty list",
+    ):
+        assert expected in result
+    assert "REQ-001" not in json.dumps(backlog)

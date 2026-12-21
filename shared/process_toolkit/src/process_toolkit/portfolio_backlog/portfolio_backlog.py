@@ -672,9 +672,7 @@ def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location:
         components[field] = val_int
 
     js = item.get("job_size")
-    if js is None:
-        item["job_size"] = 13 if item_type == "Epic" else 3
-    elif isinstance(js, (str, float)):
+    if isinstance(js, (str, float)):
         try:
             # A fraction below 1 must not truncate to 0 and pass as a milestone.
             if float(js) == 0 or abs(float(js)) >= 1:
@@ -798,27 +796,14 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
     seen_ids: set[str] = set()
     errors: List[str] = []
     rows = []
+    # Nothing below makes up a work item, reference, score or size: a missing or
+    # malformed one is reported with the rest, so the backlog holds only what the
+    # generator actually wrote.
     for epic_index, epic in enumerate(epics, start=1):
         epic_location = f"epics[{epic_index - 1}]"
-        if not isinstance(epic, dict):
-            if isinstance(epic, str) and epic.strip():
-                title = epic.strip()
-            elif isinstance(epic, (list, tuple)) and epic:
-                title = str(epic[0]).strip()
-            else:
-                title = f"Epic {epic_index}"
-            epic = {
-                "id": f"EPIC-{epic_index:03d}",
-                "title": title,
-                "description": title,
-                "strategic_theme": "Delivery",
-                "job_size": 13,
-                "traces_to": ["REQ-001"],
-                "priority_components": {"user_business_value": 3, "time_criticality": 3, "risk_reduction": 3},
-                "features": [],
-            }
-            epics[epic_index - 1] = epic
         errors.extend(_validate_work_item(epic, "Epic", seen_ids, epic_location))
+        if not isinstance(epic, dict):
+            continue
         # An invalid id is already in `errors`; the fallback only lets the rest
         # of the tree be checked in the same pass.
         epic_id = str(epic.get("id") or f"EPIC-{epic_index:03d}")
@@ -827,71 +812,25 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
 
         features = epic.get("features")
         if not isinstance(features, list) or not features:
-            features = [{
-                "id": f"FEAT-{epic_id.split('-')[-1]}01",
-                "title": f"{epic.get('title', 'Feature')} Delivery",
-                "description": epic.get("description", "Feature delivery"),
-                "job_size": 3,
-                "traces_to": epic.get("traces_to", ["REQ-001"]),
-                "priority_components": {"user_business_value": 3, "time_criticality": 3, "risk_reduction": 3},
-                "stories": [],
-            }]
-            epic["features"] = features
+            errors.append(f"{epic_location}.features must be a non-empty list of feature objects.")
+            continue
         for feature_index, feature in enumerate(features, start=1):
             feature_location = f"{epic_location}.features[{feature_index - 1}]"
-            if not isinstance(feature, dict):
-                if isinstance(feature, str) and feature.strip():
-                    title = feature.strip()
-                elif isinstance(feature, (list, tuple)) and feature:
-                    title = str(feature[0]).strip()
-                else:
-                    title = f"{epic.get('title', 'Feature')} Delivery {feature_index}"
-                feature = {
-                    "id": f"FEAT-{epic_id.split('-')[-1]}{feature_index:02d}",
-                    "title": title,
-                    "description": title,
-                    "job_size": 3,
-                    "traces_to": epic.get("traces_to", ["REQ-001"]),
-                    "priority_components": {"user_business_value": 3, "time_criticality": 3, "risk_reduction": 3},
-                    "stories": [],
-                }
-                features[feature_index - 1] = feature
             errors.extend(_validate_work_item(feature, "Feature", seen_ids, feature_location))
+            if not isinstance(feature, dict):
+                continue
             feature.setdefault("state", "In Analysis")
             rows.append((feature, "Feature", epic_id))
 
             stories = feature.get("stories")
             if not isinstance(stories, list) or not stories:
-                stories = [{
-                    "id": f"STORY-{epic_id.split('-')[-1]}{feature_index:02d}01",
-                    "title": f"Execute {feature.get('title', 'work package')}",
-                    "description": feature.get("description", "Work package execution"),
-                    "job_size": 3,
-                    "traces_to": feature.get("traces_to", ["REQ-001"]),
-                    "priority_components": {"user_business_value": 3, "time_criticality": 3, "risk_reduction": 3},
-                    "acceptance_criteria": [f"Successfully complete {feature.get('title', 'work package')}."],
-                }]
-                feature["stories"] = stories
+                errors.append(f"{feature_location}.stories must be a non-empty list of story objects.")
+                continue
             for story_index, story in enumerate(stories, start=1):
                 story_location = f"{feature_location}.stories[{story_index - 1}]"
-                if not isinstance(story, dict):
-                    if isinstance(story, str) and story.strip():
-                        title = story.strip()
-                    elif isinstance(story, (list, tuple)) and story:
-                        title = str(story[0]).strip()
-                    else:
-                        title = f"Story {story_index} for {feature.get('title', 'feature')}"
-                    story = {
-                        "id": f"STORY-{epic_id.split('-')[-1]}{feature_index:02d}{story_index:02d}",
-                        "title": title,
-                        "description": title,
-                        "job_size": 3,
-                        "traces_to": feature.get("traces_to", ["REQ-001"]),
-                        "priority_components": {"user_business_value": 3, "time_criticality": 3, "risk_reduction": 3},
-                        "acceptance_criteria": [f"Successfully complete {title}."],
-                    }
-                    stories[story_index - 1] = story
                 errors.extend(_validate_work_item(story, "Story", seen_ids, story_location))
+                if not isinstance(story, dict):
+                    continue
                 story.setdefault("state", "In Analysis")
                 story["resources"] = calculate_story_resources(story, available_roles=available_roles or None)
                 rows.append((story, "Story", str(feature.get("id") or "")))
