@@ -1027,3 +1027,46 @@ def test_a_fractional_story_size_is_rejected_not_turned_into_a_milestone(size):
     backlog = _sample_backlog()
     backlog["epics"][0]["features"][0]["stories"][0]["job_size"] = size
     assert "stories[0].job_size" in save_portfolio_backlog(backlog)
+
+
+def test_missing_parent_traces_are_taken_from_the_items_beneath_them(caplog):
+    """A feature or epic that leaves out traces_to gets its children's references
+    (seen in a real session, where it cost a full regeneration) -- only ones
+    already in the backlog, in order and without duplicates."""
+    backlog = _sample_backlog()
+    epic = backlog["epics"][0]
+    feature = epic["features"][0]
+    expected = []
+    for story in feature["stories"]:
+        for ref in story["traces_to"]:
+            if ref not in expected:
+                expected.append(ref)
+    epic.pop("traces_to")
+    feature["traces_to"] = []
+
+    with caplog.at_level("INFO", logger="ProcessArchitect.PortfolioBacklog"):
+        result = save_portfolio_backlog(backlog)
+
+    assert result.startswith("SUCCESS:"), result
+    assert feature["traces_to"] == expected
+    epic_expected = []
+    for feat in epic["features"]:
+        for ref in feat["traces_to"]:
+            if ref not in epic_expected:
+                epic_expected.append(ref)
+    assert epic["traces_to"] == epic_expected
+    assert "had no traces_to; used its children's" in caplog.text
+
+
+def test_parent_traces_are_not_filled_when_no_child_has_any():
+    backlog = _sample_backlog()
+    feature = backlog["epics"][0]["features"][0]
+    feature["traces_to"] = []
+    for story in feature["stories"]:
+        story["traces_to"] = []
+
+    result = save_portfolio_backlog(backlog)
+
+    assert result.startswith("ERROR:")
+    assert "epics[0].features[0].traces_to must contain at least one source reference" in result
+    assert "stories[0].traces_to" in result

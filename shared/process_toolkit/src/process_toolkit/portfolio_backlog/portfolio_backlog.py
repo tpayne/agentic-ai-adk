@@ -704,6 +704,51 @@ def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location:
     return errors
 
 
+def _trace_refs(item: Any) -> list[str]:
+    """The non-blank source references an item already gives in traces_to."""
+    if not isinstance(item, dict):
+        return []
+    traces = item.get("traces_to")
+    if isinstance(traces, str):
+        traces = [traces]
+    return [str(t).strip() for t in (traces if isinstance(traces, list) else []) if str(t).strip()]
+
+
+def _fill_parent_traces_from_children(epics: list[Any]) -> None:
+    """Gives a feature or epic with no traces_to the references of the items
+    beneath it.
+
+    A feature delivers its stories, so it traces to whatever they trace to (and
+    an epic to what its features trace to). The model often leaves a parent's
+    traces_to out, and rejecting it costs a full regeneration. Only references
+    already in the backlog are copied, so nothing is invented; a parent whose
+    children give none is left empty and still rejected.
+    """
+    def fill(parent: dict, children: Any, kind: str) -> None:
+        if _trace_refs(parent) or not isinstance(children, list):
+            return
+        refs: list[str] = []
+        for child in children:
+            for ref in _trace_refs(child):
+                if ref not in refs:
+                    refs.append(ref)
+        if refs:
+            parent["traces_to"] = refs
+            logger.info(
+                "save_portfolio_backlog: %s %s had no traces_to; used its children's %s",
+                kind, parent.get("id") or "(no id)", refs,
+            )
+
+    for epic in epics:
+        if not isinstance(epic, dict):
+            continue
+        features = epic.get("features")
+        for feature in features if isinstance(features, list) else []:
+            if isinstance(feature, dict):
+                fill(feature, feature.get("stories"), "feature")
+        fill(epic, features, "epic")
+
+
 def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
     epics = backlog.get("epics")
     if not isinstance(epics, list) or not epics:
@@ -747,6 +792,8 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                         available_roles.append(name)
                 elif isinstance(r, str) and r.strip() and r.strip() not in available_roles:
                     available_roles.append(r.strip())
+
+    _fill_parent_traces_from_children(epics)
 
     seen_ids: set[str] = set()
     errors: List[str] = []
