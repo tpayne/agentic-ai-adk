@@ -27,6 +27,8 @@ or if 'load_iteration_feedback' (channel="portfolio_backlog_reviewer") returns o
      * Ensure every Story represents a realistic activity and has 3–5 observable acceptance criteria.
      * Fix any missing traceability IDs, role allocations, or ungrounded WSJF components.
      * Ensure the backlog completely satisfies the core GOAL of the engagement.
+     * Only add detail or split items: keep every existing epic, feature and story unless the reviewer asks for it to be
+       split, merged or removed, and never return fewer features or stories than the saved backlog had.
 3. Apply the changes, preserve all stable IDs and valid items, and call `save_portfolio_backlog`
    with the enriched, complete backlog object.
 4. Report success only when the save tool returns `SUCCESS`, including its exact paths.

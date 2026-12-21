@@ -1577,10 +1577,29 @@
   ];
   let inlineVisualSeq = 0;
 
+  // neuro-san doubles every brace in the chat history it replays to the
+  // model, and the model sometimes copies that into the chart it writes next.
+  // Only used once the source has failed to parse, since "}}" is also how
+  // valid nested JSON ends. Doubling can cover every brace or just the
+  // outermost pair, so both are tried.
+  function parseChartJson(source) {
+    const text = source.trim();
+    const candidates = [text, text.replace(/\{\{/g, "{").replace(/\}\}/g, "}")];
+    if (/^\{\s*\{[^]*\}\s*\}$/.test(text)) candidates.push(text.slice(1, -1));
+    for (const candidate of candidates) {
+      try {
+        return JSON.parse(candidate);
+      } catch {
+        // Try the next reading.
+      }
+    }
+    throw new SyntaxError("Invalid chart JSON");
+  }
+
   function renderChartBlock(source) {
     let chart;
     try {
-      chart = JSON.parse(source);
+      chart = parseChartJson(source);
     } catch {
       return `<div class="chart-error">Invalid chart JSON; showing the source instead.</div><pre><code>${escapeHtml(source)}</code></pre>`;
     }

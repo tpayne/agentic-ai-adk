@@ -320,3 +320,29 @@ def test_gcp_and_neurosan_consultants_include_inline_chat_visuals_instructions()
         reg_txt = (REPO_ROOT / "samples" / "Neurosan" / "ProcessEngineering" / "registries" / reg_name).read_text(encoding="utf-8")
         assert 'include "registries/inline_chat_visuals_instructions.hocon"' in reg_txt, reg_name
         assert "${?inline_chat_visuals_instructions}" in reg_txt, reg_name
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_chart_json_with_doubled_braces_still_renders():
+    app = (WEBCLIENT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+    pure = app[app.index("  function escapeHtml("):app.index(
+        "  // ---------------------------------------------------------------\n  // Tabs")]
+    spec = {"type": "bar", "title": "Priority", "categories": ["A", "B"], "series": [{"name": "WSJF", "values": [2.88, 1.45]}]}
+    nested = {"type": "bar", "a": {"b": {"c": 1}}}
+    everywhere = lambda value, indent: json.dumps(value, indent=indent).replace("{", "{{").replace("}", "}}")
+    cases = [json.dumps(spec), everywhere(spec, 2), everywhere(spec, None), "{" + json.dumps(spec, indent=2) + "}"]
+    parsed = [json.dumps(nested), everywhere(nested, None), "{" + json.dumps(nested) + "}"]
+    script = pure + f"""
+      const DIAGRAM_META = {{}};
+      console.log(JSON.stringify({{
+        html: {json.dumps(cases)}.map(renderChartBlock),
+        parsed: {json.dumps(parsed)}.map(parseChartJson),
+        broken: renderChartBlock("{{{{ not json }}}}"),
+      }}));"""
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    for html in out["html"]:
+        assert "<svg" in html and "chart-error" not in html
+    assert out["parsed"] == [nested] * 3
+    assert "Invalid chart JSON" in out["broken"]

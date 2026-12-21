@@ -182,3 +182,18 @@ def test_portfolio_backlog_networks_wire_finops_and_itsm_assessment_loaders():
     assert "saved FinOps assessment recommendations" in router_hocon
     assert "ITSM maturity assessment findings and roadmap" in router_hocon
 
+
+
+def test_backlog_prompt_names_every_field_the_save_tool_requires():
+    text = (REGISTRIES / "portfolio_backlog.hocon").read_text(encoding="utf-8")
+    generator = text[text.index('"name": "Portfolio_Backlog_Agent"'):text.index('"name": "Portfolio_Backlog_Reviewer_Agent"')]
+    save_tool = text[text.index('"name": "save_portfolio_backlog"'):]
+    for key in ("user_business_value", "time_criticality", "risk_reduction"):
+        assert key in generator
+        assert key in save_tool
+
+
+def test_router_must_report_a_backlog_that_failed_its_review():
+    text = (REGISTRIES / "process_architect.hocon").read_text(encoding="utf-8")
+    section = text[text.index("### 1g. ENTERPRISE AGILE PORTFOLIO BACKLOG"):].split("Examples:", 1)[0]
+    assert "REVISION REQUIRED" in section

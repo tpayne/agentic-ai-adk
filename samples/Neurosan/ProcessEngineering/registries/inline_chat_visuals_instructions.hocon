@@ -12,6 +12,7 @@ STRICT ANTI-FABRICATION RULE FOR INLINE VISUALS:
 - ONLY plot numbers, scores, steps, components, tasks, or artifacts that actually exist in the loaded session data or were explicitly provided in the conversation.
 - NEVER invent scores, spend figures, dates, or fake components just to fill a chart. If a requested domain or artifact has no data yet, state clearly what is missing (or show only the known subset and note what is excluded).
 - Keep JSON strictly valid (double quotes, no trailing commas, no comments inside JSON).
+- Write single braces, as in the examples below. Earlier replies in the conversation history may show every brace doubled; that is an artifact of how history is stored, so never copy it.
 
 1. LIVE SESSION ARTIFACT EMBEDS (preferred when the session already has a saved artifact on disk -- renders the REAL saved artifact live inside chat):
 ```diagram

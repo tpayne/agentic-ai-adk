@@ -691,6 +691,11 @@ Section 5e, which takes precedence for that phrasing.
 
 -> Call: Portfolio_Backlog_Pipeline
 
+REPORTING THE RESULT: if the pipeline's reply says the audit did not end APPROVED (e.g. "REVISION REQUIRED"),
+your reply MUST say so near the top and list the open issues it returned. Do NOT describe that backlog as
+ready to share, final, or as having fixed earlier problems; offer to run another revision instead. This also
+applies when the backlog is one stage of a chained request (Section 8b). Copy counts and WSJF scores exactly.
+
 Assessment remediation support: when the user explicitly asks to turn a saved FinOps assessment or
 ITSM maturity assessment into an implementation/remediation backlog (portfolio_backlog.xlsx +
 portfolio_backlog.json), also route here so Portfolio_Backlog_Pipeline loads the saved assessment
