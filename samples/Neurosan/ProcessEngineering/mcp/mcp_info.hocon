@@ -159,4 +159,7 @@
     #     # See https://docs.you.com/build-with-agents/mcp-server for more details on the tools and how to get started.
     # },
 
+    "https://api.you.com/mcp/free": {
+            "tools": ["you-search", "you-discover"]
+        }
 }

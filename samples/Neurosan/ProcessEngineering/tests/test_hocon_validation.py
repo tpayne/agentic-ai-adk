@@ -7,8 +7,10 @@ wouldn't.
 test_every_tool_declares_at_least_one_property below for one it misses
 entirely."""
 
+import os
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -72,13 +74,25 @@ PORTED_NETWORKS = [
 _NS_EXECUTABLE = shutil.which("ns", path=str(PROJECT_ROOT / ".venv" / "bin")) or "ns"
 
 
-@pytest.mark.parametrize("network_path", PORTED_NETWORKS)
-def test_network_passes_structural_validation(network_path):
+def _validate(network_path: str) -> str:
     result = subprocess.run(
         [_NS_EXECUTABLE, "validate", network_path],
         cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=60,
     )
-    combined_output = result.stdout + result.stderr
+    return result.stdout + result.stderr
+
+
+@pytest.fixture(scope="module")
+def validations():
+    """One `ns validate` process per network, a few at a time: each spends
+    seconds just importing the coded tools the network names."""
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        yield {path: pool.submit(_validate, path) for path in PORTED_NETWORKS}
+
+
+@pytest.mark.parametrize("network_path", PORTED_NETWORKS)
+def test_network_passes_structural_validation(network_path, validations):
+    combined_output = validations[network_path].result()
     assert "Validation passed" in combined_output, combined_output
 
 

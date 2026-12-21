@@ -214,15 +214,13 @@ SLEEP_DEFAULT_SECONDS = 0.5
 
 # POST /chat and /chat/stream's optional "files" field (see
 # _parse_attachments below): each entry is {"name", "mime_type",
-# "data_base64"}. neuro-san's own chat.proto has a "mime_data" field for
-# genuine multimodal content, but it's a stub in the installed neuro-san
-# version (base_message_dictionary_converter.py explicitly skips it,
-# "# No mime_data for now", and the one utility that WOULD turn it into
-# real model content is never called anywhere in the package) -- wiring a
-# client-supplied mime_data through would silently vanish, not reach the
-# LLM.
+# "data_base64"}. neuro-san's own chat.proto has "mime_data" and
+# "content_blocks" fields for genuine multimodal content. This port does not
+# use them: up to neuro-san 0.7.7 a client-supplied mime_data silently
+# vanished. Later versions (checked: 0.7.31) can turn both into model content,
+# so that route may now be worth trying; it has not been wired up here.
 #
-# CONFIRMED, same limitation, checked directly against the installed
+# CONFIRMED, a related limitation, checked directly against the
 # neuro-san (0.7.7) and google-adk (2.14.0) packages' own source: a
 # CodedTool's own return value is force-stringified in
 # abstract_class_activation.py BEFORE any message-type/mime_data handling
@@ -271,6 +269,8 @@ SLEEP_DEFAULT_SECONDS = 0.5
 # instead of depending on the model's prose-based intuition every time.
 ATTACHMENT_DIRECTORY_MARKER_TEMPLATE = "[ATTACHMENT DIRECTORY: {path}] (attached file(s): {filenames})"
 _WEB_CHAT_STATE_FILENAME = ".web_chat_state.json"
+# 2: message text is stored exactly as written (see _undouble_saved_braces).
+_WEB_CHAT_STATE_VERSION = 2
 ATTACHMENT_MAX_FILES = 4
 ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024  # per file, raw (decoded) size
 
@@ -775,7 +775,7 @@ class ChatSession:
         if not web_session_id:
             return
         payload = {
-            "version": 1,
+            "version": _WEB_CHAT_STATE_VERSION,
             "agent_name": self.agent_name,
             "chat_context": self.chat_context,
             "sly_data": self.sly_data,
@@ -1349,6 +1349,17 @@ def _check_rate_limit(client_key: str, limit_per_minute: int) -> bool:
         return True
 
 
+def _undouble_saved_braces(chat_context: Optional[Dict[str, Any]]) -> None:
+    """Restores, in place, the braces in a conversation saved before neuro-san
+    0.7.26. Those versions doubled every "{" and "}" in the history they handed
+    back; later ones replay the text as it is, so the model would go on seeing
+    (and copying) "{{" in its own earlier charts."""
+    for history in (chat_context or {}).get("chat_histories") or []:
+        for message in history.get("messages") or []:
+            if isinstance(message.get("text"), str):
+                message["text"] = message["text"].replace("{{", "{").replace("}}", "}")
+
+
 def _load_persisted_web_chat_state(session_id: str, agent_name: str) -> Optional[Dict[str, Any]]:
     try:
         paths.sanitize_session_id(session_id)
@@ -1368,7 +1379,7 @@ def _load_persisted_web_chat_state(session_id: str, agent_name: str) -> Optional
 
     if (
         not isinstance(payload, dict)
-        or payload.get("version") != 1
+        or payload.get("version") not in (1, _WEB_CHAT_STATE_VERSION)
         or payload.get("agent_name") != agent_name
     ):
         raise RuntimeError("The saved conversation state is invalid or belongs to another agent.")
@@ -1376,6 +1387,8 @@ def _load_persisted_web_chat_state(session_id: str, agent_name: str) -> Optional
         raise RuntimeError("The saved conversation context is invalid.")
     if payload.get("sly_data") is not None and not isinstance(payload["sly_data"], dict):
         raise RuntimeError("The saved conversation data is invalid.")
+    if payload["version"] == 1:
+        _undouble_saved_braces(payload.get("chat_context"))
     return payload
 
 

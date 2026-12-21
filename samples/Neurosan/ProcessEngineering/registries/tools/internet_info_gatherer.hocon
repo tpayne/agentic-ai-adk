@@ -20,7 +20,7 @@
 #     web_fetch's packages (aiohttp, beautifulsoup4, pypdf) ship in requirements.txt.
 #
 # Why these two tools together: the free you.com tier exposes only the `you-search`
-# tool — search result snippets, no page content (the you-contents and you-research
+# and `you-discover` search tools — result snippets, no page content (the you-contents and you-research
 # tools require the authenticated tier; see the `you_search` agent network). The
 # `web_fetch` toolbox tool fills that gap: the agent searches to FIND sources, then
 # fetches the promising URLs to actually READ them.
@@ -77,7 +77,7 @@ Gather information from the internet to respond to the inquiry:
    (it handles HTML pages and PDFs). Fetch more sources when they disagree or a page falls short.
 3. Answer from what the pages actually say, and cite the URLs you used.
 """ ${expertise_scoping_instructions},
-            "tools": ["https://api.you.com/mcp?profile=free", "web_fetch"]
+            "tools": ["https://api.you.com/mcp/free", "web_fetch"]
         },
 
         # web_fetch comes from the shared toolbox (see

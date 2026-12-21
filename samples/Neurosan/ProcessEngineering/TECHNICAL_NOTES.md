@@ -1576,6 +1576,13 @@ of the files below actually get served; a handful of other `registries/*.hocon` 
 neuro-san-studio scaffolding unrelated to this product, installed so a fresh project can design
 networks out of the box.
 
+The designer networks run the classes shipped in the `neuro_san_studio.agent_network_designer`
+package, so they get upstream fixes with a dependency upgrade. The older copies under
+`coded_tools/agent_network_*` and `middleware/agent_network_designer` are no longer referenced by any
+registry, except `agent_network_test_generator`, which upstream still copies into the project. When
+refreshing these files with `ns import --force`, restore `coded_tools/__init__.py` afterwards: the
+import blanks it, and it is what sets up logging for every entry point.
+
 ### Complete registry inventory
 
 | Registry file | Purpose | Front-man agent | Direct sub-agents |

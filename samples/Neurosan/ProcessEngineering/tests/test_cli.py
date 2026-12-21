@@ -9,6 +9,7 @@ it in a unit test.
 
 import asyncio
 import importlib
+import json
 import os
 import shutil
 import tempfile
@@ -2551,3 +2552,30 @@ class TestSessionLogsEndpoint:
         assert len(data_path["logs"]) == 3
 
 
+
+
+def _write_saved_chat(cli, version, text):
+    from process_toolkit import paths
+
+    session_id = "9b2f3c1e-0000-4000-8000-000000000001"
+    with paths.use_session(session_id):
+        with open(paths.output_path(cli._WEB_CHAT_STATE_FILENAME), "w", encoding="utf-8") as file:
+            json.dump({
+                "version": version, "agent_name": "process_architect", "sly_data": {},
+                "chat_context": {"chat_histories": [{"messages": [{"type": 4, "text": text}, {"type": 4}]}]},
+            }, file)
+    return session_id
+
+
+@pytest.mark.parametrize("version, saved, expected", [
+    (1, '{{"a": [{{"b": 1}}]}}', '{"a": [{"b": 1}]}'),  # saved by neuro-san < 0.7.26
+    (2, '{"a":{"b":1}}', '{"a":{"b":1}}'),  # exact text: "}}" here is real JSON
+])
+def test_saved_chat_history_is_replayed_with_its_original_braces(tmp_path, monkeypatch, version, saved, expected):
+    import cli
+    from process_toolkit import paths
+
+    monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path / "output"))
+    session_id = _write_saved_chat(cli, version, saved)
+    state = cli._load_persisted_web_chat_state(session_id, "process_architect")
+    assert state["chat_context"]["chat_histories"][0]["messages"][0]["text"] == expected
