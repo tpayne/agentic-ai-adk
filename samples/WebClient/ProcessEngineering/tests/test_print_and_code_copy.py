@@ -58,3 +58,12 @@ def test_session_permalink_sync_in_app_js():
     # init() must read a shared ?session= link back out on load.
     assert 'new URLSearchParams(window.location.search).get("session")' in app
     assert "Resuming a shared session" in app
+
+
+def test_message_actions_are_labelled_icons():
+    root = Path(__file__).resolve().parents[1] / "public"
+    app = (root / "app.js").read_text(encoding="utf-8")
+    for icon, label in (("copy", "Copy"), ("speak", "Speak"), ("stop", "Stop speaking"), ("mark", "Mark with a note")):
+        assert f'"{icon}", "{label}")' in app
+    assert 'btn.setAttribute("aria-label", label);' in app
+    assert "content: attr(data-tooltip);" in (root / "style.css").read_text(encoding="utf-8")

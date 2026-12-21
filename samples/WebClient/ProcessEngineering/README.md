@@ -106,7 +106,7 @@ The message box is a rich-text editor, not a plain text field, with a small tool
 | *I* | Italicize the selection — `Ctrl`/`Cmd`+`I` also works. |
 | List icon | Toggle a bullet list. Enter adds a new item while inside one; Shift+Enter still works too. |
 | Mic icon | **Voice input** — see below. |
-| Bookmark+ icon (`Alt+Shift+M`) | **Add marker note** — drops a timestamped timeline marker & annotation at the current point in the chat (you can also click **Mark** on any individual message). |
+| Bookmark+ icon (`Alt+Shift+M`) | **Add marker note** — drops a timestamped timeline marker & annotation at the current point in the chat (you can also click the bookmark icon, **Mark with a note**, on any individual message). |
 | Bookmark icon (with badge) | **Marker Notes timeline** — opens the collapsible timeline drawer to search, filter by category, edit/delete, and click any marker to jump directly back to that point in the conversation. |
 | Download icon | **Save chat** — exports the transcript (including a Timeline Markers index and inline marker callouts) as Markdown. |
 
@@ -153,12 +153,13 @@ Starting a new recording session appends to whatever's already there rather than
 Sending a message (or starting a new one while a recording is still active) stops that recording
 first.
 
-**Voice output** (hear a reply instead of reading it): every agent reply gets a small **Speak**
-button next to **Copy** in its meta row (same hover-to-reveal behavior as Copy). Clicking it reads
+**Voice output** (hear a reply instead of reading it): every agent reply gets a small speaker
+icon next to the copy icon in its meta row (same hover-to-reveal behavior; hovering an icon shows a
+floating label saying what it does). Clicking it reads
 that reply aloud via the browser's built-in text-to-speech — reusing the same markdown-lite
 renderer used to display the reply first, so formatting syntax (`**bold**`, bullets, table
-pipes, …) is never read aloud literally. While that reply is playing, its button becomes
-**Cancel** (staying visible even after the mouse moves away, unlike Copy) — click it to stop
+pipes, …) is never read aloud literally. While that reply is playing, its icon becomes
+a **Stop speaking** square (staying visible even after the mouse moves away, unlike Copy) — click it to stop
 partway through. Only one reply speaks at a time: clicking Speak on a different message (or
 sending a new one) cancels whatever was already playing, reverting its button back to Speak,
 rather than queuing or overlapping. Nothing is spoken automatically — this is strictly on request,

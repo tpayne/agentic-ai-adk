@@ -600,20 +600,38 @@
     return htmlToText(renderMarkdownLite(markdownText || ""));
   }
 
-  // The message-action button (if any) currently showing "Cancel" --
+  // The message-action button (if any) currently showing the stop icon --
   // only one utterance ever plays at a time, so at most one button is
   // ever in this state. See speakText/stopSpeaking below.
   let activeSpeakBtn = null;
 
+  // Icons for the per-message action buttons, in the same line style as the
+  // composer toolbar's. Constant markup, so safe to assign via innerHTML.
+  const MESSAGE_ACTION_ICONS = {
+    copy: '<rect x="7" y="7" width="10" height="10" rx="2"></rect><path d="M4 13V5a2 2 0 0 1 2-2h7"></path>',
+    speak: '<path d="M3 8v4h3l4 3.5v-11L6 8z"></path><path d="M13 7.5a3.5 3.5 0 0 1 0 5"></path><path d="M15.3 5a7 7 0 0 1 0 10"></path>',
+    stop: '<rect x="5" y="5" width="10" height="10" rx="1.5" fill="currentColor"></rect>',
+    mark: '<path d="M5 3.5h10a1 1 0 0 1 1 1v12.5l-6-3.5-6 3.5V4.5a1 1 0 0 1 1-1z"></path>',
+  };
+
+  // `label` is both the floating text shown on hover/focus (style.css,
+  // .copy-btn::after) and the name screen readers announce.
+  function setMessageActionIcon(btn, icon, label) {
+    btn.innerHTML = '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" ' +
+      `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MESSAGE_ACTION_ICONS[icon]}</svg>`;
+    btn.dataset.tooltip = label;
+    btn.setAttribute("aria-label", label);
+  }
+
   function setSpeakButtonIdle(btn) {
-    btn.textContent = "Speak";
+    setMessageActionIcon(btn, "speak", "Speak");
     btn.classList.remove("speaking");
   }
 
   // Stops whatever is currently speaking (if anything) and reverts
-  // whichever button was showing "Cancel" back to "Speak". Safe to call
+  // whichever button was showing the stop icon back to Speak. Safe to call
   // unconditionally, speaking or not -- every other place speech can
-  // stop (muting, sending a new message, clicking the active Cancel
+  // stop (muting, sending a new message, clicking the active stop
   // button itself) goes through this one function, so the button label
   // can never drift out of sync with whether anything is actually
   // playing.
@@ -627,7 +645,7 @@
   }
 
   // Speaks `text` on request (a message's own "Speak" button, which
-  // becomes a "Cancel" button -- `btn` -- for as long as this utterance
+  // becomes a stop button -- `btn` -- for as long as this utterance
   // is playing) -- never automatic/on-done, per the feature request.
   // Only one reply speaks at a time: a fresh click (on this message or
   // another) cancels whatever was already playing rather than queuing
@@ -652,7 +670,7 @@
     utterance.volume = (state.voiceVolume != null ? state.voiceVolume : 100) / 100;
     // Covers both a natural finish and a genuine synthesis error -- either
     // way this utterance is done, and the button must not stay stuck
-    // showing "Cancel" for speech that isn't actually playing anymore.
+    // showing the stop icon for speech that isn't actually playing anymore.
     // Guarded on `activeSpeakBtn === btn` since stopSpeaking() (a NEWER
     // click, elsewhere) may already have reverted and cleared this one.
     utterance.onend = utterance.onerror = () => {
@@ -664,7 +682,7 @@
     window.speechSynthesis.speak(utterance);
 
     activeSpeakBtn = btn;
-    btn.textContent = "Cancel";
+    setMessageActionIcon(btn, "stop", "Stop speaking");
     btn.classList.add("speaking");
   }
 
@@ -8265,8 +8283,7 @@
     const markBtn = document.createElement("button");
     markBtn.type = "button";
     markBtn.className = "copy-btn marker-btn";
-    markBtn.textContent = "Mark";
-    markBtn.title = "Pin a marker note to this message";
+    setMessageActionIcon(markBtn, "mark", "Mark with a note");
     markBtn.addEventListener("click", () => {
       openMarkerDialog({
         mode: "create",
@@ -8409,7 +8426,7 @@
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "copy-btn";
-    copyBtn.textContent = "Copy";
+    setMessageActionIcon(copyBtn, "copy", "Copy");
     copyBtn.addEventListener("click", () => copyText(text));
     meta.appendChild(copyBtn);
 
@@ -8417,7 +8434,7 @@
       const speakBtn = document.createElement("button");
       speakBtn.type = "button";
       speakBtn.className = "copy-btn speak-btn";
-      speakBtn.textContent = "Speak";
+      setSpeakButtonIdle(speakBtn);
       speakBtn.addEventListener("click", () => speakText(text, speakBtn));
       meta.appendChild(speakBtn);
     }
