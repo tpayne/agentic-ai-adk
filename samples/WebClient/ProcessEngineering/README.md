@@ -130,6 +130,9 @@ direction — wider to see more of a long line, taller for more room to work wit
 Height still also grows automatically as you type (up to a generous cap), independent of any
 manual resize; it resets to the default size on reload.
 
+**Attachments** stay listed under the message they were sent with, including after a reload or when
+switching chats, and in the **Save chat** export. Only the file names are kept in the browser.
+
 **Save chat** exports the full conversation so far (every finalized turn, not just the current one)
 as a `.md` file. In Chromium-based browsers this opens a real **Save As** dialog (the File System
 Access API); in browsers without it (Firefox, Safari as of this writing) it triggers a normal

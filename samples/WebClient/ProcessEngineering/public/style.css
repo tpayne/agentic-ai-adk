@@ -2843,7 +2843,18 @@ dialog.visual-lightbox::backdrop {
 
 .message-attachments .attachment-chip {
   max-width: 260px;
+  padding: 4px 10px;
 }
+
+.message-attachments-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.message-row.user .message-attachments { justify-content: flex-end; }
 
 /* ---------- Toast ---------- */
 

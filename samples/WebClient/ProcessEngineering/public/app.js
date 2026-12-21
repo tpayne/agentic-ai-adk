@@ -1275,6 +1275,16 @@
     }));
   }
 
+  // One transcript entry, for saving to or restoring from browser storage.
+  // `attachments` holds the names of the files sent with a user message; the
+  // files themselves go to the backend and are never kept here.
+  function copyTranscriptEntry(t, timestamp) {
+    const copy = { role: t.role, text: t.text, timestamp };
+    const names = (Array.isArray(t.attachments) ? t.attachments : []).filter((n) => typeof n === "string" && n);
+    if (names.length) copy.attachments = names;
+    return copy;
+  }
+
   function syncCurrentSessionToHistory() {
     if (!state.sessionId) {
       return saveDraftMarkers(serializeMarkersForStorage(state.markers));
@@ -1287,7 +1297,7 @@
       title: firstUser ? truncateText(firstUser.text, 60) : (existing && existing.title) || "New chat",
       createdAt: (existing && existing.createdAt) || Date.now(),
       lastActiveAt: Date.now(),
-      transcript: state.transcript.map((t) => ({ role: t.role, text: t.text, timestamp: t.timestamp })),
+      transcript: state.transcript.map((t) => copyTranscriptEntry(t, t.timestamp)),
       markers: serializeMarkersForStorage(state.markers),
     };
     const next = sessions.filter((s) => s.sessionId !== state.sessionId);
@@ -1398,11 +1408,7 @@
     }
 
     el.emptyState.style.display = "none";
-    state.transcript = safeTranscript.map((t) => ({
-      role: t.role,
-      text: t.text,
-      timestamp: new Date(t.timestamp),
-    }));
+    state.transcript = safeTranscript.map((t) => copyTranscriptEntry(t, new Date(t.timestamp)));
     state.markers = safeMarkers;
 
     const timelineByPos = new Map();
@@ -1428,6 +1434,7 @@
     safeTranscript.forEach((turn, idx) => {
       const row = addMessage(turn.role, turn.text, {
         isMarkdown: turn.role === "agent",
+        attachmentNames: state.transcript[idx].attachments,
         skipRecord: true,
         transcriptIndex: idx,
         timestamp: turn.timestamp,
@@ -6686,8 +6693,8 @@
   // fallback. Also keeps this session's entry in the sidebar history list
   // up to date, so a chat is accurately listed even before "+ New chat"
   // is ever clicked.
-  function recordTranscript(role, text) {
-    state.transcript.push({ role, text, timestamp: new Date() });
+  function recordTranscript(role, text, attachments = []) {
+    state.transcript.push(copyTranscriptEntry({ role, text, attachments }, new Date()));
     syncCurrentSessionToHistory();
   }
 
@@ -8446,7 +8453,7 @@
     // directly afterward, with original timestamps preserved, instead of
     // re-recording each replayed turn as if it just happened now.
     if (!skipRecord) {
-      recordTranscript(role, text);
+      recordTranscript(role, text, attachmentNames);
     }
     const resolvedIndex = typeof transcriptIndex === "number"
       ? transcriptIndex
@@ -8485,6 +8492,12 @@
     if (attachmentNames.length) {
       const list = document.createElement("div");
       list.className = "message-attachments";
+      const label = document.createElement("span");
+      label.className = "message-attachments-label";
+      label.innerHTML = '<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 9.5l-6 6a3.7 3.7 0 0 1-5.2-5.2l6.5-6.5a2.5 2.5 0 0 1 3.5 3.5l-6.4 6.4a1.2 1.2 0 0 1-1.7-1.7l5.7-5.7"></path></svg>';
+      label.append(attachmentNames.length === 1 ? "Attached" : `Attached (${attachmentNames.length})`);
+      list.appendChild(label);
       attachmentNames.forEach((name) => {
         const chip = document.createElement("span");
         chip.className = "attachment-chip";
@@ -9782,6 +9795,9 @@
     const roleLabel = { user: "You", agent: "Process Architect", error: "Error" };
     state.transcript.forEach((entry, idx) => {
       lines.push(`### ${roleLabel[entry.role] || entry.role} — ${formatTime(entry.timestamp)}`, "", entry.text, "");
+      if (entry.attachments) {
+        lines.push(`**Attached:** ${entry.attachments.map(escapeMarkdownInline).join(", ")}`, "");
+      }
       (messageByIdx.get(idx) || []).forEach((m) => lines.push(...formatMarkerMarkdownCallout(m)));
       (timelineByPos.get(idx + 1) || []).forEach((m) => lines.push(...formatMarkerMarkdownCallout(m)));
     });
