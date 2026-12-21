@@ -9,6 +9,7 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
 * **Assessment baselines (FinOps and ITSM maturity)**: save a named copy of an assessment and compare the current one with it: overall score, domain ratings, scored items, KPIs and recommendations, with caveats where the two are not comparable. Available on both ProcessEngineering ports and as three MCP tools.
 * **What-if simulation assumptions**: the FinOps and ITSM maturity simulations accept overrides for their target percentages and report the assumptions used.
 * **WebClient assessment overview**: export recommendations as CSV, and compare with a previously downloaded assessment JSON.
+* **NS version update**; neurosan version updated 
 
 ### Fixed
 * **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.
