@@ -46,7 +46,7 @@ To set up and test the agent as a simple script (no REST API):
     uv sync
     export GOOGLE_API_KEY=<YourKey>
 
-    uv run python -m adk.agent
+    uv run python -m adk.agent \
     {
       "email_data": {
         "fromEmailAddress": "johndoe@example.com",
