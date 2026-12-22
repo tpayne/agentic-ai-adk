@@ -13,10 +13,10 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
 * **FinOps report evidence**: the report splits the savings range into quantified and unscoped amounts, marks ratings taken from a wider domain (and Run ratings among them with weak evidence), and traces each finding to a recommendation, phase, owner and measure. `validate_finops_consistency` returns the same checks as `quality_checks`, including early organization-wide rollouts and commitment purchases with no baseline or exposure check, plus a warning when the roadmap buys commitments before rightsizing. The author and reviewer prompts on both ports follow them.
 
 ### Changed
-* **FinOps report layout and wording**: subsections run on instead of starting new pages, margins are 1", the footer has page numbers, one capability rating chart replaces the 6-panel dashboard and four domain charts, and benchmarks are labelled illustrative. Stock phrases, unsourced figures and generic benefits are gone.
+* **FinOps report layout and wording**: margins are 1", the footer has page numbers, short tables are not split across pages, a subsection starts a new page when it would otherwise spill over, the 6-panel dashboard and domain cards mark ratings taken from a wider domain, and benchmarks are labelled illustrative. Stock phrases, unsourced figures and generic benefits are gone.
 * **FinOps savings presentation**: the savings waterfall no longer projects a reduced end-state spend. It shows gross savings per recommendation apart from the unscoped remainder, in the report, deck and workbook. The overall score is marked provisional while any capability carries a wider domain's rating.
 * **FinOps sample backlog and schedule** follow the report's roadmap: pilots, first waves, then full deployment, with reservations bought only after the baseline and exposure checks.
-* **FinOps report contents page** shows page numbers in PDFs made without opening Word. Headings added by hand later are not picked up.
+* **Contents pages** in every Word report show page numbers as soon as the file opens. They are estimates until Word updates the table. The ITSM maturity report, which had no contents page, now has one and numbered pages.
 
 ### Fixed
 * **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.

@@ -1683,6 +1683,12 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
 # MATPLOTLIB VISUAL RENDERERS (FINOPS FOUNDATION-COMPLIANT GRAPHICS)
 # ==============================================================================
 
+def _has_inherited_ratings(profile: Dict[str, Any]) -> bool:
+    return any(
+        c.get("assessed") and c.get("rating_inherited") for d in profile["domains"] for c in d.get("capabilities") or []
+    )
+
+
 def _draw_semi_gauge(
     ax: Any,
     cx: float,
@@ -1926,9 +1932,7 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     cur_val = profile.get("overall_current")
     tgt_val = profile.get("overall_target")
     # Said on the chart itself, because the picture is reused in slides without the report's caption.
-    provisional = any(
-        c.get("assessed") and c.get("rating_inherited") for d in profile["domains"] for c in d.get("capabilities") or []
-    )
+    provisional = _has_inherited_ratings(profile)
     current_label = "CURRENT (PROVISIONAL)" if provisional else "CURRENT RATING"
     if cur_val is not None and tgt_val is not None:
         _draw_semi_gauge(
@@ -2181,7 +2185,7 @@ def _draw_domain_card_on_axes(
     ax_b.xaxis.tick_top()
     ax_b.tick_params(axis="x", labelsize=6.5 if compact else 7.5, colors=HEX_MUTED, length=0, pad=2)
     ax_b.set_yticks(y_pos)
-    ax_b.set_yticklabels([c["short_name"] for c in caps], fontsize=6.1 if compact else 7.5, fontweight="bold", color=HEX_SLATE)
+    ax_b.set_yticklabels([c["short_name"] + ("*" if c.get("assessed") and c.get("rating_inherited") else "") for c in caps], fontsize=6.1 if compact else 7.5, fontweight="bold", color=HEX_SLATE)
     ax_b.tick_params(axis="y", length=0, pad=4)
     ax_b.grid(axis="x", linestyle="--", linewidth=0.6, color="#E2E8F0", zorder=1)
     ax_b.spines["top"].set_visible(False)
@@ -2241,8 +2245,9 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
 
     bench = profile.get("overall_benchmark")
     bench_lbl = f"Benchmark {bench:.1f}" if bench is not None else ""
+    provisional = _has_inherited_ratings(profile)
     if profile.get("overall_current") is not None:
-        _draw_semi_gauge(ax_tl, 27, 20, 18.0, profile["overall_current"], HEX_CURRENT_BLUE, "CURRENT RATING", bench_lbl, benchmark=bench, font_scale=0.88)
+        _draw_semi_gauge(ax_tl, 27, 20, 18.0, profile["overall_current"], HEX_CURRENT_BLUE, "CURRENT (PROVISIONAL)" if provisional else "CURRENT RATING", bench_lbl, benchmark=bench, font_scale=0.88)
     if profile.get("overall_target") is not None:
         _draw_semi_gauge(ax_tl, 73, 20, 18.0, profile["overall_target"], HEX_TARGET_GREEN, "TARGET RATING", bench_lbl, benchmark=bench, font_scale=0.88)
 
@@ -2302,88 +2307,12 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
         ha="center", va="bottom", fontsize=9.4, fontweight="bold", color=HEX_NAVY,
     )
     # On its own line: beside the legend it ran wider than the cards and shrank the whole figure.
+    if provisional:
+        w_note += "   |   * Rating carried from the wider cloud domain"
     fig.text(0.50, -0.016, w_note, ha="center", va="bottom", fontsize=8.6, color=HEX_MUTED)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=220, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
-    plt.close(fig)
-    return out_path
-
-
-@_literal_text
-def render_capability_rating_chart(profile: Dict[str, Any], out_path: str) -> str:
-    """Every assessed capability on one line: current, target and reference benchmark.
-
-    Drawn at the size it is printed in the Word report, so its text is the size set here.
-    The six-panel dashboard is laid out for a slide and prints at about 3pt on a page.
-    Ratings taken from a wider domain have a hollow marker.
-    """
-    domains = [
-        (d, [c for c in d["capabilities"] if c.get("assessed") and c.get("current_score") is not None])
-        for d in profile["domains"]
-    ]
-    domains = [(d, caps) for d, caps in domains if caps]
-    n_rows = sum(len(caps) + 1 for _, caps in domains)
-    height = 0.72 + 0.18 * n_rows
-    fig = plt.figure(figsize=(6.5, height), dpi=240)
-    fig.patch.set_facecolor("#FFFFFF")
-    ax = fig.add_axes([0.40, 0.30 / height, 0.58, 1 - 0.65 / height])
-
-    for lo, hi, color, label in (
-        (0, _MATURITY_WALK_THRESHOLD, "#FEF2F2", "Crawl"),
-        (_MATURITY_WALK_THRESHOLD, _MATURITY_RUN_THRESHOLD, "#FFFBEB", "Walk"),
-        (_MATURITY_RUN_THRESHOLD, 5, "#F0FDF4", "Run"),
-    ):
-        ax.axvspan(lo, hi, color=color, zorder=0)
-        ax.text((lo + hi) / 2, -0.95, label, ha="center", va="center", fontsize=8, fontweight="bold", color=HEX_MUTED)
-
-    y = 0
-    has_inherited = False
-    for dom, caps in domains:
-        ax.text(-3.05, y, f"{dom['title']}", ha="left", va="center", fontsize=8.5, fontweight="bold", color=HEX_DOMAIN_BLUE, clip_on=False)
-        y += 1
-        for cap in caps:
-            cur, tgt, bench = cap["current_score"], cap["target_score"], cap["industry_benchmark"]
-            inherited = bool(cap.get("rating_inherited"))
-            has_inherited = has_inherited or inherited
-            ax.text(-2.95, y, f"{cap['id']} {cap['name']}", ha="left", va="center", fontsize=8, color=HEX_NAVY, clip_on=False)
-            ax.plot([cur, tgt], [y, y], color="#94A3B8", linewidth=1.6, zorder=2, solid_capstyle="butt")
-            ax.plot([bench, bench], [y - 0.32, y + 0.32], color=HEX_BENCHMARK_DARK, linewidth=1.3, zorder=3)
-            ax.scatter([tgt], [y], s=34, color=HEX_TARGET_GREEN, zorder=4)
-            ax.scatter([cur], [y], s=34, facecolor="#FFFFFF" if inherited else HEX_CURRENT_BLUE,
-                       edgecolor=HEX_CURRENT_BLUE, linewidth=1.4, zorder=5)
-            # Clear of the benchmark tick when that sits just left of the marker.
-            label_x = bench - 0.07 if 0 <= cur - bench < 0.55 else cur - 0.13
-            ax.text(label_x, y, f"{cur:.1f}", ha="right", va="center", fontsize=7.5, color=HEX_DOMAIN_BLUE, zorder=6,
-                    bbox={"facecolor": "#FFFFFF", "edgecolor": "none", "pad": 0.4, "alpha": 0.85})
-            if abs(tgt - cur) >= 0.05:
-                ax.text(tgt + (0.13 if tgt >= cur else -0.42), y, f"{tgt:.1f}", ha="left", va="center", fontsize=7.5, color="#3F6B2E", zorder=6)
-            y += 1
-    ax.set_xlim(0, 5.25)
-    ax.set_ylim(y - 0.4, -1.4)
-    ax.set_xticks(range(6))
-    ax.set_yticks([])
-    ax.tick_params(axis="x", labelsize=8, colors=HEX_MUTED, length=0)
-    ax.grid(axis="x", color="#E2E8F0", linewidth=0.6, zorder=1)
-    for side in ("top", "right", "left", "bottom"):
-        ax.spines[side].set_visible(False)
-
-    def key(**style: Any) -> Any:
-        return plt.Line2D([], [], linestyle="none", markersize=5.5, **style)
-
-    handles = [
-        (key(marker="o", markerfacecolor=HEX_CURRENT_BLUE, markeredgecolor=HEX_CURRENT_BLUE), "Current"),
-        (key(marker="o", markerfacecolor=HEX_TARGET_GREEN, markeredgecolor=HEX_TARGET_GREEN), "Target"),
-        (key(marker="|", markeredgecolor=HEX_BENCHMARK_DARK, markeredgewidth=1.3), "Illustrative benchmark"),
-    ]
-    if has_inherited:
-        handles.insert(1, (
-            key(marker="o", markerfacecolor="#FFFFFF", markeredgecolor=HEX_CURRENT_BLUE), "Current, from wider domain",
-        ))
-    fig.legend([h for h, _ in handles], [t for _, t in handles], loc="upper center", ncol=len(handles),
-               fontsize=8, frameon=False, bbox_to_anchor=(0.5, 1.0), handletextpad=0.2, columnspacing=1.2)
-    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    fig.savefig(out_path, dpi=240, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
@@ -3646,11 +3575,6 @@ def generate_finops_chart_bundle(
         if has_assessed_caps
         else None
     )
-    capability_ratings = (
-        _safe_render("capability_ratings", render_capability_rating_chart, profile, os.path.join(target_dir, "finops_capability_ratings.png"))
-        if has_assessed_caps
-        else None
-    )
     capability_grid = (
         _safe_render("capability_grid", render_capability_grid_dashboard, profile, os.path.join(target_dir, "finops_capability_grid.png"))
         if has_assessed_caps
@@ -3701,7 +3625,6 @@ def generate_finops_chart_bundle(
         "framework_map": framework_map,
         "executive_overview": exec_overview,
         "full_dashboard": full_dashboard,
-        "capability_ratings": capability_ratings,
         "capability_grid": capability_grid,
         "adoption_playbook": adoption_playbook,
         "savings_waterfall": savings_waterfall,

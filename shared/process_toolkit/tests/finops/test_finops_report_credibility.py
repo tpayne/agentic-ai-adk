@@ -146,7 +146,10 @@ def test_report_states_what_the_numbers_rest_on(tmp_path, monkeypatch):
     assert " PAGE " in doc.sections[-1].footer._element.xml
     toc = [p for p in doc.paragraphs if p.style.name.lower().startswith("toc ")]
     assert toc and all(" PAGEREF " in p._p.xml for p in toc)
-    assert not any(" TOC " in p._p.xml for p in toc)
+    # A real contents table for Word to refresh, showing page numbers before it does
+    assert " TOC " in toc[0]._p.xml
+    shown = [int(p.text.rsplit("\t", 1)[1]) for p in toc]
+    assert shown == sorted(shown) and shown[0] > 1
 
 
 def test_overlap_is_named_but_no_net_figure_is_invented():

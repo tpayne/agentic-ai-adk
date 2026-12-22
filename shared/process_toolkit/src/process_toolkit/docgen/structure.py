@@ -11,11 +11,13 @@ from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.table import Table
 from docx.text.paragraph import Paragraph
 from datetime import datetime
-from typing import Dict, List
-import re
+from typing import Any, Dict, List
 import logging
+import math
+import re
 
 logger = logging.getLogger("ProcessArchitect.DocStructure")
 
@@ -517,7 +519,8 @@ def _add_table_of_contents(doc: docx.Document) -> None:
         fld_simple = OxmlElement("w:fldSimple")
         fld_simple.set(
             qn("w:instr"),
-            'TOC \\o "1-3" \\h \\z \\u',
+            # The levels listed on generation, so a refresh does not change the length of the page.
+            'TOC \\o "1-2" \\h \\z \\u',
         )
         # Directly under w:p: inside a w:r it is invalid, and LibreOffice drops it.
         paragraph._p.append(fld_simple)
@@ -554,19 +557,216 @@ def _ensure_toc_styles(doc: docx.Document) -> None:
         fmt.tab_stops.add_tab_stop(right, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
 
 
-def _populate_toc_fallback(doc: docx.Document, *, static_entries: bool = False) -> None:
+_WP_EXTENT_TAG = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent"
+
+
+# Calibri advance widths for ASCII 32-126, in thousandths of an em.
+_CALIBRI_WIDTHS = (
+    226, 326, 401, 498, 507, 715, 682, 221, 303, 303, 498, 498, 250, 306, 252, 386, 507, 507, 507, 507, 507, 507, 507,
+    507, 507, 507, 268, 268, 498, 498, 498, 463, 894, 579, 544, 533, 615, 488, 459, 631, 623, 252, 319, 520, 420, 855,
+    646, 662, 517, 673, 543, 459, 487, 642, 567, 890, 519, 487, 468, 307, 386, 307, 498, 498, 291, 479, 525, 423, 525,
+    498, 305, 471, 525, 229, 239, 455, 229, 799, 525, 527, 525, 525, 349, 391, 335, 525, 452, 715, 433, 453, 395, 314,
+    460, 314, 498,
+)
+
+
+def _wrapped_line_count(text: str, font_pt: float, room_in: float, bold: bool = False) -> int:
+    """Lines `text` takes in `room_in` inches of Calibri, wrapping at spaces."""
+    scale = font_pt / 72000.0 * (1.02 if bold else 1.0)
+
+    def _width(chars: str) -> float:
+        return scale * sum(_CALIBRI_WIDTHS[ord(ch) - 32] if 32 <= ord(ch) < 127 else 600 for ch in chars)
+
+    lines = 0
+    for part in text.split("\n"):
+        lines += 1
+        used = 0.0
+        for word in part.split(" "):
+            width = _width(word)
+            if used and used + width > room_in:
+                lines, used = lines + 1, 0.0
+            if width > room_in:
+                lines, width = lines + int(width // room_in), width % room_in
+            used += width + _width(" ")
+    return lines
+
+
+def _measure_row_heights_in(table, page_w: float) -> List[float]:
+    """Estimated height in inches of each row of a table."""
+    margins = table._tbl.tblPr.find(qn("w:tblCellMar"))
+    padding = 0.01 + sum(
+        int(el.get(qn("w:w")) or 0) / 1440.0 for el in (margins if margins is not None else [])
+        if el.tag in (qn("w:top"), qn("w:bottom"))
+    )
+    heights = []
+    for r_idx, row in enumerate(table.rows):
+        tallest = 0.0
+        for cell in row.cells:
+            room = max(0.3, (cell.width or page_w * 914400 / len(row.cells)) / 914400.0 - 0.15)
+            cell_h = 0.0
+            for par in cell.paragraphs:
+                size = next((r.font.size.pt for r in par.runs if r.font.size), 10.0)
+                indent = (par.paragraph_format.left_indent or 0) / 914400.0
+                cell_h += _wrapped_line_count(par.text, size, max(0.3, room - indent), bold=r_idx == 0) * size * 1.22 / 72
+            tallest = max(tallest, cell_h)
+        heights.append(tallest + padding)
+    return heights
+
+
+def _measure_block_in(doc: docx.Document, block) -> float:
+    """Estimated height in inches of a Paragraph or Table, from text widths, column widths and spacing."""
+    section = doc.sections[-1]
+    page_w = (section.page_width - section.left_margin - section.right_margin) / 914400.0
+    if isinstance(block, Table):
+        return sum(_measure_row_heights_in(block, page_w))
+    p_obj = block
+    fmt = p_obj.paragraph_format
+
+    def _inherited(read, default):
+        """Value set on the paragraph, else on its style or that style's parents."""
+        value, style = read(p_obj), p_obj.style
+        while value is None and style is not None:
+            value, style = read(style), style.base_style
+        return default if value is None else value
+
+    after = _inherited(lambda o: o.paragraph_format.space_after, Pt(10)).pt / 72
+    before = _inherited(lambda o: o.paragraph_format.space_before, Pt(0)).pt / 72
+    spacing = _inherited(lambda o: o.paragraph_format.line_spacing, 1.15)
+    spacing = spacing if isinstance(spacing, float) else 1.15
+    img_h = sum(int(x.get("cy") or 0) for x in block._p.iter(_WP_EXTENT_TAG)) / 914400.0
+    if img_h:
+        return img_h + before + after
+    # Without the space above: it merges with the space below the previous paragraph, or is dropped at a page top.
+    heading = {"Heading 1": (0.42, 18), "Heading 2": (0.34, 16), "Heading 3": (0.30, 14)}.get(
+        p_obj.style.name if p_obj.style else ""
+    )
+    if heading:
+        extra = _wrapped_line_count(p_obj.text, heading[1] * 1.1, page_w) - 1
+        return heading[0] + extra * heading[1] * 1.4 / 72
+    size = next((r.font.size.pt for r in p_obj.runs if r.font.size), None) or _inherited(
+        lambda o: o.font.size if hasattr(o, "font") else None, Pt(11)
+    ).pt
+    room = page_w - (fmt.left_indent or 0) / 914400.0 - (0.25 if (p_obj.style.name or "").startswith("List") else 0.0)
+    return _wrapped_line_count(p_obj.text, size, room) * size * 1.22 * spacing / 72 + before + after
+
+
+def _add_page_number(paragraph) -> List[Any]:
+    """Appends a PAGE field and returns its runs for styling."""
+    runs = []
+    for kind, text in (("begin", ""), ("instr", " PAGE "), ("separate", ""), ("text", "1"), ("end", "")):
+        if kind in ("instr", "text"):
+            el = OxmlElement("w:instrText" if kind == "instr" else "w:t")
+            el.text = text
+        else:
+            el = OxmlElement("w:fldChar")
+            el.set(qn("w:fldCharType"), kind)
+        runs.append(paragraph.add_run())
+        runs[-1]._r.append(el)
+    return runs
+
+
+class _PageCursor:
+    """Tracks the estimated page and position while walking a document's body in order."""
+
+    def __init__(self, doc: docx.Document) -> None:
+        self.doc = doc
+        section = doc.sections[0]
+        self.page_h = (section.page_height - section.top_margin - section.bottom_margin) / 914400.0
+        self.page_w = (section.page_width - section.left_margin - section.right_margin) / 914400.0
+        self.page, self.used = 1, 0.0
+        self.heading_pages: Dict[Any, int] = {}
+        self._held: List[Any] = []  # headings waiting for the block they are kept with
+        self._held_h = 0.0
+
+    @property
+    def filled(self) -> float:
+        return self.used + self._held_h
+
+    def new_page(self) -> None:
+        self._place(0.0)
+        self.page, self.used = self.page + 1, 0.0
+
+    def _wrap(self) -> None:
+        while self.used > self.page_h:
+            self.page, self.used = self.page + 1, self.used - self.page_h
+
+    def _place(self, height: float) -> None:
+        if self.used and self.filled + min(height, self.page_h) > self.page_h:
+            self.page, self.used = self.page + 1, 0.0
+        for el in self._held:
+            self.heading_pages[el] = self.page
+        self.used += self._held_h + height
+        self._held, self._held_h = [], 0.0
+        self._wrap()
+
+    def add_table(self, table) -> None:
+        rows = _measure_row_heights_in(table, self.page_w)
+        if not rows:
+            return
+        if sum(rows) <= 3.0 and len(rows) > 2 and all(
+            p.paragraph_format.keep_with_next for c in table.rows[1].cells for p in c.paragraphs
+        ):
+            self._place(sum(rows))  # held together, so it moves whole
+            return
+        props = [row._tr.trPr for row in table.rows]
+        repeats = props[0] is not None and props[0].find(qn("w:tblHeader")) is not None
+        for height, prop in zip(rows, props):
+            before = self.page
+            if prop is not None and prop.find(qn("w:cantSplit")) is not None:
+                self._place(height)
+            else:
+                # The row may split: only its first line has to fit here.
+                first_line = min(height, 0.2)
+                self._place(first_line)
+                self.used += height - first_line
+                self._wrap()
+            if repeats and self.page > before:
+                self.used += rows[0]
+
+    def add_paragraph(self, par) -> None:
+        el = par._p
+        if par.paragraph_format.page_break_before and self.filled:
+            self.new_page()
+        breaks = sum(1 for br in el.iter(qn("w:br")) if br.get(qn("w:type")) == "page")
+        for _ in range(breaks):
+            self.new_page()
+        if breaks and not par.text.strip():
+            return
+        height = _measure_block_in(self.doc, par)
+        style = (par.style.name if par.style else "") or ""
+        if style in ("Heading 1", "Heading 2", "Heading 3"):
+            self._held.append(el)
+            self._held_h += height
+        else:
+            self._place(height)
+        if el.pPr is not None and el.pPr.find(qn("w:sectPr")) is not None:
+            self.new_page()
+
+
+def _estimate_heading_pages(doc: docx.Document) -> Dict[Any, int]:
+    """Estimated page number of every heading paragraph element.
+
+    Only a program that lays out the pages knows the real numbers. These are what a reader sees
+    until Word refreshes the contents table, instead of blanks.
+    """
+    cursor = _PageCursor(doc)
+    for el in doc.element.body:
+        if el.tag == qn("w:tbl"):
+            cursor.add_table(Table(el, doc._body))
+        elif el.tag == qn("w:p"):
+            cursor.add_paragraph(Paragraph(el, doc._body))
+    cursor.new_page()
+    return cursor.heading_pages
+
+
+def _populate_toc_fallback(doc: docx.Document) -> None:
     """Replaces the 'Update Field' placeholder with a real Table of Contents: one
     paragraph per Heading 1 / Heading 2, linked to its heading, with a dotted
     leader and a page number.
 
-    It is still a live Word TOC field, so Word fills in the page numbers on open
-    via `w:updateFields`. Other readers show the linked entries, one per line,
-    without page numbers until the index is refreshed there: only a program that
-    lays out the pages can know them.
-
-    With `static_entries` the list is not wrapped in a TOC field. Each entry keeps its own
-    page-reference field, which Word and LibreOffice both fill in, so a PDF made without
-    opening Word has page numbers too. Headings added later by hand are not picked up.
+    It is a live Word TOC field, so Word offers Update Table on it and refreshes it on open
+    via `w:updateFields`. Until then each entry shows an estimated page number: left blank,
+    the page looked like a list of dotted lines wherever fields were not refreshed.
     """
     try:
         fld = next(
@@ -623,6 +823,7 @@ def _populate_toc_fallback(doc: docx.Document, *, static_entries: bool = False) 
         ]
         next_id = max(used_ids, default=0) + 1
 
+        page_texts = {}
         for idx, (level, heading) in enumerate(entries):
             anchor = f"_Toc{900000 + idx}"
             start, end = OxmlElement("w:bookmarkStart"), OxmlElement("w:bookmarkEnd")
@@ -639,7 +840,7 @@ def _populate_toc_fallback(doc: docx.Document, *, static_entries: bool = False) 
             entry = Paragraph(OxmlElement("w:p"), heading._parent)
             toc_p.addprevious(entry._p)
             entry.style = doc.styles[f"toc {level}"]
-            if idx == 0 and not static_entries:
+            if idx == 0:
                 for el in (_fld_char("begin"), _text("w:instrText", f" {instr} "), _fld_char("separate")):
                     entry._p.append(el)
             link = OxmlElement("w:hyperlink")
@@ -651,14 +852,19 @@ def _populate_toc_fallback(doc: docx.Document, *, static_entries: bool = False) 
                 _fld_char("begin"),
                 _text("w:instrText", f" PAGEREF {anchor} \\h "),
                 _fld_char("separate"),
-                _text("w:t", " "),
+                _text("w:t", ""),
                 _fld_char("end"),
             ):
                 link.append(el)
             entry._p.append(link)
-            if idx == len(entries) - 1 and not static_entries:
+            if idx == len(entries) - 1:
                 entry._p.append(_fld_char("end"))
+            page_texts[heading._p] = link.findall(".//" + qn("w:t"))[-1]
         toc_p.getparent().remove(toc_p)
+        # Counted last, with the contents list itself in place.
+        for heading_el, page in _estimate_heading_pages(doc).items():
+            if heading_el in page_texts:
+                page_texts[heading_el].text = str(page)
     except Exception:
         logger.exception("TOC fallback population failed; leaving native TOC field intact.")
 
@@ -668,7 +874,7 @@ def _apply_smart_subsection_pagination(
     *,
     page_budget_in: float = 8.4,
     large_subsection_in: float = 4.5,
-    compact: bool = False,
+    keep_tables_whole: bool = False,
 ) -> List[str]:
     """Applies content-aware pagination to Heading 2 (`X.X`) and Heading 3 (`X.Y.Z`)
     subsections while preventing orphaned headings and blank pages.
@@ -683,22 +889,17 @@ def _apply_smart_subsection_pagination(
       starts cleanly on a new page (`page_break_before = True`), provided the current page
       already has meaningful content above it (`used >= 0.90"` so no blank pages occur).
     - Similarly, `Heading 3` capability blocks avoid splitting awkwardly near page bottoms.
-    - With `compact`, no subsection is moved to a new page: text runs on from one to the
-      next, and `keep_with_next` alone stops a heading being stranded at a page bottom.
-      For documents with many half-page subsections, which otherwise leave half of every
-      page blank.
+    - With `keep_tables_whole`, short tables and their lead-ins are not split across pages, and
+      the first `X.X` stays under its `X.0` introduction when its own opening text and chart fit.
 
     Returns the list of heading texts that received `page_break_before = True`.
     """
-    import math
-
     p_map = {p._p: p for p in doc.paragraphs}
     t_map = {t._tbl: t for t in doc.tables}
     w_p_tag = qn("w:p")
     w_tbl_tag = qn("w:tbl")
     w_br_tag = qn("w:br")
     w_type_attr = qn("w:type")
-    wp_extent_tag = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent"
 
     sub_labels = {"Current Situation", "Recommendation", "Action Items", "Benefits"}
 
@@ -716,7 +917,7 @@ def _apply_smart_subsection_pagination(
                 return 0.14
             # Check embedded pictures first (exact EMU height)
             img_h = 0.0
-            for ext in el.iter(wp_extent_tag):
+            for ext in el.iter(_WP_EXTENT_TAG):
                 cy = ext.get("cy")
                 if cy and cy.isdigit():
                     img_h += int(cy) / 914400.0
@@ -755,7 +956,12 @@ def _apply_smart_subsection_pagination(
 
     # Collect body blocks in exact document order
     blocks = [el for el in doc.element.body if el.tag in (w_p_tag, w_tbl_tag)]
-    heights = [_estimate_block_in(el) for el in blocks]
+    if keep_tables_whole:
+        heights = [_measure_block_in(doc, t_map[el] if el.tag == w_tbl_tag else p_map[el]) for el in blocks]
+    else:
+        heights = [_estimate_block_in(el) for el in blocks]
+    if keep_tables_whole:
+        page_budget_in = 8.8
 
     # Pass 1: keep headings & capability sub-labels attached to the content below them
     for el in blocks:
@@ -782,25 +988,33 @@ def _apply_smart_subsection_pagination(
             total += heights[j]
         return total
 
-    if compact:
+    if keep_tables_whole:
         # A table's lead-in and header row stay with its first row.
         for tbl_el, tbl in t_map.items():
             lead_in = p_map.get(tbl_el.getprevious())
             if lead_in is not None and lead_in.text.strip() and not lead_in.text.startswith("Figure "):
                 lead_in.paragraph_format.keep_with_next = True
             # Short tables stay whole; long ones only keep the header with the first row.
-            held = len(tbl.rows) - 1 if len(tbl.rows) <= 9 and _estimate_block_in(tbl_el) <= 3.0 else 1
+            held = len(tbl.rows) - 1 if len(tbl.rows) <= 9 and _measure_block_in(doc, tbl) <= 3.0 else 1
             for row in tbl.rows[:held] if len(tbl.rows) > 1 else []:
                 for cell in row.cells:
                     for par in cell.paragraphs:
                         par.paragraph_format.keep_with_next = True
-        return []
 
     # Pass 2: walk document tracking estimated vertical usage on the current page
     used_in = 0.0
     broken_headings: List[str] = []
+    first_in_section = False
+    cursor = _PageCursor(doc) if keep_tables_whole else None
     for idx, el in enumerate(blocks):
         h_in = heights[idx]
+        if cursor is not None:
+            # Placed after the decision below, so `used_in` is what sits above this block.
+            if idx and blocks[idx - 1].tag == w_tbl_tag:
+                cursor.add_table(t_map[blocks[idx - 1]])
+            elif idx:
+                cursor.add_paragraph(p_map[blocks[idx - 1]])
+            used_in = cursor.filled
         if el.tag == w_p_tag:
             if _has_explicit_page_break(el):
                 used_in = 0.0
@@ -811,10 +1025,17 @@ def _apply_smart_subsection_pagination(
 
             if st == "Heading 1":
                 used_in = h_in
+                first_in_section = True
                 continue
 
             if st == "Heading 2" and p_obj is not None:
                 sub_h = _span_height(idx, ("Heading 1", "Heading 2"))
+                opens_section, first_in_section = first_in_section, False
+                if keep_tables_whole and opens_section and used_in + _span_height(
+                    idx, ("Heading 1", "Heading 2", "Heading 3")
+                ) <= page_budget_in:
+                    used_in += h_in
+                    continue
                 # Only break if meaningful content (>1.45", i.e. more than just a
                 # Heading 1 + brief intro paragraph) already sits on this page.
                 if used_in >= 1.45 and (used_in + sub_h > page_budget_in or sub_h >= large_subsection_in):
@@ -945,8 +1166,7 @@ def finalize_standard_document(
     *,
     number_all_h2: bool = True,
     smart_pagination: bool = True,
-    compact_pagination: bool = False,
-    static_toc_entries: bool = False,
+    keep_tables_whole: bool = False,
 ) -> None:
     """Single shared post-processing pipeline applied before saving ANY generated `.docx`:
     1. Sequential Heading 1 / Heading 2 / Heading 3 & Appendix renumbering.
@@ -959,8 +1179,8 @@ def finalize_standard_document(
     _renumber_document_headings(doc, number_all_h2=number_all_h2)
     _renumber_document_figures(doc)
     if smart_pagination:
-        _apply_smart_subsection_pagination(doc, compact=compact_pagination)
-    _populate_toc_fallback(doc, static_entries=static_toc_entries)
+        _apply_smart_subsection_pagination(doc, keep_tables_whole=keep_tables_whole)
+    _populate_toc_fallback(doc)
 
 
 def lint_standard_docx(

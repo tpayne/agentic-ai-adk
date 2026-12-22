@@ -27,6 +27,9 @@ from process_toolkit.docgen.itsm_maturity_charts import (
 )
 from process_toolkit.docgen.design_sections import _natural_sort_key, _set_header_row
 from process_toolkit.docgen.structure import (
+    _add_page_number,
+    _add_table_of_contents,
+    _populate_toc_fallback,
     _set_cell_bullets,
     apply_iso_table_formatting,
 )
@@ -214,7 +217,8 @@ def build_itsm_maturity_document(
             run.font.color.rgb = _HEX_SLATE
 
         fp = sec.footer.paragraphs[0]
-        fp.text = f"Confidential — {org_name} | {TRADEMARK_NOTICE_FOOTER}"
+        fp.text = f"Confidential — {org_name} | {TRADEMARK_NOTICE_FOOTER} | Page "
+        _add_page_number(fp)
         fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
         for run in fp.runs:
             run.font.size = Pt(7.5)
@@ -258,6 +262,10 @@ def build_itsm_maturity_document(
     rn_body.italic = True
     rn_body.font.size = Pt(8.5)
     rn_body.font.color.rgb = _HEX_SLATE
+    doc.add_page_break()
+
+    doc.add_heading("Table of Contents", level=1)
+    _add_table_of_contents(doc)
     doc.add_page_break()
 
     with tempfile.TemporaryDirectory(prefix="itsm_mat_doc_charts_") as chart_dir:
@@ -822,6 +830,8 @@ def build_itsm_maturity_document(
                 row[0].text = str(g.get("term") or "")
                 row[1].text = str(g.get("definition") or "")
             apply_iso_table_formatting(t_g, doc)
+
+    _populate_toc_fallback(doc)
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     doc.save(output_path)

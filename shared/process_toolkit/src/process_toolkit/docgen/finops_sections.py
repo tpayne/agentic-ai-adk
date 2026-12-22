@@ -9,10 +9,10 @@ Renders:
 1. Executive Summary, Financial KPI Scorecard, savings position, Domains & Capabilities Map,
    Maturity Gauges & Domain Overview, Strengths/Gaps, and Curated Top 10 ROI Actions
 2. FinOps Foundation Attribution & Notice (CC BY 4.0)
-3. FinOps Maturity Dashboard (current and target rating for every capability)
+3. Full 6-Panel FinOps Maturity Dashboard (Overall + 4 Domains x 22 Capabilities)
 4. FinOps Recommendation Details across all 4 Domains & 22 Capabilities
-   (Capability Definition, Maturity Strip, Current Situation, Recommendation,
-    Numbered Action Items, and any captured Benefits)
+   (Per-Domain Dashboard Card, Capability Definition, Maturity Strip, Current Situation,
+    Recommendation, Numbered Action Items, and any captured Benefits)
 5. Detailed Cloud Domain Technical Metrics (AWS / Azure / GCP / AI / Network)
 6. Capability Maturity Matrix & 5-Lens Diagnostic Assessment
 7. Observations & Gap Analysis
@@ -617,21 +617,24 @@ def _add_finops_maturity_dashboard_section(
     chart_bundle: Optional[Dict[str, Any]],
     heading: str = "2.0 FinOps Maturity Dashboard",
 ) -> bool:
-    """Renders the capability rating chart (the slide deck has the 6-panel dashboard) and domain table."""
-    if not chart_bundle or not (chart_bundle.get("capability_ratings") or chart_bundle.get("full_dashboard")):
+    """Renders the 6-panel FinOps Maturity Dashboard and the domain table."""
+    if not chart_bundle or not chart_bundle.get("full_dashboard"):
         return False
 
     doc.add_heading(heading, level=1)
     doc.add_paragraph(
-        "Current and target rating for every capability in scope, on the 0.0–5.0 scale, with an illustrative "
-        "reference benchmark. A hollow marker means the capability was not assessed on its own: it carries the "
-        "rating of its wider cloud domain."
+        "The dashboard shows the overall rating against an illustrative reference benchmark, then the current (blue) "
+        "and target (green) rating of every capability in scope, on the 0.0–5.0 scale."
+        + (
+            " An asterisk marks a capability that was not assessed on its own: it carries the rating of its wider cloud domain."
+            if _inherited_capabilities(chart_bundle.get("profile")) else ""
+        )
     )
     _add_centered_picture(
         doc,
-        chart_bundle.get("capability_ratings") or chart_bundle["full_dashboard"],
-        width_inches=6.0,
-        caption="Figure 3: FinOps Maturity Dashboard — Current and Target Rating by Capability.",
+        chart_bundle["full_dashboard"],
+        width_inches=6.3,
+        caption="Figure 3: FinOps Maturity Dashboard — Overall, by Domain, and by Capability.",
     )
 
     # Compact numerical summary table beneath the dashboard (assessed domains only)
@@ -685,11 +688,12 @@ def _add_finops_maturity_dashboard_section(
 def _add_finops_capability_details_section(
     doc: docx.Document,
     profile: Dict[str, Any],
+    domain_charts: Optional[Dict[str, str]] = None,
     heading: str = "3.0 FinOps Foundation Domain & Capability Recommendation Details",
 ) -> bool:
     """Renders the full 4-Domain / 22-Capability deep-dive report matching the official
     FinOps Foundation assessment format:
-    - Domain outcome description
+    - Domain outcome description + dashboard card for the domain
     - For each Capability: Definition, Score Strip, Current Situation, Recommendation,
       Numbered Action Items, and any captured Benefits."""
     domains = [
@@ -719,6 +723,17 @@ def _add_finops_capability_details_section(
             continue
         doc.add_heading(f"3.{dom_idx} Domain {dom_idx}: {dom['title']}", level=2)
         doc.add_paragraph(dom["description"])
+
+        dom_chart_path = (domain_charts or {}).get(dom["key"])
+        if dom_chart_path:
+            starred = any(c.get("rating_inherited") for c in assessed_caps)
+            _add_centered_picture(
+                doc,
+                dom_chart_path,
+                width_inches=5.8,
+                caption=f"Figure 3: {dom['title']} — Current ({dom['current_score']:.1f}) and Target ({dom['target_score']:.1f}) Ratings."
+                + (" * Carries its wider cloud domain's rating." if starred else ""),
+            )
 
         run_state_caps = [c for c in assessed_caps if c.get("run_state_summary")]
         detailed_caps = [c for c in dom.get("capabilities", []) if not c.get("run_state_summary")]

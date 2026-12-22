@@ -202,6 +202,11 @@ def test_partial_charts_word_and_pptx_omit_uncovered_areas(tmp_path, monkeypatch
     assert len(docx_files) == 1
 
     doc = docx.Document(str(docx_files[0]))
+    # A real contents table that already shows page numbers, and numbered pages to match
+    toc = [p for p in doc.paragraphs if p.style.name.startswith("toc ")]
+    assert toc and " TOC " in toc[0]._p.xml
+    assert all(int(p.text.rsplit("\t", 1)[1]) > 1 for p in toc)
+    assert " PAGE " in doc.sections[0].footer._element.xml
     full_text = "\n".join(
         [p.text for p in doc.paragraphs]
         + [cell.text for tbl in doc.tables for row in tbl.rows for cell in row.cells]
