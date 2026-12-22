@@ -31,6 +31,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from matplotlib.patches import FancyBboxPatch, Wedge
 
+from process_toolkit.finops.capability_fields import has_current_rating, with_standard_capability_fields
 from process_toolkit.finops.validation import (
     has_captured_adoption_playbook,
     has_captured_lens_assessments,
@@ -1174,6 +1175,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     with ``None`` scores and empty narratives so partial assessments are never
     padded or diluted with fabricated numbers.
     """
+    data = with_standard_capability_fields(data)
     exec_sum = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
 
     explicit_exec_cur: Optional[float] = None
@@ -1200,7 +1202,8 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(c, dict):
             for key_field in ("capability", "name", "id"):
                 val = str(c.get(key_field) or "").strip().lower()
-                if val:
+                # An unrated row (an Excel question for the same capability) must not hide a rating.
+                if val and (has_current_rating(c) or not has_current_rating(explicit_caps.get(val))):
                     explicit_caps[val] = c
 
     # Index lens assessments by lowercase capability (averaging across cohorts if multiple)

@@ -932,9 +932,11 @@ def compute_finops_assessment_confidence(data: Dict[str, Any]) -> Dict[str, Any]
 def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
     """Computes explicit assessment coverage across the 22 FinOps capabilities,
     separating Assessed, Not Applicable (N/A / zero-weight), and Not Assessed."""
+    from .capability_fields import match_capability_name, with_standard_capability_fields
     from .taxonomy import FINOPS_CAPABILITIES
     from .weights import resolve_weights
 
+    data = with_standard_capability_fields(data)
     if not isinstance(data, dict):
         return {
             "assessed_count": 0,
@@ -1125,7 +1127,7 @@ def compute_finops_coverage(data: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(la, dict):
             continue
         cname = str(la.get("capability") or "").strip().lower()
-        spec = spec_by_name.get(cname) or spec_by_id.get(cname)
+        spec = spec_by_name.get(cname) or spec_by_id.get(cname) or match_capability_name(cname)
         if spec is None:
             continue
         current_lenses = la.get("current_lenses")

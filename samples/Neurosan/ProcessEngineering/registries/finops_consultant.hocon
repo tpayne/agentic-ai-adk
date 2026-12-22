@@ -114,6 +114,12 @@ G. ASSESSMENT UPDATE / RECORDING CHAT RESULTS & CAPABILITY WEIGHTING REQUEST:
      `apply_suggested_ratings=true` + `interview_notes`, scope filtering via `exclude_areas`/`include_areas`/
      `filter_uncovered`, KPI metrics, or capability/domain percentage weights: `enterprise_default`,
      `regulated_banking`, `cost_reduction_sprint`, `equal`, or custom `capability_weights.*`).
+   - `capability_updates` items use exactly these field names: `{capability, current_score, target_score,
+     current_situation, recommendation, confidence, evidence_source}`. `capability` is the FinOps Framework name
+     (e.g. `Rate Optimization`, `Usage Optimization`, `Forecasting`, `Budgeting`), `current_score` is 1-5, and
+     `current_situation` holds the captured detail. Include only what the user gave you: never invent a score,
+     target or text. If the tool returns `status: ERROR`, nothing was saved: correct the named item using the
+     listed capability names, or ask the user, then call it again.
    - This updates `finops_data.json` and regenerates Word report (.docx), PowerPoint executive deck (.pptx),
      and Excel workbook (.xlsx) in lockstep. Never claim updates were applied without invoking the tool.
 
@@ -266,7 +272,7 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
                         "response_status": {"type": "string", "enum": ["start", "answered", "not_known", "not_applicable", "finalize"]},
                         "answer_text": {"type": "string"},
                         "field_updates": {"type": "object"},
-                        "capability_updates": {"type": "array", "items": {"type": "object"}},
+                        "capability_updates": {"type": "array", "items": {"type": "object"}, "description": "Capability ratings: {capability (FinOps Framework name, e.g. Rate Optimization), current_score (1-5), target_score, current_situation, recommendation, confidence, evidence_source}. Only captured values."},
                         "lens_updates": {"type": "array", "items": {"type": "object"}},
                         "findings_to_add": {"type": "array", "items": {"type": "object"}},
                         "scope_areas": {"type": "array", "items": {"type": "string"}},
@@ -286,7 +292,7 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
                     "properties": {
                         "update_request": {"type": "string", "description": "Natural language description of requested updates."},
                         "field_updates": {"type": "object", "description": "Optional dictionary of field paths and new values."},
-                        "capability_updates": {"type": "array", "items": {"type": "object"}, "description": "Optional capability score/detail dicts to upsert into capabilities."},
+                        "capability_updates": {"type": "array", "items": {"type": "object"}, "description": "Capability ratings: {capability (FinOps Framework name, e.g. Rate Optimization), current_score (1-5), target_score, current_situation, recommendation, confidence, evidence_source}. Only captured values."},
                         "lens_updates": {"type": "array", "items": {"type": "object"}, "description": "Optional 5-Lens dicts ({capability, target_group, knowledge, process, metrics, adoption, automation}) to upsert into lens_assessments."},
                         "findings_to_add": {"type": "array", "items": {"type": "object"}, "description": "Optional findings to upsert into observations_and_findings."},
                         "recommendations_to_add": {"type": "array", "items": {"type": "object"}, "description": "Optional recommendations to upsert into actionable_recommendations."},

@@ -31,7 +31,15 @@ from .spreadsheet import (
     parse_savings_pct_range,
     parse_spend_to_usd,
 )
-from .taxonomy import CAPABILITY_BY_NAME, legacy_domain_effective_weight
+from .capability_fields import (
+    FinOpsCapabilityError,
+    has_current_rating,
+    is_questionnaire_row,
+    match_capability_name,
+    prepare_capabilities_for_save,
+    standardize_capability_row,
+)
+from .taxonomy import legacy_domain_effective_weight
 from .weights import (
     DEFAULT_CAPABILITY_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
@@ -300,64 +308,72 @@ def _upsert_finops_capabilities(
     data: Dict[str, Any],
     capability_updates: List[Dict[str, Any]],
 ) -> List[str]:
-    """Upserts capability assessment rows in `data['capabilities']` by id or canonical name."""
-    caps = data.setdefault("capabilities", [])
+    """Upserts capability assessment rows in `data['capabilities']` by framework
+    capability, or by id for a row already saved under that id.
+
+    Raises FinOpsCapabilityError, changing nothing, if any update cannot be used."""
+    caps = data.get("capabilities")
     if not isinstance(caps, list):
         caps = []
-        data["capabilities"] = caps
-    applied: List[str] = []
 
-    def _canon_cap(raw_name: str) -> str:
-        clean = str(raw_name or "").strip()
-        if not clean:
-            return ""
-        for alias, target in LEGACY_CAPABILITY_ALIASES.items():
-            if alias.lower() == clean.lower():
-                return target
-        for canon in DEFAULT_CAPABILITY_WEIGHTS:
-            if canon.lower() == clean.lower():
-                return canon
-        return clean
+    def _row_with_id(row_id: str) -> Optional[Dict[str, Any]]:
+        return next(
+            (r for r in caps if row_id and isinstance(r, dict) and str(r.get("id") or "").strip().lower() == row_id.lower()),
+            None,
+        )
 
+    accepted: List[tuple] = []
+    issues: List[str] = []
     for upd in capability_updates:
-        if not isinstance(upd, dict):
+        row = None
+        if isinstance(upd, dict) and not (upd.get("capability") or upd.get("name")):
+            # Only an id: it may be the id of a saved row rather than a framework id.
+            row = _row_with_id(str(upd.get("id") or "").strip())
+            if row is not None and not is_questionnaire_row(row):
+                upd = {**upd, "capability": row.get("capability") or row.get("name")}
+        if row is not None and is_questionnaire_row(row):
+            accepted.append((upd, None, row))
             continue
-        upd_id = str(upd.get("id") or "").strip()
-        upd_name = _canon_cap(upd.get("capability") or upd.get("name") or "")
-        if not upd_id and not upd_name:
-            continue
+        new_upd, spec, problems = standardize_capability_row(upd)
+        if not problems and spec is not None:
+            problems = [
+                f"{spec.name}: {k} is '{new_upd[k]}', which is not a score from 1 to 5"
+                for k in ("current_score", "target_score", "industry_benchmark")
+                if isinstance(new_upd.get(k), (int, float)) and new_upd[k] < 1.0
+            ]
+        issues.extend(problems)
+        if not problems:
+            accepted.append((new_upd, spec, row))
+    if issues:
+        raise FinOpsCapabilityError(list(dict.fromkeys(issues)))
 
-        target_row = None
-        for row in caps:
-            if not isinstance(row, dict):
-                continue
-            r_id = str(row.get("id") or "").strip()
-            r_name = _canon_cap(row.get("capability") or row.get("name") or "")
-            if (upd_id and r_id and r_id.lower() == upd_id.lower()) or (
-                upd_name and r_name and r_name.lower() == upd_name.lower()
-            ):
-                target_row = row
-                break
-
+    data["capabilities"] = caps
+    applied: List[str] = []
+    for upd, spec, target_row in accepted:
+        if target_row is None and spec is not None:
+            matches = [
+                row for row in caps
+                if isinstance(row, dict)
+                and (has_current_rating(row) or not is_questionnaire_row(row))
+                and match_capability_name(row.get("capability") or row.get("name") or row.get("id")) is spec
+            ]
+            # If an old file holds several, update the one the report shows: the last rated.
+            target_row = next((r for r in reversed(matches) if has_current_rating(r)), matches[-1] if matches else None)
         if target_row is None:
-            cap_spec = CAPABILITY_BY_NAME.get(upd_name)
-            dom_key = cap_spec.domain_key if cap_spec else ""
-            dom_label = DOMAIN_DISPLAY_NAMES.get(dom_key, upd.get("domain") or "Understand Cloud Usage & Cost")
+            upd_id = str(upd.get("id") or "").strip()
             target_row = {
-                "id": upd_id or next_record_id(caps, "CAP"),
-                "domain": upd.get("domain") or dom_label,
-                "capability": upd_name or upd_id,
+                "id": upd_id if upd_id and _row_with_id(upd_id) is None else (spec.id if spec else upd_id),
+                "domain": upd.get("domain") or (DOMAIN_DISPLAY_NAMES.get(spec.domain_key, "") if spec else ""),
             }
             caps.append(target_row)
 
         for k, v in upd.items():
-            if k == "name":
-                target_row["capability"] = _canon_cap(v)
-            elif k in ("current_score", "target_score", "industry_benchmark") and v is not None:
-                try:
-                    target_row[k] = round(max(1.0, min(5.0, float(v))), 2)
-                except (TypeError, ValueError):
-                    target_row[k] = v
+            if k == "id":
+                continue  # ids are links from findings and recommendations, so a saved one stays
+            if k in ("current_score", "target_score", "industry_benchmark") and v is not None:
+                # Checked above. Never pulled into range: that saved a 9 as a top rating
+                # of 5.0, and a 0.4 as 1.0.
+                target_row[k] = round(v, 2) if isinstance(v, (int, float)) else v
             else:
                 target_row[k] = v
 
@@ -601,6 +617,7 @@ def update_finops_assessment(
         logger.info("No master FinOps data found; loading template fallback.")
         data = load_finops_template()
     ratings_before = _snapshot_ratings(data)
+    saved_data = {"capabilities": list(data.get("capabilities") or [])}
 
     # 2. Collect field updates and capability weight updates
     all_updates: Dict[str, Any] = {}
@@ -679,8 +696,21 @@ def update_finops_assessment(
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
 
-    if capability_updates:
-        applied_keys.extend(_upsert_finops_capabilities(data, capability_updates))
+    # Checked before scoring, so a rating that cannot be used never changes the result.
+    try:
+        if capability_updates:
+            applied_keys.extend(_upsert_finops_capabilities(data, capability_updates))
+        data, capability_issues = prepare_capabilities_for_save(data, saved_data)
+        if capability_issues:
+            raise FinOpsCapabilityError(capability_issues)
+    except FinOpsCapabilityError as e:
+        logger.info("FinOps update rejected, nothing saved: %s", e)
+        return {
+            "status": "ERROR",
+            "message": f"ERROR: Nothing was saved. {e}",
+            "updated_fields": [],
+            "json_updated": False,
+        }
 
     if lens_updates:
         applied_keys.extend(_upsert_finops_lens_assessments(data, lens_updates))

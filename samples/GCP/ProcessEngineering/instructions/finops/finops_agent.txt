@@ -27,6 +27,8 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
        - `capabilities` (only for assessed FinOps Foundation capabilities): `id`, `domain`,
          `capability`, `current_score`, `target_score`, `industry_benchmark`, `current_situation`,
          tailored `recommendation`, `action_items` (`[{title, detail}]`), `benefits` (`[{title, detail}]`).
+         Use exactly these field names (never `score` or `details`) and the FinOps Framework
+         name in `capability` (e.g. `Rate Optimization`).
        - `domains` (ONLY domains actually covered in the captured inputs -- omit unassessed domains
          completely rather than writing "Not assessed", "None", or placeholder maturity values):
          `cost_allocation_and_metadata`, `budgeting_and_forecasting`, `rate_optimization`,

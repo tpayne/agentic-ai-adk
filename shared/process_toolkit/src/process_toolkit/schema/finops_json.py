@@ -241,7 +241,9 @@ def load_master_finops_json() -> Dict[str, Any]:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict) and data.get("document_metadata"):
-                    return data
+                    from process_toolkit.finops.capability_fields import with_standard_capability_fields
+
+                    return with_standard_capability_fields(data)
         except Exception as e:
             logger.warning("Could not read existing %s: %s -- falling back to template.", path, e)
     return load_finops_template()
@@ -674,8 +676,21 @@ def _normalize_lens_totals_inplace(data: Dict[str, Any]) -> None:
                 grp["total"] = int(total) if float(total).is_integer() else round(float(total), 2)
 
 
+def _load_saved_finops_json() -> Optional[Dict[str, Any]]:
+    """The saved finops_data.json exactly as written, or None if there is none."""
+    try:
+        with open(paths.output_path(FINOPS_JSON_FILENAME), "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def persist_final_finops_json(json_content: Any) -> str:
-    """Validates and persists the final finops_data.json to the output directory."""
+    """Validates and persists the final finops_data.json to the output directory.
+
+    Capability ratings sent under other names are saved under the schema's names; new
+    ones that match no framework capability, or are not a rating, are rejected."""
     if not json_content or (isinstance(json_content, dict) and len(json_content) == 0):
         logger.debug("persist_final_finops_json called with no content -- nothing to do.")
         return "INFO: No JSON content provided, so nothing has been done."
@@ -694,6 +709,12 @@ def persist_final_finops_json(json_content: Any) -> str:
             from process_toolkit.finops.weights import sanitize_capability_weights_block
             json_content["capability_weights"] = sanitize_capability_weights_block(json_content["capability_weights"])
         _normalize_lens_totals_inplace(json_content)
+        from process_toolkit.finops.capability_fields import prepare_capabilities_for_save
+
+        json_content, capability_issues = prepare_capabilities_for_save(json_content, _load_saved_finops_json())
+        if capability_issues:
+            logger.info("FinOps capability ratings rejected, nothing persisted: %s", capability_issues)
+            return f"ERROR: JSON failed validation: {capability_issues}"
 
     validation = validate_finops_json(json_content)
     if not validation["valid"]:

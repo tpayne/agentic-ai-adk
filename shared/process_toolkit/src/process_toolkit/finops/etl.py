@@ -36,6 +36,7 @@ from ..schema.finops_json import (
     persist_final_finops_json,
     validate_finops_json,
 )
+from .capability_fields import standardize_capability_row, with_standard_capability_fields
 from .spreadsheet import import_finops_assessment_spreadsheet
 from .update import _recalculate_maturities_and_score
 from .validation import has_captured_value
@@ -574,6 +575,8 @@ def etl_merge_finops_extractions(
         }
 
     merged = copy.deepcopy(base_data) if isinstance(base_data, dict) and base_data else load_finops_template()
+    merged = with_standard_capability_fields(merged)
+    rejected_capabilities: List[Dict[str, Any]] = []
     conflicts: List[Dict[str, Any]] = []
     collected_sources: List[str] = list(source_files or [])
 
@@ -751,6 +754,12 @@ def etl_merge_finops_extractions(
         for cap in ext_obj.get("capabilities") or []:
             if not isinstance(cap, dict) or not has_captured_value(cap):
                 continue
+            # One unusable row must not block a whole import: it is left out and reported.
+            standard_cap, _, cap_problems = standardize_capability_row(cap)
+            if cap_problems:
+                rejected_capabilities.append({"row": cap, "reason": "; ".join(cap_problems)})
+                continue
+            cap = standard_cap
             # Questionnaire rows exported by `import_finops_assessment_spreadsheet`
             # always carry template default `evidence` text even on unanswered rows.
             # Skip unanswered questionnaire rows (blank metric_raw, score, maturity_level,
@@ -1008,9 +1017,13 @@ def etl_merge_finops_extractions(
         if persist_message
         else f"Merged {valid_extractions_count} FinOps extraction(s) across {len(deduped_sources)} source asset(s)."
     )
+    if rejected_capabilities:
+        logger.warning("FinOps import left out %d capability row(s): %s", len(rejected_capabilities), rejected_capabilities)
+        base_message += " Capability ratings left out: " + "; ".join(r["reason"] for r in rejected_capabilities) + "."
     return {
         "status": status,
         "message": f"{chunk_coverage_warning} {base_message}" if chunk_coverage_warning else base_message,
+        "rejected_capabilities": rejected_capabilities,
         "merged_extractions_count": valid_extractions_count,
         "chunk_coverage_warning": chunk_coverage_warning,
         "source_directory": source_directory,

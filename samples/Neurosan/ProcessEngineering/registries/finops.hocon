@@ -165,8 +165,9 @@ spend numbers, 5-Lens scores, or placeholder defaults.
      * capability_weights (leave `{}` unless custom weights were requested; if populated, use ONLY
        the standard keys `preset`, `rationale`, `domain_weights`, `capability_weights`,
        `scorecard_area_weights` summing to 100%)
-     * capabilities (assessed capabilities with current_score, target_score, industry_benchmark,
-       current_situation, recommendation, action_items, benefits)
+     * capabilities (assessed capabilities with capability -- the FinOps Framework name, e.g.
+       Rate Optimization -- current_score, target_score, industry_benchmark, current_situation,
+       recommendation, action_items, benefits; use exactly these field names, never score/details)
      * domains (ONLY domains actually covered in the captured inputs -- omit unassessed domains
        completely rather than writing "Not assessed", "None", or placeholder maturity values)
      * lens_assessments (ONLY if explicit numeric 0-4 per-lens ratings were supplied by the user,

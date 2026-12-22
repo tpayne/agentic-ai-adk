@@ -24,6 +24,7 @@ from process_toolkit.schema.finops_json import (
     load_master_finops_json,
     persist_final_finops_json,
 )
+from .capability_fields import FinOpsCapabilityError
 from .spreadsheet import _set_nested_val
 from .update import (
     _parse_metrics_from_text,
@@ -494,7 +495,15 @@ def record_finops_interview_response(
                 _upsert_finops_list_records,
             )
             if capability_updates:
-                recorded_fields.extend(_upsert_finops_capabilities(data, capability_updates))
+                try:
+                    recorded_fields.extend(_upsert_finops_capabilities(data, capability_updates))
+                except FinOpsCapabilityError as e:
+                    return {
+                        "status": "ERROR",
+                        "message": f"ERROR: The answer was not saved. {e}",
+                        "recorded_step": sid,
+                        "recorded_fields": [],
+                    }
             if lens_updates:
                 recorded_fields.extend(_upsert_finops_lens_assessments(data, lens_updates))
             if findings_to_add:
@@ -502,7 +511,14 @@ def record_finops_interview_response(
 
         _recalculate_maturities_and_score(data, ratings_before, recorded_fields)
         state["status"] = "in_progress"
-        _save_interview_json_safe(data)
+        save_message = _save_interview_json_safe(data)
+        if save_message.startswith("ERROR:"):
+            return {
+                "status": "ERROR",
+                "message": save_message,
+                "recorded_step": sid,
+                "recorded_fields": [],
+            }
 
     if status_norm == "finalize" or finalize_and_generate:
         if not get_captured_organization_name(data):

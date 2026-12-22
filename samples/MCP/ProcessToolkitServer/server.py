@@ -967,7 +967,9 @@ def update_finops_assessment(
     (0-4 each, auto-totalled 0-20), findings, recommendations, accepted objective ratings,
     scope filters, and capability/domain weighting presets. Re-evaluates maturities and
     regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx)
-    in lockstep."""
+    in lockstep. capability_updates items are {capability (FinOps Framework name),
+    current_score (1-5), target_score, current_situation, recommendation, confidence,
+    evidence_source}; one that cannot be matched returns status ERROR and saves nothing."""
     with _session(session_id):
         return _update_finops_assessment(
             update_request=update_request,

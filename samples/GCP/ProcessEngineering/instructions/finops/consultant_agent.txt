@@ -113,7 +113,8 @@ G. ASSESSMENT UPDATE / RECORDING CHAT RESULTS & CAPABILITY WEIGHTING REQUEST:
      -> You MUST actually invoke `update_finops_assessment(...)` with the appropriate structured arguments:
         - `update_request`: concise summary of the chat-derived update
         - `field_updates`: scalar dotted paths / KPI metrics / `capability_weights.*`
-        - `capability_updates`: list of capability dicts (`{capability, current_score, target_score, current_situation, recommendation, confidence, evidence_source}`)
+        - `capability_updates`: list of capability dicts (`{capability, current_score, target_score, current_situation, recommendation, confidence, evidence_source}`).
+          Use exactly these field names. `capability` is the FinOps Framework name (e.g. `Rate Optimization`, `Usage Optimization`, `Forecasting`, `Budgeting`), `current_score` is 1-5, and `current_situation` holds the captured detail. Include only what the user gave you: never invent a score, target or text. If the tool returns `status: ERROR`, nothing was saved: correct the named item using the listed capability names, or ask the user, then call it again.
         - `lens_updates`: list of 5-Lens dicts (`{capability, target_group, knowledge, process, metrics, adoption, automation}`) — automatically clamped 0–4 and totalled 0–20
         - `findings_to_add` / `recommendations_to_add`: lists of finding/recommendation dicts (deduplicated by `id`/`title`)
         - `apply_suggested_ratings=True` (with `interview_notes=...`) when the user asks to commit the suggested objective Crawl/Walk/Run ratings into the assessment JSON
