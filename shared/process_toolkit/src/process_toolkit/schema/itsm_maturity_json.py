@@ -249,6 +249,16 @@ def validate_itsm_maturity_json(json_content: Any) -> Dict[str, Any]:
                 if not isinstance(sv, (int, float)) or isinstance(sv, bool) or not (0.0 <= float(sv) <= 5.0):
                     issues.append(f"executive_summary.{score_key} must be a number between 0.0 and 5.0")
 
+    practices = json_content.get("practice_assessments")
+    for row in practices if isinstance(practices, list) else []:
+        for score_key in ("current_score", "target_score", "industry_benchmark") if isinstance(row, dict) else ():
+            sv = row.get(score_key)
+            if isinstance(sv, (int, float)) and not (0.0 <= float(sv) <= 5.0):
+                issues.append(
+                    f"practice_assessments '{row.get('practice') or row.get('id')}': {score_key} is {sv}, "
+                    "which is not a score from 1 to 5"
+                )
+
     recs = json_content.get("actionable_recommendations")
     if recs is not None and not isinstance(recs, list):
         issues.append("'actionable_recommendations' must be a list of recommendations")

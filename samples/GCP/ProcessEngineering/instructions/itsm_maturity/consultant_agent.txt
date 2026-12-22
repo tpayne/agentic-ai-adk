@@ -56,8 +56,9 @@ LEGAL & TRADEMARK COMPLIANCE:
      ratings, telemetry updates, industry weight profiles, or uncovered/excluded scope filtering), call
      `update_itsm_maturity_assessment(...)` with the appropriate structured arguments:
      - `update_request`, `field_updates` (telemetry KPIs / `practice_weights.*`)
-     - `practice_updates`: list of practice dicts (`{id/practice, current_score, target_score, assessed, confidence, evidence_source, current_situation, recommendation}`)
-     - `dimension_updates`: list of 5-Dimension dicts (`{practice, target_group, governance, process, people, automation, metrics}`) — clamped 0–4, totalled 0–20, and auto-propagated to practice/domain/overall maturity
+     - `practice_updates`: list of practice dicts (`{id/practice, current_score, target_score, assessed, confidence, evidence_source, current_situation, recommendation}`). Scores are 1-5
+     - `dimension_updates`: list of 5-Dimension dicts (`{practice, target_group, governance, process, people, automation, metrics}`) — each 0–4, totalled 0–20, and auto-propagated to practice/domain/overall maturity
+     - A score off its scale returns `status: ERROR` and saves nothing: ask the user for the right value, never guess one
      - `findings_to_add`, `recommendations_to_add`, `interview_updates` (deduplicated)
      - `apply_suggested_ratings=True` (with `interview_notes=...`) to commit accepted objective ratings
      - `exclude_areas`, `include_areas`, `filter_uncovered` to omit uncovered/out-of-scope areas

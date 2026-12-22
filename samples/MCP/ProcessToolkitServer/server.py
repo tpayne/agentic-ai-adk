@@ -1213,8 +1213,9 @@ def update_itsm_maturity_assessment(
     session_id: Optional[str] = None,
 ) -> dict:
     """Updates the session's existing ITSM maturity assessment baseline from chat
-    interactions or structured updates — including telemetry KPIs, practice assessments,
-    5-Dimension ratings (0-4 each, auto-totalled 0-20), findings, recommendations,
+    interactions or structured updates — including telemetry KPIs, practice assessments
+    (scores 1-5), 5-Dimension ratings (0-4 each, auto-totalled 0-20; a score off its scale
+    returns status ERROR and saves nothing), findings, recommendations,
     stakeholder interviews, accepted objective ratings, industry weight presets, and
     scope filtering. Re-evaluates derived maturities and regenerates Word report (.docx),
     PowerPoint deck (.pptx), and Excel workbook (.xlsx) in lockstep."""

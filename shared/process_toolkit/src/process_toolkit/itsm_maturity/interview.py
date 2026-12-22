@@ -549,7 +549,16 @@ def record_itsm_maturity_interview_response(
                 _upsert_itsm_dimensions,
                 _upsert_itsm_list_records,
                 _upsert_itsm_practices,
+                itsm_score_issues,
             )
+            score_issues = itsm_score_issues(practice_updates, dimension_updates)
+            if score_issues:
+                return {
+                    "status": "ERROR",
+                    "message": f"ERROR: The answer was not saved. {'; '.join(score_issues)}",
+                    "recorded_step": sid,
+                    "recorded_fields": [],
+                }
             if practice_updates:
                 recorded_fields.extend(_upsert_itsm_practices(data, practice_updates))
             if dimension_updates:
@@ -561,7 +570,14 @@ def record_itsm_maturity_interview_response(
 
         _recalculate_maturities_and_score(data, ratings_before, recorded_fields)
         state["status"] = "in_progress"
-        _save_interview_json_safe(data)
+        save_message = _save_interview_json_safe(data)
+        if save_message.startswith("ERROR:"):
+            return {
+                "status": "ERROR",
+                "message": save_message,
+                "recorded_step": sid,
+                "recorded_fields": [],
+            }
 
     if status_norm == "finalize" or finalize_and_generate:
         if not get_captured_organization_name(data):

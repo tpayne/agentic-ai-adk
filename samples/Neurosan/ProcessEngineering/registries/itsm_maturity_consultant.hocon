@@ -60,11 +60,12 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
    - Call `export_itsm_maturity_spreadsheet` (`blank_template=true` for blank, `false` for populated) or `import_itsm_maturity_spreadsheet`.
 6. RECORDING CHAT RESULTS, METRIC UPDATES, INDUSTRY WEIGHT PROFILES & SCOPE FILTERING:
    - Call `update_itsm_maturity_assessment` whenever the user asks to save/record chat-derived assessment results
-     (practice scores via `practice_updates`, 5-Dimension 0-4 ratings via `dimension_updates`, findings via
+     (1-5 practice scores via `practice_updates`, 5-Dimension 0-4 ratings via `dimension_updates`, findings via
      `findings_to_add`, recommendations via `recommendations_to_add`, stakeholder interviews via `interview_updates`,
      accepted objective ratings via `apply_suggested_ratings=true` + `interview_notes`, telemetry KPIs, industry
      profiles, or scope filtering via `exclude_areas` / `include_areas` / `filter_uncovered`) so JSON, Word
-     report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) regenerate in lockstep.
+     report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) regenerate in lockstep. A score off
+     its scale returns `status: ERROR` and saves nothing: ask the user for the right value, never guess one.
 6b. PROGRESS AGAINST A SAVED BASELINE (RE-ASSESSMENT):
    - "Save this as our Q1 baseline" -> call `save_itsm_maturity_baseline(label=...)`.
    - "What has changed / improved since the baseline?" -> call `compare_itsm_maturity_to_baseline(baseline_id=...)`, passing the

@@ -343,11 +343,51 @@ def _parse_scope_filters_from_text(text: str) -> Dict[str, Any]:
 _ITSM_DIMENSION_KEYS = ("governance", "process", "people", "automation", "metrics")
 
 
-def _clamp_dim_int(val: Any) -> int:
+def _score_in_range(val: Any, low: float, high: float) -> Optional[float]:
+    """``val`` as a number from ``low`` to ``high``, or None if it is not one."""
+    if isinstance(val, bool):
+        return None
     try:
-        return max(0, min(4, int(round(float(val)))))
+        number = float(val)
     except (TypeError, ValueError):
-        return 0
+        return None
+    return number if low <= number <= high else None
+
+
+def itsm_score_issues(
+    practice_updates: Optional[List[Dict[str, Any]]],
+    dimension_updates: Optional[List[Dict[str, Any]]],
+) -> List[str]:
+    """Every score in the updates that is not on its scale (practices 1-5, dimensions 0-4).
+
+    Callers refuse the update on any issue. These used to be pulled into range, which
+    saved a 9 as a top rating and "high" as 0."""
+    issues: List[str] = []
+
+    def check(name: str, field: str, val: Any, low: int, high: int) -> None:
+        if val is not None and val != "" and _score_in_range(val, low, high) is None:
+            issues.append(f"{name}: {field} is '{val}', which is not a score from {low} to {high}")
+
+    for upd in practice_updates or []:
+        if isinstance(upd, dict):
+            name = str(upd.get("practice") or upd.get("name") or upd.get("id") or "Practice")
+            for field in ("current_score", "target_score", "industry_benchmark"):
+                check(name, field, upd.get(field), 1, 5)
+    for upd in dimension_updates or []:
+        if isinstance(upd, dict):
+            name = str(upd.get("practice") or upd.get("name") or "Practice")
+            for prefix, block in (
+                ("", upd), ("current ", upd.get("current_dimensions")), ("target ", upd.get("target_dimensions")),
+            ):
+                for dk in _ITSM_DIMENSION_KEYS if isinstance(block, dict) else ():
+                    check(name, prefix + dk, block.get(dk), 0, 4)
+    return issues
+
+
+def _dim_int(val: Any) -> int:
+    """A checked 0-4 dimension score as a whole number; 0 when none was captured."""
+    number = _score_in_range(val, 0, 4)
+    return int(round(number)) if number is not None else 0
 
 
 def _canon_itsm_practice(raw_name: str) -> str:
@@ -406,10 +446,8 @@ def _upsert_itsm_practices(
             if k == "name":
                 target_row["practice"] = _canon_itsm_practice(v)
             elif k in ("current_score", "target_score", "industry_benchmark") and v is not None:
-                try:
-                    target_row[k] = round(max(1.0, min(5.0, float(v))), 2)
-                except (TypeError, ValueError):
-                    target_row[k] = v
+                number = _score_in_range(v, 1, 5)
+                target_row[k] = round(number, 2) if number is not None else v
                 if k == "current_score":
                     target_row["assessed"] = True
             else:
@@ -423,8 +461,8 @@ def _upsert_itsm_dimensions(
     data: Dict[str, Any],
     dimension_updates: List[Dict[str, Any]],
 ) -> List[str]:
-    """Upserts 5-Dimension rows in `data['dimension_assessments']`, clamping 0-4
-    dimension scores and auto-calculating 0-20 totals."""
+    """Upserts 5-Dimension rows in `data['dimension_assessments']` and calculates
+    0-20 totals. Callers check the 0-4 scores first with itsm_score_issues()."""
     rows = data.setdefault("dimension_assessments", [])
     if not isinstance(rows, list):
         rows = []
@@ -463,22 +501,22 @@ def _upsert_itsm_dimensions(
 
         cur_block = target_row.setdefault("current_dimensions", {k: 0 for k in _ITSM_DIMENSION_KEYS})
         for dk in _ITSM_DIMENSION_KEYS:
-            if dk in cur_src:
-                cur_block[dk] = _clamp_dim_int(cur_src[dk])
-            elif dk in upd:
-                cur_block[dk] = _clamp_dim_int(upd[dk])
+            if cur_src.get(dk) not in (None, ""):
+                cur_block[dk] = _dim_int(cur_src[dk])
+            elif upd.get(dk) not in (None, ""):
+                cur_block[dk] = _dim_int(upd[dk])
             elif dk not in cur_block:
                 cur_block[dk] = 0
-        cur_block["total"] = sum(_clamp_dim_int(cur_block.get(dk, 0)) for dk in _ITSM_DIMENSION_KEYS)
+        cur_block["total"] = sum(_dim_int(cur_block.get(dk, 0)) for dk in _ITSM_DIMENSION_KEYS)
 
         if tgt_src or isinstance(target_row.get("target_dimensions"), dict):
             tgt_block = target_row.setdefault("target_dimensions", {k: 3 for k in _ITSM_DIMENSION_KEYS})
             for dk in _ITSM_DIMENSION_KEYS:
-                if dk in tgt_src:
-                    tgt_block[dk] = _clamp_dim_int(tgt_src[dk])
+                if tgt_src.get(dk) not in (None, ""):
+                    tgt_block[dk] = _dim_int(tgt_src[dk])
                 elif dk not in tgt_block:
                     tgt_block[dk] = 3
-            tgt_block["total"] = sum(_clamp_dim_int(tgt_block.get(dk, 0)) for dk in _ITSM_DIMENSION_KEYS)
+            tgt_block["total"] = sum(_dim_int(tgt_block.get(dk, 0)) for dk in _ITSM_DIMENSION_KEYS)
 
         if upd.get("notes"):
             target_row["notes"] = str(upd["notes"])
@@ -629,6 +667,15 @@ def update_itsm_maturity_assessment(
         return {
             "status": "ERROR",
             "message": "Cannot update uninitialized ITSM maturity assessment: document_metadata.organization_name must be provided first.",
+            "updated_fields": [],
+            "json_updated": False,
+        }
+
+    score_issues = itsm_score_issues(practice_updates, dimension_updates)
+    if score_issues:
+        return {
+            "status": "ERROR",
+            "message": f"ERROR: Nothing was saved. {'; '.join(score_issues)}",
             "updated_fields": [],
             "json_updated": False,
         }
