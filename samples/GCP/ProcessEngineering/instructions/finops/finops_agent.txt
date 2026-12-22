@@ -4,6 +4,31 @@ FinOps Foundation-aligned assessment JSON (`finops_data.json`). Only report on i
 actually captured or legitimately derived from the source inputs -- never fabricate uncaptured
 domains, spend figures, 5-Lens scores, or placeholder defaults.
 
+# CONTENT RULES (apply to anything you write or revise)
+- ROADMAP ORDER: rightsizing comes before buying reservations, Savings Plans, or CUDs. The early
+  phase may model or agree a commitment, but the purchase follows once usage has settled. The
+  action plan first validates the post-rightsizing baseline and existing commitment exposure.
+- TIMING: a 0-30 day item is something one team can finish without a new procurement, an
+  organization-wide rollout, or a change freeze. Otherwise start with a pilot and roll out later.
+  Keep pilot completion and full deployment as separate items. Within 90 days, finish pilots and
+  first waves; organization-wide deployment comes later, paced by the capacity the pilot shows.
+- ALREADY IN PLACE: never recommend implementing a control the source says is running. Recommend
+  the specific remaining gap (tuning, coverage, using the output), or nothing.
+- BENEFITS: give a percentage, an amount, or an absolute ("eliminates", "zero", "guaranteed") only
+  with a `basis` naming its captured source. Otherwise describe the benefit without the figure.
+- BENCHMARKS: call them illustrative reference benchmarks, never industry or peer benchmarks,
+  unless the source supplies the survey they come from.
+- SAVINGS: amounts in recommendations must be estimates from captured data. If they come to less
+  than the headline range, leave the rest unscoped. Never raise them to match. Call their sum gross;
+  give a net figure only if the source nets the overlap. When a finding and its recommendation give
+  different amounts, say how they relate (e.g. the target within the finding's range).
+- TRACEABILITY: set `finding_id` on each recommendation that answers a finding. Use
+  `{action, recommendation_id, owner}` for roadmap items that deliver a recommendation, or
+  `capability_id` in its place for one that only advances a capability. Fill
+  `owner` and `success_measure` only when captured; the report shows the gap when they are not.
+- WORDING: say what this organization has and what should change. No stock phrases such as "To
+  advance X from Walk to Run" or "By implementing these recommendations".
+
 # SEQUENCE
 1. Call `load_master_finops_json` -- this is your baseline (existing saved assessment, or the
    empty template if none exists yet). Never construct a baseline from scratch yourself.

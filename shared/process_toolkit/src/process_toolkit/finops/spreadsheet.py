@@ -3652,10 +3652,10 @@ def _resolve_slide_deck_dashboard_graphics(data: Optional[Dict[str, Any]]) -> Li
         return []
 
     specs = [
-        ("executive_overview", "Executive Maturity Overview vs. Peer Benchmark"),
+        ("executive_overview", "Executive Maturity Overview vs. Illustrative Benchmark"),
         ("full_dashboard", "FinOps Foundation 4-Domain Maturity Dashboard"),
         ("weighting_model", "Scoring Methodology & Capability Weighting Model"),
-        ("savings_waterfall", "Annual Cloud Spend & Savings Bridge Waterfall"),
+        ("savings_waterfall", "Savings Opportunity: Quantified vs. Not Yet Scoped"),
         ("lens_radar", "FinOps Foundation 5-Lens Orthogonal Radar Dashboard"),
         ("roi_matrix", "Prioritized Recommendations ROI vs. Effort Matrix"),
         ("adoption_playbook", "FinOps Adoption & OCM Playbook Dashboard"),

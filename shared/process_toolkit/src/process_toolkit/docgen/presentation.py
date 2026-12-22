@@ -1501,6 +1501,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
     """
     from process_toolkit.finops.validation import (
         get_captured_organization_name,
+        format_savings_usd,
         get_captured_roadmap_phases,
         has_captured_adoption_playbook,
         has_captured_executive_summary,
@@ -1585,7 +1586,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             m_sav = re.match(r"^\s*([^(]+?)\s*\(([^)]+)\)\s*$", savings)
             if m_sav:
                 savings_kpi_val = m_sav.group(1).strip()
-                savings_kpi_sub = f"{m_sav.group(2).strip()} Addressable Savings"
+                savings_kpi_sub = f"{m_sav.group(2).strip()} Before Validation"
 
         domains = normalize_captured_domains(data)
         rate_dom = domains.get("rate_optimization") if isinstance(domains.get("rate_optimization"), dict) else {}
@@ -1594,6 +1595,11 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
         # Pre-compute captured slide datasets so Agenda & slide numbers match 1:1
         bridge = (chart_bundle or {}).get("savings_bridge") or None
+        # Some ratings are borrowed from a wider cloud domain, so the overall score is not final.
+        score_provisional = any(
+            cap.get("assessed") and cap.get("rating_inherited")
+            for dom in profile.get("domains") or [] for cap in dom.get("capabilities") or []
+        )
         recs_all = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict) and has_captured_value(r)]
         obs = [o for o in (data.get("observations_and_findings") or []) if isinstance(o, dict) and has_captured_value(o)]
         lens_assessments = [la for la in (data.get("lens_assessments") or []) if isinstance(la, dict) and has_captured_value(la)][:6]
@@ -1732,9 +1738,9 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 sub_parts.append(f"Target {target_score}")
             if bench_score:
                 sub_parts.append(f"Bench {bench_score}")
-            exec_kpis.append((mat_val, "Weighted Maturity Score", " | ".join(sub_parts) or "FinOps Assessment", COLOR_PRIMARY_BLUE))
+            exec_kpis.append((mat_val, "Weighted Score (Provisional)" if score_provisional else "Weighted Maturity Score", " | ".join(sub_parts) or "FinOps Assessment", COLOR_PRIMARY_BLUE))
         if savings_kpi_val:
-            exec_kpis.append((savings_kpi_val, "Target Savings Potential", savings_kpi_sub, COLOR_TEAL))
+            exec_kpis.append((savings_kpi_val, "Est. Savings (Unvalidated)", savings_kpi_sub, COLOR_TEAL))
         if cov or util:
             cov_util_val = f"{cov} / {util}" if (cov and util) else (cov or util or "")
             cov_util_lbl = "Commitment Coverage / Util" if (cov and util) else ("Commitment Coverage" if cov else "Commitment Utilization")
@@ -1813,13 +1819,13 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         if include_exec_summary:
             agenda_items.append("Executive Summary & Cloud Financial Baseline")
         if include_maturity_overview:
-            agenda_items.append("FinOps Foundation Maturity Overview vs. Peer Benchmark")
+            agenda_items.append("FinOps Foundation Maturity Overview vs. Illustrative Benchmark")
         if include_weighting_model:
             agenda_items.append("Scoring Methodology & Capability Weighting Model")
         if include_capability_grid:
             agenda_items.append("FinOps Capability Maturity Breakdown (Assessed Scope)")
         if include_waterfall:
-            agenda_items.append("CFO Cloud Spend & Addressable Savings Waterfall Bridge")
+            agenda_items.append("Savings Opportunity: Quantified vs. Not Yet Scoped")
         if include_efficiency_scenario:
             agenda_items.append("12-Month Modeled Efficiency Scenario")
         if include_domain_eval:
@@ -1858,7 +1864,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
 
         badge: Optional[str] = None
         if overall_mat and mat_score:
-            badge_parts = [f"{overall_mat.upper()} MATURITY", f"Weighted {mat_score}"]
+            badge_parts = [f"{overall_mat.upper()} MATURITY", f"{'Provisional' if score_provisional else 'Weighted'} {mat_score}"]
             if target_score:
                 badge_parts[-1] += f" -> Target {target_score} / 5.0"
             else:
@@ -2023,16 +2029,16 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # -------------------------------------------------------------------------
         if include_maturity_overview:
             slide, x, y, w, h = _add_content_slide(
-                prs, "FinOps Foundation Maturity Overview vs. Peer Benchmark", "BENCHMARKING", _next_slide_num()
+                prs, "FinOps Foundation Maturity Overview vs. Illustrative Benchmark", "BENCHMARKING", _next_slide_num()
             )
             pic_s4 = _add_contained_picture(slide, chart_bundle["executive_overview"], x, y - Inches(0.02), w, Inches(4.30))
             if mat_score_num is not None and bench_score_num is not None:
                 if mat_score_num > bench_score_num:
-                    bench_clause = f"you are ahead of the {bench_score} peer benchmark"
+                    bench_clause = f"you are ahead of the {bench_score} illustrative reference benchmark"
                 elif mat_score_num < bench_score_num:
-                    bench_clause = f"you are behind the {bench_score} peer benchmark"
+                    bench_clause = f"you are behind the {bench_score} illustrative reference benchmark"
                 else:
-                    bench_clause = f"you are at parity with the {bench_score} peer benchmark"
+                    bench_clause = f"you are at parity with the {bench_score} illustrative reference benchmark"
             else:
                 bench_clause = "assessed maturity is summarized above"
 
@@ -2168,7 +2174,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             callout_s6 = _add_executive_callout_banner(
                 slide, x, y + Inches(4.60), w, Inches(0.86),
                 s6_headline,
-                "How to read the bars: Blue shows current rating, Green shows target state, and the dark tick marks peer benchmark.",
+                "How to read the bars: Blue shows current rating, Green shows target state, and the dark tick marks the illustrative reference benchmark.",
             )
             _add_dissolve_animations(slide, [([pic_s6], 1500)], click_steps=[[callout_s6]])
 
@@ -2177,31 +2183,19 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # -------------------------------------------------------------------------
         if include_waterfall:
             slide, x, y, w, h = _add_content_slide(
-                prs, "CFO Cloud Spend & Addressable Savings Waterfall Bridge", "FINANCIAL IMPACT", _next_slide_num()
+                prs, "Savings Opportunity: Quantified vs. Not Yet Scoped", "FINANCIAL IMPACT", _next_slide_num()
             )
             pic_s7 = _add_contained_picture(slide, chart_bundle["savings_waterfall"], x, y - Inches(0.02), w, Inches(4.42))
-            b_base = bridge["baseline_m"]
-            b_sav = bridge["total_savings_m"]
-            b_opt = bridge["optimized_m"]
-            b_pct = bridge["realized_pct"]
-            b_top2 = bridge["top_two_pct"]
             b_rec = bridge.get("near_term_rec_savings_m", 0.0)
-            savings_label = savings or bridge.get("savings_range_label") or f"{b_pct:.1f}%"
+            savings_label = savings or bridge["savings_range_label"]
             s7_headline = (
-                f"BOTTOM-LINE IMPACT (Illustrative Midpoint): -${b_sav:.1f}M/yr ({b_pct:.1f}% reduction, "
-                f"${b_base:.1f}M → ${b_opt:.1f}M) — midpoint of the {savings_label} addressable range."
+                f"BOTTOM-LINE IMPACT: {format_savings_usd(b_rec * 1e6)}/yr gross is quantified in recommendations, out of an unvalidated estimate of {savings_label}."
+                if b_rec > 0 else f"BOTTOM-LINE IMPACT: no savings are quantified in recommendations yet. The estimate of {savings_label} is unvalidated."
             )
-            if b_rec > 0:
-                s7_body = (
-                    f"Rate/DB/Spot mix and workload rightsizing represent {b_top2}% of modeled opportunity. "
-                    f"Quantified direct-savings backlog items total ${b_rec:.2f}M/yr (excluding governance/allocation items); "
-                    f"full realization requires sequential netting and commercial validation."
-                )
-            else:
-                s7_body = (
-                    f"Rate/DB/Spot mix and workload rightsizing represent {b_top2}% of modeled opportunity — "
-                    f"estimates are illustrative pending billing/utilization validation."
-                )
+            s7_body = (
+                "Gross adds up the recommendations before any overlap is removed, so net savings may be lower. "
+                "Leave the unscoped part out of budgets until a recommendation supports it."
+            )
             callout_s7 = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s7_headline, s7_body)
             _add_dissolve_animations(slide, [([pic_s7], 1500)], click_steps=[[callout_s7]])
 
@@ -2537,6 +2531,9 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             for p_key, p_title, p_time, accent_col in phase_meta:
                 if p_key in captured_roadmap:
                     items = _parse_roadmap_items(captured_roadmap[p_key])
+                    hidden = len(captured_roadmap[p_key]) - 4
+                    if items and hidden > 0:
+                        items.append((f"{hidden} more in the report", ""))
                     if items:
                         phases_data.append((p_title, p_time, accent_col, items))
 
@@ -2738,7 +2735,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         if overall_mat and mat_score:
             mat_seg = f"is at {overall_mat.upper()} maturity (Weighted {mat_score} / 5.0"
             if bench_score:
-                mat_seg += f" vs. {bench_score} peer benchmark"
+                mat_seg += f" vs. {bench_score} illustrative reference benchmark"
             mat_seg += ")"
             headline_parts.append(mat_seg)
         elif overall_mat:
@@ -2762,8 +2759,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             summary_bullets.append(f"{weights_note} — configurable via FinOps Consultant Agent & Excel.")
         if bridge and savings:
             summary_bullets.append(
-                f"CFO Savings Bridge models -${bridge['total_savings_m']:.1f}M/yr ({bridge['realized_pct']:.1f}% reduction, "
-                f"${bridge['baseline_m']:.1f}M → ${bridge['optimized_m']:.1f}M) — midpoint of the {savings} opportunity."
+                f"Recommendations quantify {format_savings_usd(bridge['near_term_rec_savings_m'] * 1e6)}/yr gross of the {savings} estimate. "
+                "The rest is unscoped and unvalidated."
             )
         if include_domain_eval:
             summary_bullets.append(f"{len(domain_rows)} cloud FinOps domain area{'s' if len(domain_rows) != 1 else ''} evaluated with captured baseline telemetry.")

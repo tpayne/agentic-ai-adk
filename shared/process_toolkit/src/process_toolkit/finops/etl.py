@@ -598,6 +598,8 @@ def etl_merge_finops_extractions(
     lens_by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
     matrix_by_key: Dict[str, Dict[str, Any]] = {}
     findings_seen: Set[str] = set()
+    finding_key_by_source_id: Dict[Tuple[int, str], str] = {}
+    finding_links: List[Tuple[Dict[str, Any], Tuple[int, str]]] = []
     merged_findings: List[Dict[str, Any]] = []
     recs_seen: Set[str] = set()
     merged_recs: List[Dict[str, Any]] = []
@@ -627,12 +629,19 @@ def etl_merge_finops_extractions(
             if fk and fk not in findings_seen:
                 findings_seen.add(fk)
                 merged_findings.append(copy.deepcopy(fnd))
+            # IDs are only unique within one source, so remember what each one meant there.
+            src_id = str(fnd.get("finding_id") or fnd.get("id") or "").strip()
+            if fk and src_id:
+                finding_key_by_source_id[(id(merged), src_id)] = fk
     for rec in merged.get("actionable_recommendations") or []:
         if isinstance(rec, dict) and has_captured_value(rec):
             rk = _norm_key(rec.get("title") or rec.get("description") or json.dumps(rec, sort_keys=True))
             if rk and rk not in recs_seen:
                 recs_seen.add(rk)
-                merged_recs.append(copy.deepcopy(rec))
+                merged_rec = copy.deepcopy(rec)
+                merged_recs.append(merged_rec)
+                if str(rec.get("finding_id") or "").strip():
+                    finding_links.append((merged_rec, (id(merged), str(rec["finding_id"]).strip())))
     for g in merged.get("glossary_and_references") or []:
         if isinstance(g, dict) and g.get("term"):
             glossary_by_term[_norm_key(g["term"])] = copy.deepcopy(g)
@@ -860,6 +869,10 @@ def etl_merge_finops_extractions(
             if fk and fk not in findings_seen:
                 findings_seen.add(fk)
                 merged_findings.append(copy.deepcopy(fnd))
+            # IDs are only unique within one source, so remember what each one meant there.
+            src_id = str(fnd.get("finding_id") or fnd.get("id") or "").strip()
+            if fk and src_id:
+                finding_key_by_source_id[(id(ext_obj), src_id)] = fk
 
         # Actionable recommendations
         for rec in ext_obj.get("actionable_recommendations") or []:
@@ -868,7 +881,10 @@ def etl_merge_finops_extractions(
             rk = _norm_key(rec.get("title") or rec.get("description") or json.dumps(rec, sort_keys=True))
             if rk and rk not in recs_seen:
                 recs_seen.add(rk)
-                merged_recs.append(copy.deepcopy(rec))
+                merged_rec = copy.deepcopy(rec)
+                merged_recs.append(merged_rec)
+                if str(rec.get("finding_id") or "").strip():
+                    finding_links.append((merged_rec, (id(ext_obj), str(rec["finding_id"]).strip())))
 
         # Roadmap
         if isinstance(ext_obj.get("roadmap"), dict):
@@ -890,7 +906,12 @@ def etl_merge_finops_extractions(
                             norm_items.append(str(txt).strip())
                 if norm_items:
                     existing_phase = target_rm.get(phase_key) if isinstance(target_rm.get(phase_key), list) else []
-                    target_rm[phase_key] = _dedupe_str_list(existing_phase + norm_items)
+                    # Items already saved with an owner or a recommendation link stay as they are.
+                    linked = [it for it in existing_phase if isinstance(it, dict)]
+                    known = {_norm_key(it.get("action") or it.get("title")) for it in linked}
+                    target_rm[phase_key] = linked + _dedupe_str_list(
+                        [t for t in existing_phase + norm_items if isinstance(t, str) and _norm_key(t) not in known]
+                    )
 
         # Adoption playbook (shallow/deep merge when present)
         if isinstance(ext_obj.get("adoption_playbook"), dict) and has_captured_value(ext_obj["adoption_playbook"]):
@@ -960,10 +981,26 @@ def etl_merge_finops_extractions(
                     })
 
     # Renumber findings & recommendations globally for deterministic IDs
+    new_finding_ids: Dict[str, str] = {}
     for idx, fnd in enumerate(merged_findings, start=1):
+        fk = _norm_key(fnd.get("description") or fnd.get("title") or json.dumps(fnd, sort_keys=True))
         fnd["finding_id"] = f"FND-{idx:03d}"
+        new_finding_ids.setdefault(fk, fnd["finding_id"])
+    # CONFIRMED AS A REAL BUG: recommendations kept the finding ID from before the
+    # renumbering above, so they pointed at a different finding or at none.
+    for rec, source_ref in finding_links:
+        rec["finding_id"] = new_finding_ids.get(finding_key_by_source_id.get(source_ref, ""))
+    new_rec_ids: Dict[str, str] = {}
     for idx, rec in enumerate(merged_recs, start=1):
+        # Saved recommendations come first, so they win when two sources reuse an ID.
+        old_id = str(rec.get("recommendation_id") or rec.get("id") or "").strip()
         rec["recommendation_id"] = f"REC-{idx:03d}"
+        if old_id:
+            new_rec_ids.setdefault(old_id, rec["recommendation_id"])
+    for phase_items in (merged.get("roadmap") or {}).values():
+        for item in phase_items if isinstance(phase_items, list) else []:
+            if isinstance(item, dict) and item.get("recommendation_id") in new_rec_ids:
+                item["recommendation_id"] = new_rec_ids[item["recommendation_id"]]
 
     merged["scopes"] = _dedupe_str_list(scopes_acc)
     merged["capabilities"] = list(cap_by_key.values())

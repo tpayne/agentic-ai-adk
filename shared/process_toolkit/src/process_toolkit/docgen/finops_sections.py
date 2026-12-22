@@ -6,17 +6,17 @@ Crawl/Walk/Run maturity continuum, 5-Lens Assessment Model, and FOCUS 1.1) under
 CC BY 4.0 attribution.
 
 Renders:
-1. Executive Summary, Financial KPI Scorecard, Domains & Capabilities Map,
+1. Executive Summary, Financial KPI Scorecard, savings position, Domains & Capabilities Map,
    Maturity Gauges & Domain Overview, Strengths/Gaps, and Curated Top 10 ROI Actions
 2. FinOps Foundation Attribution & Notice (CC BY 4.0)
-3. Full 6-Panel FinOps Maturity Dashboard (Overall + 4 Domains x 22 Capabilities)
+3. FinOps Maturity Dashboard (current and target rating for every capability)
 4. FinOps Recommendation Details across all 4 Domains & 22 Capabilities
-   (Per-Domain Bar Charts + Capability Definition, Maturity Strip, Current Situation,
-    Recommendation, Numbered Action Items, and Bulleted Benefits)
+   (Capability Definition, Maturity Strip, Current Situation, Recommendation,
+    Numbered Action Items, and any captured Benefits)
 5. Detailed Cloud Domain Technical Metrics (AWS / Azure / GCP / AI / Network)
 6. Capability Maturity Matrix & 5-Lens Diagnostic Assessment
 7. Observations & Gap Analysis
-8. Prioritized Actionable Recommendations Backlog
+8. Prioritized Actionable Recommendations Backlog and finding-to-outcome traceability
 9. 30-60-90-180 Day Implementation Roadmap
 10. FinOps Glossary & Framework References
 """
@@ -33,6 +33,7 @@ from docx.text.paragraph import Paragraph
 
 from process_toolkit.docgen.structure import (
     apply_iso_table_formatting,
+    _set_table_cell_margins,
     fit_table_columns,
     lint_standard_docx,
     _set_cell_bullets,
@@ -43,12 +44,14 @@ from process_toolkit.docgen.finops_charts import (
     FINOPS_CLOUD_NATIVE_TOOLS,
     FINOPS_ENTERPRISE_PERSONAS,
     MATURITY_BANDS_TEXT,
-    compute_spend_savings_bridge,
     extract_lens_scores_0_to_20,
     resolve_finops_framework_profile,
     score_to_maturity,
 )
 from process_toolkit.finops.validation import (
+    build_finops_traceability,
+    compute_savings_position,
+    format_savings_usd,
     get_captured_roadmap_phases,
     has_captured_adoption_playbook,
     has_captured_value,
@@ -71,6 +74,7 @@ def _format_table(table, doc: docx.Document) -> None:
     """Standard table styling, with columns sized to their text."""
     apply_iso_table_formatting(table, doc)
     fit_table_columns(table, doc)
+    _set_table_cell_margins(table, top=60, bottom=60)
 
 
 def _add_centered_picture(doc: docx.Document, img_path: Optional[str], width_inches: float = 6.3, caption: Optional[str] = None) -> None:
@@ -82,6 +86,7 @@ def _add_centered_picture(doc: docx.Document, img_path: Optional[str], width_inc
     p.paragraph_format.space_after = Pt(4)
     p.add_run().add_picture(img_path, width=Inches(width_inches))
     if caption:
+        p.paragraph_format.keep_with_next = True
         # Auto-number every figure strictly sequentially across the document so
         # duplicate Figure numbers can never occur even when optional sections toggle.
         next_num = getattr(doc, "_finops_fig_num", 0) + 1
@@ -95,6 +100,95 @@ def _add_centered_picture(doc: docx.Document, img_path: Optional[str], width_inc
         rc.italic = True
         rc.font.size = Pt(9)
         rc.font.color.rgb = _HEX_MUTED_TEXT
+
+
+def _inherited_capabilities(profile: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Capabilities that carry their wider cloud domain's rating instead of one of their own."""
+    return [
+        c for d in (profile or {}).get("domains") or [] for c in d.get("capabilities") or []
+        if c.get("assessed") and c.get("rating_inherited")
+    ]
+
+
+def _individually_assessed_score(profile: Optional[Dict[str, Any]]) -> Optional[float]:
+    """Weighted score of only the capabilities that have a rating of their own."""
+    own = [
+        (float(c["current_score"]), float(c.get("weight_pct") or 0.0))
+        for d in (profile or {}).get("domains") or [] for c in d.get("capabilities") or []
+        if c.get("assessed") and not c.get("rating_inherited") and c.get("current_score") is not None
+    ]
+    weight = sum(w for _, w in own)
+    return sum(s * w for s, w in own) / weight if weight > 0 else None
+
+
+def _rating_basis(cap: Dict[str, Any]) -> str:
+    return "Wider domain" if cap.get("rating_inherited") else "Individual"
+
+
+def _usd_per_year(low: float, high: float) -> str:
+    if abs(high - low) < 1:
+        return f"{format_savings_usd(high)}/yr"
+    return f"{format_savings_usd(low)} - {format_savings_usd(high)}/yr"
+
+
+def _add_savings_position(doc: docx.Document, position: Optional[Dict[str, Any]]) -> None:
+    """Splits the headline opportunity into what recommendations quantify and what is unscoped."""
+    if not position or position["range_high_usd"] <= 0:
+        return
+
+    quantified = position["quantified_usd"]
+    low, high = position["range_low_usd"], position["range_high_usd"]
+    rows = [("Total estimated opportunity", _usd_per_year(low, high), "Estimate from the overall savings percentage. Not validated.")]
+    if quantified > 0:
+        rows.append((
+            "Quantified in recommendations (gross)", _usd_per_year(quantified, quantified),
+            "Sum of the recommendations' own estimates.",
+        ))
+        overlapping = position.get("overlapping_recommendation_ids") or []
+        if overlapping:
+            rows.append((
+                "Net of overlap", "Not yet calculated",
+                f"Lower than gross: {', '.join(overlapping)} act on the same compute spend. Net it once rightsizing is measured.",
+            ))
+    if position["unscoped_high_usd"] > 0:
+        rows.append((
+            "Not yet scoped", _usd_per_year(position["unscoped_low_usd"], position["unscoped_high_usd"]),
+            "Unvalidated. No recommendation supports this amount yet, so leave it out of budgets and commitments.",
+        ))
+    p = doc.add_paragraph()
+    p.paragraph_format.keep_with_next = True
+    r = p.add_run("What the savings estimate rests on")
+    r.bold = True
+    r.font.color.rgb = _HEX_ACCENT_BLUE
+    table = doc.add_table(rows=1, cols=3)
+    _set_header_row(table, ["Savings", "Amount", "Basis"])
+    for values in rows:
+        for cell, value in zip(table.add_row().cells, values):
+            cell.text = value
+    _format_table(table, doc)
+    doc.add_paragraph()
+
+
+def _add_finops_traceability_table(doc: docx.Document, data: Optional[Dict[str, Any]]) -> bool:
+    """Finding -> recommendation -> roadmap phase -> owner -> measure, with gaps shown as gaps."""
+    rows = build_finops_traceability(data) if isinstance(data, dict) else []
+    if not rows:
+        return False
+    doc.add_heading("Traceability", level=2)
+    doc.add_paragraph("What each finding leads to, who is accountable, and how success is measured.")
+    table = doc.add_table(rows=1, cols=5)
+    _set_header_row(table, ["Finding", "Recommendation", "Roadmap", "Owner", "Success Measure"])
+    for item in rows:
+        rec = f"{item['recommendation_id']} {item['title']}".strip() if item["recommendation_id"] else "None yet"
+        cells = table.add_row().cells
+        cells[0].text = item["finding_id"] or "None linked"
+        cells[1].text = rec
+        cells[2].text = item["phase"] or "Not scheduled"
+        cells[3].text = item["owner"] or "To be assigned"
+        cells[4].text = item["success_measure"] or "To be agreed"
+    _format_table(table, doc)
+    doc.add_paragraph()
+    return True
 
 
 def _add_finops_attribution_notice_section(
@@ -219,20 +313,24 @@ def _add_finops_executive_summary_section(
     kpi_pairs: List[tuple] = []
     if has_captured_value(overall_mat):
         kpi_pairs.append(("Overall Maturity", str(overall_mat)))
+    inherited_count = len(_inherited_capabilities(profile))
     if cur_score is not None:
-        kpi_pairs.append(("Weighted Score (1-5)", str(cur_score)))
+        kpi_pairs.append(("Weighted Score (1-5)", f"{cur_score} provisional" if inherited_count else str(cur_score)))
     if tgt_score is not None:
         kpi_pairs.append(("Target Score (1-5)", str(tgt_score)))
     if bench_score is not None:
         kpi_pairs.append(("Ref. Benchmark", str(bench_score)))
     if cov_info and cov_info.get("assessed_count", 0) > 0:
         kpi_pairs.append(("Coverage", f"{cov_info['weighted_coverage_pct']:.0f}% ({cov_info['assessed_count']}/{cov_info['applicable_count']})"))
+    if inherited_count:
+        individual = profile["assessed_capability_count"] - inherited_count
+        kpi_pairs.append(("Individually Assessed", f"{individual} of {profile['assessed_capability_count']}"))
     if conf_info and conf_info.get("has_data") and conf_info.get("overall_confidence_pct") is not None:
         kpi_pairs.append(("Evidence Confidence", f"{conf_info['overall_confidence_label']} ({conf_info['overall_confidence_pct']:.0f}%)"))
     if has_captured_value(raw_spend):
         kpi_pairs.append(("Annual Cloud Spend", str(raw_spend)))
     if has_captured_value(raw_savings):
-        kpi_pairs.append(("Est. Opportunity Range", str(raw_savings)))
+        kpi_pairs.append(("Est. Opportunity (Unvalidated)", str(raw_savings)))
 
     if kpi_pairs:
         headers = [k for k, _ in kpi_pairs]
@@ -251,11 +349,26 @@ def _add_finops_executive_summary_section(
     rg_hdr.font.color.rgb = _HEX_ACCENT_BLUE
     cov_str = cov_info["summary_label"] if cov_info else "Assessment coverage reflects captured domains."
     conf_str = (
-        f"Evidence Confidence: {conf_info['overall_confidence_label']} ({conf_info['overall_confidence_pct']:.0f}% across {conf_info['evidence_records']} evidence-tracked items)."
+        f"Evidence Confidence: {conf_info['overall_confidence_label']} ({conf_info['overall_confidence_pct']:.0f}% across {conf_info['evidence_records']} evidence-tracked items). "
+        "This rates the evidence collected. It does not mean the capability ratings were independently validated."
         if (conf_info and conf_info.get("has_data") and conf_info.get("overall_confidence_pct") is not None)
         else "Evidence Confidence: Unverified / Stakeholder-Reported (no per-item empirical verification artifacts attached yet)."
     )
-    p_gov.add_run(f"{cov_str}. {conf_str} Benchmark Basis: {FINOPS_BENCHMARK_METADATA['disclaimer']}")
+    basis_str = ""
+    if inherited_count:
+        basis_str = (
+            f"Of these, {individual} were assessed individually and {inherited_count} carry the rating of their wider "
+            "cloud domain, which is not an independent finding about each one. "
+        )
+        if cur_score is not None:
+            own = _individually_assessed_score(profile)
+            basis_str += (
+                f"The overall {cur_score}/5.0 is therefore provisional until every capability has been assessed individually. "
+                + (f"The {individual} assessed individually average {own:.1f} on the same weights. " if own is not None else "")
+            )
+    p_gov.add_run(f"{cov_str}. {basis_str}{conf_str} Benchmark Basis: {FINOPS_BENCHMARK_METADATA['disclaimer']}")
+
+    _add_savings_position(doc, (consistency or {}).get("savings_position"))
 
     if consistency and (consistency["errors"] or consistency["warnings"]):
         p_review = doc.add_paragraph()
@@ -279,14 +392,7 @@ def _add_finops_executive_summary_section(
         rw_hdr.bold = True
         rw_hdr.font.color.rgb = _HEX_ACCENT_BLUE
         preset_label = str(weights_info.get("preset") or "enterprise_default").replace("_", " ").title()
-        rationale = str(weights_info.get("rationale") or "").strip()
-        note_body = (
-            f"{weights_note} (Profile: {preset_label}). "
-            f"{rationale + ' ' if rationale else ''}"
-            "All domain and overall maturity scores are computed as percentage-weighted averages normalized to 100% "
-            "across the assessed capabilities and may be customized per client priority via the FinOps Consulting Agent "
-            "or the Excel Assessment Workbook ('Capability Weights & Config' and 'Maturity Scorecard & Grading' tabs)."
-        )
+        note_body = f"{weights_note} (Profile: {preset_label}). The scoring methodology below explains the weights."
         p_w.add_run(note_body)
 
     # Visual 1: FinOps Foundation Domains & Capabilities Map
@@ -302,22 +408,23 @@ def _add_finops_executive_summary_section(
     if chart_bundle and chart_bundle.get("executive_overview"):
         doc.add_paragraph(
             "The visual overview below quantifies where the organization currently sits on the Crawl, Walk, "
-            "and Run maturity scale versus its target state and industry peer benchmark across assessed domains."
+            "and Run maturity scale, against its target state and an illustrative reference benchmark."
         )
         _add_centered_picture(
             doc,
             chart_bundle["executive_overview"],
             width_inches=6.3,
-            caption="Figure 2: Overall Current vs. Target Maturity Ratings (with Industry Benchmark) and Assessed Domain Overview.",
+            caption="Figure 2: Overall Current vs. Target Maturity Ratings (with Illustrative Reference Benchmark) and Assessed Domain Overview."
+            + (" The overall score is provisional." if inherited_count else ""),
         )
 
-    # Visual 3: CFO Cloud Spend & Addressable Savings Waterfall Bridge
+    # Visual 3: quantified savings apart from the unscoped remainder
     if chart_bundle and chart_bundle.get("savings_waterfall"):
         _add_centered_picture(
             doc,
             chart_bundle["savings_waterfall"],
             width_inches=6.3,
-            caption="Figure 3: Illustrative Cloud Spend & Addressable Opportunity Bridge (Midpoint of Executive Range; Estimated, Non-Guaranteed).",
+            caption="Figure 3: Savings Opportunity — Quantified in Recommendations (Gross) and Not Yet Scoped.",
         )
         bridge_note = _savings_bridge_note(data)
         if bridge_note:
@@ -332,13 +439,13 @@ def _add_finops_executive_summary_section(
     if strengths:
         doc.add_heading("1.1 Key Strengths Observed", level=2)
         for s in strengths:
-            doc.add_paragraph(f"• {s}")
+            doc.add_paragraph(f"• {s}").paragraph_format.space_after = Pt(3)
 
     gaps = [g for g in (exec_sum.get("critical_gaps") or []) if has_captured_value(g)]
     if gaps:
         doc.add_heading("1.2 Critical Gaps & Vulnerabilities", level=2)
         for g in gaps:
-            doc.add_paragraph(f"• {g}")
+            doc.add_paragraph(f"• {g}").paragraph_format.space_after = Pt(3)
 
     # Curated Highest-ROI Priority Actions (strictly from captured data — never backfilled from defaults)
     top_10 = _build_top_10_priority_actions(exec_sum, data, profile)
@@ -350,8 +457,7 @@ def _add_finops_executive_summary_section(
         )
         doc.add_heading(actions_heading, level=2)
         doc.add_paragraph(
-            "The priority actions below target the highest-impact gaps and cost-recapture opportunities "
-            "captured in this assessment."
+            "The highest-impact actions captured in this assessment. The recommendations section gives the plan for each."
         )
         t10_headers = ["Rank", "Capability / Domain", "Priority Action", "Effort", "ROI / Impact", "Timeframe"]
         t10_table = doc.add_table(rows=1, cols=len(t10_headers))
@@ -426,39 +532,41 @@ def _add_finops_executive_summary_section(
                     wr[1].text = f"{dom_eff_w:.1f}%" if idx_c == 0 else ""
                     wr[2].text = f"{cap['id']} {cap['name']}"
                     wr[3].text = f"{cw:.1f}%"
-                    wr[4].text = f"{cap['current_score']:.1f} / 5.0"
+                    wr[4].text = f"{cap['current_score']:.1f} / 5.0" + ("*" if cap.get("rating_inherited") else "")
                     wr[5].text = f"{contrib:.2f}"
             tot_r = wt_table.add_row().cells
             tot_r[0].text = "TOTAL (NORMALIZED)"
             tot_r[1].text = "100.0%"
-            tot_r[2].text = f"{cap_count} Assessed Capabilities"
+            inherited = len(_inherited_capabilities(profile))
+            tot_r[2].text = f"{cap_count} Rated Capabilities" + (
+                f" ({cap_count - inherited} individually assessed, {inherited} inherited)" if inherited else ""
+            )
             tot_r[3].text = f"{round(total_wt, 1):.1f}%"
             tot_r[4].text = f"{w_cur_disp:.1f} / 5.0" if w_cur_disp is not None else "—"
             tot_r[5].text = f"{total_contrib:.2f}"
             _format_table(wt_table, doc)
-            doc.add_paragraph()
+            if _inherited_capabilities(profile):
+                r_star = doc.add_paragraph().add_run("* Carries the rating of its wider cloud domain. Not assessed individually.")
+                r_star.italic = True
+                r_star.font.size = Pt(9)
+                r_star.font.color.rgb = _HEX_MUTED_TEXT
+            else:
+                doc.add_paragraph()
 
     return True
 
 
 def _savings_bridge_note(data: Optional[Dict[str, Any]]) -> str:
-    """Explains why the bridge total differs from the sum of the recommendations."""
-    bridge = compute_spend_savings_bridge(data) if isinstance(data, dict) else None
-    if not bridge or bridge["total_savings_m"] <= 0:
+    """Says how to read the savings figure."""
+    position = compute_savings_position(data) if isinstance(data, dict) else None
+    if not position or position["range_high_usd"] <= 0:
         return ""
-    total, scoped = bridge["total_savings_m"], bridge["near_term_rec_savings_m"]
-    note = (
-        f"Note: Figure 3 models the whole addressable opportunity (${total:.1f}M/yr, the midpoint of the "
-        "executive range), split across the four levers by modeled shares."
-    )
-    ids = bridge["quantified_rec_ids"]
-    if scoped > 0 and ids:
-        note += f" The savings quantified in {', '.join(ids)} come to ${scoped:.2f}M/yr before netting any overlap."
-        if total - scoped >= 0.1:
-            note += (
-                f" The remaining ~${total - scoped:.1f}M/yr has not yet been scoped into specific recommendations."
-            )
-    return note
+    note = "Note: "
+    if position["quantified_usd"] > 0:
+        note += "Solid bars are the recommendations' own estimates, added up before overlap is removed. "
+    if position["unscoped_high_usd"] > 0:
+        note += "The hatched bar is the rest of the estimated range. No recommendation supports it yet. "
+    return note + "The figure is not a forecast of future spend."
 
 
 def _build_top_10_priority_actions(
@@ -509,21 +617,21 @@ def _add_finops_maturity_dashboard_section(
     chart_bundle: Optional[Dict[str, Any]],
     heading: str = "2.0 FinOps Maturity Dashboard",
 ) -> bool:
-    """Renders the dedicated full-width 6-Panel FinOps Maturity Dashboard page."""
-    if not chart_bundle or not chart_bundle.get("full_dashboard"):
+    """Renders the capability rating chart (the slide deck has the 6-panel dashboard) and domain table."""
+    if not chart_bundle or not (chart_bundle.get("capability_ratings") or chart_bundle.get("full_dashboard")):
         return False
 
     doc.add_heading(heading, level=1)
     doc.add_paragraph(
-        "The FinOps Maturity Dashboard below consolidates overall organizational ratings against industry "
-        "peer benchmarks alongside individual Current (blue) vs. Target (green) capability scores on a "
-        "0.0–5.0 scale across all four FinOps Foundation Domains and 22 Capabilities."
+        "Current and target rating for every capability in scope, on the 0.0–5.0 scale, with an illustrative "
+        "reference benchmark. A hollow marker means the capability was not assessed on its own: it carries the "
+        "rating of its wider cloud domain."
     )
     _add_centered_picture(
         doc,
-        chart_bundle["full_dashboard"],
-        width_inches=6.45,
-        caption="Figure 3: Complete FinOps Foundation Maturity Dashboard — Overall, 4 Domains, and 22 Capabilities.",
+        chart_bundle.get("capability_ratings") or chart_bundle["full_dashboard"],
+        width_inches=6.0,
+        caption="Figure 3: FinOps Maturity Dashboard — Current and Target Rating by Capability.",
     )
 
     # Compact numerical summary table beneath the dashboard (assessed domains only)
@@ -538,7 +646,7 @@ def _add_finops_maturity_dashboard_section(
             "Target Rating",
             "Target Maturity",
             "Gap",
-            "Benchmark",
+            "Illustrative Benchmark",
         ]
         table = doc.add_table(rows=1, cols=len(headers))
         _set_header_row(table, headers)
@@ -559,23 +667,17 @@ def _add_finops_maturity_dashboard_section(
             )
             r[7].text = f"{dom['industry_benchmark']:.1f}" if dom.get("industry_benchmark") is not None else "—"
         _format_table(table, doc)
-        w_note = profile.get("weights_note")
         scale_note = (
             f"Maturity scale: {MATURITY_BANDS_TEXT} (illustrative framework reference). Domain targets are weighted "
             "averages of their capability targets, so a single capability's target can be higher or lower."
         )
-        note_text = (
-            f"Note: {w_note}. Domain and overall ratings reflect percentage-weighted capability scores. {scale_note}"
-            if w_note
-            else f"Note: {scale_note}"
-        )
+        note_text = f"Note: {scale_note}"
         p_wn = doc.add_paragraph()
         p_wn.paragraph_format.space_before = Pt(6)
         r_wn = p_wn.add_run(note_text)
         r_wn.italic = True
         r_wn.font.size = Pt(8.5)
         r_wn.font.color.rgb = _HEX_MUTED_TEXT
-        doc.add_paragraph()
 
     return True
 
@@ -583,14 +685,13 @@ def _add_finops_maturity_dashboard_section(
 def _add_finops_capability_details_section(
     doc: docx.Document,
     profile: Dict[str, Any],
-    domain_charts: Optional[Dict[str, str]] = None,
     heading: str = "3.0 FinOps Foundation Domain & Capability Recommendation Details",
 ) -> bool:
     """Renders the full 4-Domain / 22-Capability deep-dive report matching the official
     FinOps Foundation assessment format:
-    - Domain outcome description + embedded Per-Domain Bar Chart Card
+    - Domain outcome description
     - For each Capability: Definition, Score Strip, Current Situation, Recommendation,
-      Numbered Action Items, and Bulleted Benefits."""
+      Numbered Action Items, and any captured Benefits."""
     domains = [
         d for d in (profile.get("domains") or [])
         if d.get("assessed") and any(c.get("assessed") and c.get("current_score") is not None for c in d.get("capabilities", []))
@@ -600,21 +701,17 @@ def _add_finops_capability_details_section(
 
     doc.add_heading(heading, level=1)
     doc.add_paragraph(
-        "This section provides detailed current-state findings, customized target-state recommendations, "
-        "prioritized action items, and expected business benefits for the FinOps Foundation Domains "
-        "and Capabilities captured in this assessment."
+        "Each capability below has its rating, the evidence captured, a recommendation, and the actions to carry "
+        "it out. Savings and percentages listed as benefits are estimates, not validated results."
     )
-    inherited = [
-        c for d in domains for c in d.get("capabilities", []) if c.get("assessed") and c.get("rating_inherited")
-    ]
+    inherited = _inherited_capabilities(profile)
     if inherited:
         doc.add_paragraph(
-            f"Rating basis: {len(inherited)} of the assessed capabilities were not scored individually and carry the "
+            f"Rating basis: {len(inherited)} capabilities were not scored individually and carry the "
             f"Crawl, Walk, or Run level of their wider cloud domain ({', '.join(c['id'] for c in inherited)}). "
-            "Matching scores among them reflect that shared source, not separate measurements."
+            "Matching scores among them reflect that shared source, not separate measurements. Assess them "
+            "individually before relying on their ratings."
         )
-
-    charts = domain_charts or {}
 
     for dom_idx, dom in enumerate(domains, start=1):
         assessed_caps = [c for c in dom.get("capabilities", []) if c.get("assessed") and c.get("current_score") is not None]
@@ -623,21 +720,11 @@ def _add_finops_capability_details_section(
         doc.add_heading(f"3.{dom_idx} Domain {dom_idx}: {dom['title']}", level=2)
         doc.add_paragraph(dom["description"])
 
-        # Per-domain capability bar chart card
-        dom_chart_path = charts.get(dom["key"])
-        if dom_chart_path:
-            _add_centered_picture(
-                doc,
-                dom_chart_path,
-                width_inches=5.8,
-                caption=f"{dom['title']} — Current ({dom['current_score']:.1f}) vs. Target ({dom['target_score']:.1f}) Maturity Scores.",
-            )
-
         run_state_caps = [c for c in assessed_caps if c.get("run_state_summary")]
         detailed_caps = [c for c in dom.get("capabilities", []) if not c.get("run_state_summary")]
         for cap_idx, cap in enumerate(detailed_caps, start=1):
             doc.add_heading(f"3.{dom_idx}.{cap_idx} {cap['name']} (Capability {cap['id']})", level=3)
-            doc.add_paragraph(cap["definition"])
+            doc.add_paragraph(cap["definition"]).paragraph_format.keep_with_next = True
 
             if not (cap.get("assessed") and cap.get("current_score") is not None):
                 p_na = doc.add_paragraph()
@@ -650,8 +737,8 @@ def _add_finops_capability_details_section(
                 continue
 
             # Compact capability score strip (with Capability Weight %)
-            s_headers = ["Current Rating", "Target Rating", "Maturity Gap", "Industry Benchmark", "Capability Weight"]
-            s_tbl = doc.add_table(rows=1, cols=5)
+            s_headers = ["Current Rating", "Target Rating", "Maturity Gap", "Illustrative Benchmark", "Capability Weight", "Rating Basis"]
+            s_tbl = doc.add_table(rows=1, cols=len(s_headers))
             _set_header_row(s_tbl, s_headers)
             sr = s_tbl.add_row().cells
             sr[0].text = f"{cap['current_score']:.1f} / 5.0 ({cap['current_maturity']})"
@@ -659,7 +746,11 @@ def _add_finops_capability_details_section(
             sr[2].text = f"+{cap['gap']:.1f} pts" if cap["gap"] >= 0 else f"{cap['gap']:.1f} pts"
             sr[3].text = f"{cap['industry_benchmark']:.1f} / 5.0"
             sr[4].text = f"{float(cap.get('weight_pct', 0.0)):.1f}%"
+            sr[5].text = _rating_basis(cap)
             _format_table(s_tbl, doc)
+            for strip_row in s_tbl.rows:
+                for strip_cell in strip_row.cells:
+                    strip_cell.paragraphs[0].paragraph_format.keep_with_next = True
 
             # Current Situation
             p_cs_h = doc.add_paragraph()
@@ -703,8 +794,8 @@ def _add_finops_capability_details_section(
                         rt.bold = True
                     pa.add_run(a_detail)
 
-            # Benefits (bulleted with bold lead-ins)
-            benefits = cap.get("benefits") or []
+            # Benefits the assessment captured. The framework's generic ones say nothing about this client.
+            benefits = (cap.get("benefits") or []) if cap.get("benefits_captured") else []
             if benefits:
                 p_bn_h = doc.add_paragraph()
                 p_bn_h.paragraph_format.space_before = Pt(4)
@@ -713,8 +804,6 @@ def _add_finops_capability_details_section(
                 r.bold = True
                 r.font.size = Pt(10.5)
                 r.font.color.rgb = _HEX_DARK_SLATE
-                p_intro = doc.add_paragraph("By implementing these recommendations, the organization can achieve several benefits:")
-                p_intro.paragraph_format.space_after = Pt(2)
                 for b_title, b_detail in benefits:
                     pb = doc.add_paragraph()
                     pb.paragraph_format.left_indent = Inches(0.25)
@@ -736,22 +825,28 @@ def _add_run_state_table(doc: docx.Document, caps: List[Dict[str, Any]], number:
     """Capabilities already at Run with no narrative of their own, one row each."""
     doc.add_heading(f"{number} Sustained Run-State Controls", level=3)
     doc.add_paragraph(
-        "These capabilities already operate at Run maturity. The table shows the evidence captured for each "
-        "and the next step that keeps it there."
+        "These capabilities are rated Run. The table shows the evidence captured for each and the next step."
     )
+    if any(cap.get("provisional_reason") for cap in caps):
+        doc.add_paragraph(
+            "A provisional rating comes from the wider cloud domain, and the evidence for the capability itself is "
+            "missing or shows a partial or manual control. Treat it as Run only after assessing the capability individually."
+        )
     headers = ["Capability", "Rating", "Target", "Evidence Captured", "Next Step"]
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
     for cap in caps:
         row = table.add_row().cells
         row[0].text = f"{cap['id']} {cap['name']}"
-        row[1].text = f"{cap['current_score']:.1f}"
+        row[1].text = f"{cap['current_score']:.1f}" + (" provisional" if cap.get("provisional_reason") else "")
         row[2].text = f"{cap['target_score']:.1f}"
         evidence = list(cap.get("evidence") or ["None captured for this capability specifically."])
         if cap.get("override_applied"):
             evidence.append("Rating set by the assessor" + (
                 f": {cap['override_rationale']}" if cap.get("override_rationale") else "."
             ))
+        if cap.get("provisional_reason"):
+            evidence.append(f"Provisional: {cap['provisional_reason']}.")
         _set_cell_bullets(row[3], evidence)
         row[4].text = cap["recommendation"]
     _format_table(table, doc)
@@ -952,7 +1047,9 @@ def _add_finops_lens_assessments_section(
     doc.add_heading(heading, level=heading_level)
     doc.add_paragraph(
         "Orthogonal capability maturity evaluation adapted from the FinOps Foundation 5-Lens Assessment Model (CC BY 4.0) "
-        "(Knowledge, Process, Metrics, Adoption, Automation — scored 0 to 4 each, 0 to 20 total). Scores and maturity levels are shown as current → target."
+        "(Knowledge, Process, Metrics, Adoption, Automation — scored 0 to 4 each, 0 to 20 total). Scores and maturity levels are shown as current → target. "
+        "Percent of Target is the current score divided by the target score, so 13 of a target 18 is 72%. "
+        "It is not the share of full maturity (20 points) reached, nor of the gap closed since an earlier assessment."
     )
 
     if chart_bundle and chart_bundle.get("lens_radar"):
@@ -964,7 +1061,7 @@ def _add_finops_lens_assessments_section(
         )
 
     # Current and target share a column, which leaves the comments room to be read.
-    headers = ["Stakeholder Cohort", "Capability", "Score of 20", "Gap", "Progress", "Maturity", "Comments"]
+    headers = ["Stakeholder Cohort", "Capability", "Score of 20", "Gap", "Percent of Target", "Maturity", "Comments"]
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
@@ -990,8 +1087,9 @@ def _add_finops_lens_assessments_section(
             rel_gap = t_tot - c_tot
         row[3].text = str(rel_gap if rel_gap is not None else "N/A")
 
+        # Computed whenever both totals exist, so every row matches the definition above the table.
         prog = item.get("progress_percentage")
-        if prog is None and isinstance(c_tot, (int, float)) and isinstance(t_tot, (int, float)) and t_tot > 0:
+        if isinstance(c_tot, (int, float)) and isinstance(t_tot, (int, float)) and t_tot > 0:
             prog = f"{int(round((c_tot / t_tot) * 100))}%"
         elif isinstance(prog, (int, float)):
             prog = f"{int(round(prog * 100))}%"
@@ -1030,20 +1128,24 @@ def _add_finops_findings_section(
         return False
 
     doc.add_heading(heading, level=1)
-    doc.add_paragraph("Comprehensive inventory of observed financial, operational, and architectural gaps.")
+    doc.add_paragraph("Gaps that need action. The traceability table after the recommendations links each one to its remedy.")
 
-    headers = ["Finding ID", "Domain", "Severity", "Finding Title", "Description", "Business Impact"]
+    # Short facts sit under the title, which leaves the narrative columns room to be read.
+    headers = ["Finding ID", "Finding", "Description", "Business Impact"]
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
     for item in sorted(items, key=lambda x: _natural_sort_key(x.get("id") or x.get("finding_id"))):
         row = table.add_row().cells
         row[0].text = str(item.get("id") or item.get("finding_id") or "")
-        row[1].text = str(item.get("domain", ""))
-        row[2].text = str(item.get("severity", ""))
-        row[3].text = str(item.get("title", ""))
-        row[4].text = str(item.get("description", ""))
-        row[5].text = str(item.get("business_impact", ""))
+        row[0].add_paragraph(str(item.get("severity") or ""))
+        row[1].text = str(item.get("title") or "")
+        if has_captured_value(item.get("domain")):
+            r_dom = row[1].add_paragraph().add_run(str(item["domain"]))
+            r_dom.italic = True
+            r_dom.font.color.rgb = _HEX_MUTED_TEXT
+        row[2].text = str(item.get("description") or "")
+        row[3].text = str(item.get("business_impact") or "")
 
     _format_table(table, doc)
     doc.add_paragraph()
@@ -1056,6 +1158,7 @@ def _add_finops_recommendations_section(
     recommendations: Optional[List[Dict[str, Any]]],
     heading: str = "7.0 Prioritized Recommendations",
     chart_bundle: Optional[Dict[str, Any]] = None,
+    data: Optional[Dict[str, Any]] = None,
 ) -> bool:
     items = [r for r in (recommendations or []) if isinstance(r, dict)]
     if not items:
@@ -1076,25 +1179,32 @@ def _add_finops_recommendations_section(
         )
 
     from ..finops.validation import classify_recommendation_benefit_type
-    headers = ["Rec ID", "Priority", "Domain", "Title", "Effort", "Impact", "Action Plan"]
+    # Four short columns, so the action plan has room to be read.
+    headers = ["Rec ID", "Recommendation", "Impact", "Action Plan"]
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
     for item in sorted(items, key=lambda x: _natural_sort_key(x.get("id") or x.get("recommendation_id"))):
         row = table.add_row().cells
         row[0].text = str(item.get("id") or item.get("recommendation_id") or "")
-        row[1].text = str(item.get("priority", ""))
-        row[2].text = str(item.get("domain", ""))
-        row[3].text = str(item.get("title", ""))
-        row[4].text = str(item.get("effort", ""))
+        row[0].add_paragraph(str(item.get("priority") or ""))
+        row[1].text = str(item.get("title") or "")
+        if has_captured_value(item.get("domain")):
+            row[1].add_paragraph().add_run(str(item["domain"])).italic = True
+        for label, key in (("Effort", "effort"), ("Timeframe", "horizon"), ("Owner", "owner")):
+            if has_captured_value(item.get(key)):
+                row[1].add_paragraph(f"{label}: {item[key]}")
         btype = classify_recommendation_benefit_type(item)
         sclass = str(item.get("savings_classification") or "").strip()
         raw_imp = str(item.get("financial_impact", "") or "").strip()
         # "(Non-Cash)" reads as a second bracket next to the classification below it.
-        row[5].text = re.sub(r"\s*\(non-cash\)\s*$", ", non-cash", raw_imp, flags=re.IGNORECASE)
+        row[2].text = re.sub(r"\s*\(non-cash\)\s*$", ", non-cash", raw_imp, flags=re.IGNORECASE)
         kind = f"{btype}, {sclass.lower()}" if sclass else btype
-        p_kind = row[5].add_paragraph() if raw_imp else row[5].paragraphs[0]
-        p_kind.add_run(kind).italic = True
+        p_kind = row[2].add_paragraph() if raw_imp else row[2].paragraphs[0]
+        # Bracketed, so it stays separate from the amount when text is copied or exported.
+        r_kind = p_kind.add_run(f"({kind})" if raw_imp else kind)
+        r_kind.italic = True
+        r_kind.font.color.rgb = _HEX_MUTED_TEXT
         raw_plan = item.get("action_plan")
         if isinstance(raw_plan, str) and "\n" in raw_plan:
             plan_steps = [
@@ -1102,12 +1212,13 @@ def _add_finops_recommendations_section(
                 for line in raw_plan.splitlines()
                 if line.strip()
             ]
-            _set_cell_bullets(row[6], plan_steps)
+            _set_cell_bullets(row[3], plan_steps)
         else:
-            _set_cell_bullets(row[6], raw_plan)
+            _set_cell_bullets(row[3], raw_plan)
 
     _format_table(table, doc)
     doc.add_paragraph()
+    _add_finops_traceability_table(doc, data)
     return True
 
 
@@ -1121,8 +1232,8 @@ def _add_finops_roadmap_section(
 
     doc.add_heading(heading, level=1)
     doc.add_paragraph(
-        "Phased implementation timeline designed to capture fast cost recaptures while institutionalizing "
-        "sustainable cultural and architectural governance."
+        "Phase timings are planning assumptions. Confirm each against change approval, procurement lead times, "
+        "engineering capacity, and dependencies on other teams before committing to dates."
     )
 
     phase_titles = [
@@ -1130,6 +1241,12 @@ def _add_finops_roadmap_section(
         ("phase_2", "Phase 2: Operational Foundations (30-90 Days)"),
         ("phase_3", "Phase 3: Scale, Automation & Culture (90-180 Days)"),
     ]
+
+    def _rec_ref(item: Any) -> Any:
+        return (item.get("recommendation_id") or item.get("recommendation_ids")) if isinstance(item, dict) else None
+
+    # Once some items name their recommendation, one that does not looks like an oversight.
+    any_linked = any(_rec_ref(a) for actions in captured_phases.values() for a in actions or [])
 
     for key, title in phase_titles:
         actions = captured_phases.get(key)
@@ -1141,14 +1258,21 @@ def _add_finops_roadmap_section(
                     owner = a.get("owner")
                     impact = a.get("impact") or a.get("deliverable")
                     meta = []
+                    rec_ref = _rec_ref(a)
+                    if rec_ref:
+                        meta.append(", ".join(map(str, rec_ref)) if isinstance(rec_ref, list) else str(rec_ref))
+                    elif has_captured_value(a.get("capability_id")):
+                        meta.append(f"Capability {a['capability_id']}")
+                    elif any_linked:
+                        meta.append("No linked recommendation")
                     if owner:
                         meta.append(f"Owner: {owner}")
                     if impact:
                         meta.append(f"Target: {impact}")
                     suffix = f" [{', '.join(meta)}]" if meta else ""
-                    doc.add_paragraph(f"• {act_text}{suffix}")
+                    doc.add_paragraph(f"• {act_text}{suffix}").paragraph_format.space_after = Pt(4)
                 else:
-                    doc.add_paragraph(f"• {a}")
+                    doc.add_paragraph(f"• {a}{' [No linked recommendation]' if any_linked else ''}").paragraph_format.space_after = Pt(4)
 
     return True
 

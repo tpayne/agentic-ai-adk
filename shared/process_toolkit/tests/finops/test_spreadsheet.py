@@ -369,7 +369,7 @@ def test_visual_analytics_last_tab_embeds_slide_deck_dashboards_for_populated_on
     assert "FinOps Foundation 4-Domain Maturity Dashboard" in partial_text
     assert "5-Lens Orthogonal Radar Dashboard" not in partial_text
     assert "ROI vs. Effort Matrix" not in partial_text
-    assert "Spend & Savings Bridge Waterfall" not in partial_text
+    assert "Savings Opportunity: Quantified" not in partial_text
     assert "Adoption & OCM Playbook Dashboard" not in partial_text
 
     # 3. Full populated assessment (canonical FinOps example):
@@ -393,10 +393,10 @@ def test_visual_analytics_last_tab_embeds_slide_deck_dashboards_for_populated_on
     full_text = "\n".join(
         str(c.value) for row in ws_full.iter_rows() for c in row if c.value is not None
     )
-    assert "Executive Maturity Overview vs. Peer Benchmark" in full_text
+    assert "Executive Maturity Overview vs. Illustrative Benchmark" in full_text
     assert "FinOps Foundation 4-Domain Maturity Dashboard" in full_text
     assert "Scoring Methodology & Capability Weighting Model" in full_text
-    assert "Annual Cloud Spend & Savings Bridge Waterfall" in full_text
+    assert "Savings Opportunity: Quantified vs. Not Yet Scoped" in full_text
     assert "FinOps Foundation 5-Lens Orthogonal Radar Dashboard" in full_text
     assert "Prioritized Recommendations ROI vs. Effort Matrix" in full_text
     assert "CC BY 4.0" in full_text

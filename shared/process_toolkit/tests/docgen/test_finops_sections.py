@@ -128,8 +128,7 @@ class TestObservationsAndFindingsSection:
         ])
         assert rendered is True
         table_texts = [c.text for t in doc.tables for row in t.rows for c in row.cells]
-        assert "FIND-001" in table_texts
-        assert "High" in table_texts
+        assert "FIND-001\nHigh" in table_texts
 
 
 class TestActionableRecommendationsSection:
@@ -150,8 +149,8 @@ class TestActionableRecommendationsSection:
         ])
         assert rendered is True
         table_texts = [c.text for t in doc.tables for row in t.rows for c in row.cells]
-        assert "REC-001" in table_texts
-        assert "P1" in table_texts
+        assert "REC-001\nP1" in table_texts
+        assert any("Owner: FinOps CoE" in t for t in table_texts)
 
 
 class TestRoadmapSection:
@@ -281,7 +280,7 @@ class TestCreateStandardDocFromFileFinOps:
         assert any("Roadmap" in h for h in headings)
         # Verify all 10 FinOps Foundation visuals backed by template data are embedded
         # (11 with adoption_playbook, 12 when lens_assessments is also populated)
-        assert len(doc.inline_shapes) == 10
+        assert len(doc.inline_shapes) == 6
         # Verify dedicated weighting methodology section, note, and Weight (%) columns are rendered in Word report
         assert any("Weighting Model" in h for h in headings)
         all_para_text = "\n".join(p.text for p in doc.paragraphs)
@@ -425,18 +424,14 @@ class TestFinOpsFoundationChartsAndTaxonomy:
         assert "2.0 FinOps Maturity Dashboard" in doc.element.body.xml
         assert "5.0 FinOps Foundation 5-Lens Capability Assessment" in doc.element.body.xml
 
-        # Verify smart subsection pagination: large X.X sections get page_break_before=True
-        # while compact sibling sections that fit comfortably on one page stay together
+        # Compact pagination: subsections run on, so half-page ones leave no blank space.
         h2_breaks = {
             p.text.strip(): bool(p.paragraph_format.page_break_before)
             for p in doc.paragraphs
             if p.style and p.style.name == "Heading 2" and p.text.strip()
         }
-        assert h2_breaks.get("1.3 Curated Priority Actions") is True
-        assert h2_breaks.get("1.4 Scoring Methodology & Capability Weighting Model") is True
-        assert h2_breaks.get("3.2 Domain 2: Optimize Usage & Cost") is True
-        assert h2_breaks.get("1.2 Critical Gaps & Vulnerabilities") is False
-        assert h2_breaks.get("8.2 Phase 2: Operational Foundations (30-90 Days)") is False
+        assert "3.2 Domain 2: Optimize Usage & Cost" in h2_breaks
+        assert not any(h2_breaks.values())
 
     def test_finops_docx_filename_uses_clean_org_name_not_draft_title(self, tmp_path, monkeypatch):
         import os

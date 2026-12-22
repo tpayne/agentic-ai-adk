@@ -3,8 +3,8 @@
   <SaveVersion>14</SaveVersion>
   <Name>Acme HyperScale Cloud Corp — FinOps Maturity Remediation Backlog</Name>
   <Title>Acme HyperScale Cloud Corp — FinOps Maturity Remediation Backlog</Title>
-  <CreationDate>2026-12-17T13:50:28</CreationDate>
-  <LastSaved>2026-12-17T13:50:28</LastSaved>
+  <CreationDate>2026-12-22T19:40:11</CreationDate>
+  <LastSaved>2026-12-22T19:40:11</LastSaved>
   <ScheduleFromStart>1</ScheduleFromStart>
   <StartDate>2027-01-04T08:00:00</StartDate>
   <FinishDate>2027-07-02T16:00:00</FinishDate>
@@ -99,7 +99,7 @@
       <Name>Acme HyperScale Cloud Corp — FinOps Maturity Remediation Backlog</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1</WBS>
       <OutlineNumber>1</OutlineNumber>
       <OutlineLevel>1</OutlineLevel>
@@ -108,10 +108,10 @@
       <Finish>2027-07-02T16:00:00</Finish>
       <Duration>PT1040H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT1960H0M0S</Work>
-      <RemainingWork>PT1960H0M0S</RemainingWork>
-      <Cost>308600.00</Cost>
-      <RemainingCost>308600.00</RemainingCost>
+      <Work>PT3400H0M0S</Work>
+      <RemainingWork>PT3400H0M0S</RemainingWork>
+      <Cost>534850.00</Cost>
+      <RemainingCost>534850.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -120,7 +120,7 @@
       <CalendarUID>1</CalendarUID>
       <Notes>Illustrative delivery schedule: 1 working day(s) per story point (job_size), sequenced strictly in epic -&gt; feature -&gt; story order. This is a planning estimate, not a committed schedule -- durations and sequencing must be validated and adjusted by the delivery team before being treated as a commitment.
 
-Direct delivery tasks account for 245.0 person-days (37.7% utilization of 650.0 person-day team capacity across 26 weeks at 5.0 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.
+Direct delivery tasks account for 425.0 person-days (65.4% utilization of 650.0 person-day team capacity across 26 weeks at 5.0 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.
 
 Cost Basis Reconciliation: MSPDI XML totals reflect unbuffered scheduled story duration_days at role daily rates, whereas portfolio_backlog.xlsx prices story job_size at 1.5 person-days/point plus editable contingency (default 20%).
 Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 under CC BY 4.0. Independent open-source utility — not affiliated with, endorsed by, or certified by the FinOps Foundation.</Notes>
@@ -128,10 +128,10 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
     <Task>
       <UID>2</UID>
       <ID>2</ID>
-      <Name>Phase 1: Quick Wins — Allocation Guardrails &amp; Compute Rightsizing (Days 0-30)</Name>
+      <Name>Phase 1: Quick Wins — Pilots and Preparation (Days 0-30)</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.1</WBS>
       <OutlineNumber>1.1</OutlineNumber>
       <OutlineLevel>2</OutlineLevel>
@@ -140,10 +140,10 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Finish>2027-01-29T16:00:00</Finish>
       <Duration>PT160H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT320H0M0S</Work>
-      <RemainingWork>PT320H0M0S</RemainingWork>
-      <Cost>51550.00</Cost>
-      <RemainingCost>51550.00</RemainingCost>
+      <Work>PT400H0M0S</Work>
+      <RemainingWork>PT400H0M0S</RemainingWork>
+      <Cost>62300.00</Cost>
+      <RemainingCost>62300.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -154,22 +154,22 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
     <Task>
       <UID>3</UID>
       <ID>3</ID>
-      <Name>Non-Production IaC Tag Enforcement &amp; Shared Kubernetes Cost Split</Name>
+      <Name>Tag Check in Warning-Only Mode</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.1.1</WBS>
       <OutlineNumber>1.1.1</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-01-04T08:00:00</Start>
-      <Finish>2027-01-29T16:00:00</Finish>
-      <Duration>PT160H0M0S</Duration>
+      <Finish>2027-01-15T16:00:00</Finish>
+      <Duration>PT80H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT160H0M0S</Work>
-      <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>24550.00</Cost>
-      <RemainingCost>24550.00</RemainingCost>
+      <Work>PT80H0M0S</Work>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Cost>11750.00</Cost>
+      <RemainingCost>11750.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
@@ -180,10 +180,10 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
     <Task>
       <UID>4</UID>
       <ID>4</ID>
-      <Name>Enforce 5-tag IaC CI/CD linting in non-prod repos</Name>
+      <Name>Run the 5-tag IaC check in warning-only mode</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.1.1.1</WBS>
       <OutlineNumber>1.1.1.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
@@ -207,44 +207,10 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
     <Task>
       <UID>5</UID>
       <ID>5</ID>
-      <Name>Activate Kubecost/OpenCost namespace splits on K8s</Name>
+      <Name>Rightsizing Pilot</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.1.1.2</WBS>
-      <OutlineNumber>1.1.1.2</OutlineNumber>
-      <OutlineLevel>4</OutlineLevel>
-      <Priority>500</Priority>
-      <Start>2027-01-18T08:00:00</Start>
-      <Finish>2027-01-29T16:00:00</Finish>
-      <Duration>PT80H0M0S</Duration>
-      <DurationFormat>7</DurationFormat>
-      <Work>PT80H0M0S</Work>
-      <RemainingWork>PT80H0M0S</RemainingWork>
-      <Cost>12800.00</Cost>
-      <RemainingCost>12800.00</RemainingCost>
-      <PercentComplete>0</PercentComplete>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Summary>0</Summary>
-      <Milestone>0</Milestone>
-      <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>4</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <CalendarUID>1</CalendarUID>
-      <Notes>job_size=8; illustrative duration only.</Notes>
-    </Task>
-    <Task>
-      <UID>6</UID>
-      <ID>6</ID>
-      <Name>Automated Multi-Cloud Rightsizing PRs &amp; Kubernetes VPA/Karpenter Bin-Packing</Name>
-      <Type>0</Type>
-      <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.1.2</WBS>
       <OutlineNumber>1.1.2</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -265,14 +231,67 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <CalendarUID>1</CalendarUID>
     </Task>
     <Task>
-      <UID>7</UID>
-      <ID>7</ID>
-      <Name>Automate Terraform/Helm rightsizing PR pipeline</Name>
+      <UID>6</UID>
+      <ID>6</ID>
+      <Name>Pilot rightsizing pull requests with one team</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.1.2.1</WBS>
       <OutlineNumber>1.1.2.1</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-01-04T08:00:00</Start>
+      <Finish>2027-01-29T16:00:00</Finish>
+      <Duration>PT160H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT160H0M0S</Work>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Cost>27000.00</Cost>
+      <RemainingCost>27000.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=13; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>7</UID>
+      <ID>7</ID>
+      <Name>Commitment and Network Preparation</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.1.3</WBS>
+      <OutlineNumber>1.1.3</OutlineNumber>
+      <OutlineLevel>3</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-01-04T08:00:00</Start>
+      <Finish>2027-01-29T16:00:00</Finish>
+      <Duration>PT160H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT160H0M0S</Work>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Cost>23550.00</Cost>
+      <RemainingCost>23550.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>1</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <CalendarUID>1</CalendarUID>
+    </Task>
+    <Task>
+      <UID>8</UID>
+      <ID>8</ID>
+      <Name>Model database reservation options with Finance</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.1.3.1</WBS>
+      <OutlineNumber>1.1.3.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-01-04T08:00:00</Start>
@@ -281,25 +300,25 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <DurationFormat>7</DurationFormat>
       <Work>PT80H0M0S</Work>
       <RemainingWork>PT80H0M0S</RemainingWork>
-      <Cost>13500.00</Cost>
-      <RemainingCost>13500.00</RemainingCost>
+      <Cost>11800.00</Cost>
+      <RemainingCost>11800.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <CalendarUID>1</CalendarUID>
-      <Notes>job_size=8; illustrative duration only.</Notes>
+      <Notes>job_size=5; illustrative duration only.</Notes>
     </Task>
     <Task>
-      <UID>8</UID>
-      <ID>8</ID>
-      <Name>Deploy K8s VPA &amp; Karpenter bin-packing (&gt;55% CPU)</Name>
+      <UID>9</UID>
+      <ID>9</ID>
+      <Name>Find the ten services with most cross-AZ traffic</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.1.2.2</WBS>
-      <OutlineNumber>1.1.2.2</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.1.3.2</WBS>
+      <OutlineNumber>1.1.3.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-01-18T08:00:00</Start>
@@ -308,30 +327,30 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <DurationFormat>7</DurationFormat>
       <Work>PT80H0M0S</Work>
       <RemainingWork>PT80H0M0S</RemainingWork>
-      <Cost>13500.00</Cost>
-      <RemainingCost>13500.00</RemainingCost>
+      <Cost>11750.00</Cost>
+      <RemainingCost>11750.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>7</PredecessorUID>
+        <PredecessorUID>4</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
         <LagFormat>7</LagFormat>
       </PredecessorLink>
       <CalendarUID>1</CalendarUID>
-      <Notes>job_size=8; illustrative duration only.</Notes>
+      <Notes>job_size=5; illustrative duration only.</Notes>
     </Task>
     <Task>
-      <UID>9</UID>
-      <ID>9</ID>
-      <Name>Phase 2: Foundations — Post-Rightsizing Commitments, Egress, FOCUS &amp; Shift-Left TCO (Days 30-90)</Name>
+      <UID>10</UID>
+      <ID>10</ID>
+      <Name>Phase 2: Foundations — Pilot Completion and First Waves (Days 30-90)</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.2</WBS>
       <OutlineNumber>1.2</OutlineNumber>
       <OutlineLevel>2</OutlineLevel>
@@ -340,131 +359,69 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Finish>2027-04-02T16:00:00</Finish>
       <Duration>PT360H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT960H0M0S</Work>
-      <RemainingWork>PT960H0M0S</RemainingWork>
-      <Cost>150425.00</Cost>
-      <RemainingCost>150425.00</RemainingCost>
+      <Work>PT1000H0M0S</Work>
+      <RemainingWork>PT1000H0M0S</RemainingWork>
+      <Cost>158300.00</Cost>
+      <RemainingCost>158300.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>5</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <PredecessorLink>
-        <PredecessorUID>8</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <CalendarUID>1</CalendarUID>
-    </Task>
-    <Task>
-      <UID>10</UID>
-      <ID>10</ID>
-      <Name>Post-Rightsizing DB Reservations &amp; Stateless Spot Compute Adoption</Name>
-      <Type>0</Type>
-      <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.2.1</WBS>
-      <OutlineNumber>1.2.1</OutlineNumber>
-      <OutlineLevel>3</OutlineLevel>
-      <Priority>500</Priority>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-03-26T16:00:00</Finish>
-      <Duration>PT320H0M0S</Duration>
-      <DurationFormat>7</DurationFormat>
-      <Work>PT320H0M0S</Work>
-      <RemainingWork>PT320H0M0S</RemainingWork>
-      <Cost>49400.00</Cost>
-      <RemainingCost>49400.00</RemainingCost>
-      <PercentComplete>0</PercentComplete>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Summary>1</Summary>
-      <Milestone>0</Milestone>
-      <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>8</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
       <CalendarUID>1</CalendarUID>
     </Task>
     <Task>
       <UID>11</UID>
       <ID>11</ID>
-      <Name>Execute 1y/3y reservations for steady-state DBs</Name>
+      <Name>Rightsizing and Allocation First Waves</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.2.1</WBS>
+      <OutlineNumber>1.2.1</OutlineNumber>
+      <OutlineLevel>3</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-03-12T16:00:00</Finish>
+      <Duration>PT240H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT400H0M0S</Work>
+      <RemainingWork>PT400H0M0S</RemainingWork>
+      <Cost>62800.00</Cost>
+      <RemainingCost>62800.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>1</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <CalendarUID>1</CalendarUID>
+    </Task>
+    <Task>
+      <UID>12</UID>
+      <ID>12</ID>
+      <Name>Complete the rightsizing pilot, start early adopters</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.2.1.1</WBS>
       <OutlineNumber>1.2.1.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-26T16:00:00</Finish>
-      <Duration>PT160H0M0S</Duration>
+      <Finish>2027-03-12T16:00:00</Finish>
+      <Duration>PT240H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT160H0M0S</Work>
-      <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>25200.00</Cost>
-      <RemainingCost>25200.00</RemainingCost>
+      <Work>PT240H0M0S</Work>
+      <RemainingWork>PT240H0M0S</RemainingWork>
+      <Cost>39300.00</Cost>
+      <RemainingCost>39300.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>8</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <PredecessorLink>
-        <PredecessorUID>5</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <CalendarUID>1</CalendarUID>
-      <Notes>job_size=13; illustrative duration only.</Notes>
-    </Task>
-    <Task>
-      <UID>12</UID>
-      <ID>12</ID>
-      <Name>Migrate stateless CI/CD &amp; batch pools to Spot nodes</Name>
-      <Type>0</Type>
-      <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.2.1.2</WBS>
-      <OutlineNumber>1.2.1.2</OutlineNumber>
-      <OutlineLevel>4</OutlineLevel>
-      <Priority>500</Priority>
-      <Start>2027-03-01T08:00:00</Start>
-      <Finish>2027-03-26T16:00:00</Finish>
-      <Duration>PT160H0M0S</Duration>
-      <DurationFormat>7</DurationFormat>
-      <Work>PT160H0M0S</Work>
-      <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>24200.00</Cost>
-      <RemainingCost>24200.00</RemainingCost>
-      <PercentComplete>0</PercentComplete>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Summary>0</Summary>
-      <Milestone>0</Milestone>
-      <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>11</PredecessorUID>
+        <PredecessorUID>6</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
@@ -476,69 +433,29 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
     <Task>
       <UID>13</UID>
       <ID>13</ID>
-      <Name>Cross-AZ Topology-Aware Routing &amp; NAT Egress Reduction</Name>
+      <Name>Block untagged changes for early adopters</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.2.2</WBS>
-      <OutlineNumber>1.2.2</OutlineNumber>
-      <OutlineLevel>3</OutlineLevel>
-      <Priority>500</Priority>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-03-19T16:00:00</Finish>
-      <Duration>PT280H0M0S</Duration>
-      <DurationFormat>7</DurationFormat>
-      <Work>PT280H0M0S</Work>
-      <RemainingWork>PT280H0M0S</RemainingWork>
-      <Cost>44700.00</Cost>
-      <RemainingCost>44700.00</RemainingCost>
-      <PercentComplete>0</PercentComplete>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Summary>1</Summary>
-      <Milestone>0</Milestone>
-      <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>5</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <CalendarUID>1</CalendarUID>
-    </Task>
-    <Task>
-      <UID>14</UID>
-      <ID>14</ID>
-      <Name>Profile top-10 cross-AZ chatty services via VPC logs</Name>
-      <Type>0</Type>
-      <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.2.2.1</WBS>
-      <OutlineNumber>1.2.2.1</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.2.1.2</WBS>
+      <OutlineNumber>1.2.1.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-19T16:00:00</Finish>
-      <Duration>PT120H0M0S</Duration>
+      <Finish>2027-02-26T16:00:00</Finish>
+      <Duration>PT160H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT120H0M0S</Work>
-      <RemainingWork>PT120H0M0S</RemainingWork>
-      <Cost>19200.00</Cost>
-      <RemainingCost>19200.00</RemainingCost>
+      <Work>PT160H0M0S</Work>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Cost>23500.00</Cost>
+      <RemainingCost>23500.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>5</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <PredecessorLink>
-        <PredecessorUID>8</PredecessorUID>
+        <PredecessorUID>4</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
@@ -548,103 +465,96 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Notes>job_size=8; illustrative duration only.</Notes>
     </Task>
     <Task>
-      <UID>15</UID>
-      <ID>15</ID>
-      <Name>Enable K8s Topology Hints &amp; PrivateLink routing</Name>
+      <UID>14</UID>
+      <ID>14</ID>
+      <Name>Commitment Checks and Routing Pilot</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.2.2.2</WBS>
-      <OutlineNumber>1.2.2.2</OutlineNumber>
-      <OutlineLevel>4</OutlineLevel>
-      <Priority>500</Priority>
-      <Start>2027-02-22T08:00:00</Start>
-      <Finish>2027-03-19T16:00:00</Finish>
-      <Duration>PT160H0M0S</Duration>
-      <DurationFormat>7</DurationFormat>
-      <Work>PT160H0M0S</Work>
-      <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>25500.00</Cost>
-      <RemainingCost>25500.00</RemainingCost>
-      <PercentComplete>0</PercentComplete>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Summary>0</Summary>
-      <Milestone>0</Milestone>
-      <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>14</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <CalendarUID>1</CalendarUID>
-      <Notes>job_size=13; illustrative duration only.</Notes>
-    </Task>
-    <Task>
-      <UID>16</UID>
-      <ID>16</ID>
-      <Name>Unified FOCUS 1.1 SaaS/AI Billing Warehouse &amp; Shift-Left Infracost Coverage</Name>
-      <Type>0</Type>
-      <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.2.3</WBS>
-      <OutlineNumber>1.2.3</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.2.2</WBS>
+      <OutlineNumber>1.2.2</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
       <Priority>500</Priority>
-      <Start>2027-02-01T08:00:00</Start>
+      <Start>2027-03-01T08:00:00</Start>
       <Finish>2027-04-02T16:00:00</Finish>
-      <Duration>PT360H0M0S</Duration>
+      <Duration>PT200H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT360H0M0S</Work>
-      <RemainingWork>PT360H0M0S</RemainingWork>
-      <Cost>56325.00</Cost>
-      <RemainingCost>56325.00</RemainingCost>
+      <Work>PT280H0M0S</Work>
+      <RemainingWork>PT280H0M0S</RemainingWork>
+      <Cost>45300.00</Cost>
+      <RemainingCost>45300.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>5</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
       <CalendarUID>1</CalendarUID>
     </Task>
     <Task>
-      <UID>17</UID>
-      <ID>17</ID>
-      <Name>Onboard SaaS/AI feeds into FOCUS 1.1 with dbt tests</Name>
+      <UID>15</UID>
+      <ID>15</ID>
+      <Name>Pilot topology-aware routing on three services</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.2.3.1</WBS>
-      <OutlineNumber>1.2.3.1</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.2.2.1</WBS>
+      <OutlineNumber>1.2.2.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-03-05T16:00:00</Finish>
-      <Duration>PT200H0M0S</Duration>
+      <Start>2027-03-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
+      <Duration>PT160H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT200H0M0S</Work>
-      <RemainingWork>PT200H0M0S</RemainingWork>
-      <Cost>32625.00</Cost>
-      <RemainingCost>32625.00</RemainingCost>
+      <Work>PT160H0M0S</Work>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Cost>26400.00</Cost>
+      <RemainingCost>26400.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>5</PredecessorUID>
+        <PredecessorUID>9</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
         <LagFormat>7</LagFormat>
       </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>13</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=8; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>16</UID>
+      <ID>16</ID>
+      <Name>Validate baseline and commitment exposure</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.2.2.2</WBS>
+      <OutlineNumber>1.2.2.2</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-03-15T08:00:00</Start>
+      <Finish>2027-04-02T16:00:00</Finish>
+      <Duration>PT120H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT120H0M0S</Work>
+      <RemainingWork>PT120H0M0S</RemainingWork>
+      <Cost>18900.00</Cost>
+      <RemainingCost>18900.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
       <PredecessorLink>
         <PredecessorUID>8</PredecessorUID>
         <Type>1</Type>
@@ -652,22 +562,89 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
         <LinkLag>0</LinkLag>
         <LagFormat>7</LagFormat>
       </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>12</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
       <CalendarUID>1</CalendarUID>
-      <Notes>job_size=20; illustrative duration only.</Notes>
+      <Notes>job_size=8; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>17</UID>
+      <ID>17</ID>
+      <Name>Billing Data and Estimation Pilots</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.2.3</WBS>
+      <OutlineNumber>1.2.3</OutlineNumber>
+      <OutlineLevel>3</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
+      <Duration>PT320H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT320H0M0S</Work>
+      <RemainingWork>PT320H0M0S</RemainingWork>
+      <Cost>50200.00</Cost>
+      <RemainingCost>50200.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>1</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <CalendarUID>1</CalendarUID>
     </Task>
     <Task>
       <UID>18</UID>
       <ID>18</ID>
-      <Name>Roll out Infracost PR checks &amp; TCO templates (100%)</Name>
+      <Name>Bring Snowflake billing into the FOCUS warehouse</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.2.3.1</WBS>
+      <OutlineNumber>1.2.3.1</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-02-26T16:00:00</Finish>
+      <Duration>PT160H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT160H0M0S</Work>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Cost>26500.00</Cost>
+      <RemainingCost>26500.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>4</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=8; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>19</UID>
+      <ID>19</ID>
+      <Name>Pilot Infracost and the TCO template</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.2.3.2</WBS>
       <OutlineNumber>1.2.3.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
-      <Start>2027-03-08T08:00:00</Start>
-      <Finish>2027-04-02T16:00:00</Finish>
+      <Start>2027-03-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
       <Duration>PT160H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
       <Work>PT160H0M0S</Work>
@@ -680,22 +657,22 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>17</PredecessorUID>
+        <PredecessorUID>18</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
         <LagFormat>7</LagFormat>
       </PredecessorLink>
       <CalendarUID>1</CalendarUID>
-      <Notes>job_size=13; illustrative duration only.</Notes>
+      <Notes>job_size=8; illustrative duration only.</Notes>
     </Task>
     <Task>
-      <UID>19</UID>
-      <ID>19</ID>
-      <Name>Phase 3: Scale &amp; Culture — Driver-Based Forecasting, Automated Chargeback &amp; Unit Margin OKRs (Days 90-180)</Name>
+      <UID>20</UID>
+      <ID>20</ID>
+      <Name>Phase 3: Scale &amp; Culture — Full Deployment (Days 90-180)</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.3</WBS>
       <OutlineNumber>1.3</OutlineNumber>
       <OutlineLevel>2</OutlineLevel>
@@ -704,45 +681,24 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Finish>2027-07-02T16:00:00</Finish>
       <Duration>PT520H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT680H0M0S</Work>
-      <RemainingWork>PT680H0M0S</RemainingWork>
-      <Cost>106625.00</Cost>
-      <RemainingCost>106625.00</RemainingCost>
+      <Work>PT2000H0M0S</Work>
+      <RemainingWork>PT2000H0M0S</RemainingWork>
+      <Cost>314250.00</Cost>
+      <RemainingCost>314250.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>12</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <PredecessorLink>
-        <PredecessorUID>15</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
-      <PredecessorLink>
-        <PredecessorUID>18</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
       <CalendarUID>1</CalendarUID>
     </Task>
     <Task>
-      <UID>20</UID>
-      <ID>20</ID>
-      <Name>Driver-Based Rolling ML Forecasts &amp; Automated ERP Chargeback</Name>
+      <UID>21</UID>
+      <ID>21</ID>
+      <Name>Usage and Allocation Rollout</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.3.1</WBS>
       <OutlineNumber>1.3.1</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
@@ -751,55 +707,41 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Finish>2027-05-28T16:00:00</Finish>
       <Duration>PT320H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT320H0M0S</Work>
-      <RemainingWork>PT320H0M0S</RemainingWork>
-      <Cost>49000.00</Cost>
-      <RemainingCost>49000.00</RemainingCost>
+      <Work>PT560H0M0S</Work>
+      <RemainingWork>PT560H0M0S</RemainingWork>
+      <Cost>87850.00</Cost>
+      <RemainingCost>87850.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>1</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>18</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
       <CalendarUID>1</CalendarUID>
     </Task>
     <Task>
-      <UID>21</UID>
-      <ID>21</ID>
-      <Name>Add demand &amp; AI drivers to BigQuery ML forecasts</Name>
+      <UID>22</UID>
+      <ID>22</ID>
+      <Name>Deploy rightsizing to remaining teams in waves</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
       <WBS>1.3.1.1</WBS>
       <OutlineNumber>1.3.1.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-04-05T08:00:00</Start>
-      <Finish>2027-04-30T16:00:00</Finish>
-      <Duration>PT160H0M0S</Duration>
+      <Finish>2027-05-28T16:00:00</Finish>
+      <Duration>PT320H0M0S</Duration>
       <DurationFormat>7</DurationFormat>
-      <Work>PT160H0M0S</Work>
-      <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>25400.00</Cost>
-      <RemainingCost>25400.00</RemainingCost>
+      <Work>PT320H0M0S</Work>
+      <RemainingWork>PT320H0M0S</RemainingWork>
+      <Cost>52600.00</Cost>
+      <RemainingCost>52600.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
-      <PredecessorLink>
-        <PredecessorUID>18</PredecessorUID>
-        <Type>1</Type>
-        <CrossProject>0</CrossProject>
-        <LinkLag>0</LinkLag>
-        <LagFormat>7</LagFormat>
-      </PredecessorLink>
       <PredecessorLink>
         <PredecessorUID>12</PredecessorUID>
         <Type>1</Type>
@@ -808,7 +750,48 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
         <LagFormat>7</LagFormat>
       </PredecessorLink>
       <PredecessorLink>
-        <PredecessorUID>15</PredecessorUID>
+        <PredecessorUID>16</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=20; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>23</UID>
+      <ID>23</ID>
+      <Name>Extend tag blocking and namespace allocation</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.1.2</WBS>
+      <OutlineNumber>1.3.1.2</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-14T16:00:00</Finish>
+      <Duration>PT240H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT240H0M0S</Work>
+      <RemainingWork>PT240H0M0S</RemainingWork>
+      <Cost>35250.00</Cost>
+      <RemainingCost>35250.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>13</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>16</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
@@ -818,14 +801,230 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Notes>job_size=13; illustrative duration only.</Notes>
     </Task>
     <Task>
-      <UID>22</UID>
-      <ID>22</ID>
-      <Name>Graduate showback to automated ERP GL chargeback</Name>
+      <UID>24</UID>
+      <ID>24</ID>
+      <Name>Reservations, Spot, and Routing Rollout</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.3.1.2</WBS>
-      <OutlineNumber>1.3.1.2</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.2</WBS>
+      <OutlineNumber>1.3.2</OutlineNumber>
+      <OutlineLevel>3</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-05-17T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Duration>PT280H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT360H0M0S</Work>
+      <RemainingWork>PT360H0M0S</RemainingWork>
+      <Cost>56525.00</Cost>
+      <RemainingCost>56525.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>1</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <CalendarUID>1</CalendarUID>
+    </Task>
+    <Task>
+      <UID>25</UID>
+      <ID>25</ID>
+      <Name>Buy reservations in tranches and expand Spot</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.2.1</WBS>
+      <OutlineNumber>1.3.2.1</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-05-31T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Duration>PT200H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT200H0M0S</Work>
+      <RemainingWork>PT200H0M0S</RemainingWork>
+      <Cost>30125.00</Cost>
+      <RemainingCost>30125.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>16</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>22</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=13; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>26</UID>
+      <ID>26</ID>
+      <Name>Extend topology-aware routing to all ten services</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.2.2</WBS>
+      <OutlineNumber>1.3.2.2</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-05-17T08:00:00</Start>
+      <Finish>2027-06-11T16:00:00</Finish>
+      <Duration>PT160H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT160H0M0S</Work>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Cost>26400.00</Cost>
+      <RemainingCost>26400.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>15</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>23</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=8; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>27</UID>
+      <ID>27</ID>
+      <Name>Estimation, Billing Data, Forecast, and Chargeback</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.3</WBS>
+      <OutlineNumber>1.3.3</OutlineNumber>
+      <OutlineLevel>3</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Duration>PT520H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT720H0M0S</Work>
+      <RemainingWork>PT720H0M0S</RemainingWork>
+      <Cost>112250.00</Cost>
+      <RemainingCost>112250.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>1</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <CalendarUID>1</CalendarUID>
+    </Task>
+    <Task>
+      <UID>28</UID>
+      <ID>28</ID>
+      <Name>Extend Infracost and TCO to all product squads</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.3.1</WBS>
+      <OutlineNumber>1.3.3.1</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-07T16:00:00</Finish>
+      <Duration>PT200H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT200H0M0S</Work>
+      <RemainingWork>PT200H0M0S</RemainingWork>
+      <Cost>30250.00</Cost>
+      <RemainingCost>30250.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>16</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>19</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=13; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>29</UID>
+      <ID>29</ID>
+      <Name>Add Datadog and LLM billing to the warehouse</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.3.2</WBS>
+      <OutlineNumber>1.3.3.2</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-04-30T16:00:00</Finish>
+      <Duration>PT160H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT160H0M0S</Work>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Cost>26500.00</Cost>
+      <RemainingCost>26500.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>16</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <PredecessorLink>
+        <PredecessorUID>18</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=8; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>30</UID>
+      <ID>30</ID>
+      <Name>Add demand drivers to the monthly forecast</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.3.3</WBS>
+      <OutlineNumber>1.3.3.3</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-05-03T08:00:00</Start>
@@ -834,15 +1033,49 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <DurationFormat>7</DurationFormat>
       <Work>PT160H0M0S</Work>
       <RemainingWork>PT160H0M0S</RemainingWork>
-      <Cost>23600.00</Cost>
-      <RemainingCost>23600.00</RemainingCost>
+      <Cost>26000.00</Cost>
+      <RemainingCost>26000.00</RemainingCost>
       <PercentComplete>0</PercentComplete>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Summary>0</Summary>
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>21</PredecessorUID>
+        <PredecessorUID>29</PredecessorUID>
+        <Type>1</Type>
+        <CrossProject>0</CrossProject>
+        <LinkLag>0</LinkLag>
+        <LagFormat>7</LagFormat>
+      </PredecessorLink>
+      <CalendarUID>1</CalendarUID>
+      <Notes>job_size=8; illustrative duration only.</Notes>
+    </Task>
+    <Task>
+      <UID>31</UID>
+      <ID>31</ID>
+      <Name>Start moving showback to ERP chargeback</Name>
+      <Type>0</Type>
+      <IsNull>0</IsNull>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.3.4</WBS>
+      <OutlineNumber>1.3.3.4</OutlineNumber>
+      <OutlineLevel>4</OutlineLevel>
+      <Priority>500</Priority>
+      <Start>2027-05-31T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Duration>PT200H0M0S</Duration>
+      <DurationFormat>7</DurationFormat>
+      <Work>PT200H0M0S</Work>
+      <RemainingWork>PT200H0M0S</RemainingWork>
+      <Cost>29500.00</Cost>
+      <RemainingCost>29500.00</RemainingCost>
+      <PercentComplete>0</PercentComplete>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Summary>0</Summary>
+      <Milestone>0</Milestone>
+      <ConstraintType>0</ConstraintType>
+      <PredecessorLink>
+        <PredecessorUID>30</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
@@ -852,14 +1085,14 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Notes>job_size=13; illustrative duration only.</Notes>
     </Task>
     <Task>
-      <UID>23</UID>
-      <ID>23</ID>
-      <Name>Executive Unit Margin OKRs &amp; Low-Carbon ARB Architecture Gates</Name>
+      <UID>32</UID>
+      <ID>32</ID>
+      <Name>Unit Margin Goals and Carbon Guidance</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.3.2</WBS>
-      <OutlineNumber>1.3.2</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.4</WBS>
+      <OutlineNumber>1.3.4</OutlineNumber>
       <OutlineLevel>3</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-05-03T08:00:00</Start>
@@ -878,14 +1111,14 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <CalendarUID>1</CalendarUID>
     </Task>
     <Task>
-      <UID>24</UID>
-      <ID>24</ID>
-      <Name>Publish live $/order &amp; $/1k-token margin scorecards</Name>
+      <UID>33</UID>
+      <ID>33</ID>
+      <Name>Put unit costs on product scorecards and OKRs</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.3.2.1</WBS>
-      <OutlineNumber>1.3.2.1</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.4.1</WBS>
+      <OutlineNumber>1.3.4.1</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-05-03T08:00:00</Start>
@@ -902,24 +1135,24 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>21</PredecessorUID>
+        <PredecessorUID>29</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
         <LagFormat>7</LagFormat>
       </PredecessorLink>
       <CalendarUID>1</CalendarUID>
-      <Notes>job_size=20; illustrative duration only.</Notes>
+      <Notes>job_size=13; illustrative duration only.</Notes>
     </Task>
     <Task>
-      <UID>25</UID>
-      <ID>25</ID>
-      <Name>Embed low-carbon region &amp; FinOps gates in ARB</Name>
+      <UID>34</UID>
+      <ID>34</ID>
+      <Name>Add carbon guidance to ARB gates and reassess</Name>
       <Type>0</Type>
       <IsNull>0</IsNull>
-      <CreateDate>2026-12-17T13:50:28</CreateDate>
-      <WBS>1.3.2.2</WBS>
-      <OutlineNumber>1.3.2.2</OutlineNumber>
+      <CreateDate>2026-12-22T19:40:11</CreateDate>
+      <WBS>1.3.4.2</WBS>
+      <OutlineNumber>1.3.4.2</OutlineNumber>
       <OutlineLevel>4</OutlineLevel>
       <Priority>500</Priority>
       <Start>2027-06-07T08:00:00</Start>
@@ -936,14 +1169,14 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <Milestone>0</Milestone>
       <ConstraintType>0</ConstraintType>
       <PredecessorLink>
-        <PredecessorUID>24</PredecessorUID>
+        <PredecessorUID>33</PredecessorUID>
         <Type>1</Type>
         <CrossProject>0</CrossProject>
         <LinkLag>0</LinkLag>
         <LagFormat>7</LagFormat>
       </PredecessorLink>
       <CalendarUID>1</CalendarUID>
-      <Notes>job_size=13; illustrative duration only.</Notes>
+      <Notes>job_size=8; illustrative duration only.</Notes>
     </Task>
   </Tasks>
   <Resources>
@@ -1034,487 +1267,647 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
     <Assignment>
       <UID>3</UID>
       <ID>3</ID>
-      <TaskUID>5</TaskUID>
+      <TaskUID>6</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
-      <Start>2027-01-18T08:00:00</Start>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-01-04T08:00:00</Start>
       <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>6000.00</Cost>
-      <RemainingCost>6000.00</RemainingCost>
+      <Cost>12000.00</Cost>
+      <RemainingCost>12000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
       <UID>4</UID>
       <ID>4</ID>
-      <TaskUID>5</TaskUID>
-      <ResourceUID>2</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT24H0M0S</Work>
-      <RegularWork>PT24H0M0S</RegularWork>
-      <RemainingWork>PT24H0M0S</RemainingWork>
-      <Start>2027-01-18T08:00:00</Start>
-      <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>4500.00</Cost>
-      <RemainingCost>4500.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>5</UID>
-      <ID>5</ID>
-      <TaskUID>5</TaskUID>
-      <ResourceUID>4</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.2</Units>
-      <Work>PT16H0M0S</Work>
-      <RegularWork>PT16H0M0S</RegularWork>
-      <RemainingWork>PT16H0M0S</RemainingWork>
-      <Start>2027-01-18T08:00:00</Start>
-      <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>2300.00</Cost>
-      <RemainingCost>2300.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>6</UID>
-      <ID>6</ID>
-      <TaskUID>7</TaskUID>
-      <ResourceUID>3</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
-      <Start>2027-01-04T08:00:00</Start>
-      <Finish>2027-01-15T16:00:00</Finish>
-      <Cost>6000.00</Cost>
-      <RemainingCost>6000.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>7</UID>
-      <ID>7</ID>
-      <TaskUID>7</TaskUID>
+      <TaskUID>6</TaskUID>
       <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
-      <Start>2027-01-04T08:00:00</Start>
-      <Finish>2027-01-15T16:00:00</Finish>
-      <Cost>7500.00</Cost>
-      <RemainingCost>7500.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>8</UID>
-      <ID>8</ID>
-      <TaskUID>8</TaskUID>
-      <ResourceUID>3</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
-      <Start>2027-01-18T08:00:00</Start>
-      <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>6000.00</Cost>
-      <RemainingCost>6000.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>9</UID>
-      <ID>9</ID>
-      <TaskUID>8</TaskUID>
-      <ResourceUID>2</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT40H0M0S</Work>
-      <RegularWork>PT40H0M0S</RegularWork>
-      <RemainingWork>PT40H0M0S</RemainingWork>
-      <Start>2027-01-18T08:00:00</Start>
-      <Finish>2027-01-29T16:00:00</Finish>
-      <Cost>7500.00</Cost>
-      <RemainingCost>7500.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>10</UID>
-      <ID>10</ID>
-      <TaskUID>11</TaskUID>
-      <ResourceUID>1</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT64H0M0S</Work>
-      <RegularWork>PT64H0M0S</RegularWork>
-      <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-26T16:00:00</Finish>
-      <Cost>10400.00</Cost>
-      <RemainingCost>10400.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>11</UID>
-      <ID>11</ID>
-      <TaskUID>11</TaskUID>
-      <ResourceUID>5</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT64H0M0S</Work>
-      <RegularWork>PT64H0M0S</RegularWork>
-      <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-26T16:00:00</Finish>
-      <Cost>8800.00</Cost>
-      <RemainingCost>8800.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>12</UID>
-      <ID>12</ID>
-      <TaskUID>11</TaskUID>
-      <ResourceUID>2</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.2</Units>
-      <Work>PT32H0M0S</Work>
-      <RegularWork>PT32H0M0S</RegularWork>
-      <RemainingWork>PT32H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-26T16:00:00</Finish>
-      <Cost>6000.00</Cost>
-      <RemainingCost>6000.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>13</UID>
-      <ID>13</ID>
-      <TaskUID>12</TaskUID>
-      <ResourceUID>3</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT48H0M0S</Work>
-      <RegularWork>PT48H0M0S</RegularWork>
-      <RemainingWork>PT48H0M0S</RemainingWork>
-      <Start>2027-03-01T08:00:00</Start>
-      <Finish>2027-03-26T16:00:00</Finish>
-      <Cost>7200.00</Cost>
-      <RemainingCost>7200.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>14</UID>
-      <ID>14</ID>
-      <TaskUID>12</TaskUID>
-      <ResourceUID>1</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT64H0M0S</Work>
-      <RegularWork>PT64H0M0S</RegularWork>
-      <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-03-01T08:00:00</Start>
-      <Finish>2027-03-26T16:00:00</Finish>
-      <Cost>10400.00</Cost>
-      <RemainingCost>10400.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>15</UID>
-      <ID>15</ID>
-      <TaskUID>12</TaskUID>
-      <ResourceUID>5</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT48H0M0S</Work>
-      <RegularWork>PT48H0M0S</RegularWork>
-      <RemainingWork>PT48H0M0S</RemainingWork>
-      <Start>2027-03-01T08:00:00</Start>
-      <Finish>2027-03-26T16:00:00</Finish>
-      <Cost>6600.00</Cost>
-      <RemainingCost>6600.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>16</UID>
-      <ID>16</ID>
-      <TaskUID>14</TaskUID>
-      <ResourceUID>3</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.5</Units>
-      <Work>PT60H0M0S</Work>
-      <RegularWork>PT60H0M0S</RegularWork>
-      <RemainingWork>PT60H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-19T16:00:00</Finish>
-      <Cost>9000.00</Cost>
-      <RemainingCost>9000.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>17</UID>
-      <ID>17</ID>
-      <TaskUID>14</TaskUID>
-      <ResourceUID>2</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT36H0M0S</Work>
-      <RegularWork>PT36H0M0S</RegularWork>
-      <RemainingWork>PT36H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-19T16:00:00</Finish>
-      <Cost>6750.00</Cost>
-      <RemainingCost>6750.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>18</UID>
-      <ID>18</ID>
-      <TaskUID>14</TaskUID>
-      <ResourceUID>4</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.2</Units>
-      <Work>PT24H0M0S</Work>
-      <RegularWork>PT24H0M0S</RegularWork>
-      <RemainingWork>PT24H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-02-19T16:00:00</Finish>
-      <Cost>3450.00</Cost>
-      <RemainingCost>3450.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>19</UID>
-      <ID>19</ID>
-      <TaskUID>15</TaskUID>
-      <ResourceUID>3</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT64H0M0S</Work>
-      <RegularWork>PT64H0M0S</RegularWork>
-      <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-02-22T08:00:00</Start>
-      <Finish>2027-03-19T16:00:00</Finish>
-      <Cost>9600.00</Cost>
-      <RemainingCost>9600.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>20</UID>
-      <ID>20</ID>
-      <TaskUID>15</TaskUID>
-      <ResourceUID>2</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT48H0M0S</Work>
-      <RegularWork>PT48H0M0S</RegularWork>
-      <RemainingWork>PT48H0M0S</RemainingWork>
-      <Start>2027-02-22T08:00:00</Start>
-      <Finish>2027-03-19T16:00:00</Finish>
-      <Cost>9000.00</Cost>
-      <RemainingCost>9000.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>21</UID>
-      <ID>21</ID>
-      <TaskUID>15</TaskUID>
-      <ResourceUID>4</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT48H0M0S</Work>
-      <RegularWork>PT48H0M0S</RegularWork>
-      <RemainingWork>PT48H0M0S</RemainingWork>
-      <Start>2027-02-22T08:00:00</Start>
-      <Finish>2027-03-19T16:00:00</Finish>
-      <Cost>6900.00</Cost>
-      <RemainingCost>6900.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>22</UID>
-      <ID>22</ID>
-      <TaskUID>17</TaskUID>
-      <ResourceUID>2</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
       <Work>PT80H0M0S</Work>
       <RegularWork>PT80H0M0S</RegularWork>
       <RemainingWork>PT80H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-03-05T16:00:00</Finish>
+      <Start>2027-01-04T08:00:00</Start>
+      <Finish>2027-01-29T16:00:00</Finish>
       <Cost>15000.00</Cost>
       <RemainingCost>15000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>23</UID>
-      <ID>23</ID>
-      <TaskUID>17</TaskUID>
+      <UID>5</UID>
+      <ID>5</ID>
+      <TaskUID>8</TaskUID>
+      <ResourceUID>5</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.6</Units>
+      <Work>PT48H0M0S</Work>
+      <RegularWork>PT48H0M0S</RegularWork>
+      <RemainingWork>PT48H0M0S</RemainingWork>
+      <Start>2027-01-04T08:00:00</Start>
+      <Finish>2027-01-15T16:00:00</Finish>
+      <Cost>6600.00</Cost>
+      <RemainingCost>6600.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>6</UID>
+      <ID>6</ID>
+      <TaskUID>8</TaskUID>
+      <ResourceUID>1</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.4</Units>
+      <Work>PT32H0M0S</Work>
+      <RegularWork>PT32H0M0S</RegularWork>
+      <RemainingWork>PT32H0M0S</RemainingWork>
+      <Start>2027-01-04T08:00:00</Start>
+      <Finish>2027-01-15T16:00:00</Finish>
+      <Cost>5200.00</Cost>
+      <RemainingCost>5200.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>7</UID>
+      <ID>7</ID>
+      <TaskUID>9</TaskUID>
       <ResourceUID>3</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT60H0M0S</Work>
-      <RegularWork>PT60H0M0S</RegularWork>
-      <RemainingWork>PT60H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-03-05T16:00:00</Finish>
-      <Cost>9000.00</Cost>
-      <RemainingCost>9000.00</RemainingCost>
+      <Units>0.5</Units>
+      <Work>PT40H0M0S</Work>
+      <RegularWork>PT40H0M0S</RegularWork>
+      <RemainingWork>PT40H0M0S</RemainingWork>
+      <Start>2027-01-18T08:00:00</Start>
+      <Finish>2027-01-29T16:00:00</Finish>
+      <Cost>6000.00</Cost>
+      <RemainingCost>6000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>24</UID>
-      <ID>24</ID>
-      <TaskUID>17</TaskUID>
+      <UID>8</UID>
+      <ID>8</ID>
+      <TaskUID>9</TaskUID>
       <ResourceUID>4</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
-      <Work>PT60H0M0S</Work>
-      <RegularWork>PT60H0M0S</RegularWork>
-      <RemainingWork>PT60H0M0S</RemainingWork>
-      <Start>2027-02-01T08:00:00</Start>
-      <Finish>2027-03-05T16:00:00</Finish>
-      <Cost>8625.00</Cost>
-      <RemainingCost>8625.00</RemainingCost>
+      <Units>0.5</Units>
+      <Work>PT40H0M0S</Work>
+      <RegularWork>PT40H0M0S</RegularWork>
+      <RemainingWork>PT40H0M0S</RemainingWork>
+      <Start>2027-01-18T08:00:00</Start>
+      <Finish>2027-01-29T16:00:00</Finish>
+      <Cost>5750.00</Cost>
+      <RemainingCost>5750.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>25</UID>
-      <ID>25</ID>
-      <TaskUID>18</TaskUID>
+      <UID>9</UID>
+      <ID>9</ID>
+      <TaskUID>12</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.4</Units>
+      <Work>PT96H0M0S</Work>
+      <RegularWork>PT96H0M0S</RegularWork>
+      <RemainingWork>PT96H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-03-12T16:00:00</Finish>
+      <Cost>14400.00</Cost>
+      <RemainingCost>14400.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>10</UID>
+      <ID>10</ID>
+      <TaskUID>12</TaskUID>
+      <ResourceUID>2</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.4</Units>
+      <Work>PT96H0M0S</Work>
+      <RegularWork>PT96H0M0S</RegularWork>
+      <RemainingWork>PT96H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-03-12T16:00:00</Finish>
+      <Cost>18000.00</Cost>
+      <RemainingCost>18000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>11</UID>
+      <ID>11</ID>
+      <TaskUID>12</TaskUID>
+      <ResourceUID>4</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.2</Units>
+      <Work>PT48H0M0S</Work>
+      <RegularWork>PT48H0M0S</RegularWork>
+      <RemainingWork>PT48H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-03-12T16:00:00</Finish>
+      <Cost>6900.00</Cost>
+      <RemainingCost>6900.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>12</UID>
+      <ID>12</ID>
+      <TaskUID>13</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-02-26T16:00:00</Finish>
+      <Cost>12000.00</Cost>
+      <RemainingCost>12000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>13</UID>
+      <ID>13</ID>
+      <TaskUID>13</TaskUID>
       <ResourceUID>4</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.5</Units>
       <Work>PT80H0M0S</Work>
       <RegularWork>PT80H0M0S</RegularWork>
       <RemainingWork>PT80H0M0S</RemainingWork>
-      <Start>2027-03-08T08:00:00</Start>
-      <Finish>2027-04-02T16:00:00</Finish>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-02-26T16:00:00</Finish>
       <Cost>11500.00</Cost>
       <RemainingCost>11500.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>26</UID>
-      <ID>26</ID>
-      <TaskUID>18</TaskUID>
+      <UID>14</UID>
+      <ID>14</ID>
+      <TaskUID>15</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.6</Units>
+      <Work>PT96H0M0S</Work>
+      <RegularWork>PT96H0M0S</RegularWork>
+      <RemainingWork>PT96H0M0S</RemainingWork>
+      <Start>2027-03-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
+      <Cost>14400.00</Cost>
+      <RemainingCost>14400.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>15</UID>
+      <ID>15</ID>
+      <TaskUID>15</TaskUID>
+      <ResourceUID>2</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.4</Units>
+      <Work>PT64H0M0S</Work>
+      <RegularWork>PT64H0M0S</RegularWork>
+      <RemainingWork>PT64H0M0S</RemainingWork>
+      <Start>2027-03-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
+      <Cost>12000.00</Cost>
+      <RemainingCost>12000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>16</UID>
+      <ID>16</ID>
+      <TaskUID>16</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.3</Units>
+      <Units>0.4</Units>
       <Work>PT48H0M0S</Work>
       <RegularWork>PT48H0M0S</RegularWork>
       <RemainingWork>PT48H0M0S</RemainingWork>
-      <Start>2027-03-08T08:00:00</Start>
+      <Start>2027-03-15T08:00:00</Start>
       <Finish>2027-04-02T16:00:00</Finish>
       <Cost>7800.00</Cost>
       <RemainingCost>7800.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>27</UID>
-      <ID>27</ID>
+      <UID>17</UID>
+      <ID>17</ID>
+      <TaskUID>16</TaskUID>
+      <ResourceUID>5</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.4</Units>
+      <Work>PT48H0M0S</Work>
+      <RegularWork>PT48H0M0S</RegularWork>
+      <RemainingWork>PT48H0M0S</RemainingWork>
+      <Start>2027-03-15T08:00:00</Start>
+      <Finish>2027-04-02T16:00:00</Finish>
+      <Cost>6600.00</Cost>
+      <RemainingCost>6600.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>18</UID>
+      <ID>18</ID>
+      <TaskUID>16</TaskUID>
+      <ResourceUID>2</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.2</Units>
+      <Work>PT24H0M0S</Work>
+      <RegularWork>PT24H0M0S</RegularWork>
+      <RemainingWork>PT24H0M0S</RemainingWork>
+      <Start>2027-03-15T08:00:00</Start>
+      <Finish>2027-04-02T16:00:00</Finish>
+      <Cost>4500.00</Cost>
+      <RemainingCost>4500.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>19</UID>
+      <ID>19</ID>
       <TaskUID>18</TaskUID>
+      <ResourceUID>2</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-02-26T16:00:00</Finish>
+      <Cost>15000.00</Cost>
+      <RemainingCost>15000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>20</UID>
+      <ID>20</ID>
+      <TaskUID>18</TaskUID>
+      <ResourceUID>4</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-02-01T08:00:00</Start>
+      <Finish>2027-02-26T16:00:00</Finish>
+      <Cost>11500.00</Cost>
+      <RemainingCost>11500.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>21</UID>
+      <ID>21</ID>
+      <TaskUID>19</TaskUID>
+      <ResourceUID>4</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-03-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
+      <Cost>11500.00</Cost>
+      <RemainingCost>11500.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>22</UID>
+      <ID>22</ID>
+      <TaskUID>19</TaskUID>
+      <ResourceUID>1</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.3</Units>
+      <Work>PT48H0M0S</Work>
+      <RegularWork>PT48H0M0S</RegularWork>
+      <RemainingWork>PT48H0M0S</RemainingWork>
+      <Start>2027-03-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
+      <Cost>7800.00</Cost>
+      <RemainingCost>7800.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>23</UID>
+      <ID>23</ID>
+      <TaskUID>19</TaskUID>
       <ResourceUID>5</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.2</Units>
       <Work>PT32H0M0S</Work>
       <RegularWork>PT32H0M0S</RegularWork>
       <RemainingWork>PT32H0M0S</RemainingWork>
-      <Start>2027-03-08T08:00:00</Start>
-      <Finish>2027-04-02T16:00:00</Finish>
+      <Start>2027-03-01T08:00:00</Start>
+      <Finish>2027-03-26T16:00:00</Finish>
       <Cost>4400.00</Cost>
       <RemainingCost>4400.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
+      <UID>24</UID>
+      <ID>24</ID>
+      <TaskUID>22</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT160H0M0S</Work>
+      <RegularWork>PT160H0M0S</RegularWork>
+      <RemainingWork>PT160H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-28T16:00:00</Finish>
+      <Cost>24000.00</Cost>
+      <RemainingCost>24000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>25</UID>
+      <ID>25</ID>
+      <TaskUID>22</TaskUID>
+      <ResourceUID>2</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.4</Units>
+      <Work>PT128H0M0S</Work>
+      <RegularWork>PT128H0M0S</RegularWork>
+      <RemainingWork>PT128H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-28T16:00:00</Finish>
+      <Cost>24000.00</Cost>
+      <RemainingCost>24000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>26</UID>
+      <ID>26</ID>
+      <TaskUID>22</TaskUID>
+      <ResourceUID>4</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.1</Units>
+      <Work>PT32H0M0S</Work>
+      <RegularWork>PT32H0M0S</RegularWork>
+      <RemainingWork>PT32H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-28T16:00:00</Finish>
+      <Cost>4600.00</Cost>
+      <RemainingCost>4600.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>27</UID>
+      <ID>27</ID>
+      <TaskUID>23</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT120H0M0S</Work>
+      <RegularWork>PT120H0M0S</RegularWork>
+      <RemainingWork>PT120H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-14T16:00:00</Finish>
+      <Cost>18000.00</Cost>
+      <RemainingCost>18000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
       <UID>28</UID>
       <ID>28</ID>
-      <TaskUID>21</TaskUID>
+      <TaskUID>23</TaskUID>
+      <ResourceUID>4</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT120H0M0S</Work>
+      <RegularWork>PT120H0M0S</RegularWork>
+      <RemainingWork>PT120H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-14T16:00:00</Finish>
+      <Cost>17250.00</Cost>
+      <RemainingCost>17250.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>29</UID>
+      <ID>29</ID>
+      <TaskUID>25</TaskUID>
+      <ResourceUID>1</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.35</Units>
+      <Work>PT70H0M0S</Work>
+      <RegularWork>PT70H0M0S</RegularWork>
+      <RemainingWork>PT70H0M0S</RemainingWork>
+      <Start>2027-05-31T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Cost>11375.00</Cost>
+      <RemainingCost>11375.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>30</UID>
+      <ID>30</ID>
+      <TaskUID>25</TaskUID>
+      <ResourceUID>5</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.3</Units>
+      <Work>PT60H0M0S</Work>
+      <RegularWork>PT60H0M0S</RegularWork>
+      <RemainingWork>PT60H0M0S</RemainingWork>
+      <Start>2027-05-31T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Cost>8250.00</Cost>
+      <RemainingCost>8250.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>31</UID>
+      <ID>31</ID>
+      <TaskUID>25</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.35</Units>
+      <Work>PT70H0M0S</Work>
+      <RegularWork>PT70H0M0S</RegularWork>
+      <RemainingWork>PT70H0M0S</RemainingWork>
+      <Start>2027-05-31T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Cost>10500.00</Cost>
+      <RemainingCost>10500.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>32</UID>
+      <ID>32</ID>
+      <TaskUID>26</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.6</Units>
+      <Work>PT96H0M0S</Work>
+      <RegularWork>PT96H0M0S</RegularWork>
+      <RemainingWork>PT96H0M0S</RemainingWork>
+      <Start>2027-05-17T08:00:00</Start>
+      <Finish>2027-06-11T16:00:00</Finish>
+      <Cost>14400.00</Cost>
+      <RemainingCost>14400.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>33</UID>
+      <ID>33</ID>
+      <TaskUID>26</TaskUID>
       <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.4</Units>
       <Work>PT64H0M0S</Work>
       <RegularWork>PT64H0M0S</RegularWork>
       <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-04-05T08:00:00</Start>
-      <Finish>2027-04-30T16:00:00</Finish>
+      <Start>2027-05-17T08:00:00</Start>
+      <Finish>2027-06-11T16:00:00</Finish>
       <Cost>12000.00</Cost>
       <RemainingCost>12000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>29</UID>
-      <ID>29</ID>
-      <TaskUID>21</TaskUID>
-      <ResourceUID>5</ResourceUID>
-      <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.4</Units>
-      <Work>PT64H0M0S</Work>
-      <RegularWork>PT64H0M0S</RegularWork>
-      <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-04-05T08:00:00</Start>
-      <Finish>2027-04-30T16:00:00</Finish>
-      <Cost>8800.00</Cost>
-      <RemainingCost>8800.00</RemainingCost>
-      <HasFixedRateUnits>1</HasFixedRateUnits>
-    </Assignment>
-    <Assignment>
-      <UID>30</UID>
-      <ID>30</ID>
-      <TaskUID>21</TaskUID>
+      <UID>34</UID>
+      <ID>34</ID>
+      <TaskUID>28</TaskUID>
       <ResourceUID>4</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
-      <Units>0.2</Units>
-      <Work>PT32H0M0S</Work>
-      <RegularWork>PT32H0M0S</RegularWork>
-      <RemainingWork>PT32H0M0S</RemainingWork>
+      <Units>0.4</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
       <Start>2027-04-05T08:00:00</Start>
-      <Finish>2027-04-30T16:00:00</Finish>
-      <Cost>4600.00</Cost>
-      <RemainingCost>4600.00</RemainingCost>
+      <Finish>2027-05-07T16:00:00</Finish>
+      <Cost>11500.00</Cost>
+      <RemainingCost>11500.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>31</UID>
-      <ID>31</ID>
-      <TaskUID>22</TaskUID>
+      <UID>35</UID>
+      <ID>35</ID>
+      <TaskUID>28</TaskUID>
+      <ResourceUID>3</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.3</Units>
+      <Work>PT60H0M0S</Work>
+      <RegularWork>PT60H0M0S</RegularWork>
+      <RemainingWork>PT60H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-07T16:00:00</Finish>
+      <Cost>9000.00</Cost>
+      <RemainingCost>9000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>36</UID>
+      <ID>36</ID>
+      <TaskUID>28</TaskUID>
+      <ResourceUID>1</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.3</Units>
+      <Work>PT60H0M0S</Work>
+      <RegularWork>PT60H0M0S</RegularWork>
+      <RemainingWork>PT60H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-05-07T16:00:00</Finish>
+      <Cost>9750.00</Cost>
+      <RemainingCost>9750.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>37</UID>
+      <ID>37</ID>
+      <TaskUID>29</TaskUID>
+      <ResourceUID>2</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-04-30T16:00:00</Finish>
+      <Cost>15000.00</Cost>
+      <RemainingCost>15000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>38</UID>
+      <ID>38</ID>
+      <TaskUID>29</TaskUID>
+      <ResourceUID>4</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-04-05T08:00:00</Start>
+      <Finish>2027-04-30T16:00:00</Finish>
+      <Cost>11500.00</Cost>
+      <RemainingCost>11500.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>39</UID>
+      <ID>39</ID>
+      <TaskUID>30</TaskUID>
+      <ResourceUID>5</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-05-03T08:00:00</Start>
+      <Finish>2027-05-28T16:00:00</Finish>
+      <Cost>11000.00</Cost>
+      <RemainingCost>11000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>40</UID>
+      <ID>40</ID>
+      <TaskUID>30</TaskUID>
+      <ResourceUID>2</ResourceUID>
+      <PercentWorkComplete>0</PercentWorkComplete>
+      <Units>0.5</Units>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-05-03T08:00:00</Start>
+      <Finish>2027-05-28T16:00:00</Finish>
+      <Cost>15000.00</Cost>
+      <RemainingCost>15000.00</RemainingCost>
+      <HasFixedRateUnits>1</HasFixedRateUnits>
+    </Assignment>
+    <Assignment>
+      <UID>41</UID>
+      <ID>41</ID>
+      <TaskUID>31</TaskUID>
       <ResourceUID>5</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.6</Units>
-      <Work>PT96H0M0S</Work>
-      <RegularWork>PT96H0M0S</RegularWork>
-      <RemainingWork>PT96H0M0S</RemainingWork>
-      <Start>2027-05-03T08:00:00</Start>
-      <Finish>2027-05-28T16:00:00</Finish>
-      <Cost>13200.00</Cost>
-      <RemainingCost>13200.00</RemainingCost>
+      <Work>PT120H0M0S</Work>
+      <RegularWork>PT120H0M0S</RegularWork>
+      <RemainingWork>PT120H0M0S</RemainingWork>
+      <Start>2027-05-31T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Cost>16500.00</Cost>
+      <RemainingCost>16500.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>32</UID>
-      <ID>32</ID>
-      <TaskUID>22</TaskUID>
+      <UID>42</UID>
+      <ID>42</ID>
+      <TaskUID>31</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.4</Units>
-      <Work>PT64H0M0S</Work>
-      <RegularWork>PT64H0M0S</RegularWork>
-      <RemainingWork>PT64H0M0S</RemainingWork>
-      <Start>2027-05-03T08:00:00</Start>
-      <Finish>2027-05-28T16:00:00</Finish>
-      <Cost>10400.00</Cost>
-      <RemainingCost>10400.00</RemainingCost>
+      <Work>PT80H0M0S</Work>
+      <RegularWork>PT80H0M0S</RegularWork>
+      <RemainingWork>PT80H0M0S</RemainingWork>
+      <Start>2027-05-31T08:00:00</Start>
+      <Finish>2027-07-02T16:00:00</Finish>
+      <Cost>13000.00</Cost>
+      <RemainingCost>13000.00</RemainingCost>
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>33</UID>
-      <ID>33</ID>
-      <TaskUID>24</TaskUID>
+      <UID>43</UID>
+      <ID>43</ID>
+      <TaskUID>33</TaskUID>
       <ResourceUID>4</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.5</Units>
@@ -1528,9 +1921,9 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>34</UID>
-      <ID>34</ID>
-      <TaskUID>24</TaskUID>
+      <UID>44</UID>
+      <ID>44</ID>
+      <TaskUID>33</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.3</Units>
@@ -1544,9 +1937,9 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>35</UID>
-      <ID>35</ID>
-      <TaskUID>24</TaskUID>
+      <UID>45</UID>
+      <ID>45</ID>
+      <TaskUID>33</TaskUID>
       <ResourceUID>5</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.2</Units>
@@ -1560,9 +1953,9 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>36</UID>
-      <ID>36</ID>
-      <TaskUID>25</TaskUID>
+      <UID>46</UID>
+      <ID>46</ID>
+      <TaskUID>34</TaskUID>
       <ResourceUID>2</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.5</Units>
@@ -1576,9 +1969,9 @@ Framework Notice: Adapted from the FinOps Foundation Framework and FOCUS 1.1 und
       <HasFixedRateUnits>1</HasFixedRateUnits>
     </Assignment>
     <Assignment>
-      <UID>37</UID>
-      <ID>37</ID>
-      <TaskUID>25</TaskUID>
+      <UID>47</UID>
+      <ID>47</ID>
+      <TaskUID>34</TaskUID>
       <ResourceUID>1</ResourceUID>
       <PercentWorkComplete>0</PercentWorkComplete>
       <Units>0.5</Units>

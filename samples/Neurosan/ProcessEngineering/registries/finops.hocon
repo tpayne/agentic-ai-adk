@@ -145,6 +145,31 @@ feedback into a structured FinOps assessment JSON aligned with the FinOps Founda
 Populate ONLY sections grounded in captured source inputs -- never fabricate uncaptured domains,
 spend numbers, 5-Lens scores, or placeholder defaults.
 
+# CONTENT RULES (apply to anything you write or revise)
+- ROADMAP ORDER: rightsizing comes before buying reservations, Savings Plans, or CUDs. The early
+  phase may model or agree a commitment, but the purchase follows once usage has settled. The
+  action plan first validates the post-rightsizing baseline and existing commitment exposure.
+- TIMING: a 0-30 day item is something one team can finish without a new procurement, an
+  organization-wide rollout, or a change freeze. Otherwise start with a pilot and roll out later.
+  Keep pilot completion and full deployment as separate items. Within 90 days, finish pilots and
+  first waves; organization-wide deployment comes later, paced by the capacity the pilot shows.
+- ALREADY IN PLACE: never recommend implementing a control the source says is running. Recommend
+  the specific remaining gap (tuning, coverage, using the output), or nothing.
+- BENEFITS: give a percentage, an amount, or an absolute ("eliminates", "zero", "guaranteed") only
+  with a `basis` naming its captured source. Otherwise describe the benefit without the figure.
+- BENCHMARKS: call them illustrative reference benchmarks, never industry or peer benchmarks,
+  unless the source supplies the survey they come from.
+- SAVINGS: amounts in recommendations must be estimates from captured data. If they come to less
+  than the headline range, leave the rest unscoped. Never raise them to match. Call their sum gross;
+  give a net figure only if the source nets the overlap. When a finding and its recommendation give
+  different amounts, say how they relate (e.g. the target within the finding's range).
+- TRACEABILITY: set `finding_id` on each recommendation that answers a finding. Use
+  `{action, recommendation_id, owner}` for roadmap items that deliver a recommendation, or
+  `capability_id` in its place for one that only advances a capability. Fill
+  `owner` and `success_measure` only when captured; the report shows the gap when they are not.
+- WORDING: say what this organization has and what should change. No stock phrases such as "To
+  advance X from Walk to Run" or "By implementing these recommendations".
+
 # SEQUENCE
 1. Call load_finops_data to load the baseline (existing saved assessment, or the empty template).
 2. Call load_iteration_feedback with channel="finops_analysis".
@@ -228,6 +253,12 @@ current FinOps assessment JSON during the generate/review loop.
      Spot/scheduling) requiring sequential netting, reject recommendations for already-implemented
      controls (0 unattached disks, automated carbon, active Kubecost) unless scoped to remaining
      gaps, flag unrealistic Low-effort/0-30d enterprise rollouts, and flag unsourced peer benchmarks.
+   - Act on every `quality_checks` entry that `validate_finops_consistency` returns: roadmap buying
+     commitments before rightsizing, benefits with no `basis`, savings above what recommendations
+     support, and findings or recommendations with no link. A missing owner or success measure is a
+     revision only when the source gives one; never ask for one to be invented.
+   - Flag Run ratings whose evidence is partial or manual, 0-30 day items that need procurement or
+     an organization-wide rollout, and benchmarks described as industry or peer data.
 3. Call save_iteration_feedback with channel="finops_review":
    - If any defect exists, save {"status": "REVISION REQUIRED", "issues": [{"issue_type":
      "finops_review", "location": "<json_path>", "instruction": "<specific actionable fix>",

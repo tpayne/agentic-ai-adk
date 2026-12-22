@@ -10,7 +10,7 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 
 | Sample File | Domain / Scope | Slides | Native Charts | Structured Tables | Source Example Data |
 |---|---|:---:|:---:|:---:|---|
-| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 17 | 1 (+7 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
+| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 18 | 1 (+7 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
 | **[`itsm_maturity_assessment_executive_deck.pptx`](itsm_maturity_assessment_executive_deck.pptx)** | Vendor-Neutral Enterprise ITSM Maturity Assessment v2.0 (4 Domains × 24 Practices + Heatmap + Maturity Journey + Confidence/KPI Correlation + Top 5 Risks; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO) | 21 | 1 (+10 Dashboard Graphics) | 4 | [`examples/ITSM_Maturity/itsm_maturity_data.json`](../ITSM_Maturity/itsm_maturity_data.json) |
 | **[`architecture_hld_executive_deck.pptx`](architecture_hld_executive_deck.pptx)** | System Architecture & High-Level Design (HLD) | 10 | 1 | 2 | [`examples/HAMSAMHLD/design_data.json`](../HAMSAMHLD/design_data.json) |
 | **[`process_engineering_executive_deck.pptx`](process_engineering_executive_deck.pptx)** | Business Process Engineering & Optimization | 9 | 1 | 2 | [`examples/HAMCM/process_data.json`](../HAMCM/process_data.json) |
@@ -25,10 +25,10 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 - **Slide 1**: Executive Cover with Client Scope, Advisory Lead, Current/Target/Benchmark Maturity Badge, and CC BY 4.0 Attribution & Non-Endorsement Footnote
 - **Slide 2**: Agenda
 - **Slide 3**: Financial KPI Scorecard (Spend, Maturity, Savings, Commitment Coverage) + Strengths & Gaps
-- **Slide 4**: FinOps Foundation Maturity Overview vs. Industry Benchmark (Semi-Circular Gauges + 4-Domain Bar Chart)
+- **Slide 4**: FinOps Foundation Maturity Overview vs. Illustrative Benchmark (Semi-Circular Gauges + 4-Domain Bar Chart)
 - **Slide 5**: Scoring Methodology & Capability Weighting Model (4 Domains × 22 Capabilities Percentage Weights)
 - **Slide 6**: Full FinOps Foundation Maturity Dashboard (6-Panel Graphic across all 4 Domains & 22 Capabilities)
-- **Slide 7**: CFO Cloud Spend & Addressable Savings Waterfall Bridge (Annualized Run-Rate Reduction)
+- **Slide 7**: Savings Opportunity: Quantified vs. Not Yet Scoped (Gross Recommendation Savings and Unvalidated Remainder)
 - **Slide 8**: FinOps Foundation Domain Evaluation Matrix (with RUN/WALK/CRAWL badges & Priority Actions)
 - **Slide 9**: 5-Lens Capability Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
 - **Slide 10**: 5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard (Spider Chart + Lens Gap Callouts)

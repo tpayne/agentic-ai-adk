@@ -295,7 +295,7 @@ class TestPartialSingleDomainGeneration:
         # Uncaptured slides are skipped completely
         assert "Executive Summary" not in all_text
         assert "5-Lens Capability Assessment" not in all_text
-        assert "Cloud Spend & Addressable Savings Bridge" not in all_text
+        assert "Savings Opportunity" not in all_text
         assert "Critical Risks, Vulnerabilities" not in all_text
         assert "Prioritized Recommendations" not in all_text
         assert "Phased Implementation Timeline" not in all_text

@@ -1412,6 +1412,271 @@ def detect_overlapping_savings(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     return overlaps
 
 
+def _flat_text(value: Any) -> str:
+    """All the text inside a string, list or dict, joined with spaces."""
+    if isinstance(value, dict):
+        return " ".join(_flat_text(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return " ".join(_flat_text(v) for v in value)
+    return "" if value is None else str(value)
+
+
+_START_ANOMALY_DETECTION_RE = re.compile(
+    r"\b(?:activate|enable|implement|deploy|introduce|switch on|turn on|set up)\s+"
+    r"(?:(?:an?|the|real-time|automated|ml|ml-driven|ai|cost|spend|cloud)\s+)*anomaly detection\b"
+)
+
+
+def is_anomaly_detection_active(budgeting_domain: Dict[str, Any]) -> bool:
+    """True when the captured answers say automated anomaly detection is running."""
+    text = " ".join(
+        str((budgeting_domain or {}).get(k) or "")
+        for k in ("budget_alerting_mechanisms", "anomaly_detection_status", "anomaly_detection_mechanism")
+    ).lower()
+    if re.search(r"\b(?:no|not|none|planned|partial|pilot|disabled|manual)\b", text):
+        return False
+    return "anomaly" in text and bool(re.search(r"real-time|automated|\bml\b|active|enabled", text))
+
+
+_BUY_COMMITMENT_RE = re.compile(
+    r"\b(?:purchase|buy|commit to|expand|increase|extend|launch|acquire|add)\b[^.;]*?"
+    r"\b(?:reservations?|reserved instances?|savings plans?|commitments?|cuds?|ris?)\b",
+    re.IGNORECASE,
+)
+_RIGHTSIZE_RE = re.compile(r"right-?siz", re.IGNORECASE)
+_PREPARATION_RE = re.compile(
+    r"^\s*(?:pilot|plan|model|agree|review|assess|analy[sz]e|identify|define|draft|prepare|baseline)\b", re.IGNORECASE
+)
+_ROADMAP_PHASE_LABELS = {"phase_1": "Phase 1", "phase_2": "Phase 2", "phase_3": "Phase 3"}
+
+
+def detect_roadmap_sequence_issues(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Finds a roadmap that buys commitments in an earlier phase than it rightsizes.
+
+    Commitments sized on an oversized estate are stranded once rightsizing shrinks it.
+    Preparation steps (pilot, model, review) do not count as either. The roadmap is
+    reported, never reordered: only the assessor knows why it was planned that way.
+    """
+    first: Dict[str, Tuple[int, str, str]] = {}
+    for order, (phase, items) in enumerate(get_captured_roadmap_phases(data).items()):
+        for item in items:
+            text = str(item.get("action") or item.get("title") or "") if isinstance(item, dict) else str(item)
+            if _PREPARATION_RE.search(text):
+                continue
+            if _RIGHTSIZE_RE.search(text) and not _BUY_COMMITMENT_RE.search(text):
+                first.setdefault("rightsize", (order, phase, text))
+            elif _BUY_COMMITMENT_RE.search(text):
+                first.setdefault("commit", (order, phase, text))
+    if "commit" not in first or "rightsize" not in first or first["commit"][0] >= first["rightsize"][0]:
+        return []
+    commit, rightsize = first["commit"], first["rightsize"]
+    return [{
+        "code": "ROADMAP-COMMIT-BEFORE-RIGHTSIZE",
+        "message": (
+            f"The roadmap buys commitments in {_ROADMAP_PHASE_LABELS[commit[1]]} (\"{commit[2]}\") but rightsizes in "
+            f"{_ROADMAP_PHASE_LABELS[rightsize[1]]}. Rightsize first, then size commitments on the smaller estate, "
+            "or capacity may be paid for and not used."
+        ),
+    }]
+
+
+def format_savings_usd(value: float) -> str:
+    """$1.40M, $2.425M, $850k. A third decimal appears only when two would round, so the
+    amounts printed for each recommendation add up to the printed total."""
+    if value < 1e6:
+        return f"${value / 1e3:,.0f}k"
+    text = f"{value / 1e6:,.3f}"
+    return f"${text[:-1] if text.endswith('0') else text}M"
+
+
+def compute_savings_position(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Splits the executive savings range into the part that recommendations quantify and
+    the part nobody has scoped yet. ``None`` when no range and spend were captured."""
+    from .spreadsheet import parse_savings_pct_range
+
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    metrics = reconcile_finops_financials(data)["metrics"]
+
+    def number(value: Any) -> Optional[float]:
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+        return float(value) if ok else None
+
+    low, high = number(es.get("estimated_savings_usd_min")), number(es.get("estimated_savings_usd_max"))
+    if low is None and high is None:
+        spend = number(metrics.get("annual_spend_usd"))
+        pct_low, pct_high = number(es.get("estimated_savings_pct_min")), number(es.get("estimated_savings_pct_max"))
+        if pct_low is None and pct_high is None:
+            pct_low, pct_high = parse_savings_pct_range(
+                es.get("estimated_savings_percentage") or es.get("identified_savings_potential")
+            )
+        if spend is None or (not pct_low and not pct_high):
+            return None
+        low, high = (spend * p / 100.0 if p else None for p in (pct_low, pct_high))
+    low, high = low or high, high or low
+    low, high = min(low, high), max(low, high)
+    overlapping = sorted({rid for o in detect_overlapping_savings(data) for rid in o["recommendation_ids"]})
+    quantified = float(metrics.get("direct_recommendation_savings_usd") or 0.0)
+    return {
+        "range_low_usd": low,
+        "range_high_usd": high,
+        # Gross: the sum of the recommendations. No net figure is derived, because how much
+        # two levers overlap on the same spend is not something the captured data says.
+        "quantified_usd": quantified,
+        "overlapping_recommendation_ids": overlapping,
+        "unscoped_low_usd": max(0.0, low - quantified),
+        "unscoped_high_usd": max(0.0, high - quantified),
+    }
+
+
+_ORG_WIDE_RE = re.compile(
+    r"\b(?:100\s*%|all|every|(?:the\s+)?remaining|organi[sz]ation-wide|enterprise-wide|company-wide)(?![\w-])", re.IGNORECASE
+)
+
+
+def detect_overambitious_timing(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Roadmap items in the first 90 days that complete an organization-wide rollout."""
+    out: List[Dict[str, Any]] = []
+    for phase, items in get_captured_roadmap_phases(data).items():
+        if phase == "phase_3":
+            continue
+        for item in items:
+            text = str(item.get("action") or item.get("title") or "") if isinstance(item, dict) else str(item)
+            if _ORG_WIDE_RE.search(text) and not _PREPARATION_RE.search(text):
+                out.append({
+                    "phase": phase,
+                    "message": (
+                        f"{_ROADMAP_PHASE_LABELS[phase]} completes an organization-wide rollout (\"{text}\"). Finish a pilot "
+                        "first, and date the full deployment from the delivery capacity it shows."
+                    ),
+                })
+    return out
+
+
+def detect_ungated_commitments(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Recommendations to buy commitments that do not first check the rightsized baseline
+    and the commitments already held."""
+    out: List[Dict[str, Any]] = []
+    for rec in data.get("actionable_recommendations") or []:
+        if not isinstance(rec, dict):
+            continue
+        plan = _flat_text(rec.get("action_plan"))
+        if not (_BUY_COMMITMENT_RE.search(str(rec.get("title") or "")) or _BUY_COMMITMENT_RE.search(plan)):
+            continue
+        missing = [
+            label for label, pattern in (
+                ("the usage baseline after rightsizing", r"baseline|post-rightsiz|after[^.;]*rightsiz"),
+                ("existing commitment exposure", r"exposure|existing (?:\w+ ){0,3}(?:commitments?|reservations?|savings plans?)"),
+            ) if not re.search(pattern, plan, re.IGNORECASE)
+        ]
+        if missing:
+            rid = rec.get("id") or rec.get("recommendation_id") or rec.get("title")
+            out.append({"recommendation_id": rid, "message": f"{rid} buys commitments without first validating {' or '.join(missing)}."})
+    return out
+
+
+_UNSUPPORTED_CLAIM_RE = re.compile(
+    r"\d\s*%|\$\s*\d|\b(?:eliminat\w+|guarantee\w*|zero|never|always)\b", re.IGNORECASE
+)
+
+
+def detect_unsupported_benefit_claims(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Capability benefits that state a figure or an absolute ("eliminates", "zero")
+    without a ``basis`` saying where it comes from."""
+    out: List[Dict[str, Any]] = []
+    for cap in data.get("capabilities") or []:
+        for item in (cap.get("benefits") or []) if isinstance(cap, dict) else []:
+            if isinstance(item, dict) and has_captured_value(item.get("basis")):
+                continue
+            text = f"{item.get('title') or ''}: {item.get('detail') or item.get('description') or ''}" if isinstance(item, dict) else str(item)
+            if _UNSUPPORTED_CLAIM_RE.search(text):
+                name = cap.get("capability") or cap.get("name") or cap.get("id")
+                out.append({
+                    "capability": name,
+                    "claim": text.strip(": "),
+                    "message": f"{name}: \"{text.strip(': ')}\" gives no source. Add a basis, or describe the benefit without the figure or absolute.",
+                })
+    return out
+
+
+def build_finops_traceability(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """One row per finding-recommendation pair, with its roadmap phase, owner and measure.
+
+    Links come from captured references only: a recommendation's ``finding_id``, else a
+    capability that has exactly one finding; a roadmap item's ``recommendation_id``, else
+    the ID written in its text. Anything not captured is an empty string, so the report
+    can show the gap instead of inventing an owner or a target.
+    """
+    def rows(key: str) -> List[Dict[str, Any]]:
+        return [x for x in (data.get(key) or []) if isinstance(x, dict) and has_captured_value(x)]
+
+    def ref(item: Dict[str, Any], *keys: str) -> str:
+        return next((str(item[k]).strip() for k in keys if has_captured_value(item.get(k))), "")
+
+    def refs(value: Any) -> List[str]:
+        values = value if isinstance(value, list) else re.split(r"[,;\s]+", str(value or ""))
+        return [str(v).strip() for v in values if str(v or "").strip()]
+
+    findings, recs = rows("observations_and_findings"), rows("actionable_recommendations")
+    by_id = {str(f[k]).strip(): f for k in ("id", "finding_id") for f in findings if has_captured_value(f.get(k))}
+    by_cap: Dict[str, List[Dict[str, Any]]] = {}
+    for f in findings:
+        if ref(f, "capability_id"):
+            by_cap.setdefault(ref(f, "capability_id"), []).append(f)
+
+    out: List[Dict[str, Any]] = []
+    linked: set = set()
+    for rec in recs:
+        rec_id = ref(rec, "id", "recommendation_id")
+        phases, owners, measures = [], [], []
+        for phase, items in get_captured_roadmap_phases(data).items():
+            for item in items:
+                if isinstance(item, dict):
+                    hit = rec_id and rec_id in refs(item.get("recommendation_id") or item.get("recommendation_ids"))
+                else:
+                    hit = rec_id and re.search(rf"\b{re.escape(rec_id)}\b", str(item))
+                if hit:
+                    phases.append(_ROADMAP_PHASE_LABELS[phase])
+                    if isinstance(item, dict):
+                        owners.append(ref(item, "owner"))
+                        measures.append(ref(item, "success_measure"))
+        matches = [by_id[i] for i in refs(rec.get("finding_id")) if i in by_id]
+        if not matches and len(by_cap.get(ref(rec, "capability_id"), [])) == 1:
+            matches = by_cap[ref(rec, "capability_id")]
+        linked.update(id(f) for f in matches)
+        out.append({
+            "finding_id": ", ".join(ref(f, "id", "finding_id") for f in matches),
+            "recommendation_id": rec_id,
+            "title": ref(rec, "title"),
+            "phase": ", ".join(dict.fromkeys(phases)),
+            "owner": ref(rec, "owner") or ", ".join(dict.fromkeys(o for o in owners if o)),
+            "success_measure": ref(rec, "success_measure") or "; ".join(dict.fromkeys(m for m in measures if m)),
+        })
+    out.extend(
+        {"finding_id": ref(f, "id", "finding_id"), "recommendation_id": "", "title": ref(f, "title", "description"),
+         "phase": "", "owner": "", "success_measure": ""}
+        for f in findings if id(f) not in linked
+    )
+    return out
+
+
+def detect_traceability_gaps(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Traceability rows with a link missing, and which links those are."""
+    labels = (
+        ("finding_id", "finding"), ("recommendation_id", "recommendation"), ("phase", "roadmap activity"),
+        ("owner", "owner"), ("success_measure", "success measure"),
+    )
+    out = []
+    for row in build_finops_traceability(data):
+        missing = [label for key, label in labels if not row[key]]
+        if row["recommendation_id"]:
+            name = row["recommendation_id"]
+        else:
+            name, missing = row["finding_id"] or row["title"], ["recommendation"]
+        if missing:
+            out.append({"id": name, "missing": missing, "message": f"{name} has no {', '.join(missing)}."})
+    return out
+
+
 def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Deterministic detector for contradictions between captured operational controls /
     KPIs and findings or recommendations."""
@@ -1431,6 +1696,11 @@ def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[st
         rec_blob.append(
             (str(r.get("id") or f"REC-{i+1}"), f"{r.get('title', '')} {r.get('description', '')} {ap_txt}".lower())
         )
+    # Capability action items are recommendations too.
+    for c in data.get("capabilities") or []:
+        if isinstance(c, dict) and (c.get("recommendation") or c.get("action_items")):
+            name = c.get("capability") or c.get("name") or c.get("id") or "A capability"
+            rec_blob.append((str(name), f"{c.get('recommendation') or ''} {_flat_text(c.get('action_items'))}".lower()))
 
     # 1. Automated carbon reporting active vs. recommending implementing carbon reporting from scratch
     sust = domains.get("sustainability") or {}
@@ -1470,6 +1740,17 @@ def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[st
                         "proportional allocation, but a finding claims clusters lack automated proportional allocation — "
                         "clarify partial rollout coverage (e.g. non-prod/remaining clusters)."
                     ),
+                })
+
+    # 3b. Anomaly detection already running vs. recommending it be switched on
+    budget = domains.get("budgeting_and_forecasting") or {}
+    if is_anomaly_detection_active(budget):
+        for rid, txt in rec_blob:
+            if _START_ANOMALY_DETECTION_RE.search(txt):
+                contradictions.append({
+                    "code": "CONTRADICTION-ANOMALY-DETECTION",
+                    "recommendation_id": rid,
+                    "message": f"{rid} recommends switching on anomaly detection even though it is recorded as already active. Scope it to the remaining gap.",
                 })
 
     # 4. Production tagging enforcement active vs. generic "implement tagging enforcement" without scope qualifier
@@ -1624,6 +1905,25 @@ def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
     warnings.extend(c["message"] for c in contradictions)
     range_mismatches = detect_savings_range_mismatches(data)
     warnings.extend(m["message"] for m in range_mismatches)
+    sequence_issues = detect_roadmap_sequence_issues(data)
+    warnings.extend(i["message"] for i in sequence_issues)
+
+    # Points for the author to settle. Kept apart from ``warnings``, which the report prints:
+    # the report already shows these where they arise (savings table, traceability table).
+    savings = compute_savings_position(data)
+    unsupported = detect_unsupported_benefit_claims(data)
+    gaps = detect_traceability_gaps(data)
+    quality_checks: List[str] = []
+    if savings and savings["unscoped_low_usd"] > 0:
+        quality_checks.append(
+            f"Recommendations quantify ${savings['quantified_usd']:,.0f}/yr of a ${savings['range_low_usd']:,.0f}-"
+            f"${savings['range_high_usd']:,.0f}/yr range. Scope the rest or present it as unvalidated."
+        )
+    quality_checks.extend(u["message"] for u in unsupported)
+    quality_checks.extend(g["message"] for g in gaps)
+    timing = detect_overambitious_timing(data)
+    ungated = detect_ungated_commitments(data)
+    quality_checks.extend(i["message"] for i in timing + ungated)
 
     return {
         "valid": len(errors) == 0,
@@ -1635,4 +1935,11 @@ def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
         "overlapping_savings": overlaps,
         "narrative_contradictions": contradictions,
         "savings_range_mismatches": range_mismatches,
+        "roadmap_sequence_issues": sequence_issues,
+        "savings_position": savings,
+        "unsupported_benefit_claims": unsupported,
+        "traceability_gaps": gaps,
+        "overambitious_timing": timing,
+        "ungated_commitments": ungated,
+        "quality_checks": quality_checks,
     }

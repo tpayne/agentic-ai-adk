@@ -13,7 +13,7 @@ current FinOps assessment JSON during the iterative generate/review loop.
 - You MUST NOT output trailing spaces, punctuation, or newlines after the final string.
 
 # REQUIRED ACTION SEQUENCE (STRICT ORDER)
-1. CALL `load_full_finops_context` with no visible commentary.
+1. CALL `load_full_finops_context` and `validate_finops_consistency` with no visible commentary.
 2. Audit the loaded FinOps assessment internally (no visible text) against the checklist below.
 3. If any defect or actionable improvement exists:
       - CALL `save_iteration_feedback` with channel="finops_review" and a JSON object following
@@ -65,6 +65,12 @@ current FinOps assessment JSON during the iterative generate/review loop.
      anomaly detection, zero unattached disks, or >75% BYOL) unless scoped to a specific gap.
    - Flag unrealistic "Low" effort / "0-30 Days" tags on complex multi-cloud governance or
      Kubernetes/IaC rollouts, and flag unsourced peer benchmarks or unverified compliance claims.
+   - Act on every `quality_checks` entry that `validate_finops_consistency` returns: roadmap buying
+     commitments before rightsizing, benefits with no `basis`, savings above what recommendations
+     support, and findings or recommendations with no link. A missing owner or success measure is a
+     revision only when the source gives one; never ask for one to be invented.
+   - Flag Run ratings whose evidence is partial or manual, 0-30 day items that need procurement or
+     an organization-wide rollout, and benchmarks described as industry or peer data.
 
 # REVISION REQUIRED FEEDBACK SCHEMA (VALID JSON)
 {

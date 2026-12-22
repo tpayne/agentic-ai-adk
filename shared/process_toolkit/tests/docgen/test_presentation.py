@@ -307,11 +307,12 @@ def test_finops_waterfall_math_reconciles_exactly_and_roadmap_uses_client_data(c
     deck_path = generate_finops_deck(data, process_name="BridgeCorp")
     prs = pptx.Presentation(deck_path)
     content_texts = [_slide_text(s) for s in list(prs.slides)[2:]]
-    # Waterfall slide callout uses the exact reconciled waterfall numbers
-    wf_slides = [t for t in content_texts if "Addressable Savings Waterfall" in t]
+    # The savings slide states the gross quantified amount and projects no end-state spend
+    wf_slides = [t for t in content_texts if "Quantified vs. Not Yet Scoped" in t]
     assert len(wf_slides) == 1
-    assert f"-${bridge['total_savings_m']:.1f}M/yr" in wf_slides[0]
-    assert f"${bridge['optimized_m']:.1f}M" in wf_slides[0]
+    assert "$2.45M/yr gross" in wf_slides[0]
+    assert "unvalidated" in wf_slides[0]
+    assert not any(f"${bridge['optimized_m']:.1f}M" in t for t in content_texts)
     # Roadmap slide uses client roadmap data instead of hardcoded fallback
     rm_slides = [t for t in content_texts if "Phased Implementation Timeline" in t]
     assert len(rm_slides) == 1

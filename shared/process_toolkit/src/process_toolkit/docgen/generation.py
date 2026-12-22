@@ -19,8 +19,10 @@ from datetime import datetime
 from typing import Any, Optional
 
 import docx
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 
 from process_toolkit import paths
 from process_toolkit.filenames import safe_filename_component
@@ -1241,6 +1243,8 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
 
     # Configure running header & confidential footer (suppressed on cover page)
     for sec in doc.sections:
+        # The default 1.25" margins left 6.0" of width for charts drawn up to 6.5" wide.
+        sec.left_margin = sec.right_margin = Inches(1.0)
         sec.different_first_page_header_footer = True
         hdr_p = sec.header.paragraphs[0]
         hdr_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
@@ -1249,14 +1253,31 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         hdr_r.font.color.rgb = RGBColor(100, 116, 139)
 
         ftr_p = sec.footer.paragraphs[0]
+        # The theme has already written "Confidential" here; adding to it ran the two together.
+        ftr_p.clear()
         ftr_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        ftr_p.paragraph_format.tab_stops.add_tab_stop(
+            sec.page_width - sec.left_margin - sec.right_margin, WD_TAB_ALIGNMENT.RIGHT
+        )
         ftr_r = ftr_p.add_run(
             f"Private and Confidential — Prepared exclusively for {org_name}. "
-            f"Adapted from the FinOps Foundation Framework (CC BY 4.0)."
+            f"FinOps Framework content: CC BY 4.0."
         )
         ftr_r.italic = True
-        ftr_r.font.size = Pt(8.0)
-        ftr_r.font.color.rgb = RGBColor(100, 116, 139)
+        page_r = ftr_p.add_run("\tPage ")
+        field_runs = []
+        for kind, text in (("begin", ""), ("instr", " PAGE "), ("separate", ""), ("text", "1"), ("end", "")):
+            if kind in ("instr", "text"):
+                el = OxmlElement("w:instrText" if kind == "instr" else "w:t")
+                el.text = text
+            else:
+                el = OxmlElement("w:fldChar")
+                el.set(qn("w:fldCharType"), kind)
+            field_runs.append(ftr_p.add_run())
+            field_runs[-1]._r.append(el)
+        for run in (ftr_r, page_r, *field_runs):
+            run.font.size = Pt(8.0)
+            run.font.color.rgb = RGBColor(100, 116, 139)
 
     # Generate FinOps visual charts strictly for captured sections
     chart_bundle = None
@@ -1331,9 +1352,9 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
             version=version,
             author=str(assessor) if has_captured_value(assessor) else org_name,
             description="FinOps maturity assessment report generated from captured assessment data.",
+            # Not the assessment date, which the cover shows separately.
+            date_label="Generated On",
         )
-
-        add_iso_page_break(doc)
         _add_finops_attribution_notice_section(doc, org_name=org_name)
 
         add_iso_page_break(doc)
@@ -1344,19 +1365,30 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         # ---- BODY SECTIONS (only insert page breaks between sections that actually render) ----
         any_rendered = False
 
+        # Short sections follow on from the one before; on a page of their own they left most of it blank.
+        flowing = {
+            _add_finops_domains_section,
+            _add_finops_lens_assessments_section,
+            _add_finops_findings_section,
+            _add_finops_recommendations_section,
+            _add_finops_roadmap_section,
+            _add_finops_glossary_section,
+        }
+
         def _render_section(fn, *args, **kwargs) -> bool:
             nonlocal any_rendered
             # Peek whether a page break is needed only if the section actually adds content
             before_paras = len(doc.paragraphs)
             before_tables = len(doc.tables)
-            if any_rendered:
+            breaks = any_rendered and fn not in flowing
+            if breaks:
                 add_iso_page_break(doc)
             did_render = fn(*args, **kwargs)
             if did_render:
                 any_rendered = True
                 return True
             # Remove the speculative page break if section skipped
-            if any_rendered and len(doc.paragraphs) == before_paras + 1 and len(doc.tables) == before_tables:
+            if breaks and len(doc.paragraphs) == before_paras + 1 and len(doc.tables) == before_tables:
                 p_el = doc.paragraphs[-1]._element
                 p_el.getparent().remove(p_el)
             return False
@@ -1388,7 +1420,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
                 any_rendered = True
                 sec_num += 1
 
-        if chart_bundle and chart_bundle.get("full_dashboard"):
+        if chart_bundle and (chart_bundle.get("capability_ratings") or chart_bundle.get("full_dashboard")):
             if _render_section(
                 _add_finops_maturity_dashboard_section,
                 doc,
@@ -1403,7 +1435,6 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
                 doc,
                 chart_bundle["profile"],
                 heading=f"{sec_num}.0 FinOps Capabilities Assessment Detail",
-                domain_charts=chart_bundle.get("domain_charts"),
             ):
                 sec_num += 1
 
@@ -1455,6 +1486,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
             data.get("actionable_recommendations"),
             heading=f"{sec_num}.0 Prioritized Recommendations",
             chart_bundle=chart_bundle,
+            data=data,
         ):
             sec_num += 1
         if _render_section(
@@ -1486,7 +1518,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         _render_section(_add_additional_data_section, doc, data, consumed_keys)
 
         tidy_finops_punctuation(doc)
-        finalize_standard_document(doc)
+        finalize_standard_document(doc, compact_pagination=True, static_toc_entries=True)
 
         # Save -- derive filename stem from the captured organization name
         # (matching presentation.py's `{org}_FinOps_Executive_Deck.pptx` convention)

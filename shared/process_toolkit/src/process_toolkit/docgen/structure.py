@@ -460,6 +460,7 @@ def _add_version_history_table(
     version: str,
     author: str,
     description: str = "Initial generated process specification",
+    date_label: str = "Date",
 ) -> None:
     """Add a basic version history table derived from JSON or defaults."""
     try:
@@ -468,7 +469,7 @@ def _add_version_history_table(
         table = doc.add_table(rows=1, cols=4)
         hdr_cells = table.rows[0].cells
         hdr_cells[0].text = "Version"
-        hdr_cells[1].text = "Date"
+        hdr_cells[1].text = date_label
         hdr_cells[2].text = "Author"
         hdr_cells[3].text = "Description"
 
@@ -553,7 +554,7 @@ def _ensure_toc_styles(doc: docx.Document) -> None:
         fmt.tab_stops.add_tab_stop(right, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
 
 
-def _populate_toc_fallback(doc: docx.Document) -> None:
+def _populate_toc_fallback(doc: docx.Document, *, static_entries: bool = False) -> None:
     """Replaces the 'Update Field' placeholder with a real Table of Contents: one
     paragraph per Heading 1 / Heading 2, linked to its heading, with a dotted
     leader and a page number.
@@ -562,6 +563,10 @@ def _populate_toc_fallback(doc: docx.Document) -> None:
     via `w:updateFields`. Other readers show the linked entries, one per line,
     without page numbers until the index is refreshed there: only a program that
     lays out the pages can know them.
+
+    With `static_entries` the list is not wrapped in a TOC field. Each entry keeps its own
+    page-reference field, which Word and LibreOffice both fill in, so a PDF made without
+    opening Word has page numbers too. Headings added later by hand are not picked up.
     """
     try:
         fld = next(
@@ -634,7 +639,7 @@ def _populate_toc_fallback(doc: docx.Document) -> None:
             entry = Paragraph(OxmlElement("w:p"), heading._parent)
             toc_p.addprevious(entry._p)
             entry.style = doc.styles[f"toc {level}"]
-            if idx == 0:
+            if idx == 0 and not static_entries:
                 for el in (_fld_char("begin"), _text("w:instrText", f" {instr} "), _fld_char("separate")):
                     entry._p.append(el)
             link = OxmlElement("w:hyperlink")
@@ -651,7 +656,7 @@ def _populate_toc_fallback(doc: docx.Document) -> None:
             ):
                 link.append(el)
             entry._p.append(link)
-            if idx == len(entries) - 1:
+            if idx == len(entries) - 1 and not static_entries:
                 entry._p.append(_fld_char("end"))
         toc_p.getparent().remove(toc_p)
     except Exception:
@@ -663,6 +668,7 @@ def _apply_smart_subsection_pagination(
     *,
     page_budget_in: float = 8.4,
     large_subsection_in: float = 4.5,
+    compact: bool = False,
 ) -> List[str]:
     """Applies content-aware pagination to Heading 2 (`X.X`) and Heading 3 (`X.Y.Z`)
     subsections while preventing orphaned headings and blank pages.
@@ -677,6 +683,10 @@ def _apply_smart_subsection_pagination(
       starts cleanly on a new page (`page_break_before = True`), provided the current page
       already has meaningful content above it (`used >= 0.90"` so no blank pages occur).
     - Similarly, `Heading 3` capability blocks avoid splitting awkwardly near page bottoms.
+    - With `compact`, no subsection is moved to a new page: text runs on from one to the
+      next, and `keep_with_next` alone stops a heading being stranded at a page bottom.
+      For documents with many half-page subsections, which otherwise leave half of every
+      page blank.
 
     Returns the list of heading texts that received `page_break_before = True`.
     """
@@ -771,6 +781,20 @@ def _apply_smart_subsection_pagination(
                     break
             total += heights[j]
         return total
+
+    if compact:
+        # A table's lead-in and header row stay with its first row.
+        for tbl_el, tbl in t_map.items():
+            lead_in = p_map.get(tbl_el.getprevious())
+            if lead_in is not None and lead_in.text.strip() and not lead_in.text.startswith("Figure "):
+                lead_in.paragraph_format.keep_with_next = True
+            # Short tables stay whole; long ones only keep the header with the first row.
+            held = len(tbl.rows) - 1 if len(tbl.rows) <= 9 and _estimate_block_in(tbl_el) <= 3.0 else 1
+            for row in tbl.rows[:held] if len(tbl.rows) > 1 else []:
+                for cell in row.cells:
+                    for par in cell.paragraphs:
+                        par.paragraph_format.keep_with_next = True
+        return []
 
     # Pass 2: walk document tracking estimated vertical usage on the current page
     used_in = 0.0
@@ -921,6 +945,8 @@ def finalize_standard_document(
     *,
     number_all_h2: bool = True,
     smart_pagination: bool = True,
+    compact_pagination: bool = False,
+    static_toc_entries: bool = False,
 ) -> None:
     """Single shared post-processing pipeline applied before saving ANY generated `.docx`:
     1. Sequential Heading 1 / Heading 2 / Heading 3 & Appendix renumbering.
@@ -933,8 +959,8 @@ def finalize_standard_document(
     _renumber_document_headings(doc, number_all_h2=number_all_h2)
     _renumber_document_figures(doc)
     if smart_pagination:
-        _apply_smart_subsection_pagination(doc)
-    _populate_toc_fallback(doc)
+        _apply_smart_subsection_pagination(doc, compact=compact_pagination)
+    _populate_toc_fallback(doc, static_entries=static_toc_entries)
 
 
 def lint_standard_docx(
