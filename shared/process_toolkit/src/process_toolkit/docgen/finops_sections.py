@@ -27,10 +27,13 @@ from typing import Any, Dict, List, Optional
 
 import docx
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
+from docx.text.paragraph import Paragraph
 
 from process_toolkit.docgen.structure import (
     apply_iso_table_formatting,
+    fit_table_columns,
     lint_standard_docx,
     _set_cell_bullets,
 )
@@ -39,6 +42,8 @@ from process_toolkit.docgen.finops_charts import (
     FINOPS_ADOPTION_READINESS_CHECKLIST,
     FINOPS_CLOUD_NATIVE_TOOLS,
     FINOPS_ENTERPRISE_PERSONAS,
+    MATURITY_BANDS_TEXT,
+    compute_spend_savings_bridge,
     extract_lens_scores_0_to_20,
     resolve_finops_framework_profile,
     score_to_maturity,
@@ -47,6 +52,7 @@ from process_toolkit.finops.validation import (
     get_captured_roadmap_phases,
     has_captured_adoption_playbook,
     has_captured_value,
+    has_public_sector_scope,
     normalize_captured_domains,
 )
 
@@ -59,6 +65,12 @@ _HEX_MUTED_TEXT = RGBColor(71, 85, 105)    # #475569
 def _set_header_row(table, headers: List[str]) -> None:
     for idx, label in enumerate(headers):
         table.rows[0].cells[idx].text = label
+
+
+def _format_table(table, doc: docx.Document) -> None:
+    """Standard table styling, with columns sized to their text."""
+    apply_iso_table_formatting(table, doc)
+    fit_table_columns(table, doc)
 
 
 def _add_centered_picture(doc: docx.Document, img_path: Optional[str], width_inches: float = 6.3, caption: Optional[str] = None) -> None:
@@ -123,7 +135,7 @@ def _add_finops_attribution_notice_section(
     p3.add_run(
         "The FinOps Foundation Framework taxonomy (4 Domains, 22 Capabilities, Crawl/Walk/Run terminology, and "
         "5-Lens diagnostic concepts) is adapted under CC BY 4.0. The 1.0–5.0 weighted composite scale "
-        "(Crawl < 2.3, Walk 2.3–3.79, Run >= 3.8), configurable percentage weighting, illustrative framework "
+        f"({MATURITY_BANDS_TEXT}), configurable percentage weighting, illustrative framework "
         "reference benchmarks, and financial scenarios are custom toolkit conventions — not an official FinOps "
         "Foundation certification or scoring standard. Target states are calibrated to organizational risk "
         "profile, governance needs, and return on investment; savings figures are indicative estimates rather "
@@ -151,8 +163,8 @@ def _add_finops_executive_summary_section(
     # Opening framework methodology paragraph (clear separation of CC BY 4.0 taxonomy vs custom toolkit model)
     doc.add_paragraph(
         "This FinOps Maturity Assessment adapts the FinOps Foundation Framework (CC BY 4.0) into a structured "
-        "1.0 to 5.0 weighted composite scale across the Crawl (< 2.3), Walk (2.3–3.79), and Run (>= 3.8) "
-        "continuum. Assessed capabilities are compared against target states and illustrative framework "
+        f"1.0 to 5.0 weighted composite scale across the maturity continuum ({MATURITY_BANDS_TEXT}). "
+        "Assessed capabilities are compared against target states and illustrative framework "
         "reference benchmarks to deliver prioritized, evidence-grounded recommendations for the scope captured."
     )
 
@@ -229,7 +241,7 @@ def _add_finops_executive_summary_section(
         row = table.add_row().cells
         for idx_k, (_, val_k) in enumerate(kpi_pairs):
             row[idx_k].text = val_k
-        apply_iso_table_formatting(table, doc)
+        _format_table(table, doc)
         doc.add_paragraph()
 
     # Assessment Coverage, Evidence Confidence & Benchmark Attribution Disclosure
@@ -307,6 +319,13 @@ def _add_finops_executive_summary_section(
             width_inches=6.3,
             caption="Figure 3: Illustrative Cloud Spend & Addressable Opportunity Bridge (Midpoint of Executive Range; Estimated, Non-Guaranteed).",
         )
+        bridge_note = _savings_bridge_note(data)
+        if bridge_note:
+            p_bn = doc.add_paragraph()
+            r_bn = p_bn.add_run(bridge_note)
+            r_bn.italic = True
+            r_bn.font.size = Pt(9)
+            r_bn.font.color.rgb = _HEX_MUTED_TEXT
 
     # Strengths and Gaps
     strengths = [s for s in (exec_sum.get("key_strengths") or []) if has_captured_value(s)]
@@ -346,7 +365,7 @@ def _add_finops_executive_summary_section(
             r[3].text = str(act.get("effort") or "—")
             r[4].text = str(act.get("roi_impact") or act.get("financial_impact") or "—")
             r[5].text = str(act.get("timeframe") or "—")
-        apply_iso_table_formatting(t10_table, doc)
+        _format_table(t10_table, doc)
         doc.add_paragraph()
 
     # Dedicated Subsection 1.4: Scoring Methodology & Capability Weighting Model (only for assessed capabilities)
@@ -416,10 +435,30 @@ def _add_finops_executive_summary_section(
             tot_r[3].text = f"{round(total_wt, 1):.1f}%"
             tot_r[4].text = f"{w_cur_disp:.1f} / 5.0" if w_cur_disp is not None else "—"
             tot_r[5].text = f"{total_contrib:.2f}"
-            apply_iso_table_formatting(wt_table, doc)
+            _format_table(wt_table, doc)
             doc.add_paragraph()
 
     return True
+
+
+def _savings_bridge_note(data: Optional[Dict[str, Any]]) -> str:
+    """Explains why the bridge total differs from the sum of the recommendations."""
+    bridge = compute_spend_savings_bridge(data) if isinstance(data, dict) else None
+    if not bridge or bridge["total_savings_m"] <= 0:
+        return ""
+    total, scoped = bridge["total_savings_m"], bridge["near_term_rec_savings_m"]
+    note = (
+        f"Note: Figure 3 models the whole addressable opportunity (${total:.1f}M/yr, the midpoint of the "
+        "executive range), split across the four levers by modeled shares."
+    )
+    ids = bridge["quantified_rec_ids"]
+    if scoped > 0 and ids:
+        note += f" The savings quantified in {', '.join(ids)} come to ${scoped:.2f}M/yr before netting any overlap."
+        if total - scoped >= 0.1:
+            note += (
+                f" The remaining ${total - scoped:.1f}M/yr or so has not yet been scoped into specific recommendations."
+            )
+    return note
 
 
 def _build_top_10_priority_actions(
@@ -519,15 +558,19 @@ def _add_finops_maturity_dashboard_section(
                 else "—"
             )
             r[7].text = f"{dom['industry_benchmark']:.1f}" if dom.get("industry_benchmark") is not None else "—"
-        apply_iso_table_formatting(table, doc)
+        _format_table(table, doc)
         w_note = profile.get("weights_note")
-        scale_note = "Maturity Scale Thresholds: Crawl = 1.0–2.2 | Walk = 2.3–3.7 | Run = 3.8–5.0 (Illustrative Framework Reference Benchmarks)."
+        scale_note = (
+            f"Maturity scale: {MATURITY_BANDS_TEXT} (illustrative framework reference). Domain targets are weighted "
+            "averages of their capability targets, so a single capability's target can be higher or lower."
+        )
         note_text = (
             f"Note: {w_note}. Domain and overall ratings reflect percentage-weighted capability scores. {scale_note}"
             if w_note
             else f"Note: {scale_note}"
         )
         p_wn = doc.add_paragraph()
+        p_wn.paragraph_format.space_before = Pt(6)
         r_wn = p_wn.add_run(note_text)
         r_wn.italic = True
         r_wn.font.size = Pt(8.5)
@@ -561,6 +604,15 @@ def _add_finops_capability_details_section(
         "prioritized action items, and expected business benefits for the FinOps Foundation Domains "
         "and Capabilities captured in this assessment."
     )
+    inherited = [
+        c for d in domains for c in d.get("capabilities", []) if c.get("assessed") and c.get("rating_inherited")
+    ]
+    if inherited:
+        doc.add_paragraph(
+            f"Rating basis: {len(inherited)} of the assessed capabilities were not scored individually and carry the "
+            f"Crawl, Walk, or Run level of their wider cloud domain ({', '.join(c['id'] for c in inherited)}). "
+            "Matching scores among them reflect that shared source, not separate measurements."
+        )
 
     charts = domain_charts or {}
 
@@ -581,7 +633,9 @@ def _add_finops_capability_details_section(
                 caption=f"{dom['title']} — Current ({dom['current_score']:.1f}) vs. Target ({dom['target_score']:.1f}) Maturity Scores.",
             )
 
-        for cap_idx, cap in enumerate(dom.get("capabilities", []), start=1):
+        run_state_caps = [c for c in assessed_caps if c.get("run_state_summary")]
+        detailed_caps = [c for c in dom.get("capabilities", []) if not c.get("run_state_summary")]
+        for cap_idx, cap in enumerate(detailed_caps, start=1):
             doc.add_heading(f"3.{dom_idx}.{cap_idx} {cap['name']} (Capability {cap['id']})", level=3)
             doc.add_paragraph(cap["definition"])
 
@@ -605,7 +659,7 @@ def _add_finops_capability_details_section(
             sr[2].text = f"+{cap['gap']:.1f} pts" if cap["gap"] >= 0 else f"{cap['gap']:.1f} pts"
             sr[3].text = f"{cap['industry_benchmark']:.1f} / 5.0"
             sr[4].text = f"{float(cap.get('weight_pct', 0.0)):.1f}%"
-            apply_iso_table_formatting(s_tbl, doc)
+            _format_table(s_tbl, doc)
 
             # Current Situation
             p_cs_h = doc.add_paragraph()
@@ -672,7 +726,36 @@ def _add_finops_capability_details_section(
                         rt.bold = True
                     pb.add_run(b_detail)
 
+        if run_state_caps:
+            _add_run_state_table(doc, run_state_caps, f"3.{dom_idx}.{len(detailed_caps) + 1}")
+
     return True
+
+
+def _add_run_state_table(doc: docx.Document, caps: List[Dict[str, Any]], number: str) -> None:
+    """Capabilities already at Run with no narrative of their own, one row each."""
+    doc.add_heading(f"{number} Sustained Run-State Controls", level=3)
+    doc.add_paragraph(
+        "These capabilities already operate at Run maturity. The table shows the evidence captured for each "
+        "and the next step that keeps it there."
+    )
+    headers = ["Capability", "Rating", "Target", "Evidence Captured", "Next Step"]
+    table = doc.add_table(rows=1, cols=len(headers))
+    _set_header_row(table, headers)
+    for cap in caps:
+        row = table.add_row().cells
+        row[0].text = f"{cap['id']} {cap['name']}"
+        row[1].text = f"{cap['current_score']:.1f}"
+        row[2].text = f"{cap['target_score']:.1f}"
+        evidence = list(cap.get("evidence") or ["None captured for this capability specifically."])
+        if cap.get("override_applied"):
+            evidence.append("Rating set by the assessor" + (
+                f": {cap['override_rationale']}" if cap.get("override_rationale") else "."
+            ))
+        _set_cell_bullets(row[3], evidence)
+        row[4].text = cap["recommendation"]
+    _format_table(table, doc)
+    doc.add_paragraph()
 
 
 def _add_finops_domains_section(
@@ -774,6 +857,9 @@ def _add_finops_domains_section(
                             break
                 else:
                     val = dom_data.get(fallback_key)
+            if label == "Enablement & Training" and re.fullmatch(r"\d+", str(val or "").strip()):
+                count = int(str(val).strip())
+                val = f"{count} FOCP-certified practitioner{'' if count == 1 else 's'}"
             if has_captured_value(val):
                 captured_rows.append((label, str(val)))
         findings_val = dom_data.get("findings") if has_captured_value(dom_data.get("findings")) else None
@@ -800,7 +886,7 @@ def _add_finops_domains_section(
                 row = table.add_row().cells
                 row[0].text = label
                 row[1].text = val_str
-            apply_iso_table_formatting(table, doc)
+            _format_table(table, doc)
             doc.add_paragraph()
 
         if findings_val:
@@ -846,7 +932,7 @@ def _add_finops_maturity_matrix_section(
         row[6].text = str(item.get("score", ""))
         row[7].text = str(item.get("observations", ""))
 
-    apply_iso_table_formatting(table, doc)
+    _format_table(table, doc)
     doc.add_paragraph()
     return True
 
@@ -866,7 +952,7 @@ def _add_finops_lens_assessments_section(
     doc.add_heading(heading, level=heading_level)
     doc.add_paragraph(
         "Orthogonal capability maturity evaluation adapted from the FinOps Foundation 5-Lens Assessment Model (CC BY 4.0) "
-        "(Knowledge, Process, Metrics, Adoption, Automation - scored 0 to 4 each, 0 to 20 total)."
+        "(Knowledge, Process, Metrics, Adoption, Automation — scored 0 to 4 each, 0 to 20 total). Scores and maturity levels are shown as current → target."
     )
 
     if chart_bundle and chart_bundle.get("lens_radar"):
@@ -877,17 +963,8 @@ def _add_finops_lens_assessments_section(
             caption="5-Lens Maturity Radar & Root-Cause Bottleneck Diagnostics (Current vs. Target, 0-4 Scale).",
         )
 
-    headers = [
-        "Stakeholder Cohort",
-        "Capability",
-        "Current (0-20)",
-        "Target (0-20)",
-        "Relative Gap",
-        "% Progress",
-        "Current Maturity",
-        "Target Maturity",
-        "Comments",
-    ]
+    # Current and target share a column, which leaves the comments room to be read.
+    headers = ["Stakeholder Cohort", "Capability", "Score of 20", "Gap", "Progress", "Maturity", "Comments"]
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
@@ -901,8 +978,7 @@ def _add_finops_lens_assessments_section(
         # no need to duplicate that logic here too.
         c_tot, t_tot, _ = extract_lens_scores_0_to_20(item)
 
-        row[2].text = str(c_tot if c_tot is not None else "N/A")
-        row[3].text = str(t_tot if t_tot is not None else "N/A")
+        row[2].text = f"{c_tot if c_tot is not None else 'N/A'}\u00a0→\u00a0{t_tot if t_tot is not None else 'N/A'}"
 
         rel_gap = item.get("relative_gap")
         if rel_gap is None and isinstance(c_tot, (int, float)) and isinstance(t_tot, (int, float)):
@@ -912,14 +988,14 @@ def _add_finops_lens_assessments_section(
             # the same underlying situation showed opposite-signed gaps
             # across different tables in the same document.
             rel_gap = t_tot - c_tot
-        row[4].text = str(rel_gap if rel_gap is not None else "N/A")
+        row[3].text = str(rel_gap if rel_gap is not None else "N/A")
 
         prog = item.get("progress_percentage")
         if prog is None and isinstance(c_tot, (int, float)) and isinstance(t_tot, (int, float)) and t_tot > 0:
             prog = f"{int(round((c_tot / t_tot) * 100))}%"
         elif isinstance(prog, (int, float)):
             prog = f"{int(round(prog * 100))}%"
-        row[5].text = str(prog if prog is not None else "N/A")
+        row[4].text = str(prog if prog is not None else "N/A")
 
         # CONFIRMED AS A REAL BUG: this used to hardcode its own 0-20-scale
         # thresholds (>=16 Run, >=8 Walk) instead of score_to_maturity's
@@ -930,16 +1006,17 @@ def _add_finops_lens_assessments_section(
         # to compare against the canonical 0-5 thresholds.
         # Do not coerce missing (None) lens totals to 0 -> "Crawl"
         if isinstance(c_tot, (int, float)):
-            row[6].text = str(item.get("current_maturity") or score_to_maturity(c_tot / 4.0))
+            cur_mat = str(item.get("current_maturity") or score_to_maturity(c_tot / 4.0))
         else:
-            row[6].text = str(item.get("current_maturity") or "N/A")
+            cur_mat = str(item.get("current_maturity") or "N/A")
         if isinstance(t_tot, (int, float)):
-            row[7].text = str(item.get("target_maturity") or score_to_maturity(t_tot / 4.0))
+            tgt_mat = str(item.get("target_maturity") or score_to_maturity(t_tot / 4.0))
         else:
-            row[7].text = str(item.get("target_maturity") or "N/A")
-        row[8].text = str(item.get("comments") or item.get("notes") or "")
+            tgt_mat = str(item.get("target_maturity") or "N/A")
+        row[5].text = f"{cur_mat}\u00a0→ {tgt_mat}"
+        row[6].text = str(item.get("comments") or item.get("notes") or "")
 
-    apply_iso_table_formatting(table, doc)
+    _format_table(table, doc)
     doc.add_paragraph()
     return True
 
@@ -968,7 +1045,7 @@ def _add_finops_findings_section(
         row[4].text = str(item.get("description", ""))
         row[5].text = str(item.get("business_impact", ""))
 
-    apply_iso_table_formatting(table, doc)
+    _format_table(table, doc)
     doc.add_paragraph()
     return True
 
@@ -999,7 +1076,7 @@ def _add_finops_recommendations_section(
         )
 
     from ..finops.validation import classify_recommendation_benefit_type
-    headers = ["Rec ID", "Priority", "Domain", "Title", "Effort", "Impact & Classification", "Action Plan"]
+    headers = ["Rec ID", "Priority", "Domain", "Title", "Effort", "Impact", "Action Plan"]
     table = doc.add_table(rows=1, cols=len(headers))
     _set_header_row(table, headers)
 
@@ -1013,8 +1090,11 @@ def _add_finops_recommendations_section(
         btype = classify_recommendation_benefit_type(item)
         sclass = str(item.get("savings_classification") or "").strip()
         raw_imp = str(item.get("financial_impact", "") or "").strip()
-        tag = f"{btype}" + (f" ({sclass})" if sclass else "")
-        row[5].text = f"{raw_imp}\n[{tag}]" if raw_imp else f"[{tag}]"
+        # "(Non-Cash)" reads as a second bracket next to the classification below it.
+        row[5].text = re.sub(r"\s*\(non-cash\)\s*$", ", non-cash", raw_imp, flags=re.IGNORECASE)
+        kind = f"{btype}, {sclass.lower()}" if sclass else btype
+        p_kind = row[5].add_paragraph() if raw_imp else row[5].paragraphs[0]
+        p_kind.add_run(kind).italic = True
         raw_plan = item.get("action_plan")
         if isinstance(raw_plan, str) and "\n" in raw_plan:
             plan_steps = [
@@ -1026,7 +1106,7 @@ def _add_finops_recommendations_section(
         else:
             _set_cell_bullets(row[6], raw_plan)
 
-    apply_iso_table_formatting(table, doc)
+    _format_table(table, doc)
     doc.add_paragraph()
     return True
 
@@ -1084,13 +1164,21 @@ def _add_finops_adoption_playbook_section(
     if not isinstance(data, dict) or not has_captured_adoption_playbook(data):
         return False
 
+    public_sector = has_public_sector_scope(data)
+
+    def _text(item: Dict[str, str], key: str) -> str:
+        """Reference wording for this client: public-sector terms (CLIN, CPIC, FedRAMP,
+        Authorizing Official) only appear for a public-sector assessment."""
+        return item[key] if public_sector else item.get(f"commercial_{key}", item[key])
+
     doc.add_heading(heading, level=1)
     doc.add_paragraph(
-        "Implementing FinOps in an enterprise or regulated organization requires more than technical "
+        f"Implementing FinOps in {'a regulated or public-sector organization' if public_sector else 'an enterprise'} "
+        "requires more than technical "
         "optimization—it requires structured Organizational Change Management (OCM), InfoSec and "
         "procurement alignment, and phased adoption across federated business units. Adapted from the "
         "FinOps Foundation Playbook (CC BY 4.0), this section provides the adoption stages, stakeholder "
-        "personas, launch readiness checklist, and compliant cloud-native tooling reference."
+        "personas, launch readiness checklist, and cloud-native tooling reference."
     )
 
     if chart_bundle and chart_bundle.get("adoption_playbook"):
@@ -1098,7 +1186,7 @@ def _add_finops_adoption_playbook_section(
             doc,
             chart_bundle["adoption_playbook"],
             width_inches=6.4,
-            caption="Figure 4: FinOps 3-Stage Adoption Playbook, OCM Commitment Curve (Awareness -> Advocacy), and Regulated Rollout Guardrails.",
+            caption="Figure 4: FinOps 3-Stage Adoption Playbook, OCM Commitment Curve (Awareness → Advocacy), and Rollout Guardrails.",
         )
 
     # Organization-specific adoption playbook context (if populated)
@@ -1128,26 +1216,37 @@ def _add_finops_adoption_playbook_section(
             r = p_tbl.add_row().cells
             r[0].text = k
             r[1].text = v
-        apply_iso_table_formatting(p_tbl, doc)
+        _format_table(p_tbl, doc)
         doc.add_paragraph()
 
     # 1. Stakeholder Personas Matrix
-    doc.add_heading("Enterprise & Regulated FinOps Stakeholder Personas", level=2)
-    doc.add_paragraph(
-        "Regulated enterprises and public-sector agencies involve critical personas beyond standard "
-        "commercial teams—including Capital Planning/EA, Contracting/Procurement, Cyber Security/InfoSec, "
-        "CMSPs, and Cloud Resellers. Every persona must have clear RACI boundaries before scaling FinOps."
-    )
-    per_headers = ["Stakeholder Persona", "Commercial", "Regulated / Public Sector", "Primary Focus & FinOps Responsibilities"]
-    per_tbl = doc.add_table(rows=1, cols=4)
+    if public_sector:
+        doc.add_heading("Enterprise & Regulated FinOps Stakeholder Personas", level=2)
+        doc.add_paragraph(
+            "Regulated enterprises and public-sector agencies involve critical personas beyond standard "
+            "commercial teams—including Capital Planning/EA, Contracting/Procurement, Cyber Security/InfoSec, "
+            "CMSPs, and Cloud Resellers. Every persona must have clear RACI boundaries before scaling FinOps."
+        )
+        per_headers = ["Stakeholder Persona", "Commercial", "Regulated / Public Sector", "Primary Focus & FinOps Responsibilities"]
+    else:
+        doc.add_heading("FinOps Stakeholder Personas", level=2)
+        doc.add_paragraph(
+            "Every persona needs clear RACI boundaries before FinOps scales. Core personas take part from the "
+            "start; the others join where the organization has that role."
+        )
+        per_headers = ["Stakeholder Persona", "Involvement", "Primary Focus & FinOps Responsibilities"]
+    per_tbl = doc.add_table(rows=1, cols=len(per_headers))
     _set_header_row(per_tbl, per_headers)
     for p_item in FINOPS_ENTERPRISE_PERSONAS:
+        involvement = (
+            [p_item["commercial"], p_item["regulated"]]
+            if public_sector
+            else ["Core" if p_item["commercial"] == "Yes" else "As needed"]
+        )
         r = per_tbl.add_row().cells
-        r[0].text = p_item["persona"]
-        r[1].text = p_item["commercial"]
-        r[2].text = p_item["regulated"]
-        r[3].text = p_item["focus"]
-    apply_iso_table_formatting(per_tbl, doc)
+        for cell, value in zip(r, [_text(p_item, "persona"), *involvement, _text(p_item, "focus")]):
+            cell.text = value
+    _format_table(per_tbl, doc)
     doc.add_paragraph()
 
     # 2. Stage 3 FinOps Launch Readiness Checklist
@@ -1163,8 +1262,8 @@ def _add_finops_adoption_playbook_section(
         r = chk_tbl.add_row().cells
         r[0].text = c_item["stage"]
         r[1].text = c_item["item"]
-        r[2].text = c_item["criteria"]
-    apply_iso_table_formatting(chk_tbl, doc)
+        r[2].text = _text(c_item, "criteria")
+    _format_table(chk_tbl, doc)
     doc.add_paragraph()
 
     # 3. Cloud-Native Tooling & Security/Accreditation Matrix
@@ -1172,9 +1271,10 @@ def _add_finops_adoption_playbook_section(
     doc.add_paragraph(
         "When data classification or information-sharing controls restrict third-party SaaS FinOps "
         "platforms or external AI tooling, organizations can achieve strong Crawl-to-Walk execution using "
-        "the vetted cloud-native FinOps services below (subject to InfoSec / Authorizing Official approval)."
+        "the cloud-native FinOps services below (subject to InfoSec"
+        f"{' / Authorizing Official' if public_sector else ''} approval)."
     )
-    tl_headers = ["Provider", "Native Service", "FinOps Capabilities", "Security & Accreditation Considerations"]
+    tl_headers = ["Provider", "Native Service", "FinOps Capabilities", "Security & Accreditation Considerations" if public_sector else "Security Considerations"]
     tl_tbl = doc.add_table(rows=1, cols=4)
     _set_header_row(tl_tbl, tl_headers)
     for t_item in FINOPS_CLOUD_NATIVE_TOOLS:
@@ -1182,8 +1282,8 @@ def _add_finops_adoption_playbook_section(
         r[0].text = t_item["provider"]
         r[1].text = t_item["service"]
         r[2].text = t_item["capabilities"]
-        r[3].text = t_item["compliance_note"]
-    apply_iso_table_formatting(tl_tbl, doc)
+        r[3].text = _text(t_item, "compliance_note")
+    _format_table(tl_tbl, doc)
     doc.add_paragraph()
 
     return True
@@ -1206,9 +1306,51 @@ def _add_finops_glossary_section(
         row[0].text = str(item.get("term", ""))
         row[1].text = str(item.get("definition", ""))
 
-    apply_iso_table_formatting(table, doc)
+    _format_table(table, doc)
     doc.add_paragraph()
     return True
+
+
+def tidy_finops_punctuation(doc: docx.Document) -> None:
+    """Replaces typed-out punctuation (" -- ", "->", ">=") that reaches the report from
+    captured answers or reference text with the proper character."""
+    def paragraphs():
+        yield from doc.paragraphs
+        for table in doc.tables:
+            for row in table.rows:
+                for cell in row.cells:
+                    yield from cell.paragraphs
+
+    # A page break in its own paragraph after a table that exactly fills its page spills
+    # over and leaves a blank page, so the heading that follows carries the break instead.
+    for paragraph in list(doc.paragraphs):
+        following = paragraph._p.getnext()
+        if (
+            following is None or following.tag != qn("w:p") or paragraph.text.strip()
+            or not paragraph._p.findall(".//" + qn("w:br") + "[@" + qn("w:type") + "='page']")
+        ):
+            continue
+        heading = Paragraph(following, paragraph._parent)
+        if heading.style.name.startswith("Heading"):
+            heading.paragraph_format.page_break_before = True
+            heading.paragraph_format.space_before = Pt(0)
+            # The empty spacer lines above the break would spill over in the same way.
+            previous = paragraph._p.getprevious()
+            while previous is not None and previous.tag == qn("w:p") and not len(
+                [el for el in previous if el.tag != qn("w:pPr")]
+            ) and previous.find(".//" + qn("w:sectPr")) is None:
+                spacer, previous = previous, previous.getprevious()
+                spacer.getparent().remove(spacer)
+            paragraph._p.getparent().remove(paragraph._p)
+
+    for paragraph in paragraphs():
+        for run in paragraph.runs:
+            text = run.text
+            if not any(mark in text for mark in (" -- ", "->", ">=", "<=")):
+                continue
+            for typed, proper in ((" -- ", " — "), ("-->", "→"), ("->", "→"), (">=", "≥"), ("<=", "≤")):
+                text = text.replace(typed, proper)
+            run.text = text
 
 
 def lint_finops_docx(docx_path: str, *, allow_not_evaluated: bool = False) -> List[str]:

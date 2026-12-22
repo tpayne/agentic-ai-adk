@@ -201,6 +201,10 @@
         "industry_sector": {
           "type": "string"
         },
+        "public_sector_scope": {
+          "type": "boolean",
+          "description": "True only when the client says this is a government or public-sector engagement. Shows public-sector roles and controls (COR/CO, CLIN/SLIN, CPIC, FedRAMP) in the report. When absent, it is judged from industry_sector."
+        },
         "primary_cloud_providers": {
           "type": "array",
           "items": { "type": "string" }

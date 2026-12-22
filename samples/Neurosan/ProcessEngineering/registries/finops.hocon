@@ -155,7 +155,9 @@ spend numbers, 5-Lens scores, or placeholder defaults.
      ONLY the sections backed by captured material:
      * document_metadata (organization_name REQUIRED; plus captured title, recipient_name,
        recipient_title, industry_sector, assessor, scope, date, version -- leave assessment_date
-       blank if not supplied; never invent a stale historical date like 2023)
+       blank if not supplied; never invent a stale historical date like 2023; set
+       public_sector_scope to true ONLY when the captured material says this is a government or
+       public-sector engagement, otherwise omit it)
      * executive_summary (when captured/derivable: overall_maturity, maturity_score,
        target_maturity_score, industry_benchmark_score, annual_cloud_spend_estimate,
        estimated_savings_percentage, key_strengths, critical_gaps, executive_takeaway,

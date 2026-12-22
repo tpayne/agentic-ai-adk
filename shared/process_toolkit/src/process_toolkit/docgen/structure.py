@@ -6,9 +6,12 @@ dependency.
 
 import docx
 from docx.shared import Pt, Inches, Emu
+from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_ALIGN_VERTICAL
+from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from docx.text.paragraph import Paragraph
 from datetime import datetime
 from typing import Dict, List
 import re
@@ -291,6 +294,144 @@ def apply_iso_table_formatting(table: docx.table.Table, document: docx.Document)
         logger.exception("Section rendering failed; section was skipped.")
 
 
+# Approximate Calibri glyph widths in em, used to estimate wrapping. Rounded up a
+# little (_TEXT_WIDTH_SAFETY) so a substitute font does not break words either.
+_TEXT_WIDTH_SAFETY = 1.12
+_CELL_PADDING_IN = 0.16
+
+
+def _text_width_in(text: str, font_pt: float, bold: bool = False) -> float:
+    em = 0.0
+    for ch in text:
+        if ch in "ijl.,:;'|!()[] ":
+            em += 0.28
+        elif ch in "mwMW%@—→":
+            em += 0.86
+        elif ch.isupper() or ch in "&+=<>≥≤$#":
+            em += 0.60
+        else:
+            em += 0.51
+    return em * font_pt / 72.0 * _TEXT_WIDTH_SAFETY * (1.06 if bold else 1.0)
+
+
+def _set_table_cell_margins(table, top: int = 40, bottom: int = 40) -> None:
+    """Adds a little vertical padding (twips) so rows of text do not touch the borders."""
+    tblPr = table._tbl.tblPr
+    for existing in tblPr.findall(qn("w:tblCellMar")):
+        tblPr.remove(existing)
+    mar = OxmlElement("w:tblCellMar")
+    for side, width in (("top", top), ("left", 108), ("bottom", bottom), ("right", 108)):
+        el = OxmlElement(f"w:{side}")
+        el.set(qn("w:w"), str(width))
+        el.set(qn("w:type"), "dxa")
+        mar.append(el)
+    # Schema order: tblCellMar comes after tblLayout and before tblLook.
+    look = tblPr.find(qn("w:tblLook"))
+    if look is not None:
+        layout = tblPr.find(qn("w:tblLayout"))
+        if layout is not None:
+            look.addprevious(layout)
+        look.addprevious(mar)
+    else:
+        tblPr.append(mar)
+
+
+def fit_table_columns(table: docx.table.Table, document: docx.Document) -> None:
+    """Sizes a formatted table's columns from the text they actually hold.
+
+    apply_iso_table_formatting() weights columns by header name alone, so a wide
+    table can leave a column narrower than its longest word, which Word then
+    splits mid-word. Here every column first gets room for its longest word, and
+    the rest of the page width goes wherever it shortens the table most. If the
+    longest words cannot all fit, the font is reduced (never below 7.5pt).
+
+    Call after apply_iso_table_formatting(). Short rows are also kept whole
+    across page breaks.
+    """
+    try:
+        n_cols = len(table.columns)
+        grid = [[cell.text for cell in row.cells] for row in table.rows]
+        if not n_cols or not grid or any(len(r) != n_cols for r in grid):
+            return
+        section = document.sections[-1]
+        usable = (section.page_width - section.left_margin - section.right_margin) / 914400.0
+
+        font_pt = 9.0 if n_cols >= 5 else 10.0
+        while True:
+            mins = []
+            for c in range(n_cols):
+                widest = 0.0
+                for r, row in enumerate(grid):
+                    # Lines can wrap at a space or after a hyphen between letters, but not
+                    # inside an ID (REC-001), after a slash, or at a non-breaking space.
+                    for word in re.split(r"[ \t\n]+|(?<=[A-Za-z]-)(?=[A-Za-z])", row[c]):
+                        widest = max(widest, _text_width_in(word, font_pt, bold=r == 0))
+                mins.append(min(widest, usable / 2.0) + _CELL_PADDING_IN)
+            if sum(mins) <= usable or font_pt <= 7.5:
+                break
+            font_pt -= 0.5
+        if sum(mins) > usable:
+            mins = [m * usable / sum(mins) for m in mins]
+
+        # Per cell: the one-line width of each paragraph.
+        lines = [
+            [[_text_width_in(par, font_pt, bold=r == 0) for par in cell.split("\n")] for cell in row]
+            for r, row in enumerate(grid)
+        ]
+        natural = [
+            max(max(par for par in lines[r][c]) for r in range(len(grid))) + _CELL_PADDING_IN
+            for c in range(n_cols)
+        ]
+
+        def height(row_cells, widths) -> float:
+            per_cell = [
+                sum(max(1.0, par / max(0.1, widths[c] - _CELL_PADDING_IN)) for par in row_cells[c])
+                for c in range(n_cols)
+            ]
+            # The tallest cell sets the row height; the small second term breaks ties.
+            return max(per_cell) + 0.02 * sum(per_cell)
+
+        widths = list(mins)
+        spare = usable - sum(widths)
+        step = 0.05
+        while spare >= step:
+            base = sum(height(row, widths) for row in lines)
+            best, best_gain = None, 1e-9
+            for c in range(n_cols):
+                if widths[c] >= natural[c]:
+                    continue
+                trial = widths[:c] + [widths[c] + step] + widths[c + 1:]
+                gain = base - sum(height(row, trial) for row in lines)
+                if gain > best_gain:
+                    best, best_gain = c, gain
+            if best is None:
+                break
+            widths[best] += step
+            spare -= step
+        if spare > 0:  # everything fits on one line: keep the table full width
+            total = sum(widths)
+            widths = [w + spare * w / total for w in widths]
+
+        emus = [Emu(int(w * 914400)) for w in widths]
+        for c, col in enumerate(table.columns):
+            col.width = emus[c]
+        for r, row in enumerate(table.rows):
+            for c, cell in enumerate(row.cells):
+                cell.width = emus[c]
+                for par in cell.paragraphs:
+                    par.paragraph_format.space_after = Pt(0)
+                    par.paragraph_format.line_spacing = 1.0
+                    for run in par.runs:
+                        run.font.size = Pt(font_pt)
+            if height(lines[r], widths) <= 25:
+                trPr = row._tr.get_or_add_trPr()
+                if trPr.find(qn("w:cantSplit")) is None:
+                    trPr.insert(0, OxmlElement("w:cantSplit"))
+        _set_table_cell_margins(table)
+    except Exception:
+        logger.exception("Column fitting failed; keeping the standard column widths.")
+
+
 def add_iso_page_break(doc: docx.Document) -> None:
     """
     Insert a single page break between sections.
@@ -371,14 +512,14 @@ def _add_table_of_contents(doc: docx.Document) -> None:
         _enable_auto_update_fields(doc)
 
         paragraph = doc.add_paragraph()
-        run = paragraph.add_run()
 
         fld_simple = OxmlElement("w:fldSimple")
         fld_simple.set(
             qn("w:instr"),
             'TOC \\o "1-3" \\h \\z \\u',
         )
-        run._r.append(fld_simple)
+        # Directly under w:p: inside a w:r it is invalid, and LibreOffice drops it.
+        paragraph._p.append(fld_simple)
 
         inner_run = OxmlElement("w:r")
         t = OxmlElement("w:t")
@@ -389,72 +530,130 @@ def _add_table_of_contents(doc: docx.Document) -> None:
         logger.exception("Section rendering failed; section was skipped.")
 
 
-def _populate_toc_fallback(doc: docx.Document) -> None:
-    """Replaces the generic 'Update Field' placeholder inside the live Word TOC
-    (`w:fldSimple[instr*=TOC]`) with a clean static outline of the document's
-    Heading 1 and Heading 2 sections.
+def _ensure_toc_styles(doc: docx.Document) -> None:
+    """Defines Word's built-in "toc 1".."toc 3" styles (absent from python-docx's
+    template): one indented entry per line with a dotted leader to the page number.
+    Word reuses them when it refreshes the field."""
+    section = doc.sections[0]
+    right = section.page_width - section.left_margin - section.right_margin
+    existing = {st.name.lower() for st in doc.styles}
+    for level, size, indent, before in ((1, 10.5, 0.0, 5), (2, 10, 0.2, 0), (3, 9.5, 0.4, 0)):
+        name = f"toc {level}"
+        if name in existing:
+            continue
+        style = doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH, builtin=True)
+        style.base_style = doc.styles["Normal"]
+        style.font.size = Pt(size)
+        style.font.bold = level == 1
+        fmt = style.paragraph_format
+        fmt.left_indent = Inches(indent)
+        fmt.space_before = Pt(before)
+        fmt.space_after = Pt(1)
+        fmt.line_spacing = 1.0
+        fmt.tab_stops.add_tab_stop(right, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
 
-    Microsoft Word still recalculates page numbers automatically on open via
-    `w:updateFields`, while direct PDF/LibreOffice exports and automated readers
-    immediately render a complete, accurate Table of Contents instead of a raw
-    placeholder instruction.
+
+def _populate_toc_fallback(doc: docx.Document) -> None:
+    """Replaces the 'Update Field' placeholder with a real Table of Contents: one
+    paragraph per Heading 1 / Heading 2, linked to its heading, with a dotted
+    leader and a page number.
+
+    It is still a live Word TOC field, so Word fills in the page numbers on open
+    via `w:updateFields`. Other readers show the linked entries, one per line,
+    without page numbers until the index is refreshed there: only a program that
+    lays out the pages can know them.
     """
     try:
-        toc_fields = [
-            el for el in doc.element.body.iter(qn("w:fldSimple"))
-            if "TOC" in (el.get(qn("w:instr")) or "").upper()
-        ]
-        if not toc_fields:
+        fld = next(
+            (
+                el for el in doc.element.body.iter(qn("w:fldSimple"))
+                if "TOC" in (el.get(qn("w:instr")) or "").upper()
+            ),
+            None,
+        )
+        if fld is None:
             return
-
-        fld = toc_fields[0]
-        # Walk up to the enclosing <w:p> element containing the TOC field
         toc_p = fld
         while toc_p is not None and toc_p.tag != qn("w:p"):
             toc_p = toc_p.getparent()
+        if toc_p is None:
+            return
 
-        # Collect Heading 1 / Heading 2 entries appearing after the TOC paragraph
-        entries: List[tuple[int, str]] = []
-        seen_toc = toc_p is None
+        # Heading 1 / Heading 2 entries after the TOC paragraph
+        entries = []
+        seen_toc = False
         for p in doc.paragraphs:
             if p._p is toc_p:
                 seen_toc = True
                 continue
-            if not seen_toc:
-                continue
             style_name = (p.style.name if p.style else "") or ""
-            txt = p.text.strip()
-            if not txt:
-                continue
-            if style_name == "Heading 1":
-                entries.append((1, txt))
-            elif style_name == "Heading 2":
-                entries.append((2, txt))
-
+            if seen_toc and p.text.strip() and style_name in ("Heading 1", "Heading 2"):
+                entries.append((int(style_name[-1]), p))
         if not entries:
             return
 
-        for child in list(fld):
-            fld.remove(child)
+        _ensure_toc_styles(doc)
+        instr = fld.get(qn("w:instr"))
 
-        for idx, (lvl, title) in enumerate(entries):
-            run_el = OxmlElement("w:r")
-            rPr = OxmlElement("w:rPr")
-            sz = OxmlElement("w:sz")
-            sz.set(qn("w:val"), "20" if lvl == 1 else "18")
-            rPr.append(sz)
-            if lvl == 1:
-                rPr.append(OxmlElement("w:b"))
-            run_el.append(rPr)
+        def _run(*children):
+            r = OxmlElement("w:r")
+            for child in children:
+                r.append(child)
+            return r
 
-            t_el = OxmlElement("w:t")
-            t_el.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
-            t_el.text = f"{title}" if lvl == 1 else f"    {title}"
-            run_el.append(t_el)
+        def _fld_char(kind):
+            el = OxmlElement("w:fldChar")
+            el.set(qn("w:fldCharType"), kind)
+            return _run(el)
 
-            if idx < len(entries) - 1:
-                run_el.append(OxmlElement("w:br"))
-            fld.append(run_el)
+        def _text(tag, value):
+            el = OxmlElement(tag)
+            el.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+            el.text = value
+            return _run(el)
+
+        used_ids = [
+            int(el.get(qn("w:id"))) for el in doc.element.body.iter(qn("w:bookmarkStart"))
+            if (el.get(qn("w:id")) or "").isdigit()
+        ]
+        next_id = max(used_ids, default=0) + 1
+
+        for idx, (level, heading) in enumerate(entries):
+            anchor = f"_Toc{900000 + idx}"
+            start, end = OxmlElement("w:bookmarkStart"), OxmlElement("w:bookmarkEnd")
+            start.set(qn("w:id"), str(next_id + idx))
+            start.set(qn("w:name"), anchor)
+            end.set(qn("w:id"), str(next_id + idx))
+            pPr = heading._p.pPr
+            if pPr is not None:
+                pPr.addnext(start)
+            else:
+                heading._p.insert(0, start)
+            heading._p.append(end)
+
+            entry = Paragraph(OxmlElement("w:p"), heading._parent)
+            toc_p.addprevious(entry._p)
+            entry.style = doc.styles[f"toc {level}"]
+            if idx == 0:
+                for el in (_fld_char("begin"), _text("w:instrText", f" {instr} "), _fld_char("separate")):
+                    entry._p.append(el)
+            link = OxmlElement("w:hyperlink")
+            link.set(qn("w:anchor"), anchor)
+            link.set(qn("w:history"), "1")
+            for el in (
+                _text("w:t", heading.text.strip()),
+                _run(OxmlElement("w:tab")),
+                _fld_char("begin"),
+                _text("w:instrText", f" PAGEREF {anchor} \\h "),
+                _fld_char("separate"),
+                _text("w:t", " "),
+                _fld_char("end"),
+            ):
+                link.append(el)
+            entry._p.append(link)
+            if idx == len(entries) - 1:
+                entry._p.append(_fld_char("end"))
+        toc_p.getparent().remove(toc_p)
     except Exception:
         logger.exception("TOC fallback population failed; leaving native TOC field intact.")
 

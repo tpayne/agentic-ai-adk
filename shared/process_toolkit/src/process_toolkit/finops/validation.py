@@ -19,7 +19,7 @@ from process_toolkit.assessment.text_metrics import latest_value
 # Single-source-of-truth maturity thresholds (1.0–5.0 scale) & framework metadata
 FINOPS_WALK_THRESHOLD: float = 2.3
 FINOPS_RUN_THRESHOLD: float = 3.8
-# 5-Lens 0–20 scale aligned with 0–5 (total / 4.0): Crawl 0–9 (<2.3), Walk 10–15 (2.3–3.79), Run 16–20 (>=3.8)
+# 5-Lens 0–20 scale aligned with 0–5 (total / 4.0): Crawl 0–9 (<2.3), Walk 10–15 (2.3–3.7), Run 16–20 (>=3.8)
 FINOPS_LENS_WALK_MIN_20: int = 10
 FINOPS_LENS_RUN_MIN_20: int = 16
 
@@ -50,7 +50,7 @@ FINOPS_BENCHMARK_METADATA: Dict[str, Any] = {
 }
 
 FINOPS_SCORING_METHODOLOGY: Dict[str, Any] = {
-    "scale": "1.0–5.0 custom toolkit composite (Crawl < 2.3 | Walk 2.3–3.79 | Run >= 3.8)",
+    "scale": "1.0–5.0 custom toolkit composite (Crawl < 2.3 | Walk 2.3–3.7 | Run >= 3.8)",
     "questionnaire_scoring": "Scored questionnaire items map deterministically to Crawl (1.5), Walk (3.0), or Run (4.5); N/A and blank items are excluded from denominators.",
     "five_lens_role": (
         "Diagnostic & triangulation assessment across Knowledge, Process, Metrics, Adoption, and Automation (0–4 per lens, 0–20 total; "
@@ -691,7 +691,7 @@ def suggest_finops_maturity_rating(
         return {
             "has_data": False,
             "framework": "FinOps Foundation (Crawl / Walk / Run)",
-            "scoring_scale": "1.0–5.0 (Crawl < 2.3 | Walk 2.3–3.79 | Run >= 3.8); 5 Lenses 0–4 each (0–20 total)",
+            "scoring_scale": "1.0–5.0 (Crawl < 2.3 | Walk 2.3–3.7 | Run >= 3.8); 5 Lenses 0–4 each (0–20 total)",
             "message": (
                 "No ratable FinOps metrics, questionnaire answers, 5-Lens scores, or interview notes have been "
                 "captured yet. Share partial interview notes or persist assessment inputs to generate an objective rating."
@@ -723,7 +723,7 @@ def suggest_finops_maturity_rating(
         "has_data": True,
         "organization_name": get_captured_organization_name(data) or "Unassigned / Interview Notes",
         "framework": "FinOps Foundation (Crawl / Walk / Run)",
-        "scoring_scale": "1.0–5.0 (Crawl < 2.3 | Walk 2.3–3.79 | Run >= 3.8); 5 Lenses 0–4 each (0–20 total)",
+        "scoring_scale": "1.0–5.0 (Crawl < 2.3 | Walk 2.3–3.7 | Run >= 3.8); 5 Lenses 0–4 each (0–20 total)",
         "overall_suggested_score": overall_score,
         "overall_suggested_rating": overall_rating,
         "overall_confidence": overall_conf,
@@ -1497,6 +1497,116 @@ def detect_finops_narrative_contradictions(data: Dict[str, Any]) -> List[Dict[st
     return contradictions
 
 
+_PUBLIC_SECTOR_RE = re.compile(
+    r"\b(public[- ]sector|government|govt|federal|ministry|municipal(?:ity)?|city council|county|"
+    r"defen[cs]e|military|state agency|local authority|nhs)\b",
+    re.IGNORECASE,
+)
+
+
+def has_public_sector_scope(data: Dict[str, Any]) -> bool:
+    """True when the assessment is for a government or other public-sector client:
+    either ``document_metadata.public_sector_scope`` says so, or, when that is not
+    set, the captured industry sector names one."""
+    meta = data.get("document_metadata") if isinstance(data, dict) else None
+    if not isinstance(meta, dict):
+        return False
+    flag = meta.get("public_sector_scope")
+    if isinstance(flag, bool):
+        return flag
+    return bool(_PUBLIC_SECTOR_RE.search(str(meta.get("industry_sector") or "")))
+
+
+def with_standard_item_fields(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Copy of ``data`` whose findings and recommendations use the schema's field names.
+
+    CONFIRMED AS A REAL PRODUCTION BUG: update runs save findings as ``finding`` /
+    ``observation`` / ``impact`` / ``category`` and recommendations as
+    ``recommendation``. The report and deck read only ``title`` / ``description`` /
+    ``business_impact`` / ``domain``, so those rows printed as an ID and blank cells.
+    Only moves captured text; nothing is filled in that was not captured.
+    """
+    def text(item: Dict[str, Any], *keys: str) -> str:
+        return next((str(item[k]).strip() for k in keys if isinstance(item.get(k), str) and item[k].strip()), "")
+
+    def filled(item: Dict[str, Any], values: Dict[str, str]) -> Dict[str, Any]:
+        return {**item, **{k: v for k, v in values.items() if v and not text(item, k)}}
+
+    def finding(item: Any) -> Any:
+        if not isinstance(item, dict):
+            return item
+        topic, detail = text(item, "capability", "category"), text(item, "observation")
+        statement = text(item, "finding")
+        title = text(item, "title") or (statement if detail else topic or statement)
+        description = detail or statement
+        return filled(item, {
+            "title": title,
+            "description": description if description != title else "",
+            "business_impact": text(item, "impact"),
+            "domain": topic,
+        })
+
+    def recommendation(item: Any) -> Any:
+        if not isinstance(item, dict):
+            return item
+        return filled(item, {
+            "title": text(item, "recommendation", "description"),
+            "domain": text(item, "capability", "category"),
+        })
+
+    out = dict(data)
+    for key, convert in (("observations_and_findings", finding), ("actionable_recommendations", recommendation)):
+        if isinstance(data.get(key), list):
+            out[key] = [convert(item) for item in data[key]]
+    return out
+
+
+_MONEY_RANGE_RE = re.compile(
+    r"\$\s*(\d+(?:\.\d+)?)\s*([kKmM])?\s*(?:-|–|to)\s*\$?\s*(\d+(?:\.\d+)?)\s*([kKmM])\b"
+)
+
+
+def _money_ranges(text: Any) -> List[tuple]:
+    """Every "$150k-$200k" style range in ``text`` as (low, high) in USD."""
+    scale = {"k": 1e3, "m": 1e6}
+    return [
+        (float(lo) * scale[(lo_unit or hi_unit).lower()], float(hi) * scale[hi_unit.lower()])
+        for lo, lo_unit, hi, hi_unit in _MONEY_RANGE_RE.findall(str(text or ""))
+    ]
+
+
+def detect_savings_range_mismatches(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Finds a capability narrative quoting a different savings range from the one
+    recommendation that covers the same capability (e.g. $150k-$220k against
+    $150k-$200k). Capabilities with several recommendations are skipped: their
+    ranges may legitimately differ."""
+    recs_by_cap: Dict[str, List[Dict[str, Any]]] = {}
+    for rec in data.get("actionable_recommendations") or []:
+        if isinstance(rec, dict) and rec.get("capability_id"):
+            recs_by_cap.setdefault(str(rec["capability_id"]), []).append(rec)
+    out: List[Dict[str, Any]] = []
+    for cap in data.get("capabilities") or []:
+        if not isinstance(cap, dict):
+            continue
+        recs = recs_by_cap.get(str(cap.get("id") or ""), [])
+        rec_ranges = _money_ranges(recs[0].get("financial_impact")) if len(recs) == 1 else []
+        if len(rec_ranges) != 1:
+            continue
+        cap_ranges = _money_ranges([cap.get("benefits"), cap.get("recommendation")])
+        if cap_ranges and rec_ranges[0] not in cap_ranges:
+            lo, hi = cap_ranges[0]
+            name, rec_id = cap.get("capability") or cap.get("id"), recs[0].get("id") or "its recommendation"
+            out.append({
+                "capability_id": cap.get("id"),
+                "recommendation_id": recs[0].get("id"),
+                "message": (
+                    f"{name} quotes savings of ${lo:,.0f}-${hi:,.0f}, but {rec_id} says "
+                    f"${rec_ranges[0][0]:,.0f}-${rec_ranges[0][1]:,.0f}. Use one range."
+                ),
+            })
+    return out
+
+
 def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
     """Unified deterministic pre-generation consistency & quality gate for FinOps
     assessments (analogous to ITSM Maturity's consistency gate)."""
@@ -1510,6 +1620,8 @@ def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
     warnings: List[str] = [i["message"] for i in financials.get("issues", []) if i.get("severity") != "Error"]
     warnings.extend(o["warning"] for o in overlaps)
     warnings.extend(c["message"] for c in contradictions)
+    range_mismatches = detect_savings_range_mismatches(data)
+    warnings.extend(m["message"] for m in range_mismatches)
 
     return {
         "valid": len(errors) == 0,
@@ -1520,4 +1632,5 @@ def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
         "financial_reconciliation": financials,
         "overlapping_savings": overlaps,
         "narrative_contradictions": contradictions,
+        "savings_range_mismatches": range_mismatches,
     }

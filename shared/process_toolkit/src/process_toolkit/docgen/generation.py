@@ -162,6 +162,7 @@ from process_toolkit.docgen.finops_sections import (
     _add_finops_roadmap_section,
     _add_finops_adoption_playbook_section,
     _add_finops_glossary_section,
+    tidy_finops_punctuation,
 )
 from process_toolkit.docgen.finops_charts import generate_finops_chart_bundle
 from process_toolkit.finops.validation import FinOpsMissingCriticalDataError
@@ -1218,9 +1219,11 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
         get_captured_organization_name,
         has_captured_value,
         validate_finops_critical_data,
+        with_standard_item_fields,
     )
 
     validate_finops_critical_data(data, artifact_label="FinOps assessment report")
+    data = with_standard_item_fields(data)
 
     metadata = data.get("document_metadata") or {}
     assess_meta = data.get("assessment_metadata") or {}
@@ -1482,6 +1485,7 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
 
         _render_section(_add_additional_data_section, doc, data, consumed_keys)
 
+        tidy_finops_punctuation(doc)
         finalize_standard_document(doc)
 
         # Save -- derive filename stem from the captured organization name

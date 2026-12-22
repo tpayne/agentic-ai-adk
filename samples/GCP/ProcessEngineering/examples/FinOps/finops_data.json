@@ -366,7 +366,7 @@
       ],
       "benefits": [
         { "title": "Structural Unit Cost Reduction", "detail": "Captures 20%-30% price-performance improvements at architecture design time." },
-        { "title": "Lower Network Transfer Spend", "detail": "Cuts cross-AZ and NAT Gateway fees by an estimated $150k-$220k annually." }
+        { "title": "Lower Network Transfer Spend", "detail": "Cuts cross-AZ and NAT Gateway fees by an estimated $150k-$200k annually." }
       ]
     },
     {
@@ -668,7 +668,7 @@
   },
   "adoption_playbook": {
     "organizational_home": "Hybrid FinOps Center of Excellence (CCoE) reporting jointly to CIO and CFO Office",
-    "data_classification": "Confidential Financial Telemetry — Native AWS/Azure/GCP billing tools approved by InfoSec; external SaaS tools gated by Authorizing Official",
+    "data_classification": "Confidential Financial Telemetry — Native AWS/Azure/GCP billing tools approved by InfoSec; external SaaS tools gated by InfoSec review",
     "reseller_or_cmsp_model": "Direct AWS EDP, Microsoft MCA, and GCP Enterprise Billing accounts (no reseller billing restrictions); CMSP RACI codified for managed database layers",
     "contractual_commitment_constraints": "1-year and 3-year No-Upfront commitments permitted under Finance steering thresholds; amortized monthly via FOCUS EffectiveCost",
     "ocm_stage": "Adoption",

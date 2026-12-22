@@ -1507,10 +1507,12 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         has_captured_value,
         normalize_captured_domains,
         validate_finops_critical_data,
+        with_standard_item_fields,
     )
     from process_toolkit.finops.weights import format_domain_weights_note, resolve_weights
 
     validate_finops_critical_data(data, artifact_label="FinOps executive deck")
+    data = with_standard_item_fields(data)
 
     prs = _init_widescreen_presentation()
 

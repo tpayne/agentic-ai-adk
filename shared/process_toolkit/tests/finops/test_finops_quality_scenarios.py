@@ -371,8 +371,8 @@ def test_scenario_h_cross_output_consistency_thresholds_and_weights(tmp_path):
         doc = docx.Document(doc_path)
         full_doc_txt = "\n".join(p.text for p in doc.paragraphs)
         # Unified 2.3/3.8 thresholds in Word (never old 2.1/3.5)
-        assert "Walk = 2.3–3.7" in full_doc_txt
-        assert "Walk = 2.2–3.5" not in full_doc_txt
+        assert "Walk 2.3–3.7" in full_doc_txt
+        assert "3.79" not in full_doc_txt
         assert "Assessment Coverage:" in full_doc_txt
         # Run capability 2.5 (Sustainability -> Walk in canonical, check Run 4.6 Executive Strategy Alignment)
         assert "FedRAMP High" not in full_doc_txt

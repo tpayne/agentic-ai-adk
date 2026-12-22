@@ -12,6 +12,7 @@ Framework (CC BY 4.0):
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -35,6 +36,7 @@ from process_toolkit.finops.validation import (
     has_captured_lens_assessments,
     has_captured_recommendations,
     has_captured_value,
+    has_public_sector_scope,
     normalize_captured_domains,
 )
 from process_toolkit.finops.taxonomy import (
@@ -49,6 +51,29 @@ from process_toolkit.finops.weights import (
 )
 
 logger = logging.getLogger("ProcessArchitect.FinOpsCharts")
+
+
+def _literal_text(render):
+    """Draws all chart text literally. matplotlib otherwise treats a pair of "$" as
+    math markup, turning "$150k-$200k" into italics without the dollar signs."""
+    @functools.wraps(render)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        with plt.rc_context({"text.parse_math": False}):
+            return render(*args, **kwargs)
+    return wrapper
+
+
+def _shrink_text_to_width(ax, texts, max_width: float) -> None:
+    """Shrinks every text in ``texts`` by the same factor until the widest fits
+    ``max_width`` (x-axis data units), so related labels keep one size."""
+    if not texts:
+        return
+    renderer = ax.figure.canvas.get_renderer()
+    x0, x1 = (ax.transData.transform((x, 0))[0] for x in (0, max_width))
+    widest = max(t.get_window_extent(renderer).width for t in texts)
+    if widest > x1 - x0:
+        for t in texts:
+            t.set_fontsize(t.get_fontsize() * (x1 - x0) / widest)
 
 # CONFIRMED AS A REAL BUG: generate_finops_chart_bundle (~11 matplotlib
 # renders per call) used to be invoked independently by both the Word
@@ -162,7 +187,7 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
                     "or as a shared element, using account hierarchies, tags, labels, and derived metadata."
                 ),
                 "default_action_items": [
-                    ("Standardize Pragmatic Tag Taxonomy (Business / Ops / Security)", "Align mandatory keys (CostCenter/CLIN, Application, Owner, Environment, SecurityClass) with existing TBM taxonomy and avoid 'nice-to-have' over-tagging in Crawl/Walk."),
+                    ("Standardize Pragmatic Tag Taxonomy (Business / Ops / Security)", "Align mandatory keys (CostCenter, Application, Owner, Environment, SecurityClass) with existing TBM taxonomy and avoid 'nice-to-have' over-tagging in Crawl/Walk."),
                     ("Deploy Preventative Policy Guardrails", "Block non-compliant untagged deployments using IaC CI/CD linting, AWS SCPs, Azure Policy, and GCP Org Policies."),
                     ("Address Containers, Serverless & Non-Taggable Assets", "Define proportional or fixed split methodologies for shared Kubernetes clusters, transit networking, and non-taggable platform services."),
                     ("Establish Tagging RACI & Unallocated Spend KPI", "Assign explicit RACI ownership for tag governance and publish weekly unallocated spend burn-down metrics targeting >90% direct attribution."),
@@ -271,7 +296,7 @@ FINOPS_FRAMEWORK_DOMAINS: List[Dict[str, Any]] = [
                     ("Automate Non-Prod Scheduling", "Deploy automated nightly and weekend stop/start schedules across dev, test, and staging environments."),
                     ("Operationalize Continuous Rightsizing", "Establish monthly engineering sprints ingesting AWS Compute Optimizer, Azure Advisor, and GCP Recommender data."),
                     ("Apply Cost-to-Optimize vs. Savings ROI Governance", "Weigh engineering automation effort against diminishing marginal savings before investing in complex custom tuning."),
-                    ("Automate Orphaned Storage Cleanup", "Enforce lifecycle tiering (Standard -> Cool -> Archive) and automated deletion of unattached disks and aged snapshots."),
+                    ("Automate Orphaned Storage Cleanup", "Enforce lifecycle tiering (Standard → Cool → Archive) and automated deletion of unattached disks and aged snapshots."),
                 ],
                 "default_benefits": [
                     ("Immediate Waste Recapture", "Eliminate 40%-65% of idle non-production compute and unattached storage expenditure."),
@@ -698,6 +723,8 @@ for _dom_entry in FINOPS_FRAMEWORK_DOMAINS:
 _MATURITY_LABEL_SCORES = {"crawl": 1.5, "walk": 3.0, "run": 4.5}
 _MATURITY_RUN_THRESHOLD = 3.8
 _MATURITY_WALK_THRESHOLD = 2.3
+# The same bands as text. Report scores have one decimal, so 3.7 is the top of Walk.
+MATURITY_BANDS_TEXT = "Crawl 1.0–2.2, Walk 2.3–3.7, Run 3.8–5.0"
 
 
 def _maturity_label_to_score(label: Any, default: float = 2.0) -> float:
@@ -840,7 +867,7 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
     "1.4": {
         "signals": [
             ("budgeting_and_forecasting", ("budget_alerting_mechanisms", "anomaly_detection_mechanism", "anomaly_detection_status"), "Anomaly detection"),
-            ("budgeting_and_forecasting", ("anomaly_resolution_sla_hours",), "Anomaly resolution SLA (hrs)"),
+            ("budgeting_and_forecasting", ("anomaly_resolution_sla_hours",), "Anomaly resolution SLA"),
             ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Alert delivery"),
         ],
         "situation_intro": "Spend anomaly detection and triage operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
@@ -868,6 +895,7 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
         "signals": [
             ("rate_optimization", ("license_cost_optimization", "licensing_optimization"), "License optimization"),
             ("ai_and_data_platforms", ("data_warehouse_lakehouse_governance", "lakehouse_cost_governance"), "Data/SaaS platform governance"),
+            ("rate_optimization", ("saas_license_reclamation",), "SaaS license reclamation"),
         ],
         "situation_intro": "Commercial cloud licensing and SaaS spend governance operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
         "rec_body": "Expand Hybrid Benefit and BYOL coverage audits, tie SaaS/data-platform consumption quotas to active seat utilization, and integrate cloud marketplace purchases into FinOps renewal reviews.",
@@ -953,6 +981,7 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
         "signals": [
             ("cost_allocation_and_metadata", ("enforcement_mechanism",), "Preventative guardrails"),
             ("cost_allocation_and_metadata", ("account_subscription_structure",), "Landing zone scope"),
+            ("organizational_governance_and_culture", ("service_allowlist_denylist_guardrails",), "Service allow/deny coverage"),
         ],
         "situation_intro": "Automated cloud policy and financial guardrails sit at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
         "rec_body": "Codify policy-as-code guardrails (AWS SCPs, Azure Policy, GCP Org Policies, and CI/CD OPA/Checkov checks) covering mandatory tags, approved VM/GPU SKUs, and non-compliant exception workflows.",
@@ -978,14 +1007,14 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
             ("organizational_governance_and_culture", ("executive_reporting_cadence",), "Executive reporting cadence"),
             ("organizational_governance_and_culture", ("dedicated_finops_headcount",), "Executive-sponsored headcount"),
         ],
-        "situation_intro": "Executive strategy alignment -- connecting cloud and AI spend to C-suite investment priorities -- operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
+        "situation_intro": "Executive strategy alignment — connecting cloud and AI spend to C-suite investment priorities — operates at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 peer benchmark).",
         "rec_body": "Deliver concise monthly/quarterly executive dashboards tying cloud and AI spend to margin and growth targets, link major cloud and AI investments to executive business cases, and establish clear escalation/trade-off governance for innovation velocity vs. unit cost targets.",
     },
     "4.7": {
         "signals": [
             ("cost_allocation_and_metadata", ("focus_specification_alignment",), "Normalized billing platform"),
-            ("ai_and_data_platforms", ("llm_model_routing_and_token_efficiency", "llm_prompt_caching_and_gateway"), "AI gateway & cost controls"),
-            ("organizational_governance_and_culture", ("engineering_cost_visibility",), "Developer workflow tooling"),
+            ("ai_and_data_platforms", ("llm_model_routing_and_token_efficiency", "llm_prompt_caching_and_gateway"), "AI gateway and cost control"),
+            ("organizational_governance_and_culture", ("engineering_cost_visibility", "iac_cost_estimation_in_cicd"), "Developer workflow tooling"),
         ],
         "situation_intro": "FinOps tooling integration and platform coverage sits at {maturity} maturity ({score}/5.0 vs. {bench}/5.0 framework reference benchmark).",
         "rec_body": "Consolidate multi-cloud, Kubernetes, and GenAI visibility onto unified FOCUS datasets, route optimization alerts directly into engineering backlogs, and review annual tooling ROI against realized savings.",
@@ -1002,14 +1031,110 @@ _CAPABILITY_SYNTHESIS_PROFILES: Dict[str, Dict[str, Any]] = {
 }
 
 
+# What a capability already at Run should do next. Used in place of the advancement
+# guidance above, which tells Crawl/Walk teams to build what a Run team already has.
+_RUN_STATE_NEXT_STEPS: Dict[str, str] = {
+    "1.1": "Alert on late or incomplete billing feeds, and test each new provider feed against the FOCUS schema before it reaches reports.",
+    "1.2": "Re-check allocation rules whenever a shared platform is added, and publish the remaining unallocated share each month.",
+    "1.3": "Retire dashboards nobody uses, and review report definitions with Finance and Engineering twice a year.",
+    "1.4": "Track false-positive rate and time to resolve, then retune thresholds for the noisiest services.",
+    "2.1": "Refresh reference architectures as providers release new instance families, and record cost exceptions granted at design review.",
+    "2.2": "Measure how many rightsizing recommendations are closed on time, and extend automation to the workloads still exempt.",
+    "2.3": "Compare active use with entitlements before each renewal, and reclaim idle seats automatically where reclamation is still manual.",
+    "2.4": "Re-forecast coverage before each commitment purchase, and report Effective Savings Rate alongside utilization.",
+    "2.5": "Add carbon data to region-selection reviews, and report progress against the sustainability target each quarter.",
+    "3.1": "Compare estimates with actuals 60 days after launch, and feed the differences back into the estimating templates.",
+    "3.2": "Track forecast error by driver as well as in total, and bring launch dates and AI usage plans into each cycle.",
+    "3.3": "Review alert thresholds after each budget cycle, and record why mid-period changes were approved.",
+    "3.4": "Refresh peer comparisons yearly, and retire measures that no longer lead to a decision.",
+    "3.5": "Recalculate unit costs when products or pricing change, and give each unit metric a named business owner.",
+    "4.1": "Rotate FinOps champions so knowledge does not sit with a few people, and review decision rights once a year.",
+    "4.2": "Schedule certification renewals, and add role-based onboarding for new engineers and finance partners.",
+    "4.3": "Report policy exceptions and their expiry dates, and extend guardrails to accounts and services not yet covered.",
+    "4.4": "Reconcile invoices to allocated cost each month, and log disputes with their resolution time.",
+    "4.5": "Score each capability individually at the next assessment, and track whether agreed gaps close on schedule.",
+    "4.6": "Tie one or two cloud cost measures to each strategic investment, and review the trade-offs with executives quarterly.",
+    "4.7": "Compare tooling cost with the savings it supports each year, and remove overlapping tools.",
+    "4.8": "Agree shared measures with ITAM, SRE, Security and Procurement, and review them in one forum each quarter.",
+}
+
+
+# Capitalized words to keep when an answer option is written into a sentence.
+_KEEP_CAPITALIZED = {
+    "aws", "azure", "gcp", "google", "cloud run", "microsoft", "oracle", "kubernetes", "kubecost", "opencost",
+    "lambda", "graviton", "graviton3", "ampere", "aurora", "snowflake", "databricks", "terraform", "infracost",
+    "karpenter", "lakehouse", "excel", "jira", "slack", "power", "tableau", "looker",
+}
+
+
+def _in_sentence(value: str) -> str:
+    """Rewrites a Title Case answer option ("Same Day (<8h)") the way it would read
+    mid-sentence ("same day (<8h)"), keeping acronyms and product names. Text that
+    is already ordinary prose is returned unchanged."""
+    value = value.strip().rstrip(".")
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z'’-]*", value) if len(w) > 3]
+    if not words or len(value) > 110 or sum(w[0].isupper() for w in words) < 0.6 * len(words):
+        return value
+
+    def lower(m: "re.Match[str]") -> str:
+        w = m.group(0)
+        return w if w.lower() in _KEEP_CAPITALIZED else w.lower()
+
+    # Only plain Capitalized words; FOCUS, FinOps, GPU, ARM64 and similar are left alone.
+    value = re.sub(r"(?<![A-Za-z0-9])[A-Z][a-z]+(?![A-Za-z0-9])", lower, value)
+
+    def listed(m: "re.Match[str]") -> str:
+        items = m.group(0).split(" + ")
+        if len(items) < 2:
+            return m.group(0)
+        return ", ".join(items[:-1]) + " and " + items[-1]
+
+    value = re.sub(r"[^()+;]+(?:\+[^()+;]+)+", listed, value)
+    for name in ("Azure Policy", "Cloud SQL", "Cloud Run", "Savings Plans"):
+        value = re.sub(re.escape(name), name, value, flags=re.IGNORECASE)
+    return value
+
+
+def _signal_value(label: str, value: str) -> str:
+    """One captured value as sentence text, with the unit a bare number lacks."""
+    if label == "Certified talent" and re.fullmatch(r"\d+", value):
+        return f"{value} FOCP-certified practitioner{'' if value == '1' else 's'}"
+    if label == "Anomaly resolution SLA" and re.fullmatch(r"\d+(?:\.\d+)?", value):
+        return f"{value} hours"
+    return _in_sentence(value)
+
+
+def _signals_to_prose(signals: List[Tuple[str, str]]) -> str:
+    """Turns captured (label, value) evidence into plain sentences, two facts each."""
+    def name(label: str) -> str:
+        # "Anomaly detection" -> "anomaly detection"; FOCUS, SaaS, AI/MLOps stay as they are.
+        return label[0].lower() + label[1:] if re.match(r"[A-Z][a-z-]+(?![A-Za-z])", label) else label
+
+    def clause(label: str, value: str) -> str:
+        verb = "were" if re.search(r"[^s]s$", label) else "was"
+        if not re.match(r"[$£€<>~]?\d", value):
+            verb += " recorded as"
+        return f"{name(label)} {verb} {_signal_value(label, value).rstrip('.')}"
+
+    clauses = [clause(label, value) for label, value in signals]
+    sentences: List[str] = []
+    while clauses:
+        # Two short facts share a sentence; a long one stands alone.
+        take = 2 if len(clauses) > 1 and max(map(len, clauses[:2])) <= 130 else 1
+        text = ", and ".join(clauses[:take])
+        sentences.append(text[0].upper() + text[1:] + ".")
+        clauses = clauses[take:]
+    return " ".join(sentences)
+
+
 def _collect_capability_signals(
     cap_id: str,
     legacy_domains: Dict[str, Dict[str, Any]],
-) -> List[str]:
-    """Extracts only capability-specific telemetry indicators from `legacy_domains`
+) -> List[Tuple[str, str]]:
+    """Extracts, as (label, value) pairs, only capability-specific telemetry indicators from `legacy_domains`
     so sibling capabilities never recycle unrelated bullets from a shared legacy domain."""
     spec = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_id) or {}
-    out: List[str] = []
+    out: List[Tuple[str, str]] = []
     for dom_key, field_keys, label in spec.get("signals") or []:
         dom_dict = legacy_domains.get(dom_key)
         if not isinstance(dom_dict, dict):
@@ -1017,7 +1142,7 @@ def _collect_capability_signals(
         for fk in field_keys:
             val = dom_dict.get(fk)
             if isinstance(val, (str, int, float)) and str(val).strip():
-                out.append(f"{label}: {str(val).strip()}")
+                out.append((label, str(val).strip()))
                 break
     return out
 
@@ -1193,6 +1318,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             current_score: float
             override_applied = False
             override_rationale = ""
+            rating_inherited = False
             if explicit and has_captured_value(explicit.get("assessor_override_maturity")):
                 current_score = _maturity_label_to_score(explicit.get("assessor_override_maturity"), default=2.5)
                 override_applied = True
@@ -1209,6 +1335,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 current_score = _maturity_label_to_score(matrix_match.get("current_level"), default=2.5)
             else:
                 # Use the exact captured legacy domain score — never inject synthetic index-based ±0.2 jitter.
+                rating_inherited = True
                 base = _maturity_label_to_score(legacy_maturity, default=2.5)
                 current_score = round(min(4.8, max(0.8, base)), 1)
 
@@ -1251,7 +1378,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                     )
                     cap_signals = _collect_capability_signals(cap_def["id"], legacy_domains)
                     if cap_signals:
-                        parts.append(f"{intro} Key observed signals include: " + "; ".join(cap_signals[:4]) + ".")
+                        parts.append(f"{intro} {_signals_to_prose(cap_signals[:4])}")
                     elif legacy_dom.get("findings"):
                         parts.append(f"{intro} {str(legacy_dom['findings']).strip()}")
                     else:
@@ -1264,17 +1391,13 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 ).strip()
 
             # Recommendation narrative (tailored per assessed capability; Run-maturity capabilities
-            # receive sustain & continuous-optimization guidance rather than Crawl/Walk implementation boilerplate)
+            # receive their own next step rather than Crawl/Walk implementation guidance)
             recommendation = ""
             is_run_capability = current_score >= _MATURITY_RUN_THRESHOLD
             if explicit and explicit.get("recommendation"):
                 recommendation = str(explicit["recommendation"])
             elif is_run_capability:
-                recommendation = (
-                    f"{cap_def['name']} is already operating at Run maturity ({current_score:.1f}/5.0). "
-                    f"Sustain existing operational controls, validate coverage across remaining non-production or newly "
-                    f"onboarded accounts/services, and review quarterly KPIs against the {target_score:.1f}/5.0 target."
-                )
+                recommendation = _RUN_STATE_NEXT_STEPS[cap_def["id"]]
             else:
                 synth = _CAPABILITY_SYNTHESIS_PROFILES.get(cap_def["id"]) or {}
                 rec_core = synth.get("rec_body")
@@ -1300,10 +1423,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             if explicit and explicit.get("action_items"):
                 raw_actions = explicit.get("action_items")
             elif is_run_capability:
-                raw_actions = [
-                    ("Sustain & Audit Coverage", f"Verify {cap_def['name']} controls remain active across newly onboarded accounts, clouds, and AI/SaaS services."),
-                    ("Continuous Tuning & Drift Prevention", f"Review {cap_def['name']} KPIs quarterly to prevent regression and close any residual non-production gaps."),
-                ]
+                raw_actions = []
             else:
                 raw_actions = cap_def["default_action_items"]
             action_items: List[Tuple[str, str]] = []
@@ -1324,9 +1444,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             if explicit and explicit.get("benefits"):
                 raw_benefits = explicit.get("benefits")
             elif is_run_capability:
-                raw_benefits = [
-                    ("Control Durability", f"Protects realized {cap_def['name']} efficiency gains against architecture drift and organic cloud growth."),
-                ]
+                raw_benefits = []
             else:
                 raw_benefits = cap_def["default_benefits"]
             benefits: List[Tuple[str, str]] = []
@@ -1364,6 +1482,19 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "benefits": benefits,
                 "override_applied": override_applied,
                 "override_rationale": override_rationale,
+                # True when no capability-level score was captured, so the rating is the
+                # whole cloud domain's Crawl/Walk/Run level and siblings share it.
+                "rating_inherited": rating_inherited,
+                # A Run capability with no narrative of its own: the report lists these
+                # in one table instead of a near-empty page each.
+                "run_state_summary": is_run_capability and not any(
+                    (explicit or {}).get(k)
+                    for k in ("current_situation", "recommendation", "action_items", "benefits")
+                ),
+                "evidence": [
+                    f"{label}: {_signal_value(label, value)}"
+                    for label, value in _collect_capability_signals(cap_def["id"], legacy_domains)[:4]
+                ],
             }
             dom_caps.append(cap_entry)
             all_current_pairs.append((current_score, cap_w))
@@ -1451,6 +1582,7 @@ def resolve_finops_framework_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         "weights": resolved_weights,
         "weights_note": format_domain_weights_note(resolved_weights),
         "domains": resolved_domains,
+        "public_sector_scope": has_public_sector_scope(data),
     }
 
 
@@ -1526,6 +1658,7 @@ def _draw_semi_gauge(
         )
 
 
+@_literal_text
 def render_domains_capabilities_map(out_path: str) -> str:
     """Renders the FinOps Foundation 4 Domains x 22 Capabilities visual map PNG
     (matching the clean pillar layout of the FinOps Foundation Framework)."""
@@ -1550,6 +1683,7 @@ def render_domains_capabilities_map(out_path: str) -> str:
         (DOMAIN_BY_KEY["optimize_usage_and_cost"].map_label, 67.0, 31.5, _map_caps("optimize_usage_and_cost"), 2),
     ]
 
+    label_groups: List[Tuple[list, float]] = []
     for title, x0, width, caps, cols in top_domains:
         # Outer box
         outer = FancyBboxPatch(
@@ -1574,6 +1708,7 @@ def render_domains_capabilities_map(out_path: str) -> str:
         rows_count = math.ceil(len(caps) / cols)
         cell_w = (width - 2.0) / cols
         cell_h = 15.6 / max(rows_count, 3)
+        labels = []
         for i, cap in enumerate(caps):
             r = i // cols if cols > 1 else i
             c = i % cols if cols > 1 else 0
@@ -1588,10 +1723,11 @@ def render_domains_capabilities_map(out_path: str) -> str:
             # Accent dot
             dot = patches.Circle((cx + 1.15, cy + cell_h / 2 + 0.05), 0.45, facecolor=HEX_CURRENT_BLUE, zorder=3)
             ax.add_patch(dot)
-            ax.text(
+            labels.append(ax.text(
                 cx + 2.0, cy + cell_h / 2 + 0.05, cap,
                 ha="left", va="center", fontsize=6.55 if cols > 1 else 7.2, fontweight="bold", color=HEX_SLATE, zorder=3,
-            )
+            ))
+        label_groups.append((labels, cell_w - 2.9))
 
     # Bottom full-width domain: Manage the FinOps Practice (8 capabilities, 4x2 grid)
     bx0, bw = 1.5, 97.0
@@ -1635,12 +1771,15 @@ def render_domains_capabilities_map(out_path: str) -> str:
         )
 
     plt.tight_layout(pad=0.2)
+    for labels, room in label_groups:  # after layout: it changes how wide a cell is
+        _shrink_text_to_width(ax, labels, room)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=240, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
     plt.close(fig)
     return out_path
 
 
+@_literal_text
 def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -> str:
     """Renders the two-panel Executive Summary visual (matching PDF Page 3):
     - Left panel: Crawl -> Walk -> Run progression + Current & Target semi-gauges vs. Industry Benchmark
@@ -1666,9 +1805,9 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
 
     # Crawl -> Walk -> Run visual chevron strip (aligned with canonical 2.3 / 3.8 thresholds)
     stages = [
-        ("CRAWL", "1.0 - 2.2", 19, "#EFF6FF", HEX_CURRENT_BLUE),
-        ("WALK", "2.3 - 3.7", 50, "#E0F2FE", HEX_DOMAIN_BLUE),
-        ("RUN", "3.8 - 5.0", 81, "#DCFCE7", HEX_RUN),
+        ("CRAWL", "1.0–2.2", 19, "#EFF6FF", HEX_CURRENT_BLUE),
+        ("WALK", "2.3–3.7", 50, "#E0F2FE", HEX_DOMAIN_BLUE),
+        ("RUN", "3.8–5.0", 81, "#DCFCE7", HEX_RUN),
     ]
     cur_mat = str(profile.get("overall_current_maturity", "Walk")).upper()
     for st_name, st_range, sx, bg, fg in stages:
@@ -1953,6 +2092,7 @@ def _draw_domain_card_on_axes(
     ax_b.spines["left"].set_color(HEX_BORDER)
 
 
+@_literal_text
 def render_domain_capability_card(dom: Dict[str, Any], out_path: str) -> str:
     """Renders an individual FinOps Domain capability chart card PNG (matching PDF Pages 8, 12, 16, 20)."""
     n_caps = len(dom["capabilities"])
@@ -1966,6 +2106,7 @@ def render_domain_capability_card(dom: Dict[str, Any], out_path: str) -> str:
     return out_path
 
 
+@_literal_text
 def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> str:
     """Renders the full 6-panel composite FinOps Maturity Dashboard PNG (matching PDF Page 7):
     - Column 1 (top): Overall Maturity Assessment (Crawl/Walk/Run + Current/Target Gauges vs Benchmark)
@@ -2059,9 +2200,11 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     w_note = profile.get("weights_note") or "Weighted Composite Scoring (Normalized 100%)"
     fig.text(
         0.50, 0.010,
-        f"LEGEND:  Blue = Current Rating   |   Green = Target Rating   |   Black Tick = Peer Benchmark   |   {w_note}",
+        "LEGEND:  Blue = Current Rating   |   Green = Target Rating   |   Black Tick = Peer Benchmark",
         ha="center", va="bottom", fontsize=9.4, fontweight="bold", color=HEX_NAVY,
     )
+    # On its own line: beside the legend it ran wider than the cards and shrank the whole figure.
+    fig.text(0.50, -0.016, w_note, ha="center", va="bottom", fontsize=8.6, color=HEX_MUTED)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=220, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
@@ -2069,6 +2212,7 @@ def render_full_maturity_dashboard(profile: Dict[str, Any], out_path: str) -> st
     return out_path
 
 
+@_literal_text
 def render_capability_grid_dashboard(profile: Dict[str, Any], out_path: str) -> str:
     """Renders a spacious, proportional 2x2 Domain x 22-Capability Maturity Grid PNG for Slide 6.
 
@@ -2153,18 +2297,23 @@ FINOPS_ENTERPRISE_PERSONAS: List[Dict[str, str]] = [
         "commercial": "Optional",
         "regulated": "Yes",
         "focus": "Translates business cases into IT investment portfolios (CPIC/ARB), funding submissions, and target blueprints.",
+        "commercial_focus": "Turns business cases into the IT investment portfolio, funding requests, and target architecture.",
     },
     {
         "persona": "Contracting Officer / Vendor Mgmt (COR/CO)",
         "commercial": "Optional",
         "regulated": "Yes",
         "focus": "Governs contract vehicles, CLIN/SLIN alignment, commitment term restrictions (1-yr vs. 3-yr), and NDA controls.",
+        "commercial_persona": "Vendor & Contract Management",
+        "commercial_focus": "Governs cloud vendor contracts, commitment terms (1-yr vs. 3-yr), and NDA controls.",
     },
     {
         "persona": "Cyber Security / InfoSec / Authorizing Official",
         "commercial": "Optional",
         "regulated": "Yes",
         "focus": "Vets billing data classification, approves 3rd-party & native FinOps tools (ATO/FedRAMP/InfoSec), and commercial vs. sovereign billing regions.",
+        "commercial_persona": "Cyber Security / InfoSec",
+        "commercial_focus": "Classifies billing data and approves third-party and native FinOps tools.",
     },
     {
         "persona": "Cloud Service Provider (CSP)",
@@ -2193,12 +2342,14 @@ FINOPS_CLOUD_NATIVE_TOOLS: List[Dict[str, str]] = [
         "service": "AWS Cost Explorer & Cost and Usage Report (CUR 2.0 / FOCUS)",
         "capabilities": "Hourly/daily resource-level billing export, cost categories, tag slicing, commitment utilization, and trend forecasting.",
         "compliance_note": "Verify commercial billing region access with InfoSec/AO if workloads run in GovCloud or sovereign partitions.",
+        "commercial_compliance_note": "Confirm with InfoSec who may read billing exports, and restrict access to the export bucket.",
     },
     {
         "provider": "AWS",
         "service": "CloudWatch, CloudTrail & Trusted Advisor / Compute Optimizer",
         "capabilities": "1-second utilization metrics, governance/change audit trail, rightsizing checks, and idle resource detection.",
         "compliance_note": "Native AWS telemetry & optimization services; confirm partition accreditation (e.g. GovCloud) with InfoSec/Compliance.",
+        "commercial_compliance_note": "Native AWS telemetry and optimization services; no third-party access to billing data is needed.",
     },
     {
         "provider": "AWS",
@@ -2211,6 +2362,7 @@ FINOPS_CLOUD_NATIVE_TOOLS: List[Dict[str, str]] = [
         "service": "Microsoft Cost Management & Billing (FOCUS 1.0/1.1+ Export)",
         "capabilities": "Unified EA/MCA spend tracking, management-group allocation, budgets, anomaly alerts, and automated ADLS exports.",
         "compliance_note": "Native Azure cost management; confirm regulatory/sovereign-cloud compliance with InfoSec before enabling exports.",
+        "commercial_compliance_note": "Native Azure cost management; confirm data-handling rules with InfoSec before enabling exports.",
     },
     {
         "provider": "Azure",
@@ -2223,6 +2375,7 @@ FINOPS_CLOUD_NATIVE_TOOLS: List[Dict[str, str]] = [
         "service": "Cloud Billing Reports, BigQuery Billing Export & CUD Analysis",
         "capabilities": "Granular resource-level BigQuery export (FOCUS-ready), flexible/resource CUD effectiveness analysis, and custom Looker/BI views.",
         "compliance_note": "Validate data residency and Org Policy / VPC Service Controls with InfoSec/Authorizing Official.",
+        "commercial_compliance_note": "Validate data residency and Org Policy / VPC Service Controls with InfoSec.",
     },
     {
         "provider": "GCP",
@@ -2243,11 +2396,13 @@ FINOPS_ADOPTION_READINESS_CHECKLIST: List[Dict[str, str]] = [
         "stage": "Stage 1: Groundwork",
         "item": "Data Classification & InfoSec Tool Vetting",
         "criteria": "Billing data classification confirmed with InfoSec/AO; native and/or accredited 3rd-party tools approved for production billing ingestion.",
+        "commercial_criteria": "Billing data classification confirmed with InfoSec; native and third-party tools approved for production billing ingestion.",
     },
     {
         "stage": "Stage 2: Socialization",
         "item": "Pragmatic Tagging & TBM Taxonomy",
         "criteria": "Business, Operations, and Security tag pillars standardized (aligned with Cost Centers/CLINs and TBM) with plan for containers, serverless, and non-taggable items.",
+        "commercial_criteria": "Business, Operations, and Security tag pillars standardized (aligned with Cost Centers and TBM) with a plan for containers, serverless, and non-taggable items.",
     },
     {
         "stage": "Stage 2: Socialization",
@@ -2272,6 +2427,7 @@ FINOPS_ADOPTION_READINESS_CHECKLIST: List[Dict[str, str]] = [
 ]
 
 
+@_literal_text
 def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
     """Renders the FinOps 3-Stage Adoption Playbook & Organizational Change Management (OCM)
     Commitment Curve PNG (adapted from FinOps Foundation Public Sector Playbook, CC BY 4.0)."""
@@ -2284,7 +2440,7 @@ def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
     ax_top.set_ylim(0, 48)
     ax_top.axis("off")
 
-    ax_top.text(1.5, 44.5, "FinOps 3-Stage Adoption Playbook (Crawl -> Walk -> Run)", fontsize=11.5, fontweight="bold", color=HEX_NAVY, va="center")
+    ax_top.text(1.5, 44.5, "FinOps 3-Stage Adoption Playbook (Crawl → Walk → Run)", fontsize=11.5, fontweight="bold", color=HEX_NAVY, va="center")
     ax_top.text(98.5, 44.5, "FinOps Foundation Playbook (CC BY 4.0)", fontsize=8.2, fontweight="bold", color=HEX_DOMAIN_BLUE, ha="right", va="center")
 
     stages = [
@@ -2382,12 +2538,13 @@ def render_adoption_ocm_playbook(profile: Dict[str, Any], out_path: str) -> str:
         boxstyle="round,pad=0.3,rounding_size=1.4",
         facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
     ))
-    ax_br.text(4.5, 44.0, "REGULATED ENTERPRISE ROLLOUT GUARDRAILS", ha="left", va="center", fontsize=8.8, fontweight="bold", color=HEX_NAVY)
+    public_sector = bool(profile.get("public_sector_scope"))
+    ax_br.text(4.5, 44.0, "REGULATED ENTERPRISE ROLLOUT GUARDRAILS" if public_sector else "ROLLOUT GUARDRAILS", ha="left", va="center", fontsize=8.8, fontweight="bold", color=HEX_NAVY)
 
     guardrails = [
         ("Hub-and-Spoke Federated Pacing", "Adapt Crawl/Walk/Run expectations per business unit rather than forcing uniform maturity."),
         ("Cost-to-Optimize vs. Savings ROI", "Measure engineering automation effort against diminishing marginal savings before tuning."),
-        ("InfoSec & Data Classification Gate", "Vet billing region access, AI/SaaS tooling, and Reseller/CMSP contracts with Security & AO."),
+        ("InfoSec & Data Classification Gate", f"Vet billing region access, AI/SaaS tooling, and Reseller/CMSP contracts with Security{' & AO' if public_sector else ''}."),
         ("Contractual Commitment Controls", "Verify 1-yr/3-yr restrictions, fiscal funding windows, and amortization rules before buying."),
     ]
     for g_i, (g_t, g_d) in enumerate(guardrails):
@@ -2582,6 +2739,7 @@ def compute_spend_savings_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any
     }
 
 
+@_literal_text
 def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optional[str]:
     """Renders a CFO-grade Cloud Spend & Addressable Savings Waterfall Bridge PNG
     showing Current Annual Spend -> 4 FinOps Optimization Levers -> Optimized Run-Rate.
@@ -2674,6 +2832,7 @@ _FINOPS_SCENARIO_PHASE_COLORS = {
 }
 
 
+@_literal_text
 def render_efficiency_scenario_chart(data: Dict[str, Any], out_path: str) -> Optional[str]:
     """Renders simulate_finops_savings_and_risk's 12-month trajectory as its own
     explicitly-labeled "modeled scenario" chart -- an independent, formula-driven
@@ -2786,6 +2945,7 @@ def render_efficiency_scenario_chart(data: Dict[str, Any], out_path: str) -> Opt
     return out_path
 
 
+@_literal_text
 def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional[str]:
     """Renders a 2-panel 5-Lens Diagnostic Dashboard PNG:
     - Left: Polar Radar (Spider) Chart comparing Current vs. Target across the 5 FinOps Lenses (0-4)
@@ -2932,11 +3092,12 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
         f"PRIMARY BOTTLENECK: {weak_lbl.upper()} ({cur_avgs[weak_idx]:.1f} / 4.0  |  Gap +{gap_weak:.1f})",
         ha="left", va="center", fontsize=8.0, fontweight="bold", color="#92400E", zorder=3,
     )
-    ax_rbg.text(
+    remedy = ax_rbg.text(
         5.5, 5.2,
         f"Strongest: {strong_lbl} ({cur_avgs[strong_idx]:.1f}/4.0). {remedy_txt}",
         ha="left", va="center", fontsize=6.4, color="#78350F", zorder=3,
     )
+    _shrink_text_to_width(ax_rbg, [remedy], 88.0)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=230, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
@@ -2944,6 +3105,7 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     return out_path
 
 
+@_literal_text
 def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_path: str) -> str:
     """Renders a consulting-grade 2x2 ROI vs. Implementation Effort Prioritization Quadrant PNG
     visualizing Quick Wins, Strategic Bets, Tactical Hygiene, and Cost-to-Optimize Deferrals."""
@@ -3010,7 +3172,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
                 "id": str(r.get("id") or f"REC-0{idx+1}"),
                 "title": str(r.get("title") or "FinOps Action"),
                 "impact_label": str(r.get("financial_impact") or r.get("priority") or "High"),
-                "effort_label": str(r.get("effort") or "Medium"),
+                "effort_label": str(r.get("effort") or "not captured"),
                 "x": _effort_x(r.get("effort"), idx),
                 "y": _impact_y(r.get("financial_impact"), r.get("priority"), idx),
             })
@@ -3070,8 +3232,8 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
     ax.set_xticklabels(["Low Effort", "Medium Effort", "High Effort"], fontsize=7.8, fontweight="bold", color=HEX_SLATE)
     ax.set_yticks([1.5, 5.0, 8.5])
     ax.set_yticklabels(["Low", "Medium", "High"], fontsize=7.8, fontweight="bold", color=HEX_SLATE)
-    ax.set_xlabel("Implementation Effort & Engineering Cost to Optimize  -->", fontsize=7.8, fontweight="bold", color=HEX_MUTED, labelpad=4)
-    ax.set_ylabel("Financial / Maturity Impact (ROI)  -->", fontsize=7.8, fontweight="bold", color=HEX_MUTED, labelpad=4)
+    ax.set_xlabel("Implementation Effort & Engineering Cost to Optimize  →", fontsize=7.8, fontweight="bold", color=HEX_MUTED, labelpad=4)
+    ax.set_ylabel("Financial / Maturity Impact (ROI)  →", fontsize=7.8, fontweight="bold", color=HEX_MUTED, labelpad=4)
     ax.tick_params(length=0)
     for sp in ("top", "right"):
         ax.spines[sp].set_visible(False)
@@ -3110,11 +3272,12 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
             ax_leg.text(12.8, cy + 4.3, wrapped_lines[0], ha="left", va="center", fontsize=6.6, fontweight="bold", color=HEX_NAVY, zorder=3)
             ax_leg.text(12.8, cy + 0.6, wrapped_lines[1], ha="left", va="center", fontsize=6.6, fontweight="bold", color=HEX_NAVY, zorder=3)
             meta_y = cy - 3.6
-        ax_leg.text(
+        meta = ax_leg.text(
             12.8, meta_y,
             f"{it['id']}  |  Effort: {it['effort_label']}  |  Impact: {it['impact_label']}",
             ha="left", va="center", fontsize=6.2, color=HEX_MUTED, zorder=3,
         )
+        _shrink_text_to_width(ax_leg, [meta], 84.0)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     fig.savefig(out_path, dpi=230, bbox_inches="tight", pad_inches=0.06, facecolor="#FFFFFF")
@@ -3122,6 +3285,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
     return out_path
 
 
+@_literal_text
 def render_weighting_model_chart(profile: Dict[str, Any], out_path: str) -> str:
     """Renders a high-resolution, boardroom-legible 2-panel Capability Weighting Model PNG:
     - Left panel: 4 FinOps Foundation Domains percentage weight distribution (summing to 100%)

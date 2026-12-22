@@ -109,9 +109,8 @@ class TestMaturityMatrixSection:
         table_texts = [c.text for t in doc.tables for row in t.rows for c in row.cells]
         assert "Engineering" in table_texts
         assert "Allocation" in table_texts
-        assert "9" in table_texts
-        assert "15" in table_texts
-        assert "Walk" in table_texts
+        assert "9\u00a0→\u00a015" in table_texts
+        assert "Crawl\u00a0→ Walk" in table_texts
 
 
 class TestObservationsAndFindingsSection:
