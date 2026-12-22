@@ -43,9 +43,12 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 ### 1b. `itsm_maturity_assessment_executive_deck.pptx`
 > *Framework & Trademark Notice: Vendor-neutral Enterprise ITSM Maturity Assessment informed by general service-management and ISO/IEC 20000-1 principles. ITIL® is a registered trademark of PeopleCert / AXELOS Limited; ISO® is a registered trademark of ISO. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, or ISO.*
 - **Slides 1–2**: Executive Cover (with Maturity Badge and Trademark & Non-Endorsement Footnote) & Dynamic Agenda
-- **Slides 3–7**: Service Operations KPI Scorecard, ITSM Maturity Overview vs. Peer Benchmark, Practice Weighting Model (4 Domains × 20 Practices), Full 20-Practice Dashboard, and Operational Efficiency & Cost Avoidance Waterfall Bridge
-- **Slides 8–10**: Service Management Domain Evaluations Matrix, 5-Dimension Capability Maturity Native Chart (0–20 pts), and 5-Dimension Radar & Bottleneck Dashboard
-- **Slides 11–17**: Critical Operational Gaps, Impact vs. Effort Matrix, Prioritized Modernization Backlog, 180-Day Phased Roadmap, 3-Stage ITSM Adoption Playbook & OCM, Governance & Immediate Next Steps, and Summary & Q&A
+- **Slides 3–4**: Executive Summary & Service Operations Baseline, and CIO Briefing (Top 10 Questions)
+- **Slides 5–11**: Maturity Overview vs. Illustrative Benchmark, Practice Heatmap (24 Practices), Service Lifecycle Coverage, Maturity Journey, Multi-Year Trend, Practice Weighting Model, and the Six-Panel Dashboard (4 Domains × 24 Practices)
+- **Slides 12–13**: Efficiency Opportunity by Recommendation (Gross and Unvalidated) and 12-Month Modeled Scenario
+- **Slides 14–17**: Domain Evaluations Matrix, Assessment Confidence & KPI Correlation, 5-Dimension Native Chart (0–20 pts), and 5-Dimension Radar
+- **Slides 18–21**: Top 5 Risks, Critical Operational Gaps, Impact vs. Effort Matrix, and Recommendations Backlog with Owners
+- **Slides 22–25**: Phased Roadmap, 3-Stage Adoption Playbook & OCM, Governance & Immediate Next Steps, and Summary & Q&A
 
 ### 2. `architecture_hld_executive_deck.pptx`
 - **Slide 1**: Cover with Architecture Style Kicker, Lead Architect, and ARB Approval Badge

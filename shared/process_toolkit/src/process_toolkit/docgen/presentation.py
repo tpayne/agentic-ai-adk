@@ -34,6 +34,7 @@ from process_toolkit.docgen.finops_charts import (
 from process_toolkit.docgen.itsm_maturity_charts import (
     extract_dimension_scores_0_to_20,
     generate_itsm_maturity_chart_bundle,
+    has_inherited_ratings,
 )
 from process_toolkit.schema.process_json import detect_schema_type_from_disk
 from process_toolkit.schema.finops_json import load_master_finops_json
@@ -4203,10 +4204,12 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         TRADEMARK_NOTICE_FULL,
         domain_effective_weight,
     )
+    from process_toolkit.finops.validation import format_savings_usd
     from process_toolkit.itsm_maturity.validation import (
         apply_platform_terminology,
         build_executive_top_10_qa,
         compute_assessment_confidence,
+        compute_efficiency_position,
         correlate_capability_vs_performance,
         detect_fragile_heroics,
         enforce_itsm_maturity_consistency_gate,
@@ -4308,7 +4311,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         m_eff = re.match(r"^\s*([^(]+?)\s*\(([^)]+)\)\s*$", eff_gain)
         if m_eff:
             eff_kpi_val = m_eff.group(1).strip()
-            eff_kpi_sub = f"{m_eff.group(2).strip()} Value Potential"
+            eff_kpi_sub = f"{m_eff.group(2).strip()} Estimated Benefit"
 
     domains = normalize_captured_domains(data)
     sd_dom = domains.get("service_desk_and_experience") if isinstance(domains.get("service_desk_and_experience"), dict) else {}
@@ -4317,6 +4320,8 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     cfr = str(chg_dom["change_failure_rate_percentage"]).strip() if has_captured_value(chg_dom.get("change_failure_rate_percentage")) else None
 
     bridge = (chart_bundle or {}).get("efficiency_bridge") or None
+    # Some ratings are borrowed from a wider service area, so the overall score is not final.
+    score_provisional = bool(profile) and has_inherited_ratings(profile)
     recs_all = rank_recommendations_by_profile(data)
     obs = [o for o in (data.get("observations_and_findings") or []) if isinstance(o, dict) and has_captured_value(o)]
     dim_assessments = [da for da in (data.get("dimension_assessments") or []) if isinstance(da, dict) and has_captured_value(da)][:6]
@@ -4398,13 +4403,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             sub_parts.append(f"Target {target_score}")
         if bench_score:
             sub_parts.append(f"Bench {bench_score}")
-        exec_kpis.append((mat_val, "Weighted Maturity Score", " | ".join(sub_parts) or "ITSM Assessment", COLOR_PRIMARY_BLUE))
+        exec_kpis.append((mat_val, "Weighted Score (Provisional)" if score_provisional else "Weighted Maturity Score", " | ".join(sub_parts) or "ITSM Assessment", COLOR_PRIMARY_BLUE))
     if spend:
         exec_kpis.append((spend, "Annual IT Ops Spend", tickets or "Captured Operations Footprint", COLOR_ROYAL_BLUE))
     elif tickets:
         exec_kpis.append((tickets, "Annual Ticket Volume", "Captured Service Desk Demand", COLOR_ROYAL_BLUE))
     if eff_kpi_val:
-        exec_kpis.append((eff_kpi_val, "Efficiency & Value Potential", eff_kpi_sub, COLOR_TEAL))
+        exec_kpis.append((eff_kpi_val, "Est. Opportunity (Unvalidated)", eff_kpi_sub, COLOR_TEAL))
     if fcr or cfr:
         ops_val = f"{fcr} / {cfr}" if (fcr and cfr) else (fcr or cfr or "")
         ops_lbl = "FCR / Change Failure Rate" if (fcr and cfr) else ("First Contact Resolution" if fcr else "Change Failure Rate")
@@ -4471,9 +4476,9 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     include_journey = bool(assessed_p_count >= 4 and chart_bundle and chart_bundle.get("maturity_journey") and os.path.isfile(chart_bundle["maturity_journey"]))
     include_trend = bool(chart_bundle and chart_bundle.get("maturity_trend") and os.path.isfile(chart_bundle["maturity_trend"]))
     include_weighting_model = bool(chart_bundle and chart_bundle.get("weighting_model") and os.path.isfile(chart_bundle["weighting_model"]))
-    full_dash_path = (chart_bundle or {}).get("full_dashboard")
+    full_dash_path = (chart_bundle or {}).get("report_dashboard") or (chart_bundle or {}).get("full_dashboard")
     include_practice_grid = bool(full_dash_path and os.path.isfile(full_dash_path))
-    include_waterfall = bool(bridge and chart_bundle and chart_bundle.get("efficiency_waterfall") and os.path.isfile(chart_bundle["efficiency_waterfall"]))
+    include_waterfall = bool(bridge and chart_bundle and chart_bundle.get("savings_by_recommendation") and os.path.isfile(chart_bundle["savings_by_recommendation"]))
     include_efficiency_scenario = bool(chart_bundle and chart_bundle.get("efficiency_scenario") and os.path.isfile(chart_bundle["efficiency_scenario"]))
     include_domain_eval = bool(domain_rows)
     include_confidence_kpi = bool(
@@ -4498,7 +4503,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     if include_cio_qa:
         agenda_items.append("CIO Executive Decision Briefing (Top 10 Questions)")
     if include_maturity_overview:
-        agenda_items.append("ITSM Maturity Overview & Reference Benchmark")
+        agenda_items.append("ITSM Maturity Overview vs. Illustrative Benchmark")
     if include_heatmap:
         hm_label = (
             f"Practice Maturity Heatmap ({total_p_n} Practices)"
@@ -4523,7 +4528,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         )
         agenda_items.append(grid_agenda)
     if include_waterfall:
-        agenda_items.append("Operational Efficiency & Benefit Range Waterfall Bridge")
+        agenda_items.append("Efficiency Opportunity by Recommendation")
     if include_efficiency_scenario:
         agenda_items.append("12-Month Modeled Efficiency Scenario")
     if include_domain_eval:
@@ -4564,7 +4569,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
 
     badge: Optional[str] = None
     if overall_mat and mat_score:
-        badge_parts = [f"{overall_mat.upper()} MATURITY", f"Weighted {mat_score}"]
+        badge_parts = [f"{overall_mat.upper()} MATURITY", f"{'Provisional' if score_provisional else 'Weighted'} {mat_score}"]
         if target_score:
             badge_parts[-1] += f" -> Target {target_score} / 5.0"
         else:
@@ -4751,15 +4756,15 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
 
     # SLIDE: MATURITY OVERVIEW
     if include_maturity_overview:
-        slide, x, y, w, h = _add_content_slide(prs, "ITSM Maturity Overview vs. Peer Benchmark", "BENCHMARKING", _next_slide_num())
+        slide, x, y, w, h = _add_content_slide(prs, "ITSM Maturity Overview vs. Illustrative Benchmark", "BENCHMARKING", _next_slide_num())
         pic = _add_contained_picture(slide, chart_bundle["executive_overview"], x, y - Inches(0.02), w, Inches(4.30))
         if mat_score_num is not None and bench_score_num is not None:
             if mat_score_num > bench_score_num:
-                bench_clause = f"you are ahead of the {bench_score} peer benchmark"
+                bench_clause = f"you are ahead of the {bench_score} illustrative benchmark"
             elif mat_score_num < bench_score_num:
-                bench_clause = f"you are behind the {bench_score} peer benchmark"
+                bench_clause = f"you are behind the {bench_score} illustrative benchmark"
             else:
-                bench_clause = f"you are at parity with the {bench_score} peer benchmark"
+                bench_clause = f"you are at parity with the {bench_score} illustrative benchmark"
         else:
             bench_clause = "assessed maturity is summarized above"
         tgt_clause = f" toward your {target_score} target" if target_score else ""
@@ -4954,7 +4959,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         elif highest_dom:
             p_head = f"KEY TAKEAWAY: {highest_dom['title']} scored {highest_dom['current_score']:.1f}/5.0 across assessed practices."
         else:
-            p_head = "KEY TAKEAWAY: Colored bars show current maturity, slate bars show target state, and amber diamonds mark peer benchmarks."
+            p_head = "KEY TAKEAWAY: The bars compare current maturity with the target for each assessed practice."
         callout = _add_executive_callout_banner(
             slide, x, y + Inches(4.60), w, Inches(0.86),
             p_head,
@@ -4962,28 +4967,28 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
-    # SLIDE: OPERATIONAL EFFICIENCY WATERFALL BRIDGE
-    if include_waterfall:
-        slide, x, y, w, h = _add_content_slide(prs, "Operational Efficiency & Cost Avoidance Waterfall Bridge", "VALUE MODEL", _next_slide_num())
-        pic = _add_contained_picture(slide, chart_bundle["efficiency_waterfall"], x, y - Inches(0.02), w, Inches(4.44))
-        b_base = bridge["baseline_m"]
-        b_sav = bridge["total_savings_m"]
-        b_opt = bridge["optimized_m"]
-        b_pct = bridge["realized_pct"]
-        b_top2 = bridge["top_two_pct"]
-        eff_lbl = eff_gain or bridge.get("efficiency_range_label") or f"{b_pct:.1f}%"
+    # SLIDE: EFFICIENCY OPPORTUNITY (what the recommendations quantify; no projected end-state spend)
+    position = compute_efficiency_position(data) if include_waterfall else None
+    if position:
+        slide, x, y, w, h = _add_content_slide(prs, "Efficiency Opportunity by Recommendation", "VALUE MODEL", _next_slide_num())
+        pic = _add_contained_picture(slide, chart_bundle["savings_by_recommendation"], x, y - Inches(0.02), w, Inches(4.44))
+        eff_lbl = eff_gain or bridge["efficiency_range_label"]
+        quantified = position["quantified_usd"]
         s_head = (
-            f"BOTTOM-LINE IMPACT: Over 12 months, four operational levers model -${b_sav:.2f}M/yr ({b_pct:.1f}% efficiency gain, "
-            f"${b_base:.2f}M → ${b_opt:.2f}M) — midpoint of the {eff_lbl} addressable range."
+            f"BOTTOM-LINE IMPACT: {format_savings_usd(quantified)}/yr gross is quantified in recommendations, against an unvalidated estimate of {eff_lbl}."
+            if quantified else f"BOTTOM-LINE IMPACT: no benefits are quantified in recommendations yet. The estimate of {eff_lbl} is unvalidated."
         )
+        overlap = position["overlapping_recommendation_ids"]
         s_body = (
-            f"Modeled Waterfall Levers 1–2 (Self-Service deflection and shift-left FCR/KCS) represent {b_top2}% of the 4-lever efficiency bridge, complemented by proactive Problem elimination and lower Change Failure Rate."
+            "Gross adds up the recommendations before any overlap is removed, so the net benefit may be lower"
+            + (f" ({', '.join(overlap)} address the same finding)" if overlap else "")
+            + ". Benefits are largely released staff capacity, not a forecast of reduced spend."
         )
         callout = _add_executive_callout_banner(slide, x, y + Inches(4.50), w, Inches(0.92), s_head, s_body)
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
 
     # SLIDE: 12-MONTH MODELED EFFICIENCY SCENARIO (independent what-if simulation,
-    # additive to -- never replacing -- the assessor-captured waterfall above)
+    # additive to -- never replacing -- the assessor-captured estimate above)
     if include_efficiency_scenario:
         from process_toolkit.itsm_maturity.simulation import simulate_itsm_maturity_impact
 
@@ -4992,7 +4997,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         sim = simulate_itsm_maturity_impact(data)
         sim_head = (
             f"MODELED SCENARIO (Independent What-If Simulation): a phased rollout of the levers at right could reach "
-            f"{sim.get('projected_savings_range_label', 'an illustrative range')} in year-one cash savings by Month 12."
+            f"{sim.get('projected_savings_range_label', 'an illustrative range')} in modeled yearly benefit by Month 12."
         )
         sim_body = (
             "Formula-driven simulation from captured baseline tickets/spend — illustrative, not a committed forecast, "
@@ -5365,12 +5370,12 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
                 rid_cell,
                 f"{r.get('priority') or '—'} | {conf_cell}",
                 _short_rec_dom(r.get("domain")),
-                str(r.get("title") or ""),
+                str(r.get("title") or "") + (f" (Owner: {r['owner']})" if has_captured_value(r.get("owner")) else ""),
                 str(r.get("effort") or "—"),
                 _fmt_rec_impact(r),
                 str(r.get("horizon") or "—"),
             ])
-        r_headers = ["ID & Trace", "Pri / Conf", "Domain", "Initiative", "Effort", "Benefit Range & Operational Impact", "Horizon"]
+        r_headers = ["ID & Trace", "Pri / Conf", "Domain", "Initiative & Owner", "Effort", "Benefit Range & Operational Impact", "Horizon"]
         r_widths = [Inches(1.18), Inches(1.06), Inches(1.58), Inches(2.90), Inches(0.76), Inches(3.02), Inches(1.20)]
         _add_styled_table(slide, x, y, w, Inches(4.85), r_headers, rec_rows, r_widths)
 
@@ -5617,9 +5622,9 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     # FINAL SLIDE: SUMMARY & Q&A
     headline_parts = [org_name]
     if overall_mat and mat_score:
-        mat_seg = f"is at {overall_mat.upper()} ITSM maturity (Weighted {mat_score} / 5.0"
+        mat_seg = f"is at {overall_mat.upper()} ITSM maturity ({'Provisional' if score_provisional else 'Weighted'} {mat_score} / 5.0"
         if bench_score:
-            mat_seg += f" vs. {bench_score} peer benchmark"
+            mat_seg += f" vs. {bench_score} illustrative benchmark"
         mat_seg += ")"
         headline_parts.append(mat_seg)
     elif overall_mat:
@@ -5627,7 +5632,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     if target_score:
         headline_parts.append(f"targeting {target_score} / 5.0")
     if eff_gain and spend:
-        headline_parts.append(f"with a {eff_gain} efficiency opportunity across {spend} annual IT Ops spend")
+        headline_parts.append(f"with an estimated, unvalidated {eff_gain} efficiency opportunity across {spend} annual IT Ops spend")
     elif spend:
         headline_parts.append(f"across {spend} annual IT Ops spend")
     summary_headline = " ".join(headline_parts) + "."
@@ -5641,10 +5646,9 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
     ]
     if include_weighting_model:
         summary_bullets.append(f"{weights_note} — configurable via ITSM Maturity Consultant Agent & Excel.")
-    if bridge and eff_gain:
+    if position and position["quantified_usd"]:
         summary_bullets.append(
-            f"Operational Efficiency Bridge models -${bridge['total_savings_m']:.2f}M/yr ({bridge['realized_pct']:.1f}% gain, "
-            f"${bridge['baseline_m']:.2f}M → ${bridge['optimized_m']:.2f}M)."
+            f"Recommendations quantify {format_savings_usd(position['quantified_usd'])}/yr gross. The {eff_gain or bridge['efficiency_range_label']} estimate is not yet validated."
         )
     if include_domain_eval:
         summary_bullets.append(f"{len(domain_rows)} service management domain area{'s' if len(domain_rows) != 1 else ''} evaluated with captured telemetry.")

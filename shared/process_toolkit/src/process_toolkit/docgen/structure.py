@@ -534,14 +534,18 @@ def _add_table_of_contents(doc: docx.Document) -> None:
         logger.exception("Section rendering failed; section was skipped.")
 
 
-def _ensure_toc_styles(doc: docx.Document) -> None:
+def _ensure_toc_styles(doc: docx.Document, compact: bool = False) -> None:
     """Defines Word's built-in "toc 1".."toc 3" styles (absent from python-docx's
     template): one indented entry per line with a dotted leader to the page number.
-    Word reuses them when it refreshes the field."""
+    Word reuses them when it refreshes the field. ``compact`` keeps a long list on one page."""
     section = doc.sections[0]
     right = section.page_width - section.left_margin - section.right_margin
     existing = {st.name.lower() for st in doc.styles}
-    for level, size, indent, before in ((1, 10.5, 0.0, 5), (2, 10, 0.2, 0), (3, 9.5, 0.4, 0)):
+    levels = (
+        ((1, 9.5, 0.0, 2), (2, 9, 0.2, 0), (3, 9, 0.4, 0)) if compact
+        else ((1, 10.5, 0.0, 5), (2, 10, 0.2, 0), (3, 9.5, 0.4, 0))
+    )
+    for level, size, indent, before in levels:
         name = f"toc {level}"
         if name in existing:
             continue
@@ -552,7 +556,7 @@ def _ensure_toc_styles(doc: docx.Document) -> None:
         fmt = style.paragraph_format
         fmt.left_indent = Inches(indent)
         fmt.space_before = Pt(before)
-        fmt.space_after = Pt(1)
+        fmt.space_after = Pt(0 if compact else 1)
         fmt.line_spacing = 1.0
         fmt.tab_stops.add_tab_stop(right, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
 
@@ -797,7 +801,7 @@ def _populate_toc_fallback(doc: docx.Document) -> None:
         if not entries:
             return
 
-        _ensure_toc_styles(doc)
+        _ensure_toc_styles(doc, compact=42 < len(entries) <= 52)
         instr = fld.get(qn("w:instr"))
 
         def _run(*children):

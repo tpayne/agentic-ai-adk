@@ -1701,6 +1701,7 @@ def _draw_semi_gauge(
     benchmark: Optional[float] = None,
     max_val: float = 5.0,
     font_scale: float = 1.0,
+    dividers: Tuple[float, ...] = (2.3, 3.8),
 ) -> None:
     """Draws a crisp semi-circular maturity gauge (0 to 5) with optional industry benchmark tick."""
     width = radius * 0.34
@@ -1718,8 +1719,8 @@ def _draw_semi_gauge(
         )
         ax.add_patch(val_wedge)
 
-    # Subtle segment dividers aligned with canonical Crawl / Walk / Run thresholds (2.3 and 3.8)
-    for divider_val in (2.3, 3.8):
+    # Subtle segment dividers at the maturity-level thresholds (default: Crawl / Walk / Run)
+    for divider_val in dividers:
         ang = math.radians(180.0 - (divider_val / max_val) * 180.0)
         x0 = cx + (radius - width) * math.cos(ang)
         y0 = cy + (radius - width) * math.sin(ang)
@@ -2032,6 +2033,7 @@ def _draw_domain_card_on_axes(
     left, bottom, width, height = rect
     caps = dom["capabilities"]
     is_dense = len(caps) >= 7
+    dividers = dom.get("gauge_dividers") or (2.3, 3.8)
 
     # Outer rounded card border
     ax_card = fig.add_axes([left, bottom, width, height])
@@ -2066,13 +2068,13 @@ def _draw_domain_card_on_axes(
             _draw_semi_gauge(
                 ax_gauges, 13.5, 1.5, 11.2,
                 dom["current_score"], HEX_CURRENT_BLUE,
-                "CURRENT", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+                "CURRENT", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale, dividers=dividers,
             )
             if dom.get("target_score") is not None:
                 _draw_semi_gauge(
                     ax_gauges, 40.5, 1.5, 11.2,
                     dom["target_score"], HEX_TARGET_GREEN,
-                    "TARGET", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+                    "TARGET", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale, dividers=dividers,
                 )
 
         label_pad = 0.345
@@ -2143,13 +2145,13 @@ def _draw_domain_card_on_axes(
         _draw_semi_gauge(
             ax_gauges, 13.5, 1.5, 11.2,
             dom["current_score"], HEX_CURRENT_BLUE,
-            "CURRENT", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+            "CURRENT", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale, dividers=dividers,
         )
         if dom.get("target_score") is not None:
             _draw_semi_gauge(
                 ax_gauges, 40.5, 1.5, 11.2,
                 dom["target_score"], HEX_TARGET_GREEN,
-                "TARGET", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale,
+                "TARGET", "", benchmark=dom.get("industry_benchmark"), font_scale=g_scale, dividers=dividers,
             )
 
     # Horizontal bar chart area inside lower 68% of card
@@ -2854,21 +2856,40 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optio
     There is deliberately no "optimized run-rate" bar: subtracting an unvalidated
     estimate from real spend reads as a forecast. Returns None if annual spend or a
     savings estimate was not captured."""
-    from ..finops.validation import compute_savings_position, format_savings_usd
+    from ..finops.validation import compute_savings_position
 
     bridge = compute_spend_savings_bridge(data)
     position = compute_savings_position(data) if bridge else None
     if not bridge or not position:
         return None
-    low, high = position["range_low_usd"] / 1e6, position["range_high_usd"] / 1e6
-    scoped = bridge["near_term_rec_savings_m"]
+    return render_savings_breakdown(
+        bridge["quantified_recs"], bridge["near_term_rec_savings_m"],
+        position["range_low_usd"] / 1e6, position["range_high_usd"] / 1e6, bridge["baseline_m"], out_path,
+    )
+
+
+@_literal_text
+def render_savings_breakdown(
+    recs: List[Tuple[str, str, float]],
+    scoped: float,
+    low: float,
+    high: float,
+    baseline_m: float,
+    out_path: str,
+    chart_title: str = "Savings opportunity",
+    total_label: str = "Quantified total (gross,\nbefore overlap is removed)",
+    axis_label: str = "Estimated savings ($M per year)",
+    range_label: Optional[Tuple[float, float]] = None,
+) -> Optional[str]:
+    """Draws (id, title, $M) recommendations, their gross total, and whatever of the
+    ``low``-``high`` range none of them quantifies. Shared by the FinOps and ITSM reports."""
+    from ..finops.validation import format_savings_usd
 
     def money(value: float) -> str:
         return format_savings_usd(round(value * 1e6))
 
     # (label, start, end, text, kind)
     rows: List[Tuple[str, float, float, str, str]] = []
-    recs = bridge["quantified_recs"]
     if 1 < len(recs) <= 6:
         running = 0.0
         for rec_id, title, value in recs:
@@ -2876,7 +2897,7 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optio
             rows.append((textwrap.fill(words, 38), running, running + value, money(value), "rec"))
             running += value
     if scoped > 0:
-        rows.append(("Quantified total (gross,\nbefore overlap is removed)", 0.0, scoped, money(scoped), "total"))
+        rows.append((total_label, 0.0, scoped, money(scoped), "total"))
     if high > scoped:
         start = min(scoped, low)
         text = money(high - scoped) if high - low < 0.005 or low <= scoped else f"{money(low - scoped)} - {money(high - scoped)}"
@@ -2907,15 +2928,16 @@ def render_spend_savings_waterfall(data: Dict[str, Any], out_path: str) -> Optio
     ax.set_yticklabels([r[0] for r in rows], fontsize=8.5, color=HEX_SLATE)
     ax.invert_yaxis()
     ax.set_xlim(0, span * 1.08)
-    ax.set_xlabel("Estimated savings ($M per year)", fontsize=9, color=HEX_MUTED)
+    ax.set_xlabel(axis_label, fontsize=9, color=HEX_MUTED)
     ax.tick_params(axis="x", labelsize=9, colors=HEX_MUTED)
     ax.tick_params(axis="y", length=0)
     ax.grid(axis="x", linewidth=0.6, color="#E2E8F0", zorder=1)
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(HEX_BORDER)
+    low, high = range_label or (low, high)
     range_text = money(high) if high - low < 0.005 else f"{money(low)} - {money(high)}"
-    fig.text(0.02, 1 - 0.24 / height, f"Savings opportunity: {range_text} a year estimated on ${bridge['baseline_m']:.1f}M spend",
+    fig.text(0.02, 1 - 0.24 / height, f"{chart_title}: {range_text} a year estimated on ${baseline_m:.1f}M spend",
              fontsize=11, fontweight="bold", color=HEX_NAVY, va="center")
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)

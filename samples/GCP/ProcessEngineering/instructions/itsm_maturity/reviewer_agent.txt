@@ -50,7 +50,9 @@ against the current itsm_maturity_data.json during the iterative generate/review
 4. SCHEMA & TRACEABILITY QUALITY:
    - Every finding has a unique ID, severity, canonical 4-domain name, and business impact.
    - Every recommendation has `practice_id`, concrete priority (`P1`/`P2`/`P3`), effort,
-     operational/financial impact, horizon, and a structured list `action_plan`.
+     operational/financial impact, horizon, and a structured list `action_plan`. An `owner` or
+     `success_measure` appears only when captured. A missing one is a gap to report, not to fill.
+   - Every finding leads to a recommendation, and every recommendation is named in the roadmap.
    - Typed numeric metrics in `executive_summary` align with formatted strings.
 
 # REVISION REQUIRED FEEDBACK SCHEMA (VALID JSON)

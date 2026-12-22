@@ -734,7 +734,7 @@ Management (ITSM) maturity assessment / discovery (including requests phrased as
 
 CRITICAL DISAMBIGUATION vs. 1i (`Full_ITSM_Pipeline`):
 - `Full_ITSM_Pipeline` (1i) authors operational **ITSM Process Documents / SOPs** (how to run Incident/Problem/Change workflows, RACI, SLAs, CMDB).
-- `Full_ITSM_Maturity_Pipeline` / `ITSM_Maturity_*` (1k, 3i, 4r, 4s) evaluates **ITSM Maturity & Discovery** (scoring 4 domains, 24 practices, 5 orthogonal dimensions, FCR/MTTR/CFR telemetry, efficiency waterfall, maturity workbook, executive deck).
+- `Full_ITSM_Maturity_Pipeline` / `ITSM_Maturity_*` (1k, 3i, 4r, 4s) evaluates **ITSM Maturity & Discovery** (scoring 4 domains, 24 practices, 5 orthogonal dimensions, FCR/MTTR/CFR telemetry, efficiency estimate, maturity workbook, executive deck).
 
 PRECEDENCE:
 - Asking HOW to run/scope an ITSM maturity assessment, asking for discovery interview questions, asking the agent to **drive a guided turn-by-turn ITSM self-assessment** (asking questions one after another for the full framework or outstanding/scoped areas, accepting "Not known"/"N/A", and generating ratings + deliverables when done), exporting/importing the Excel questionnaire, asking about 5-Dimension bottlenecks, generating the executive deck, OR recording chat-derived assessment results (practice scores, 5-Dimension scores, findings, recommendations, stakeholder interviews, accepted objective ratings, scope filtering, practice/domain weight presets, or quick telemetry updates via `update_itsm_maturity_assessment` which regenerates JSON, Word `.docx`, PowerPoint `.pptx`, and Excel `.xlsx` in lockstep) -> route to 4r (`ITSM_Maturity_Consultant_Agent`).

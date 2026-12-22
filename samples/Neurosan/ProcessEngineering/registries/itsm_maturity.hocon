@@ -116,8 +116,9 @@ for what was actually captured.
      * operational_kpis, assessment_confidence, benchmark_metadata, stakeholder_interviews,
        top_risks, dimension_assessments (ONLY when 5-Dimension evidence was captured),
        observations_and_findings, actionable_recommendations (Low/Expected/High benefit ranges,
-       never false single-point savings), roadmap, adoption_playbook -- ONLY when grounded in
-       captured data.
+       never false single-point savings; owner and success_measure only when captured, because the
+       report shows the gap when they are not), roadmap (start each item with its REC-xx
+       reference), adoption_playbook -- ONLY when grounded in captured data.
      * Strictly vendor-neutral ITSM terminology throughout (NEVER "ITIL v4", "ITIL Compliant",
        "PeopleCert/AXELOS Certified", "ISO 20000 Certified", or proprietary ITIL® 4 headings).
    - If itsm_maturity_analysis is empty/drained (iteration 2+ revision pass), keep the existing

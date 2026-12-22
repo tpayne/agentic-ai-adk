@@ -1926,10 +1926,10 @@ The following SVGs are genuine outputs of the WebClient's inline chat renderer (
 
 ![ITSM 4-Domain Maturity Bar Chart](./images/webclient_visuals/itsm-domains.svg)
 
-#### 12. 12-Month IT Ops Efficiency Waterfall (`type: "waterfall"`)
-> **Prompt:** *"Show the ITSM operational efficiency waterfall bridge."*
+#### 12. ITSM Benefit by Recommendation (`type: "bar"`, `horizontal: true`)
+> **Prompt:** *"Show the ITSM efficiency benefit by recommendation."*
 
-![ITSM Operational Efficiency Waterfall](./images/webclient_visuals/itsm-waterfall.svg)
+![ITSM Benefit by Recommendation](./images/webclient_visuals/itsm-benefits.svg)
 
 #### 13. Multi-Year ITSM Maturity Trajectory (`type: "line"`)
 > **Prompt:** *"Show our 3-year ITSM maturity trajectory line chart."*

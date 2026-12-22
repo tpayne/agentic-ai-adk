@@ -198,7 +198,7 @@ Definition documents, distinct from the design document they may be derived from
 ITSM PROCESS DOCUMENT (incident/problem/change management, request fulfillment, SLAs, a light
 CMDB, and RACI governance -- authored fresh from a brief, like a business process, NOT derived
 from an existing design/requirements document the way Enterprise Architecture artifacts are), one
-for a VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT (5-Dimension / 20-practice service management maturity
+for a VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT (5-Dimension / 24-practice service management maturity
 scoring, discovery questionnaire guidance, gap analysis, recommendations, and report/deck/spreadsheet
 generation -- distinct from the ITSM Process Document above), and one
 for a FINOPS ASSESSMENT (Cloud Financial Management / FinOps Foundation assessment evaluating cloud
@@ -225,7 +225,7 @@ Signal words for a VENDOR-NEUTRAL ITSM MATURITY ASSESSMENT: "ITSM maturity", "se
 "5-Dimension ITSM", "24 practices", "FCR/MTTR/CFR maturity", "ITSM discovery questionnaire".
 CRITICAL DISAMBIGUATION vs. ITSM PROCESS DOCUMENT:
 - Authoring an operational ITSM SOP/process document (incident/problem/change workflows, RACI, SLAs, CMDB) -> ITSM PROCESS DOCUMENT (/itsm, /itsm_update, /itsm_consultant, /itsm_reviewer, /itsm_simulation_query).
-- Assessing, benchmarking, discovering, or scoring ITSM maturity (4 domains, 24 practices, 5 orthogonal dimensions, Excel maturity workbook, efficiency waterfall, executive maturity deck) -> ITSM MATURITY ASSESSMENT (/itsm_maturity, /itsm_maturity_update, /itsm_maturity_import, /itsm_maturity_consultant, /itsm_maturity_reviewer, /itsm_maturity_simulation_query).
+- Assessing, benchmarking, discovering, or scoring ITSM maturity (4 domains, 24 practices, 5 orthogonal dimensions, Excel maturity workbook, efficiency estimate, executive maturity deck) -> ITSM MATURITY ASSESSMENT (/itsm_maturity, /itsm_maturity_update, /itsm_maturity_import, /itsm_maturity_consultant, /itsm_maturity_reviewer, /itsm_maturity_simulation_query).
 
 Signal words for an ITSM PROCESS DOCUMENT: "ITSM", "IT service management", "ITIL", "service
 desk", "incident management process", "problem management", "change advisory board", "CAB",

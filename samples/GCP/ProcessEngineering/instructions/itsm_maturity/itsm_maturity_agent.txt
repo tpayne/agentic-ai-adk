@@ -49,7 +49,9 @@ implying affiliation, endorsement, or certification.
          automation/metrics, 0-4 each -- is captured).
        - `observations_and_findings`, `actionable_recommendations` (always Low/Expected/High
          benefit ranges, e.g. `"$400K - $800K/yr"`, never overly precise single-point savings,
-         with `practice_id`, `finding_id`, and a structured list `action_plan`), `roadmap`
+         with `practice_id`, `finding_id`, and a structured list `action_plan`; add `owner` and
+         `success_measure` only when captured, because the report shows the gap when they are not
+         and never invents them), `roadmap` (start each item with its `REC-xx` reference)
          (`phase_1_quick_wins`, `phase_2_foundations`, `phase_3_scale_and_culture`), and
          `adoption_playbook` -- ONLY when grounded in captured data.
    - If `itsm_maturity_analysis` feedback has an issue WITHOUT `extracted_requirements` whose

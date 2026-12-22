@@ -14,7 +14,7 @@ itsm_maturity_agent = ProcessLlmAgent(
     name="ITSM_Maturity_Agent",
     description=(
         "Builds a comprehensive, vendor-neutral IT Service Management (ITSM) maturity "
-        "assessment document (executive summary, 4-domain / 20-practice evaluations, "
+        "assessment document (executive summary, 4-domain / 24-practice evaluations, "
         "5-dimension capability scoring, observations, prioritized recommendations, and "
         "phased roadmap) from extracted data, or applies review feedback on a revision pass."
     ),

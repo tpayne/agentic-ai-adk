@@ -52,6 +52,7 @@ from process_toolkit.itsm_maturity.validation import (
     apply_platform_terminology,
     audit_double_counting_and_question_depth,
     compute_assessment_confidence,
+    compute_efficiency_position,
     has_captured_adoption_playbook,
     has_captured_dimension_assessments,
     has_captured_recommendations,
@@ -134,7 +135,7 @@ def extract_dimension_scores_0_to_20(rec: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Resolves the complete 4-Domain × 20-Practice maturity profile from captured data.
+    """Resolves the complete 4-Domain × 24-Practice maturity profile from captured data.
 
     Unassessed practices are marked `assessed=False` with `None` scores and empty
     narratives — never fabricated or diluted.
@@ -291,6 +292,8 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             elif mat_match and mat_match.get("score") is not None:
                 c_score = round(min(MATURITY_SCORE_MAX, max(0.0, float(mat_match["score"]))), 2)
             else:
+                # No answer of its own: it carries the rating of its wider service area.
+                scoring_basis = "Wider service area"
                 base = maturity_label_to_score(dom_mat, default=2.5)
                 c_score = round(min(MATURITY_SCORE_MAX, max(MATURITY_SCORE_MIN, base)), 2)
 
@@ -347,6 +350,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "assessed": True,
                 "weight_pct": round(p_w, 2),
                 "current_score": round(c_score, 1),
+                "score_exact": c_score,
                 "score_display": f"{round(c_score, 1):.1f} ± {uncert_band:.1f}" if low_conf_flag and uncert_band is not None else f"{round(c_score, 1):.1f}",
                 "uncertainty_band": uncert_band,
                 "target_score": t_score,
@@ -355,6 +359,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
                 "current_maturity": score_to_maturity_level(c_score),
                 "target_maturity": score_to_maturity_level(t_score),
                 "scoring_basis": scoring_basis,
+                "rating_inherited": scoring_basis == "Wider service area",
                 "confidence": p_conf,
                 "confidence_pct": p_conf_pct,
                 "low_confidence_flag": low_conf_flag,
@@ -428,7 +433,7 @@ def resolve_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def compute_operational_efficiency_bridge(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Single source of truth for the Operational Efficiency & Cost-Avoidance Waterfall Bridge.
+    """Baseline spend and expected yearly benefit behind the efficiency estimate.
     Returns None when either annual IT ops spend or efficiency gain % was not captured."""
     exec_sum = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
 
@@ -475,7 +480,7 @@ def compute_operational_efficiency_bridge(data: Dict[str, Any]) -> Optional[Dict
 
     # Anchor total expected savings to canonical single-source dollar totals when captured
     # (executive_summary.estimated_annual_savings_usd_expected or sum of actionable_recommendations),
-    # eliminating rounding drift between the waterfall, executive summary, and recommendations backlog.
+    # eliminating rounding drift between the executive summary and recommendations backlog.
     typed_exp = exec_sum.get("estimated_annual_savings_usd_expected")
     rec_exps = [
         float(r["benefit_expected_usd"])
@@ -494,29 +499,11 @@ def compute_operational_efficiency_bridge(data: Dict[str, Any]) -> Optional[Dict
         total_sav_m = round(baseline_m * (target_pct / 100.0), 2)
     total_sav_m = min(round(baseline_m * 0.45, 2), max(0.01, total_sav_m))
 
-    l1 = round(total_sav_m * 0.35, 2)
-    l2 = round(total_sav_m * 0.28, 2)
-    l3 = round(total_sav_m * 0.22, 2)
-    l4 = round(total_sav_m - l1 - l2 - l3, 2)
-    levers = [
-        ("Self-Service &\nRequest Auto", l1),
-        ("FCR & KCS\nShift-Left", l2),
-        ("Problem &\nRepeat Cut", l3),
-        ("Change &\nAIOps Gains", l4),
-    ]
-    total_sav_m = round(sum(v for _, v in levers), 2)
-    optimized_m = round(baseline_m - total_sav_m, 2)
-    realized_pct = round((total_sav_m / baseline_m) * 100.0, 1) if baseline_m > 0 else 0.0
-    top_two_pct = round(((l1 + l2) / total_sav_m) * 100.0) if total_sav_m > 0 else 63
     return {
         "baseline_m": baseline_m,
         "total_savings_m": total_sav_m,
-        "optimized_m": optimized_m,
-        "realized_pct": realized_pct,
         "target_pct": target_pct,
         "efficiency_range_label": label,
-        "levers": levers,
-        "top_two_pct": top_two_pct,
     }
 
 
@@ -644,7 +631,8 @@ def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> Opti
         else f"Enterprise IT Service Management (ITSM) Framework — 4 Domains × {total_p} Practices"
     )
     ax.text(50, 96, title_txt, ha="center", va="center", fontsize=12.0, fontweight="bold", color=_NAVY)
-    ax.text(50, 91.5, profile.get("weights_note", ""), ha="center", va="center", fontsize=8.3, color=_SLATE)
+    # Wrapped: on one line it ran wider than the figure, and the layout shrank the map to make room.
+    ax.text(50, 92.2, textwrap.fill(profile.get("weights_note", ""), 125), ha="center", va="center", fontsize=7.6, color=_SLATE, linespacing=1.05)
 
     n_cols = len(assessed_doms)
     gap = 2.0 if n_cols <= 2 else 1.6
@@ -1174,7 +1162,7 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     fig.patch.set_facecolor("white")
     gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1.0, 1.65], wspace=0.22)
 
-    _draw_gauge(fig.add_subplot(gs[0]), cur, bench, "Current Weighted Maturity", _BLUE)
+    _draw_gauge(fig.add_subplot(gs[0]), cur, bench, "Current (Provisional)" if has_inherited_ratings(profile) else "Current Weighted Maturity", _BLUE)
     ax_tgt = fig.add_subplot(gs[1])
     if tgt is not None:
         _draw_gauge(ax_tgt, tgt, bench, "Target State Maturity", _TEAL)
@@ -1203,7 +1191,7 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
 
     ax.barh(y + 0.18, c_vals, height=0.32, color=_BLUE, label="Current")
     ax.barh(y - 0.18, t_vals, height=0.32, color=_TEAL, alpha=0.85, label="Target")
-    ax.scatter(b_vals, y + 0.18, color=_AMBER, zorder=5, s=42, marker="D", label="Industry Benchmark")
+    ax.scatter(b_vals, y + 0.18, color=_AMBER, zorder=5, s=42, marker="D", label="Illustrative Benchmark")
     for idx, (cv, tv) in enumerate(zip(c_vals, t_vals)):
         if cv >= 0.9:
             ax.text(cv - 0.12, idx + 0.18, f"{cv:.1f}", va="center", ha="right", fontsize=8.0, fontweight="bold", color="white", zorder=4)
@@ -1217,9 +1205,9 @@ def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -
     ax.set_xlim(0, 5.55)
     ax.set_xlabel(f"Maturity Score ({MATURITY_SCORE_MIN:.1f} - {MATURITY_SCORE_MAX:.1f})", fontsize=8.6, labelpad=6)
     dom_title = (
-        "4-Domain Maturity Breakdown vs. Benchmark"
+        "4-Domain Maturity Breakdown vs. Illustrative Benchmark"
         if len(assessed_doms) == len(profile["domains"])
-        else f"Assessed Domain Maturity vs. Benchmark ({len(assessed_doms)} of {len(profile['domains'])} Domains)"
+        else f"Assessed Domain Maturity vs. Illustrative Benchmark ({len(assessed_doms)} of {len(profile['domains'])} Domains)"
     )
     ax.set_title(dom_title, fontsize=10.2, fontweight="bold", color=_NAVY, pad=24)
     ax.grid(axis="x", linestyle="--", alpha=0.4)
@@ -1384,7 +1372,7 @@ def render_domain_practice_card(dom: Dict[str, Any], out_path: str) -> Optional[
 
     ax.barh(y + 0.18, c_v, height=0.32, color=dom["color"], label="Current Score")
     ax.barh(y - 0.18, t_v, height=0.32, color=_TEAL, alpha=0.75, label="Target Score")
-    ax.scatter(b_v, y + 0.18, color=_AMBER, s=40, marker="D", zorder=5, label="Industry Benchmark")
+    ax.scatter(b_v, y + 0.18, color=_AMBER, s=40, marker="D", zorder=5, label="Illustrative Benchmark")
     for j, (cv, tv) in enumerate(zip(c_v, t_v)):
         ax.text(cv + 0.08, j + 0.18, f"{cv:.1f}", va="center", fontsize=8, fontweight="bold", color=_NAVY)
         if not math.isnan(tv):
@@ -1412,53 +1400,146 @@ def render_domain_practice_card(dom: Dict[str, Any], out_path: str) -> Optional[
     return out_path
 
 
-def render_efficiency_waterfall(bridge: Dict[str, Any], out_path: str) -> str:
-    fig, ax = plt.subplots(figsize=(10.5, 4.6), dpi=180)
-    fig.patch.set_facecolor("white")
+# Lower bounds of Developing, Defined, Managed and Optimizing (see score_to_maturity_level)
+_LEVEL_THRESHOLDS = (1.6, 2.6, 3.6, 4.4)
 
-    labels = ["Baseline\nIT Ops Spend"] + [lbl for lbl, _ in bridge["levers"]] + ["Target\nRun-Rate"]
-    base = bridge["baseline_m"]
-    opt = bridge["optimized_m"]
-    levers = [v for _, v in bridge["levers"]]
 
-    x = np.arange(len(labels))
-    bottoms = [0.0]
-    heights = [base]
-    colors = [_NAVY]
+def _report_card(dom: Dict[str, Any]) -> Dict[str, Any]:
+    """An ITSM domain in the shape the shared dashboard card draws."""
+    return {
+        "number": f"{dom['number']}.0",
+        "title": dom["title"],
+        "short_label": dom["short_name"].upper(),
+        "assessed": dom["assessed"],
+        "current_score": dom["current_score"],
+        "target_score": dom["target_score"],
+        "industry_benchmark": dom["benchmark_score"],
+        "gauge_dividers": _LEVEL_THRESHOLDS,
+        "capabilities": [
+            {**p, "short_name": f"{p['id']} {textwrap.fill(p['short_name'], 24)}"}
+            for p in dom["practices"] if p["assessed"] and p.get("current_score") is not None
+        ],
+    }
 
-    running = base
-    for lv in levers:
-        running -= lv
-        bottoms.append(running)
-        heights.append(lv)
-        colors.append(_TEAL)
-    bottoms.append(0.0)
-    heights.append(opt)
-    colors.append(_BLUE)
 
-    ax.bar(x, heights, bottom=bottoms, color=colors, width=0.56, edgecolor="white", linewidth=1.2)
-    ax.text(0, base + base * 0.02, f"${base:.2f}M", ha="center", va="bottom", fontsize=9, fontweight="bold", color=_NAVY)
-    running = base
-    for i, lv in enumerate(levers, start=1):
-        ax.text(i, running + base * 0.02, f"-${lv:.2f}M", ha="center", va="bottom", fontsize=8.5, fontweight="bold", color=_TEAL)
-        running -= lv
-    ax.text(len(labels) - 1, opt + base * 0.02, f"${opt:.2f}M\n(-{bridge['realized_pct']:.1f}%)", ha="center", va="bottom", fontsize=9, fontweight="bold", color=_BLUE)
+def render_report_domain_card(dom: Dict[str, Any], out_path: str) -> Optional[str]:
+    """The domain card at the start of each report domain section, as in the FinOps report."""
+    from .finops_charts import render_domain_capability_card
 
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8.5, fontweight="bold")
-    ax.set_ylim(0, base * 1.24)
-    ax.set_ylabel("Annualized IT Service Ops Spend ($M)", fontsize=9)
-    ax.set_title(
-        f"Annualized Operational Efficiency Bridge (Expected -${bridge['total_savings_m']:.2f}M/yr | Range: {bridge['efficiency_range_label']})",
-        fontsize=10.2, fontweight="bold", color=_NAVY, pad=10,
+    card = _report_card(dom)
+    return render_domain_capability_card(card, out_path) if card["capabilities"] else None
+
+
+def render_report_dashboard(profile: Dict[str, Any], out_path: str) -> Optional[str]:
+    """Six-panel dashboard in the FinOps report's layout: overall gauges, domain overview,
+    and one card per domain. None below three assessed domains, where it is mostly empty."""
+    from .finops_charts import (
+        HEX_BORDER, HEX_CURRENT_BLUE, HEX_DOMAIN_BLUE, HEX_MUTED, HEX_NAVY, HEX_SLATE, HEX_TARGET_GREEN,
+        FancyBboxPatch, _draw_domain_card_on_axes, _draw_semi_gauge,
     )
-    ax.grid(axis="y", linestyle="--", alpha=0.35)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    _add_chart_footer(fig)
-    fig.tight_layout(rect=[0.0, 0.07, 1.0, 0.97])
-    _save_chart(fig, out_path)
+
+    domains = [d for d in profile["domains"] if d["assessed"] and d.get("current_score") is not None]
+    if len(domains) < 3 or profile.get("overall_current") is None:
+        return None
+    provisional = has_inherited_ratings(profile)
+
+    fig = plt.figure(figsize=(13.5, 7.2), dpi=220)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    def panel(rect: List[float]) -> Any:
+        ax = fig.add_axes(rect)
+        ax.set_xlim(0, 100)
+        ax.set_ylim(0, 82)
+        ax.axis("off")
+        ax.add_patch(FancyBboxPatch(
+            (0.5, 0.5), 99, 81, boxstyle="round,pad=0.3,rounding_size=2.0",
+            facecolor="#FFFFFF", edgecolor=HEX_BORDER, linewidth=1.1, zorder=1,
+        ))
+        return ax
+
+    ax = panel([0.01, 0.53, 0.30, 0.45])
+    ax.text(50, 74.5, "ITSM MATURITY ASSESSMENT", ha="center", va="center", fontsize=10.2, fontweight="bold", color=HEX_DOMAIN_BLUE)
+    ax.text(50, 68.0, "OVERALL MATURITY vs. ILLUSTRATIVE BENCHMARK", ha="center", va="center", fontsize=7.0, fontweight="bold", color=HEX_MUTED)
+    for i, level in enumerate(("Initial", "Developing", "Defined", "Managed", "Optimizing")):
+        x, active = 12 + i * 19, level == profile.get("overall_current_maturity")
+        ax.add_patch(FancyBboxPatch(
+            (x - 8.4, 52), 16.8, 9, boxstyle="round,pad=0.25,rounding_size=1.2", linewidth=0.8, zorder=2,
+            facecolor=HEX_DOMAIN_BLUE if active else "#EFF6FF", edgecolor=HEX_DOMAIN_BLUE,
+        ))
+        ax.text(x, 56.5, level.upper(), ha="center", va="center", fontsize=5.7, fontweight="bold", zorder=3,
+                color="#FFFFFF" if active else HEX_DOMAIN_BLUE)
+    bench = profile.get("overall_benchmark")
+    for x, key, color, label in (
+        (27, "overall_current", HEX_CURRENT_BLUE, "CURRENT (PROVISIONAL)" if provisional else "CURRENT RATING"),
+        (73, "overall_target", HEX_TARGET_GREEN, "TARGET RATING"),
+    ):
+        if profile.get(key) is not None:
+            _draw_semi_gauge(
+                ax, x, 20, 18.0, profile[key], color, label, f"Benchmark {bench:.1f}" if bench is not None else "",
+                benchmark=bench, font_scale=0.88, dividers=_LEVEL_THRESHOLDS,
+            )
+
+    ax = panel([0.01, 0.055, 0.30, 0.45])
+    ax.text(50, 75.0, "OVERVIEW", ha="center", va="center", fontsize=10.2, fontweight="bold", color=HEX_NAVY)
+    ax = fig.add_axes([0.115, 0.11, 0.18, 0.31])
+    for i, dom in enumerate(domains):
+        for offset, value, color in ((-0.17, dom["target_score"], HEX_TARGET_GREEN), (0.17, dom["current_score"], HEX_CURRENT_BLUE)):
+            if value is not None:
+                ax.barh(i + offset, value, height=0.34, color=color, zorder=3)
+                ax.text(value - 0.1, i + offset, f"{value:.1f}", va="center", ha="right", fontsize=6.8, fontweight="bold", color="#FFFFFF", zorder=4)
+    ax.set_xlim(0, 5.2)
+    ax.set_xticks([1, 2, 3, 4, 5])
+    ax.set_yticks(range(len(domains)))
+    ax.set_yticklabels([textwrap.fill(d["short_name"].upper(), 14) for d in domains], fontsize=6.4, fontweight="bold", color=HEX_SLATE)
+    ax.invert_yaxis()
+    ax.tick_params(axis="both", length=0)
+    ax.tick_params(axis="x", labelsize=6.8, colors=HEX_SLATE)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(HEX_BORDER)
+    ax.spines["left"].set_color(HEX_SLATE)
+
+    rects = ([0.33, 0.53, 0.32, 0.45], [0.33, 0.055, 0.32, 0.45], [0.67, 0.53, 0.32, 0.45], [0.67, 0.055, 0.32, 0.45])
+    for dom, rect in zip(domains, rects):
+        _draw_domain_card_on_axes(fig, rect, _report_card(dom), compact=True)
+
+    fig.text(
+        0.50, 0.010,
+        "LEGEND:  Blue = Current Rating   |   Green = Target Rating   |   Black Tick = Illustrative Reference Benchmark",
+        ha="center", va="bottom", fontsize=9.4, fontweight="bold", color=HEX_NAVY,
+    )
+    note = profile.get("weights_note") or ""
+    if provisional:
+        note += "   |   * Rating carried from the wider service area"
+    fig.text(0.50, -0.016, note, ha="center", va="bottom", fontsize=8.6, color=HEX_MUTED)
+    _save_chart(fig, out_path, pad_inches=0.06)
     return out_path
+
+
+def has_inherited_ratings(profile: Dict[str, Any]) -> bool:
+    return any(p.get("rating_inherited") for d in profile["domains"] for p in d["practices"])
+
+
+def render_savings_by_recommendation(data: Dict[str, Any], bridge: Dict[str, Any], out_path: str) -> Optional[str]:
+    """What each recommendation quantifies, with no projected end-state spend."""
+    from .finops_charts import render_savings_breakdown
+
+    position = compute_efficiency_position(data)
+    if not position:
+        return None
+    return render_savings_breakdown(
+        [(r["id"], r["title"], r["expected_usd"] / 1e6) for r in position["recommendations"]],
+        position["quantified_usd"] / 1e6,
+        position["range_low_usd"] / 1e6,
+        # Expected values sit inside the recommendations' own ranges, so only the part of the
+        # estimate that no recommendation covers is drawn as unscoped.
+        (position["quantified_usd"] + position["unscoped_high_usd"]) / 1e6,
+        bridge["baseline_m"], out_path,
+        chart_title="Efficiency opportunity",
+        total_label="Quantified total (gross,\nexpected values)",
+        axis_label="Estimated benefit ($M per year)",
+        range_label=(position["range_low_usd"] / 1e6, position["range_high_usd"] / 1e6),
+    )
 
 
 _SCENARIO_PHASE_COLORS = {
@@ -1843,7 +1924,7 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         all_exist = all(
             (os.path.isfile(v) if isinstance(v, str) else True)
             for k, v in cached.items()
-            if k not in ("profile", "efficiency_bridge", "domain_charts")
+            if k not in ("profile", "efficiency_bridge", "domain_charts", "report_domain_charts")
         )
         if all_exist:
             _CHART_CACHE.move_to_end(cache_key)
@@ -1901,11 +1982,6 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         if has_captured_value(data.get("maturity_history"))
         else None
     )
-    efficiency_waterfall = (
-        _safe_render("efficiency_waterfall", render_efficiency_waterfall, bridge, os.path.join(out_dir, "itsm_mat_efficiency_waterfall.png"))
-        if bridge
-        else None
-    )
     efficiency_scenario = _safe_render(
         "efficiency_scenario", render_efficiency_scenario_chart, data, os.path.join(out_dir, "itsm_mat_efficiency_scenario.png"),
     )
@@ -1933,6 +2009,28 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         if p:
             domain_charts[dom["key"]] = p
 
+    # Drawn in the FinOps report's style. A dashboard needs three domains; below that, full_dashboard stands in.
+    report_dashboard = (
+        _safe_render("report_dashboard", render_report_dashboard, profile, os.path.join(out_dir, "itsm_mat_report_dashboard.png"))
+        if has_assessed
+        else None
+    )
+    report_domain_charts = {
+        dom["key"]: path for dom in profile["domains"] if dom["assessed"]
+        if (path := _safe_render(
+            f"report_domain_card[{dom['key']}]", render_report_domain_card, dom,
+            os.path.join(out_dir, f"itsm_mat_report_dom_{dom['key']}.png"),
+        ))
+    }
+    savings_by_recommendation = (
+        _safe_render(
+            "savings_by_recommendation", render_savings_by_recommendation, data, bridge,
+            os.path.join(out_dir, "itsm_mat_savings_by_recommendation.png"),
+        )
+        if bridge
+        else None
+    )
+
     bundle = {
         "profile": profile,
         "efficiency_bridge": bridge,
@@ -1946,12 +2044,14 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         "maturity_trend": maturity_trend,
         "lifecycle_coverage": lifecycle_coverage,
         "confidence_summary": confidence_summary,
-        "efficiency_waterfall": efficiency_waterfall,
         "efficiency_scenario": efficiency_scenario,
         "dimension_radar": dim_radar,
         "roi_matrix": roi_matrix,
         "adoption_playbook": adoption_playbook,
         "domain_charts": domain_charts,
+        "report_dashboard": report_dashboard,
+        "report_domain_charts": report_domain_charts,
+        "savings_by_recommendation": savings_by_recommendation,
     }
     _CHART_CACHE[cache_key] = bundle
     while len(_CHART_CACHE) > _CHART_CACHE_MAX:

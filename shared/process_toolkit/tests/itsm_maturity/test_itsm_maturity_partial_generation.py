@@ -187,7 +187,7 @@ def test_partial_charts_word_and_pptx_omit_uncovered_areas(tmp_path, monkeypatch
 
     # Charts bundle: only assessed charts rendered, zero fabricated waterfall/radar/roi/confidence/playbook
     bundle = generate_itsm_maturity_chart_bundle(SINGLE_DOMAIN_PARTIAL_DATA, out_dir=str(tmp_path / "charts"))
-    assert bundle["efficiency_waterfall"] is None
+    assert bundle["savings_by_recommendation"] is None
     assert bundle["dimension_radar"] is None
     assert bundle["roi_matrix"] is None
     assert bundle["adoption_playbook"] is None

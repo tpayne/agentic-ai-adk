@@ -63,7 +63,7 @@
       "CMDB accuracy is 64% with primarily manual CI maintenance, slowing P1 root-cause isolation (78 min average P1 MTTR) and obscuring change blast radius.",
       "Low self-service deflection (22%) and First Contact Resolution (58%) caused by fragmented team wikis, manual request approvals, and lack of governed KCS or AI-assisted triage."
     ],
-    "executive_takeaway": "Illustrative fictional example: Meridian Global Services operates at Developing ITSM Capability Maturity (Weighted 2.43/5.0 \u00b1 0.16; Confidence-Weighted 2.43/5.0 vs. 2.63 Framework reference benchmark; 12-Month Target 4.07/5.0; Strategic Vision 4.50/5.0; Overall Assessment Confidence 81%) across $14.2M annual IT Ops spend and 148,000 annual tickets. Separating 5-Dimension Capability Maturity from Operational KPIs exposes Execution Lag in Incident recovery (3.3 capability vs. 78m P1 MTTR) and Fragile Heroics in SLA delivery (2.3 capability vs. 92% SLA). Traceable modernization across R1\u2013R5 models a defensible $2.1M\u2013$3.4M/yr (15%\u201324%) operational efficiency range."
+    "executive_takeaway": "Illustrative fictional example: Meridian Global Services operates at Developing ITSM Capability Maturity (Weighted 2.43/5.0 \u00b1 0.16; Confidence-Weighted 2.43/5.0 vs. 2.63 Framework reference benchmark; 12-Month Target 4.07/5.0; Strategic Vision 4.50/5.0; Overall Assessment Confidence 81%) across $14.2M annual IT Ops spend and 148,000 annual tickets. Separating 5-Dimension Capability Maturity from Operational KPIs exposes Execution Lag in Incident recovery (3.3 capability vs. 78m P1 MTTR) and Fragile Heroics in SLA delivery (2.3 capability vs. 92% SLA). Traceable modernization across R1\u2013R5 supports an estimated, not yet validated $2.1M\u2013$3.4M/yr (15%\u201324%) operational efficiency range."
   },
   "operational_kpis": {
     "service_catalog_completeness": "62%",
@@ -1128,6 +1128,7 @@
   "actionable_recommendations": [
     {
       "id": "REC-01",
+      "owner": "Change & Release Manager",
       "priority": "P1",
       "domain": "Service Transition, Design & Configuration",
       "practice": "Change Management & Risk Governance",
@@ -1151,6 +1152,7 @@
     },
     {
       "id": "REC-02",
+      "owner": "Knowledge Manager",
       "priority": "P1",
       "domain": "Service Transition, Design & Configuration",
       "practice": "Knowledge Management & Shift-Left Deflection",
@@ -1174,6 +1176,7 @@
     },
     {
       "id": "REC-03",
+      "owner": "Service Desk Manager",
       "priority": "P1",
       "domain": "Service Operations & Incident Response",
       "practice": "Request Fulfillment & Workflow Automation",
@@ -1197,6 +1200,7 @@
     },
     {
       "id": "REC-04",
+      "owner": "Configuration Manager",
       "priority": "P2",
       "domain": "Service Transition, Design & Configuration",
       "practice": "Service Configuration, CMDB & Service Data Model",
@@ -1220,6 +1224,7 @@
     },
     {
       "id": "REC-05",
+      "owner": "Problem Manager",
       "priority": "P2",
       "domain": "Service Operations & Incident Response",
       "practice": "Problem Management & Root-Cause Elimination",
@@ -1243,6 +1248,7 @@
     },
     {
       "id": "REC-06",
+      "owner": "ITSM Analytics Lead",
       "priority": "P3",
       "domain": "Service Assurance, Reliability & Insights",
       "practice": "ITSM Data, Analytics & Reporting Management",

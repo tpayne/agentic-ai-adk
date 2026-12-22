@@ -934,6 +934,98 @@ def extract_maturity_history(data: Optional[Dict[str, Any]], profile: Optional[D
     return out
 
 
+def compute_efficiency_position(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Splits the executive efficiency range into what the recommendations quantify and what
+    none of them covers. ``None`` when no dollar range can be derived from captured figures."""
+    from .spreadsheet import parse_money_to_usd, parse_pct_range
+
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+
+    def number(value: Any) -> Optional[float]:
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+        return float(value) if ok else None
+
+    low, high = number(es.get("estimated_annual_savings_usd_min")), number(es.get("estimated_annual_savings_usd_max"))
+    if low is None and high is None:
+        spend = number(es.get("annual_it_ops_spend_usd")) or number(parse_money_to_usd(es.get("annual_it_ops_spend_estimate")))
+        pct_low, pct_high = number(es.get("estimated_efficiency_pct_min")), number(es.get("estimated_efficiency_pct_max"))
+        if pct_low is None and pct_high is None and has_captured_value(es.get("estimated_efficiency_gain_percentage")):
+            pct_low, pct_high = (number(p) for p in parse_pct_range(es["estimated_efficiency_gain_percentage"]))
+        if spend is None or (pct_low is None and pct_high is None):
+            return None
+        low, high = (spend * p / 100.0 if p else None for p in (pct_low, pct_high))
+    low, high = low or high, high or low
+    low, high = min(low, high), max(low, high)
+
+    recs = []
+    for r in data.get("actionable_recommendations") or []:
+        expected = number(r.get("benefit_expected_usd")) if isinstance(r, dict) else None
+        if expected:
+            recs.append({
+                "id": str(r.get("id") or r.get("recommendation_id") or ""),
+                "title": str(r.get("title") or ""),
+                "expected_usd": expected,
+                "low_usd": number(r.get("benefit_low_usd")) or expected,
+                "high_usd": number(r.get("benefit_high_usd")) or expected,
+                "finding_id": str(r.get("finding_id") or "").strip(),
+            })
+    # Two recommendations for the same finding act on the same work, so their benefits can overlap.
+    by_finding: Dict[str, List[str]] = {}
+    for r in recs:
+        if r["finding_id"] and r["id"]:
+            by_finding.setdefault(r["finding_id"], []).append(r["id"])
+    return {
+        "range_low_usd": low,
+        "range_high_usd": high,
+        "quantified_usd": sum(r["expected_usd"] for r in recs),
+        "recommendations": recs,
+        "overlapping_recommendation_ids": sorted({i for ids in by_finding.values() if len(ids) > 1 for i in ids}),
+        "unscoped_low_usd": max(0.0, low - sum(r["low_usd"] for r in recs)),
+        "unscoped_high_usd": max(0.0, high - sum(r["high_usd"] for r in recs)),
+    }
+
+
+_ROADMAP_PHASE_LABELS = {
+    "phase_1_quick_wins": "Phase 1", "phase_2_foundations": "Phase 2", "phase_3_scale_and_culture": "Phase 3",
+}
+
+
+def build_itsm_traceability(data: Dict[str, Any]) -> List[Dict[str, str]]:
+    """One row per recommendation, plus one per finding nothing addresses. Links come from
+    captured references only, and anything not captured is an empty string."""
+    def rows(key: str) -> List[Dict[str, Any]]:
+        return [x for x in (data.get(key) or []) if isinstance(x, dict) and has_captured_value(x)]
+
+    def ref(item: Dict[str, Any], *keys: str) -> str:
+        return next((str(item[k]).strip() for k in keys if has_captured_value(item.get(k))), "")
+
+    findings = {ref(f, "id", "finding_id"): f for f in rows("observations_and_findings")}
+    phases = get_captured_roadmap_phases(data)
+    out: List[Dict[str, str]] = []
+    linked: set = set()
+    for rec in rows("actionable_recommendations"):
+        rec_id = ref(rec, "id", "recommendation_id")
+        hits = [i for i in re.split(r"[,;\s]+", ref(rec, "finding_id")) if i in findings and i]
+        linked.update(hits)
+        out.append({
+            "finding_id": ", ".join(hits),
+            "recommendation_id": rec_id,
+            "title": ref(rec, "title"),
+            "phase": ", ".join(
+                _ROADMAP_PHASE_LABELS[key] for key, items in phases.items()
+                if rec_id and any(re.search(rf"\b{re.escape(rec_id)}\b", item) for item in items)
+            ),
+            "owner": ref(rec, "owner"),
+            "success_measure": ref(rec, "success_measure", "operational_impact"),
+        })
+    out.extend(
+        {"finding_id": fid, "recommendation_id": "", "title": ref(f, "title", "description"),
+         "phase": "", "owner": "", "success_measure": ""}
+        for fid, f in findings.items() if fid not in linked
+    )
+    return out
+
+
 def build_executive_top_10_qa(
     data: Dict[str, Any],
     profile: Dict[str, Any],
@@ -970,7 +1062,7 @@ def build_executive_top_10_qa(
         + " and prioritize the highest-ROI reliability, automation, and governance investments."
     )
 
-    # 2. Where do we stand vs. peers?
+    # 2. Where do we stand against the reference benchmark?
     if cur is not None and bench is not None:
         rel = "behind" if cur < bench else ("ahead of" if cur > bench else "at parity with")
         unc_s = f" (±{unc:.2f})" if unc else ""
@@ -1022,12 +1114,22 @@ def build_executive_top_10_qa(
         q7 = "Focus Phase 1 budget on the highest-weight capability gaps identified in the Practice Breakdown."
 
     # 8. What is the expected ROI / business case?
-    if bridge:
+    position = compute_efficiency_position(data) if bridge else None
+    if position:
+        from ..finops.validation import format_savings_usd
+
         q8 = (
-            f"Indicative modeled range of {bridge['efficiency_range_label']} (Expected -${bridge['total_savings_m']:.2f}M/yr, "
-            f"{bridge['realized_pct']:.1f}% reduction from ${bridge['baseline_m']:.2f}M → ${bridge['optimized_m']:.2f}M), "
-            f"led by shift-left self-service and FCR/KCS ({bridge['top_two_pct']}% of value)."
+            f"Estimated at {format_savings_usd(position['range_low_usd'])} to {format_savings_usd(position['range_high_usd'])} a year. "
+            "This is modeled, not validated."
         )
+        if position["recommendations"]:
+            top = sorted(position["recommendations"], key=lambda r: -r["expected_usd"])[:2]
+            q8 += (
+                f" The recommendations quantify {format_savings_usd(position['quantified_usd'])} of it (gross, expected values), led by "
+                + " and ".join(f"{r['id']} ({format_savings_usd(r['expected_usd'])})" for r in top) + "."
+            )
+        else:
+            q8 += " No recommendation quantifies its share yet."
     else:
         q8 = "Financial spend baseline was not captured; ROI is tracked via MTTR, Change Failure Rate, and FCR improvements."
 
@@ -1047,7 +1149,7 @@ def build_executive_top_10_qa(
 
     return [
         {"num": "1", "question": "Why are we doing this assessment now?", "answer": q1},
-        {"num": "2", "question": "Where do we stand vs. peers & benchmark?", "answer": q2},
+        {"num": "2", "question": "Where do we stand against the reference benchmark?", "answer": q2},
         {"num": "3", "question": "What is broken / where are the biggest gaps?", "answer": q3},
         {"num": "4", "question": "What is our single biggest operational risk?", "answer": q4},
         {"num": "5", "question": "Where should we trust the assessment less?", "answer": q5},

@@ -1,7 +1,7 @@
 """Vendor-Neutral IT Service Management (ITSM) Maturity Questionnaire Spreadsheet Engine.
 
 Exports and imports a multi-tab Excel workbook (.xlsx) aligned with the 4 Domains,
-20 Practices, 5 Orthogonal Dimensions, and 8 Scorecard Areas defined in `taxonomy.py`.
+24 Practices, 5 Orthogonal Dimensions, and 8 Scorecard Areas defined in `taxonomy.py`.
 
 Framework & Trademark Notice:
     Independent, MIT-licensed open-source utility structured around vendor-neutral
@@ -297,7 +297,7 @@ QUESTIONNAIRE_TABS: List[Dict[str, Any]] = [
                 "id": "OV-06",
                 "topic": "Annual IT Service Operations Spend Estimate",
                 "question": "What is the approximate annual operating budget for in-scope IT service delivery (Service Desk + L2/L3 support + ITSM tooling/MSP)?",
-                "description": "Provides the financial baseline for calculating efficiency recapture and operational cost-avoidance bridges.",
+                "description": "Provides the financial baseline for calculating the efficiency estimate.",
                 "metric_type": "Currency [e.g. $8,500,000]",
                 "guidance": "Include labor, managed service contracts, and ITSM platform licensing.",
                 "target_field": "executive_summary.annual_it_ops_spend_estimate",
@@ -3242,10 +3242,10 @@ def _create_visual_analytics_tab(
                 else f"Service Management Maturity Dashboard ({assessed_p_n} Assessed Practices)"
             )
             img_specs = [
-                ("executive_overview", "Executive Maturity Overview vs. Peer Benchmark", 52),
-                ("full_dashboard", dash_title, 74),
+                ("executive_overview", "Executive Maturity Overview vs. Illustrative Benchmark", 52),
+                ("report_dashboard" if bundle.get("report_dashboard") else "full_dashboard", dash_title, 74),
                 ("weighting_model", "Scoring Methodology & Practice Weighting Model", 104),
-                ("efficiency_waterfall", "Annualized Operational Efficiency & Cost-Avoidance Bridge", 128),
+                ("savings_by_recommendation", "Efficiency Opportunity by Recommendation (Gross, Unvalidated)", 128),
                 ("dimension_radar", "5-Dimension Orthogonal Radar Dashboard", 152),
                 ("roi_matrix", "Prioritized Recommendations ROI vs. Effort Matrix", 176),
             ]
@@ -3254,8 +3254,8 @@ def _create_visual_analytics_tab(
                 if img_path and os.path.isfile(img_path):
                     ws.cell(row=row_anchor - 1, column=1, value=title).font = Font(name="Arial", size=10, bold=True, color="0F172A")
                     xl_img = XLImage(img_path)
-                    xl_img.width = 760
-                    xl_img.height = 380
+                    scale = min(760 / xl_img.width, 400 / xl_img.height)
+                    xl_img.width, xl_img.height = int(xl_img.width * scale), int(xl_img.height * scale)
                     ws.add_image(xl_img, f"A{row_anchor}")
         except Exception as e:
             logger.debug("Skipping embedded Excel dashboard PNGs: %s", e)

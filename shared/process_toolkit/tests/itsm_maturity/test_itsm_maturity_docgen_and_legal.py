@@ -182,7 +182,7 @@ class TestItsmMaturityDocgenAndLegalCompliance:
             assert len(prs.slides) == 7
             text = _extract_pptx_text(deck_path)
             assert "Partial Ops Corp" in text
-            assert "Operational Efficiency & Cost Avoidance Waterfall" not in text
+            assert "Efficiency Opportunity by Recommendation" not in text
             _assert_trademark_compliant(text, "Partial PowerPoint deck")
         finally:
             paths.OUTPUT_DIR = old_out
@@ -202,7 +202,7 @@ class TestItsmMaturityDocgenAndLegalCompliance:
         res = validate_itsm_maturity_consistency(data)
         assert res["consistent"] is True, res["issues"]
 
-        # Exact 3-way financial reconciliation: recs == executive_summary == waterfall bridge
+        # Exact 3-way financial reconciliation: recs == executive_summary == efficiency estimate
         recs = data["actionable_recommendations"]
         es = data["executive_summary"]
         assert sum(r["benefit_low_usd"] for r in recs) == es["estimated_annual_savings_usd_min"] == 2_100_000
@@ -213,9 +213,7 @@ class TestItsmMaturityDocgenAndLegalCompliance:
         assert bridge is not None
         assert bridge["baseline_m"] == 14.20
         assert bridge["total_savings_m"] == 2.75
-        assert bridge["optimized_m"] == 11.45
-        assert bridge["realized_pct"] == 19.4
-        assert round(sum(v for _, v in bridge["levers"]), 2) == 2.75
+        assert not {"optimized_m", "levers"} & set(bridge), "no projected end-state or fixed lever split"
 
         # Negative consistency checks
         bad_fin = copy.deepcopy(data)
@@ -344,9 +342,9 @@ class TestItsmMaturityDocgenAndLegalCompliance:
             doc_msg = create_standard_doc_from_file(process_name="Meridian", schema_type="itsm_maturity")
             assert doc_msg.startswith("SUCCESS:")
             docx_txt = _extract_docx_text(doc_msg.split("saved at ", 1)[1].strip())
-            assert "Executive CIO Briefing — Top 10 Questions Answered" in docx_txt
-            assert "Service Lifecycle Stage Placement Rationale" in docx_txt
-            assert "Low-Confidence Practices Requiring Verification" in docx_txt
+            assert "Executive Briefing: Top 10 Questions" in docx_txt
+            assert "Classification Rationale" in docx_txt
+            assert "Practices to Verify Before Relying on Their Rating" in docx_txt
             assert "Validate Before Scaling" in docx_txt
 
             deck_path = generate_itsm_maturity_deck(data, process_name="Meridian")
