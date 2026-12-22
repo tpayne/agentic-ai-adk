@@ -31,5 +31,11 @@ dev = [
     "pytest>=9.1.1",
 ]
 
+[tool.uv]
+# orjson comes in through langgraph-sdk. 3.12.0 and 3.13.0 add a heap overflow in
+# orjson.dumps() (GHSA-gxwc-9pfr-x84p). Only those two are skipped, so a fixed
+# release is picked up as soon as there is one.
+constraint-dependencies = ["orjson!=3.12.0,!=3.13.0"]
+
 [tool.uv.sources]
 process-interface = { path = "../../../shared/process_interface", editable = true }
