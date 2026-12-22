@@ -456,7 +456,7 @@ def _savings_bridge_note(data: Optional[Dict[str, Any]]) -> str:
         note += f" The savings quantified in {', '.join(ids)} come to ${scoped:.2f}M/yr before netting any overlap."
         if total - scoped >= 0.1:
             note += (
-                f" The remaining ${total - scoped:.1f}M/yr or so has not yet been scoped into specific recommendations."
+                f" The remaining ~${total - scoped:.1f}M/yr has not yet been scoped into specific recommendations."
             )
     return note
 
