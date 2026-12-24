@@ -463,7 +463,7 @@ def update_assessment(
             continue
         label = _row_name(spec, row) or "item"
         if find_item(spec, label) is None and find_item(spec, row.get("id")) is None:
-            validation_errors.append(f"'{label}' is not one {spec.short_name} {spec.item_label_singular.lower()}: give its ID or full name.")
+            validation_errors.append(f"'{label}' is not one {spec.short_name} {spec.item_text}: give its ID or full name.")
         for sk in ("current_score", "target_score", "industry_benchmark"):
             if sk in row and row[sk] is not None:
                 err = _validate_numeric_in_range(row[sk], spec.score_min, spec.score_max, label, sk, spec.scale_range_hint)
@@ -484,7 +484,7 @@ def update_assessment(
         label = _row_name(spec, row) or str(row.get("domain_key") or row.get("domain") or row.get("function") or "dimension row")
         if find_item(spec, label) is None and find_domain(spec, label) is None:
             validation_errors.append(
-                f"'{label}' is not one {spec.short_name} {spec.item_label_singular.lower()} or {spec.group_label_singular.lower()}: give its ID or full name."
+                f"'{label}' is not one {spec.short_name} {spec.item_text} or {spec.group_label_singular.lower()}: give its ID or full name."
             )
         for dk in CYBER_DIMENSION_KEYS:
             for key_name in (f"{dk}_current", f"{dk}_target", dk):

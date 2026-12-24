@@ -39,7 +39,7 @@ from .validation import (
     has_captured_value,
     normalize_captured_domains,
 )
-from .weights import compute_weighted_average, format_domain_weights_note, resolve_industry_profile
+from .weights import compute_weighted_average, resolve_industry_profile
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityCharts")
 
@@ -170,21 +170,27 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             cur_sc: Optional[float] = None
             tgt_sc: Optional[float] = None
             rating_inherited = False
+            basis = ""
 
             # 0. Practice responses settle the rating when they cover enough of the item
             by_practice = practice_results["items"].get(p.id)
             if by_practice and by_practice["level"] is not None:
                 cur_sc = float(by_practice["level"])
+                basis = "Practice responses"
             # 1. Prefer explicit score when explicitly overridden, else 5-dimension derived score
             elif ex and ex.get("score_source") == "explicit" and isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool):
                 cur_sc = round(float(ex["current_score"]), 2)
+                basis = "Assessor score"
             elif ex and isinstance(ex.get("current_dimensions"), dict):
                 cur_sc = spec.derive_score_from_dimensions(ex["current_dimensions"])
+                basis = "Five dimensions"
             dim_rows = dims_by_item.get(p.id) or []
             if cur_sc is None and dim_rows:
                 cur_sc = round(sum(v[0] for v in dim_rows) / len(dim_rows), 2)
+                basis = "Five dimensions"
             # 2. Explicit practice/category score
             if cur_sc is None and ex:
+                basis = "Assessor score"
                 if isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool):
                     cur_sc = round(float(ex["current_score"]), 2)
                 elif has_captured_value(ex.get("current_maturity")):
@@ -193,6 +199,7 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             if cur_sc is None and p.domain_data_key in domain_mat_scores:
                 cur_sc = domain_mat_scores[p.domain_data_key]
                 rating_inherited = True
+                basis = f"{spec.group_label_singular} rating"
 
             if cur_sc is not None:
                 # A stated target wins, then the item's own dimension targets, then its diagnostic rows.
@@ -236,6 +243,9 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                 "confidence_label": conf_lbl if cur_sc is not None else "",
                 "evidence_quality": str((ex or {}).get("evidence_quality") or ""),
                 "notes": str((ex or {}).get("notes") or (ex or {}).get("evidence") or (ex or {}).get("current_situation") or ""),
+                "description": p.description,
+                "rating_basis": basis if cur_sc is not None else "",
+                **{k: (ex or {}).get(k) for k in ("current_situation", "recommendation", "action_items", "benefits")},
             })
 
         dom_cur = compute_weighted_average(d_cur_pairs)
@@ -366,7 +376,7 @@ def _render_executive_overview(spec: CyberFrameworkSpec, profile: Dict[str, Any]
         return None
 
     fig = plt.figure(figsize=(11.5, 5.4), dpi=180, facecolor="white")
-    gs = fig.add_gridspec(2, 3, width_ratios=[1.0, 0.45, 2.45], height_ratios=[1, 1], wspace=0.1, hspace=0.45)
+    gs = fig.add_gridspec(2, 3, width_ratios=[1.0, 0.62, 2.3], height_ratios=[1, 1], wspace=0.1, hspace=0.45)
 
     # Panel 1: Overall Maturity Semi-Gauge
     ax_g = fig.add_subplot(gs[:, 0])
@@ -402,7 +412,7 @@ def _render_executive_overview(spec: CyberFrameworkSpec, profile: Dict[str, Any]
     # Panel 2: Horizontal Bar Chart by Domain/Function (spans right 2 columns)
     ax_b = fig.add_subplot(gs[:, 2])  # the narrow middle column leaves room for the area names
     if assessed_doms:
-        labels = [textwrap.shorten(f"{d['code']} {d['short_name']}", 24, placeholder="…") for d in assessed_doms]
+        labels = [textwrap.fill(d["display_name"], 30) for d in assessed_doms]
         y = np.arange(len(labels))
         cur_vals = [float(d["current_score"]) for d in assessed_doms]
         tgt_vals = [float(d["target_score"]) if d.get("target_score") is not None else float(d["current_score"]) for d in assessed_doms]
@@ -436,54 +446,6 @@ def _render_executive_overview(spec: CyberFrameworkSpec, profile: Dict[str, Any]
     return out_path
 
 
-def _render_practice_heatmap(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: str, columns: int = 1) -> Optional[str]:
-    """One bar per rated item, weakest first. Two columns keep a long list readable on a slide."""
-    assessed = [
-        (d["short_name"], p)
-        for d in profile["domains"]
-        for p in d["practices"]
-        if p["assessed"] and p["current_score"] is not None
-    ]
-    if not assessed:
-        return None
-    assessed.sort(key=lambda x: x[1]["current_score"])
-    per_col = math.ceil(len(assessed) / columns)
-    fig_h = max(4.2, per_col * (0.36 if per_col <= 28 else 0.3) + 1.5)
-    fig, axes = plt.subplots(1, columns, figsize=(11.2 if columns == 1 else 16.5, fig_h), dpi=180, facecolor="white", squeeze=False)
-    for n, ax in enumerate(axes[0]):
-        part = assessed[n * per_col:(n + 1) * per_col]
-        labels = [textwrap.shorten(f"{p['id']} {p['name']}", 52, placeholder="…") for _, p in part]
-        scores = [float(p["current_score"]) for _, p in part]
-        targets = [float(p["target_score"]) if p.get("target_score") is not None else float(p["current_score"]) for _, p in part]
-        y = np.arange(len(labels))
-        ax.barh(y, scores, height=0.62, color=[_score_color(spec, s) for s in scores], alpha=0.88, label="Current Score")
-        ax.scatter(targets, y, color=spec.primary_color_hex, marker="D", s=34, zorder=5, label="Target Score")
-        for yi, sc, (_, p) in zip(y, scores, part):
-            tag = f"{sc:.2f} ({p['current_maturity']})" + ("*" if p.get("rating_inherited") else "")
-            ax.text(sc + 0.05, yi, tag, va="center", fontsize=7.5, color=_NAVY)
-        ax.set_yticks(y)
-        ax.set_yticklabels(labels, fontsize=8, color=_NAVY)
-        ax.set_ylim(per_col - 0.4, -0.6)  # weakest at the top, same row height in every column
-        ax.set_xlim(max(0.0, spec.score_min - 0.1), spec.score_max + 0.75)
-        ax.set_xlabel(f"Score ({spec.scale_label})", fontsize=8.5, color=_SLATE)
-        ax.grid(axis="x", linestyle="--", alpha=0.35)
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-    title = f"{spec.short_name} {spec.item_label_plural} RAG Priority Heatmap (Weakest First)"
-    if columns == 1:
-        axes[0][0].set_title(title, fontsize=11, fontweight="bold", color=_NAVY)
-    else:
-        fig.suptitle(title, fontsize=13, fontweight="bold", color=_NAVY, y=0.94)
-        fig.subplots_adjust(wspace=0.62)
-    axes[0][-1].legend(loc="lower right", fontsize=8)
-    fig.text(0.5, 0.01, "* Inherited from parent domain rating (provisional).  " + spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
-
-    out_path = os.path.join(out_dir, f"{spec.schema_type}_practice_heatmap{'_wide' if columns > 1 else ''}.png")
-    fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
-    return out_path
-
-
 def _render_dimension_radar(spec: CyberFrameworkSpec, data: Dict[str, Any], out_dir: str) -> Optional[str]:
     from .validation import summarize_dimension_bottlenecks
     summary = summarize_dimension_bottlenecks(spec, data)
@@ -506,6 +468,9 @@ def _render_dimension_radar(spec: CyberFrameworkSpec, data: Dict[str, Any], out_
     ax.plot(angles, tgt_plot, color=spec.primary_color_hex, linewidth=1.8, linestyle="--", label="Target Avg (0-4)")
     ax.set_xticks(angles[:-1])
     ax.set_xticklabels(labels, fontsize=8.5, fontweight="bold", color=_NAVY)
+    for angle, label in zip(angles, ax.get_xticklabels()):
+        side = np.cos(angle)
+        label.set_horizontalalignment("left" if side > 0.1 else "right" if side < -0.1 else "center")
     ax.set_ylim(0, 4.0)
     ax.set_yticks([1, 2, 3, 4])
     ax.set_yticklabels(["1", "2", "3", "4"], fontsize=7.5, color=_SLATE)
@@ -514,35 +479,6 @@ def _render_dimension_radar(spec: CyberFrameworkSpec, data: Dict[str, Any], out_
     fig.text(0.5, -0.05, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
 
     out_path = os.path.join(out_dir, f"{spec.schema_type}_dimension_radar.png")
-    fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
-    return out_path
-
-
-def _render_weighting_model(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: str) -> Optional[str]:
-    doms = profile.get("domains") or []
-    if not doms:
-        return None
-    fig, ax = plt.subplots(figsize=(10.5, max(3.8, len(doms) * 0.42 + 1.2)), dpi=180, facecolor="white")
-    labels = [f"{d['code']} · {d['short_name']}" for d in doms]
-    weights = [float(d["weight"]) for d in doms]
-    colors = [d["color_hex"] for d in doms]
-    y = np.arange(len(labels))
-    bars = ax.barh(y, weights, height=0.58, color=colors, alpha=0.9)
-    for bar, w in zip(bars, weights):
-        ax.text(w + 0.3, bar.get_y() + bar.get_height() / 2, f"{w:.1f}%", va="center", fontsize=8.5, fontweight="bold", color=_NAVY)
-    ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=8.5, color=_NAVY)
-    ax.invert_yaxis()
-    ax.set_xlim(0, max(weights, default=20) + 6)
-    ax.set_xlabel("Weight Share (%)", fontsize=8.5, color=_SLATE)
-    ax.set_title(textwrap.fill(f"{spec.short_name} Active Weighting Model — {format_domain_weights_note(spec, profile['weights'])}", 95), fontsize=9.8, fontweight="bold", color=_NAVY)
-    ax.grid(axis="x", linestyle="--", alpha=0.35)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    fig.text(0.5, 0.01, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
-
-    out_path = os.path.join(out_dir, f"{spec.schema_type}_weighting_model.png")
     fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return out_path
@@ -574,7 +510,7 @@ def _render_benefits_by_recommendation(spec: CyberFrameworkSpec, data: Dict[str,
     ax.grid(axis="x", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    fig.text(0.5, 0.01, "Gross per-recommendation modeled estimates (not netted for overlap). " + spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
+    fig.text(0.5, -0.04, "Gross per-recommendation modeled estimates (not netted for overlap). " + spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
 
     out_path = os.path.join(out_dir, f"{spec.schema_type}_benefits_by_rec.png")
     fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
@@ -592,9 +528,12 @@ def _render_maturity_trend(spec: CyberFrameworkSpec, data: Dict[str, Any], profi
     fig, ax = plt.subplots(figsize=(10.0, 4.0), dpi=180, facecolor="white")
     for i in range(1, len(history)):
         ax.plot(x[i - 1:i + 1], scores[i - 1:i + 1], color=spec.primary_color_hex, linewidth=2.2, linestyle="--" if projected[i] else "-")
-    for xi, sc, proj, h in zip(x, scores, projected, history):
+    span = spec.score_max - spec.score_min
+    for n, (xi, sc, proj, h) in enumerate(zip(x, scores, projected, history)):
+        # A line climbing steeply to the right would run through a centered label.
+        steep = n + 1 < len(scores) and scores[n + 1] - sc > span * 0.2
         ax.scatter([xi], [sc], s=60, zorder=5, color="white" if proj else spec.primary_color_hex, edgecolor=spec.primary_color_hex, linewidth=1.8)
-        ax.annotate(f"{sc:.2f} ({h['level']})", (xi, sc), textcoords="offset points", xytext=(0, 10), ha="center", fontsize=8.5, fontweight="bold", color=_NAVY)
+        ax.annotate(f"{sc:.2f} ({h['level']})", (xi, sc), textcoords="offset points", xytext=(6 if steep else 0, 10), ha="right" if steep else "center", fontsize=8.5, fontweight="bold", color=_NAVY)
     ax.set_xticks(x)
     ax.set_xticklabels([textwrap.shorten(h["period"], 22, placeholder="…") for h in history], fontsize=8.5, color=_NAVY)
     ax.set_xlim(-0.5, len(history) - 0.5)
@@ -611,6 +550,18 @@ def _render_maturity_trend(spec: CyberFrameworkSpec, data: Dict[str, Any], profi
     return out_path
 
 
+def _chart_paths(bundle: Dict[str, Any]) -> List[str]:
+    paths_: List[str] = []
+    for key, value in bundle.items():
+        if key in _BUNDLE_FACTS or not value:
+            continue
+        paths_.extend(value.values() if isinstance(value, dict) else value if isinstance(value, list) else [value])
+    return paths_
+
+
+_BUNDLE_FACTS = ("profile", "confidence", "benefit_position")
+
+
 def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_dir: Optional[str] = None) -> Dict[str, Any]:
     """Generates and caches all high-resolution Matplotlib charts for a C2M2 or NIST CSF 2.0 report/deck."""
     sig = hashlib.sha256(
@@ -618,7 +569,7 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
     ).hexdigest()[:16]
     if out_dir is None and sig in _CHART_CACHE:
         cached = _CHART_CACHE[sig]
-        if all(not p or os.path.isfile(p) for k, p in cached.items() if k.endswith("_path") or k in ("domains_map", "executive_overview", "practice_heatmap", "practice_heatmap_wide", "dimension_radar", "weighting_model", "benefits_by_recommendation", "maturity_trend")):
+        if all(os.path.isfile(p) for p in _chart_paths(cached)):
             _CHART_CACHE.move_to_end(sig)
             return cached
 
@@ -629,17 +580,28 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
     conf_info = compute_assessment_confidence(spec, data)
     benefit_pos = compute_benefit_position(data)
 
-    rated = sum(1 for d in profile["domains"] for p in d["practices"] if p["assessed"] and p["current_score"] is not None)
+    from process_toolkit.docgen.itsm_maturity_charts import render_roi_effort_matrix
+
+    from . import dashboards as dash
+    from .validation import extract_low_confidence_items
+
+    roi_path = os.path.join(work_dir, f"{spec.schema_type}_roi_matrix.png")
     bundle = {
         "profile": profile,
         "confidence": conf_info,
         "benefit_position": benefit_pos,
         "domains_map": _safe_render("domains_map", _render_domains_map, spec, profile, work_dir),
         "executive_overview": _safe_render("executive_overview", _render_executive_overview, spec, profile, conf_info, work_dir),
-        "practice_heatmap": _safe_render("practice_heatmap", _render_practice_heatmap, spec, profile, work_dir),
-        "practice_heatmap_wide": _safe_render("practice_heatmap_wide", _render_practice_heatmap, spec, profile, work_dir, 2) if rated > 28 else None,
+        "dashboard": _safe_render("dashboard", dash.render_dashboard, spec, profile, work_dir, 2, 4, "dashboard") or [],
+        "dashboard_wide": _safe_render("dashboard_wide", dash.render_dashboard, spec, profile, work_dir, 3, 6, "dashboard_wide") or [],
+        "domain_cards": _safe_render("domain_cards", dash.render_domain_cards, spec, profile, work_dir) or {},
+        "practice_heatmap": _safe_render("practice_heatmap", dash.render_heatmap, spec, profile, work_dir),
+        "maturity_journey": _safe_render("maturity_journey", dash.render_journey, spec, profile, work_dir),
+        "confidence_summary": _safe_render("confidence_summary", dash.render_confidence, spec, conf_info, extract_low_confidence_items(profile), work_dir),
+        "impact_scenario": _safe_render("impact_scenario", dash.render_scenario, spec, data, work_dir),
+        "roi_matrix": _safe_render("roi_matrix", render_roi_effort_matrix, data, roi_path, footer=spec.trademark_notice_short, title="RISK REDUCTION vs. IMPLEMENTATION EFFORT"),
         "dimension_radar": _safe_render("dimension_radar", _render_dimension_radar, spec, data, work_dir),
-        "weighting_model": _safe_render("weighting_model", _render_weighting_model, spec, profile, work_dir),
+        "weighting_model": _safe_render("weighting_model", dash.render_weighting, spec, profile, work_dir),
         "benefits_by_recommendation": _safe_render("benefits_by_recommendation", _render_benefits_by_recommendation, spec, data, work_dir),
         "maturity_trend": _safe_render("maturity_trend", _render_maturity_trend, spec, data, profile, work_dir),
     }

@@ -212,6 +212,7 @@ class TestProfile:
         from process_toolkit.docgen.generation import create_standard_doc_from_file
 
         data = example(NIST_CSF_SPEC)
+        data.pop("maturity_history", None)
         assert extract_maturity_history(NIST_CSF_SPEC, data) == []
         data["maturity_history"] = [{"period": "2024", "score": 2.1}, {"period": "2025", "score": 0, "status": "current"}]
         data["maturity_history"][1]["score"] = 2.3
@@ -222,7 +223,7 @@ class TestProfile:
         assert history[1]["overall_score"] == bundle["profile"]["overall_current"]
         create_standard_doc_from_file("Acme", schema_type="nist_csf")
         text = "\n".join(p.text for p in docx.Document(str(next(output_dir.glob("*.docx")))).paragraphs)
-        assert "Maturity Trend" in text
+        assert "Maturity Journey & Trend" in text
 
 
 class TestWorkbook:

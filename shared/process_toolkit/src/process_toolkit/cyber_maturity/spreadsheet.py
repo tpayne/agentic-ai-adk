@@ -3,13 +3,14 @@ Cybersecurity Maturity Assessments (C2M2 v2.1 & NIST CSF 2.0).
 
 Exports and imports a rich Excel workbook (.xlsx) with:
 - Cover & Instructions (with framework attribution & non-endorsement disclaimer)
-- Executive Scorecard (live Excel weighted formulas + native BarChart)
+- Executive Scorecard (live Excel weighted formulas + native current-vs-target chart)
 - Weighting & Profiles (editable percentage weights normalized to 100%)
 - Overview & Scope tab + grouped Domain/Function questionnaire tabs (dropdowns, conditional formatting, formulas)
 - 5-Dimension Diagnostics tab (current and target, 0-4 per dimension -> derived framework score)
 - Operational Security KPIs & Fragile Heroics / Paper Compliance tab
 - Findings, Recommendations, Roadmap and Stakeholder Interviews tabs
-- Observable Evidence & Methodology Reference tab
+- Methodology & Rubric and 5-Dimension Rubric & Model reference tabs, plus Instructions & Guide in a blank template
+- Visual Analytics & Results (headline figures, native charts and, once populated, the report's charts)
 
 Values shown on more than one tab carry the exported value in a hidden column, so the import can
 tell which copy was edited.
@@ -25,11 +26,11 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import openpyxl
-from openpyxl.chart import BarChart, Reference
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.properties import PageSetupProperties
 
 from process_toolkit import paths
 
@@ -66,6 +67,15 @@ from .validation import (
     resolve_assumptions_and_limitations,
     resolve_benchmark_metadata,
     validate_critical_data,
+)
+from .workbook_tabs import (
+    METHODOLOGY_TAB,
+    READ_ONLY_TABS,
+    SCORECARD_TAB,
+    score_chart,
+    write_analytics_tab,
+    write_instructions_tab,
+    write_rubric_tab,
 )
 from .weights import canonical_practice_lookup, compute_weighted_average, resolve_weights
 
@@ -282,6 +292,18 @@ def _captured_kpi(spec: CyberFrameworkSpec, data: Dict[str, Any], field: str) ->
     return value if has_captured_value(value) else ""
 
 
+_SUGGESTED = {"Severity": "Critical,High,Medium,Low", "Priority": "P1,P2,P3", "Effort": "Low,Medium,High"}
+
+
+def _limit_numbers(ws: Any, ranges: List[str], low: float, high: float, expected: str) -> None:
+    """Has Excel refuse a number outside the range, instead of the import reporting it later."""
+    rule = DataValidation(type="decimal", operator="between", formula1=f"{low:g}", formula2=f"{high:g}", allow_blank=True, showErrorMessage=True)
+    rule.errorTitle, rule.error = "Out of range", f"Enter {expected}, or leave the cell empty."
+    ws.add_data_validation(rule)
+    for cells in ranges:
+        rule.add(cells)
+
+
 def _write_record_tab(wb: Any, spec: CyberFrameworkSpec, title: str, headers: List[Tuple[str, int]], rows: List[Any]) -> Any:
     """A tab of records with empty input rows below them for additions."""
     ws = wb.create_sheet(title)
@@ -331,6 +353,7 @@ def export_spreadsheet(
     ws_cov = wb.active
     ws_cov.title = "Cover & Guide"
     ws_cov.sheet_properties.tabColor = hdr_bg
+    ws_cov.sheet_view.showGridLines = False
     ws_cov.column_dimensions["A"].width = 28
     ws_cov.column_dimensions["B"].width = 88
 
@@ -365,7 +388,7 @@ def export_spreadsheet(
             c2.fill = input_fill
 
     # 2. Executive Scorecard
-    ws_sc = wb.create_sheet("Executive Scorecard")
+    ws_sc = wb.create_sheet(SCORECARD_TAB)
     ws_sc.sheet_properties.tabColor = acc_bg
     ws_sc["A1"] = f"{spec.short_name} Executive Maturity Scorecard ({spec.scale_label})"
     ws_sc["A1"].font = Font(name="Arial", size=14, bold=True, color=hdr_bg)
@@ -442,23 +465,8 @@ def export_spreadsheet(
     for ci, w in enumerate((14, 40, 12, 16, 14, 14, 18, 14, 18), start=1):
         ws_sc.column_dimensions[get_column_letter(ci)].width = w
 
-    # Native Excel BarChart on Executive Scorecard
-    try:
-        chart = BarChart()
-        chart.type = "bar"
-        chart.style = 10
-        chart.title = f"{spec.short_name} {spec.group_label_singular} Maturity vs. Target"
-        chart.y_axis.title = spec.group_label_singular
-        chart.x_axis.title = f"Score ({spec.scale_range_hint})"
-        data_ref = Reference(ws_sc, min_col=4, max_col=4, min_row=4, max_row=last_dom_row)
-        cats_ref = Reference(ws_sc, min_col=2, min_row=first_dom_row, max_row=last_dom_row)
-        chart.add_data(data_ref, titles_from_data=True)
-        chart.set_categories(cats_ref)
-        chart.width = 18
-        chart.height = 10
-        ws_sc.add_chart(chart, f"A{tot_row + 2}")
-    except Exception:
-        pass
+    ws_sc.freeze_panes = "C5"
+    ws_sc.add_chart(score_chart(spec, ws_sc, first_dom_row, last_dom_row), f"A{tot_row + 2}")
 
     # 3. Weights & Practices Tab
     ws_wt = wb.create_sheet("Weights & Practices")
@@ -503,6 +511,11 @@ def export_spreadsheet(
     for ci, w in enumerate((18, 46, 76, 12, 14, 14, 14, 24, 36, 20, 12), start=1):
         ws_wt.column_dimensions[get_column_letter(ci)].width = w
     ws_wt.column_dimensions["K"].hidden = True
+
+    last_item_row = 3 + len(spec.practices)
+    _limit_numbers(ws_wt, [f"D4:D{last_item_row}"], 0, 100, "a weight from 0 to 100")
+    _limit_numbers(ws_wt, [f"E4:F{last_item_row}"], spec.score_min, spec.score_max, f"a score from {spec.scale_range_hint}")
+    ws_wt.freeze_panes = "D4"
 
     # 4. Questionnaire Tabs
     saved_answers = {
@@ -574,6 +587,7 @@ def export_spreadsheet(
             _apply_conditional_formatting(spec, ws, f"G4:G{3 + len(items)}")
         for ci, w in enumerate((10, 26, 46, 18, 30, 26, 14, 24, 28), start=1):
             ws.column_dimensions[get_column_letter(ci)].width = w
+        ws.freeze_panes = "D4"
 
     # 5. 5-Dimension Diagnostics Tab
     ws_dim = wb.create_sheet("5-Dimension Diagnostics")
@@ -630,6 +644,9 @@ def export_spreadsheet(
                 c.fill = input_fill
     for ci, w in enumerate((38, 22, 14, 14, 14, 14, 14, 15, 16, 15, 30, 14, 14, 14, 14, 14), start=1):
         ws_dim.column_dimensions[get_column_letter(ci)].width = w
+    last_dim_row = 3 + len(dim_rows)
+    _limit_numbers(ws_dim, [f"C4:G{last_dim_row}", f"L4:P{last_dim_row}"], 0, 4, "a score from 0 to 4")
+    ws_dim.freeze_panes = "C4"
 
     if spec.sub_practices:
         _write_practice_tab(wb, spec, {} if blank_template else captured_responses(spec, source_data))
@@ -662,6 +679,7 @@ def export_spreadsheet(
     ws_kpi.column_dimensions["H"].hidden = True
     for ci, w in enumerate((12, 42, 18, 22, 16, 16, 30), start=1):
         ws_kpi.column_dimensions[get_column_letter(ci)].width = w
+    ws_kpi.freeze_panes = "A4"
 
     # 7. Findings, Recommendations, Roadmap & Stakeholder Interviews
     for title, key, _, columns in _record_tabs(spec):
@@ -673,7 +691,13 @@ def export_spreadsheet(
             if key == "stakeholder_interviews" and not values[1]:
                 values[1] = rec.get("stakeholder_role")
             rows.append([", ".join(map(str, v)) if isinstance(v, list) else v for v in values])
-        _write_record_tab(wb, spec, title, [(h, w) for h, _, w in columns], rows)
+        ws_rec = _write_record_tab(wb, spec, title, [(h, w) for h, _, w in columns], rows)
+        for ci, (header, _, _) in enumerate(columns, start=1):
+            if header in _SUGGESTED:
+                # A suggestion only: other wording is accepted, as it is everywhere else.
+                choices = DataValidation(type="list", formula1=f'"{_SUGGESTED[header]}"', allow_blank=True)
+                ws_rec.add_data_validation(choices)
+                choices.add(f"{get_column_letter(ci)}4:{get_column_letter(ci)}{ws_rec.max_row}")
         if title == _RECS_TAB:
             roadmap = {} if blank_template or not isinstance(source_data.get("roadmap"), dict) else source_data["roadmap"]
             lines = [
@@ -686,7 +710,7 @@ def export_spreadsheet(
             dv.add(f"A4:A{ws_rm.max_row}")
 
     # 8. Methodology & Rubric Reference Tab
-    ws_ref = wb.create_sheet("Methodology & Rubric")
+    ws_ref = wb.create_sheet(METHODOLOGY_TAB)
     ws_ref.sheet_properties.tabColor = "334155"
     ws_ref["A1"] = f"{spec.display_name} — Observable Maturity Criteria & Scoring Methodology"
     ws_ref["A1"].font = Font(name="Arial", size=12, bold=True, color=hdr_bg)
@@ -708,11 +732,23 @@ def export_spreadsheet(
     for idx, (dk, dlabel) in enumerate(CYBER_DIMENSIONS):
         rn = row_m + 1 + idx
         ws_ref.cell(row=rn, column=1, value=dlabel).font = Font(name="Arial", size=9, bold=True)
-        ws_ref.cell(row=rn, column=2, value="0-4")
-        ws_ref.cell(row=rn, column=3, value=CYBER_DIMENSION_DEFINITIONS[dk])
-    for ci, w in enumerate((18, 12, 42, 68), start=1):
+        ws_ref.cell(row=rn, column=2, value="0-4").font = Font(name="Arial", size=9)
+        ws_ref.cell(row=rn, column=3, value=CYBER_DIMENSION_DEFINITIONS[dk]).font = Font(name="Arial", size=9)
+    for ci, w in enumerate((30, 12, 46, 100), start=1):
         ws_ref.column_dimensions[get_column_letter(ci)].width = w
 
+    # 9. Reference and results tabs, in the FinOps and ITSM workbooks' order
+    write_rubric_tab(wb, spec)
+    if blank_template:
+        write_instructions_tab(wb, spec)
+    write_analytics_tab(
+        wb, spec, source_data, blank_template=blank_template,
+        scorecard_rows=(first_dom_row, last_dom_row, tot_row), dimension_rows=(4, last_dim_row),
+    )
+
+    for ws in wb.worksheets:  # print each tab one page wide
+        ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "landscape", 1, 0
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     wb.save(resolved_out)
     return {
         "status": "SUCCESS",
@@ -750,7 +786,7 @@ def _write_practice_tab(wb: Any, spec: CyberFrameworkSpec, saved: Dict[str, Dict
     ws["A1"].font = Font(name="Arial", size=12, bold=True, color="0F766E")
     ws["A2"] = (
         "Largely or Fully Implemented counts as performed. A level needs every practice up to it. "
-        f"These responses replace the {spec.item_label_singular.lower()}'s own score. Practices are short summaries of the framework's text."
+        f"These responses replace the {spec.item_text}'s own score. Practices are short summaries of the framework's text."
     )
     ws["A2"].font = Font(name="Arial", size=9, italic=True)
     for ci, (h, w) in enumerate((("ID", 20), (spec.item_label_singular, 48), ("Level", 9), ("Practice (summary)", 82), ("Response", 24), ("Performed?", 13), ("Evidence / Notes", 44)), start=1):
@@ -905,7 +941,7 @@ class _WorkbookImport:
             item = find_item(spec, label)
             d_key = None if item else find_domain(spec, label)
             if item is None and d_key is None:
-                self.errors.append(f"5-Dimension Diagnostics '{label}' is not a known {spec.item_label_singular.lower()} or {spec.group_label_singular.lower()}.")
+                self.errors.append(f"5-Dimension Diagnostics '{label}' is not a known {spec.item_text} or {spec.group_label_singular.lower()}.")
                 continue
             group = _text(row[1] if len(row) > 1 else None) or "Enterprise-Wide"
             rec = find_dimension_row(spec, dims, item.id if item else d_key, group)
@@ -1139,7 +1175,7 @@ def import_spreadsheet(
             imp.read_roadmap(rows)
         elif ws.title in (_FINDINGS_TAB, _RECS_TAB, _INTERVIEWS_TAB):
             imp.read_records(ws.title, rows, headers)
-        elif ws.title not in ("Executive Scorecard", "Methodology & Rubric"):
+        elif ws.title not in READ_ONLY_TABS:
             imp.read_questionnaire(ws.title, rows)
     imp.finish()
     extracted_count, validation_errors = imp.extracted, imp.errors

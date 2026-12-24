@@ -271,7 +271,7 @@ def resolve_assumptions_and_limitations(spec: CyberFrameworkSpec, data: Optional
     if spec.sub_practices:
         done = evaluate_practices(spec, data or {})
         rated = sum(r["level"] is not None for r in done["items"].values())
-        items = spec.item_label_plural.lower()
+        items = spec.items_text
         if not done["answered"]:
             note = f"{spec.item_label_plural} are rated as a whole. The practice self-evaluation ({done['total']} practices) was not completed, so ratings do not show that every individual practice was checked."
         else:
@@ -287,7 +287,7 @@ def resolve_scoring_methodology(spec: CyberFrameworkSpec, data: Optional[Dict[st
     meth = dict(DEFAULT_SCORING_METHODOLOGY)
     span = spec.score_max - spec.score_min
     meth["five_dimension_formula"] = (
-        f"{spec.item_label_singular} Maturity ({spec.score_min:g}–{spec.score_max:g} {spec.scale_label}) = "
+        f"{spec.item_label_singular} Maturity ({spec.scale_label}) = "
         f"{spec.score_min:g} + ((Policy + Process + Workforce + Automation + Verification) / 20) × {span:g}, "
         "where each orthogonal dimension is scored 0–4."
     )
@@ -394,6 +394,25 @@ def summarize_dimension_bottlenecks(
     }
 
 
+def _merge_confidence_areas(spec: CyberFrameworkSpec, areas: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Evidence is recorded against a domain's key, code or full name; this gives each domain one row."""
+    merged: Dict[str, List[Dict[str, Any]]] = {}
+    for a in areas:
+        key = find_domain(spec, a.get("area"))
+        merged.setdefault(spec.domain_display_names.get(key, key) if key else str(a.get("area") or "General"), []).append(a)
+    out = []
+    for name, rows in merged.items():
+        row = {**rows[0], "area": name}
+        rated = [r for r in rows if isinstance(r.get("confidence_pct"), (int, float))]
+        if len(rows) > 1 and rated:
+            counts = [int(r.get("evidence_count") or 1) for r in rated]
+            row["confidence_pct"] = round(sum(r["confidence_pct"] * n for r, n in zip(rated, counts)) / sum(counts), 1)
+            row["confidence_label"] = _pct_to_confidence_label(row["confidence_pct"])
+            row["evidence_count"] = sum(int(r.get("evidence_count") or 1) for r in rows)
+        out.append(row)
+    return out
+
+
 def compute_assessment_confidence(
     spec: CyberFrameworkSpec,
     data: Optional[Dict[str, Any]],
@@ -418,7 +437,7 @@ def compute_assessment_confidence(
                 "overall_confidence_pct": round(overall_pct, 1),
                 "overall_confidence_label": label,
                 "evidence_count": sum(int(a.get("evidence_count") or 1) for a in by_area),
-                "by_area": by_area,
+                "by_area": _merge_confidence_areas(spec, by_area),
             }
 
     area_weights: Dict[str, List[float]] = {}
@@ -476,7 +495,7 @@ def compute_assessment_confidence(
         "overall_confidence_pct": overall,
         "overall_confidence_label": _pct_to_confidence_label(overall),
         "evidence_count": evidence_count,
-        "by_area": by_area_out,
+        "by_area": _merge_confidence_areas(spec, by_area_out),
     }
 
 
@@ -767,7 +786,7 @@ def build_executive_top_10_qa(
             "num": len(qa) + 1,
             "question": f"What is {org}'s overall {spec.short_name} cybersecurity maturity?",
             "answer": (
-                f"{cur:.2f} / {spec.score_max:g} ({lvl}) across {len(assessed_items)} rated {spec.item_label_plural.lower()}"
+                f"{cur:.2f} / {spec.score_max:g} ({lvl}) across {len(assessed_items)} rated {spec.items_text}"
                 + (f", against a 12-month target of {tgt:.2f}" if tgt is not None else "")
                 + (f" and an illustrative reference benchmark of {bmk:.2f}." if bmk is not None else ".")
             ),
@@ -815,7 +834,24 @@ def build_executive_top_10_qa(
             "question": "What are the highest-priority remediation actions for the next 90 days?",
             "answer": "; ".join(f"{r.get('id', 'REC')}: {r.get('title', '')}" for r in recs[:3]) + ".",
         })
-    return qa
+    from process_toolkit.docgen.finops_sections import _usd_per_year
+
+    pos = compute_benefit_position(data)
+    if pos and pos.get("range_high_usd"):
+        qa.append({
+            "num": len(qa) + 1,
+            "question": "What is the remediation plan worth?",
+            "answer": f"A modeled {_usd_per_year(pos['range_low_usd'], pos['range_high_usd'])} in reduced risk and released capacity. This is gross and has not been validated.",
+        })
+    owners = list(dict.fromkeys(str(r["owner"]) for r in recs if has_captured_value(r.get("owner"))))
+    unowned = [str(r.get("id") or r.get("title")) for r in recs if not has_captured_value(r.get("owner"))]
+    if recs:
+        qa.append({
+            "num": len(qa) + 1,
+            "question": "Who is accountable for delivery?",
+            "answer": (f"{'; '.join(owners)}. " if owners else "") + (f"No owner is recorded for {', '.join(unowned)}." if unowned else "Every recommendation has a named owner."),
+        })
+    return qa[:10]
 
 
 def synchronize_derived_scores(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:

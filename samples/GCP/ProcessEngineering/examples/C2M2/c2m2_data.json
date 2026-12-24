@@ -3085,7 +3085,9 @@
       "likelihood": "High",
       "impact": "Critical",
       "domain": "Identity & Access Management (ACCESS)",
-      "mitigation": "Enforce phishing-resistant MFA and CyberArk PAM session recording on 100% of jump hosts within 90 days."
+      "mitigation": "Enforce phishing-resistant MFA and CyberArk PAM session recording on 100% of jump hosts within 90 days.",
+      "finding_id": "FIND-02",
+      "recommendation_id": "REC-01"
     },
     {
       "id": "R2",
@@ -3094,7 +3096,9 @@
       "likelihood": "High",
       "impact": "High",
       "domain": "Threat & Vulnerability Management (THREAT)",
-      "mitigation": "Automate risk-based vulnerability prioritization and emergency patching SLAs to reach >=90% within 14 days."
+      "mitigation": "Automate risk-based vulnerability prioritization and emergency patching SLAs to reach >=90% within 14 days.",
+      "finding_id": "FIND-01",
+      "recommendation_id": "REC-02"
     },
     {
       "id": "R3",
@@ -3103,7 +3107,9 @@
       "likelihood": "Medium",
       "impact": "Critical",
       "domain": "Situational Awareness (SITUATION)",
-      "mitigation": "Onboard 100% of OT DMZ firewalls and critical IT identity logs to Sentinel with SOAR auto-containment."
+      "mitigation": "Onboard 100% of OT DMZ firewalls and critical IT identity logs to Sentinel with SOAR auto-containment.",
+      "finding_id": "FIND-03",
+      "recommendation_id": "REC-03"
     },
     {
       "id": "R4",
@@ -3112,7 +3118,9 @@
       "likelihood": "Medium",
       "impact": "Critical",
       "domain": "Event & Incident Response, Continuity (RESPONSE)",
-      "mitigation": "Automate immutable backup restore drills quarterly to reach >=98% verified recovery success."
+      "mitigation": "Automate immutable backup restore drills quarterly to reach >=98% verified recovery success.",
+      "finding_id": "FIND-05",
+      "recommendation_id": "REC-04"
     },
     {
       "id": "R5",
@@ -3121,11 +3129,38 @@
       "likelihood": "Medium",
       "impact": "High",
       "domain": "Third-Party Risk Management (THIRD-PARTIES)",
-      "mitigation": "Route all vendor maintenance through time-bound zero-trust PAM brokering with full session audit."
+      "mitigation": "Route all vendor maintenance through time-bound zero-trust PAM brokering with full session audit.",
+      "finding_id": "FIND-02",
+      "recommendation_id": "REC-06"
     }
   ],
   "questionnaire_responses": [],
-  "maturity_history": [],
+  "maturity_history": [
+    {
+      "period": "2025 Baseline",
+      "overall_score": 0.84,
+      "status": "observed",
+      "note": "Before the three-year cybersecurity strategy was funded"
+    },
+    {
+      "period": "2026 Current",
+      "overall_score": 1.09,
+      "status": "current",
+      "note": "First assessment against all 356 practices"
+    },
+    {
+      "period": "2027 Target (12m)",
+      "overall_score": 2.71,
+      "status": "target",
+      "note": "PAM, patch SLA, OT DMZ telemetry and restore testing"
+    },
+    {
+      "period": "2028 Aspiration (24m+)",
+      "overall_score": 2.9,
+      "status": "vision",
+      "note": "Sustained MIL3 across the priority domains"
+    }
+  ],
   "document_metadata": {
     "document_id": "C2M2-2026-GRIDCORE-001",
     "organization_name": "GridCore Energy Systems",
@@ -3150,7 +3185,7 @@
     "overall_maturity": "MIL1",
     "maturity_score": 1.09,
     "target_maturity_score": 2.71,
-    "future_maturity_score": 2.71,
+    "future_maturity_score": 2.9,
     "industry_benchmark_score": 1.71,
     "overall_confidence_pct": 84.2,
     "annual_security_spend_estimate": "$9.4M USD",
@@ -3331,7 +3366,68 @@
       "evidence_confidence": "High"
     }
   },
-  "maturity_matrix": [],
+  "maturity_matrix": [
+    {
+      "domain": "Asset, Change, and Configuration Management",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Replace semi-annual OT inventory spreadsheets with passive discovery and nightly reconciliation."
+    },
+    {
+      "domain": "Threat and Vulnerability Management",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Automate risk-based remediation and use compensating controls where OT systems cannot be patched."
+    },
+    {
+      "domain": "Risk Management",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Apply one cyber risk method across IT and OT, reviewed on a set cadence."
+    },
+    {
+      "domain": "Identity and Access Management",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Vault shared accounts and require phishing-resistant MFA for staff and contractors."
+    },
+    {
+      "domain": "Situational Awareness",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Bring OT DMZ logs into the SIEM and tune detections to cut alert noise."
+    },
+    {
+      "domain": "Event & Incident Response, Continuity of Operations",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Exercise joint IT/OT response and prove restores every month."
+    },
+    {
+      "domain": "Third-Party Risk Management",
+      "current_level": "MIL1",
+      "target_level": "MIL2",
+      "gap_summary": "Broker vendor access through PAM and monitor critical suppliers continuously."
+    },
+    {
+      "domain": "Workforce Management",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Extend role-based training to OT engineers and field contractors."
+    },
+    {
+      "domain": "Cybersecurity Architecture",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Segment legacy substation networks and document the target architecture."
+    },
+    {
+      "domain": "Cybersecurity Program Management",
+      "current_level": "MIL1",
+      "target_level": "MIL3",
+      "gap_summary": "Report OT cyber risk to the board with the same measures as IT."
+    }
+  ],
   "observations_and_findings": [
     {
       "id": "FIND-01",
@@ -3342,7 +3438,8 @@
       "evidence_sources": [
         "02_secops_telemetry_export.csv",
         "01_security_self_assessment.docx"
-      ]
+      ],
+      "business_impact": "Leaves internet-facing and OT DMZ systems exposed for weeks after a fix exists, and puts NERC CIP patch evidence at risk."
     },
     {
       "id": "FIND-02",
@@ -3353,7 +3450,8 @@
       "evidence_sources": [
         "02_secops_telemetry_export.csv",
         "04_field_interview_notes.md"
-      ]
+      ],
+      "business_impact": "One stolen contractor credential could reach substation control systems without a second factor or a session record."
     },
     {
       "id": "FIND-03",
@@ -3364,7 +3462,8 @@
       "evidence_sources": [
         "02_secops_telemetry_export.csv",
         "03_executive_cyber_review.pptx"
-      ]
+      ],
+      "business_impact": "An intruder could work inside the OT DMZ for more than a day before anyone is alerted."
     },
     {
       "id": "FIND-04",
@@ -3374,7 +3473,8 @@
       "description": "Four legacy substations lack internal east-west micro-segmentation and rely on semi-annual spreadsheet asset inventories.",
       "evidence_sources": [
         "04_field_interview_notes.md"
-      ]
+      ],
+      "business_impact": "A single compromised device could reach every controller on a legacy substation network."
     },
     {
       "id": "FIND-05",
@@ -3384,7 +3484,8 @@
       "description": "Quarterly restore verification succeeds on 74% of tested systems and cyber-physical outage recovery drills have never been exercised end-to-end.",
       "evidence_sources": [
         "01_security_self_assessment.docx"
-      ]
+      ],
+      "business_impact": "Recovery time after ransomware is unproven, so a prolonged operational outage cannot be ruled out."
     }
   ],
   "actionable_recommendations": [
@@ -3406,7 +3507,10 @@
         "Onboard 18 shared substation jump-host accounts into CyberArk PAM",
         "Enforce FIDO2/phishing-resistant MFA on all workforce and contractor VPNs",
         "Enable automated just-in-time privilege elevation and session recording"
-      ]
+      ],
+      "owner": "Identity & Access Management Lead",
+      "success_measure": "MFA coverage at or above 98% and all 18 shared accounts vaulted",
+      "financial_impact": "$380K - $700K/yr (expected $540K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-02",
@@ -3426,7 +3530,10 @@
         "Integrate Tenable exposure scoring with automated remediation tickets",
         "Deploy IDS/IPS virtual patching signatures for unpatchable legacy SCADA assets",
         "Establish bi-weekly CISO/OT vulnerability exception review board"
-      ]
+      ],
+      "owner": "Vulnerability Management Lead",
+      "success_measure": "At least 90% of critical vulnerabilities fixed within 14 days",
+      "financial_impact": "$320K - $600K/yr (expected $460K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-03",
@@ -3446,7 +3553,10 @@
         "Forward 100% of OT DMZ firewall, jump-host, and identity logs to Sentinel",
         "Decommission noisy correlation rules and deploy MITRE ATT&CK for ICS detections",
         "Implement automated SOAR endpoint isolation for confirmed Tier-1 malware"
-      ]
+      ],
+      "owner": "SOC Manager",
+      "success_measure": "EDR/SIEM coverage at 95% and mean time to detect under 6 hours",
+      "financial_impact": "$290K - $540K/yr (expected $415K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-04",
@@ -3466,7 +3576,10 @@
         "Automate monthly isolated clean-room restore tests for ERP and SCADA historians",
         "Conduct joint IT/OT executive ransomware and grid outage tabletop exercise",
         "Publish updated CEII incident escalation and regulator notification runbooks"
-      ]
+      ],
+      "owner": "Business Continuity Manager",
+      "success_measure": "Verified restore success at or above 98% and one joint IT/OT exercise completed",
+      "financial_impact": "$210K - $390K/yr (expected $300K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-05",
@@ -3486,7 +3599,10 @@
         "Deploy passive OT network sensors across all regional substations",
         "Segment Layer-2 control zones using industrial next-gen firewalls",
         "Reconcile discovered OT devices nightly into enterprise asset inventory"
-      ]
+      ],
+      "owner": "OT Network Engineering Lead",
+      "success_measure": "Four legacy substations segmented and OT inventory reconciled nightly",
+      "financial_impact": "$250K - $470K/yr (expected $360K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-06",
@@ -3506,7 +3622,10 @@
         "Migrate vendor maintenance tunnels to time-bound PAM brokered access",
         "Require SBOMs and incident notification SLAs in OT software renewals",
         "Track quarterly supplier remediation actions in the enterprise risk register"
-      ]
+      ],
+      "owner": "Third-Party Risk Manager",
+      "success_measure": "No standing vendor VPN tunnels and the top 50 suppliers monitored",
+      "financial_impact": "$140K - $265K/yr (expected $205K/yr, gross and unvalidated)"
     }
   ],
   "roadmap": {
@@ -3523,8 +3642,38 @@
       "Migrate third-party vendor maintenance access to zero-trust time-bound PAM brokering with continuous monitoring (REC-06)."
     ]
   },
-  "adoption_playbook": {},
-  "glossary_and_references": [],
+  "adoption_playbook": {
+    "organizational_home": "Cybersecurity Program Office, reporting to the CISO, with named OT security champions in substation operations",
+    "executive_sponsorship": "CISO and VP Substation Operations co-chair a monthly IT/OT Security Steering Committee",
+    "ocm_stage": "Awareness moving to adoption",
+    "federated_pacing_notes": "Pilot access and patch controls with two substations and the corporate IT team before extending them to the remaining regions."
+  },
+  "glossary_and_references": [
+    {
+      "term": "MIL (Maturity Indicator Level)",
+      "definition": "C2M2's scale from MIL0 to MIL3. Levels are cumulative within a domain."
+    },
+    {
+      "term": "OT (Operational Technology)",
+      "definition": "Systems that monitor or control physical equipment, such as substation controllers."
+    },
+    {
+      "term": "PAM (Privileged Access Management)",
+      "definition": "Controls that vault, broker and record the use of administrator accounts."
+    },
+    {
+      "term": "MTTD / MTTR",
+      "definition": "Mean time to detect an incident, and mean time to contain it."
+    },
+    {
+      "term": "Capability Maturity vs. Operational KPIs",
+      "definition": "Maturity rates how repeatable a practice is. KPIs show the results it is producing. They are assessed separately."
+    },
+    {
+      "term": "Illustrative Benchmark",
+      "definition": "A reference value supplied with this tool. It is not a measured industry average."
+    }
+  ],
   "assessment_confidence": {
     "has_data": true,
     "overall_confidence_pct": 84.2,

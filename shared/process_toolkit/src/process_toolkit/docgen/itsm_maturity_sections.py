@@ -893,7 +893,7 @@ def _roadmap_line(text: str, owners: Dict[str, str], any_linked: bool) -> str:
     tags = [t for t in tags if not re.fullmatch(r"P\d", t)]
     ids = [rec_id for rec_id in owners if re.search(rf"\b{re.escape(rec_id)}\b", text)]
     tags = [i for i in ids if i not in tags and i not in body] + tags
-    if any_linked and not tags:
+    if any_linked and not tags and not ids:
         tags.append("No linked recommendation")
     names = list(dict.fromkeys(owners[i] for i in ids if owners[i]))
     if names:

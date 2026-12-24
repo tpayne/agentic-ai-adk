@@ -1,181 +1,431 @@
-"""16:9 Widescreen Executive PowerPoint (.pptx) Deck Generator for Cybersecurity Maturity
-Assessments (C2M2 v2.1 & NIST CSF 2.0).
-"""
+"""16:9 executive PowerPoint (.pptx) deck for cybersecurity maturity assessments (C2M2 v2.1 & NIST CSF 2.0),
+built on the slide helpers, style and slide order of the FinOps and ITSM decks."""
 
 from __future__ import annotations
 
 import os
-import textwrap
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from process_toolkit import paths
 
+from .areas import find_domain
 from .charts import generate_chart_bundle, has_inherited_ratings
+from .dashboards import assessed_domains, longer_term_score, rag, rated_items
 from .spec import CyberFrameworkSpec
 from .validation import (
+    build_executive_top_10_qa,
     correlate_capability_vs_performance,
     enforce_consistency_gate,
+    extract_dimension_scores_0_to_20,
+    extract_low_confidence_items,
+    extract_maturity_history,
     extract_top_risks,
     get_captured_organization_name,
     get_captured_roadmap_phases,
+    has_captured_adoption_playbook,
     has_captured_value,
     rank_recommendations_by_profile,
     summarize_dimension_bottlenecks,
     validate_critical_data,
 )
 
-
-def _rgb(hex_str: str) -> RGBColor:
-    h = hex_str.lstrip("#")
-    return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-
-
-def _add_picture_fit(slide: Any, path: str, left: float, top: float, width: float, height: float) -> None:
-    """Places a picture as large as fits inside the box, centred, whatever its proportions."""
-    pic = slide.shapes.add_picture(path, Inches(left), Inches(top))
-    scale = min(Inches(width) / pic.width, Inches(height) / pic.height)
-    pic.width, pic.height = int(pic.width * scale), int(pic.height * scale)
-    pic.left = Inches(left) + (Inches(width) - pic.width) // 2
-    pic.top = Inches(top) + (Inches(height) - pic.height) // 2
+_PHASES = (
+    ("phase_1_quick_wins", "PHASE 1: QUICK WINS", "Days 0–90"),
+    ("phase_2_foundations", "PHASE 2: CORE FOUNDATIONS", "Months 3–6"),
+    ("phase_3_scale_and_culture", "PHASE 3: RESILIENT SCALE", "Months 6–12"),
+)
 
 
-def _short(value: Any, limit: int) -> str:
-    """Cuts at a word boundary, with an ellipsis so the reader can see text is missing."""
-    return textwrap.shorten(str(value or ""), limit, placeholder="…")
+def _fmt(value: Optional[float]) -> str:
+    return "—" if value is None else f"{value:.2f}"
 
 
-def _add_slide_chrome(
-    prs: Presentation,
-    spec: CyberFrameworkSpec,
-    title: str,
-    subtitle: str,
-    org_name: str,
-    slide_num: int,
-) -> Any:
-    slide = prs.slides.add_slide(prs.slide_layouts[6])  # Blank 16:9
-    navy = _rgb(spec.primary_color_hex)
-    accent = _rgb(spec.accent_color_hex)
-    muted = RGBColor(100, 116, 139)
-
-    # Top header bar
-    bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(0.85))
-    bar.fill.solid()
-    bar.fill.fore_color.rgb = navy
-    bar.line.fill.background()
-
-    tb = slide.shapes.add_textbox(Inches(0.5), Inches(0.12), Inches(10.5), Inches(0.42))
-    tf = tb.text_frame
-    tf.word_wrap = True
-    p = tf.paragraphs[0]
-    p.text = title
-    p.font.name = "Arial"
-    p.font.size = Pt(20)
-    p.font.bold = True
-    p.font.color.rgb = RGBColor(255, 255, 255)
-
-    if subtitle:
-        stb = slide.shapes.add_textbox(Inches(0.5), Inches(0.50), Inches(11.5), Inches(0.28))
-        sp = stb.text_frame.paragraphs[0]
-        sp.text = subtitle
-        sp.font.name = "Arial"
-        sp.font.size = Pt(10.5)
-        sp.font.color.rgb = RGBColor(203, 213, 225)
-
-    # Accent underline
-    line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0.85), Inches(13.333), Inches(0.05))
-    line.fill.solid()
-    line.fill.fore_color.rgb = accent
-    line.line.fill.background()
-
-    # Footer
-    ft = slide.shapes.add_textbox(Inches(0.5), Inches(7.12), Inches(11.2), Inches(0.3))
-    fp = ft.text_frame.paragraphs[0]
-    fp.text = f"{org_name}  |  {spec.trademark_notice_short}"
-    fp.font.name = "Arial"
-    fp.font.size = Pt(7.5)
-    fp.font.color.rgb = muted
-
-    pg = slide.shapes.add_textbox(Inches(12.1), Inches(7.12), Inches(0.8), Inches(0.3))
-    pgp = pg.text_frame.paragraphs[0]
-    pgp.text = str(slide_num)
-    pgp.alignment = PP_ALIGN.RIGHT
-    pgp.font.name = "Arial"
-    pgp.font.size = Pt(8.5)
-    pgp.font.bold = True
-    pgp.font.color.rgb = muted
-    return slide
+def _text(value: Any) -> str:
+    if isinstance(value, (list, tuple)):
+        value = "; ".join(str(x).strip() for x in value if str(x).strip())
+    return str(value).strip() if has_captured_value(value) else ""
 
 
-def _add_kpi_tile(slide: Any, left: float, top: float, width: float, height: float, label: str, value: str, sub: str, accent_hex: str) -> None:
-    card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(height))
-    card.fill.solid()
-    card.fill.fore_color.rgb = RGBColor(248, 250, 252)
-    card.line.color.rgb = RGBColor(203, 213, 225)
-
-    stripe = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(0.08))
-    stripe.fill.solid()
-    stripe.fill.fore_color.rgb = _rgb(accent_hex)
-    stripe.line.fill.background()
-
-    tb = slide.shapes.add_textbox(Inches(left + 0.14), Inches(top + 0.15), Inches(width - 0.28), Inches(height - 0.22))
-    tf = tb.text_frame
-    tf.word_wrap = True
-    p1 = tf.paragraphs[0]
-    p1.text = label.upper()
-    p1.font.name = "Arial"
-    p1.font.size = Pt(8.5)
-    p1.font.bold = True
-    p1.font.color.rgb = RGBColor(100, 116, 139)
-
-    p2 = tf.add_paragraph()
-    p2.text = value
-    p2.font.name = "Arial"
-    p2.font.size = Pt(20)
-    p2.font.bold = True
-    p2.font.color.rgb = RGBColor(15, 23, 42)
-    p2.space_before = Pt(4)
-
-    if sub:
-        p3 = tf.add_paragraph()
-        p3.text = sub
-        p3.font.name = "Arial"
-        p3.font.size = Pt(8.5)
-        p3.font.color.rgb = RGBColor(71, 85, 105)
-        p3.space_before = Pt(2)
+def _first_step(rec: Dict[str, Any]) -> str:
+    plan = rec.get("action_plan")
+    steps = plan if isinstance(plan, list) else str(plan or "").splitlines()
+    step = next((s for s in steps if s), "")
+    if isinstance(step, dict):
+        step = step.get("detail") or step.get("step") or step.get("description") or step.get("title") or ""
+    return str(step).strip().lstrip("0123456789. ")
 
 
-def _add_styled_table(slide: Any, left: float, top: float, width: float, height: float, headers: List[str], rows: List[List[str]], header_hex: str, col_widths: Optional[List[float]] = None) -> None:
-    tbl_shape = slide.shapes.add_table(len(rows) + 1, len(headers), Inches(left), Inches(top), Inches(width), Inches(height))
-    tbl = tbl_shape.table
-    for ci, share in enumerate(col_widths or []):
-        tbl.columns[ci].width = int(Inches(width) * share / sum(col_widths))
-    for ci, h in enumerate(headers):
-        cell = tbl.cell(0, ci)
-        cell.fill.solid()
-        cell.fill.fore_color.rgb = _rgb(header_hex)
-        p = cell.text_frame.paragraphs[0]
-        p.text = h
-        p.font.name = "Arial"
-        p.font.size = Pt(9.5)
-        p.font.bold = True
-        p.font.color.rgb = RGBColor(255, 255, 255)
-    for ri, row in enumerate(rows, start=1):
-        bg = RGBColor(248, 250, 252) if ri % 2 == 0 else RGBColor(255, 255, 255)
-        for ci, val in enumerate(row):
-            cell = tbl.cell(ri, ci)
-            cell.fill.solid()
-            cell.fill.fore_color.rgb = bg
-            p = cell.text_frame.paragraphs[0]
-            p.text = str(val)
-            p.font.name = "Arial"
-            p.font.size = Pt(8.8)
-            p.font.color.rgb = RGBColor(15, 23, 42)
+class _Deck:
+    """One deck being built: the shared slide helpers plus what every slide needs to know."""
+
+    def __init__(self, spec: CyberFrameworkSpec, data: Dict[str, Any], org: str, bundle: Dict[str, Any]) -> None:
+        # presentation.py dispatches to this module, so it can only be imported once a deck is built.
+        from process_toolkit.docgen import presentation
+
+        self.ui, self.spec, self.data, self.org, self.bundle = presentation, spec, data, org, bundle
+        self.profile, self.conf = bundle["profile"], bundle["confidence"]
+        self.es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+        self.domains = assessed_domains(self.profile)
+        self.items = [p for d in self.domains for p in rated_items(d)]
+        self.recs = rank_recommendations_by_profile(spec, data)
+        self.findings = [f for f in (data.get("observations_and_findings") or []) if isinstance(f, dict) and has_captured_value(f)]
+        self.group, self.plural = spec.group_label_singular, spec.item_label_plural
+        self.prs = presentation._init_widescreen_presentation()
+        self.tag = spec.display_name
+        self.current, self.target, self.benchmark = (self.profile.get(k) for k in ("overall_current", "overall_target", "overall_benchmark"))
+
+    def image(self, key: str) -> Optional[str]:
+        path = self.bundle.get(key)
+        return path if isinstance(path, str) and os.path.isfile(path) else None
+
+    def slide(self, title: str, number: int) -> Tuple[Any, int, int, int, int]:
+        return self.ui._add_content_slide(self.prs, title, self.tag, number)
+
+    def card(self, slide: Any, x: int, y: int, w: int, h: int, head: str, lines: List[str], color: RGBColor,
+             fill: Optional[RGBColor] = None, bullet: str = "•  ") -> Any:
+        box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, int(x), int(y), int(w), int(h))
+        box.adjustments[0] = 0.04
+        box.fill.solid()
+        box.fill.fore_color.rgb = fill or self.ui.COLOR_CARD_BG
+        box.line.color.rgb = color
+        tf = box.text_frame
+        tf.word_wrap, tf.vertical_anchor = True, MSO_ANCHOR.TOP
+        tf.margin_left = tf.margin_right = Inches(0.18)
+        tf.margin_top, tf.margin_bottom = Inches(0.12), Inches(0.08)
+        for i, text in enumerate([head, *lines]):
+            p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+            p.text = text if i == 0 else f"{bullet}{text}"
+            p.alignment = PP_ALIGN.LEFT
+            p.font.name, p.font.bold = "Arial", i == 0
+            p.font.size = Pt(11.5 if i == 0 else 10.5)
+            p.font.color.rgb = color if i == 0 else self.ui.COLOR_DARK_NAVY
+            p.space_before = Pt(0 if i == 0 else 4)
+        return box
+
+    def fit(self, cards: List[Any], largest: float = 12.5) -> None:
+        self.ui._autofit_card_group(cards, min_body_pt=9.0, max_body_pt=largest, max_header_pt=13.0, max_fill=0.88)
+
+    def picture(self, title: str, path: str, head: str, detail: str = "") -> Callable[[int], None]:
+        """A chart filling the slide, with the point it makes in the banner underneath."""
+        def draw(number: int) -> None:
+            slide, x, y, w, h = self.slide(title, number)
+            banner_h = Inches(0.72)
+            pic = self.ui._add_contained_picture(slide, path, x, y, w, h - banner_h - Inches(0.12), center_y=True)
+            banner = self.ui._add_executive_callout_banner(slide, x, y + h - banner_h, w, banner_h, head, detail)
+            self.ui._add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[banner]])
+        return draw
+
+    def table(self, title: str, headers: List[str], rows: List[List[str]], widths: List[float], head: str = "", detail: str = "",
+              row_h: float = 0.4) -> Callable[[int], None]:
+        def draw(number: int) -> None:
+            slide, x, y, w, h = self.slide(title, number)
+            banner_h = Inches(0.72) if head else 0
+            room = h - banner_h - (Inches(0.15) if head else 0)
+            columns = [int(w * share / sum(widths)) for share in widths]
+            align = [PP_ALIGN.LEFT if any(len(str(r[i])) > 14 for r in rows) else PP_ALIGN.CENTER for i in range(len(headers))]
+            table = self.ui._add_styled_table(slide, x, y, w, min(room, int(Inches(row_h) * (len(rows) + 1))), headers, rows, columns, align).table
+            for c, header in enumerate(headers):
+                if header in ("Severity", "Impact", "Effort"):  # here High is bad news, not a good rating
+                    for r, row in enumerate(rows, start=1):
+                        if str(row[c]).lower() == "high":
+                            for run in table.cell(r, c).text_frame.paragraphs[0].runs:
+                                run.font.color.rgb = self.ui.COLOR_RED_TEXT
+            if head:
+                self.ui._add_executive_callout_banner(slide, x, y + h - banner_h, w, banner_h, head, detail)
+        return draw
+
+    def cut(self, value: Any, limit: int) -> str:
+        return self.ui._truncate_word_boundary(_text(value), limit) if _text(value) else "—"
+
+
+def _cover(deck: _Deck) -> None:
+    spec, meta = deck.spec, deck.data.get("document_metadata") if isinstance(deck.data.get("document_metadata"), dict) else {}
+    cards = [("Client / Organization", deck.org)]
+    for label, key in (("Lead Assessor", "assessor"), ("Date", "assessment_date"), ("Assessment Scope", "scope")):
+        if has_captured_value(meta.get(key)):
+            cards.append((label, deck.ui._summarize_list_like_text(str(meta[key]), max_chars=100)))
+    badge = None
+    if deck.current is not None:
+        badge = f"{deck.profile['overall_current_maturity']}  |  {'Provisional' if has_inherited_ratings(deck.profile) else 'Weighted'} {deck.current:.2f}"
+        badge += f" → Target {deck.target:.2f} of {spec.score_max:g}" if deck.target is not None else f" of {spec.score_max:g}"
+        if deck.benchmark is not None:
+            badge += f"  (Illustrative benchmark {deck.benchmark:.2f})"
+    deck.ui._add_cover_slide(
+        deck.prs, f"{deck.org} — {spec.short_name} Cybersecurity Maturity Assessment", "Capability Evaluation, Priority Risks & Remediation Roadmap",
+        f"{spec.framework_version}", cards, badge, footnote=spec.trademark_notice_full,
+    )
+
+
+def _executive_summary(deck: _Deck, number: int) -> None:
+    ui, es, spec = deck.ui, deck.es, deck.spec
+    slide, x, y, w, h = deck.slide("Executive Summary & Security Baseline", number)
+    kpis = []
+    if deck.current is not None:
+        sub = " | ".join(s for s in (f"Target {deck.target:.2f}" if deck.target is not None else "", f"Bench {deck.benchmark:.2f}" if deck.benchmark is not None else "") if s)
+        kpis.append((f"{deck.profile['overall_current_maturity']} ({deck.current:.2f})", "Weighted Score (Provisional)" if has_inherited_ratings(deck.profile) else "Weighted Maturity Score", sub or spec.scale_label, ui.COLOR_PRIMARY_BLUE))
+    if deck.items:
+        kpis.append((f"{len(deck.items)} / {len(spec.practices)}", f"{deck.plural} Rated", f"Across {len(deck.domains)} of {len(spec.domains)} {spec.group_label_plural.lower()}", ui.COLOR_ROYAL_BLUE))
+    if deck.conf.get("has_data"):
+        kpis.append((f"{deck.conf['overall_confidence_pct']:.0f}%", "Evidence Confidence", f"{deck.conf['overall_confidence_label']}, {deck.conf['evidence_count']} evidence items", ui.COLOR_TEAL))
+    pos = deck.bundle.get("benefit_position")
+    if pos and pos.get("range_high_usd"):
+        kpis.append((f"${pos['range_low_usd'] / 1e6:.1f}M–${pos['range_high_usd'] / 1e6:.1f}M", "Est. Annual Value", "Gross, unvalidated estimate", ui.COLOR_INDIGO))
+    gap = Inches(0.2)
+    if kpis:
+        kw = int((w - gap * (len(kpis) - 1)) / len(kpis))
+        for i, (value, label, sub, color) in enumerate(kpis):
+            ui._add_kpi_card(slide, x + (kw + gap) * i, y, kw, Inches(1.22), value, label, sub, color)
+        y, h = y + Inches(1.4), h - Inches(1.4)
+    strengths, gaps = ([_text(v) for v in (es.get(k) or []) if has_captured_value(v)][:4] for k in ("key_strengths", "critical_gaps"))
+    lower = [c for c in (("KEY STRENGTHS", strengths, ui.COLOR_GREEN_TEXT, ui.COLOR_GREEN_FILL), ("CRITICAL GAPS", gaps, ui.COLOR_RED_TEXT, ui.COLOR_RED_FILL)) if c[1]]
+    if has_captured_value(es.get("executive_takeaway")):
+        th = Inches(1.3) if lower else h
+        deck.fit([deck.card(slide, x, y, w, th, "EXECUTIVE TAKEAWAY", [_text(es["executive_takeaway"])], ui.COLOR_ROYAL_BLUE, bullet="")])
+        y, h = y + th + Inches(0.15), h - th - Inches(0.15)
+    if lower:
+        cw = int((w - gap * (len(lower) - 1)) / len(lower))
+        deck.fit([deck.card(slide, x + (cw + gap) * i, y, cw, h, head, lines, color, fill) for i, (head, lines, color, fill) in enumerate(lower)])
+
+
+def _dimension_bars(deck: _Deck, rows: List[Tuple[str, float, Optional[float]]]) -> Callable[[int], None]:
+    def draw(number: int) -> None:
+        slide, x, y, w, h = deck.slide(f"5-Dimension Scores by {deck.group}: Current vs. Target", number)
+        shape = deck.ui._add_clustered_column_chart(
+            slide, x, y, int(w * 0.68), h, [r[0] for r in rows], [("Current (0-20)", [r[1] for r in rows]), ("Target (0-20)", [r[2] for r in rows])],
+        )
+        chart = shape.chart
+        axis = chart.value_axis
+        axis.minimum_scale, axis.maximum_scale, axis.major_unit = 0, 20, 5
+        axis.tick_labels.font.size = chart.category_axis.tick_labels.font.size = Pt(9)
+        axis.major_gridlines.format.line.color.rgb = deck.ui.COLOR_CARD_BORDER
+        plot = chart.plots[0]
+        plot.gap_width, plot.overlap, plot.has_data_labels = 60, -5, True
+        plot.data_labels.font.size, plot.data_labels.number_format, plot.data_labels.number_format_is_linked = Pt(8), "0.0", False
+        for series, color in zip(plot.series, (deck.ui.COLOR_PRIMARY_BLUE, deck.ui.COLOR_TEAL)):
+            series.format.fill.solid()
+            series.format.fill.fore_color.rgb = color
+        low, high = min(rows, key=lambda r: r[1]), max(rows, key=lambda r: r[1])
+        gaps = [(r[2] - r[1], r[0]) for r in rows if r[2] is not None]
+        lines = [f"Lowest: {low[0]} at {low[1]:g} of 20.", f"Highest: {high[0]} at {high[1]:g} of 20."]
+        if gaps:
+            lines.append(f"Average distance to target: {sum(g[0] for g in gaps) / len(gaps):.1f} points.")
+        lines.append("Each area is scored 0–4 on policy, process, workforce, technical controls and verification.")
+        deck.fit([deck.card(slide, x + int(w * 0.7), y, int(w * 0.3), h, "WHAT THE SCORES SHOW", lines, deck.ui.COLOR_ROYAL_BLUE)], 13.5)
+    return draw
+
+
+def _radar(deck: _Deck, summary: Dict[str, Any], path: str) -> Callable[[int], None]:
+    def draw(number: int) -> None:
+        slide, x, y, w, h = deck.slide("5-Dimension Radar & Root-Cause Bottleneck", number)
+        pic = deck.ui._add_contained_picture(slide, path, x, y, int(w * 0.58), h, center_y=True)
+        rx, rw = x + int(w * 0.6), int(w * 0.4)
+        ranked = sorted(summary["dimensions"], key=lambda d: d["current_avg"])
+        rows = [[d["dimension"], _fmt(d["current_avg"]), _fmt(d.get("target_avg")), f"{d['gap']:+.2f}" if d.get("gap") is not None else "—"] for d in ranked]
+        deck.ui._add_styled_table(slide, rx, y, rw, Inches(2.7), ["Dimension (0–4)", "Current", "Target", "Gap"], rows, [int(rw * s) for s in (0.49, 0.17, 0.17, 0.17)])
+        card = deck.card(slide, rx, y + Inches(3.0), rw, h - Inches(3.0), "ROOT-CAUSE BOTTLENECK", [
+            f"{summary['weakest_dimension']} is the weakest dimension at {summary['weakest_avg']:.2f} of 4.",
+            f"{summary['strongest_dimension']} is the strongest at {summary['strongest_avg']:.2f}.",
+            "A weak dimension holds back every area that depends on it, so fixing it lifts more than one score.",
+        ], deck.ui.COLOR_ROYAL_BLUE)
+        deck.fit([card], 13.0)
+        deck.ui._add_dissolve_animations(slide, [([pic], 1500)])
+    return draw
+
+
+def _roadmap(deck: _Deck, phases: Dict[str, List[str]]) -> Callable[[int], None]:
+    def draw(number: int) -> None:
+        ui = deck.ui
+        slide, x, y, w, h = deck.slide("Phased Remediation Roadmap", number)
+        shown = [p for p in _PHASES if phases.get(p[0])]
+        gap = Inches(0.2)
+        cw = int((w - gap * (len(shown) - 1)) / len(shown))
+        cards = []
+        for i, (key, title, when) in enumerate(shown):
+            left, color = x + (cw + gap) * i, (ui.COLOR_PRIMARY_BLUE, ui.COLOR_TEAL, ui.COLOR_INDIGO)[i]
+            arrow = slide.shapes.add_shape(MSO_SHAPE.PENTAGON, left, y, cw, Inches(0.75))
+            arrow.fill.solid()
+            arrow.fill.fore_color.rgb = color
+            arrow.line.fill.background()
+            for j, (text, size) in enumerate(((title, 12.5), (when, 10.5))):
+                p = arrow.text_frame.paragraphs[0] if j == 0 else arrow.text_frame.add_paragraph()
+                p.text, p.alignment = text, PP_ALIGN.CENTER
+                p.font.name, p.font.size, p.font.bold, p.font.color.rgb = "Arial", Pt(size), j == 0, ui.COLOR_WHITE
+            cards.append(deck.card(slide, left, y + Inches(0.9), cw, h - Inches(1.75), "WHAT HAPPENS", phases[key][:6], color))
+        deck.fit(cards, 13.0)
+        ui._add_executive_callout_banner(
+            slide, x, y + h - Inches(0.7), w, Inches(0.7), "Timings are planning assumptions",
+            "Confirm them against change approval, procurement lead times and maintenance windows before committing to dates.",
+        )
+    return draw
+
+
+def _card_columns(deck: _Deck, title: str, cards: List[Tuple[str, List[str]]], columns: int) -> Callable[[int], None]:
+    def draw(number: int) -> None:
+        slide, x, y, w, h = deck.slide(title, number)
+        colors = (deck.ui.COLOR_ROYAL_BLUE, deck.ui.COLOR_TEAL, deck.ui.COLOR_INDIGO, deck.ui.COLOR_PRIMARY_BLUE)
+        cols = min(columns, len(cards))
+        rows, gap = -(-len(cards) // cols), Inches(0.2)
+        cw, ch = int((w - gap * (cols - 1)) / cols), int((h - gap * (rows - 1)) / rows)
+        drawn = [
+            deck.card(slide, x + (i % cols) * (cw + gap), y + (i // cols) * (ch + gap), cw, ch, head, lines, colors[i % len(colors)], bullet="•  " if len(lines) > 1 else "")
+            for i, (head, lines) in enumerate(cards)
+        ]
+        deck.fit(drawn, 14.0)
+    return draw
+
+
+def _content(deck: _Deck) -> List[Tuple[str, Callable[[int], None]]]:
+    """(agenda entry, builder) for every slide the captured data supports, in the ITSM deck's order."""
+    spec, data, profile, es = deck.spec, deck.data, deck.profile, deck.es
+    slides: List[Tuple[str, Callable[[int], None]]] = []
+    lowest = min(deck.domains, key=lambda d: d["current_score"]) if deck.domains else None
+    highest = max(deck.domains, key=lambda d: d["current_score"]) if deck.domains else None
+
+    def picture(entry: str, path: Optional[str], head: str, detail: str = "") -> None:
+        if path:
+            slides.append((entry, deck.picture(entry, path, head, detail)))
+
+    if deck.current is not None or any(has_captured_value(es.get(k)) for k in ("executive_takeaway", "key_strengths", "critical_gaps")):
+        slides.append(("Executive Summary & Security Baseline", lambda n: _executive_summary(deck, n)))
+    qa = build_executive_top_10_qa(spec, data, profile, deck.conf)
+    if len(qa) >= 3:
+        title = f"Executive Briefing: Top {len(qa)} Questions"
+        slides.append((title, deck.table(title, ["#", "Question", "Answer"], [[str(q["num"]), q["question"], deck.cut(q["answer"], 230)] for q in qa], [0.4, 4.0, 7.3], row_h=0.48)))
+    if lowest and highest:
+        picture(f"{spec.short_name} Maturity Overview", deck.image("executive_overview"),
+                f"Strongest: {highest['display_name']} ({highest['current_score']:.2f}). Weakest: {lowest['display_name']} ({lowest['current_score']:.2f}).",
+                (f"Overall {_fmt(deck.current)} against a 12-month target of {_fmt(deck.target)}." if deck.target is not None else "") + " The benchmark is illustrative, not a measured industry average.")
+    if len(deck.items) >= 4:
+        red = sum(rag(spec, p["current_score"]) == rag(spec, spec.heatmap_red_max - 0.01) for p in deck.items)
+        picture(f"{spec.item_label_singular} Maturity Heatmap", deck.image("practice_heatmap"),
+                f"{red} of {len(deck.items)} {spec.items_text} are in the red band, below {spec.heatmap_red_max:g}.",
+                "Asterisked ratings are carried from the wider area and need assessing on their own." if has_inherited_ratings(profile) else "Each tile is a rating assessed on its own.")
+    evaluated = [d for d in profile["domains"] if d.get("practice_evaluation")]
+    if evaluated:
+        rows = [
+            [f"{d['display_name']} ({d['code']})", f"{e['answered']} of {e['total']}", *(str(n) for n in e["counts"].values()), e["level_label"] or "—", str(len(e["gaps"])) if e["level"] is not None else "—"]
+            for d in evaluated for e in [d["practice_evaluation"]]
+        ]
+        slides.append(("Practice Self-Evaluation", deck.table(
+            "Practice Self-Evaluation", [deck.group, "Answered", "Fully", "Largely", "Partially", "Not", "Level reached", "Gaps to next level"], rows,
+            [4.2, 1.3, 0.9, 0.9, 1.0, 0.8, 1.3, 1.6], "A level is reached only when every practice up to it is Fully or Largely Implemented",
+            "Levels can therefore be lower than the weighted scores. The report lists the practices that hold each area back.", row_h=0.4)))
+    if len(deck.items) >= 4 and deck.target is not None:
+        future = longer_term_score(profile)
+        picture("Maturity Journey", deck.image("maturity_journey"), f"The 12-month plan moves the overall score from {_fmt(deck.current)} to {_fmt(deck.target)}.",
+                f"The longer-term aspiration is {future:.2f}." if future is not None else "")
+    history = extract_maturity_history(spec, data, profile)
+    if history:
+        past = [h for h in history if h["status"] not in ("target", "vision", "projected")]
+        change = f"Overall maturity moved from {past[0]['overall_score']:.2f} ({past[0]['period']}) to {past[-1]['overall_score']:.2f} ({past[-1]['period']})." if len(past) > 1 else "Maturity by assessment period."
+        picture("Maturity Trend", deck.image("maturity_trend"), change, "Dashed periods are plans, not results.")
+    if deck.domains:
+        top = max(deck.domains, key=lambda d: d["weight"])
+        weights = profile.get("weights") or {}
+        picture("Scoring & Weighting Model", deck.image("weighting_model"),
+                f"Active profile: {str(weights.get('preset') or 'default').replace('_', ' ').title()}. Heaviest {deck.group.lower()}: {top['display_name']}.",
+                "Weights are normalized to 100% across what was assessed.")
+    pages = [p for p in (deck.bundle.get("dashboard_wide") or []) if os.path.isfile(p)]
+    for n, page in enumerate(pages, start=1):
+        picture("Maturity Dashboard" + (f" ({n} of {len(pages)})" if len(pages) > 1 else ""), page, f"Current and target rating of every assessed {spec.item_text}",
+                "Blue is current, green is target, and the dark needle on each gauge is the illustrative benchmark.")
+    pos = deck.bundle.get("benefit_position")
+    if pos:
+        overlap = pos.get("overlapping_recommendation_ids") or []
+        picture("Indicative Value by Recommendation", deck.image("benefits_by_recommendation"), "Gross, unvalidated estimates of reduced risk and released capacity",
+                f"The total will be lower where benefits overlap ({', '.join(overlap)})." if overlap else "Validate these before using them in a business case.")
+    picture("12-Month Modeled Scenario", deck.image("impact_scenario"), "A formula-based what-if, separate from the assessor's estimate",
+            "It uses the captured KPIs, spend and risk exposure. The two figures will not match, and neither is validated.")
+    captured = data.get(spec.domains_key) if isinstance(data.get(spec.domains_key), dict) else {}
+    if deck.domains:
+        rows = []
+        for d in deck.domains:
+            detail = captured.get(d["key"]) if isinstance(captured.get(d["key"]), dict) else {}
+            finding = detail.get("findings")
+            finding = finding[0] if isinstance(finding, list) and finding else finding
+            rec = next((r for r in deck.recs if find_domain(spec, r.get("domain")) == d["key"]), None)
+            rows.append([d["display_name"], f"{d['weight']:.0f}%", f"{d['current_score']:.2f} ({d['current_maturity']})", _fmt(d.get("target_score")), deck.cut(finding, 105), deck.cut((rec or {}).get("title"), 80)])
+        slides.append((f"{deck.group} Evaluations", deck.table(f"{deck.group} Evaluations", [deck.group, "Weight", "Current", "Target", "What We Found", "Priority Action"], rows, [2.5, 0.7, 1.2, 0.7, 3.9, 2.9], row_h=0.5)))
+    if deck.conf.get("has_data"):
+        low = extract_low_confidence_items(profile)
+        picture("Evidence Confidence", deck.image("confidence_summary"), f"Overall evidence confidence is {deck.conf['overall_confidence_pct']:.0f}% ({deck.conf['overall_confidence_label']}).",
+                f"Verify {len(low)} low-confidence ratings before committing Phase 2 spend." if low else "This rates the evidence collected, not how mature each area is.")
+    corr = correlate_capability_vs_performance(spec, data, profile)
+    if corr:
+        flags = [c for c in corr if c["classification"] in ("Fragile Heroics", "Paper Compliance / Execution Lag")]
+        rows = [[deck.cut(c["kpi_label"], 58), str(c["kpi_value"]), c["kpi_status"], c["practice_id"], _fmt(c["capability_score"]), c["classification"]] for c in corr[:11]]
+        slides.append(("Security KPIs vs. Capability Maturity", deck.table(
+            "Security KPIs vs. Capability Maturity", ["Security KPI", "Observed", "KPI Status", spec.item_label_singular, "Capability", "What It Suggests"], rows, [4.2, 1.0, 1.4, 1.6, 1.0, 2.8],
+            f"{len(flags)} KPI{'s' if len(flags) != 1 else ''} out of step with capability: {', '.join(f['kpi_label'] for f in flags[:2])}" if flags else "KPIs and capability maturity point the same way",
+            "Fragile Heroics: good results from individual effort. Paper Compliance: a documented control that is not delivering.", row_h=0.37)))
+    names = {k: d.short_name.split(" (")[0] for d in spec.domains for k in (d.key, d.code, d.display_name)}
+    bars = []
+    for rec in (data.get("dimension_assessments") or []):
+        if isinstance(rec, dict):
+            scored = extract_dimension_scores_0_to_20(rec, spec.item_name_field)
+            if scored["current_total"] is not None:
+                area = str(rec.get("domain") or rec.get("function") or "")
+                bars.append((names.get(area, deck.cut(scored["practice"], 22)) if scored["practice"] == "Item" or area in names else deck.cut(scored["practice"], 22), scored["current_total"], scored["target_total"]))
+    if bars:
+        slides.append((f"5-Dimension Scores by {deck.group}", _dimension_bars(deck, bars[:12])))
+    summary = summarize_dimension_bottlenecks(spec, data)
+    if summary.get("has_data") and deck.image("dimension_radar"):
+        slides.append(("5-Dimension Radar & Root-Cause Bottleneck", _radar(deck, summary, deck.image("dimension_radar"))))
+    risks = extract_top_risks(spec, data, limit=5)
+    if risks:
+        title = f"Top {len(risks)} Cybersecurity Risks" if len(risks) > 1 else "Top Cybersecurity Risk"
+        rows = [[str(r.get("id") or f"R{n}"), _text(r.get("severity")) or "—", deck.cut(r.get("title"), 110), deck.cut(r.get("impact"), 110), deck.cut(r.get("mitigation"), 170)] for n, r in enumerate(risks, 1)]
+        slides.append((title, deck.table(title, ["ID", "Severity", "Risk", "Impact", "Mitigation"], rows, [0.6, 1.0, 3.6, 1.6, 4.9], "Mitigations map to the prioritized recommendations", "Each risk needs an accountable owner and a review date.", row_h=0.72)))
+    if deck.findings:
+        slides.append(("Critical Security Gaps & Findings", lambda n: deck.ui._render_finding_cards(*deck.slide("Critical Security Gaps & Findings", n)[:4], deck.findings)))
+    if deck.recs:
+        first = deck.recs[0]
+        picture("Risk Reduction vs. Implementation Effort", deck.image("roi_matrix"), f"Start with {first.get('id') or 'the first recommendation'}: {deck.cut(first.get('title'), 120)}",
+                "Position reflects priority, effort and estimated value. Values are gross and unvalidated.")
+        rows = [[str(r.get("id") or r.get("recommendation_id") or ""), _text(r.get("priority")) or "—", deck.cut(r.get("title"), 105), _text(r.get("effort")) or "—", _text(r.get("horizon")) or "—",
+                 deck.cut(r.get("owner"), 40), deck.cut(r.get("operational_impact") or r.get("financial_impact"), 135)] for r in deck.recs[:8]]
+        slides.append(("Prioritized Remediation Recommendations", deck.table("Prioritized Remediation Recommendations", ["ID", "Priority", "Recommendation", "Effort", "Timeframe", "Owner", "Expected Result"], rows, [0.8, 0.8, 3.4, 0.8, 1.2, 1.7, 3.6], row_h=0.62)))
+    phases = get_captured_roadmap_phases(data)
+    if any(phases.get(p[0]) for p in _PHASES):
+        slides.append(("Phased Remediation Roadmap", _roadmap(deck, phases)))
+    playbook = data.get("adoption_playbook")
+    if has_captured_adoption_playbook(data) and isinstance(playbook, dict):
+        cards = [(str(k).replace("_", " ").upper(), [str(x) for x in v] if isinstance(v, list) else [_text(v)]) for k, v in playbook.items() if has_captured_value(v)]
+        if all(len(lines) == 1 for _, lines in cards):
+            slides.append(("Adoption Playbook & Operating Model", deck.table("Adoption Playbook & Operating Model", ["Area", "What Was Agreed"], [[" ".join(w if w == "OCM" else w.capitalize() for w in head.split()), lines[0]] for head, lines in cards], [3.0, 8.7], row_h=0.7)))
+        else:
+            slides.append(("Adoption Playbook & Operating Model", _card_columns(deck, "Adoption Playbook & Operating Model", cards[:6], 2 if len(cards) in (2, 4) else 3)))
+    if deck.recs:
+        cards = []
+        for r in deck.recs[:4]:
+            lines = [line for line in (f"First step: {_first_step(r)}" if _first_step(r) else "", f"Owner: {_text(r.get('owner')) or 'to be assigned'}",
+                                       f"Success measure: {_text(r.get('success_measure')) or 'to be agreed'}", f"Timeframe: {_text(r.get('horizon'))}" if _text(r.get("horizon")) else "") if line]
+            cards.append((f"{r.get('id') or ''}  {deck.cut(r.get('title'), 90)}".strip(), lines))
+        slides.append(("Governance & Immediate Next Steps", _card_columns(deck, "Governance & Immediate Next Steps", cards, 2)))
+    return slides
+
+
+def _summary(deck: _Deck, number: int) -> None:
+    spec, points = deck.spec, []
+    if deck.domains:
+        lowest = min(deck.domains, key=lambda d: d["current_score"])
+        points.append(f"Largest gap: {lowest['display_name']} at {lowest['current_score']:.2f} of {spec.score_max:g}.")
+    if deck.recs:
+        points.append("First actions: " + "; ".join(deck.cut(r.get("title"), 110) for r in deck.recs[:2]) + ".")
+    if deck.conf.get("has_data"):
+        points.append(f"Evidence confidence is {deck.conf['overall_confidence_pct']:.0f}% ({deck.conf['overall_confidence_label']}).")
+    if deck.bundle.get("benefit_position"):
+        points.append("Value estimates are gross and unvalidated. Confirm them before approving a business case.")
+    points.append("Next: confirm owners, agree success measures, and schedule the first phase.")
+    headline = f"{deck.org} is at {deck.profile['overall_current_maturity']} ({deck.current:.2f} of {spec.score_max:g})" if deck.current is not None else f"{deck.org}: {spec.short_name} assessment"
+    if deck.current is not None and deck.target is not None:
+        headline += f", with a 12-month target of {deck.target:.2f}."
+    deck.ui._add_summary_qa_slide(deck.prs, headline, points, deck.tag, number)
 
 
 def generate_cyber_deck(
@@ -184,274 +434,22 @@ def generate_cyber_deck(
     process_name: Optional[str] = None,
     output_path: Optional[str] = None,
 ) -> str:
-    """Generates a 16:9 executive PowerPoint slide deck (.pptx) from a C2M2 or NIST CSF 2.0 assessment."""
-    validate_critical_data(spec, data, artifact_label=f"{spec.display_name} executive deck")
-    gate = enforce_consistency_gate(spec, data, artifact_label=f"{spec.display_name} executive deck", strict=True, auto_sync=True)
-    data = gate["data"]
-
-    org_name = get_captured_organization_name(data) or process_name or spec.short_name
-    safe_org = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in org_name).strip("_") or spec.schema_type
+    """Generates the 16:9 executive deck (.pptx) for a C2M2 or NIST CSF 2.0 assessment.
+    Slides with nothing captured behind them are left out, and the agenda lists what remains."""
+    label = f"{spec.display_name} executive deck"
+    validate_critical_data(spec, data, artifact_label=label)
+    data = enforce_consistency_gate(spec, data, artifact_label=label, strict=True, auto_sync=True)["data"]
+    org = get_captured_organization_name(data) or process_name or spec.short_name
+    safe_org = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in org).strip("_") or spec.schema_type
     out_file = output_path or paths.output_path(f"{safe_org}_{spec.short_name.replace(' ', '_')}_Executive_Deck.pptx")
     os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
 
-    bundle = generate_chart_bundle(spec, data)
-    profile = bundle["profile"]
-    conf_info = bundle["confidence"]
-    es = data.get("executive_summary") or {}
-    meta = data.get("document_metadata") or {}
-    assessed_doms = [d for d in profile["domains"] if d["assessed"] and d.get("current_score") is not None]
-    assessed_items = [p for d in assessed_doms for p in d["practices"] if p["assessed"]]
-    inherited = has_inherited_ratings(profile)
-
-    prs = Presentation()
-    prs.slide_width = Inches(13.333)
-    prs.slide_height = Inches(7.5)
-    slide_num = 0
-
-    # Slide 1: Executive Cover
-    slide_num += 1
-    cov = prs.slides.add_slide(prs.slide_layouts[6])
-    bg = cov.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.333), Inches(7.5))
-    bg.fill.solid()
-    bg.fill.fore_color.rgb = _rgb(spec.primary_color_hex)
-    bg.line.fill.background()
-
-    stripe = cov.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(0.32), Inches(7.5))
-    stripe.fill.solid()
-    stripe.fill.fore_color.rgb = _rgb(spec.accent_color_hex)
-    stripe.line.fill.background()
-
-    tb = cov.shapes.add_textbox(Inches(1.0), Inches(1.4), Inches(11.4), Inches(4.5))
-    tf = tb.text_frame
-    tf.word_wrap = True
-    p0 = tf.paragraphs[0]
-    p0.text = spec.display_name.upper()
-    p0.font.name = "Arial"
-    p0.font.size = Pt(13)
-    p0.font.bold = True
-    p0.font.color.rgb = RGBColor(147, 197, 253)
-
-    p1 = tf.add_paragraph()
-    p1.text = f"{org_name}\nCybersecurity Maturity Executive Briefing"
-    p1.font.name = "Arial"
-    p1.font.size = Pt(34)
-    p1.font.bold = True
-    p1.font.color.rgb = RGBColor(255, 255, 255)
-    p1.space_before = Pt(14)
-
-    p2 = tf.add_paragraph()
-    meta_bits = [spec.framework_version, f"Scale: {spec.scale_label}"]
-    if has_captured_value(meta.get("scope")):
-        meta_bits.append(f"Scope: {meta['scope']}")
-    if has_captured_value(meta.get("assessment_date")):
-        meta_bits.append(f"Date: {meta['assessment_date']}")
-    p2.text = "  |  ".join(meta_bits)
-    p2.font.name = "Arial"
-    p2.font.size = Pt(13)
-    p2.font.color.rgb = RGBColor(203, 213, 225)
-    p2.space_before = Pt(20)
-
-    disc = cov.shapes.add_textbox(Inches(1.0), Inches(6.55), Inches(11.4), Inches(0.7))
-    dp = disc.text_frame.paragraphs[0]
-    disc.text_frame.word_wrap = True
-    dp.text = spec.trademark_notice_short
-    dp.font.name = "Arial"
-    dp.font.size = Pt(8.5)
-    dp.font.italic = True
-    dp.font.color.rgb = RGBColor(148, 163, 184)
-
-    # Slide 2: Executive Summary & KPI Tiles
-    slide_num += 1
-    s2 = _add_slide_chrome(prs, spec, "Executive Summary & Maturity Posture", f"Headline {spec.short_name} indicators and key takeaways", org_name, slide_num)
-    cur = profile.get("overall_current")
-    tgt = profile.get("overall_target")
-    bmk = profile.get("overall_benchmark")
-    _add_kpi_tile(
-        s2, 0.5, 1.15, 2.9, 1.45,
-        f"Composite Maturity ({spec.scale_range_hint})",
-        f"{cur:.2f}" if cur is not None else "—",
-        f"{profile.get('overall_current_maturity') or ''}" + (" (provisional)" if inherited else ""),
-        spec.accent_color_hex,
-    )
-    _add_kpi_tile(
-        s2, 3.6, 1.15, 2.9, 1.45,
-        "12-Month Target",
-        f"{tgt:.2f}" if tgt is not None else "—",
-        f"Illustrative Ref. Benchmark: {bmk:.2f}" if bmk is not None else "Target aspiration",
-        spec.secondary_color_hex,
-    )
-    _add_kpi_tile(
-        s2, 6.7, 1.15, 2.9, 1.45,
-        "Assessment Coverage",
-        f"{len(assessed_items)} / {len(spec.practices)}",
-        f"Across {len(assessed_doms)} of {len(spec.domains)} {spec.group_label_plural.lower()}",
-        spec.primary_color_hex,
-    )
-    _add_kpi_tile(
-        s2, 9.8, 1.15, 3.0, 1.45,
-        "Evidence Confidence",
-        f"{conf_info['overall_confidence_pct']:.0f}%" if conf_info.get("has_data") else "Reported",
-        conf_info.get("overall_confidence_label") or "Stakeholder-reported",
-        "#D97706",
-    )
-
-    body_tb = s2.shapes.add_textbox(Inches(0.5), Inches(2.85), Inches(12.3), Inches(4.0))
-    btf = body_tb.text_frame
-    btf.word_wrap = True
-    if has_captured_value(es.get("executive_takeaway")):
-        p = btf.paragraphs[0]
-        p.text = f"Executive Takeaway: {es['executive_takeaway']}"
-        p.font.name = "Arial"
-        p.font.size = Pt(12)
-        p.font.bold = True
-        p.font.color.rgb = RGBColor(15, 23, 42)
-    strengths = [str(x) for x in (es.get("key_strengths") or []) if has_captured_value(x)][:3]
-    gaps = [str(x) for x in (es.get("critical_gaps") or []) if has_captured_value(x)][:3]
-    if strengths:
-        ph = btf.add_paragraph()
-        ph.text = "Key Strengths:"
-        ph.font.name = "Arial"
-        ph.font.size = Pt(11)
-        ph.font.bold = True
-        ph.font.color.rgb = RGBColor(22, 163, 74)
-        ph.space_before = Pt(12)
-        for st in strengths:
-            ps = btf.add_paragraph()
-            ps.text = f"• {st}"
-            ps.font.name = "Arial"
-            ps.font.size = Pt(10)
-            ps.font.color.rgb = RGBColor(30, 41, 59)
-    if gaps:
-        ph = btf.add_paragraph()
-        ph.text = "Critical Gaps:"
-        ph.font.name = "Arial"
-        ph.font.size = Pt(11)
-        ph.font.bold = True
-        ph.font.color.rgb = RGBColor(220, 38, 38)
-        ph.space_before = Pt(10)
-        for gp in gaps:
-            pg_p = btf.add_paragraph()
-            pg_p.text = f"• {gp}"
-            pg_p.font.name = "Arial"
-            pg_p.font.size = Pt(10)
-            pg_p.font.color.rgb = RGBColor(30, 41, 59)
-
-    # Slide 3: Executive Overview Chart
-    if bundle.get("executive_overview") and os.path.isfile(bundle["executive_overview"]):
-        slide_num += 1
-        s3 = _add_slide_chrome(prs, spec, f"{spec.short_name} Maturity Dashboard", f"Composite & {spec.group_label_singular.lower()}-level posture vs. target and illustrative benchmark", org_name, slide_num)
-        _add_picture_fit(s3, bundle["executive_overview"], 0.6, 1.05, 12.1, 5.95)
-
-    # Slide 4: Practice / Category Heatmap
-    if bundle.get("practice_heatmap") and os.path.isfile(bundle["practice_heatmap"]):
-        slide_num += 1
-        s4 = _add_slide_chrome(prs, spec, f"{spec.item_label_plural} RAG Priority Heatmap", "Ordered from weakest maturity gap to strongest capability", org_name, slide_num)
-        _add_picture_fit(s4, bundle.get("practice_heatmap_wide") or bundle["practice_heatmap"], 0.6, 1.05, 12.1, 5.95)
-
-    # Practice self-evaluation (only when practices were answered)
-    evaluated = [d for d in bundle["profile"]["domains"] if d.get("practice_evaluation")]
-    if evaluated:
-        slide_num += 1
-        sp = _add_slide_chrome(prs, spec, "Practice Self-Evaluation", "A level is reached only when every practice up to it is Fully or Largely Implemented", org_name, slide_num)
-        rows = [
-            [f"{d['code']} — {d['display_name']}", f"{e['answered']} of {e['total']}", *(str(n) for n in e["counts"].values()), e["level_label"] or "—", str(len(e["gaps"])) if e["level"] is not None else "—"]
-            for d in evaluated for e in [d["practice_evaluation"]]
-        ]
-        _add_styled_table(
-            sp, 0.6, 1.25, 12.1, 0.42 * (len(rows) + 1),
-            [spec.group_label_singular, "Answered", "Fully", "Largely", "Partially", "Not", "Level reached", "Gaps to next level"],
-            rows, spec.primary_color_hex, [4.2, 1.3, 0.9, 0.9, 0.9, 0.9, 1.3, 1.7],
-        )
-
-    # Maturity trend (only when earlier assessment periods were captured)
-    if bundle.get("maturity_trend") and os.path.isfile(bundle["maturity_trend"]):
-        slide_num += 1
-        st = _add_slide_chrome(prs, spec, "Maturity Trend", "Overall score by assessment period — planned periods are dashed", org_name, slide_num)
-        _add_picture_fit(st, bundle["maturity_trend"], 0.6, 1.05, 12.1, 5.95)
-
-    # Slide 5: 5-Dimension Diagnostics (if captured)
-    dim_sum = summarize_dimension_bottlenecks(spec, data)
-    if dim_sum.get("has_data"):
-        slide_num += 1
-        s5 = _add_slide_chrome(prs, spec, "5-Dimension Systemic Diagnostics", f"Weakest: {dim_sum['weakest_dimension']} ({dim_sum['weakest_avg']:.2f}/4.0)  |  Strongest: {dim_sum['strongest_dimension']} ({dim_sum['strongest_avg']:.2f}/4.0)", org_name, slide_num)
-        if bundle.get("dimension_radar") and os.path.isfile(bundle["dimension_radar"]):
-            _add_picture_fit(s5, bundle["dimension_radar"], 0.4, 1.1, 6.2, 5.85)
-        dim_rows = [
-            [d["dimension"], f"{d['current_avg']:.2f}", f"{d['target_avg']:.2f}" if d.get("target_avg") is not None else "—", f"{d['gap']:+.2f}" if d.get("gap") is not None else "—"]
-            for d in dim_sum["dimensions"]
-        ]
-        _add_styled_table(s5, 6.8, 1.5, 6.0, 3.6, ["Dimension", "Current", "Target", "Gap"], dim_rows, spec.primary_color_hex)
-
-    # Slide 6: Operational KPIs & Top Risks
-    corr = correlate_capability_vs_performance(spec, data, profile)
-    risks = extract_top_risks(spec, data, limit=5)
-    if corr or risks:
-        slide_num += 1
-        s6 = _add_slide_chrome(prs, spec, "Operational Security Telemetry & Top Risks", "Separated KPI performance, Fragile Heroics / Paper Compliance signals, and top risks", org_name, slide_num)
-        if corr:
-            k_rows = [[_short(c["kpi_label"], 60), c["kpi_value"], c["kpi_status"], c["classification"]] for c in corr[:7]]
-            _add_styled_table(s6, 0.5, 1.15, 12.3, 2.75, ["Security KPI", "Observed", "KPI Status", "Capability Correlation"], k_rows, spec.accent_color_hex, [4.6, 1.6, 2.2, 3.9])
-        if risks:
-            r_rows = [[r.get("id", ""), r.get("severity", ""), _short(r.get("title"), 85), _short(r.get("impact"), 58)] for r in risks[:4]]
-            top_r = 4.2 if corr else 1.25
-            _add_styled_table(s6, 0.5, top_r, 12.3, 2.55, ["Risk ID", "Severity", "Top Risk", "Impact"], r_rows, "#991B1B", [1.0, 1.2, 6.6, 3.5])
-
-    # Slide 7: Priority Recommendations
-    recs = rank_recommendations_by_profile(spec, data)
-    if recs:
-        slide_num += 1
-        s7 = _add_slide_chrome(prs, spec, "Prioritized Remediation Recommendations", "Gross unvalidated indicative benefits — ordered by priority & impact", org_name, slide_num)
-        r_rows = [
-            [
-                str(r.get("id") or r.get("recommendation_id") or ""),
-                str(r.get("priority") or ""),
-                _short(r.get("title"), 110),
-                str(r.get("effort") or "—"),
-                str(r.get("horizon") or "—"),
-                _short(r.get("financial_impact") or r.get("operational_impact") or "—", 130),
-            ]
-            for r in recs[:8]
-        ]
-        _add_styled_table(s7, 0.5, 1.15, 12.3, 5.5, ["ID", "Priority", "Recommendation", "Effort", "Horizon", "Indicative Value (Gross)"], r_rows, spec.primary_color_hex, [0.9, 0.8, 4.2, 0.9, 1.2, 4.3])
-
-    # Slide 8: Phased Roadmap
-    roadmap = get_captured_roadmap_phases(data)
-    if roadmap:
-        slide_num += 1
-        s8 = _add_slide_chrome(prs, spec, "12-Month Cybersecurity Remediation Roadmap", "Phased execution from immediate risk reduction to resilient operations", org_name, slide_num)
-        phases = [
-            ("Phase 1: Days 0–90\nQuick Wins", roadmap.get("phase_1_quick_wins") or [], spec.accent_color_hex),
-            ("Phase 2: Months 3–6\nCore Foundations", roadmap.get("phase_2_foundations") or [], spec.secondary_color_hex),
-            ("Phase 3: Months 6–12\nResilient Scale", roadmap.get("phase_3_scale_and_culture") or [], spec.primary_color_hex),
-        ]
-        for idx, (ptitle, pitems, col_hex) in enumerate(phases):
-            left = 0.5 + idx * 4.2
-            hdr = s8.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(left), Inches(1.2), Inches(3.95), Inches(0.75))
-            hdr.fill.solid()
-            hdr.fill.fore_color.rgb = _rgb(col_hex)
-            hdr.line.fill.background()
-            hp = hdr.text_frame.paragraphs[0]
-            hp.text = ptitle
-            hp.alignment = PP_ALIGN.CENTER
-            hp.font.name = "Arial"
-            hp.font.size = Pt(11)
-            hp.font.bold = True
-            hp.font.color.rgb = RGBColor(255, 255, 255)
-
-            box = s8.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(left), Inches(2.05), Inches(3.95), Inches(4.7))
-            box.fill.solid()
-            box.fill.fore_color.rgb = RGBColor(248, 250, 252)
-            box.line.color.rgb = RGBColor(203, 213, 225)
-            bt = s8.shapes.add_textbox(Inches(left + 0.14), Inches(2.15), Inches(3.68), Inches(4.5))
-            btf = bt.text_frame
-            btf.word_wrap = True
-            for i_idx, item in enumerate(pitems[:6]):
-                pp = btf.paragraphs[0] if i_idx == 0 else btf.add_paragraph()
-                pp.text = f"• {item}"
-                pp.font.name = "Arial"
-                pp.font.size = Pt(9.5)
-                pp.font.color.rgb = RGBColor(30, 41, 59)
-                pp.space_after = Pt(6)
-
-    prs.save(out_file)
+    deck = _Deck(spec, data, org, generate_chart_bundle(spec, data))
+    slides = [*_content(deck), ("Summary, Conclusion & Q&A", lambda n: _summary(deck, n))]
+    _cover(deck)
+    deck.ui._add_agenda_slide(deck.prs, [title for title, _ in slides], deck.tag, 2)
+    for number, (_, draw) in enumerate(slides, start=3):
+        draw(number)
+    deck.ui._apply_deck_footer(deck.prs, f"{org}  |  {spec.trademark_notice_short}")
+    deck.prs.save(out_file)
     return os.path.abspath(out_file)

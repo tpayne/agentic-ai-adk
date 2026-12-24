@@ -78,7 +78,7 @@
       "category": "Organizational Context",
       "domain": "govern",
       "domain_display": "Govern",
-      "current_score": 2.9,
+      "current_score": 3.1,
       "target_score": 3.6,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -107,7 +107,7 @@
       "category": "Risk Management Strategy",
       "domain": "govern",
       "domain_display": "Govern",
-      "current_score": 2.7,
+      "current_score": 2.8,
       "target_score": 3.5,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -136,7 +136,7 @@
       "category": "Roles, Responsibilities, and Authorities",
       "domain": "govern",
       "domain_display": "Govern",
-      "current_score": 2.8,
+      "current_score": 2.95,
       "target_score": 3.5,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -165,7 +165,7 @@
       "category": "Policy",
       "domain": "govern",
       "domain_display": "Govern",
-      "current_score": 2.6,
+      "current_score": 2.8,
       "target_score": 3.5,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -194,9 +194,9 @@
       "category": "Oversight",
       "domain": "govern",
       "domain_display": "Govern",
-      "current_score": 2.4,
+      "current_score": 2.65,
       "target_score": 3.4,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 3",
       "current_dimensions": {
         "governance": 3,
@@ -216,14 +216,14 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Executive KRI packs are compiled manually monthly; real-time automated control drift reporting is not yet operational.",
-      "recommendation": "Advance GV.OV (Oversight) from Tier 2 to Tier 3 through automated enforcement and periodic verification."
+      "recommendation": "Advance GV.OV (Oversight) further within Tier 3 through automated enforcement and periodic verification."
     },
     {
       "id": "GV.SC",
       "category": "Cybersecurity Supply Chain Risk Management",
       "domain": "govern",
       "domain_display": "Govern",
-      "current_score": 1.8,
+      "current_score": 2.2,
       "target_score": 3.3,
       "current_maturity": "Tier 2",
       "target_maturity": "Tier 3",
@@ -252,9 +252,9 @@
       "category": "Asset Management",
       "domain": "identify",
       "domain_display": "Identify",
-      "current_score": 2.3,
+      "current_score": 2.5,
       "target_score": 3.5,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 2,
@@ -274,16 +274,16 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Wiz CNAPP maintains near-real-time cloud asset inventory, but legacy core-banking APIs and shadow SaaS apps have 18% inventory drift.",
-      "recommendation": "Advance ID.AM (Asset Management) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance ID.AM (Asset Management) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     },
     {
       "id": "ID.RA",
       "category": "Risk Assessment",
       "domain": "identify",
       "domain_display": "Identify",
-      "current_score": 2.1,
+      "current_score": 2.5,
       "target_score": 3.5,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 2,
@@ -303,16 +303,16 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Vulnerability scans run weekly, yet critical CVE remediation within 14 days sits at 64% across legacy payment middleware.",
-      "recommendation": "Advance ID.RA (Risk Assessment) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance ID.RA (Risk Assessment) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     },
     {
       "id": "ID.IM",
       "category": "Improvement",
       "domain": "identify",
       "domain_display": "Identify",
-      "current_score": 2.2,
+      "current_score": 2.5,
       "target_score": 3.4,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 3",
       "current_dimensions": {
         "governance": 2,
@@ -332,16 +332,16 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Post-incident action items are tracked in Jira, but closure verification against control baselines is inconsistent.",
-      "recommendation": "Advance ID.IM (Improvement) from Tier 2 to Tier 3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ID.IM (Improvement) further within Tier 3 through automated enforcement and periodic verification."
     },
     {
       "id": "PR.AA",
       "category": "Identity Management, Authentication, and Access Control",
       "domain": "protect",
       "domain_display": "Protect",
-      "current_score": 2.4,
+      "current_score": 2.65,
       "target_score": 3.7,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 3,
@@ -361,14 +361,14 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Okta MFA covers 86% of corporate users; privileged CyberArk PAM covers 74% of admin accounts with gaps in non-human service tokens.",
-      "recommendation": "Advance PR.AA (Identity Management, Authentication, and Access Control) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance PR.AA (Identity Management, Authentication, and Access Control) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     },
     {
       "id": "PR.AT",
       "category": "Awareness and Training",
       "domain": "protect",
       "domain_display": "Protect",
-      "current_score": 3.0,
+      "current_score": 3.25,
       "target_score": 3.6,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -397,7 +397,7 @@
       "category": "Data Security",
       "domain": "protect",
       "domain_display": "Protect",
-      "current_score": 2.5,
+      "current_score": 2.65,
       "target_score": 3.6,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -426,9 +426,9 @@
       "category": "Platform Security",
       "domain": "protect",
       "domain_display": "Protect",
-      "current_score": 2.3,
+      "current_score": 2.5,
       "target_score": 3.5,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 2,
@@ -448,14 +448,14 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Cloud container images undergo automated CI/CD admission checks; legacy Windows/Linux VM hardening lags golden-image standards.",
-      "recommendation": "Advance PR.PS (Platform Security) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance PR.PS (Platform Security) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     },
     {
       "id": "PR.IR",
       "category": "Technology Infrastructure Resilience",
       "domain": "protect",
       "domain_display": "Protect",
-      "current_score": 2.5,
+      "current_score": 2.65,
       "target_score": 3.6,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -484,9 +484,9 @@
       "category": "Continuous Monitoring",
       "domain": "detect",
       "domain_display": "Detect",
-      "current_score": 2.2,
+      "current_score": 2.5,
       "target_score": 3.6,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 2,
@@ -506,14 +506,14 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Splunk SIEM ingests 76% of critical log sources; SaaS audit logs and legacy mainframe feeds remain partially unmonitored.",
-      "recommendation": "Advance DE.CM (Continuous Monitoring) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance DE.CM (Continuous Monitoring) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     },
     {
       "id": "DE.AE",
       "category": "Adverse Event Analysis",
       "domain": "detect",
       "domain_display": "Detect",
-      "current_score": 2.1,
+      "current_score": 2.35,
       "target_score": 3.5,
       "current_maturity": "Tier 2",
       "target_maturity": "Tier 4",
@@ -542,7 +542,7 @@
       "category": "Incident Management",
       "domain": "respond",
       "domain_display": "Respond",
-      "current_score": 2.5,
+      "current_score": 2.8,
       "target_score": 3.6,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -571,9 +571,9 @@
       "category": "Incident Analysis",
       "domain": "respond",
       "domain_display": "Respond",
-      "current_score": 2.3,
+      "current_score": 2.5,
       "target_score": 3.5,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 2,
@@ -593,14 +593,14 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Forensic evidence capture is well documented for endpoints but slow for multi-account cloud IAM compromise timelines.",
-      "recommendation": "Advance RS.AN (Incident Analysis) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance RS.AN (Incident Analysis) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     },
     {
       "id": "RS.CO",
       "category": "Incident Response Reporting and Communication",
       "domain": "respond",
       "domain_display": "Respond",
-      "current_score": 2.6,
+      "current_score": 2.95,
       "target_score": 3.6,
       "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
@@ -629,9 +629,9 @@
       "category": "Incident Mitigation",
       "domain": "respond",
       "domain_display": "Respond",
-      "current_score": 2.2,
+      "current_score": 2.5,
       "target_score": 3.6,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 2,
@@ -651,14 +651,14 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Mean Time to Respond/Contain is 9.5 hours due to manual approval bottlenecks for isolating compromised cloud workloads.",
-      "recommendation": "Advance RS.MI (Incident Mitigation) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance RS.MI (Incident Mitigation) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     },
     {
       "id": "RC.RP",
       "category": "Incident Recovery Plan Execution",
       "domain": "recover",
       "domain_display": "Recover",
-      "current_score": 2.1,
+      "current_score": 2.35,
       "target_score": 3.6,
       "current_maturity": "Tier 2",
       "target_maturity": "Tier 4",
@@ -687,9 +687,9 @@
       "category": "Incident Recovery Communication",
       "domain": "recover",
       "domain_display": "Recover",
-      "current_score": 2.4,
+      "current_score": 2.65,
       "target_score": 3.5,
-      "current_maturity": "Tier 2",
+      "current_maturity": "Tier 3",
       "target_maturity": "Tier 4",
       "current_dimensions": {
         "governance": 3,
@@ -709,7 +709,7 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Customer status page and crisis communications templates are maintained; joint FinTech partner recovery protocols need testing.",
-      "recommendation": "Advance RC.CO (Incident Recovery Communication) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+      "recommendation": "Advance RC.CO (Incident Recovery Communication) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     }
   ],
   "dimension_assessments": [
@@ -972,7 +972,9 @@
       "likelihood": "High",
       "impact": "Critical",
       "domain": "Govern (GV)",
-      "mitigation": "Deploy continuous third-party risk telemetry and enforce API zero-trust scoping across all FinTech partners."
+      "mitigation": "Deploy continuous third-party risk telemetry and enforce API zero-trust scoping across all FinTech partners.",
+      "finding_id": "FIND-01",
+      "recommendation_id": "REC-01"
     },
     {
       "id": "R2",
@@ -981,7 +983,9 @@
       "likelihood": "Medium",
       "impact": "Critical",
       "domain": "Protect (PR)",
-      "mitigation": "Migrate static service credentials to short-lived workload identity federation and expand CyberArk PAM to >=96%."
+      "mitigation": "Migrate static service credentials to short-lived workload identity federation and expand CyberArk PAM to >=96%.",
+      "finding_id": "FIND-03",
+      "recommendation_id": "REC-02"
     },
     {
       "id": "R3",
@@ -990,7 +994,9 @@
       "likelihood": "High",
       "impact": "High",
       "domain": "Detect (DE)",
-      "mitigation": "Onboard 100% of Tier-1 SaaS and identity logs into Splunk ES with SOAR auto-revocation playbooks."
+      "mitigation": "Onboard 100% of Tier-1 SaaS and identity logs into Splunk ES with SOAR auto-revocation playbooks.",
+      "finding_id": "FIND-04",
+      "recommendation_id": "REC-03"
     },
     {
       "id": "R4",
@@ -999,7 +1005,9 @@
       "likelihood": "Medium",
       "impact": "Critical",
       "domain": "Identify (ID)",
-      "mitigation": "Automate CI/CD vulnerability gating and pre-approved maintenance windows to hit >=92% 14-day SLA."
+      "mitigation": "Automate CI/CD vulnerability gating and pre-approved maintenance windows to hit >=92% 14-day SLA.",
+      "finding_id": "FIND-02",
+      "recommendation_id": "REC-04"
     },
     {
       "id": "R5",
@@ -1008,11 +1016,38 @@
       "likelihood": "Medium",
       "impact": "Critical",
       "domain": "Recover (RC)",
-      "mitigation": "Expand Rubrik immutable backups to 100% of Tier-1 apps and automate quarterly clean-room recovery testing."
+      "mitigation": "Expand Rubrik immutable backups to 100% of Tier-1 apps and automate quarterly clean-room recovery testing.",
+      "finding_id": "FIND-05",
+      "recommendation_id": "REC-05"
     }
   ],
   "questionnaire_responses": [],
-  "maturity_history": [],
+  "maturity_history": [
+    {
+      "period": "2025 Baseline",
+      "overall_score": 2.31,
+      "status": "observed",
+      "note": "Internal self-assessment against CSF 1.1, mapped to CSF 2.0"
+    },
+    {
+      "period": "2026 Current",
+      "overall_score": 2.6,
+      "status": "current",
+      "note": "First full assessment against CSF 2.0"
+    },
+    {
+      "period": "2027 Target (12m)",
+      "overall_score": 3.54,
+      "status": "target",
+      "note": "Supplier monitoring, workload identity, SaaS telemetry and recovery testing"
+    },
+    {
+      "period": "2028 Aspiration (24m+)",
+      "overall_score": 3.8,
+      "status": "vision",
+      "note": "Continuous control assurance across all six functions"
+    }
+  ],
   "document_metadata": {
     "document_id": "NIST-CSF2-2026-NORTHSTAR-001",
     "organization_name": "Northstar Financial Group",
@@ -1038,7 +1073,7 @@
     "overall_maturity": "Tier 3",
     "maturity_score": 2.6,
     "target_maturity_score": 3.54,
-    "future_maturity_score": 3.54,
+    "future_maturity_score": 3.8,
     "industry_benchmark_score": 2.18,
     "overall_confidence_pct": 95.7,
     "annual_security_spend_estimate": "$12.8M USD",
@@ -1089,22 +1124,22 @@
         "Advance GV.RM (Risk Management Strategy) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
       ],
       "third_party_tier1_assessed_percentage": "62%",
-      "maturity_score": 2.53,
+      "maturity_score": 2.73,
       "evidence_confidence": "High"
     },
     "identify": {
-      "maturity": "Tier 2",
+      "maturity": "Tier 3",
       "findings": [
         "Wiz CNAPP maintains near-real-time cloud asset inventory, but legacy core-banking APIs and shadow SaaS apps have 18% inventory drift.",
         "Vulnerability scans run weekly, yet critical CVE remediation within 14 days sits at 64% across legacy payment middleware."
       ],
       "recommendations": [
-        "Advance ID.AM (Asset Management) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
-        "Advance ID.RA (Risk Assessment) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+        "Advance ID.AM (Asset Management) from Tier 3 to Tier 4 through automated enforcement and periodic verification.",
+        "Advance ID.RA (Risk Assessment) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
       ],
       "asset_inventory_completeness_percentage": "82%",
       "critical_vuln_patch_sla_percentage": "64%",
-      "maturity_score": 2.2,
+      "maturity_score": 2.5,
       "evidence_confidence": "Medium"
     },
     "protect": {
@@ -1114,13 +1149,13 @@
         "Mandatory annual role-based security training achieves 97% completion; quarterly phishing click rate is 4.1%."
       ],
       "recommendations": [
-        "Advance PR.AA (Identity Management, Authentication, and Access Control) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
+        "Advance PR.AA (Identity Management, Authentication, and Access Control) from Tier 3 to Tier 4 through automated enforcement and periodic verification.",
         "Advance PR.AT (Awareness and Training) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
       ],
       "mfa_coverage_percentage": "86%",
       "privileged_access_pam_percentage": "74%",
       "phishing_simulation_click_rate_percentage": "4.1%",
-      "maturity_score": 2.54,
+      "maturity_score": 2.7,
       "evidence_confidence": "High"
     },
     "detect": {
@@ -1130,26 +1165,26 @@
         "Mean Time to Detect averages 14 hours; SOC analysts spend 45% of shift time triaging repetitive false-positive alerts."
       ],
       "recommendations": [
-        "Advance DE.CM (Continuous Monitoring) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
+        "Advance DE.CM (Continuous Monitoring) from Tier 3 to Tier 4 through automated enforcement and periodic verification.",
         "Advance DE.AE (Adverse Event Analysis) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
       ],
       "edr_siem_asset_coverage_percentage": "82%",
       "mttd_hours": "14",
-      "maturity_score": 2.15,
+      "maturity_score": 2.43,
       "evidence_confidence": "Medium"
     },
     "respond": {
-      "maturity": "Tier 2",
+      "maturity": "Tier 3",
       "findings": [
         "24x7 SOC follows structured NIST-aligned incident severity tiers with clear executive escalation thresholds.",
         "Forensic evidence capture is well documented for endpoints but slow for multi-account cloud IAM compromise timelines."
       ],
       "recommendations": [
         "Advance RS.MA (Incident Management) from Tier 3 to Tier 4 through automated enforcement and periodic verification.",
-        "Advance RS.AN (Incident Analysis) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+        "Advance RS.AN (Incident Analysis) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
       ],
       "mttr_containment_hours": "9.5",
-      "maturity_score": 2.4,
+      "maturity_score": 2.67,
       "evidence_confidence": "Medium"
     },
     "recover": {
@@ -1160,14 +1195,51 @@
       ],
       "recommendations": [
         "Advance RC.RP (Incident Recovery Plan Execution) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
-        "Advance RC.CO (Incident Recovery Communication) from Tier 2 to Tier 4 through automated enforcement and periodic verification."
+        "Advance RC.CO (Incident Recovery Communication) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
       ],
       "backup_recovery_test_success_percentage": "81%",
-      "maturity_score": 2.25,
+      "maturity_score": 2.46,
       "evidence_confidence": "Medium"
     }
   },
-  "maturity_matrix": [],
+  "maturity_matrix": [
+    {
+      "domain": "Govern",
+      "current_level": "Tier 3",
+      "target_level": "Tier 3",
+      "gap_summary": "Clear the supplier review backlog and monitor critical suppliers continuously."
+    },
+    {
+      "domain": "Identify",
+      "current_level": "Tier 3",
+      "target_level": "Tier 3",
+      "gap_summary": "Automate critical patching for payment middleware and pre-approve emergency windows."
+    },
+    {
+      "domain": "Protect",
+      "current_level": "Tier 3",
+      "target_level": "Tier 4",
+      "gap_summary": "Replace long-lived service tokens and vault the remaining privileged accounts."
+    },
+    {
+      "domain": "Detect",
+      "current_level": "Tier 2",
+      "target_level": "Tier 4",
+      "gap_summary": "Bring SaaS and mainframe logs into the SIEM and tune the noisiest rules."
+    },
+    {
+      "domain": "Respond",
+      "current_level": "Tier 3",
+      "target_level": "Tier 4",
+      "gap_summary": "Automate containment steps and rehearse them with the business."
+    },
+    {
+      "domain": "Recover",
+      "current_level": "Tier 2",
+      "target_level": "Tier 4",
+      "gap_summary": "Extend immutable backup to every Tier-1 service and test recovery each quarter."
+    }
+  ],
   "observations_and_findings": [
     {
       "id": "FIND-01",
@@ -1178,7 +1250,8 @@
       "evidence_sources": [
         "04_field_interview_notes.md",
         "01_security_self_assessment.docx"
-      ]
+      ],
+      "business_impact": "A breach at an unreviewed FinTech supplier could reach customer payment data, and examiners could cite the overdue reviews."
     },
     {
       "id": "FIND-02",
@@ -1188,7 +1261,8 @@
       "description": "Critical vulnerability remediation within the 14-day SLA is 64%, driven by manual approval cycles on legacy payment middleware.",
       "evidence_sources": [
         "02_secops_telemetry_export.csv"
-      ]
+      ],
+      "business_impact": "Known flaws stay open on payment systems, which raises outage and PCI DSS compliance risk."
     },
     {
       "id": "FIND-03",
@@ -1199,7 +1273,8 @@
       "evidence_sources": [
         "02_secops_telemetry_export.csv",
         "03_executive_cyber_review.pptx"
-      ]
+      ],
+      "business_impact": "A leaked service token could be used for months without being noticed or expiring."
     },
     {
       "id": "FIND-04",
@@ -1209,7 +1284,8 @@
       "description": "EDR/SIEM telemetry covers 82% of critical assets while alert fatigue slows Mean Time to Detect to 14 hours.",
       "evidence_sources": [
         "02_secops_telemetry_export.csv"
-      ]
+      ],
+      "business_impact": "Account takeover and data theft in SaaS applications could go undetected for most of a working day."
     },
     {
       "id": "FIND-05",
@@ -1219,7 +1295,8 @@
       "description": "15% of critical workloads lack immutable backup coverage and quarterly clean-room recovery drills succeed 81% of the time.",
       "evidence_sources": [
         "01_security_self_assessment.docx"
-      ]
+      ],
+      "business_impact": "Some critical services might not be recoverable within their target time after a ransomware attack."
     }
   ],
   "actionable_recommendations": [
@@ -1241,7 +1318,10 @@
         "Deploy automated attack-surface monitoring for all Tier-1 and Tier-2 FinTech suppliers",
         "Embed mandatory security architecture and API scoping gates in vendor procurement",
         "Implement automated 72-hour third-party breach notification SLAs in contracts"
-      ]
+      ],
+      "owner": "Head of Third-Party Risk",
+      "success_measure": "No overdue Tier-1 or Tier-2 supplier reviews",
+      "financial_impact": "$420K - $780K/yr (expected $600K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-02",
@@ -1261,7 +1341,10 @@
         "Enforce FIDO2 MFA across remaining 14% corporate and contractor accounts",
         "Vault remaining 26% privileged accounts in CyberArk with JIT elevation",
         "Replace static service keys with OIDC workload identity federation"
-      ]
+      ],
+      "owner": "Identity & Access Management Lead",
+      "success_measure": "MFA at 99%, PAM at 96% and no long-lived service tokens in payments",
+      "financial_impact": "$460K - $850K/yr (expected $655K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-03",
@@ -1281,7 +1364,10 @@
         "Ingest Tier-1 SaaS audit logs and mainframe security feeds into Splunk ES",
         "Tune top 25 noisy correlation rules to cut false positives by >50%",
         "Automate SOAR session revocation and cloud workload quarantine playbooks"
-      ]
+      ],
+      "owner": "Director of Cyber Defense",
+      "success_measure": "EDR/SIEM coverage at 96% and mean time to detect under 4 hours",
+      "financial_impact": "$390K - $730K/yr (expected $560K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-04",
@@ -1301,7 +1387,10 @@
         "Integrate Wiz/Qualys critical findings directly into engineering sprint queues",
         "Pre-authorize automated emergency patch windows for internet-facing payment services",
         "Track SLA compliance weekly on executive security dashboards"
-      ]
+      ],
+      "owner": "VP Cloud & Core Infrastructure",
+      "success_measure": "At least 92% of critical vulnerabilities fixed within 14 days",
+      "financial_impact": "$350K - $650K/yr (expected $500K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-05",
@@ -1321,7 +1410,10 @@
         "Onboard remaining 15% Tier-1 services into Rubrik immutable air-gapped vaults",
         "Automate quarterly clean-room recovery drills with RTO/RPO attestation",
         "Run joint recovery exercise with top 5 payment rail partners"
-      ]
+      ],
+      "owner": "IT Resilience Manager",
+      "success_measure": "All Tier-1 services on immutable backup and restore success at or above 98%",
+      "financial_impact": "$290K - $540K/yr (expected $415K/yr, gross and unvalidated)"
     },
     {
       "id": "REC-06",
@@ -1341,7 +1433,10 @@
         "Automate KRI feeds from Splunk, Wiz, Okta, CyberArk, and Rubrik into executive dashboard",
         "Align internal audit control testing with continuous policy-as-code assertions",
         "Automate quarterly FFIEC/PCI compliance evidence packages"
-      ]
+      ],
+      "owner": "CISO Chief of Staff",
+      "success_measure": "Board risk indicators refreshed automatically from source systems",
+      "financial_impact": "$195K - $365K/yr (expected $280K/yr, gross and unvalidated)"
     }
   ],
   "roadmap": {
@@ -1357,6 +1452,40 @@
       "Launch automated live Board NIST CSF 2.0 KRI dashboard and continuous policy-as-code assurance across all cloud accounts (REC-06)."
     ]
   },
-  "adoption_playbook": {},
-  "glossary_and_references": []
+  "adoption_playbook": {
+    "organizational_home": "Cyber Risk & Assurance Office, reporting to the CISO, working with second-line risk",
+    "executive_sponsorship": "CISO and Chief Risk Officer co-chair a monthly Cyber Risk Committee",
+    "ocm_stage": "Adoption moving to standard practice",
+    "federated_pacing_notes": "Start with the payments and digital banking teams, then extend to the remaining business lines."
+  },
+  "glossary_and_references": [
+    {
+      "term": "CSF Tier",
+      "definition": "NIST's four descriptions of how rigorous cybersecurity risk governance is, from Tier 1 (Partial) to Tier 4 (Adaptive)."
+    },
+    {
+      "term": "CSF Function",
+      "definition": "One of the six groups of outcomes in CSF 2.0: Govern, Identify, Protect, Detect, Respond and Recover."
+    },
+    {
+      "term": "PAM (Privileged Access Management)",
+      "definition": "Controls that vault, broker and record the use of administrator accounts."
+    },
+    {
+      "term": "Workload Identity Federation",
+      "definition": "Short-lived credentials issued to software, in place of stored keys or tokens."
+    },
+    {
+      "term": "MTTD / MTTR",
+      "definition": "Mean time to detect an incident, and mean time to contain it."
+    },
+    {
+      "term": "Capability Maturity vs. Operational KPIs",
+      "definition": "Maturity rates how repeatable a practice is. KPIs show the results it is producing. They are assessed separately."
+    },
+    {
+      "term": "Illustrative Benchmark",
+      "definition": "A reference value supplied with this tool. It is not a measured industry average."
+    }
+  ]
 }

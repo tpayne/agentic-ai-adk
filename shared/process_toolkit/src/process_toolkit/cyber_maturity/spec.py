@@ -28,6 +28,35 @@ CYBER_DIMENSION_DEFINITIONS: Dict[str, str] = {
     "metrics": "Continuous telemetry, tabletop/red-team/recovery testing, KPIs/KRIs, audit evidence, and continual improvement.",
 }
 
+# What a score of 0, 1, 2, 3 and 4 means on each dimension.
+CYBER_DIMENSION_ANCHORS: Dict[str, Tuple[str, str, str, str, str]] = {
+    "governance": (
+        "No security policy or named owner.", "Informal expectations in some teams, without enforcement.",
+        "Approved policies with named owners for the main areas.", "Policies enforced across the organization and reviewed on a schedule.",
+        "Policy requirements built into platforms and tracked against risk appetite.",
+    ),
+    "process": (
+        "Work depends on whoever is available.", "Some steps written down but followed unevenly.",
+        "Documented procedures and playbooks used by the main teams.", "Procedures followed across teams, with exceptions recorded and approved.",
+        "Procedures improved routinely from incidents, tests and metrics.",
+    ),
+    "people": (
+        "No assigned security responsibilities.", "Responsibilities fall to a few individuals.",
+        "Roles defined, with basic training for the people in them.", "Skilled, covered roles working across IT, OT and engineering.",
+        "Skills planned ahead of need, with succession and regular exercises.",
+    ),
+    "automation": (
+        "No technical enforcement.", "Isolated tools, configured by hand.",
+        "Standard controls deployed to the most important systems.", "Controls integrated and enforced across most systems.",
+        "Controls enforced as code, with automated response where it is safe.",
+    ),
+    "metrics": (
+        "Nothing measured or tested.", "Occasional checks, mostly after incidents.",
+        "Key metrics reported and controls tested on a schedule.", "Metrics drive action, and tests cover recovery and response.",
+        "Continuous assurance, with results used to adjust priorities.",
+    ),
+}
+
 CYBER_TARGET_GROUPS: Tuple[str, ...] = (
     "Enterprise-Wide",
     "Security Operations (SOC / IR)",
@@ -415,6 +444,15 @@ class CyberFrameworkSpec:
     @property
     def default_scorecard_area_weights(self) -> Dict[str, float]:
         return {a.id: a.default_weight for a in self.scorecard_areas}
+
+    @property
+    def item_text(self) -> str:
+        """The item label inside a sentence: "practice objective", "CSF category"."""
+        return " ".join(w if w.isupper() else w.lower() for w in self.item_label_singular.split())
+
+    @property
+    def items_text(self) -> str:
+        return " ".join(w if w.isupper() else w.lower() for w in self.item_label_plural.split())
 
     @property
     def practice_by_id(self) -> Dict[str, PracticeSpec]:
