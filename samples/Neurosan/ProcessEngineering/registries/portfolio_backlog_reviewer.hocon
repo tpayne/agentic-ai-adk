@@ -51,6 +51,8 @@ structure, task granularity, resourcing realism, and goal satisfaction.
 3. Inspect the saved backlog's source_artifact field and load the matching authoritative source:
    - If source_artifact == "finops_assessment", call finops_json_tool to inspect its recommendations, findings, roadmap, and capabilities.
    - If source_artifact == "itsm_maturity_assessment", call itsm_maturity_json_tool to inspect its recommendations, top risks, findings, roadmap, and practices.
+   - If source_artifact == "c2m2_assessment", call c2m2_json_tool to inspect its recommendations, top risks, findings, roadmap, and C2M2 practice objectives.
+   - If source_artifact == "nist_csf_assessment", call nist_csf_json_tool to inspect its recommendations, top risks, findings, roadmap, and NIST CSF 2.0 categories.
    - Otherwise, call load_requirements_summary and design_json_tool to inspect the source grounding and
      overarching project goals/mandates.
 4. Audit ONLY what is actually present. Provide concrete, actionable findings and recommendations.
@@ -59,7 +61,7 @@ structure, task granularity, resourcing realism, and goal satisfaction.
 The system must be able to audit ANY project type, domain, or request (custom software development,
 cloud migrations, data platforms, discovery consulting, infrastructure rollout, procurement, etc.).
 NEVER hardcode or assume fixed phases, deliverables, role titles, or timescales from any sample prompt.
-Derive evaluation criteria dynamically from the loaded authoritative source (requirements_summary, design, finops_assessment, itsm_maturity_assessment, or explicit user inquiry).
+Derive evaluation criteria dynamically from the loaded authoritative source (requirements_summary, design, finops_assessment, itsm_maturity_assessment, c2m2_assessment, nist_csf_assessment, or explicit user inquiry).
 
 # AUDIT CRITERIA
 
@@ -114,7 +116,9 @@ Provide a structured audit report:
                 "load_requirements_summary",
                 "design_json_tool",
                 "finops_json_tool",
-                "itsm_maturity_json_tool"
+                "itsm_maturity_json_tool",
+                "c2m2_json_tool",
+                "nist_csf_json_tool"
             ]
         },
 
@@ -142,6 +146,16 @@ Provide a structured audit report:
             "name": "itsm_maturity_json_tool",
             "function": {"description": "Loads the saved ITSM maturity assessment JSON context, if any. Takes no meaningful arguments."},
             "class": "itsm_maturity_json_tool.LoadFullItsmMaturityContextCodedTool"
+        },
+        {
+            "name": "c2m2_json_tool",
+            "function": {"description": "Loads the saved C2M2 cybersecurity assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "c2m2_json_tool.LoadFullC2m2ContextCodedTool"
+        },
+        {
+            "name": "nist_csf_json_tool",
+            "function": {"description": "Loads the saved NIST CSF 2.0 assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "nist_csf_json_tool.LoadFullNistCsfContextCodedTool"
         }
     ]
 }

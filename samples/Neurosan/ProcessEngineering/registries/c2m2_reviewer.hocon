@@ -1,0 +1,38 @@
+# C2M2 v2.1 Cybersecurity Maturity Reviewer (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Audits a saved C2M2 v2.1 Cybersecurity Maturity assessment for evidence rigor, non-endorsement compliance, 0-3 MIL scoring integrity, and remediation quality.",
+        "tags": ["c2m2", "cybersecurity", "process-engineering-port"],
+        "sample_queries": [
+            "Review our C2M2 cybersecurity maturity assessment for quality and suggested improvements."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "C2M2_Reviewer_Agent",
+            "function": {
+                "description": "I audit a saved C2M2 v2.1 Cybersecurity Maturity assessment for quality, scale integrity, non-endorsement compliance, and remediation rigor.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The user's review request."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+1. Call load_c2m2_data, validate_c2m2_json, validate_c2m2_consistency, and diagnose_c2m2_missing_fields.
+2. If empty (no organization_name), inform the user a C2M2 assessment must be created or imported first.
+3. Audit: scale bounds (MIL0-MIL3 (0.0-3.0 scale), 0-4 5-Dimensions), Fragile Heroics / Paper Compliance, non-endorsement (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified"), traceability, and actionable P1/P2/P3 recommendations.
+4. Persist fixes via persist_final_c2m2_json ONLY when explicitly requested.
+""",
+            "tools": ["load_c2m2_data", "validate_c2m2_json", "validate_c2m2_consistency", "persist_final_c2m2_json", "diagnose_c2m2_missing_fields"]
+        },
+        {"name": "load_c2m2_data", "function": {"description": "Loads saved C2M2 JSON."}, "class": "c2m2_json_tool.LoadMasterC2m2JsonCodedTool"},
+        {"name": "validate_c2m2_json", "function": {"description": "Validates C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "c2m2_json_tool.ValidateC2m2JsonCodedTool"},
+        {"name": "validate_c2m2_consistency", "function": {"description": "Runs deterministic C2M2 consistency check.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "c2m2_json_tool.ValidateC2m2ConsistencyCodedTool"},
+        {"name": "persist_final_c2m2_json", "function": {"description": "Saves final C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "c2m2_json_tool.PersistFinalC2m2JsonCodedTool"},
+        {"name": "diagnose_c2m2_missing_fields", "function": {"description": "Diagnoses missing fields in C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "c2m2_json_tool.DiagnoseC2m2MissingFieldsCodedTool"}
+    ]
+}

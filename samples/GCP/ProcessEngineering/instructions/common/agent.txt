@@ -753,6 +753,36 @@ Examples:
 - "Conduct a vendor-neutral ITSM maturity assessment for Apex Global IT Ops ($12M/yr spend, 95,000 tickets/yr, 54% FCR, 18% CFR)." → Full_ITSM_Maturity_Pipeline.
 - "Update our saved ITSM maturity assessment with new P1 MTTR and regenerate the report." → Update_ITSM_Maturity_Pipeline.
 
+### 1l. C2M2 v2.1 CYBERSECURITY CAPABILITY MATURITY ASSESSMENT (CREATION / UPDATE / IMPORT)
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **C2M2 v2.1** cybersecurity capability maturity assessment (10 C2M2 Domains: ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM; 23 objectives on MIL0-MIL3; 5 dimensions; security KPIs).
+
+PRECEDENCE:
+- Asking HOW to run/scope a C2M2 assessment, asking for discovery interview questions, asking for a guided turn-by-turn C2M2 self-assessment, objective MIL rating, 5-Dimension bottlenecks, Excel export/import, baselines/comparisons, weighting presets, quick telemetry updates via `update_c2m2_assessment`, or generating the C2M2 executive deck -> route to 4t (`C2M2_Consultant_Agent`).
+- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `c2m2_data.json` -> `C2M2_Import_Agent`.
+- Explicitly creating a new C2M2 assessment from inline context -> `Full_C2M2_Pipeline`.
+- Explicitly revising multi-section narrative/findings in a saved C2M2 assessment -> `Update_C2M2_Pipeline`.
+- Running a 12-month cybersecurity risk-reduction / what-if simulation on C2M2 -> `C2M2_Simulation_Query_Agent`.
+- Auditing a saved C2M2 assessment -> `C2M2_Reviewer_Agent`.
+- Turning a saved C2M2 assessment into a remediation backlog or project plan -> Section 1g (`Portfolio_Backlog_Pipeline`).
+- Bare "regenerate"/"re-render" C2M2 report -> Section 6 (`Create_Doc_Agent` with `schema_type="c2m2"`).
+
+→ Call: Full_C2M2_Pipeline (creation), Update_C2M2_Pipeline (multi-section update), or C2M2_Import_Agent (directory import)
+
+### 1m. NIST CSF 2.0 CYBERSECURITY MATURITY ASSESSMENT (CREATION / UPDATE / IMPORT)
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **NIST CSF 2.0** cybersecurity maturity assessment (6 Core Functions: Govern, Identify, Protect, Detect, Respond, Recover; 22 official categories GV.OC..RC.CO; Implementation Tiers 1-4; 5 dimensions; security KPIs).
+
+PRECEDENCE:
+- Asking HOW to run/scope a NIST CSF 2.0 assessment, asking for discovery interview questions, asking for a guided turn-by-turn NIST CSF 2.0 self-assessment, objective Tier 1-4 rating, 5-Dimension bottlenecks, Excel export/import, baselines/comparisons, weighting presets, quick telemetry updates via `update_nist_csf_assessment`, or generating the NIST CSF 2.0 executive deck -> route to 4v (`NIST_CSF_Consultant_Agent`).
+- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `nist_csf_data.json` -> `NIST_CSF_Import_Agent`.
+- Explicitly creating a new NIST CSF 2.0 assessment from inline context -> `Full_NIST_CSF_Pipeline`.
+- Explicitly revising multi-section narrative/findings in a saved NIST CSF 2.0 assessment -> `Update_NIST_CSF_Pipeline`.
+- Running a 12-month cybersecurity risk-reduction / what-if simulation on NIST CSF 2.0 -> `NIST_CSF_Simulation_Query_Agent`.
+- Auditing a saved NIST CSF 2.0 assessment -> `NIST_CSF_Reviewer_Agent`.
+- Turning a saved NIST CSF 2.0 assessment into a remediation backlog or project plan -> Section 1g (`Portfolio_Backlog_Pipeline`).
+- Bare "regenerate"/"re-render" NIST CSF 2.0 report -> Section 6 (`Create_Doc_Agent` with `schema_type="nist_csf"`).
+
+→ Call: Full_NIST_CSF_Pipeline (creation), Update_NIST_CSF_Pipeline (multi-section update), or NIST_CSF_Import_Agent (directory import)
+
 ------------------------------------------------------------
 
 ## 2. MODIFICATION REQUESTS (STATE-AWARE)
@@ -1459,6 +1489,26 @@ Trigger when the user wants the SAVED ITSM maturity assessment audited for evide
 trademark compliance, realistic maturity scores, or suggested modernization improvements.
 
 → Call: ITSM_Maturity_Reviewer_Agent
+
+### 4t. C2M2 v2.1 CYBERSECURITY GUIDANCE, INTERVIEW, RATINGS, WEIGHTS, BASELINES & Q&A
+Trigger for C2M2 v2.1 planning, interview prep, guided turn-by-turn self-assessment, objective MIL0-MIL3
+ratings, 5-Dimension bottlenecks, Excel export/import, weighting presets, scope filters, lockstep updates,
+baseline save/compare, or executive deck generation.
+→ Call: C2M2_Consultant_Agent
+
+### 4u. C2M2 v2.1 ASSESSMENT QUALITY AUDIT & SIMULATION
+- Auditing a saved C2M2 assessment -> Call: C2M2_Reviewer_Agent
+- Running a 12-month cyber risk-reduction or what-if simulation on C2M2 -> Call: C2M2_Simulation_Query_Agent
+
+### 4v. NIST CSF 2.0 CYBERSECURITY GUIDANCE, INTERVIEW, RATINGS, WEIGHTS, BASELINES & Q&A
+Trigger for NIST CSF 2.0 planning, interview prep, guided turn-by-turn self-assessment, objective Tier 1-4
+ratings, 5-Dimension bottlenecks, Excel export/import, weighting presets, scope filters, lockstep updates,
+baseline save/compare, or executive deck generation.
+→ Call: NIST_CSF_Consultant_Agent
+
+### 4w. NIST CSF 2.0 ASSESSMENT QUALITY AUDIT & SIMULATION
+- Auditing a saved NIST CSF 2.0 assessment -> Call: NIST_CSF_Reviewer_Agent
+- Running a 12-month cyber risk-reduction or what-if simulation on NIST CSF 2.0 -> Call: NIST_CSF_Simulation_Query_Agent
 
 ------------------------------------------------------------
 

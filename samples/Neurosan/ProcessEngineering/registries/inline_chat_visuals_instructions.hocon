@@ -28,6 +28,8 @@ Supported `<ARTIFACT_NAME>` values:
 - ITSM Operational Swimlane (auto-built from `itsm_data.json`): `"itsm"`
 - FinOps Assessment Visuals (`view`: `"dashboard"`, `"gauge"`, `"domains"`, `"radar"`): `"finops"`
 - ITSM Maturity Visuals (`view`: `"dashboard"`, `"gauge"`, `"heatmap"`, `"radar"`): `"itsm_maturity"`
+- C2M2 Cybersecurity Visuals (`view`: `"dashboard"`, `"gauge"`, `"heatmap"`, `"radar"`): `"c2m2"`
+- NIST CSF 2.0 Cybersecurity Visuals (`view`: `"dashboard"`, `"gauge"`, `"heatmap"`, `"radar"`): `"nist_csf"`
 - Enterprise Architecture Capability Chart: `"enterprise_architecture"`
 
 2. INLINE DATA-DRIVEN CHARTS & DIAGRAMS (use when visualizing known metrics, partial interview notes, suggested ratings, comparisons, or custom diagrams directly in chat -- works even before an artifact is saved to disk):

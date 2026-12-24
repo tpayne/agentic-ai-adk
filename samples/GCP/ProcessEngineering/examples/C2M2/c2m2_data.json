@@ -1,0 +1,1578 @@
+{
+  "schema_version": "1.0.0",
+  "assessment_type": "c2m2",
+  "framework_version": "C2M2 v2.1 Aligned Cybersecurity Maturity Model",
+  "standard_reference": "U.S. DOE C2M2 v2.1 (10 Domains, MIL0\u2013MIL3)",
+  "benchmark_metadata": {
+    "source": "Framework reference benchmark (illustrative C2M2 v2.1 model)",
+    "date": "2026-Q4",
+    "population": "Cross-industry mid-to-large enterprises and critical infrastructure operators",
+    "is_external_sourced": false,
+    "derivation_methodology": "Weighted average of all 23 C2M2 practice objective benchmarks (0.0\u20133.0 MIL scale).",
+    "disclaimer": "Reference values represent an internal illustrative C2M2 benchmark model unless replaced with licensed sector benchmark cohorts."
+  },
+  "assessment_metadata": {
+    "assessor": "Independent Cybersecurity Architecture & Resilience Practice",
+    "assessment_date": "2026-12-20",
+    "scope": "Enterprise IT, Cloud SCADA Telemetry, and Regional Substation OT Operations",
+    "tool_version": "1.0.0",
+    "weighting_preset": "critical_infrastructure",
+    "source_files": [
+      "01_security_self_assessment.docx",
+      "02_secops_telemetry_export.csv",
+      "03_executive_cyber_review.pptx",
+      "04_field_interview_notes.md",
+      "05_partial_questionnaire.xlsx"
+    ]
+  },
+  "scopes": [],
+  "practice_weights": {
+    "preset": "enterprise_default",
+    "is_custom": false,
+    "weighting_method": "weighted",
+    "rationale": "Balanced C2M2 v2.1 weighting across all 10 domains prioritizing Threat & Vuln (12%), Identity & Access (12%), Response & Continuity (12%), and Asset & Configuration (11%).",
+    "practice_weights": {
+      "IT & OT Asset Inventory Management": 4.5,
+      "Asset Configuration Management": 3.5,
+      "Change Control & Security Impact Review": 3.0,
+      "Threat Intelligence & Sharing": 4.5,
+      "Vulnerability Identification & Remediation": 7.5,
+      "Cybersecurity Risk Strategy & Appetite": 4.5,
+      "Risk Identification, Assessment & Treatment": 5.5,
+      "Identity Lifecycle & Strong Authentication (MFA)": 5.0,
+      "Logical & Privileged Access Control (PAM / Least Privilege)": 5.0,
+      "Physical Access Control for Cyber Assets": 2.0,
+      "Security Logging, Telemetry & Monitoring (SIEM/EDR)": 5.5,
+      "Common Operating Picture & Alert Correlation": 4.5,
+      "Event Detection, Triage & Escalation": 3.5,
+      "Incident Response, Containment & Forensics": 4.5,
+      "Cybersecurity Continuity & Recovery (BCP/DR)": 4.0,
+      "Third-Party & Supply Chain Risk Identification": 4.0,
+      "Vendor Security Controls, Contracts & Monitoring": 4.5,
+      "Cybersecurity Responsibilities & Personnel Security": 3.5,
+      "Security Awareness, Training & Role Competence": 4.0,
+      "Security Architecture Strategy & Segmentation (Zero Trust / IT-OT)": 5.0,
+      "Data Protection, Cryptography & Secure Engineering (SDLC)": 4.0,
+      "Cybersecurity Program Strategy & Governance": 4.0,
+      "Program Sponsorship, Funding & Assurance": 4.0
+    },
+    "domain_weights": {
+      "asset_change_config": 11.0,
+      "threat_vulnerability": 12.0,
+      "risk_management": 10.0,
+      "identity_access": 12.0,
+      "situational_awareness": 10.0,
+      "response_continuity": 12.0,
+      "third_party_risk": 8.5,
+      "workforce_management": 7.5,
+      "cybersecurity_architecture": 9.0,
+      "program_management": 8.0
+    },
+    "scorecard_area_weights": {
+      "C2M2-01": 11.0,
+      "C2M2-02": 12.0,
+      "C2M2-03": 10.0,
+      "C2M2-04": 12.0,
+      "C2M2-05": 10.0,
+      "C2M2-06": 12.0,
+      "C2M2-07": 8.5,
+      "C2M2-08": 7.5,
+      "C2M2-09": 9.0,
+      "C2M2-10": 8.0
+    }
+  },
+  "practice_assessments": [
+    {
+      "id": "ASSET-1",
+      "practice": "IT & OT Asset Inventory Management",
+      "domain": "asset_change_config",
+      "domain_display": "Asset, Change, and Configuration Management",
+      "current_score": 1.6,
+      "target_score": 2.7,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "IT CMDB covers 91% of corporate assets, but regional OT substation PLC inventory is updated manually semi-annually.",
+      "recommendation": "Advance ASSET-1 (IT & OT Asset Inventory Management) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "ASSET-2",
+      "practice": "Asset Configuration Management",
+      "domain": "asset_change_config",
+      "domain_display": "Asset, Change, and Configuration Management",
+      "current_score": 1.4,
+      "target_score": 2.6,
+      "current_maturity": "MIL1",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 1,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 2,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "Standard hardening baselines exist for enterprise servers; OT configuration baselines lack automated drift detection.",
+      "recommendation": "Advance ASSET-2 (Asset Configuration Management) from MIL1 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "ASSET-3",
+      "practice": "Change Control & Security Impact Review",
+      "domain": "asset_change_config",
+      "domain_display": "Asset, Change, and Configuration Management",
+      "current_score": 1.5,
+      "target_score": 2.6,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "Enterprise change review includes security sign-off for Tier-1 apps; emergency OT changes bypass automated impact checks.",
+      "recommendation": "Advance ASSET-3 (Change Control & Security Impact Review) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "THREAT-1",
+      "practice": "Threat Intelligence & Sharing",
+      "domain": "threat_vulnerability",
+      "domain_display": "Threat and Vulnerability Management",
+      "current_score": 1.9,
+      "target_score": 2.8,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 2,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Threat intel feeds from E-ISAC are ingested into Sentinel, though correlation to OT asset criticality is semi-manual.",
+      "recommendation": "Advance THREAT-1 (Threat Intelligence & Sharing) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "THREAT-2",
+      "practice": "Vulnerability Identification & Remediation",
+      "domain": "threat_vulnerability",
+      "domain_display": "Threat and Vulnerability Management",
+      "current_score": 1.2,
+      "target_score": 2.7,
+      "current_maturity": "MIL1",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Critical vulnerability patch SLA compliance is 58% within 14 days due to manual maintenance window coordination and legacy SCADA dependencies.",
+      "recommendation": "Advance THREAT-2 (Vulnerability Identification & Remediation) from MIL1 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "RISK-1",
+      "practice": "Cybersecurity Risk Strategy & Appetite",
+      "domain": "risk_management",
+      "domain_display": "Risk Management",
+      "current_score": 2.0,
+      "target_score": 2.8,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Enterprise cyber risk register is reviewed quarterly by the Board Audit & Risk Committee using qualitative scoring.",
+      "recommendation": "Advance RISK-1 (Cybersecurity Risk Strategy & Appetite) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "RISK-2",
+      "practice": "Risk Identification, Assessment & Treatment",
+      "domain": "risk_management",
+      "domain_display": "Risk Management",
+      "current_score": 1.7,
+      "target_score": 2.7,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "Risk exceptions require CISO sign-off, but compensating controls for aging OT switches lack automated expiry tracking.",
+      "recommendation": "Advance RISK-2 (Risk Identification, Assessment & Treatment) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "ACCESS-1",
+      "practice": "Identity Lifecycle & Strong Authentication (MFA)",
+      "domain": "identity_access",
+      "domain_display": "Identity and Access Management",
+      "current_score": 1.5,
+      "target_score": 2.8,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Phishing-resistant MFA covers 72% of workforce accounts; legacy field contractor VPNs still rely on passwords.",
+      "recommendation": "Advance ACCESS-1 (Identity Lifecycle & Strong Authentication (MFA)) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "ACCESS-2",
+      "practice": "Logical & Privileged Access Control (PAM / Least Privilege)",
+      "domain": "identity_access",
+      "domain_display": "Identity and Access Management",
+      "current_score": 1.3,
+      "target_score": 2.7,
+      "current_maturity": "MIL1",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "CyberArk PAM vaults 62% of enterprise admin accounts; 18 shared service accounts remain unrotated across substation jump hosts.",
+      "recommendation": "Advance ACCESS-2 (Logical & Privileged Access Control (PAM / Least Privilege)) from MIL1 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "ACCESS-3",
+      "practice": "Physical Access Control for Cyber Assets",
+      "domain": "identity_access",
+      "domain_display": "Identity and Access Management",
+      "current_score": 1.8,
+      "target_score": 2.7,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 2,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 3
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Badge-controlled physical perimeters protect substations and data centers; visitor escort logs remain paper-based at 3 rural sites.",
+      "recommendation": "Advance ACCESS-3 (Physical Access Control for Cyber Assets) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "SITUATION-1",
+      "practice": "Security Logging, Telemetry & Monitoring (SIEM/EDR)",
+      "domain": "situational_awareness",
+      "domain_display": "Situational Awareness",
+      "current_score": 1.8,
+      "target_score": 2.7,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 2,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 3,
+        "metrics": 2
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "EDR/SIEM telemetry covers 73% of critical assets overall, with only 35% of OT DMZ firewalls forwarding logs to Microsoft Sentinel.",
+      "recommendation": "Advance SITUATION-1 (Security Logging, Telemetry & Monitoring (SIEM/EDR)) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "SITUATION-2",
+      "practice": "Common Operating Picture & Alert Correlation",
+      "domain": "situational_awareness",
+      "domain_display": "Situational Awareness",
+      "current_score": 1.6,
+      "target_score": 2.6,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "Weekly SOC operational metrics are reported, but MTTD averages 26 hours due to un-tuned SIEM alert rules.",
+      "recommendation": "Advance SITUATION-2 (Common Operating Picture & Alert Correlation) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "RESPONSE-1",
+      "practice": "Event Detection, Triage & Escalation",
+      "domain": "response_continuity",
+      "domain_display": "Event & Incident Response, Continuity of Operations",
+      "current_score": 1.9,
+      "target_score": 2.8,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Documented incident triage playbooks exist for ransomware and BEC; tabletop exercises are run annually for IT but not OT.",
+      "recommendation": "Advance RESPONSE-1 (Event Detection, Triage & Escalation) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "RESPONSE-2",
+      "practice": "Incident Response, Containment & Forensics",
+      "domain": "response_continuity",
+      "domain_display": "Event & Incident Response, Continuity of Operations",
+      "current_score": 1.5,
+      "target_score": 2.8,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Mean time to contain averages 16 hours because endpoint/account isolation requires manual approvals across IT and OT ops.",
+      "recommendation": "Advance RESPONSE-2 (Incident Response, Containment & Forensics) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "RESPONSE-3",
+      "practice": "Cybersecurity Continuity & Recovery (BCP/DR)",
+      "domain": "response_continuity",
+      "domain_display": "Event & Incident Response, Continuity of Operations",
+      "current_score": 1.4,
+      "target_score": 2.7,
+      "current_maturity": "MIL1",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 1,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 2,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Immutable backups cover Tier-1 ERP and historian servers, but verified quarterly restore pass rate is 74% with no end-to-end IT/OT drill.",
+      "recommendation": "Advance RESPONSE-3 (Cybersecurity Continuity & Recovery (BCP/DR)) from MIL1 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "THIRD-1",
+      "practice": "Third-Party & Supply Chain Risk Identification",
+      "domain": "third_party_risk",
+      "domain_display": "Third-Party Risk Management",
+      "current_score": 1.3,
+      "target_score": 2.5,
+      "current_maturity": "MIL1",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 1,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "Stakeholder Interview / Workshop",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "65% of Tier-1 OT/IT vendors undergo annual security questionnaires; fourth-party software dependencies are untracked.",
+      "recommendation": "Advance THIRD-1 (Third-Party & Supply Chain Risk Identification) from MIL1 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "THIRD-2",
+      "practice": "Vendor Security Controls, Contracts & Monitoring",
+      "domain": "third_party_risk",
+      "domain_display": "Third-Party Risk Management",
+      "current_score": 1.2,
+      "target_score": 2.4,
+      "current_maturity": "MIL1",
+      "target_maturity": "MIL2",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 1,
+        "people": 1,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 2,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "Stakeholder Interview / Workshop",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "Procurement security clauses are standardized in new contracts; legacy maintenance vendor remote access lacks continuous monitoring.",
+      "recommendation": "Advance THIRD-2 (Vendor Security Controls, Contracts & Monitoring) from MIL1 to MIL2 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "WORKFORCE-1",
+      "practice": "Cybersecurity Responsibilities & Personnel Security",
+      "domain": "workforce_management",
+      "domain_display": "Workforce Management",
+      "current_score": 1.6,
+      "target_score": 2.6,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "SOC Tier-2 analyst attrition and limited ICS/SCADA security specialization create single-person dependencies during major incidents.",
+      "recommendation": "Advance WORKFORCE-1 (Cybersecurity Responsibilities & Personnel Security) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "WORKFORCE-2",
+      "practice": "Security Awareness, Training & Role Competence",
+      "domain": "workforce_management",
+      "domain_display": "Workforce Management",
+      "current_score": 2.1,
+      "target_score": 2.8,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 2,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 3,
+        "people": 4,
+        "automation": 3,
+        "metrics": 3
+      },
+      "evidence_quality": "System Telemetry / Audit Verified",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Annual security awareness training completion is 94%, with quarterly phishing simulations averaging 6.2% click rate.",
+      "recommendation": "Advance WORKFORCE-2 (Security Awareness, Training & Role Competence) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "ARCH-1",
+      "practice": "Security Architecture Strategy & Segmentation (Zero Trust / IT-OT)",
+      "domain": "cybersecurity_architecture",
+      "domain_display": "Cybersecurity Architecture",
+      "current_score": 1.4,
+      "target_score": 2.7,
+      "current_maturity": "MIL1",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 1
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 2
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Purdue-model segmentation exists between corporate IT and OT DMZ, but flat Layer-2 VLANs persist inside 4 legacy substations.",
+      "recommendation": "Advance ARCH-1 (Security Architecture Strategy & Segmentation (Zero Trust / IT-OT)) from MIL1 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "ARCH-2",
+      "practice": "Data Protection, Cryptography & Secure Engineering (SDLC)",
+      "domain": "cybersecurity_architecture",
+      "domain_display": "Cybersecurity Architecture",
+      "current_score": 1.7,
+      "target_score": 2.6,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "Cloud landing zones enforce baseline IaC guardrails; legacy on-prem web applications lack automated SAST/DAST gates.",
+      "recommendation": "Advance ARCH-2 (Data Protection, Cryptography & Secure Engineering (SDLC)) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "PROGRAM-1",
+      "practice": "Cybersecurity Program Strategy & Governance",
+      "domain": "program_management",
+      "domain_display": "Cybersecurity Program Management",
+      "current_score": 2.2,
+      "target_score": 2.9,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 4,
+        "process": 4,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "High",
+      "assessed": true,
+      "current_situation": "Board-approved 3-year cybersecurity strategy aligns with NERC CIP and DOE C2M2 milestones with dedicated CISO charter.",
+      "recommendation": "Advance PROGRAM-1 (Cybersecurity Program Strategy & Governance) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    },
+    {
+      "id": "PROGRAM-2",
+      "practice": "Program Sponsorship, Funding & Assurance",
+      "domain": "program_management",
+      "domain_display": "Cybersecurity Program Management",
+      "current_score": 1.8,
+      "target_score": 2.7,
+      "current_maturity": "MIL2",
+      "target_maturity": "MIL3",
+      "current_dimensions": {
+        "governance": 2,
+        "process": 2,
+        "people": 2,
+        "automation": 1,
+        "metrics": 2
+      },
+      "target_dimensions": {
+        "governance": 3,
+        "process": 3,
+        "people": 3,
+        "automation": 2,
+        "metrics": 3
+      },
+      "evidence_quality": "Documented & Sampled",
+      "confidence": "Medium",
+      "assessed": true,
+      "current_situation": "Annual security budget is $9.4M USD; KRIs are compiled manually in slides rather than live executive dashboards.",
+      "recommendation": "Advance PROGRAM-2 (Program Sponsorship, Funding & Assurance) from MIL2 to MIL3 through automated enforcement and periodic verification."
+    }
+  ],
+  "dimension_assessments": [
+    {
+      "domain": "Asset, Change, and Configuration Management",
+      "domain_key": "asset_change_config",
+      "current_dimensions": {
+        "governance": 2.0,
+        "process": 2.0,
+        "people": 1.67,
+        "automation": 1.0,
+        "metrics": 1.0
+      },
+      "target_dimensions": {
+        "governance": 3.0,
+        "process": 3.0,
+        "people": 2.67,
+        "automation": 2.0,
+        "metrics": 2.0
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Asset, Change, and Configuration Management."
+    },
+    {
+      "domain": "Threat and Vulnerability Management",
+      "domain_key": "threat_vulnerability",
+      "current_dimensions": {
+        "governance": 2.0,
+        "process": 1.5,
+        "people": 2.0,
+        "automation": 1.5,
+        "metrics": 1.5
+      },
+      "target_dimensions": {
+        "governance": 3.0,
+        "process": 2.5,
+        "people": 3.0,
+        "automation": 2.5,
+        "metrics": 2.5
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Threat and Vulnerability Management."
+    },
+    {
+      "domain": "Risk Management",
+      "domain_key": "risk_management",
+      "current_dimensions": {
+        "governance": 2.5,
+        "process": 2.0,
+        "people": 2.0,
+        "automation": 1.0,
+        "metrics": 2.0
+      },
+      "target_dimensions": {
+        "governance": 3.5,
+        "process": 3.0,
+        "people": 3.0,
+        "automation": 2.0,
+        "metrics": 3.0
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Risk Management."
+    },
+    {
+      "domain": "Identity and Access Management",
+      "domain_key": "identity_access",
+      "current_dimensions": {
+        "governance": 2.0,
+        "process": 1.67,
+        "people": 2.0,
+        "automation": 1.33,
+        "metrics": 1.33
+      },
+      "target_dimensions": {
+        "governance": 3.0,
+        "process": 2.67,
+        "people": 3.0,
+        "automation": 2.33,
+        "metrics": 2.33
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Identity and Access Management."
+    },
+    {
+      "domain": "Situational Awareness",
+      "domain_key": "situational_awareness",
+      "current_dimensions": {
+        "governance": 2.0,
+        "process": 2.0,
+        "people": 2.0,
+        "automation": 1.5,
+        "metrics": 1.0
+      },
+      "target_dimensions": {
+        "governance": 3.0,
+        "process": 3.0,
+        "people": 3.0,
+        "automation": 2.5,
+        "metrics": 2.0
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Situational Awareness."
+    },
+    {
+      "domain": "Event & Incident Response, Continuity of Operations",
+      "domain_key": "response_continuity",
+      "current_dimensions": {
+        "governance": 2.33,
+        "process": 2.0,
+        "people": 1.67,
+        "automation": 1.0,
+        "metrics": 1.33
+      },
+      "target_dimensions": {
+        "governance": 3.33,
+        "process": 3.0,
+        "people": 2.67,
+        "automation": 2.0,
+        "metrics": 2.33
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Event & Incident Response, Continuity of Operations."
+    },
+    {
+      "domain": "Third-Party Risk Management",
+      "domain_key": "third_party_risk",
+      "current_dimensions": {
+        "governance": 2.0,
+        "process": 1.0,
+        "people": 1.0,
+        "automation": 1.0,
+        "metrics": 1.0
+      },
+      "target_dimensions": {
+        "governance": 3.0,
+        "process": 2.0,
+        "people": 2.0,
+        "automation": 2.0,
+        "metrics": 2.0
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Third-Party Risk Management."
+    },
+    {
+      "domain": "Workforce Management",
+      "domain_key": "workforce_management",
+      "current_dimensions": {
+        "governance": 2.5,
+        "process": 2.0,
+        "people": 2.5,
+        "automation": 1.5,
+        "metrics": 1.5
+      },
+      "target_dimensions": {
+        "governance": 3.5,
+        "process": 3.0,
+        "people": 3.5,
+        "automation": 2.5,
+        "metrics": 2.5
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Workforce Management."
+    },
+    {
+      "domain": "Cybersecurity Architecture",
+      "domain_key": "cybersecurity_architecture",
+      "current_dimensions": {
+        "governance": 2.0,
+        "process": 2.0,
+        "people": 2.0,
+        "automation": 1.0,
+        "metrics": 1.5
+      },
+      "target_dimensions": {
+        "governance": 3.0,
+        "process": 3.0,
+        "people": 3.0,
+        "automation": 2.0,
+        "metrics": 2.5
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Cybersecurity Architecture."
+    },
+    {
+      "domain": "Cybersecurity Program Management",
+      "domain_key": "program_management",
+      "current_dimensions": {
+        "governance": 2.5,
+        "process": 2.5,
+        "people": 2.0,
+        "automation": 1.0,
+        "metrics": 2.0
+      },
+      "target_dimensions": {
+        "governance": 3.5,
+        "process": 3.5,
+        "people": 3.0,
+        "automation": 2.0,
+        "metrics": 3.0
+      },
+      "notes": "Automation and Verification lag Policy & Governance in Cybersecurity Program Management."
+    }
+  ],
+  "operational_kpis": {
+    "critical_vuln_patch_sla_percentage": 58.0,
+    "mttd_hours": 26.0,
+    "mttr_containment_hours": 16.0,
+    "mfa_coverage_percentage": 72.0,
+    "edr_siem_asset_coverage_percentage": 73.0,
+    "privileged_access_pam_percentage": 62.0,
+    "phishing_simulation_click_rate_percentage": 6.2,
+    "backup_recovery_test_success_percentage": 74.0,
+    "third_party_tier1_assessed_percentage": 65.0,
+    "asset_inventory_completeness_percentage": 78.0
+  },
+  "assessment_confidence": {
+    "has_data": true,
+    "overall_confidence_pct": 97.3,
+    "overall_confidence_label": "High",
+    "evidence_count": 33,
+    "by_area": [
+      {
+        "area": "asset_change_config",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 3
+      },
+      {
+        "area": "threat_vulnerability",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 2
+      },
+      {
+        "area": "risk_management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 2
+      },
+      {
+        "area": "identity_access",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 3
+      },
+      {
+        "area": "situational_awareness",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 2
+      },
+      {
+        "area": "response_continuity",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 3
+      },
+      {
+        "area": "third_party_risk",
+        "confidence_pct": 70.0,
+        "confidence_label": "Medium",
+        "evidence_count": 2
+      },
+      {
+        "area": "workforce_management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 2
+      },
+      {
+        "area": "cybersecurity_architecture",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 2
+      },
+      {
+        "area": "program_management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 2
+      },
+      {
+        "area": "Asset, Change, and Configuration Management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Threat and Vulnerability Management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Risk Management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Identity and Access Management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Situational Awareness",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Event & Incident Response, Continuity of Operations",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Third-Party Risk Management",
+        "confidence_pct": 70.0,
+        "confidence_label": "Medium",
+        "evidence_count": 1
+      },
+      {
+        "area": "Workforce Management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Cybersecurity Architecture",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      },
+      {
+        "area": "Cybersecurity Program Management",
+        "confidence_pct": 100.0,
+        "confidence_label": "High",
+        "evidence_count": 1
+      }
+    ]
+  },
+  "stakeholder_interviews": [
+    {
+      "role": "Chief Information Security Officer (CISO)",
+      "cohort": "Executive",
+      "focus_areas": [
+        "PROGRAM",
+        "RISK",
+        "RESPONSE"
+      ],
+      "key_insights": "Board supports multi-year OT/IT convergence investment; primary concern is ransomware lateral movement from IT to substation jump hosts.",
+      "self_rating": "MIL2 (2.1)"
+    },
+    {
+      "role": "VP Substation Operations (OT)",
+      "cohort": "OT Engineering",
+      "focus_areas": [
+        "ASSET",
+        "ARCH",
+        "THREAT"
+      ],
+      "key_insights": "Legacy PLC patching windows occur only twice per year; requires passive OT asset discovery and strict compensating segmentation.",
+      "self_rating": "MIL1 (1.3)"
+    },
+    {
+      "role": "SOC Manager",
+      "cohort": "Security Operations",
+      "focus_areas": [
+        "SITUATION",
+        "RESPONSE",
+        "THREAT"
+      ],
+      "key_insights": "High alert fatigue from un-tuned SIEM rules and incomplete OT DMZ log forwarding inflate MTTD to 26 hours.",
+      "self_rating": "MIL2 (1.8)"
+    },
+    {
+      "role": "IAM & Infrastructure Lead",
+      "cohort": "IT Infrastructure",
+      "focus_areas": [
+        "ACCESS",
+        "ASSET"
+      ],
+      "key_insights": "Contractor VPNs and 18 legacy shared substation accounts bypass CyberArk PAM vaulting today.",
+      "self_rating": "MIL1 (1.4)"
+    }
+  ],
+  "top_risks": [
+    {
+      "id": "R1",
+      "title": "IT-to-OT Lateral Movement via Unvaulted Jump Hosts",
+      "severity": "Critical",
+      "likelihood": "High",
+      "impact": "Critical",
+      "domain": "Identity & Access Management (ACCESS)",
+      "mitigation": "Enforce phishing-resistant MFA and CyberArk PAM session recording on 100% of jump hosts within 90 days."
+    },
+    {
+      "id": "R2",
+      "title": "Exploitation of Overdue Critical CVEs on Internet/DMZ Assets",
+      "severity": "Critical",
+      "likelihood": "High",
+      "impact": "High",
+      "domain": "Threat & Vulnerability Management (THREAT)",
+      "mitigation": "Automate risk-based vulnerability prioritization and emergency patching SLAs to reach >=90% within 14 days."
+    },
+    {
+      "id": "R3",
+      "title": "Delayed Detection of Active Intrusion in OT DMZ (26h MTTD)",
+      "severity": "High",
+      "likelihood": "Medium",
+      "impact": "Critical",
+      "domain": "Situational Awareness (SITUATION)",
+      "mitigation": "Onboard 100% of OT DMZ firewalls and critical IT identity logs to Sentinel with SOAR auto-containment."
+    },
+    {
+      "id": "R4",
+      "title": "Ransomware Recovery Failure on Tier-1 Historian & ERP Systems",
+      "severity": "High",
+      "likelihood": "Medium",
+      "impact": "Critical",
+      "domain": "Event & Incident Response, Continuity (RESPONSE)",
+      "mitigation": "Automate immutable backup restore drills quarterly to reach >=98% verified recovery success."
+    },
+    {
+      "id": "R5",
+      "title": "Unmonitored Third-Party Maintenance Vendor Remote Access",
+      "severity": "High",
+      "likelihood": "Medium",
+      "impact": "High",
+      "domain": "Third-Party Risk Management (THIRD-PARTIES)",
+      "mitigation": "Route all vendor maintenance through time-bound zero-trust PAM brokering with full session audit."
+    }
+  ],
+  "questionnaire_responses": [],
+  "maturity_history": [],
+  "document_metadata": {
+    "document_id": "C2M2-2026-GRIDCORE-001",
+    "organization_name": "GridCore Energy Systems",
+    "title": "C2M2 v2.1 Cybersecurity Capability Maturity Assessment \u2014 GridCore Energy Systems",
+    "version": "1.0",
+    "status": "final",
+    "assessor": "Independent Cybersecurity Architecture & Resilience Practice",
+    "assessment_date": "2026-12-20",
+    "recipient_name": "Elena Vance",
+    "recipient_title": "Chief Information Security Officer",
+    "industry_sector": "Energy & Utilities (Electric Transmission & Distribution)",
+    "security_platforms": [
+      "Microsoft Sentinel",
+      "CrowdStrike Falcon",
+      "Tenable OT/IT",
+      "CyberArk PAM",
+      "Entra ID"
+    ],
+    "scope": "Enterprise IT, Cloud SCADA Telemetry, and Regional Substation OT Operations"
+  },
+  "executive_summary": {
+    "overall_maturity": "MIL1",
+    "maturity_score": 1.26,
+    "target_maturity_score": 2.68,
+    "future_maturity_score": 2.68,
+    "industry_benchmark_score": 1.95,
+    "overall_confidence_pct": 97.3,
+    "annual_security_spend_estimate": "$9.4M USD",
+    "annual_security_spend_usd": 9400000.0,
+    "annual_cyber_risk_exposure_estimate": "$18.5M USD",
+    "annual_cyber_risk_exposure_usd": 18500000.0,
+    "annual_security_incidents": "38",
+    "annual_security_incidents_count": 38,
+    "currency": "USD",
+    "estimated_risk_reduction_percentage": "24.3% (gross unvalidated expected value / risk-avoidance)",
+    "estimated_risk_reduction_pct_min": 16.9,
+    "estimated_risk_reduction_pct_max": 31.5,
+    "estimated_annual_savings_usd_min": 1590000.0,
+    "estimated_annual_savings_usd_expected": 2280000.0,
+    "estimated_annual_savings_usd_max": 2965000.0,
+    "security_team_fte_count": "34 FTE",
+    "primary_security_platforms": "Microsoft Sentinel, CrowdStrike Falcon, Tenable OT/IT, CyberArk PAM, Entra ID",
+    "key_strengths": [
+      "Board-sponsored 3-year cybersecurity strategy aligned with NERC CIP and DOE C2M2 (PROGRAM MIL2).",
+      "High workforce security awareness completion (94%) and active E-ISAC threat intelligence sharing.",
+      "Established enterprise SIEM/EDR foundation (Microsoft Sentinel & CrowdStrike Falcon) ready for expansion."
+    ],
+    "critical_gaps": [
+      "Critical vulnerability 14-day patch SLA sits at 58% with manual maintenance window coordination (THREAT-2).",
+      "Incomplete phishing-resistant MFA (72%) and 18 unvaulted shared substation jump-host accounts (ACCESS-2).",
+      "OT DMZ log ingestion blind spots (35%) driving 26-hour Mean Time to Detect (SITUATION-1/2).",
+      "Verified backup restore testing is only 74% with no integrated IT/OT cyber-physical recovery drills (RESPONSE-3)."
+    ],
+    "executive_takeaway": "GridCore Energy Systems operates at a weighted C2M2 composite maturity of 1.26/3.0 (MIL1), below the illustrative critical-infrastructure reference benchmark (1.95/3.0). Prioritizing MFA/PAM hardening, automated critical CVE patching, OT DMZ SIEM ingestion, and verified clean-room backups targets 2.68/3.0 (MIL3) within 12 months (gross unvalidated expected annual value: $1.59M\u2013$2.97M USD, expected $2.28M USD).",
+    "top_10_priority_actions": [
+      "REC-01: Eliminate Shared Admin Accounts & Enforce Phishing-Resistant MFA + PAM (0-90 Days)",
+      "REC-02: Risk-Based Vulnerability SLA Automation & Virtual Patching for OT (0-90 Days)",
+      "REC-03: Full OT DMZ Telemetry Onboarding & SOAR Playbook Automation (90-180 Days)",
+      "REC-04: Automated Immutable Backup Verification & Cyber-Physical Tabletop Drills (90-180 Days)",
+      "REC-05: Substation Micro-Segmentation & Passive OT Asset Discovery (180-365 Days)",
+      "REC-06: Zero-Trust Vendor Remote Access & Continuous Supply Chain Monitoring (180-365 Days)"
+    ]
+  },
+  "c2m2_domains": {
+    "asset_change_config": {
+      "maturity": "MIL2",
+      "findings": [
+        "IT CMDB covers 91% of corporate assets, but regional OT substation PLC inventory is updated manually semi-annually.",
+        "Standard hardening baselines exist for enterprise servers; OT configuration baselines lack automated drift detection."
+      ],
+      "recommendations": [
+        "Advance ASSET-1 (IT & OT Asset Inventory Management) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance ASSET-2 (Asset Configuration Management) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "asset_inventory_completeness_percentage": "78%",
+      "maturity_score": 1.5,
+      "evidence_confidence": "High"
+    },
+    "threat_vulnerability": {
+      "maturity": "MIL2",
+      "findings": [
+        "Threat intel feeds from E-ISAC are ingested into Sentinel, though correlation to OT asset criticality is semi-manual.",
+        "Critical vulnerability patch SLA compliance is 58% within 14 days due to manual maintenance window coordination and legacy SCADA dependencies."
+      ],
+      "recommendations": [
+        "Advance THREAT-1 (Threat Intelligence & Sharing) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance THREAT-2 (Vulnerability Identification & Remediation) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "critical_vuln_patch_sla_percentage": "58%",
+      "maturity_score": 1.55,
+      "evidence_confidence": "High"
+    },
+    "risk_management": {
+      "maturity": "MIL2",
+      "findings": [
+        "Enterprise cyber risk register is reviewed quarterly by the Board Audit & Risk Committee using qualitative scoring.",
+        "Risk exceptions require CISO sign-off, but compensating controls for aging OT switches lack automated expiry tracking."
+      ],
+      "recommendations": [
+        "Advance RISK-1 (Cybersecurity Risk Strategy & Appetite) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance RISK-2 (Risk Identification, Assessment & Treatment) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "maturity_score": 1.85,
+      "evidence_confidence": "High"
+    },
+    "identity_access": {
+      "maturity": "MIL2",
+      "findings": [
+        "Phishing-resistant MFA covers 72% of workforce accounts; legacy field contractor VPNs still rely on passwords.",
+        "CyberArk PAM vaults 62% of enterprise admin accounts; 18 shared service accounts remain unrotated across substation jump hosts."
+      ],
+      "recommendations": [
+        "Advance ACCESS-1 (Identity Lifecycle & Strong Authentication (MFA)) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance ACCESS-2 (Logical & Privileged Access Control (PAM / Least Privilege)) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "mfa_coverage_percentage": "72%",
+      "privileged_access_pam_percentage": "62%",
+      "maturity_score": 1.53,
+      "evidence_confidence": "High"
+    },
+    "situational_awareness": {
+      "maturity": "MIL2",
+      "findings": [
+        "EDR/SIEM telemetry covers 73% of critical assets overall, with only 35% of OT DMZ firewalls forwarding logs to Microsoft Sentinel.",
+        "Weekly SOC operational metrics are reported, but MTTD averages 26 hours due to un-tuned SIEM alert rules."
+      ],
+      "recommendations": [
+        "Advance SITUATION-1 (Security Logging, Telemetry & Monitoring (SIEM/EDR)) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance SITUATION-2 (Common Operating Picture & Alert Correlation) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "edr_siem_asset_coverage_percentage": "73%",
+      "maturity_score": 1.7,
+      "evidence_confidence": "High"
+    },
+    "response_continuity": {
+      "maturity": "MIL2",
+      "findings": [
+        "Documented incident triage playbooks exist for ransomware and BEC; tabletop exercises are run annually for IT but not OT.",
+        "Mean time to contain averages 16 hours because endpoint/account isolation requires manual approvals across IT and OT ops."
+      ],
+      "recommendations": [
+        "Advance RESPONSE-1 (Event Detection, Triage & Escalation) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance RESPONSE-2 (Incident Response, Containment & Forensics) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "mttd_hours": "26",
+      "mttr_containment_hours": "16",
+      "backup_recovery_test_success_percentage": "74%",
+      "maturity_score": 1.6,
+      "evidence_confidence": "High"
+    },
+    "third_party_risk": {
+      "maturity": "MIL1",
+      "findings": [
+        "65% of Tier-1 OT/IT vendors undergo annual security questionnaires; fourth-party software dependencies are untracked.",
+        "Procurement security clauses are standardized in new contracts; legacy maintenance vendor remote access lacks continuous monitoring."
+      ],
+      "recommendations": [
+        "Advance THIRD-1 (Third-Party & Supply Chain Risk Identification) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance THIRD-2 (Vendor Security Controls, Contracts & Monitoring) from MIL1 to MIL2 through automated enforcement and periodic verification."
+      ],
+      "third_party_tier1_assessed_percentage": "65%",
+      "maturity_score": 1.25,
+      "evidence_confidence": "Medium"
+    },
+    "workforce_management": {
+      "maturity": "MIL2",
+      "findings": [
+        "SOC Tier-2 analyst attrition and limited ICS/SCADA security specialization create single-person dependencies during major incidents.",
+        "Annual security awareness training completion is 94%, with quarterly phishing simulations averaging 6.2% click rate."
+      ],
+      "recommendations": [
+        "Advance WORKFORCE-1 (Cybersecurity Responsibilities & Personnel Security) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance WORKFORCE-2 (Security Awareness, Training & Role Competence) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "phishing_simulation_click_rate_percentage": "6.2%",
+      "maturity_score": 1.85,
+      "evidence_confidence": "High"
+    },
+    "cybersecurity_architecture": {
+      "maturity": "MIL2",
+      "findings": [
+        "Purdue-model segmentation exists between corporate IT and OT DMZ, but flat Layer-2 VLANs persist inside 4 legacy substations.",
+        "Cloud landing zones enforce baseline IaC guardrails; legacy on-prem web applications lack automated SAST/DAST gates."
+      ],
+      "recommendations": [
+        "Advance ARCH-1 (Security Architecture Strategy & Segmentation (Zero Trust / IT-OT)) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance ARCH-2 (Data Protection, Cryptography & Secure Engineering (SDLC)) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "maturity_score": 1.55,
+      "evidence_confidence": "High"
+    },
+    "program_management": {
+      "maturity": "MIL2",
+      "findings": [
+        "Board-approved 3-year cybersecurity strategy aligns with NERC CIP and DOE C2M2 milestones with dedicated CISO charter.",
+        "Annual security budget is $9.4M USD; KRIs are compiled manually in slides rather than live executive dashboards."
+      ],
+      "recommendations": [
+        "Advance PROGRAM-1 (Cybersecurity Program Strategy & Governance) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+        "Advance PROGRAM-2 (Program Sponsorship, Funding & Assurance) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      ],
+      "maturity_score": 2.0,
+      "evidence_confidence": "High"
+    }
+  },
+  "maturity_matrix": [],
+  "observations_and_findings": [
+    {
+      "id": "FIND-01",
+      "domain": "Threat & Vulnerability Management (THREAT)",
+      "severity": "Critical",
+      "title": "Critical Vulnerability Patch SLA Backlog (58%)",
+      "description": "Only 58% of critical CVEs are remediated within the 14-day SLA across enterprise IT and OT DMZ jump hosts due to manual change coordination.",
+      "evidence_sources": [
+        "02_secops_telemetry_export.csv",
+        "01_security_self_assessment.docx"
+      ]
+    },
+    {
+      "id": "FIND-02",
+      "domain": "Identity & Access Management (ACCESS)",
+      "severity": "Critical",
+      "title": "Incomplete MFA (72%) & Unvaulted Shared OT Admin Accounts",
+      "description": "Field contractor VPNs lack phishing-resistant MFA and 18 shared admin accounts on substation jump hosts remain outside CyberArk PAM.",
+      "evidence_sources": [
+        "02_secops_telemetry_export.csv",
+        "04_field_interview_notes.md"
+      ]
+    },
+    {
+      "id": "FIND-03",
+      "domain": "Situational Awareness (SITUATION)",
+      "severity": "High",
+      "title": "OT DMZ SIEM Blind Spots & 26-Hour MTTD",
+      "description": "Only 35% of OT DMZ firewalls and 73% of critical assets report into EDR/SIEM, delaying threat detection to 26 hours.",
+      "evidence_sources": [
+        "02_secops_telemetry_export.csv",
+        "03_executive_cyber_review.pptx"
+      ]
+    },
+    {
+      "id": "FIND-04",
+      "domain": "Cybersecurity Architecture (ARCHITECTURE)",
+      "severity": "High",
+      "title": "Flat Layer-2 Substation VLANs & Manual OT Asset Inventory",
+      "description": "Four legacy substations lack internal east-west micro-segmentation and rely on semi-annual spreadsheet asset inventories.",
+      "evidence_sources": [
+        "04_field_interview_notes.md"
+      ]
+    },
+    {
+      "id": "FIND-05",
+      "domain": "Event & Incident Response, Continuity (RESPONSE)",
+      "severity": "High",
+      "title": "Unverified Backup Recovery Rate (74%) & No OT Tabletop Drills",
+      "description": "Quarterly restore verification succeeds on 74% of tested systems and cyber-physical outage recovery drills have never been exercised end-to-end.",
+      "evidence_sources": [
+        "01_security_self_assessment.docx"
+      ]
+    }
+  ],
+  "actionable_recommendations": [
+    {
+      "id": "REC-01",
+      "priority": "P1",
+      "domain": "Identity & Access Management (ACCESS)",
+      "practice": "ACCESS-2",
+      "finding_id": "FIND-02",
+      "title": "Eliminate Shared Admin Accounts & Enforce Phishing-Resistant MFA + PAM",
+      "horizon": "0-90 Days",
+      "effort": "Medium",
+      "confidence": "High",
+      "benefit_low_usd": 380000,
+      "benefit_expected_usd": 540000,
+      "benefit_high_usd": 700000,
+      "operational_impact": "Raises MFA coverage from 72% to 98% and PAM coverage from 62% to 96%, closing the top IT-to-OT compromise vector.",
+      "action_plan": [
+        "Onboard 18 shared substation jump-host accounts into CyberArk PAM",
+        "Enforce FIDO2/phishing-resistant MFA on all workforce and contractor VPNs",
+        "Enable automated just-in-time privilege elevation and session recording"
+      ]
+    },
+    {
+      "id": "REC-02",
+      "priority": "P1",
+      "domain": "Threat & Vulnerability Management (THREAT)",
+      "practice": "THREAT-2",
+      "finding_id": "FIND-01",
+      "title": "Risk-Based Vulnerability SLA Automation & Virtual Patching for OT",
+      "horizon": "0-90 Days",
+      "effort": "Medium",
+      "confidence": "High",
+      "benefit_low_usd": 320000,
+      "benefit_expected_usd": 460000,
+      "benefit_high_usd": 600000,
+      "operational_impact": "Lifts critical vulnerability 14-day patch compliance from 58% to >=90% and introduces IPS compensating rules for legacy PLCs.",
+      "action_plan": [
+        "Integrate Tenable exposure scoring with automated remediation tickets",
+        "Deploy IDS/IPS virtual patching signatures for unpatchable legacy SCADA assets",
+        "Establish bi-weekly CISO/OT vulnerability exception review board"
+      ]
+    },
+    {
+      "id": "REC-03",
+      "priority": "P1",
+      "domain": "Situational Awareness (SITUATION)",
+      "practice": "SITUATION-1",
+      "finding_id": "FIND-03",
+      "title": "Full OT DMZ Telemetry Onboarding & SOAR Playbook Automation",
+      "horizon": "90-180 Days",
+      "effort": "Medium",
+      "confidence": "High",
+      "benefit_low_usd": 290000,
+      "benefit_expected_usd": 415000,
+      "benefit_high_usd": 540000,
+      "operational_impact": "Expands EDR/SIEM coverage from 73% to 95% and reduces MTTD from 26h to <6h through tuned analytics.",
+      "action_plan": [
+        "Forward 100% of OT DMZ firewall, jump-host, and identity logs to Sentinel",
+        "Decommission noisy correlation rules and deploy MITRE ATT&CK for ICS detections",
+        "Implement automated SOAR endpoint isolation for confirmed Tier-1 malware"
+      ]
+    },
+    {
+      "id": "REC-04",
+      "priority": "P1",
+      "domain": "Event & Incident Response, Continuity (RESPONSE)",
+      "practice": "RESPONSE-3",
+      "finding_id": "FIND-05",
+      "title": "Automated Immutable Backup Verification & Cyber-Physical Tabletop Drills",
+      "horizon": "90-180 Days",
+      "effort": "Low",
+      "confidence": "High",
+      "benefit_low_usd": 210000,
+      "benefit_expected_usd": 300000,
+      "benefit_high_usd": 390000,
+      "operational_impact": "Increases verified backup restore success from 74% to 98% and reduces incident containment below 4 hours.",
+      "action_plan": [
+        "Automate monthly isolated clean-room restore tests for ERP and SCADA historians",
+        "Conduct joint IT/OT executive ransomware and grid outage tabletop exercise",
+        "Publish updated CEII incident escalation and regulator notification runbooks"
+      ]
+    },
+    {
+      "id": "REC-05",
+      "priority": "P2",
+      "domain": "Cybersecurity Architecture (ARCHITECTURE)",
+      "practice": "ARCH-1",
+      "finding_id": "FIND-04",
+      "title": "Substation Micro-Segmentation & Passive OT Asset Discovery",
+      "horizon": "180-365 Days",
+      "effort": "High",
+      "confidence": "Medium",
+      "benefit_low_usd": 250000,
+      "benefit_expected_usd": 360000,
+      "benefit_high_usd": 470000,
+      "operational_impact": "Eliminates flat Layer-2 VLAN exposure in 4 legacy substations and automates real-time OT CMDB synchronization.",
+      "action_plan": [
+        "Deploy passive OT network sensors across all regional substations",
+        "Segment Layer-2 control zones using industrial next-gen firewalls",
+        "Reconcile discovered OT devices nightly into enterprise asset inventory"
+      ]
+    },
+    {
+      "id": "REC-06",
+      "priority": "P2",
+      "domain": "Third-Party Risk Management (THIRD-PARTIES)",
+      "practice": "THIRD-2",
+      "finding_id": "FIND-02",
+      "title": "Zero-Trust Vendor Remote Access & Continuous Supply Chain Monitoring",
+      "horizon": "180-365 Days",
+      "effort": "Medium",
+      "confidence": "Medium",
+      "benefit_low_usd": 140000,
+      "benefit_expected_usd": 205000,
+      "benefit_high_usd": 265000,
+      "operational_impact": "Eliminates standing vendor VPN tunnels and introduces continuous security posture monitoring for top 50 critical suppliers.",
+      "action_plan": [
+        "Migrate vendor maintenance tunnels to time-bound PAM brokered access",
+        "Require SBOMs and incident notification SLAs in OT software renewals",
+        "Track quarterly supplier remediation actions in the enterprise risk register"
+      ]
+    }
+  ],
+  "roadmap": {
+    "phase_1_quick_wins": [
+      "Onboard all 18 shared substation jump-host accounts into CyberArk PAM and enforce FIDO2 MFA (REC-01).",
+      "Integrate Tenable exposure scoring into automated 14-day critical CVE tickets and OT IPS virtual patching (REC-02)."
+    ],
+    "phase_2_foundations": [
+      "Ingest 100% of OT DMZ firewall and critical identity logs into Microsoft Sentinel with SOAR auto-containment (REC-03).",
+      "Automate monthly clean-room immutable backup restore testing and run joint IT/OT cyber-physical outage drill (REC-04)."
+    ],
+    "phase_3_scale_and_culture": [
+      "Deploy passive OT asset discovery and industrial firewall micro-segmentation across 4 legacy substations (REC-05).",
+      "Migrate third-party vendor maintenance access to zero-trust time-bound PAM brokering with continuous monitoring (REC-06)."
+    ]
+  },
+  "adoption_playbook": {},
+  "glossary_and_references": []
+}

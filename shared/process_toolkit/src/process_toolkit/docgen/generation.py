@@ -34,6 +34,8 @@ from process_toolkit.schema.ea_json import EA_JSON_FILENAME, LEGACY_EA_JSON_FILE
 from process_toolkit.schema.itsm_json import ITSM_JSON_FILENAME
 from process_toolkit.schema.finops_json import FINOPS_JSON_FILENAME
 from process_toolkit.schema.itsm_maturity_json import ITSM_MATURITY_JSON_FILENAME
+from process_toolkit.schema.c2m2_json import C2M2_JSON_FILENAME
+from process_toolkit.schema.nist_csf_json import NIST_CSF_JSON_FILENAME
 from process_toolkit.docgen.themes import apply_theme
 from process_toolkit.docgen.structure import (
     _add_version_history_table,
@@ -171,6 +173,12 @@ from process_toolkit.docgen.itsm_maturity_sections import build_itsm_maturity_do
 from process_toolkit.itsm_maturity.validation import (
     ItsmMaturityMissingCriticalDataError,
     get_captured_organization_name as get_captured_itsm_maturity_org_name,
+)
+from process_toolkit.docgen.c2m2_sections import build_c2m2_document
+from process_toolkit.docgen.nist_csf_sections import build_nist_csf_document
+from process_toolkit.cyber_maturity.validation import (
+    CyberMaturityMissingCriticalDataError,
+    get_captured_organization_name as get_captured_cyber_org_name,
 )
 from process_toolkit.docgen.proposal_response_sections import (
     _add_executive_summary_section,
@@ -310,6 +318,10 @@ def create_standard_doc_from_file(
             resolved_type = "enterprise_architecture"
         elif resolved_type in ("smm", "itsm_assessment"):
             resolved_type = "itsm_maturity"
+        elif resolved_type in ("c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
+            resolved_type = "c2m2"
+        elif resolved_type in ("nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity"):
+            resolved_type = "nist_csf"
 
         if resolved_type == "requirements":
             data_filename = REQUIREMENTS_SUMMARY_FILENAME
@@ -325,6 +337,10 @@ def create_standard_doc_from_file(
             data_filename = ITSM_JSON_FILENAME
         elif resolved_type == "itsm_maturity":
             data_filename = ITSM_MATURITY_JSON_FILENAME
+        elif resolved_type == "c2m2":
+            data_filename = C2M2_JSON_FILENAME
+        elif resolved_type == "nist_csf":
+            data_filename = NIST_CSF_JSON_FILENAME
         elif resolved_type == "finops":
             data_filename = FINOPS_JSON_FILENAME
         elif resolved_type == "process":
@@ -333,7 +349,7 @@ def create_standard_doc_from_file(
             return (
                 f"ERROR: Unrecognized schema_type '{schema_type}' -- expected 'process', 'design', "
                 f"'requirements', 'proposal_response', 'test_specification', 'enterprise_architecture', "
-                f"'itsm', 'itsm_maturity', or 'finops'."
+                f"'itsm', 'itsm_maturity', 'finops', 'c2m2', or 'nist_csf'."
             )
 
         data_path = paths.output_path(data_filename)
@@ -371,6 +387,14 @@ def create_standard_doc_from_file(
             org_name = get_captured_itsm_maturity_org_name(data) or process_name
             out_path = paths.output_path(f"{safe_filename_component(org_name)}_ITSM_Maturity_Assessment.docx")
             out_path = build_itsm_maturity_document(doc, data, process_name, output_path=out_path)
+        elif resolved_type == "c2m2":
+            org_name = get_captured_cyber_org_name(data) or process_name
+            out_path = paths.output_path(f"{safe_filename_component(org_name)}_C2M2_Maturity_Assessment.docx")
+            out_path = build_c2m2_document(doc, data, process_name, output_path=out_path)
+        elif resolved_type == "nist_csf":
+            org_name = get_captured_cyber_org_name(data) or process_name
+            out_path = paths.output_path(f"{safe_filename_component(org_name)}_NIST_CSF_2_0_Assessment.docx")
+            out_path = build_nist_csf_document(doc, data, process_name, output_path=out_path)
         elif resolved_type == "finops":
             out_path = _build_finops_document(doc, data, process_name)
         else:
@@ -378,7 +402,7 @@ def create_standard_doc_from_file(
 
         return f"SUCCESS: Professional document saved at {out_path}"
 
-    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
+    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError, CyberMaturityMissingCriticalDataError) as e:
         logger.warning("Assessment document generation blocked: %s", e)
         return f"ERROR: {e}"
     except Exception as e:

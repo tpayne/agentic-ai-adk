@@ -227,6 +227,20 @@ CRITICAL DISAMBIGUATION vs. ITSM PROCESS DOCUMENT:
 - Authoring an operational ITSM SOP/process document (incident/problem/change workflows, RACI, SLAs, CMDB) -> ITSM PROCESS DOCUMENT (/itsm, /itsm_update, /itsm_consultant, /itsm_reviewer, /itsm_simulation_query).
 - Assessing, benchmarking, discovering, or scoring ITSM maturity (4 domains, 24 practices, 5 orthogonal dimensions, Excel maturity workbook, efficiency estimate, executive maturity deck) -> ITSM MATURITY ASSESSMENT (/itsm_maturity, /itsm_maturity_update, /itsm_maturity_import, /itsm_maturity_consultant, /itsm_maturity_reviewer, /itsm_maturity_simulation_query).
 
+Signal words for a C2M2 CYBERSECURITY MATURITY ASSESSMENT: "C2M2", "C2M2 v2.1", "Cybersecurity Capability Maturity Model",
+"MIL0", "MIL1", "MIL2", "MIL3", "Maturity Indicator Level", "DOE C2M2", "OT/IT cybersecurity maturity",
+"10 C2M2 domains", "23 C2M2 objectives", "C2M2 self-assessment", "C2M2 discovery questionnaire".
+-> C2M2 ASSESSMENT (/c2m2, /c2m2_update, /c2m2_import, /c2m2_consultant, /c2m2_reviewer, /c2m2_simulation_query).
+
+Signal words for a NIST CSF 2.0 CYBERSECURITY ASSESSMENT: "NIST CSF", "NIST CSF 2.0", "Cybersecurity Framework",
+"CSWP 29", "Govern Identify Protect Detect Respond Recover", "GV.OC", "ID.AM", "PR.AA", "DE.CM", "RS.MA", "RC.RP",
+"Implementation Tiers", "Tier 1 Partial", "Tier 2 Risk Informed", "Tier 3 Repeatable", "Tier 4 Adaptive",
+"NIST CSF self-assessment", "NIST CSF discovery questionnaire".
+-> NIST CSF 2.0 ASSESSMENT (/nist_csf, /nist_csf_update, /nist_csf_import, /nist_csf_consultant, /nist_csf_reviewer, /nist_csf_simulation_query).
+CRITICAL DISAMBIGUATION:
+- Assessing organizational cybersecurity maturity against C2M2 v2.1 or NIST CSF 2.0 -> C2M2 or NIST CSF 2.0 domains above (NEVER CloudArch_Attack_Simulation_Query_Agent, which is strictly adversarial red-team modeling on a Draw.io cloud diagram).
+- Turning a saved C2M2 or NIST CSF 2.0 assessment into an implementation/remediation backlog (portfolio_backlog.xlsx) or MS Project plan -> /portfolio_backlog (or chained /portfolio_backlog -> /project_plan_export).
+
 Signal words for an ITSM PROCESS DOCUMENT: "ITSM", "IT service management", "ITIL", "service
 desk", "incident management process", "problem management", "change advisory board", "CAB",
 "service catalog", "request fulfillment", "configuration management database", "CMDB" (as a
@@ -423,7 +437,10 @@ yet, and even if the message mentions existing documents or future deliverables)
 - Portfolio Backlog -> /portfolio_backlog_consultant
 - Enterprise Architecture -> /ea_consultant
 - ITSM -> /itsm_consultant
+- ITSM Maturity Assessment -> /itsm_maturity_consultant
 - FinOps Assessment -> /finops_consultant
+- C2M2 Cybersecurity Assessment -> /c2m2_consultant
+- NIST CSF 2.0 Cybersecurity Assessment -> /nist_csf_consultant
 
 Section 1c (Import) triggers ONLY when the user explicitly commands importing/loading/ingesting/
 restoring files as the immediate action (typically with an explicit directory path or attached
@@ -861,6 +878,42 @@ PRECEDENCE:
 
 -> Call: /itsm_maturity (creation), /itsm_maturity_update (explicit update), or /itsm_maturity_import (directory import)
 
+### 1l. C2M2 CYBERSECURITY MATURITY ASSESSMENT CREATION, IMPORT OR UPDATE
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a C2M2 v2.1 Cybersecurity Capability Maturity Model
+assessment (10 Domains, 23 Practice Objectives, MIL0-MIL3 on 0.0-3.0 scale).
+
+PRECEDENCE:
+- Asking HOW to run/scope a C2M2 assessment, asking for discovery interview questions, asking the agent to drive a
+  guided turn-by-turn C2M2 self-assessment, exporting/importing the Excel questionnaire, asking about 5-Dimension
+  bottlenecks, saving/comparing baselines, generating the executive deck, OR recording chat-derived assessment results
+  via update_c2m2_assessment (which regenerates Word .docx, PowerPoint .pptx, and Excel .xlsx in lockstep) -> route to 4t (/c2m2_consultant).
+- Explicitly importing/ingesting a directory of SOC/security CSV telemetry, baseline docs, decks, spreadsheets, or a saved
+  c2m2_data.json without requesting full narrative generation -> route to /c2m2_import.
+- Creating a new C2M2 assessment from inline context -> /c2m2.
+- Revising multi-section narrative/findings in a saved C2M2 assessment -> /c2m2_update.
+- Turning a saved C2M2 assessment into a remediation backlog or project plan -> Section 1g (/portfolio_backlog) or Section 8b.
+- A BARE "regenerate"/"rebuild"/"re-render" request -> Section 9 (Regenerate_Document_Agent).
+
+-> Call: /c2m2 (creation), /c2m2_update (explicit update), or /c2m2_import (directory import)
+
+### 1m. NIST CSF 2.0 CYBERSECURITY ASSESSMENT CREATION, IMPORT OR UPDATE
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a NIST Cybersecurity Framework (CSF) 2.0 assessment
+(6 Core Functions, 22 Categories GV.OC-RC.CO, Implementation Tiers 1-4 on 1.0-4.0 scale).
+
+PRECEDENCE:
+- Asking HOW to run/scope a NIST CSF 2.0 assessment, asking for discovery interview questions, asking the agent to drive a
+  guided turn-by-turn NIST CSF self-assessment, exporting/importing the Excel questionnaire, asking about 5-Dimension
+  bottlenecks, saving/comparing baselines, generating the executive deck, OR recording chat-derived assessment results
+  via update_nist_csf_assessment (which regenerates Word .docx, PowerPoint .pptx, and Excel .xlsx in lockstep) -> route to 4v (/nist_csf_consultant).
+- Explicitly importing/ingesting a directory of security CSV telemetry, baseline docs, decks, spreadsheets, or a saved
+  nist_csf_data.json without requesting full narrative generation -> route to /nist_csf_import.
+- Creating a new NIST CSF 2.0 assessment from inline context -> /nist_csf.
+- Revising multi-section narrative/findings in a saved NIST CSF 2.0 assessment -> /nist_csf_update.
+- Turning a saved NIST CSF 2.0 assessment into a remediation backlog or project plan -> Section 1g (/portfolio_backlog) or Section 8b.
+- A BARE "regenerate"/"rebuild"/"re-render" request -> Section 9 (Regenerate_Document_Agent).
+
+-> Call: /nist_csf (creation), /nist_csf_update (explicit update), or /nist_csf_import (directory import)
+
 ------------------------------------------------------------
 
 ## 2. MODIFICATION REQUESTS (STATE-AWARE)
@@ -1111,6 +1164,24 @@ over a saved ITSM maturity assessment.
 Examples:
 - "Run an ITSM maturity efficiency simulation on our saved baseline."
 - "What if we get ticket deflection to 60% and change failure rate to 3%?"
+
+### 3j. C2M2 CYBERSECURITY RISK-REDUCTION & SOC EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month cybersecurity risk-reduction and SOC efficiency trajectories
+(Vulnerability/Patch SLA, MFA/PAM, EDR/SIEM MTTD/MTTR, Immutable Backup Recovery) over a saved C2M2 assessment.
+-> Call: /c2m2_simulation_query
+
+Examples:
+- "Run a C2M2 risk-reduction simulation on our saved baseline."
+- "What if we reach 98% MFA coverage and 95% critical patching SLA?"
+
+### 3k. NIST CSF 2.0 CYBERSECURITY RISK-REDUCTION & SOC EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month cybersecurity risk-reduction and SOC efficiency trajectories
+(Vulnerability/Patch SLA, MFA/PAM, EDR/SIEM MTTD/MTTR, Immutable Backup Recovery) over a saved NIST CSF 2.0 assessment.
+-> Call: /nist_csf_simulation_query
+
+Examples:
+- "Run a NIST CSF 2.0 risk-reduction simulation on our saved baseline."
+- "What if we improve EDR/SIEM coverage to 95% and verified backup restore rate to 98%?"
 
 ------------------------------------------------------------
 
@@ -1506,6 +1577,32 @@ Trigger when the user wants the saved ITSM maturity assessment audited for evide
 compliance, realistic maturity scores, or suggested modernization improvements.
 -> Call: /itsm_maturity_reviewer
 
+### 4t. C2M2 CYBERSECURITY ASSESSMENT GUIDANCE, INTERVIEW, WEIGHTS, 5-DIMENSION BOTTLENECKS & Q&A
+Trigger on: planning/scoping a C2M2 v2.1 assessment, practical discovery interview questions, guided turn-by-turn
+self-assessment, objective/suggested MIL0-MIL3 ratings (0.0-3.0) from partial assessments or interview notes, missing
+field diagnosis, exporting/importing the Excel questionnaire, applying weighting presets or quick telemetry updates via
+update_c2m2_assessment, generating the executive deck (.pptx), explaining 5-Dimension bottlenecks, or saving/listing/
+comparing named C2M2 baselines.
+-> Call: /c2m2_consultant
+
+### 4u. C2M2 CYBERSECURITY ASSESSMENT QUALITY AUDIT & REVIEW
+Trigger when the user wants the saved C2M2 assessment audited for evidence rigor, MIL0-MIL3 score validity, DOE/CESER/CMU
+non-endorsement compliance, realistic recommendations, or suggested cybersecurity improvements.
+-> Call: /c2m2_reviewer
+
+### 4v. NIST CSF 2.0 ASSESSMENT GUIDANCE, INTERVIEW, WEIGHTS, 5-DIMENSION BOTTLENECKS & Q&A
+Trigger on: planning/scoping a NIST CSF 2.0 assessment, practical discovery interview questions, guided turn-by-turn
+self-assessment, objective/suggested Tier 1-4 ratings (1.0-4.0) from partial assessments or interview notes, missing
+field diagnosis, exporting/importing the Excel questionnaire, applying weighting presets or quick telemetry updates via
+update_nist_csf_assessment, generating the executive deck (.pptx), explaining 5-Dimension bottlenecks, or saving/listing/
+comparing named NIST CSF 2.0 baselines.
+-> Call: /nist_csf_consultant
+
+### 4w. NIST CSF 2.0 ASSESSMENT QUALITY AUDIT & REVIEW
+Trigger when the user wants the saved NIST CSF 2.0 assessment audited for evidence rigor, Tier 1-4 score validity, NIST
+non-endorsement compliance, realistic recommendations, or suggested cybersecurity improvements.
+-> Call: /nist_csf_reviewer
+
 ------------------------------------------------------------
 
 ## 5. WHAT-IF / HYPOTHETICAL SCENARIOS
@@ -1776,6 +1873,8 @@ Examples:
 - "Regenerate the ITSM process document."
 - "Regenerate the ITSM maturity assessment report."
 - "Regenerate the FinOps assessment report."
+- "Regenerate the C2M2 assessment report."
+- "Regenerate the NIST CSF 2.0 assessment report."
 
 The High-Level Design and Low-Level Design are always SEPARATE documents, never one combined file
 -- Regenerate_Document_Agent itself determines, from this same request wording, whether to
@@ -2108,6 +2207,18 @@ Proposal Response):
                 "/itsm_maturity_consultant",
                 "/itsm_maturity_reviewer",
                 "/itsm_maturity_simulation_query",
+                "/c2m2",
+                "/c2m2_update",
+                "/c2m2_import",
+                "/c2m2_consultant",
+                "/c2m2_reviewer",
+                "/c2m2_simulation_query",
+                "/nist_csf",
+                "/nist_csf_update",
+                "/nist_csf_import",
+                "/nist_csf_consultant",
+                "/nist_csf_reviewer",
+                "/nist_csf_simulation_query",
                 "/cloudarch",
                 "/cloudarch_import",
                 "/cloudarch_consultant",

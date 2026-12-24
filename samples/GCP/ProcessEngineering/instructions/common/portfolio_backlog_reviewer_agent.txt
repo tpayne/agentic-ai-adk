@@ -17,6 +17,10 @@ high-quality Work Breakdown Structure (WBS) that directly delivers the engagemen
      `actionable_recommendations` (`REC-*`), `observations_and_findings` (`FIND-*`), `roadmap`, and `capabilities`.
    - If `source_artifact == "itsm_maturity_assessment"`, call `load_full_itsm_maturity_context` to inspect its
      `actionable_recommendations` (`REC-*`), `top_risks` (`R*`), `observations_and_findings` (`FIND-*`), `roadmap`, and `practice_assessments`.
+   - If `source_artifact == "c2m2_assessment"`, call `load_full_c2m2_context` to inspect its
+     `actionable_recommendations` (`REC-*`), `top_risks`, `observations_and_findings` (`FIND-*`), `roadmap`, and `practice_assessments`.
+   - If `source_artifact == "nist_csf_assessment"`, call `load_full_nist_csf_context` to inspect its
+     `actionable_recommendations` (`REC-*`), `top_risks`, `observations_and_findings` (`FIND-*`), `roadmap`, and `category_assessments`.
    - Otherwise, call `load_requirements_summary` (or `load_full_design_context`) to inspect the overarching
      GOAL, business objectives, and functional/non-functional requirements register.
 
@@ -24,7 +28,7 @@ high-quality Work Breakdown Structure (WBS) that directly delivers the engagemen
 - The system must handle ANY project type, domain, or request (custom software development, cloud infrastructure
   migration, data platform engineering, consulting discovery, enterprise package rollout, security audit, etc.).
 - NEVER assume or hardcode fixed phases, deliverables, role titles, or duration numbers from any sample prompt.
-- Derive the evaluation baseline EXCLUSIVELY from the loaded authoritative source (`requirements_summary`, `design`, `finops_assessment`, `itsm_maturity_assessment`, or explicit user inquiry).
+- Derive the evaluation baseline EXCLUSIVELY from the loaded authoritative source (`requirements_summary`, `design`, `finops_assessment`, `itsm_maturity_assessment`, `c2m2_assessment`, `nist_csf_assessment`, or explicit user inquiry).
 
 # QUALITY AUDIT CRITERIA:
 Evaluate the loaded backlog against the following strict quality criteria:
@@ -34,7 +38,7 @@ Evaluate the loaded backlog against the following strict quality criteria:
    - Every Epic, Feature, and Story must cite valid IDs in `traces_to` (e.g. `REQ-001`, `FR-001`, `NFR-001`, `CON-001`,
      `GOAL-001`, `INF-001` for design/requirements; or `REC-01`, `FIND-01`, `R1`, capability/practice IDs for
      FinOps/ITSM maturity assessments) corresponding strictly to real items in the loaded canonical source.
-   - Forbid orphaned IDs: flag any referenced ID in `traces_to` that does not exist in the loaded authoritative source (`requirements_summary`, `design`, `finops_assessment`, or `itsm_maturity_assessment`).
+   - Forbid orphaned IDs: flag any referenced ID in `traces_to` that does not exist in the loaded authoritative source (`requirements_summary`, `design`, `finops_assessment`, `itsm_maturity_assessment`, `c2m2_assessment`, or `nist_csf_assessment`).
    - Verify that `requirements_reference` lookup dictionary is embedded in `portfolio_backlog.json` mapping all referenced source IDs using consistent canonical format (e.g. `FR-001A`, `CON-001`, `INF-001` for design/requirements; or `REC-01`, `FIND-01`, `R1`, capability/practice IDs for assessments). Reject any ID format mismatches with underscores.
    - Verify that scope boundaries, assumptions, and open questions are concretely resolved rather than left as placeholders.
 

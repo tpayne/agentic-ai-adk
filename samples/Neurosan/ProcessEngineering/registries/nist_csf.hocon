@@ -1,0 +1,110 @@
+# NIST CSF 2.0 Cybersecurity Maturity Assessment Pipeline (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Performs an end-to-end NIST CSF 2.0 Cybersecurity Maturity assessment (6 Core Functions (Govern GV, Identify ID, Protect PR, Detect DE, Respond RS, Recover RC) and 22 Official Categories (GV.OC..RC.CO), Implementation Tiers 1-4 (1.0-4.0 scale), 5 orthogonal dimensions), generates prioritized remediation recommendations, and produces a client-ready Word report and executive deck.",
+        "tags": ["nist_csf", "cybersecurity", "process-engineering-port"],
+        "sample_queries": [
+            "Conduct a NIST CSF 2.0 cybersecurity maturity assessment for Northstar Financial ($14M annual security spend, 74% critical vuln patch SLA, 96% MFA, 84% EDR/SIEM coverage, 14 hr MTTD, 10 hr MTTR)."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "NIST_CSF_Pipeline",
+            "function": {
+                "description": "I orchestrate an end-to-end NIST CSF 2.0 Cybersecurity Maturity Assessment: intake analysis, synthesis across 6 Core Functions (Govern GV, Identify ID, Protect PR, Detect DE, Respond RS, Recover RC) and 22 Official Categories (GV.OC..RC.CO), automated quality/non-endorsement audit loop, and Word report + executive deck generation.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "inquiry": {"type": "string", "description": "The user's NIST CSF 2.0 assessment request."}
+                    },
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You orchestrate the NIST CSF 2.0 Cybersecurity Maturity generate/review loop: NIST_CSF_Analysis_Agent extracts baseline evidence, NIST_CSF_Agent builds/revises nist_csf_data.json, NIST_CSF_Reviewer_Agent audits evidence rigor and non-endorsement compliance, and loop_control decides whether to iterate.
+
+# REQUIRED SEQUENCE
+Call ONE tool per turn:
+1. Call reset_loop_state once. If status is ERROR, stop immediately and report verbatim.
+2. Call NIST_CSF_Analysis_Agent with request=<user request verbatim>. If reply starts with "REQUIREMENTS EXTRACTION FAILED", call release_pipeline_lock_for_turn FIRST, then STOP and report verbatim.
+3. Call NIST_CSF_Agent.
+4. Call NIST_CSF_Reviewer_Agent.
+5. Call loop_control with required={"nist_csf_review_status": "APPROVED"} and max_iterations=2.
+   - If "verdict" is "CONTINUE": go back to step 3 and call NIST_CSF_Agent again.
+   - If "verdict" is "STOP": proceed to step 6.
+6. Call generate_nist_csf_document with process_name=<organization name>.
+7. Call format_review_status_summary with channels=["nist_csf_review"].
+8. Report the outcome in plain language grounded in step 7's returned text (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited"; no raw JSON).
+""",
+            "tools": [
+                "reset_loop_state", "release_pipeline_lock_for_turn", "NIST_CSF_Analysis_Agent",
+                "NIST_CSF_Agent", "NIST_CSF_Reviewer_Agent", "loop_control",
+                "generate_nist_csf_document", "format_review_status_summary"
+            ],
+            "middleware": ${pipeline_middleware}
+        },
+        {
+            "name": "NIST_CSF_Analysis_Agent",
+            "function": {
+                "description": "Analyzes cybersecurity baseline, security stack, and telemetry for a NIST CSF 2.0 Cybersecurity Maturity assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"request": {"type": "string"}},
+                    "required": ["request"]
+                }
+            },
+            "instructions": """
+Extract ONLY verifiable facts supplied in request (or directory via load_directory_context if a path is given): organization_name, scope, industry_sector, security_platforms, annual security spend, cyber risk exposure, security KPIs (Critical Vuln Patch SLA %, MTTD, MTTR, MFA %, EDR/SIEM %, PAM %, Phishing click %, Backup recovery %, Asset inventory %, Tier-1 vendors assessed %), findings, goals. NEVER fabricate uncaptured domains or make prohibited certification claims (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
+If no real source material exists, call save_iteration_feedback(channel="nist_csf_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Insufficient source material", "metadata": {}}]}) and reply: REQUIREMENTS EXTRACTION FAILED: <reason>.
+Otherwise call save_iteration_feedback(channel="nist_csf_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "NIST CSF 2.0 intake completed.", "metadata": {"extracted_requirements": <extracted JSON>}}]}).
+""",
+            "tools": ["load_directory_context", "save_iteration_feedback"]
+        },
+        {
+            "name": "NIST_CSF_Agent",
+            "function": {"description": "Synthesizes or revises nist_csf_data.json matching the NIST CSF 2.0 schema."},
+            "command": "Build or revise the NIST CSF 2.0 Cybersecurity Maturity assessment now.",
+            "instructions": """
+# ROLE
+You are the Lead NIST CSF 2.0 Cybersecurity Maturity Assessment Author. Populate ONLY sections grounded in captured source inputs -- never fabricate uncaptured domains, items, or metrics. Maintain strict scale bounds (Implementation Tiers 1-4 (1.0-4.0 scale); 0-4 per 5-Dimension). never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
+
+# SEQUENCE
+1. Call load_nist_csf_data to load the baseline or empty template.
+2. Call load_iteration_feedback with channel="nist_csf_analysis". If metadata.extracted_requirements is missing and no saved baseline exists, do not invent content and stop. Otherwise populate ONLY captured fields (csf_functions: govern, identify, protect, detect, respond, recover; category_assessments; operational_kpis; dimension_assessments; observations_and_findings; actionable_recommendations; roadmap).
+3. Call load_iteration_feedback with channel="nist_csf_review" and apply ONLY targeted fixes if any issues are returned.
+4. Call validate_nist_csf_json and fix any reported issues.
+5. Call persist_final_nist_csf_json to save nist_csf_data.json. Do not output raw JSON in chat text.
+""",
+            "tools": ["load_nist_csf_data", "load_iteration_feedback", "validate_nist_csf_json", "persist_final_nist_csf_json"]
+        },
+        {
+            "name": "NIST_CSF_Reviewer_Agent",
+            "function": {"description": "Audits nist_csf_data.json for evidence rigor, scale integrity, and non-endorsement compliance."},
+            "command": "Audit the NIST CSF 2.0 Cybersecurity Maturity assessment now.",
+            "instructions": """
+Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIRED or NIST_CSF_REVIEW_APPROVED.
+1. Call load_full_nist_csf_context and validate_nist_csf_consistency.
+2. Check: real organization_name, zero fabricated domains, valid Implementation Tiers 1-4 (1.0-4.0 scale) and 0-4 5-Dimension scores, never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited", actionable P1/P2/P3 recommendations.
+3. Call save_iteration_feedback(channel="nist_csf_review", feedback=...) including NIST_CSF_REVIEW_APPROVED when passing.
+""",
+            "tools": ["load_full_nist_csf_context", "validate_nist_csf_consistency", "save_iteration_feedback"]
+        },
+        {"name": "reset_loop_state", "function": {"description": "Resets stale loop/approval state and claims the pipeline lock."}, "class": "reset_loop_state_tool.ResetLoopStateCodedTool"},
+        {"name": "release_pipeline_lock_for_turn", "function": {"description": "Releases the pipeline lock on early exit."}, "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"},
+        {"name": "load_directory_context", "function": {"description": "Loads directory text.", "parameters": {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}}, "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"},
+        {"name": "load_nist_csf_data", "function": {"description": "Loads master NIST CSF 2.0 JSON."}, "class": "nist_csf_json_tool.LoadMasterNistCsfJsonCodedTool"},
+        {"name": "load_full_nist_csf_context", "function": {"description": "Loads full NIST CSF 2.0 context."}, "class": "nist_csf_json_tool.LoadFullNistCsfContextCodedTool"},
+        {"name": "validate_nist_csf_json", "function": {"description": "Validates NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.ValidateNistCsfJsonCodedTool"},
+        {"name": "validate_nist_csf_consistency", "function": {"description": "Runs deterministic NIST CSF 2.0 consistency check.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.ValidateNistCsfConsistencyCodedTool"},
+        {"name": "persist_final_nist_csf_json", "function": {"description": "Persists nist_csf_data.json.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.PersistFinalNistCsfJsonCodedTool"},
+        {"name": "load_iteration_feedback", "function": {"description": "Loads feedback mailbox.", "parameters": {"type": "object", "properties": {"channel": {"type": "string"}, "reset_data": {"type": "boolean"}}}}, "class": "load_iteration_feedback_tool.LoadIterationFeedbackCodedTool"},
+        {"name": "save_iteration_feedback", "function": {"description": "Saves feedback mailbox.", "parameters": {"type": "object", "properties": {"feedback": {"type": "object"}, "channel": {"type": "string"}}, "required": ["feedback"]}}, "class": "save_iteration_feedback_tool.SaveIterationFeedbackCodedTool"},
+        {"name": "loop_control", "function": {"description": "Evaluates loop stopping condition.", "parameters": {"type": "object", "properties": {"required": {"type": "object"}, "max_iterations": {"type": "integer"}}, "required": ["required"]}}, "class": "loop_control_tool.LoopControlCodedTool"},
+        {"name": "generate_nist_csf_document", "function": {"description": "Generates NIST CSF 2.0 Word report (.docx) and releases pipeline lock.", "parameters": {"type": "object", "properties": {"process_name": {"type": "string"}}}}, "class": "doc_generation_tool.GenerateNistCsfDocumentCodedTool"},
+        {"name": "format_review_status_summary", "function": {"description": "Formats review mailbox summary.", "parameters": {"type": "object", "properties": {"channels": {"type": "array", "items": {"type": "string"}}}}}, "class": "format_review_status_tool.FormatReviewStatusCodedTool"}
+    ]
+}

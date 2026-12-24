@@ -1,0 +1,65 @@
+# Sample --topics-config for deterministic_extractor.py --schema-type nist_csf
+#
+# Maps matched statements from source documents into NIST CSF 2.0 assessment JSON
+# (nist_csf_data.json) via process_toolkit.nist_csf.etl.etl_merge_nist_csf_extractions.
+#
+# `schema_target.kind`:
+#   observation            -> top-level observations_and_findings[]
+#   recommendation         -> top-level actionable_recommendations[]
+#   domain_finding         -> csf_functions.<function_key>.findings[]
+#   domain_recommendation  -> csf_functions.<function_key>.recommendations[]
+#   practice_evidence      -> category_assessments[] matching NIST CSF 2.0 Category id (e.g. GV.SC, PR.AA, DE.CM)
+
+organization_name: null
+
+topics:
+  - name: "Supply Chain & Third-Party Cyber Risk Gaps"
+    schema_target:
+      kind: observation
+      domain: "Govern (GV)"
+      severity: High
+    seed_phrases:
+      - "third-party cyber risk"
+      - "vendor security questionnaires"
+      - "supply chain risk management"
+    match_patterns:
+      - '\b(?:vendor|supplier|third[- ]party|supply chain).{0,60}(?:risk|audit|gap|unassessed|review)\b'
+    sentiment_filter: negative
+
+  - name: "Immutable Backup & Recovery Verification Recommendation"
+    schema_target:
+      kind: recommendation
+      domain: "Recover (RC)"
+      priority: P1
+      effort: Medium
+    seed_phrases:
+      - "immutable offline backups"
+      - "quarterly recovery restore testing"
+      - "ransomware recovery drills"
+    match_patterns:
+      - '\b(?:recommend\w*|should|must|plan to)\b.{0,100}\b(?:backup|immutable|recovery|restore|RTO|RPO)\w*\b'
+    sentiment_filter: any
+
+  - name: "Continuous Security Monitoring & SIEM Blind Spots"
+    schema_target:
+      kind: domain_finding
+      domain: "detect"
+    seed_phrases:
+      - "SIEM log ingestion gap"
+      - "alert fatigue"
+      - "mean time to detect"
+    sentiment_filter: negative
+
+  - name: "Identity Management & Access Control Category Evidence"
+    schema_target:
+      kind: practice_evidence
+      id: "PR.AA"
+    seed_phrases: []
+    sentiment_filter: any
+
+  - name: "Continuous Monitoring Category Evidence"
+    schema_target:
+      kind: practice_evidence
+      id: "DE.CM"
+    seed_phrases: []
+    sentiment_filter: any

@@ -13,6 +13,8 @@ from process_interface.docgen.generation import create_standard_doc_from_file as
 from process_interface.docgen.presentation import create_executive_deck as _shared_create_executive_deck
 from process_interface.finops.validation import FinOpsMissingCriticalDataError
 from process_interface.itsm_maturity.validation import ItsmMaturityMissingCriticalDataError
+from process_interface.c2m2.validation import C2M2MissingCriticalDataError
+from process_interface.nist_csf.validation import NistCsfMissingCriticalDataError
 
 from .agent_wrappers import ProcessAgent
 from .utils_agent import release_pipeline_lock_for_turn
@@ -55,7 +57,12 @@ def create_executive_deck(
     from the current session's analysis data. process_name is an optional fallback title."""
     try:
         return _shared_create_executive_deck(process_name=process_name, schema_type=schema_type)
-    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
+    except (
+        FinOpsMissingCriticalDataError,
+        ItsmMaturityMissingCriticalDataError,
+        C2M2MissingCriticalDataError,
+        NistCsfMissingCriticalDataError,
+    ) as e:
         return f"ERROR: {e}"
 
 

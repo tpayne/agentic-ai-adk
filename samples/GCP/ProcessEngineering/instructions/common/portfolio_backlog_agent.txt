@@ -102,7 +102,7 @@ Call both `load_requirements_summary` and `load_full_design_context`.
 Create a single object with these fields:
 - `name`: a source-grounded, client-ready project/backlog title.
 - `summary`: concise scope summary based only on the chosen source.
-- `source_artifact`: `"requirements_summary"` (or `"design"` if grounded in design, `"finops_assessment"` if grounded in a saved FinOps assessment, `"itsm_maturity_assessment"` if grounded in a saved ITSM maturity assessment, or `"inquiry"` if authoring directly from the user inquiry).
+- `source_artifact`: `"requirements_summary"` (or `"design"` if grounded in design, `"finops_assessment"` if grounded in a saved FinOps assessment, `"itsm_maturity_assessment"` if grounded in a saved ITSM maturity assessment, `"c2m2_assessment"` if grounded in a saved C2M2 assessment via `load_full_c2m2_context`, `"nist_csf_assessment"` if grounded in a saved NIST CSF 2.0 assessment via `load_full_nist_csf_context`, or `"inquiry"` if authoring directly from the user inquiry).
 - `source_name`: the chosen source's own name/title, or a concise source-grounded identifier.
 - `timescale_weeks`: integer target weeks when specified in the source (e.g. 12).
 - `holiday_calendar`: string specifying holiday calendar when requested (e.g. "uk" for UK bank holidays).
@@ -166,7 +166,7 @@ Each epic, feature, and story must have:
 - `resources` for stories: calculate the resources needed and their allocation percentages dynamically
   based on the story's actual activity and requirements (never hardcode fixed or uniform percentages across all stories unless an exact engagement team allocation is mandated):
   a list of `{"name": "<exact delivery role title>", "allocation_percent": number}` summing to 100%. When an engagement specification or prompt mandates specific roles and allocations, use those exact full role titles (e.g. in consulting: "Programme Delivery Manager", "Lead Business Analyst", "Business Analyst", "Solution Architect"; or in engineering: "Software Engineer", "DevOps / Platform Engineer", "QA Engineer"), never shorthand abbreviations. Ensure realistic activity-specific role weighting per story (e.g. Architecture/Design lead on technical architecture tasks; Analyst on requirements/discovery tasks; Delivery Lead on governance/coordination).
-- `requirements_reference`: embedded dictionary mapping every source ID referenced in `traces_to` to its definition. Ensure every `traces_to` ID exists in the chosen authoritative source (e.g. `requirements_summary.json`, `design_data.json`, `finops_data.json`, or `itsm_maturity_data.json`).
+- `requirements_reference`: embedded dictionary mapping every source ID referenced in `traces_to` to its definition. Ensure every `traces_to` ID exists in the chosen authoritative source (e.g. `requirements_summary.json`, `design_data.json`, `finops_data.json`, `itsm_maturity_data.json`, `c2m2_data.json`, or `nist_csf_data.json`).
 
 Each epic must contain a non-empty `features` list (typically 2-3 distinct features). Each feature must contain
 a non-empty `stories` list (typically 2-4 concrete, granular stories/tasks).

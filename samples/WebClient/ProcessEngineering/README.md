@@ -278,7 +278,7 @@ The **Artefact Browser** tab is a read-only, hierarchical viewer for whichever p
 output the connected backend has on disk — `output/process_data.json`, `output/design_data.json`,
 `output/requirements_summary.json`, `output/proposal_response.json`,
 `output/test_specification.json`, `output/portfolio_backlog.json`, `output/ea_data.json`,
-`output/itsm_data.json`, `output/finops_data.json`, or `output/itsm_maturity_data.json` —
+`output/itsm_data.json`, `output/finops_data.json`, `output/itsm_maturity_data.json`, `output/c2m2_data.json`, or `output/nist_csf_data.json` —
 fetched via the new `GET /artifacts/<name>` endpoint above. Unlike the Chat and Agent Network tabs
 (built entirely from data already flowing over the streaming contract), this one needed a new
 backend route, since the web client is a static page with no filesystem access of its own: both
@@ -289,7 +289,7 @@ generated yet" apart from "here's an empty template".
 
 - A dropdown (**Process JSON** / **Design JSON** / **Requirements JSON** / **Proposal Response
   JSON** / **Test Specification JSON** / **Portfolio Backlog JSON** / **Enterprise Architecture JSON** / **ITSM
-  JSON** / **FinOps Assessment JSON** / **ITSM Maturity Assessment JSON**) picks which
+  JSON** / **FinOps Assessment JSON** / **ITSM Maturity Assessment JSON** / **C2M2 Cybersecurity Assessment JSON** / **NIST CSF 2.0 Assessment JSON**) picks which
   artifact to load — a plain `<select>` rather than a row of toggle buttons, so a future artefact
   type doesn't keep widening the toolbar. The icon-only refresh button (top-right of the toolbar,
   next to the dropdown) re-fetches the currently selected one on demand — this tab never
@@ -497,7 +497,7 @@ credential being carried cross-origin for a permissive CORS policy to leak.
     generated artifacts directly in chat (`cloudarch`, `process_flow_vsdx`, `design_flow_vsdx`,
     `cloudarch_vsdx`, `portfolio_backlog_project_plan`, `proposal_response_project_plan`,
     `portfolio_backlog_pert_cpm`, `proposal_response_pert_cpm`, plus auto-visualized `process`,
-    `design`, `itsm`, `finops`, `itsm_maturity`, and `enterprise_architecture` JSON artifacts) with
+    `design`, `itsm`, `finops`, `itsm_maturity`, `c2m2`, `nist_csf`, and `enterprise_architecture` JSON artifacts) with
     **Refresh** and **Diagrams Tab** shortcuts. For example:
     ```chart
     {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}

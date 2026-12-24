@@ -1,0 +1,31 @@
+# C2M2 v2.1 Cybersecurity Maturity Chunk Extractor (MAP half of multi-asset ETL)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Extracts verifiable C2M2 v2.1 Cybersecurity Maturity JSON fragments from ONE bounded chunk of a multi-asset directory import.",
+        "tags": ["c2m2", "cybersecurity", "process-engineering-port", "chunk-extraction"],
+        "sample_queries": [
+            "Extract C2M2 cybersecurity maturity assessment data from this chunk."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "C2M2_Chunk_Extractor_Agent",
+            "function": {
+                "description": "Extracts verifiable C2M2 data from ONE CHUNK without fabricating unmentioned domains.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The chunk text verbatim."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+You are a C2M2 v2.1 Cybersecurity Maturity ETL Chunk Extractor. Extract ONLY verifiable evidence found in THIS chunk. Never fabricate unmentioned domains, metrics, or scores. never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
+Return ONLY a single raw JSON object containing supported fields among: document_metadata, executive_summary, operational_kpis, c2m2_domains (asset_change_config, threat_vulnerability, risk_management, identity_access, situational_awareness, response_continuity, third_party_risk, workforce_management, cybersecurity_architecture, program_management), practice_assessments, dimension_assessments, observations_and_findings, actionable_recommendations, roadmap.
+""",
+            "tools": []
+        }
+    ]
+}

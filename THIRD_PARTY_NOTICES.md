@@ -18,6 +18,16 @@ The FinOps assessment schemas, questionnaire workbooks, visual maturity charts, 
 
 ---
 
+## 1b. U.S. Government Public-Domain Cybersecurity Frameworks — C2M2 v2.1 & NIST CSF 2.0
+
+The cybersecurity maturity assessment schemas, questionnaire workbooks, visual maturity charts, Word report sections, and PowerPoint slide decks structure assessments around two publicly published U.S. Government cybersecurity frameworks:
+
+- **Cybersecurity Capability Maturity Model (C2M2) Version 2.1**: Developed by the **U.S. Department of Energy (DOE) Office of Cybersecurity, Energy Security, and Emergency Response (CESER)** in partnership with **Carnegie Mellon University Software Engineering Institute (CMU SEI)** (10 Domains, 23 Practice Objectives, Maturity Indicator Levels MIL0–MIL3).
+- **NIST Cybersecurity Framework (CSF) 2.0 (NIST CSWP 29, February 2024)**: Published by the **National Institute of Standards and Technology (NIST)**, U.S. Department of Commerce (6 Core Functions: Govern, Identify, Protect, Detect, Respond, Recover; 22 Categories `GV.OC`–`RC.CO`; Implementation Tiers 1–4).
+- **Non-endorsement**: This project and its generated reports, spreadsheets, and slide decks are independent MIT-licensed open-source outputs. They are **not affiliated with, endorsed by, sponsored by, or certified by the U.S. Department of Energy, CESER, CMU SEI, NIST, or the U.S. Department of Commerce**.
+
+---
+
 ## 2. Third-Party Trademarks & Non-Affiliation
 
 All third-party product names, framework names, logos, and registered trademarks referenced across this repository remain the property of their respective owners. Use of these names is strictly descriptive and nominative and does **not** imply affiliation, sponsorship, endorsement, or certification:
@@ -42,4 +52,4 @@ Users building custom deployments or Docker images should still review transitiv
 
 ## 4. Illustrative Examples & Test Data
 
-All example organizations, individual persona names (such as `Claire Henderson`), RFPs, architectures, financials, and sample documents under `examples/` (such as `Acme HyperScale Cloud Corp`, `Meridian Global Services Ltd`, `Apex ServiceDesk Global`, `Apex Global IT Ops`, `Harborview Health Systems`, `Sinister Corp`, `MetroLink Regional Transit Authority`, and `Harborlight Digital`) are fictional, illustrative fixtures created solely to demonstrate and test the tooling.
+All example organizations, individual persona names (such as `Claire Henderson`), RFPs, architectures, financials, and sample documents under `examples/` (such as `Acme HyperScale Cloud Corp`, `Meridian Global Services Ltd`, `Apex ServiceDesk Global`, `Apex Global IT Ops`, `Harborview Health Systems`, `GridCore Energy Systems`, `Northstar Financial Group`, `Sinister Corp`, `MetroLink Regional Transit Authority`, and `Harborlight Digital`) are fictional, illustrative fixtures created solely to demonstrate and test the tooling.

@@ -28,6 +28,13 @@ from process_toolkit.itsm_maturity.validation import (
 )
 from process_toolkit.schema.finops_json import load_master_finops_json
 from process_toolkit.schema.itsm_maturity_json import load_master_itsm_maturity_json
+from process_toolkit.schema.c2m2_json import load_master_c2m2_json
+from process_toolkit.schema.nist_csf_json import load_master_nist_csf_json
+from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+from process_toolkit.c2m2.validation import has_any_captured_c2m2_data as _c2m2_has_data
+from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
+from process_toolkit.nist_csf.validation import has_any_captured_nist_csf_data as _nist_csf_has_data
+from process_toolkit.cyber_maturity.spec import CYBER_OPERATIONAL_KPI_BENCHMARKS
 
 logger = logging.getLogger("process_toolkit.assessment.baselines")
 
@@ -44,6 +51,7 @@ class _Domain(NamedTuple):
     label_scores: Dict[str, float]
     # field -> (display label, higher is better)
     kpis: Dict[str, Tuple[str, bool]]
+    derive_dims: Callable[[Dict[str, Any]], Optional[float]] = derive_maturity_from_5_dimensions
 
 
 _DOMAINS: Dict[str, _Domain] = {
@@ -75,6 +83,28 @@ _DOMAINS: Dict[str, _Domain] = {
         weights_key="practice_weights",
         label_scores=MATURITY_SCORE_MAP,
         kpis={k: (v["label"], v["higher_is_better"]) for k, v in OPERATIONAL_KPI_BENCHMARKS.items()},
+    ),
+    "c2m2": _Domain(
+        load=load_master_c2m2_json,
+        has_data=_c2m2_has_data,
+        domains_key="c2m2_domains",
+        items_key="practice_assessments",
+        item_name_key="practice",
+        weights_key="practice_weights",
+        label_scores=C2M2_SPEC.maturity_score_map,
+        kpis={k: (v["label"], v["higher_is_better"]) for k, v in CYBER_OPERATIONAL_KPI_BENCHMARKS.items()},
+        derive_dims=C2M2_SPEC.derive_score_from_dimensions,
+    ),
+    "nist_csf": _Domain(
+        load=load_master_nist_csf_json,
+        has_data=_nist_csf_has_data,
+        domains_key="csf_functions",
+        items_key="category_assessments",
+        item_name_key="category",
+        weights_key="category_weights",
+        label_scores=NIST_CSF_SPEC.maturity_score_map,
+        kpis={k: (v["label"], v["higher_is_better"]) for k, v in CYBER_OPERATIONAL_KPI_BENCHMARKS.items()},
+        derive_dims=NIST_CSF_SPEC.derive_score_from_dimensions,
     ),
 }
 
@@ -211,8 +241,8 @@ def _compare_items(spec: _Domain, before: Dict[str, Any], after: Dict[str, Any])
                 continue
             score = _number(row.get("current_score"))
             if score is None:
-                # ITSM practices may be scored through their five dimensions instead.
-                score = derive_maturity_from_5_dimensions(_dict(row.get("current_dimensions")))
+                # Practices/categories may be scored through their five dimensions instead.
+                score = spec.derive_dims(_dict(row.get("current_dimensions")))
             if name and score is not None:
                 scores[name.lower()] = (name, score)
         return scores

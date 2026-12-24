@@ -1,0 +1,147 @@
+{
+  "schema_version": "1.0.0",
+  "assessment_type": "c2m2",
+  "framework_version": "C2M2 v2.1 Aligned Cybersecurity Maturity Model",
+  "standard_reference": "U.S. DOE C2M2 v2.1 (10 Domains, MIL0–MIL3)",
+  "benchmark_metadata": {
+    "source": "Framework reference benchmark (illustrative C2M2 v2.1 model)",
+    "date": "2026-Q4",
+    "population": "Cross-industry mid-to-large enterprises and critical infrastructure operators",
+    "is_external_sourced": false,
+    "derivation_methodology": "Weighted average of all 23 C2M2 practice objective benchmarks (0.0–3.0 MIL scale).",
+    "disclaimer": "Reference values represent an internal illustrative C2M2 benchmark model unless replaced with licensed sector benchmark cohorts."
+  },
+  "assessment_metadata": {
+    "assessor": "",
+    "assessment_date": "",
+    "scope": "",
+    "tool_version": "1.0.0"
+  },
+  "scopes": [],
+  "practice_weights": {},
+  "practice_assessments": [],
+  "dimension_assessments": [],
+  "operational_kpis": {},
+  "assessment_confidence": {
+    "overall_confidence_pct": null,
+    "overall_confidence_label": "",
+    "by_area": []
+  },
+  "stakeholder_interviews": [],
+  "top_risks": [],
+  "questionnaire_responses": [],
+  "maturity_history": [],
+  "document_metadata": {
+    "document_id": "",
+    "organization_name": "",
+    "title": "",
+    "version": "1.0",
+    "status": "draft",
+    "assessor": "",
+    "assessment_date": "",
+    "recipient_name": "",
+    "recipient_title": "",
+    "industry_sector": "",
+    "security_platforms": [],
+    "scope": ""
+  },
+  "executive_summary": {
+    "overall_maturity": "",
+    "maturity_score": null,
+    "target_maturity_score": null,
+    "future_maturity_score": null,
+    "industry_benchmark_score": null,
+    "overall_confidence_pct": null,
+    "annual_security_spend_estimate": "",
+    "annual_security_spend_usd": null,
+    "annual_cyber_risk_exposure_estimate": "",
+    "annual_cyber_risk_exposure_usd": null,
+    "annual_security_incidents": "",
+    "annual_security_incidents_count": null,
+    "currency": "",
+    "estimated_risk_reduction_percentage": "",
+    "estimated_risk_reduction_pct_min": null,
+    "estimated_risk_reduction_pct_max": null,
+    "estimated_annual_savings_usd_min": null,
+    "estimated_annual_savings_usd_expected": null,
+    "estimated_annual_savings_usd_max": null,
+    "security_team_fte_count": "",
+    "primary_security_platforms": "",
+    "key_strengths": [],
+    "critical_gaps": [],
+    "executive_takeaway": "",
+    "top_10_priority_actions": []
+  },
+  "c2m2_domains": {
+    "asset_change_config": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": "",
+      "asset_inventory_completeness_percentage": ""
+    },
+    "threat_vulnerability": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": "",
+      "critical_vuln_patch_sla_percentage": ""
+    },
+    "risk_management": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": ""
+    },
+    "identity_access": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": "",
+      "mfa_coverage_percentage": "",
+      "privileged_access_pam_percentage": ""
+    },
+    "situational_awareness": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": "",
+      "edr_siem_asset_coverage_percentage": ""
+    },
+    "response_continuity": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": "",
+      "mttd_hours": "",
+      "mttr_containment_hours": "",
+      "backup_recovery_test_success_percentage": ""
+    },
+    "third_party_risk": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": "",
+      "third_party_tier1_assessed_percentage": ""
+    },
+    "workforce_management": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": "",
+      "phishing_simulation_click_rate_percentage": ""
+    },
+    "cybersecurity_architecture": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": ""
+    },
+    "program_management": {
+      "maturity": "",
+      "findings": "",
+      "recommendations": ""
+    }
+  },
+  "maturity_matrix": [],
+  "observations_and_findings": [],
+  "actionable_recommendations": [],
+  "roadmap": {
+    "phase_1_quick_wins": [],
+    "phase_2_foundations": [],
+    "phase_3_scale_and_culture": []
+  },
+  "adoption_playbook": {},
+  "glossary_and_references": []
+}

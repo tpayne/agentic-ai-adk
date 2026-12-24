@@ -495,6 +495,12 @@ finops_stop_if_ready = _build_stop_if_ready(lambda: {"finops_review_status": "AP
 # ITSM_Maturity_Reviewer_Agent writes itsm_maturity_review_status
 itsm_maturity_stop_if_ready = _build_stop_if_ready(lambda: {"itsm_maturity_review_status": "APPROVED"})
 
+# C2M2_Reviewer_Agent writes c2m2_review_status
+c2m2_stop_if_ready = _build_stop_if_ready(lambda: {"c2m2_review_status": "APPROVED"})
+
+# NIST_CSF_Reviewer_Agent writes nist_csf_review_status
+nist_csf_stop_if_ready = _build_stop_if_ready(lambda: {"nist_csf_review_status": "APPROVED"})
+
 def _reset_stop_counter(counter_path: str):
     """Reset the persistent stop counter."""
     try:

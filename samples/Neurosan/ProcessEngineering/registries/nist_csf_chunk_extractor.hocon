@@ -1,0 +1,31 @@
+# NIST CSF 2.0 Cybersecurity Maturity Chunk Extractor (MAP half of multi-asset ETL)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Extracts verifiable NIST CSF 2.0 Cybersecurity Maturity JSON fragments from ONE bounded chunk of a multi-asset directory import.",
+        "tags": ["nist_csf", "cybersecurity", "process-engineering-port", "chunk-extraction"],
+        "sample_queries": [
+            "Extract NIST CSF 2.0 cybersecurity maturity assessment data from this chunk."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "NIST_CSF_Chunk_Extractor_Agent",
+            "function": {
+                "description": "Extracts verifiable NIST CSF 2.0 data from ONE CHUNK without fabricating unmentioned domains.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The chunk text verbatim."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+You are a NIST CSF 2.0 Cybersecurity Maturity ETL Chunk Extractor. Extract ONLY verifiable evidence found in THIS chunk. Never fabricate unmentioned domains, metrics, or scores. never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
+Return ONLY a single raw JSON object containing supported fields among: document_metadata, executive_summary, operational_kpis, csf_functions (govern, identify, protect, detect, respond, recover), category_assessments, dimension_assessments, observations_and_findings, actionable_recommendations, roadmap.
+""",
+            "tools": []
+        }
+    ]
+}

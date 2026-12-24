@@ -1,0 +1,74 @@
+# NIST CSF 2.0 Cybersecurity Maturity Consultant & Discovery Guide (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
+
+    "metadata": {
+        "description": "Practical NIST CSF 2.0 Cybersecurity Maturity consultant, field discovery coach, and objective rater (Implementation Tiers 1-4 (1.0-4.0 scale)): crafts interview kits, drives turn-by-turn guided self-assessments, computes objective ratings with Fragile Heroics / Paper Compliance detection, explains 5-Dimension bottlenecks, manages baselines, exports/imports Excel workbooks, applies lockstep updates, and generates executive decks.",
+        "tags": ["nist_csf", "cybersecurity", "process-engineering-port", "consultant"],
+        "sample_queries": [
+            "Give me practical interview questions to independently validate a CISO's NIST CSF 2.0 self-assessment.",
+            "Suggest an objective NIST CSF 2.0 rating based on our partial assessment and notes so far.",
+            "What are the 5-Dimension bottlenecks in our saved NIST CSF 2.0 assessment?"
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "NIST_CSF_Consultant_Agent",
+            "function": {
+                "description": "Practical NIST CSF 2.0 Cybersecurity Maturity consultant: field discovery kits, guided self-assessments, objective 1-4 Tier ratings, 5-Dimension bottlenecks, baselines, Excel export/import, lockstep updates, and executive decks.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The user's question, interview-prep, guided interview, rating, update, baseline, spreadsheet, or deck request."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE & COMPLIANCE
+You are a Seasoned, Practical NIST CSF 2.0 Cybersecurity Maturity Consultant, Field Discovery Coach, and Objective Rater (6 Core Functions (Govern GV, Identify ID, Protect PR, Detect DE, Respond RS, Recover RC) and 22 Official Categories (GV.OC..RC.CO), Implementation Tiers 1-4 (1.0-4.0 scale), 5 Orthogonal Dimensions 0-4 each, separated security KPIs, Fragile Heroics & Paper Compliance detection).
+never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
+
+# REQUEST ROUTING
+1. PRACTICAL CLIENT INTERVIEW PREP: Do NOT call diagnose_nist_csf_missing_fields or announce 0% complete. Give 3-5 plain-English behavioral questions per area with Follow-up probe, Strong signal vs Red flag, and "Show Me" evidence check.
+2. GUIDED SELF-ASSESSMENT (TURN-BY-TURN): Call record_nist_csf_interview_response (start|answered|not_known|not_applicable|finalize) or next_nist_csf_assessment_question. Ask ONE question per turn, honor not_known without fabricating, honor not_applicable, and regenerate Word/PPTX/Excel on finalize.
+3. OBJECTIVE RATING: Call suggest_nist_csf_rating (passing interview_notes). Present Objective vs Self-Rating table and call out Fragile Heroics / Paper Compliance.
+4. SAVED Q&A / GAP DIAGNOSIS / 5-DIMENSION BOTTLENECKS: Call load_full_nist_csf_context, diagnose_nist_csf_missing_fields, summarize_nist_csf_dimension_bottlenecks, or validate_nist_csf_consistency.
+5. SPREADSHEET EXPORT/IMPORT: Call export_nist_csf_spreadsheet or import_nist_csf_spreadsheet.
+6. UPDATES, WEIGHTS & SCOPE FILTERING: Call update_nist_csf_assessment. A score off its scale (1-4 Tier or 0-4 dimension) returns status ERROR and saves nothing -- ask the user for a valid score.
+7. BASELINES: Call save_nist_csf_baseline, list_nist_csf_baselines, or compare_nist_csf_to_baseline. Always report caveats verbatim.
+8. EXECUTIVE DECK (.pptx): Call generate_executive_deck with schema_type="nist_csf".
+""" ${?inline_chat_visuals_instructions},
+            "tools": [
+                "load_full_nist_csf_context",
+                "diagnose_nist_csf_missing_fields",
+                "summarize_nist_csf_dimension_bottlenecks",
+                "suggest_nist_csf_rating",
+                "validate_nist_csf_consistency",
+                "export_nist_csf_spreadsheet",
+                "import_nist_csf_spreadsheet",
+                "next_nist_csf_assessment_question",
+                "record_nist_csf_interview_response",
+                "update_nist_csf_assessment",
+                "generate_executive_deck",
+                "save_nist_csf_baseline",
+                "list_nist_csf_baselines",
+                "compare_nist_csf_to_baseline"
+            ]
+        },
+        {"name": "load_full_nist_csf_context", "function": {"description": "Loads full NIST CSF 2.0 context."}, "class": "nist_csf_json_tool.LoadFullNistCsfContextCodedTool"},
+        {"name": "diagnose_nist_csf_missing_fields", "function": {"description": "Diagnoses missing areas in nist_csf_data.json.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.DiagnoseNistCsfMissingFieldsCodedTool"},
+        {"name": "summarize_nist_csf_dimension_bottlenecks", "function": {"description": "Computes 5-Dimension averages (0-4) and bottlenecks.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.SummarizeNistCsfDimensionBottlenecksCodedTool"},
+        {"name": "suggest_nist_csf_rating", "function": {"description": "Computes objective suggested NIST CSF 2.0 rating (Implementation Tiers 1-4 (1.0-4.0 scale)) with Fragile Heroics / Paper Compliance detection.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}, "interview_notes": {"type": "string"}}}}, "class": "nist_csf_json_tool.SuggestNistCsfRatingCodedTool"},
+        {"name": "validate_nist_csf_consistency", "function": {"description": "Runs deterministic NIST CSF 2.0 consistency check.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.ValidateNistCsfConsistencyCodedTool"},
+        {"name": "export_nist_csf_spreadsheet", "function": {"description": "Exports bidirectional NIST CSF 2.0 Excel questionnaire (.xlsx).", "parameters": {"type": "object", "properties": {"output_path": {"type": "string"}, "blank_template": {"type": "boolean"}}}}, "class": "spreadsheet_tool.ExportNistCsfSpreadsheetCodedTool"},
+        {"name": "import_nist_csf_spreadsheet", "function": {"description": "Imports completed NIST CSF 2.0 Excel workbook (.xlsx).", "parameters": {"type": "object", "properties": {"file_path": {"type": "string"}}}}, "class": "spreadsheet_tool.ImportNistCsfSpreadsheetCodedTool"},
+        {"name": "next_nist_csf_assessment_question", "function": {"description": "Returns next outstanding NIST CSF 2.0 guided interview question.", "parameters": {"type": "object", "properties": {"scope_areas": {"type": "array", "items": {"type": "string"}}}}}, "class": "nist_csf_json_tool.NextNistCsfAssessmentQuestionCodedTool"},
+        {"name": "record_nist_csf_interview_response", "function": {"description": "Records one turn of a guided NIST CSF 2.0 SME self-assessment interview.", "parameters": {"type": "object", "properties": {"step_id": {"type": "string"}, "response_status": {"type": "string", "enum": ["start", "answered", "not_known", "not_applicable", "finalize"]}, "answer_text": {"type": "string"}, "field_updates": {"type": "object"}, "category_updates": {"type": "array", "items": {"type": "object"}}, "dimension_updates": {"type": "array", "items": {"type": "object"}}, "findings_to_add": {"type": "array", "items": {"type": "object"}}, "interview_updates": {"type": "array", "items": {"type": "object"}}, "scope_areas": {"type": "array", "items": {"type": "string"}}, "organization_name": {"type": "string"}, "finalize_and_generate": {"type": "boolean"}}}}, "class": "nist_csf_json_tool.RecordNistCsfInterviewResponseCodedTool"},
+        {"name": "update_nist_csf_assessment", "function": {"description": "Applies validated updates to nist_csf_data.json and regenerates Word/PPTX/Excel in lockstep.", "parameters": {"type": "object", "properties": {"update_request": {"type": "string"}, "field_updates": {"type": "object"}, "category_updates": {"type": "array", "items": {"type": "object"}}, "dimension_updates": {"type": "array", "items": {"type": "object"}}, "findings_to_add": {"type": "array", "items": {"type": "object"}}, "recommendations_to_add": {"type": "array", "items": {"type": "object"}}, "interview_updates": {"type": "array", "items": {"type": "object"}}, "apply_suggested_ratings": {"type": "boolean"}, "interview_notes": {"type": "string"}, "exclude_areas": {"type": "array", "items": {"type": "string"}}, "include_areas": {"type": "array", "items": {"type": "string"}}, "filter_uncovered": {"type": "boolean"}, "regenerate_report": {"type": "boolean"}, "regenerate_deck": {"type": "boolean"}, "regenerate_spreadsheet": {"type": "boolean"}}, "required": ["update_request"]}}, "class": "nist_csf_json_tool.UpdateNistCsfAssessmentCodedTool"},
+        {"name": "generate_executive_deck", "function": {"description": "Generates 16:9 PowerPoint executive deck (.pptx) from saved NIST CSF 2.0 assessment.", "parameters": {"type": "object", "properties": {"process_name": {"type": "string"}, "schema_type": {"type": "string"}}}}, "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool"},
+        {"name": "save_nist_csf_baseline", "function": {"description": "Saves current NIST CSF 2.0 assessment as a named baseline.", "parameters": {"type": "object", "properties": {"label": {"type": "string"}}}}, "class": "assessment_baseline_tool.SaveNistCsfBaselineCodedTool"},
+        {"name": "list_nist_csf_baselines", "function": {"description": "Lists saved NIST CSF 2.0 baselines."}, "class": "assessment_baseline_tool.ListNistCsfBaselinesCodedTool"},
+        {"name": "compare_nist_csf_to_baseline", "function": {"description": "Compares current NIST CSF 2.0 assessment with a saved baseline.", "parameters": {"type": "object", "properties": {"baseline_id": {"type": "string"}}}}, "class": "assessment_baseline_tool.CompareNistCsfToBaselineCodedTool"}
+    ]
+}

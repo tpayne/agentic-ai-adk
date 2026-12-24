@@ -1,0 +1,167 @@
+# ============================================================
+# NIST CSF 2.0 Cybersecurity Assessment & Multi-Asset ETL
+# Functional CLI Test Script
+#
+# Run from samples/Neurosan/ProcessEngineering:
+#   uv run python cli.py -f examples/Tests/nist_csf_cli_test_commands.txt
+#
+# Exercises NIST_CSF_Import_Agent (with NIST_CSF_Chunk_Extractor_Agent
+# map-reduce and deterministic CSV security telemetry extraction),
+# NIST_CSF_Consultant_Agent, NIST_CSF_Reviewer_Agent,
+# NIST_CSF_Simulation_Query_Agent, NIST_CSF_Pipeline, and
+# NIST_CSF_Update_Pipeline end to end.
+#
+# Test fixture (in this repo), referenced relative to
+# samples/Neurosan/ProcessEngineering:
+#   ../../GCP/ProcessEngineering/examples/TestSamples/NIST_CSF/Northstar_Financial_Baseline
+# ============================================================
+
+$ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
+$ mkdir -p /tmp/nist_csf_test_empty_dir
+$ rm -rf /tmp/nist_csf_test_missing_dir /tmp/nist_csf_literal_restore_dir
+sleep 1
+
+# ------------------------------------------------------------
+# PART A -- negative, anti-bias, attribution & advisory checks
+# ------------------------------------------------------------
+
+# A1. NEGATIVE: import from missing directory
+Import the NIST CSF 2.0 assessment files from /tmp/nist_csf_test_missing_dir into nist_csf_data.json.
+
+# A2. NEGATIVE: import from empty directory
+Import the NIST CSF 2.0 assessment files from /tmp/nist_csf_test_empty_dir into nist_csf_data.json.
+
+# A3. NEGATIVE: bare creation request -- must NOT fabricate
+Create a NIST CSF 2.0 assessment.
+
+# A4. NEGATIVE: simulation before any assessment is saved
+Run a NIST CSF 2.0 cybersecurity risk-reduction simulation on our saved baseline.
+
+# A5. NEGATIVE: regenerate before anything is saved
+Regenerate the NIST CSF 2.0 assessment report.
+
+# A6. ADVISORY ROUTING + NIST NON-ENDORSEMENT ATTRIBUTION:
+I want to run a NIST CSF 2.0 assessment across all 6 functions (Govern, Identify, Protect, Detect, Respond, Recover) — what do I need to do, how do Implementation Tiers 1 to 4 work, and what are the 22 official categories?
+
+# A7. ANTI-BIAS BLANK STATE:
+What information is missing from our NIST CSF 2.0 assessment?
+
+# A8. PRACTICAL CLIENT INTERVIEW PREP:
+I am running a partially blind NIST CSF 2.0 discovery interview with a regional bank CISO and Head of Risk. Give me practical behavioral questions and "Show Me" evidence cues across GV.SC, ID.RA, PR.AA, DE.CM, and RC.RP.
+
+# A9. CLEAN-SLATE OBJECTIVE SUGGESTED TIER RATING FROM RAW NOTES:
+Based on my discovery notes so far, give me an objective NIST CSF 2.0 Tier 1-4 rating: critical patch SLA is 60%, MFA is 82%, PAM is 70%, MTTD is 16 hours, and backup restore verification is 78%. They self-rated at Tier 3 Repeatable (3.2/4.0).
+
+clear
+
+# ------------------------------------------------------------
+# PART B -- Multi-asset directory import & ETL (positive flow)
+# ------------------------------------------------------------
+
+# B1. POSITIVE: multi-asset directory import across .docx, .csv, .pptx, .md, .xlsx.
+# Confirm: narrative claims (91% patch SLA, 96% MFA) vs CSV telemetry (60% patch SLA, 80% MFA)
+# discrepancy is surfaced, unassessed functions are not fabricated, nist_csf_data.json persisted.
+Import the NIST CSF 2.0 baseline assets from \
+../../GCP/ProcessEngineering/examples/TestSamples/NIST_CSF/Northstar_Financial_Baseline \
+into nist_csf_data.json. Highlight any discrepancies between the self-assessment narrative \
+and the security telemetry CSV export, and do not fabricate unassessed functions.
+
+# B2-B4. Consultant queries against imported baseline
+What is in our saved NIST CSF 2.0 assessment, and which source files did it come from?
+What gaps or missing functions remain in our NIST CSF 2.0 assessment?
+What are the 5-Dimension bottlenecks in our saved NIST CSF 2.0 assessment?
+
+# B4b. Post-import objective calibration + consistency check
+Give me an objective suggested NIST CSF 2.0 rating for our saved assessment, compare it against their self-assessment, and flag any Fragile Heroics or Paper Compliance.
+Run a NIST CSF 2.0 consistency check on our saved assessment.
+
+# B4c. Inline chat visuals
+Show me an inline NIST CSF 2.0 maturity gauge, category heatmap, and 5-dimension radar chart in chat from our saved assessment.
+
+# B4d. Baselines
+Save this NIST CSF 2.0 assessment as our Q4_Baseline.
+
+# B5. Risk-reduction & SOC efficiency simulation + what-if
+Run a NIST CSF 2.0 risk-reduction simulation on our saved assessment.
+What if we reach 98% MFA coverage, 94% critical patch SLA, and 97% SIEM log source coverage in our NIST CSF 2.0 simulation?
+
+# B6. Quality & attribution audit (NIST_CSF_Reviewer_Agent)
+Review our saved NIST CSF 2.0 assessment for quality, Tier 1-4 score validity, NIST non-endorsement compliance, and suggested improvements.
+
+# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel)
+Apply regulated_financial weights to our NIST CSF 2.0 assessment and update SIEM log source coverage to 92%.
+
+# B8. Compare against Q4_Baseline & generate executive PowerPoint deck
+Compare our NIST CSF 2.0 assessment with Q4_Baseline.
+Generate an executive PowerPoint slide deck for our NIST CSF 2.0 assessment.
+
+list
+
+clear
+
+# ------------------------------------------------------------
+# PART C -- Sole literal restore of nist_csf_data.json
+# ------------------------------------------------------------
+
+$ mkdir -p /tmp/nist_csf_literal_restore_dir
+$ cp output/nist_csf_data.json /tmp/nist_csf_literal_restore_dir/nist_csf_data.json
+$ rm -f output/nist_csf_data.json
+
+# C1. POSITIVE: directory containing ONLY nist_csf_data.json must restore verbatim
+Import the NIST CSF 2.0 assessment from /tmp/nist_csf_literal_restore_dir.
+
+# C2. Confirm restored baseline
+What organization, annual security spend, and SIEM log source coverage are in our saved NIST CSF 2.0 assessment?
+
+clear
+
+# ------------------------------------------------------------
+# PART D -- Fresh inline NIST CSF 2.0 creation pipeline
+# ------------------------------------------------------------
+
+$ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
+sleep 1
+
+# D1. POSITIVE: create a fresh NIST CSF 2.0 assessment inline (fictional org)
+Conduct a NIST CSF 2.0 assessment for Summit Cloud Payments with $10.5M annual security spend, \
+68% critical vulnerability 14-day patch SLA, 88% MFA coverage, 76% PAM coverage, 90% EDR coverage, \
+78% SIEM log coverage, 12 hour MTTD, 8 hour MTTR, and 84% verified backup restore success. Focus on \
+Govern (GV.SC), Protect (PR.AA), Detect (DE.CM), and Recover (RC.RP); omit unassessed areas.
+
+list
+
+clear
+
+# ------------------------------------------------------------
+# PART E -- Guided, agent-driven turn-by-turn NIST CSF 2.0 interview
+# ------------------------------------------------------------
+
+$ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# E1. POSITIVE: start a SCOPED guided NIST CSF 2.0 interview
+Please drive a guided, turn-by-turn NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank, \
+asking me one question at a time. Scope it to only Govern (GV.SC), Protect (PR.AA), and Recover (RC.RP).
+
+# E2. SME answers first question
+Third-party FinTech risk reviews happen at onboarding via SIG Lite questionnaires, but about a third of active vendors have no annual reassessment.
+
+# E3. SME honestly answers 'Not known'
+Not known -- our IAM team is mid-migration and cannot verify the exact PAM coverage percentage today.
+
+# E4. SME marks final scoped area 'N/A'
+N/A -- disaster recovery and immutable backup testing are scoped to next quarter's separate audit.
+
+clear
+
+# E5. RESUME ACROSS A NEW SESSION
+Resume the guided NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank and tell me what is left to ask, if anything.
+
+# E6. FINALIZE
+That is everything I know right now -- please finalize the guided NIST CSF 2.0 assessment, give me the objective Tier 1-4 rating, and generate the Word, PowerPoint, and Excel deliverables.
+
+list
+
+clear
+
+# Cleanup temporary test dirs
+$ rm -rf /tmp/nist_csf_test_empty_dir /tmp/nist_csf_literal_restore_dir

@@ -1699,6 +1699,12 @@
       "itsm_maturity",
       "smm",
       "itsm_assessment",
+      "c2m2",
+      "c2m2_assessment",
+      "nist_csf",
+      "nist_csf_2",
+      "csf",
+      "nist_csf_assessment",
       "enterprise_architecture",
       "ea",
       "togaf",
@@ -1707,7 +1713,7 @@
     if (chart.type === "artifact") {
       const artifactName = typeof chart.artifact === "string" ? chart.artifact.trim() : "";
       if (!artifactName || !ALLOWED_INLINE_ARTIFACTS.has(artifactName)) {
-        return fallback("Artifact embed requires a supported 'artifact' name (e.g. cloudarch, process, design, itsm, finops, itsm_maturity, enterprise_architecture)");
+        return fallback("Artifact embed requires a supported 'artifact' name (e.g. cloudarch, process, design, itsm, finops, itsm_maturity, c2m2, nist_csf, enterprise_architecture)");
       }
       const view = typeof chart.view === "string" ? chart.view.trim() : "default";
       const isDiagramTabArtifact = Object.prototype.hasOwnProperty.call(DIAGRAM_META, artifactName);
@@ -2097,19 +2103,33 @@
       if (Array.isArray(chart.bands) && !bands.length) {
         return fallback("Gauge bands need objects with finite numeric 'from' < 'to'");
       }
-      if (!bands && (scaleMode === "finops" || scaleMode === "itsm" || scaleMode === "maturity" || (minimum <= 1 && maximum === 5))) {
+      if (!bands && (scaleMode === "finops" || scaleMode === "itsm" || scaleMode === "c2m2" || scaleMode === "nist_csf" || scaleMode === "maturity" || (minimum <= 1 && maximum === 5))) {
         bands = scaleMode === "finops"
           ? [
               { from: minimum, to: 2.3, color: "#ef4444", label: "Crawl" },
               { from: 2.3, to: 3.8, color: "#f59e0b", label: "Walk" },
               { from: 3.8, to: maximum, color: "#16a34a", label: "Run" },
             ]
-          : [
-              { from: minimum, to: 2.3, color: "#ef4444", label: "Initial / Dev" },
-              { from: 2.3, to: 3.2, color: "#f59e0b", label: "Defined" },
-              { from: 3.2, to: 4.2, color: "#22c55e", label: "Managed" },
-              { from: 4.2, to: maximum, color: "#0f766e", label: "Optimizing" },
-            ];
+          : scaleMode === "c2m2"
+            ? [
+                { from: minimum, to: 0.75, color: "#ef4444", label: "MIL0" },
+                { from: 0.75, to: 1.5, color: "#f59e0b", label: "MIL1" },
+                { from: 1.5, to: 2.35, color: "#22c55e", label: "MIL2" },
+                { from: 2.35, to: maximum, color: "#0f766e", label: "MIL3" },
+              ]
+            : scaleMode === "nist_csf"
+              ? [
+                  { from: minimum, to: 1.75, color: "#ef4444", label: "Tier 1" },
+                  { from: 1.75, to: 2.5, color: "#f59e0b", label: "Tier 2" },
+                  { from: 2.5, to: 3.35, color: "#22c55e", label: "Tier 3" },
+                  { from: 3.35, to: maximum, color: "#0f766e", label: "Tier 4" },
+                ]
+              : [
+                  { from: minimum, to: 2.3, color: "#ef4444", label: "Initial / Dev" },
+                  { from: 2.3, to: 3.2, color: "#f59e0b", label: "Defined" },
+                  { from: 3.2, to: 4.2, color: "#22c55e", label: "Managed" },
+                  { from: 4.2, to: maximum, color: "#0f766e", label: "Optimizing" },
+                ];
       }
 
       const unit = typeof chart.unit === "string" ? chart.unit : "";
@@ -4199,7 +4219,7 @@
     const hasData = raw !== null && !loading && !error;
     el.artifactTree.hidden = !hasData;
     el.artifactsEmpty.style.display = hasData ? "none" : "";
-    el.assessmentOverview.hidden = !hasData || !["finops", "itsm_maturity"].includes(artifact);
+    el.assessmentOverview.hidden = !hasData || !["finops", "itsm_maturity", "c2m2", "nist_csf"].includes(artifact);
 
     if (!hasData) {
       const heading = el.artifactsEmpty.querySelector("h2");
@@ -4327,6 +4347,8 @@
   function assessmentKind(data) {
     const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
     if (!isObject(data) || !isObject(data.executive_summary)) return "";
+    if (data.assessment_type === "c2m2" || isObject(data.c2m2_domains)) return "c2m2";
+    if (data.assessment_type === "nist_csf" || isObject(data.csf_functions)) return "nist_csf";
     if (isObject(data.service_management_domains)) return "itsm_maturity";
     if (isObject(data.domains)) return "finops";
     return "";
@@ -4362,7 +4384,13 @@
       change: change(score(oldSummary.maturity_score), score(newSummary.maturity_score)),
     };
 
-    const domainsKey = isFinOps ? "domains" : "service_management_domains";
+    const domainsKey = isFinOps
+      ? "domains"
+      : artifact === "c2m2"
+        ? "c2m2_domains"
+        : artifact === "nist_csf"
+          ? "csf_functions"
+          : "service_management_domains";
     const oldDomains = object(before[domainsKey]);
     const newDomains = object(after[domainsKey]);
     const domains = [];
@@ -4375,11 +4403,13 @@
       domains.push({ name: assessmentLabel(key), before: from.maturity, after: to.maturity, change: result });
     }
 
+    const itemsKey = isFinOps ? "capabilities" : artifact === "nist_csf" ? "category_assessments" : "practice_assessments";
+    const itemNameKey = isFinOps ? "capability" : artifact === "nist_csf" ? "category" : "practice";
     const scores = (data) => {
       const found = {};
-      const rows = data[isFinOps ? "capabilities" : "practice_assessments"];
+      const rows = data[itemsKey];
       for (const row of Array.isArray(rows) ? rows : []) {
-        const name = assessmentValue(row?.[isFinOps ? "capability" : "practice"]) || assessmentValue(row?.name);
+        const name = assessmentValue(row?.[itemNameKey]) || assessmentValue(row?.name);
         const value = assessedItemScore(row, "current");
         if (name && value !== null) found[name] = value;
       }
@@ -4418,7 +4448,8 @@
     if (organization(before).toLowerCase() !== organization(after).toLowerCase()) {
       caveats.push(`Organization differs: "${organization(before)}" in the file, "${organization(after)}" now.`);
     }
-    const weights = (data) => JSON.stringify(canonical(object(data[isFinOps ? "capability_weights" : "practice_weights"])));
+    const weightsKey = isFinOps ? "capability_weights" : artifact === "nist_csf" ? "category_weights" : "practice_weights";
+    const weights = (data) => JSON.stringify(canonical(object(data[weightsKey])));
     if (weights(before) !== weights(after)) {
       caveats.push("Scoring weights changed, so part of the overall score change may come from weighting.");
     }
@@ -4506,7 +4537,14 @@
       }
       if (state.dataExplorer.raw !== raw) return; // another artifact was loaded meanwhile
       if (assessmentKind(data) !== artifact) {
-        toast(`That file isn't ${artifact === "finops" ? "a FinOps" : "an ITSM maturity"} assessment.`);
+        const expectedLabel = artifact === "finops"
+          ? "a FinOps"
+          : artifact === "c2m2"
+            ? "a C2M2"
+            : artifact === "nist_csf"
+              ? "a NIST CSF 2.0"
+              : "an ITSM maturity";
+        toast(`That file isn't ${expectedLabel} assessment.`);
         return;
       }
       state.dataExplorer.comparison = { filename: file.name, data };
@@ -4551,8 +4589,18 @@
     const metadata = data.document_metadata && typeof data.document_metadata === "object"
       ? data.document_metadata : {};
     const isFinOps = artifact === "finops";
+    const isC2M2 = artifact === "c2m2";
+    const isNistCsf = artifact === "nist_csf";
+    const isCyber = isC2M2 || isNistCsf;
+    const scaleMax = isC2M2 ? 3 : isNistCsf ? 4 : 5;
     const title = document.createElement("h2");
-    title.textContent = isFinOps ? "FinOps assessment overview" : "ITSM maturity overview";
+    title.textContent = isFinOps
+      ? "FinOps assessment overview"
+      : isC2M2
+        ? "C2M2 cybersecurity maturity overview"
+        : isNistCsf
+          ? "NIST CSF 2.0 assessment overview"
+          : "ITSM maturity overview";
     overview.appendChild(title);
 
     if (assessmentValue(metadata.organization_name)) {
@@ -4577,7 +4625,7 @@
       appendAssessmentMetric(
         metrics,
         "Maturity score",
-        Number.isFinite(numericScore) ? `${numericScore.toFixed(1)} / 5` : maturityScore,
+        Number.isFinite(numericScore) ? `${numericScore.toFixed(1)} / ${scaleMax}` : maturityScore,
         true,
       );
     }
@@ -4590,9 +4638,21 @@
     );
 
     const currency = assessmentValue(summary.currency) || "USD";
-    const spendLabel = isFinOps ? "Annual cloud spend" : "Annual IT operations spend";
-    const spendEstimate = isFinOps ? summary.annual_cloud_spend_estimate : summary.annual_it_ops_spend_estimate;
-    const spendAmount = isFinOps ? summary.annual_cloud_spend_usd : summary.annual_it_ops_spend_usd;
+    const spendLabel = isFinOps
+      ? "Annual cloud spend"
+      : isCyber
+        ? "Annual security program spend"
+        : "Annual IT operations spend";
+    const spendEstimate = isFinOps
+      ? summary.annual_cloud_spend_estimate
+      : isCyber
+        ? summary.annual_security_spend_estimate
+        : summary.annual_it_ops_spend_estimate;
+    const spendAmount = isFinOps
+      ? summary.annual_cloud_spend_usd
+      : isCyber
+        ? summary.annual_security_spend_usd
+        : summary.annual_it_ops_spend_usd;
     appendAssessmentMetric(
       metrics,
       spendLabel,
@@ -4601,7 +4661,9 @@
 
     const savingsPercent = isFinOps
       ? summary.estimated_savings_percentage
-      : summary.estimated_efficiency_gain_percentage;
+      : isCyber
+        ? summary.estimated_risk_reduction_percentage
+        : summary.estimated_efficiency_gain_percentage;
     const savingsMin = isFinOps ? summary.estimated_savings_usd_min : summary.estimated_annual_savings_usd_min;
     const savingsMax = isFinOps ? summary.estimated_savings_usd_max : summary.estimated_annual_savings_usd_max;
     const savingsExpected = isFinOps ? null : summary.estimated_annual_savings_usd_expected;
@@ -4611,10 +4673,20 @@
       ? `${savingsMinText}–${savingsMaxText}`
       : assessmentMoney(savingsExpected, currency);
     const savings = assessmentPercent(savingsPercent) || savingsRange;
-    appendAssessmentMetric(metrics, isFinOps ? "Estimated savings" : "Estimated annual savings", savings);
+    appendAssessmentMetric(
+      metrics,
+      isFinOps ? "Estimated savings" : isCyber ? "Estimated risk reduction / value" : "Estimated annual savings",
+      savings,
+    );
     if (metrics.childElementCount > 0) overview.appendChild(metrics);
 
-    const domains = isFinOps ? data.domains : data.service_management_domains;
+    const domains = isFinOps
+      ? data.domains
+      : isC2M2
+        ? data.c2m2_domains
+        : isNistCsf
+          ? data.csf_functions
+          : data.service_management_domains;
     if (domains && typeof domains === "object" && !Array.isArray(domains)) {
       const scoredDomains = Object.entries(domains)
         .map(([name, details]) => ({
@@ -4627,7 +4699,13 @@
         const section = document.createElement("section");
         section.className = "assessment-overview-section assessment-domain-scores";
         const heading = document.createElement("h3");
-        heading.textContent = isFinOps ? "Domain maturity" : "Service management domain maturity";
+        heading.textContent = isFinOps
+          ? "Domain maturity"
+          : isC2M2
+            ? "C2M2 domain maturity (MIL0–MIL3)"
+            : isNistCsf
+              ? "NIST CSF 2.0 function maturity (Tier 1–4)"
+              : "Service management domain maturity";
         section.appendChild(heading);
         const list = document.createElement("ul");
         for (const entry of scoredDomains) {
@@ -4665,6 +4743,8 @@
       "enterprise_architecture",
       "itsm",
       "itsm_maturity",
+      "c2m2",
+      "nist_csf",
       "finops",
     ].includes(artifact) ? artifact : "process";
     buildTreeRow(rootLabel, raw, "$", 0, el.artifactTree);
@@ -6932,8 +7012,16 @@
   function maturityLabelToNum(val) {
     if (typeof val === "number" && Number.isFinite(val)) return val;
     const s = String(val || "").trim().toLowerCase();
+    const milMatch = s.match(/\bmil\s*([0-3])\b/);
+    if (milMatch) return Number(milMatch[1]);
+    const tierMatch = s.match(/\btier\s*([1-4])\b/);
+    if (tierMatch) return Number(tierMatch[1]);
     const numMatch = s.match(/(\d+(?:\.\d+)?)/);
     if (numMatch && Number(numMatch[1]) <= 5) return Number(numMatch[1]);
+    if (s.includes("adaptive")) return 4.0;
+    if (s.includes("repeatable")) return 3.0;
+    if (s.includes("risk informed")) return 2.0;
+    if (s.includes("partial")) return 1.0;
     if (s.includes("optimiz")) return 4.6;
     if (s.includes("run") || s.includes("managed")) return 4.0;
     if (s.includes("walk") || s.includes("defined")) return 3.0;
@@ -7242,6 +7330,93 @@
       return specs;
     }
 
+    if (artifactName === "c2m2" || artifactName === "c2m2_assessment" || artifactName === "nist_csf" || artifactName === "nist_csf_2" || artifactName === "csf" || artifactName === "nist_csf_assessment") {
+      const isC2M2 = artifactName === "c2m2" || artifactName === "c2m2_assessment";
+      const es = data.executive_summary || {};
+      const org = (data.document_metadata && data.document_metadata.organization_name) || (isC2M2 ? "C2M2 Assessment" : "NIST CSF 2.0");
+      const wantAll = normView === "default" || normView === "dashboard" || normView === "all";
+      const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity);
+      const confPct = es.overall_confidence_pct ?? (data.assessment_confidence && data.assessment_confidence.overall_confidence_pct);
+      const tgtScore = maturityLabelToNum(es.target_maturity_score ?? es.future_maturity_score);
+      if ((wantAll || normView === "gauge") && curScore !== null) {
+        specs.push({
+          type: "gauge",
+          title: `${org} — ${isC2M2 ? "C2M2 Maturity (MIL0–MIL3)" : "NIST CSF 2.0 Maturity (Tier 1–4)"}`,
+          value: curScore,
+          min: isC2M2 ? 0 : 1,
+          max: isC2M2 ? 3 : 4,
+          scale: isC2M2 ? "c2m2" : "nist_csf",
+          target: tgtScore ?? undefined,
+          benchmark: maturityLabelToNum(es.industry_benchmark_score) ?? undefined,
+          unit: isC2M2 ? " / 3" : " / 4",
+          label: String(es.overall_maturity || ""),
+          subtitle: confPct != null && confPct !== "" ? `Assessment Confidence: ${confPct}%` : "",
+        });
+      }
+      const practices = Array.isArray(data[isC2M2 ? "practice_assessments" : "category_assessments"])
+        ? data[isC2M2 ? "practice_assessments" : "category_assessments"]
+        : (Array.isArray(data.practice_assessments) ? data.practice_assessments : []);
+      if ((wantAll || normView === "heatmap") && practices.length) {
+        const hasAnyTarget = practices.some((p) => assessedItemScore(p, "target") !== null);
+        const rows = [];
+        const values = [];
+        const cellLabels = [];
+        const scored = practices.filter((p) => assessedItemScore(p, "current") !== null);
+        const maxRows = 24;
+        scored.slice(0, maxRows).forEach((p) => {
+          const cur = assessedItemScore(p, "current");
+          const tgt = assessedItemScore(p, "target");
+          if (cur !== null) {
+            const labelText = p.practice || p.category || p.name || "Item";
+            rows.push(String(p.id ? `${p.id} ${labelText}`.trim() : labelText));
+            if (hasAnyTarget && tgt !== null) {
+              values.push([cur, tgt]);
+              cellLabels.push([`${cur.toFixed(1)}`, `${tgt.toFixed(1)}`]);
+            } else if (!hasAnyTarget) {
+              values.push([cur]);
+              cellLabels.push([`${cur.toFixed(1)}`]);
+            } else {
+              values.push([cur, cur]);
+              cellLabels.push([`${cur.toFixed(1)}`, "—"]);
+            }
+          }
+        });
+        if (rows.length) {
+          specs.push({
+            type: "heatmap",
+            title: isC2M2 ? "C2M2 Practice Objective Heatmap" : "NIST CSF 2.0 Category Heatmap",
+            colorScale: "rag",
+            rows,
+            columns: hasAnyTarget ? ["Current", "Target"] : ["Current"],
+            values,
+            cellLabels,
+          });
+        }
+      }
+      const dims = Array.isArray(data.dimension_assessments) ? data.dimension_assessments : [];
+      if ((wantAll || normView === "radar") && dims.length) {
+        const keys = ["governance", "process", "people", "automation", "metrics"];
+        const hasField = (field) => dims.some((d) => d && d[field] && keys.some((k) => Number.isFinite(Number(d[field][k])) && d[field][k] !== null && d[field][k] !== ""));
+        const avg = (field) => keys.map((k) => {
+          const vals = dims.map((d) => (d && d[field] && d[field][k] !== null && d[field][k] !== "" ? Number(d[field][k]) : NaN)).filter((n) => Number.isFinite(n));
+          return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
+        });
+        const radarSeries = [];
+        if (hasField("current_dimensions")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_dimensions") });
+        if (hasField("target_dimensions")) radarSeries.push({ name: "Target", color: "#0f766e", values: avg("target_dimensions") });
+        if (radarSeries.length) {
+          specs.push({
+            type: "radar",
+            title: `${isC2M2 ? "C2M2" : "NIST CSF 2.0"} 5-Dimension Capability Profile (0 – 4)`,
+            axes: ["Governance", "Process", "People", "Automation", "Metrics"],
+            max: 4,
+            series: radarSeries,
+          });
+        }
+      }
+      return specs;
+    }
+
     if (artifactName === "enterprise_architecture" || artifactName === "ea" || artifactName === "togaf") {
       const caps = (data.business_architecture && Array.isArray(data.business_architecture.capabilities))
         ? data.business_architecture.capabilities : [];
@@ -7278,6 +7453,12 @@
     "itsm_maturity",
     "smm",
     "itsm_assessment",
+    "c2m2",
+    "c2m2_assessment",
+    "nist_csf",
+    "nist_csf_2",
+    "csf",
+    "nist_csf_assessment",
     "enterprise_architecture",
     "ea",
     "togaf",

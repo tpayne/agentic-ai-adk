@@ -1,0 +1,66 @@
+# Sample --topics-config for deterministic_extractor.py --schema-type c2m2
+#
+# Maps matched statements from source documents into C2M2 v2.1 assessment JSON
+# (c2m2_data.json) via process_toolkit.c2m2.etl.etl_merge_c2m2_extractions.
+#
+# `schema_target.kind`:
+#   observation            -> top-level observations_and_findings[]
+#   recommendation         -> top-level actionable_recommendations[]
+#   domain_finding         -> c2m2_domains.<domain_key>.findings[]
+#   domain_recommendation  -> c2m2_domains.<domain_key>.recommendations[]
+#   practice_evidence      -> practice_assessments[] matching C2M2 objective id (e.g. ASSET-1, THREAT-2)
+
+organization_name: null
+
+topics:
+  - name: "Unpatched Critical Vulnerabilities & Patch SLA Backlog"
+    schema_target:
+      kind: observation
+      domain: "Threat & Vulnerability Management (TVM)"
+      severity: Critical
+    seed_phrases:
+      - "critical vulnerability patch SLA"
+      - "overdue CVE remediation"
+      - "unpatched OT and IT hosts"
+      - "vulnerability scanning coverage"
+    match_patterns:
+      - '\b(?:CVE|vulnerabilit\w*|patch\w*).{0,60}(?:overdue|backlog|unpatched|SLA|critical)\b'
+    sentiment_filter: negative
+
+  - name: "MFA & Privileged Access Remediation Recommendation"
+    schema_target:
+      kind: recommendation
+      domain: "Identity & Access Management (ACCESS)"
+      priority: P1
+      effort: Medium
+    seed_phrases:
+      - "enforce phishing-resistant MFA"
+      - "privileged access management vault"
+      - "eliminate shared admin accounts"
+    match_patterns:
+      - '\b(?:recommend\w*|should|must|plan to)\b.{0,100}\b(?:MFA|PAM|privileged|identity|access)\w*\b'
+    sentiment_filter: any
+
+  - name: "OT/IT Asset Inventory Blind Spots"
+    schema_target:
+      kind: domain_finding
+      domain: "asset_change_config"
+    seed_phrases:
+      - "incomplete asset inventory"
+      - "shadow OT devices"
+      - "configuration baseline drift"
+    sentiment_filter: negative
+
+  - name: "IT & OT Asset Inventory Management Evidence"
+    schema_target:
+      kind: practice_evidence
+      id: "ASSET-1"
+    seed_phrases: []
+    sentiment_filter: any
+
+  - name: "Incident Response & Recovery Objective Evidence"
+    schema_target:
+      kind: practice_evidence
+      id: "RESPONSE-1"
+    seed_phrases: []
+    sentiment_filter: any

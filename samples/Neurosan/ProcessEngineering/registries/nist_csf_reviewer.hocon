@@ -1,0 +1,38 @@
+# NIST CSF 2.0 Cybersecurity Maturity Reviewer (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Audits a saved NIST CSF 2.0 Cybersecurity Maturity assessment for evidence rigor, non-endorsement compliance, 1-4 Tier scoring integrity, and remediation quality.",
+        "tags": ["nist_csf", "cybersecurity", "process-engineering-port"],
+        "sample_queries": [
+            "Review our NIST CSF 2.0 cybersecurity maturity assessment for quality and suggested improvements."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "NIST_CSF_Reviewer_Agent",
+            "function": {
+                "description": "I audit a saved NIST CSF 2.0 Cybersecurity Maturity assessment for quality, scale integrity, non-endorsement compliance, and remediation rigor.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The user's review request."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+1. Call load_nist_csf_data, validate_nist_csf_json, validate_nist_csf_consistency, and diagnose_nist_csf_missing_fields.
+2. If empty (no organization_name), inform the user a NIST CSF 2.0 assessment must be created or imported first.
+3. Audit: scale bounds (Implementation Tiers 1-4 (1.0-4.0 scale), 0-4 5-Dimensions), Fragile Heroics / Paper Compliance, non-endorsement (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited"), traceability, and actionable P1/P2/P3 recommendations.
+4. Persist fixes via persist_final_nist_csf_json ONLY when explicitly requested.
+""",
+            "tools": ["load_nist_csf_data", "validate_nist_csf_json", "validate_nist_csf_consistency", "persist_final_nist_csf_json", "diagnose_nist_csf_missing_fields"]
+        },
+        {"name": "load_nist_csf_data", "function": {"description": "Loads saved NIST CSF 2.0 JSON."}, "class": "nist_csf_json_tool.LoadMasterNistCsfJsonCodedTool"},
+        {"name": "validate_nist_csf_json", "function": {"description": "Validates NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.ValidateNistCsfJsonCodedTool"},
+        {"name": "validate_nist_csf_consistency", "function": {"description": "Runs deterministic NIST CSF 2.0 consistency check.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.ValidateNistCsfConsistencyCodedTool"},
+        {"name": "persist_final_nist_csf_json", "function": {"description": "Saves final NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.PersistFinalNistCsfJsonCodedTool"},
+        {"name": "diagnose_nist_csf_missing_fields", "function": {"description": "Diagnoses missing fields in NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.DiagnoseNistCsfMissingFieldsCodedTool"}
+    ]
+}
