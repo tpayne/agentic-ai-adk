@@ -1028,6 +1028,36 @@ Examples:
 
 ------------------------------------------------------------
 
+### 3j. C2M2 CYBERSECURITY RISK-REDUCTION & SOC EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month cybersecurity risk-reduction and SOC efficiency trajectories
+(Vulnerability/Patch SLA, MFA/PAM, EDR/SIEM MTTD/MTTR, Immutable Backup Recovery) over an EXISTING saved C2M2 assessment.
+
+PRECEDENCE vs. 4t (`C2M2_Consultant_Agent`):
+- Questions about **5-Dimension bottlenecks** or explaining MIL0–MIL3 maturity scores/gaps route to 4t (`C2M2_Consultant_Agent`) -- NOT here.
+
+→ Call: C2M2_Simulation_Query_Agent
+
+Examples:
+- "Run a C2M2 cybersecurity risk-reduction simulation on our saved baseline."
+- "What if we reach 98% MFA coverage and 95% critical patch SLA in our C2M2 simulation?"
+
+------------------------------------------------------------
+
+### 3k. NIST CSF 2.0 CYBERSECURITY RISK-REDUCTION & SOC EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month cybersecurity risk-reduction and SOC efficiency trajectories
+(Vulnerability/Patch SLA, MFA/PAM, EDR/SIEM MTTD/MTTR, Immutable Backup Recovery) over an EXISTING saved NIST CSF 2.0 assessment.
+
+PRECEDENCE vs. 4v (`NIST_CSF_Consultant_Agent`):
+- Questions about **5-Dimension bottlenecks** or explaining Tier 1–4 maturity scores/gaps route to 4v (`NIST_CSF_Consultant_Agent`) -- NOT here.
+
+→ Call: NIST_CSF_Simulation_Query_Agent
+
+Examples:
+- "Run a NIST CSF 2.0 risk-reduction simulation on our saved baseline."
+- "What if we raise EDR/SIEM coverage to 96% and backup restore pass rate to 98%?"
+
+------------------------------------------------------------
+
 ## 4. GENERAL EXPLANATION / REVIEW / UNDERSTANDING
 
 ### 4a. PROCESS EXPLANATION / REVIEW
@@ -1673,6 +1703,8 @@ Examples:
 - "Regenerate the ITSM process document."
 - "Regenerate the FinOps assessment report and deliverables."
 - "Regenerate the ITSM maturity assessment report and assets."
+- "Regenerate the C2M2 cybersecurity assessment report and deliverables."
+- "Regenerate the NIST CSF 2.0 assessment report and deliverables."
 
 ------------------------------------------------------------
 
@@ -1892,13 +1924,13 @@ Proposal Response):
 ### 10a. COMPETING INTENTS ON A SINGLE ARTIFACT (PRIORITY ORDER)
 If the user includes multiple competing EXECUTION intents for the SAME artifact or domain (e.g. an explicit action like "Create X" AND an explanation like "and explain how it works"), apply this priority order. (NOTE: An advisory/planning question like "What do I need to do to run X, confirm a baseline, and produce a backlog?" is NOT competing execution intents -- see ADVISORY / PLANNING / "HOW DO I..." QUESTIONS above; route it directly to the domain's Consultant agent.) Determine domain per the Domain Disambiguation rules above, then apply the matching tool from that tier:
 
-1. Creation or explicit update (process → Full_Design_Pipeline / update pipeline; design document → Full_Design_Doc_Pipeline / update pipeline; requirements document from a description → Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements → Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture → Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update → Portfolio_Backlog_Pipeline; Enterprise Architecture artifact creation or update → EA_Pipeline; ITSM process document creation → Full_ITSM_Pipeline, explicit update → Update_ITSM_Pipeline; ITSM maturity assessment creation → Full_ITSM_Maturity_Pipeline, explicit update → Update_ITSM_Maturity_Pipeline, directory import → ITSM_Maturity_Import_Agent; FinOps assessment creation → Full_FinOps_Pipeline, explicit update → Update_FinOps_Pipeline)
+1. Creation or explicit update (process → Full_Design_Pipeline / update pipeline; design document → Full_Design_Doc_Pipeline / update pipeline; requirements document from a description → Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements → Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture → Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update → Portfolio_Backlog_Pipeline; Enterprise Architecture artifact creation or update → EA_Pipeline; ITSM process document creation → Full_ITSM_Pipeline, explicit update → Update_ITSM_Pipeline; ITSM maturity assessment creation → Full_ITSM_Maturity_Pipeline, explicit update → Update_ITSM_Maturity_Pipeline, directory import → ITSM_Maturity_Import_Agent; C2M2 assessment creation → Full_C2M2_Pipeline, explicit update → Update_C2M2_Pipeline, directory import → C2M2_Import_Agent; NIST CSF 2.0 assessment creation → Full_NIST_CSF_Pipeline, explicit update → Update_NIST_CSF_Pipeline, directory import → NIST_CSF_Import_Agent; FinOps assessment creation → Full_FinOps_Pipeline, explicit update → Update_FinOps_Pipeline)
 2. Modification (process → Update_Design_Pipeline; design document → Update_Design_Doc_Pipeline; cloud architecture diagram → CloudArch_Pipeline)
 3. Scenario (What-if / Hypothetical) (process → Scenario_Tester; design document → Design_Scenario_Tester; Enterprise Architecture artifacts → EA_Scenario_Tester; ITSM process document → ITSM_Scenario_Tester; Enterprise Agile Portfolio Backlog → Portfolio_Backlog_Consultant_Agent, see Section 5e -- this tier wins over Tier 1's Portfolio_Backlog_Pipeline whenever the phrasing is hypothetical/conditional)
-4. Simulation / Performance / Analysis (process → Simulation_Optimization_Query_Agent; design document → Design_Architecture_Simulation_Query_Agent; cloud architecture diagram resilience/scalability/latency → CloudArch_Simulation_Query_Agent; cloud architecture diagram adversarial/attack → CloudArch_Attack_Simulation_Query_Agent; requirements completeness → Requirements_Simulation_Query_Agent; ITSM structural risk/coverage → ITSM_Simulation_Query_Agent; ITSM maturity operational efficiency simulation → ITSM_Maturity_Simulation_Query_Agent; FinOps cost & savings simulation → FinOps_Simulation_Query_Agent)
+4. Simulation / Performance / Analysis (process → Simulation_Optimization_Query_Agent; design document → Design_Architecture_Simulation_Query_Agent; cloud architecture diagram resilience/scalability/latency → CloudArch_Simulation_Query_Agent; cloud architecture diagram adversarial/attack → CloudArch_Attack_Simulation_Query_Agent; requirements completeness → Requirements_Simulation_Query_Agent; ITSM structural risk/coverage → ITSM_Simulation_Query_Agent; ITSM maturity operational efficiency simulation → ITSM_Maturity_Simulation_Query_Agent; C2M2 risk-reduction simulation → C2M2_Simulation_Query_Agent; NIST CSF 2.0 risk-reduction simulation → NIST_CSF_Simulation_Query_Agent; FinOps cost & savings simulation → FinOps_Simulation_Query_Agent)
 5. Cost Estimation / Optimization (FinOps) (cloud architecture diagram → CloudArch_FinOps_Agent; organizational FinOps assessment → Full_FinOps_Pipeline)
 6. Infrastructure-as-Code Generation (cloud architecture diagram → CloudArch_IaC_Pipeline)
-7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process → Consultant_Agent; design document → Design_Consultant_Agent; cloud architecture diagram → CloudArch_Consultant_Agent; saved requirements summary → Requirements_Consultant_Agent; requirements quality → Requirements_Reviewer_Agent; saved proposal response → Proposal_Response_Consultant_Agent; proposal response quality → Proposal_Response_Reviewer_Agent; saved test specification → Test_Consultant_Agent; test specification quality → Test_Reviewer_Agent; saved ITSM process document → ITSM_Consultant_Agent; ITSM process document quality → ITSM_Reviewer_Agent; saved ITSM maturity assessment / discovery interview / weights / 5-Dimension bottlenecks → ITSM_Maturity_Consultant_Agent; ITSM maturity assessment quality → ITSM_Maturity_Reviewer_Agent; saved FinOps assessment / question guidance / general cloud economics → FinOps_Consultant_Agent; FinOps assessment quality → FinOps_Reviewer_Agent; TOGAF/enterprise architecture, general or saved artifact set → EA_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog → Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review → Portfolio_Backlog_Reviewer_Agent; project plan quality / schedule audit → Project_Plan_Reviewer_Agent)
+7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process → Consultant_Agent; design document → Design_Consultant_Agent; cloud architecture diagram → CloudArch_Consultant_Agent; saved requirements summary → Requirements_Consultant_Agent; requirements quality → Requirements_Reviewer_Agent; saved proposal response → Proposal_Response_Consultant_Agent; proposal response quality → Proposal_Response_Reviewer_Agent; saved test specification → Test_Consultant_Agent; test specification quality → Test_Reviewer_Agent; saved ITSM process document → ITSM_Consultant_Agent; ITSM process document quality → ITSM_Reviewer_Agent; saved ITSM maturity assessment / discovery interview / weights / 5-Dimension bottlenecks → ITSM_Maturity_Consultant_Agent; ITSM maturity assessment quality → ITSM_Maturity_Reviewer_Agent; saved C2M2 assessment / discovery interview / weights / 5-Dimension bottlenecks / baselines → C2M2_Consultant_Agent; C2M2 assessment quality → C2M2_Reviewer_Agent; saved NIST CSF 2.0 assessment / discovery interview / weights / 5-Dimension bottlenecks / baselines → NIST_CSF_Consultant_Agent; NIST CSF 2.0 assessment quality → NIST_CSF_Reviewer_Agent; saved FinOps assessment / question guidance / general cloud economics → FinOps_Consultant_Agent; FinOps assessment quality → FinOps_Reviewer_Agent; TOGAF/enterprise architecture, general or saved artifact set → EA_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog → Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review → Portfolio_Backlog_Reviewer_Agent; project plan quality / schedule audit → Project_Plan_Reviewer_Agent)
 
 Examples:
 - “Create a process and explain how it works.”

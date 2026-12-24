@@ -42,6 +42,18 @@ def _refresh_companion_assets(process_name: str, resolved_type: Optional[str]) -
             export_itsm_maturity_spreadsheet()
         except Exception:
             pass
+    elif resolved_type in ("c2m2", "c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
+        try:
+            from process_interface.c2m2.spreadsheet import export_c2m2_spreadsheet
+            export_c2m2_spreadsheet()
+        except Exception:
+            pass
+    elif resolved_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
+        try:
+            from process_interface.nist_csf.spreadsheet import export_nist_csf_spreadsheet
+            export_nist_csf_spreadsheet()
+        except Exception:
+            pass
 
 
 def create_standard_doc_from_file(
@@ -64,6 +76,10 @@ def create_standard_doc_from_file(
             resolved_local = schema_type or detect_schema_type_from_disk()
             if resolved_local in ("smm", "itsm_assessment"):
                 resolved_local = "itsm_maturity"
+            elif resolved_local in ("c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
+                resolved_local = "c2m2"
+            elif resolved_local in ("nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
+                resolved_local = "nist_csf"
             _refresh_companion_assets(process_name=process_name, resolved_type=resolved_local)
         return msg
 
@@ -72,6 +88,10 @@ def create_standard_doc_from_file(
         resolved_type = "enterprise_architecture"
     elif resolved_type in ("smm", "itsm_assessment"):
         resolved_type = "itsm_maturity"
+    elif resolved_type in ("c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
+        resolved_type = "c2m2"
+    elif resolved_type in ("nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
+        resolved_type = "nist_csf"
     variant = (
         design_variant
         if resolved_type == "design"

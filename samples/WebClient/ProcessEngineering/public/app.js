@@ -4316,7 +4316,7 @@
       ["Priority", (row) => row.priority],
       ["Action", (row) => row.title ?? row.recommendation ?? row.action],
       ["Domain", (row) => row.domain],
-      ["Capability / practice", (row) => row.capability ?? row.practice],
+      ["Capability / practice", (row) => row.capability ?? row.practice ?? row.category],
       ["Horizon", (row) => row.horizon],
       ["Effort", (row) => row.effort],
       ["Financial impact", (row) => row.financial_impact],
@@ -4410,7 +4410,7 @@
       const rows = data[itemsKey];
       for (const row of Array.isArray(rows) ? rows : []) {
         const name = assessmentValue(row?.[itemNameKey]) || assessmentValue(row?.name);
-        const value = assessedItemScore(row, "current");
+        const value = assessedItemScore(row, "current", artifact);
         if (name && value !== null) found[name] = value;
       }
       return found;
@@ -4503,7 +4503,15 @@
       panel.appendChild(note);
     }
     appendAssessmentChanges(panel, "Overall and domains", [result.overall, ...result.domains]);
-    appendAssessmentChanges(panel, artifact === "finops" ? "Capability scores that changed" : "Practice scores that changed", result.items);
+    appendAssessmentChanges(
+      panel,
+      artifact === "finops"
+        ? "Capability scores that changed"
+        : artifact === "nist_csf"
+          ? "Category scores that changed"
+          : "Practice scores that changed",
+      result.items,
+    );
     appendAssessmentChanges(panel, "Metrics that changed", result.kpis);
     overview.appendChild(panel);
   }
@@ -7033,7 +7041,7 @@
   // A practice's or capability's "current" or "target" score. An ITSM practice
   // may be scored through its five 0-4 dimensions instead of a stored score; the
   // 1.0-4.8 scale matches the server's derive_maturity_from_5_dimensions.
-  function assessedItemScore(item, side) {
+  function assessedItemScore(item, side, artifact = "") {
     if (!item || typeof item !== "object" || item.assessed === false) return null;
     const stored = maturityLabelToNum(item[`${side}_score`] ?? item[`${side}_maturity`]);
     if (stored !== null) return stored;
@@ -7045,7 +7053,12 @@
       .map((value) => Math.min(4, Math.max(0, value)));
     if (values.length === 0) return null;
     const ratio = values.reduce((sum, value) => sum + value, 0) / (4 * values.length);
-    return Math.round((1 + ratio * 3.8) * 100) / 100;
+    const [minScore, maxScore] = artifact === "c2m2"
+      ? [0, 3]
+      : artifact === "nist_csf"
+        ? [1, 4]
+        : [1, 4.8];
+    return Math.round((minScore + ratio * (maxScore - minScore)) * 100) / 100;
   }
 
   function buildChartSpecsFromJsonArtifact(artifactName, data, view = "default") {
@@ -7357,15 +7370,16 @@
         ? data[isC2M2 ? "practice_assessments" : "category_assessments"]
         : (Array.isArray(data.practice_assessments) ? data.practice_assessments : []);
       if ((wantAll || normView === "heatmap") && practices.length) {
-        const hasAnyTarget = practices.some((p) => assessedItemScore(p, "target") !== null);
+        const cyberArtifact = isC2M2 ? "c2m2" : "nist_csf";
+        const hasAnyTarget = practices.some((p) => assessedItemScore(p, "target", cyberArtifact) !== null);
         const rows = [];
         const values = [];
         const cellLabels = [];
-        const scored = practices.filter((p) => assessedItemScore(p, "current") !== null);
+        const scored = practices.filter((p) => assessedItemScore(p, "current", cyberArtifact) !== null);
         const maxRows = 24;
         scored.slice(0, maxRows).forEach((p) => {
-          const cur = assessedItemScore(p, "current");
-          const tgt = assessedItemScore(p, "target");
+          const cur = assessedItemScore(p, "current", cyberArtifact);
+          const tgt = assessedItemScore(p, "target", cyberArtifact);
           if (cur !== null) {
             const labelText = p.practice || p.category || p.name || "Item";
             rows.push(String(p.id ? `${p.id} ${labelText}`.trim() : labelText));
@@ -7386,6 +7400,7 @@
             type: "heatmap",
             title: isC2M2 ? "C2M2 Practice Objective Heatmap" : "NIST CSF 2.0 Category Heatmap",
             colorScale: "rag",
+            thresholds: isC2M2 ? { low: 1.5, high: 2.35 } : { low: 1.75, high: 2.5 },
             rows,
             columns: hasAnyTarget ? ["Current", "Target"] : ["Current"],
             values,

@@ -2650,6 +2650,7 @@ def build_web_app(https: bool = True):
             "nist_csf_2": "nist_csf_data.json",
             "nist_csf_2_0": "nist_csf_data.json",
             "csf": "nist_csf_data.json",
+            "nist_csf_assessment": "nist_csf_data.json",
             "finops": "finops_data.json",
             **raw_xml_names,
             **graph_names,
@@ -2700,6 +2701,7 @@ def build_web_app(https: bool = True):
                     "nist_csf_2": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
                     "nist_csf_2_0": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
                     "csf": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
+                    "nist_csf_assessment": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
                     "finops": "run the FinOps assessment pipeline at least once.",
                 }
                 hint = missing_guidance.get(name, f"run the {name} pipeline at least once, then try again.")
@@ -3047,6 +3049,7 @@ def build_web_app(https: bool = True):
             "nist_csf_2": "nist_csf_data.json",
             "nist_csf_2_0": "nist_csf_data.json",
             "csf": "nist_csf_data.json",
+            "nist_csf_assessment": "nist_csf_data.json",
         }
         filename = filenames.get(name)
         if filename is None:

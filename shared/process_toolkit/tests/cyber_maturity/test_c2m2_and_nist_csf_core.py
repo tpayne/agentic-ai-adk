@@ -449,3 +449,75 @@ class TestRenderedDeliverablesAndPortfolioBacklog:
             }
             res = save_portfolio_backlog(backlog)
             assert isinstance(res, str) and res.startswith("SUCCESS"), f"Backlog save failed for {source_artifact}: {res}"
+
+
+class TestBlindReviewRegressions:
+    def test_csv_telemetry_extracts_all_sample_columns_and_flags_discrepancy(self, isolated_output_dir):
+        c2m2_fixture = str(EXAMPLES_DIR / "TestSamples" / "C2M2" / "GridCore_Energy_Baseline")
+        ext = inspect_c2m2_directory_assets(c2m2_fixture)
+        hints = ext["csv_telemetry_hints"]["02_secops_telemetry_export.csv"]
+        assert hints["observed_critical_vuln_patch_sla_pct"] == 50.0
+        assert hints["observed_edr_siem_coverage_pct"] == 75.0
+        assert hints["observed_backup_recovery_pass_pct"] == 70.0
+
+        merged = etl_merge_c2m2_extractions(
+            [{"document_metadata": {"organization_name": "GridCore Energy Systems"}, "operational_kpis": {"critical_vuln_patch_sla_percentage": 88.0}}],
+            source_directory=c2m2_fixture,
+            csv_telemetry_hints=ext["csv_telemetry_hints"],
+            persist=True,
+        )
+        assert merged["conflicts_detected"], "Expected narrative vs CSV patch SLA discrepancy to be flagged"
+
+    def test_weight_parser_does_not_match_2letter_codes_inside_words(self):
+        from process_toolkit.cyber_maturity.weights import parse_weight_updates_from_text
+
+        parsed = parse_weight_updates_from_text(NIST_CSF_SPEC, "Set enterprise default weight for Recover to 20%")
+        assert "recover" in parsed["domain_updates"]
+        assert "protect" not in parsed["domain_updates"]
+        assert "detect" not in parsed["domain_updates"]
+
+    def test_midrange_capability_with_strong_kpi_is_not_priority_gap(self):
+        from process_toolkit.nist_csf.validation import correlate_nist_csf_capability_vs_performance
+
+        nist = json.loads((EXAMPLES_DIR / "NIST_CSF" / "nist_csf_data.json").read_text(encoding="utf-8"))
+        for row in nist["category_assessments"]:
+            if row["id"] == "PR.AA":
+                row["current_score"] = 2.6
+                row["score_source"] = "explicit"
+        nist["operational_kpis"]["mfa_coverage_percentage"] = 99.0
+        corr = correlate_nist_csf_capability_vs_performance(nist)
+        mfa_row = next(r for r in corr if r["kpi_id"] == "KPI-MFA")
+        assert mfa_row["classification"] == "Aligned (Developing)"
+
+    def test_baselines_number_parses_observed_hours_not_filename_digits(self):
+        from process_toolkit.assessment.baselines import _number
+
+        val = "10 hrs (Claimed) vs 26.5 hrs (Observed in 02_secops_telemetry_export.csv)"
+        assert _number(val) == 26.5
+
+    def test_edge_inference_skips_c2m2_and_nist_csf(self):
+        from process_toolkit.docgen.edge_inference import generate_clean_diagram
+
+        assert generate_clean_diagram(schema_type="c2m2").startswith("SKIPPED:")
+        assert generate_clean_diagram(schema_type="nist_csf").startswith("SKIPPED:")
+
+    def test_field_updates_out_of_range_refused_in_update_and_interview(self, isolated_output_dir):
+        data = json.loads((EXAMPLES_DIR / "C2M2" / "c2m2_data.json").read_text(encoding="utf-8"))
+        persist_final_c2m2_json(data)
+
+        upd = update_c2m2_assessment(
+            field_updates={"executive_summary.maturity_score": 99},
+            regenerate_report=False,
+            regenerate_deck=False,
+            regenerate_spreadsheet=False,
+        )
+        assert upd["status"] == "ERROR"
+
+        iv = record_c2m2_interview_response(
+            step_id="c2m2_02_tvm",
+            field_updates={"executive_summary.maturity_score": 99},
+            response_status="answered",
+        )
+        assert iv["status"] == "ERROR"
+        assert iv["saved"] is False
+

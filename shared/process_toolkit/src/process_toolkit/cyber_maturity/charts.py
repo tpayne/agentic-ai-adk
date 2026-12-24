@@ -148,8 +148,10 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             tgt_sc: Optional[float] = None
             rating_inherited = False
 
-            # 1. Prefer explicit 5-dimension derived score if present
-            if ex and isinstance(ex.get("current_dimensions"), dict):
+            # 1. Prefer explicit score when explicitly overridden, else 5-dimension derived score
+            if ex and ex.get("score_source") == "explicit" and isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool):
+                cur_sc = round(float(ex["current_score"]), 2)
+            elif ex and isinstance(ex.get("current_dimensions"), dict):
                 cur_sc = spec.derive_score_from_dimensions(ex["current_dimensions"])
             if cur_sc is None and p.name.lower() in dim_by_name:
                 vals = dim_by_name[p.name.lower()]
@@ -172,7 +174,7 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                         tgt_sc = round(float(ex["target_score"]), 2)
                     else:
                         tgt_sc = min(spec.score_max, round(max(cur_sc + 0.6, p.industry_benchmark + 0.3), 2))
-                conf_lbl = str((ex or {}).get("evidence_confidence") or "").strip()
+                conf_lbl = str((ex or {}).get("evidence_confidence") or (ex or {}).get("confidence") or "").strip()
                 if not conf_lbl:
                     ca = conf_by_area.get(d.display_name.lower()) or conf_by_area.get(p.name.lower())
                     conf_lbl = str(ca.get("confidence_label") or "") if ca else ("Low" if rating_inherited else "Medium")
@@ -202,7 +204,7 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                 "current_maturity": spec.score_to_level_fn(cur_sc) if cur_sc is not None else "",
                 "confidence_label": conf_lbl if cur_sc is not None else "",
                 "evidence_quality": str((ex or {}).get("evidence_quality") or ""),
-                "notes": str((ex or {}).get("notes") or (ex or {}).get("evidence") or ""),
+                "notes": str((ex or {}).get("notes") or (ex or {}).get("evidence") or (ex or {}).get("current_situation") or ""),
             })
 
         dom_cur = compute_weighted_average(d_cur_pairs)
@@ -444,8 +446,6 @@ def _render_practice_heatmap(spec: CyberFrameworkSpec, profile: Dict[str, Any], 
 
 
 def _render_dimension_radar(spec: CyberFrameworkSpec, data: Dict[str, Any], out_dir: str) -> Optional[str]:
-    if not has_captured_dimension_assessments(data):
-        return None
     from .validation import summarize_dimension_bottlenecks
     summary = summarize_dimension_bottlenecks(spec, data)
     dims = summary.get("dimensions") or []

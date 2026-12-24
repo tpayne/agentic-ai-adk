@@ -21,9 +21,10 @@ import copy
 import csv
 import json
 import logging
+import math
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .json_store import load_template, persist_final_json, validate_json
 from .simulation import parse_incident_count, parse_money_to_usd
@@ -117,13 +118,15 @@ def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
             nums: List[float] = []
             for r in rows:
                 try:
-                    nums.append(float(str(r.get(col, "")).strip()))
+                    fv = float(str(r.get(col, "")).strip())
+                    if math.isfinite(fv):
+                        nums.append(fv)
                 except ValueError:
                     pass
             return round(sum(nums) / len(nums), 1) if nums else None
 
         # Vulnerability / Patch SLA %
-        vuln_rate = _bool_rate(("patched_within_sla", "vuln_sla_met", "remediated_in_sla", "within_sla"))
+        vuln_rate = _bool_rate(("patched_within_sla", "patch_sla_met", "vuln_sla_met", "remediated_in_sla", "within_sla"))
         if vuln_rate is not None:
             hints["observed_critical_vuln_patch_sla_pct"] = vuln_rate
 
@@ -141,9 +144,14 @@ def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
             hints["observed_mfa_coverage_pct"] = mfa
 
         # EDR / SIEM coverage %
-        edr = _bool_rate(("edr_installed", "edr_siem_covered", "siem_logging", "telemetry_covered"))
-        if edr is not None:
-            hints["observed_edr_siem_coverage_pct"] = edr
+        edr_only = _bool_rate(("edr_installed", "edr_deployed", "edr_siem_covered", "telemetry_covered"))
+        siem_only = _bool_rate(("siem_ingested", "siem_logging"))
+        if edr_only is not None and siem_only is not None:
+            hints["observed_edr_siem_coverage_pct"] = round((edr_only + siem_only) / 2.0, 1)
+        elif edr_only is not None:
+            hints["observed_edr_siem_coverage_pct"] = edr_only
+        elif siem_only is not None:
+            hints["observed_edr_siem_coverage_pct"] = siem_only
 
         # PAM coverage %
         pam = _bool_rate(("pam_vaulted", "privileged_in_pam", "jit_enabled"))
@@ -156,7 +164,7 @@ def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
             hints["observed_phishing_click_rate_pct"] = phish
 
         # Backup recovery test pass %
-        bkp = _bool_rate(("backup_test_passed", "recovery_passed", "immutable_backup_verified"))
+        bkp = _bool_rate(("backup_test_passed", "backup_restore_verified", "recovery_passed", "immutable_backup_verified"))
         if bkp is not None:
             hints["observed_backup_recovery_pass_pct"] = bkp
 
@@ -265,8 +273,12 @@ def inspect_directory_assets(
         if ext == ".xlsx":
             res = import_spreadsheet(spec, file_path=fpath, persist=False, seed_from_baseline=False)
             if res.get("status") == "SUCCESS" and res.get("extracted_fields_count", 0) > 0:
-                preparsed_xlsx = res["data"]
-            continue
+                if preparsed_xlsx is None:
+                    preparsed_xlsx = res["data"]
+                else:
+                    _merge_dict_prefer_captured(preparsed_xlsx, res["data"])
+                continue
+            # Non-questionnaire workbook: fall through to text chunk extraction below
         if ext == ".csv":
             hints = extract_csv_cyber_telemetry_hints(fpath)
             if hints:
@@ -299,6 +311,33 @@ def _merge_dict_prefer_captured(dst: Dict[str, Any], src: Dict[str, Any]) -> Non
         if isinstance(v, dict) and isinstance(dst.get(k), dict):
             _merge_dict_prefer_captured(dst[k], v)
         elif isinstance(v, list) and isinstance(dst.get(k), list):
+            if k in ("practice_assessments", "category_assessments"):
+                by_id: Dict[str, Dict[str, Any]] = {}
+                for row in dst[k]:
+                    if isinstance(row, dict):
+                        rk = str(row.get("id") or row.get("practice") or row.get("category") or row.get("name") or "").strip().lower()
+                        if rk:
+                            by_id[rk] = row
+                for item in v:
+                    if not isinstance(item, dict):
+                        continue
+                    rk = str(item.get("id") or item.get("practice") or item.get("category") or item.get("name") or "").strip().lower()
+                    if rk and rk in by_id:
+                        target = by_id[rk]
+                        for fk, fv in item.items():
+                            if not has_captured_value(fv):
+                                continue
+                            if fk in ("current_situation", "notes", "evidence", "recommendation") and has_captured_value(target.get(fk)):
+                                if str(fv).strip() not in str(target[fk]):
+                                    target[fk] = f"{target[fk]}; {fv}"
+                            elif not has_captured_value(target.get(fk)):
+                                target[fk] = copy.deepcopy(fv)
+                    else:
+                        cloned = copy.deepcopy(item)
+                        dst[k].append(cloned)
+                        if rk:
+                            by_id[rk] = cloned
+                continue
             existing = {json.dumps(x, sort_keys=True) if isinstance(x, dict) else str(x) for x in dst[k]}
             for item in v:
                 key = json.dumps(item, sort_keys=True) if isinstance(item, dict) else str(item)
@@ -434,9 +473,9 @@ def etl_merge_extractions(
 
     recalculate_maturities_and_score(spec, merged)
 
+    val = validate_json(spec, merged)
     persist_msg = ""
     if persist:
-        val = validate_json(spec, merged)
         if val["valid"]:
             persist_msg = persist_final_json(spec, merged)
         else:
@@ -444,9 +483,12 @@ def etl_merge_extractions(
 
     return {
         "status": "SUCCESS" if (not persist or persist_msg.startswith("SUCCESS")) else "ERROR",
+        "is_valid": bool(val["valid"]),
+        "validation_issues": list(val["issues"]),
         "source_files": sorted(set(collected_files)),
         "expected_chunk_count": expected_chunk_count,
         "discrepancies": conflicts,
+        "conflicts_detected": conflicts,
         "persisted": persist and persist_msg.startswith("SUCCESS"),
         "persist_message": persist_msg,
         "data": merged,

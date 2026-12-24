@@ -198,11 +198,11 @@ def record_interview_response(
                 set_nested_val(data, p, v)
         _save_raw_interview_state(spec, data)
         nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
-        return {"status": "STARTED", "organization_name": get_captured_organization_name(data), **nxt}
+        return {**nxt, "action_status": "STARTED", "organization_name": get_captured_organization_name(data)}
 
     # 2. Finalize mode
     if status_norm == "finalize" or finalize_and_generate:
-        if not has_any_captured_assessment_data(spec, data):
+        if not has_any_captured_assessment_data(spec, data) and not (field_updates or item_updates or dimension_updates):
             return {
                 "status": "INSUFFICIENT_DATA",
                 "error": f"Cannot finalize {spec.display_name} guided interview: no assessment answers have been captured yet.",
@@ -211,15 +211,26 @@ def record_interview_response(
         if answer_text:
             all_notes = (all_notes + "\n" + answer_text).strip()
         suggested = suggest_rating(spec, json_content=data, interview_notes=all_notes)
-        exclude_na = [
-            st["area_label"]
-            for st in spec.interview_steps
-            if st["step_id"] in set(state.get("not_applicable_steps") or [])
-        ]
+        na_step_ids = set(state.get("not_applicable_steps") or [])
+        exclude_na: List[str] = []
+        for st in spec.interview_steps:
+            if st["step_id"] in na_step_ids:
+                ak = str(st.get("area_key") or "").strip()
+                if ak == "govern_supply_chain":
+                    exclude_na.append("GV.SC")
+                elif ak and ak not in ("org_scope", "culture_sponsorship"):
+                    exclude_na.append(ak)
+                else:
+                    exclude_na.append(st["area_label"])
         _save_raw_interview_state(spec, data)
         upd_res = update_assessment(
             spec,
             update_request=answer_text,
+            field_updates=field_updates,
+            item_updates=item_updates,
+            dimension_updates=dimension_updates,
+            findings_to_add=findings_to_add,
+            interview_updates=interview_updates,
             apply_suggested_ratings=True,
             interview_notes=all_notes,
             exclude_areas=exclude_na or None,
@@ -259,10 +270,10 @@ def record_interview_response(
         _save_raw_interview_state(spec, data)
         nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
         return {
-            "status": "RECORDED_NOT_KNOWN",
+            **nxt,
+            "action_status": "RECORDED_NOT_KNOWN",
             "recorded_step_id": step_id,
             "message": f"Recorded '{step['area_label'] if step else step_id}' as Not Known (gap flagged, zero fabrication).",
-            **nxt,
         }
 
     # 4. Not applicable — exclude from scope
@@ -274,10 +285,10 @@ def record_interview_response(
         _save_raw_interview_state(spec, data)
         nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
         return {
-            "status": "RECORDED_NOT_APPLICABLE",
+            **nxt,
+            "action_status": "RECORDED_NOT_APPLICABLE",
             "recorded_step_id": step_id,
             "message": f"Marked '{step['area_label'] if step else step_id}' as N/A (excluded from scoring).",
-            **nxt,
         }
 
     # 5. Answered — validate & save via update_assessment if scores/structured updates present
@@ -325,6 +336,15 @@ def record_interview_response(
                         set_nested_val(data, primary_tf, answer_text.strip())
                     updated_fields.append(primary_tf)
         if field_updates:
+            from .update import _validate_field_updates
+            field_errs = _validate_field_updates(spec, field_updates)
+            if field_errs:
+                return {
+                    "status": "ERROR",
+                    "error": "; ".join(field_errs),
+                    "recorded_step_id": step_id,
+                    "saved": False,
+                }
             for p, v in field_updates.items():
                 set_nested_val(data, p, v)
                 updated_fields.append(p)
@@ -335,15 +355,33 @@ def record_interview_response(
     if answer_text:
         state["notes_log"].append({"step_id": step_id, "status": "answered", "text": answer_text})
 
-    _save_raw_interview_state(spec, data)
-    # Persist validated master JSON when critical fields exist
+    # Validate before persisting to disk
+    from .json_store import validate_json
+    val_check = validate_json(spec, data)
+    if not val_check.get("valid"):
+        return {
+            "status": "ERROR",
+            "error": "; ".join(str(i) for i in (val_check.get("issues") or ["Validation failed"])),
+            "recorded_step_id": step_id,
+            "saved": False,
+        }
+
     if get_captured_organization_name(data) and has_any_captured_assessment_data(spec, data):
-        persist_final_json(spec, data)
+        persist_res = persist_final_json(spec, data)
+        if isinstance(persist_res, str) and not persist_res.startswith("SUCCESS"):
+            return {
+                "status": "ERROR",
+                "error": persist_res,
+                "recorded_step_id": step_id,
+                "saved": False,
+            }
+    else:
+        _save_raw_interview_state(spec, data)
 
     nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
     return {
-        "status": "RECORDED_ANSWER",
+        **nxt,
+        "action_status": "RECORDED_ANSWER",
         "recorded_step_id": step_id,
         "saved": True,
-        **nxt,
     }

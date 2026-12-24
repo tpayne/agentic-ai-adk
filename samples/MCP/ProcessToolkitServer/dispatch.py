@@ -227,6 +227,7 @@ SCHEMA_TYPE_ALIASES: dict[str, str] = {
     "csf": "nist_csf",
     "csf_2": "nist_csf",
     "nist_csf_maturity": "nist_csf",
+    "nist_csf_assessment": "nist_csf",
 }
 
 
@@ -249,5 +250,6 @@ def generate_document_for(schema_type: str, process_name: str, variant: Optional
 
 def generate_executive_deck_for(schema_type: Optional[str], process_name: str) -> str:
     """Pass-through to presentation deck generation in docgen/presentation.py."""
-    return create_executive_deck(process_name=process_name, schema_type=schema_type)
+    canonical = resolve_schema_type(schema_type) if schema_type else None
+    return create_executive_deck(process_name=process_name, schema_type=canonical)
 

@@ -202,6 +202,17 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
                         f"executive_summary.{score_key} must be a number between {spec.score_min:g} and {spec.score_max:g} ({spec.scale_label}), got {sv!r}"
                     )
 
+    valid_levels = {lvl.lower() for lvl in spec.maturity_levels}
+    domains = json_content.get(spec.domains_key)
+    if isinstance(domains, dict):
+        for dk, dv in domains.items():
+            if isinstance(dv, dict):
+                mat = dv.get("maturity")
+                if isinstance(mat, str) and mat.strip() and mat.strip().lower() not in valid_levels:
+                    issues.append(
+                        f"{spec.domains_key}.{dk}.maturity must be one of {', '.join(spec.maturity_levels)}, got {mat!r}"
+                    )
+
     items = json_content.get(spec.items_key)
     for row in items if isinstance(items, list) else []:
         if not isinstance(row, dict):
@@ -219,6 +230,17 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
                 issues.append(
                     f"{spec.items_key} '{label}': {score_key} is {sv!r}, which is not a score from {spec.scale_range_hint}"
                 )
+        for dim_block in ("current_dimensions", "target_dimensions"):
+            db = row.get(dim_block)
+            if isinstance(db, dict):
+                for dk in ("governance", "process", "people", "automation", "metrics"):
+                    dv = db.get(dk)
+                    if dv is not None and (
+                        not isinstance(dv, (int, float)) or isinstance(dv, bool) or not (0.0 <= float(dv) <= 4.0)
+                    ):
+                        issues.append(
+                            f"{spec.items_key} '{label}': {dim_block}.{dk} is {dv!r}, which must be from 0 to 4"
+                        )
 
     dims = json_content.get("dimension_assessments")
     for row in dims if isinstance(dims, list) else []:

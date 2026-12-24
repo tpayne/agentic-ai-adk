@@ -116,10 +116,15 @@ def _domain(schema_type: str) -> _Domain:
 
 
 def _number(value: Any) -> Optional[float]:
+    from process_toolkit.cyber_maturity.validation import parse_numeric_kpi
     from process_toolkit.itsm_maturity.update import _extract_observed_metric_number
 
     if isinstance(value, bool):
         return None
+    if isinstance(value, str) and "observed" in value.lower():
+        number = parse_numeric_kpi(value)
+        if number is not None and math.isfinite(number):
+            return number
     number = _extract_observed_metric_number(value)
     return number if number is not None and math.isfinite(number) else None
 

@@ -60,7 +60,16 @@ class DownloadArtifactCodedTool(CodedTool):
         }
 
     def _not_found_message(self, target: Any) -> str:
+        from coded_tools.common.artifact_downloads import (
+            list_output_presentations,
+            list_output_spreadsheets,
+        )
         available = [doc["filename"] for doc in list_output_documents()]
+        available.extend(deck["filename"] for deck in list_output_presentations())
+        available.extend(
+            sh["filename"] for sh in list_output_spreadsheets()
+            if sh["filename"] != "portfolio_backlog.xlsx"
+        )
         if portfolio_backlog_workbook_exists():
             available.insert(0, "the Enterprise Agile Portfolio Backlog workbook (portfolio_backlog.xlsx)")
         if cloudarch_exists():

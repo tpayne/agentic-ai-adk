@@ -1748,19 +1748,19 @@ def save_portfolio_backlog(
                                 rkid = _normalize_id_format(str(risk.get("risk_id") or risk.get("id")).strip())
                                 assessment_catalog[rkid] = {
                                     "id": rkid,
-                                    "title": risk.get("risk") or "",
-                                    "statement": risk.get("mitigation") or risk.get("exposure") or "",
+                                    "title": risk.get("title") or risk.get("risk") or "",
+                                    "statement": risk.get("mitigation") or risk.get("impact") or risk.get("exposure") or "",
                                     "category": "top_risks",
                                 }
-                        for item_list_key in ("capabilities", "practice_assessments"):
+                        for item_list_key in ("capabilities", "practice_assessments", "category_assessments"):
                             for cap in assessment_data.get(item_list_key) or []:
                                 if isinstance(cap, dict):
-                                    cid_raw = cap.get("id") or cap.get("capability_id") or cap.get("practice_id")
+                                    cid_raw = cap.get("id") or cap.get("capability_id") or cap.get("practice_id") or cap.get("category_id")
                                     if cid_raw:
                                         cid = _normalize_id_format(str(cid_raw).strip())
                                         assessment_catalog[cid] = {
                                             "id": cid,
-                                            "title": cap.get("name") or cap.get("capability") or cap.get("practice") or "",
+                                            "title": cap.get("name") or cap.get("capability") or cap.get("practice") or cap.get("category") or "",
                                             "statement": cap.get("recommendation") or cap.get("current_situation") or "",
                                             "category": item_list_key,
                                         }

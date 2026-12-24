@@ -349,7 +349,7 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
             raise ValueError(f"{where}.schema_target.domain is required for kind={kind!r}")
         if kind == "practice_evidence":
             if not target_id:
-                raise ValueError(f"{where}.schema_target.id (a practice/objective/category id, e.g. '3.2', 'AM-1', or 'GV.OC') is required for kind='practice_evidence'")
+                raise ValueError(f"{where}.schema_target.id (a practice/objective/category id, e.g. '3.2', 'ASSET-1', or 'GV.OC') is required for kind='practice_evidence'")
             if str(target_id) not in _ALL_PRACTICE_ITEMS_BY_ID:
                 raise ValueError(
                     f"{where}.schema_target.id={target_id!r} is not a recognized ITSM practice, C2M2 objective, or NIST CSF 2.0 category id"

@@ -439,7 +439,7 @@ def compute_assessment_confidence(
     for item in (data.get(spec.items_key) or []):
         if not isinstance(item, dict) or item.get("assessed") is False:
             continue
-        conf_lbl = str(item.get("evidence_confidence") or "").strip()
+        conf_lbl = str(item.get("evidence_confidence") or item.get("confidence") or "").strip()
         eq = str(item.get("evidence_quality") or "").strip()
         if not conf_lbl and eq in EVIDENCE_QUALITY_DEFAULT_CONFIDENCE:
             conf_lbl = EVIDENCE_QUALITY_DEFAULT_CONFIDENCE[eq]
@@ -610,6 +610,9 @@ def correlate_capability_vs_performance(
             elif cap_score >= spec.execution_lag_high_cap and kpi_ok:
                 classification = "Aligned (Strong)"
                 note = "Mature, repeatable capability reliably sustains target security telemetry."
+            elif kpi_ok:
+                classification = "Aligned (Developing)"
+                note = "Moderate capability currently meets target telemetry; institutionalize automation to sustain at scale."
             else:
                 classification = "Aligned (Priority Gap)"
                 note = "Low capability maturity directly drives underperforming security KPI — prioritize remediation."
@@ -871,11 +874,21 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
 
     # Strict scale range checks
     es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
-    for sk in ("maturity_score", "target_maturity_score", "industry_benchmark_score"):
+    for sk in ("maturity_score", "target_maturity_score", "future_maturity_score", "industry_benchmark_score"):
         sv = es.get(sk)
         if sv is not None:
             if not isinstance(sv, (int, float)) or isinstance(sv, bool) or not (spec.score_min <= float(sv) <= spec.score_max):
                 issues.append(f"executive_summary.{sk} ({sv!r}) is outside the {spec.scale_label} range ({spec.scale_range_hint}).")
+
+    valid_levels = {lvl.lower() for lvl in spec.maturity_levels}
+    domains = data.get(spec.domains_key)
+    if isinstance(domains, dict):
+        for dk, dv in domains.items():
+            if not isinstance(dv, dict):
+                continue
+            mat = dv.get("maturity")
+            if isinstance(mat, str) and mat.strip() and mat.strip().lower() not in valid_levels:
+                issues.append(f"{spec.domains_key}.{dk}.maturity ({mat!r}) is not one of {', '.join(spec.maturity_levels)}.")
 
     for row in (data.get(spec.items_key) or []):
         if not isinstance(row, dict):
@@ -887,6 +900,36 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
                 not isinstance(sv, (int, float)) or isinstance(sv, bool) or not (spec.score_min <= float(sv) <= spec.score_max)
             ):
                 issues.append(f"{spec.items_key} '{lbl}' {sk}={sv!r} is outside valid range {spec.scale_range_hint}.")
+        for dim_block in ("current_dimensions", "target_dimensions"):
+            db = row.get(dim_block)
+            if isinstance(db, dict):
+                for dk in CYBER_DIMENSION_KEYS:
+                    dv = db.get(dk)
+                    if dv is not None and (
+                        not isinstance(dv, (int, float)) or isinstance(dv, bool) or not (0.0 <= float(dv) <= 4.0)
+                    ):
+                        issues.append(f"{spec.items_key} '{lbl}' {dim_block}.{dk}={dv!r} must be between 0 and 4.")
+
+    for row in (data.get("dimension_assessments") or []):
+        if not isinstance(row, dict):
+            continue
+        lbl = row.get(spec.item_name_field) or row.get("domain") or "dimension row"
+        for dk in CYBER_DIMENSION_KEYS:
+            for suffix in ("_current", "_target"):
+                dv = row.get(f"{dk}{suffix}")
+                if dv is not None and (
+                    not isinstance(dv, (int, float)) or isinstance(dv, bool) or not (0.0 <= float(dv) <= 4.0)
+                ):
+                    issues.append(f"dimension_assessments '{lbl}' {dk}{suffix}={dv!r} must be between 0 and 4.")
+        for dim_block in ("current_dimensions", "target_dimensions"):
+            db = row.get(dim_block)
+            if isinstance(db, dict):
+                for dk in CYBER_DIMENSION_KEYS:
+                    dv = db.get(dk)
+                    if dv is not None and (
+                        not isinstance(dv, (int, float)) or isinstance(dv, bool) or not (0.0 <= float(dv) <= 4.0)
+                    ):
+                        issues.append(f"dimension_assessments '{lbl}' {dim_block}.{dk}={dv!r} must be between 0 and 4.")
 
     # Traceability FK check
     finding_ids = {
@@ -922,6 +965,10 @@ def enforce_consistency_gate(
     auto_sync: bool = True,
 ) -> Dict[str, Any]:
     working = copy.deepcopy(data)
+    # Check raw out-of-range scores BEFORE auto_sync can overwrite executive_summary values
+    pre_check = validate_consistency(spec, working)
+    if strict and not pre_check["valid"]:
+        raise CyberMaturityConsistencyError(pre_check["issues"], artifact_label=artifact_label or spec.display_name)
     if auto_sync and has_any_captured_assessment_data(spec, working):
         try:
             synchronize_derived_scores(spec, working)

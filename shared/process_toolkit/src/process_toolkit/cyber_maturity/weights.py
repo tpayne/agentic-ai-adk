@@ -228,8 +228,10 @@ def apply_weight_updates(
         for raw_k, val in practice_updates.items():
             canon = canonical_practice_lookup(spec, raw_k)
             if canon:
-                p_weights[canon] = max(0.0, float(val))
-                is_custom = True
+                new_val = max(0.0, float(val))
+                if abs(p_weights.get(canon, 0.0) - new_val) > 0.05:
+                    is_custom = True
+                p_weights[canon] = new_val
 
     norm_p = normalize_weights(p_weights, list(spec.default_practice_weights.keys()))
     norm_d = rollup_domain_weights(spec, norm_p)
@@ -303,7 +305,7 @@ def parse_weight_updates_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[
 
     for d in spec.domains:
         for label in (d.display_name, d.short_name, d.code):
-            pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(label)}[\s\w]*?(?:weight|at|to|=|:)\s*(?:to\s+|at\s+)?(\d+(?:\.\d+)?)\s*%"
+            pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?\b{re.escape(label)}\b(?:[\s\w]{{0,20}})?(?:weight|at|to|=|:)\s*(?:to\s+|at\s+)?(\d+(?:\.\d+)?)\s*%"
             m = re.search(pat, text, re.IGNORECASE)
             if m:
                 result["domain_updates"][d.key] = float(m.group(1))
@@ -311,14 +313,14 @@ def parse_weight_updates_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[
 
     for p in spec.practices:
         for alias in (p.name, p.short_name, p.id, *p.aliases):
-            pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?{re.escape(alias)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+            pat = rf"(?:weight\s+(?:of\s+|for\s+)?)?\b{re.escape(alias)}\b(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
             m = re.search(pat, text, re.IGNORECASE)
             if m:
                 result["practice_updates"][p.name] = float(m.group(1))
                 break
 
     for area in spec.scorecard_areas:
-        pat = rf"{re.escape(area.id)}(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
+        pat = rf"\b{re.escape(area.id)}\b(?:\s+weight)?\s*(?:to|at|=|:|is)\s*(\d+(?:\.\d+)?)\s*%"
         m = re.search(pat, text, re.IGNORECASE)
         if m:
             result["scorecard_updates"][area.id] = float(m.group(1))

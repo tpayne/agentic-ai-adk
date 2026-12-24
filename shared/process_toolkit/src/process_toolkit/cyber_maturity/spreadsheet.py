@@ -14,6 +14,7 @@ Exports and imports a rich Excel workbook (.xlsx) with:
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
 import os
@@ -36,6 +37,7 @@ from .spec import (
     CYBER_DIMENSION_DEFINITIONS,
     CYBER_DIMENSION_KEYS,
     CYBER_DIMENSIONS,
+    CYBER_OPERATIONAL_KPI_BENCHMARKS,
     CYBER_TARGET_GROUPS,
     DEFAULT_SCORING_METHODOLOGY,
     EVIDENCE_QUALITY_LEVELS,
@@ -163,14 +165,14 @@ def _excel_numeric_formula(spec: CyberFrameworkSpec, item: Dict[str, Any], col: 
     if not isinstance(thresholds, (list, tuple)) or len(thresholds) < 3:
         return '=""'
     c = f"{col}{{row}}"
-    clean = f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(TRIM({c}),"%","")," hrs","")),{c})'
+    clean = f'IFERROR(VALUE(SUBSTITUTE(SUBSTITUTE(TRIM({c}),"%","")," hrs","")),"")'
     higher = bool(item.get("higher_is_better", True))
     lv = spec.maturity_levels
     if higher:
         t1, t2, t3 = thresholds[0], thresholds[1], thresholds[2]
-        return f'=IF({c}="","",IF({clean}>={t3},"{lv[3]}",IF({clean}>={t2},"{lv[2]}",IF({clean}>={t1},"{lv[1]}","{lv[0]}"))))'
+        return f'=IF(OR({c}="",NOT(ISNUMBER({clean}))),"",IF({clean}>={t3},"{lv[3]}",IF({clean}>={t2},"{lv[2]}",IF({clean}>={t1},"{lv[1]}","{lv[0]}"))))'
     t3, t2, t1 = thresholds[0], thresholds[1], thresholds[2]
-    return f'=IF({c}="","",IF({clean}<={t3},"{lv[3]}",IF({clean}<={t2},"{lv[2]}",IF({clean}<={t1},"{lv[1]}","{lv[0]}"))))'
+    return f'=IF(OR({c}="",NOT(ISNUMBER({clean}))),"",IF({clean}<={t3},"{lv[3]}",IF({clean}<={t2},"{lv[2]}",IF({clean}<={t1},"{lv[1]}","{lv[0]}"))))'
 
 
 def _apply_conditional_formatting(spec: CyberFrameworkSpec, ws: Any, cell_range: str) -> None:
@@ -332,11 +334,6 @@ def export_spreadsheet(
     ws_sc.cell(row=tot_row, column=1, value="TOTAL").font = Font(name="Arial", size=10, bold=True)
     ws_sc.cell(row=tot_row, column=2, value="Weighted Composite").font = Font(name="Arial", size=10, bold=True)
     ws_sc.cell(row=tot_row, column=3, value=f"=SUM(C{first_dom_row}:C{last_dom_row})").font = Font(name="Arial", size=10, bold=True)
-    ws_sc.cell(
-        row=tot_row,
-        column=4,
-        value=f'=IF(SUMIF(D{first_dom_row}:D{last_dom_row},">=-1",C{first_dom_row}:C{last_dom_row})>0,ROUND(SUMPRODUCT(IF(ISNUMBER(D{first_dom_row}:D{last_dom_row}),D{first_dom_row}:D{last_dom_row},0),C{first_dom_row}:C{last_dom_row})/SUMIF(D{first_dom_row}:D{last_dom_row},">=-1",C{first_dom_row}:C{last_dom_row}),2),"")',
-    )
     # Use universal non-array SUM/SUMIF formula in col I & col D for Excel compatibility
     ws_sc.cell(
         row=tot_row,
@@ -624,12 +621,20 @@ def import_spreadsheet(
     id_to_item, id_to_target = build_item_maps(spec)
     extracted_count = 0
     q_responses: List[Dict[str, Any]] = []
+    validation_errors: List[str] = []
+    kpi_id_to_field = {meta["kpi_id"]: k_key for k_key, meta in CYBER_OPERATIONAL_KPI_BENCHMARKS.items()}
 
     # Parse questionnaire sheets by matching Q-ID column
     for ws in wb.worksheets:
         if ws.title in ("Cover & Guide", "Executive Scorecard", "Methodology & Rubric"):
             continue
         if ws.title == "Weights & Practices":
+            existing_items = [r for r in (data.get(spec.items_key) or []) if isinstance(r, dict)]
+            existing_by_key: Dict[str, Dict[str, Any]] = {}
+            for er in existing_items:
+                for ek in (er.get("id"), er.get(spec.item_name_field), er.get("name")):
+                    if ek:
+                        existing_by_key[str(ek).strip().lower()] = er
             p_assessments: List[Dict[str, Any]] = []
             custom_weights: Dict[str, float] = {}
             for row in ws.iter_rows(min_row=4, values_only=True):
@@ -647,25 +652,43 @@ def import_spreadsheet(
                     custom_weights[pname] = float(w_val)
                 if isinstance(cur_v, (int, float)) and not isinstance(cur_v, bool):
                     cf = float(cur_v)
-                    if spec.score_min <= cf <= spec.score_max:
-                        entry: Dict[str, Any] = {
-                            "id": pid,
-                            spec.item_name_field: pname,
-                            "name": pname,
-                            "domain": dom,
-                            "assessed": True,
-                            "current_score": round(cf, 2),
-                            "current_maturity": spec.score_to_level_fn(cf),
-                        }
-                        if isinstance(tgt_v, (int, float)) and not isinstance(tgt_v, bool) and spec.score_min <= float(tgt_v) <= spec.score_max:
-                            entry["target_score"] = round(float(tgt_v), 2)
-                        if eq_v:
-                            entry["evidence_quality"] = eq_v
-                        if notes_v:
-                            entry["notes"] = notes_v
-                        p_assessments.append(entry)
-                        extracted_count += 1
+                    if not (spec.score_min <= cf <= spec.score_max):
+                        validation_errors.append(
+                            f"Weights & Practices '{pid}' current_score={cf} is outside {spec.scale_range_hint}."
+                        )
+                        continue
+                    prev = existing_by_key.get(pid.lower()) or existing_by_key.get(pname.lower())
+                    entry: Dict[str, Any] = copy.deepcopy(prev) if isinstance(prev, dict) else {}
+                    entry.update({
+                        "id": pid,
+                        spec.item_name_field: pname,
+                        "name": pname,
+                        "domain": entry.get("domain") or dom,
+                        "assessed": True,
+                        "current_score": round(cf, 2),
+                        "current_maturity": spec.score_to_level_fn(cf),
+                    })
+                    if isinstance(tgt_v, (int, float)) and not isinstance(tgt_v, bool):
+                        tf_v = float(tgt_v)
+                        if not (spec.score_min <= tf_v <= spec.score_max):
+                            validation_errors.append(
+                                f"Weights & Practices '{pid}' target_score={tf_v} is outside {spec.scale_range_hint}."
+                            )
+                        else:
+                            entry["target_score"] = round(tf_v, 2)
+                    if eq_v:
+                        entry["evidence_quality"] = eq_v
+                    if notes_v:
+                        entry["notes"] = notes_v
+                    p_assessments.append(entry)
+                    extracted_count += 1
             if p_assessments:
+                # Preserve any untouched baseline items not present in the imported rows
+                seen_ids = {str(x.get("id") or "").strip().lower() for x in p_assessments if x.get("id")}
+                for er in existing_items:
+                    eid = str(er.get("id") or "").strip().lower()
+                    if eid and eid not in seen_ids:
+                        p_assessments.append(er)
                 data[spec.items_key] = p_assessments
             if custom_weights:
                 from .weights import apply_weight_updates
@@ -673,6 +696,11 @@ def import_spreadsheet(
             continue
 
         if ws.title == "5-Dimension Diagnostics":
+            existing_dims = [r for r in (data.get("dimension_assessments") or []) if isinstance(r, dict)]
+            dim_by_name = {
+                str(r.get(spec.item_name_field) or r.get("domain") or "").strip().lower(): r
+                for r in existing_dims
+            }
             dim_list: List[Dict[str, Any]] = []
             for row in ws.iter_rows(min_row=4, values_only=True):
                 if not row or not row[0]:
@@ -680,19 +708,45 @@ def import_spreadsheet(
                 vals = [row[i] if len(row) > i else None for i in range(2, 7)]
                 if not any(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
                     continue
-                rec: Dict[str, Any] = {
-                    spec.item_name_field: str(row[0]).strip(),
-                    "target_group": str(row[1] or "Enterprise-Wide").strip(),
-                }
+                item_lbl = str(row[0]).strip()
+                prev_d = dim_by_name.get(item_lbl.lower())
+                rec: Dict[str, Any] = copy.deepcopy(prev_d) if isinstance(prev_d, dict) else {}
+                rec[spec.item_name_field] = item_lbl
+                rec["target_group"] = str(row[1] or rec.get("target_group") or "Enterprise-Wide").strip()
                 for k, v in zip(CYBER_DIMENSION_KEYS, vals):
-                    if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= float(v) <= 4.0:
-                        rec[f"{k}_current"] = float(v)
+                    if isinstance(v, (int, float)) and not isinstance(v, bool):
+                        fv = float(v)
+                        if not (0.0 <= fv <= 4.0):
+                            validation_errors.append(
+                                f"5-Dimension Diagnostics '{item_lbl}' {k}={fv} must be between 0 and 4."
+                            )
+                        else:
+                            rec[f"{k}_current"] = fv
+                            if isinstance(rec.get("current_dimensions"), dict):
+                                rec["current_dimensions"][k] = fv
                 if len(row) > 10 and row[10]:
                     rec["notes"] = str(row[10]).strip()
                 dim_list.append(rec)
                 extracted_count += 1
             if dim_list:
                 data["dimension_assessments"] = dim_list
+            continue
+
+        if ws.title == "Security KPIs & Risks":
+            op_kpis = data.setdefault("operational_kpis", {})
+            for row in ws.iter_rows(min_row=4, values_only=True):
+                if not row or not row[0]:
+                    continue
+                kid = str(row[0]).strip()
+                if kid in kpi_id_to_field:
+                    raw_v = row[2] if len(row) > 2 else None
+                    if raw_v is not None and str(raw_v).strip() and not str(raw_v).strip().startswith("<Enter "):
+                        k_field = kpi_id_to_field[kid]
+                        op_kpis[k_field] = raw_v
+                        d_key, _ = spec.kpi_domain_map.get(k_field, ("", ""))
+                        if d_key:
+                            set_nested_val(data, f"{spec.domains_key}.{d_key}.{k_field}", str(raw_v).strip())
+                        extracted_count += 1
             continue
 
         # Standard questionnaire sheet
@@ -711,10 +765,13 @@ def import_spreadsheet(
             item = id_to_item[qid]
             tf = id_to_target.get(qid)
             if tf:
-                if tf.endswith("_platforms") and isinstance(ans_str, str):
+                if tf == "document_metadata.security_platforms" and isinstance(ans_str, str):
                     set_nested_val(data, tf, [s.strip() for s in ans_str.split(",") if s.strip()])
                 else:
                     set_nested_val(data, tf, ans_str)
+                    leaf = tf.split(".")[-1]
+                    if leaf in CYBER_OPERATIONAL_KPI_BENCHMARKS:
+                        data.setdefault("operational_kpis", {})[leaf] = ans_str
                 extracted_count += 1
             eq = str(row[7] or "").strip() if len(row) > 7 else ""
             notes = str(row[8] or "").strip() if len(row) > 8 else ""
@@ -726,6 +783,14 @@ def import_spreadsheet(
                 "evidence_quality": eq,
                 "notes": notes,
             })
+
+    if validation_errors:
+        return {
+            "status": "ERROR",
+            "error": "; ".join(validation_errors),
+            "validation_errors": validation_errors,
+            "extracted_fields_count": extracted_count,
+        }
 
     if q_responses:
         data["questionnaire_responses"] = q_responses

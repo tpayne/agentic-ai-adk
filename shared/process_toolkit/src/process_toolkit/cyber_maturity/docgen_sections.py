@@ -341,9 +341,15 @@ def build_cyber_document(
                 _bold_lead(doc, "Maturity Rating", f"{dp['current_score']:.2f} / {spec.score_max:g} ({dp['current_maturity']})")
             if isinstance(dv, dict):
                 if has_captured_value(dv.get("findings")):
-                    _bold_lead(doc, "Key Findings", str(dv["findings"]).strip())
+                    f_val = dv["findings"]
+                    f_str = "; ".join(str(x).strip() for x in f_val if str(x).strip()) if isinstance(f_val, list) else str(f_val).strip()
+                    if f_str:
+                        _bold_lead(doc, "Key Findings", f_str)
                 if has_captured_value(dv.get("recommendations")):
-                    _bold_lead(doc, "Targeted Actions", str(dv["recommendations"]).strip())
+                    r_val = dv["recommendations"]
+                    r_str = "; ".join(str(x).strip() for x in r_val if str(x).strip()) if isinstance(r_val, list) else str(r_val).strip()
+                    if r_str:
+                        _bold_lead(doc, "Targeted Actions", r_str)
             rated_ps = [p for p in (dp["practices"] if dp else []) if p["assessed"]]
             if rated_ps:
                 _table(
@@ -490,9 +496,26 @@ def build_cyber_document(
             if si_rows:
                 _table(
                     doc,
-                    ["ID", "Role / Topic", "Key Insights"],
-                    ((s.get("id", ""), s.get("stakeholder_role") or s.get("topic") or "", s.get("notes") or s.get("summary") or "") for s in si_rows),
+                    ["ID / Cohort", "Role / Topic", "Key Insights"],
+                    (
+                        (
+                            s.get("id") or s.get("cohort") or "",
+                            s.get("stakeholder_role") or s.get("role") or s.get("topic") or "",
+                            s.get("notes") or s.get("key_insights") or s.get("summary") or "",
+                        )
+                        for s in si_rows
+                    ),
                 )
+
+        if has_captured_adoption_playbook(data):
+            pb = data.get("adoption_playbook")
+            if isinstance(pb, dict):
+                doc.add_heading("Governance & Adoption Playbook", level=2)
+                for pk, pv in pb.items():
+                    if has_captured_value(pv):
+                        pv_str = "; ".join(str(x).strip() for x in pv if str(x).strip()) if isinstance(pv, list) else str(pv).strip()
+                        if pv_str:
+                            _bold_lead(doc, str(pk).replace("_", " ").title(), pv_str)
 
     # Section 6.0 Methodology, Assumptions & Glossary
     add_iso_page_break(doc)

@@ -199,6 +199,26 @@ def _parse_scope_filters_from_text(text: str) -> Dict[str, Any]:
     return out
 
 
+def _validate_field_updates(spec: CyberFrameworkSpec, field_updates: Optional[Dict[str, Any]]) -> List[str]:
+    """Pre-validates dotted field_updates for scale ranges and maturity level enums."""
+    errs: List[str] = []
+    if not isinstance(field_updates, dict):
+        return errs
+    valid_levels = {lvl.lower() for lvl in spec.maturity_levels}
+    for path, val in field_updates.items():
+        if val is None or (isinstance(val, str) and not val.strip()):
+            continue
+        leaf = path.split(".")[-1]
+        if leaf in ("maturity_score", "target_maturity_score", "future_maturity_score", "industry_benchmark_score", "current_score", "target_score"):
+            err = _validate_numeric_in_range(val, spec.score_min, spec.score_max, path, leaf, spec.scale_range_hint)
+            if err:
+                errs.append(err)
+        elif leaf in ("overall_maturity", "maturity") and isinstance(val, str):
+            if val.strip().lower() not in valid_levels:
+                errs.append(f"{path}: '{val}' is not a valid {spec.short_name} maturity level ({', '.join(spec.maturity_levels)}).")
+    return errs
+
+
 def update_assessment(
     spec: CyberFrameworkSpec,
     update_request: str = "",
@@ -225,7 +245,7 @@ def update_assessment(
     before = snapshot_cyber_ratings(spec, data)
 
     # 1. Pre-validate all numeric scores BEFORE mutating/persisting anything
-    validation_errors: List[str] = []
+    validation_errors: List[str] = _validate_field_updates(spec, field_updates)
     for row in (item_updates or []):
         if not isinstance(row, dict):
             continue
@@ -333,15 +353,18 @@ def update_assessment(
                 target_row["assessed"] = bool(upd["assessed"])
             else:
                 target_row["assessed"] = True
+            has_explicit_cur_score = False
             for sk in ("current_score", "target_score", "industry_benchmark"):
-                if sk in upd and upd[sk] is not None:
+                if sk in upd and upd[sk] is not None and str(upd[sk]).strip() != "":
                     fv = round(float(upd[sk]), 2)
                     target_row[sk] = fv
                     if sk == "current_score":
                         target_row["current_maturity"] = spec.score_to_level_fn(fv)
-            for tk in ("evidence_quality", "evidence_confidence", "notes", "evidence"):
+                        has_explicit_cur_score = True
+            for tk in ("evidence_quality", "evidence_confidence", "confidence", "notes", "evidence", "current_situation"):
                 if upd.get(tk):
                     target_row[tk] = upd[tk]
+            has_cur_dims_upd = False
             for dim_block in ("current_dimensions", "target_dimensions"):
                 if isinstance(upd.get(dim_block), dict):
                     dst_b = target_row.setdefault(dim_block, {})
@@ -349,6 +372,16 @@ def update_assessment(
                         dv = upd[dim_block].get(dk)
                         if dv is not None and str(dv).strip() != "":
                             dst_b[dk] = float(dv)
+                            if dim_block == "current_dimensions":
+                                has_cur_dims_upd = True
+            if has_cur_dims_upd and not has_explicit_cur_score:
+                derived = spec.derive_score_from_dimensions(target_row.get("current_dimensions") or {})
+                if derived is not None:
+                    target_row["current_score"] = derived
+                    target_row["current_maturity"] = spec.score_to_level_fn(derived)
+                    target_row.pop("score_source", None)
+            elif has_explicit_cur_score and not has_cur_dims_upd:
+                target_row["score_source"] = "explicit"
             updated_fields.append(f"{spec.items_key}.{canon_name}")
 
     # 5. 5-Dimension updates (blank values NEVER overwrite captured ones)
