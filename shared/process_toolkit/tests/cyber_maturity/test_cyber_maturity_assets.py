@@ -132,6 +132,20 @@ class TestWorkbook:
         assert set(READ_ONLY_TABS) <= set(blank.sheetnames)
 
     @both
+    def test_every_tab_has_the_finops_and_itsm_style(self, spec, tmp_path):
+        itsm = openpyxl.load_workbook(EXAMPLES / "ITSM_Maturity" / "itsm_maturity_questionnaire.xlsx")
+        banner, asked = itsm["Strategy & Governance"]["A1"], itsm["Strategy & Governance"]["A4"]
+        for blank in (False, True):
+            wb = openpyxl.load_workbook(export_spreadsheet(spec, None if blank else example(spec), str(tmp_path / f"{blank}.xlsx"), blank_template=blank)["file_path"])
+            for ws in wb.worksheets:
+                title = ws["A1"]
+                assert (title.font.name, title.font.color.rgb, title.alignment.horizontal) == (banner.font.name, banner.font.color.rgb, "center"), ws.title
+                assert title.font.sz == (15 if ws.title == "Cover & Guide" else banner.font.sz), ws.title
+                assert title.fill.fill_type == "solid" and ws["A2"].fill.fgColor.rgb == title.fill.fgColor.rgb, ws.title
+            for tab in spec.questionnaire_tabs:
+                assert wb[tab["title"][:31]]["A3"].fill.fgColor.rgb == asked.fill.fgColor.rgb
+
+    @both
     def test_new_tabs_are_not_read_back(self, spec, tmp_path):
         data = example(spec)
         Path(paths.output_path(spec.json_filename)).write_text(json.dumps(data), encoding="utf-8")

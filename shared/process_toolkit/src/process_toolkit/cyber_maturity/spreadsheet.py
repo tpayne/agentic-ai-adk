@@ -72,6 +72,7 @@ from .workbook_tabs import (
     METHODOLOGY_TAB,
     READ_ONLY_TABS,
     SCORECARD_TAB,
+    apply_house_style,
     score_chart,
     write_analytics_tab,
     write_instructions_tab,
@@ -321,7 +322,7 @@ def _write_record_tab(wb: Any, spec: CyberFrameworkSpec, title: str, headers: Li
             c.font = Font(name="Arial", size=9)
             c.border = _thin_border()
             c.alignment = Alignment(vertical="top", wrap_text=True)
-            c.fill = PatternFill(start_color="FFFBEB", end_color="FFFBEB", fill_type="solid")
+            c.fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
     ws.freeze_panes = "A4"
     return ws
 
@@ -347,7 +348,7 @@ def export_spreadsheet(
     hdr_bg = spec.primary_color_hex.lstrip("#")
     acc_bg = spec.accent_color_hex.lstrip("#")
     zebra = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
-    input_fill = PatternFill(start_color="FFFBEB", end_color="FFFBEB", fill_type="solid")
+    input_fill = PatternFill(start_color="FEFDE8", end_color="FEFDE8", fill_type="solid")
 
     # 1. Cover & Instructions
     ws_cov = wb.active
@@ -465,13 +466,12 @@ def export_spreadsheet(
     for ci, w in enumerate((14, 40, 12, 16, 14, 14, 18, 14, 18), start=1):
         ws_sc.column_dimensions[get_column_letter(ci)].width = w
 
-    ws_sc.freeze_panes = "C5"
     ws_sc.add_chart(score_chart(spec, ws_sc, first_dom_row, last_dom_row), f"A{tot_row + 2}")
 
     # 3. Weights & Practices Tab
     ws_wt = wb.create_sheet("Weights & Practices")
     ws_wt.sheet_properties.tabColor = spec.secondary_color_hex.lstrip("#")
-    ws_wt["A1"] = f"{spec.short_name} {spec.item_label_plural} & Configurable Percentage Weights"
+    ws_wt["A1"] = f"{spec.item_label_plural} & Configurable Percentage Weights"
     ws_wt["A1"].font = Font(name="Arial", size=13, bold=True, color=hdr_bg)
     wt_headers = ["ID", spec.group_label_singular, spec.item_label_singular, "Weight (%)", "Current Score", "Target Score", "Ref. Benchmark", "Evidence Quality", "Notes / Evidence", _BASIS, _EXPORTED]
     for ci, h in enumerate(wt_headers, start=1):
@@ -515,7 +515,6 @@ def export_spreadsheet(
     last_item_row = 3 + len(spec.practices)
     _limit_numbers(ws_wt, [f"D4:D{last_item_row}"], 0, 100, "a weight from 0 to 100")
     _limit_numbers(ws_wt, [f"E4:F{last_item_row}"], spec.score_min, spec.score_max, f"a score from {spec.scale_range_hint}")
-    ws_wt.freeze_panes = "D4"
 
     # 4. Questionnaire Tabs
     saved_answers = {
@@ -578,6 +577,8 @@ def export_spreadsheet(
                 c.alignment = Alignment(vertical="top", wrap_text=True)
                 if ci in (6, 8, 9):
                     c.fill = input_fill
+                    if ci == 6:
+                        c.font = Font(name="Arial", size=9, bold=True, color="1E3A8A")
                 elif idx % 2 == 1:
                     c.fill = zebra
             ev_dv.add(f"H{rn}")
@@ -587,7 +588,6 @@ def export_spreadsheet(
             _apply_conditional_formatting(spec, ws, f"G4:G{3 + len(items)}")
         for ci, w in enumerate((10, 26, 46, 18, 30, 26, 14, 24, 28), start=1):
             ws.column_dimensions[get_column_letter(ci)].width = w
-        ws.freeze_panes = "D4"
 
     # 5. 5-Dimension Diagnostics Tab
     ws_dim = wb.create_sheet("5-Dimension Diagnostics")
@@ -646,7 +646,6 @@ def export_spreadsheet(
         ws_dim.column_dimensions[get_column_letter(ci)].width = w
     last_dim_row = 3 + len(dim_rows)
     _limit_numbers(ws_dim, [f"C4:G{last_dim_row}", f"L4:P{last_dim_row}"], 0, 4, "a score from 0 to 4")
-    ws_dim.freeze_panes = "C4"
 
     if spec.sub_practices:
         _write_practice_tab(wb, spec, {} if blank_template else captured_responses(spec, source_data))
@@ -677,9 +676,8 @@ def export_spreadsheet(
                 c.fill = input_fill
     _apply_conditional_formatting(spec, ws_kpi, f"E4:E{3 + len(kpis)}")
     ws_kpi.column_dimensions["H"].hidden = True
-    for ci, w in enumerate((12, 42, 18, 22, 16, 16, 30), start=1):
+    for ci, w in enumerate((12, 52, 18, 22, 16, 16, 34), start=1):
         ws_kpi.column_dimensions[get_column_letter(ci)].width = w
-    ws_kpi.freeze_panes = "A4"
 
     # 7. Findings, Recommendations, Roadmap & Stakeholder Interviews
     for title, key, _, columns in _record_tabs(spec):
@@ -746,6 +744,7 @@ def export_spreadsheet(
         scorecard_rows=(first_dom_row, last_dom_row, tot_row), dimension_rows=(4, last_dim_row),
     )
 
+    apply_house_style(wb, spec)
     for ws in wb.worksheets:  # print each tab one page wide
         ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "landscape", 1, 0
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
@@ -806,7 +805,7 @@ def _write_practice_tab(wb: Any, spec: CyberFrameworkSpec, saved: Dict[str, Dict
             c.font = Font(name="Arial", size=9)
             c.alignment = Alignment(vertical="top", wrap_text=ci in (2, 4, 7))
             if ci in (5, 7):
-                c.fill = PatternFill("solid", fgColor="FEFCE8")
+                c.fill = PatternFill("solid", fgColor="FEFDE8")
         options.add(f"E{rn}")
     ws.freeze_panes = "A4"
     ws.auto_filter.ref = f"A3:G{3 + len(spec.sub_practices)}"

@@ -1,5 +1,5 @@
-"""Read-only reference and results tabs of the C2M2 and NIST CSF 2.0 workbooks, matching the ones in
-the FinOps and ITSM workbooks. The importer skips every tab named in READ_ONLY_TABS."""
+"""Reference and results tabs of the C2M2 and NIST CSF 2.0 workbooks, and the FinOps and ITSM workbook
+style applied to every tab. The importer skips the tabs named in READ_ONLY_TABS."""
 
 from __future__ import annotations
 
@@ -22,7 +22,18 @@ INSTRUCTIONS_TAB = "Instructions & Guide"
 ANALYTICS_TAB = "Visual Analytics & Results"
 READ_ONLY_TABS = (SCORECARD_TAB, METHODOLOGY_TAB, RUBRIC_TAB, INSTRUCTIONS_TAB, ANALYTICS_TAB)
 
-_NAVY = PatternFill("solid", fgColor="0F172A")
+COVER_TAB = "Cover & Guide"
+NAVY, HEADER_BLUE, SLATE, INPUT_YELLOW = "0F172A", "1E3A8A", "1E293B", "FEFDE8"
+# (tab color, header color) where a tab does not use the navy and blue defaults
+_TAB_COLORS = {
+    "Weights & Practices": ("1D4ED8", HEADER_BLUE),
+    "5-Dimension Diagnostics": ("0369A1", HEADER_BLUE),
+    "Stakeholder Interviews": ("0F766E", "0F766E"),
+    METHODOLOGY_TAB: ("334155", HEADER_BLUE),
+    RUBRIC_TAB: ("334155", HEADER_BLUE),
+    INSTRUCTIONS_TAB: ("475569", HEADER_BLUE),
+}
+_NAVY = PatternFill("solid", fgColor=NAVY)
 _LIGHT = PatternFill("solid", fgColor="F1F5F9")
 _SIDE = Side(style="thin", color="CBD5E1")
 _BORDER = Border(left=_SIDE, right=_SIDE, top=_SIDE, bottom=_SIDE)
@@ -30,19 +41,80 @@ _IMAGE_BOX = (900, 480)  # px
 _ROW_PX = 20
 
 
-def _new_tab(wb: Any, spec: CyberFrameworkSpec, title: str, heading: str, columns: int) -> Any:
-    ws = wb.create_sheet(title)
-    ws.sheet_properties.tabColor = "334155"
+def _banner(ws: Any, columns: int, title: str, notice: str, color: str = NAVY) -> None:
+    """The title and notice rows at the top of a tab."""
     last = get_column_letter(columns)
+    width = sum(ws.column_dimensions[get_column_letter(c)].width for c in range(1, columns + 1))
     for row, text, font, height in (
-        (1, heading, Font(name="Arial", size=13, bold=True, color="FFFFFF"), 28),
-        (2, spec.trademark_notice_short, Font(name="Arial", size=8, italic=True, color="CBD5E1"), 18),
+        (1, title, Font(name="Arial", size=13, bold=True, color="FFFFFF"), 28),
+        (2, notice, Font(name="Arial", size=8, italic=True, color="CBD5E1"), 18 if len(notice) < width * 1.1 else 30),
     ):
+        for merged in [m for m in ws.merged_cells.ranges if m.min_row == row]:
+            ws.unmerge_cells(str(merged))
         ws.merge_cells(f"A{row}:{last}{row}")
         cell = ws.cell(row=row, column=1, value=text)
-        cell.font, cell.fill = font, _NAVY
-        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.font, cell.fill = font, PatternFill("solid", fgColor=color)
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         ws.row_dimensions[row].height = height
+
+
+def _style_cover(ws: Any, spec: CyberFrameworkSpec) -> None:
+    _banner(ws, 2, str(ws["A1"].value).upper(), f"{spec.framework_version} | {spec.standard_reference}")
+    ws["A1"].font = Font(name="Arial", size=15, bold=True, color="FFFFFF")
+    ws.row_dimensions[1].height, ws.row_dimensions[2].height = 36, 20
+    row = 4
+    while ws.cell(row=row, column=1).value:
+        label, value = ws.cell(row=row, column=1), ws.cell(row=row, column=2)
+        entry = value.fill.fill_type is not None  # a cell to fill in
+        label.font = Font(name="Arial", size=10, bold=True, color=NAVY)
+        label.fill = PatternFill("solid", fgColor="E2E8F0")
+        value.font = Font(name="Arial", size=10, bold=entry, color=HEADER_BLUE if entry else SLATE)
+        if entry:
+            value.fill = PatternFill("solid", fgColor=INPUT_YELLOW)
+        label.alignment = value.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.row_dimensions[row].height = 28 if len(str(value.value or "")) < 95 else 36
+        row += 1
+    notice = ws.cell(row=row + 1, column=1, value=spec.trademark_notice_full)
+    ws.merge_cells(start_row=row + 1, end_row=row + 1, start_column=1, end_column=2)
+    notice.font = Font(name="Arial", size=8, italic=True, color="475569")
+    notice.fill = PatternFill("solid", fgColor="F8FAFC")
+    notice.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    ws.row_dimensions[row + 1].height = 52
+
+
+def apply_house_style(wb: Any, spec: CyberFrameworkSpec) -> None:
+    """Gives every tab the FinOps and ITSM look. Tab names and cell positions stay as they are,
+    because the importer finds its data by them."""
+    questionnaires = {str(tab["title"])[:31]: str(tab.get("tab_color") or NAVY).lstrip("#") for tab in spec.questionnaire_tabs}
+    for ws in wb.worksheets:
+        questionnaire = questionnaires.get(ws.title)
+        tab_color, header_color = (questionnaire, SLATE) if questionnaire else _TAB_COLORS.get(ws.title, (NAVY, HEADER_BLUE))
+        ws.sheet_properties.tabColor = tab_color
+        if ws.title == COVER_TAB:
+            _style_cover(ws, spec)
+        if ws.title in (COVER_TAB, RUBRIC_TAB, INSTRUCTIONS_TAB, ANALYTICS_TAB):
+            continue  # the last three are written in this style
+        header_row = 4 if ws.title == SCORECARD_TAB else 3
+        headers = [c for c in ws[header_row] if c.value is not None]
+        shown = [c for c in headers if not ws.column_dimensions[c.column_letter].hidden]
+        for c in headers:
+            c.font = Font(name="Arial", size=10 if questionnaire else 9, bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor=header_color)
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = _BORDER
+        ws.row_dimensions[header_row].height = 28
+        for row in ws.iter_rows(min_row=header_row + 1, max_col=headers[-1].column):
+            for c in row:
+                if isinstance(c.value, (int, float)) or str(c.value or "").startswith("="):
+                    c.alignment = Alignment(horizontal="center", vertical=c.alignment.vertical or "center", wrap_text=c.alignment.wrap_text)
+        _banner(ws, max(c.column for c in shown), str(ws["A1"].value).upper(), str(ws["A2"].value or spec.trademark_notice_short), questionnaire or NAVY)
+        # The banner spans every column, so only rows are frozen.
+        ws.freeze_panes = f"A{header_row + 1}"
+
+
+def _new_tab(wb: Any, spec: CyberFrameworkSpec, title: str, heading: str, columns: int) -> Any:
+    ws = wb.create_sheet(title)
+    _banner(ws, columns, heading, spec.trademark_notice_short)
     return ws
 
 
@@ -51,7 +123,7 @@ def _table(ws: Any, spec: CyberFrameworkSpec, row: int, headers: Sequence[str], 
     for ci, header in enumerate(headers, start=1):
         c = ws.cell(row=row, column=ci, value=header)
         c.font = Font(name="Arial", size=9, bold=True, color="FFFFFF")
-        c.fill = PatternFill("solid", fgColor=spec.primary_color_hex.lstrip("#"))
+        c.fill = PatternFill("solid", fgColor=HEADER_BLUE)
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = _BORDER
     for rn, values in enumerate(rows, start=row + 1):
@@ -87,7 +159,6 @@ def write_rubric_tab(wb: Any, spec: CyberFrameworkSpec) -> None:
     row = _section(ws, row + 1, f"{spec.item_label_plural} rated in this model")
     _table(ws, spec, row, ("ID", spec.item_label_singular, spec.group_label_singular, "Default Weight (%)", "Illustrative Benchmark"),
            [(p.id, p.name, spec.domain_display_names.get(p.domain_key, p.domain_key), p.default_weight, p.industry_benchmark) for p in spec.practices])
-    ws.freeze_panes = "B4"
 
 
 def write_instructions_tab(wb: Any, spec: CyberFrameworkSpec) -> None:
@@ -155,7 +226,7 @@ def write_analytics_tab(wb: Any, spec: CyberFrameworkSpec, data: Dict[str, Any],
     )
     for n, (label, formula) in enumerate(cards):
         left, right = get_column_letter(1 + n * 3), get_column_letter(3 + n * 3)
-        for row, value, font in ((4, label, Font(name="Arial", size=9, bold=True, color="475569")), (5, formula, Font(name="Arial", size=14, bold=True, color=spec.primary_color_hex.lstrip("#")))):
+        for row, value, font in ((4, label, Font(name="Arial", size=9, bold=True, color="475569")), (5, formula, Font(name="Arial", size=14, bold=True, color=HEADER_BLUE))):
             ws.merge_cells(f"{left}{row}:{right}{row}")
             ws[f"{left}{row}"] = value
             ws[f"{left}{row}"].font = font
