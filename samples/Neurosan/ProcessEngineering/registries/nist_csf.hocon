@@ -58,11 +58,15 @@ Call ONE tool per turn:
                 }
             },
             "instructions": """
+If a directory path is given, FIRST call import_nist_csf_spreadsheet(file_path=<directory path>, seed_from_baseline=false). It loads a completed NIST CSF 2.0 questionnaire workbook exactly.
+- If it returns SUCCESS with no other_files, do not extract the workbook yourself: call save_iteration_feedback(channel="nist_csf_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Completed workbook imported and saved.", "metadata": {"workbook_imported": true, "extracted_requirements": {"organization_name": <organization_name from the result>}}}]}), pass on any warnings, and stop here.
+- If it returns SUCCESS and lists other_files, continue below for facts in those files, and add "workbook_imported": true to the metadata.
+- If it returns NO_WORKBOOK or ERROR, continue below with load_directory_context.
 Extract ONLY verifiable facts supplied in request (or directory via load_directory_context if a path is given): organization_name, scope, industry_sector, security_platforms, annual security spend, cyber risk exposure, security KPIs (Critical Vuln Patch SLA %, MTTD, MTTR, MFA %, EDR/SIEM %, PAM %, Phishing click %, Backup recovery %, Asset inventory %, Tier-1 vendors assessed %), findings, goals. NEVER fabricate uncaptured domains or make prohibited certification claims (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
 If no real source material exists, call save_iteration_feedback(channel="nist_csf_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Insufficient source material", "metadata": {}}]}) and reply: REQUIREMENTS EXTRACTION FAILED: <reason>.
 Otherwise call save_iteration_feedback(channel="nist_csf_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "NIST CSF 2.0 intake completed.", "metadata": {"extracted_requirements": <extracted JSON>}}]}).
 """,
-            "tools": ["load_directory_context", "save_iteration_feedback"]
+            "tools": ["import_nist_csf_spreadsheet", "load_directory_context", "save_iteration_feedback"]
         },
         {
             "name": "NIST_CSF_Agent",
@@ -75,9 +79,19 @@ You are the Lead NIST CSF 2.0 Cybersecurity Maturity Assessment Author. Populate
 # SEQUENCE
 1. Call load_nist_csf_data to load the baseline or empty template.
 2. Call load_iteration_feedback with channel="nist_csf_analysis". If metadata.extracted_requirements is missing and no saved baseline exists, do not invent content and stop. Otherwise populate ONLY captured fields (csf_functions: govern, identify, protect, detect, respond, recover; category_assessments; operational_kpis; dimension_assessments; observations_and_findings; actionable_recommendations; roadmap).
+   If metadata.workbook_imported is true, the assessment loaded in step 1 is already saved from the workbook: keep every score, row and value in it, add only facts from other files, and if there is nothing to add and no review issue to fix, stop without calling persist_final_nist_csf_json.
 3. Call load_iteration_feedback with channel="nist_csf_review" and apply ONLY targeted fixes if any issues are returned.
-4. Call validate_nist_csf_json and fix any reported issues.
+4. Call validate_nist_csf_json and fix any reported issues and warnings.
 5. Call persist_final_nist_csf_json to save nist_csf_data.json. Do not output raw JSON in chat text.
+
+FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
+- category_assessments rows: id (e.g. "GV.SC"), category, domain, assessed, current_score, target_score, current_maturity (e.g. "Tier 2"), confidence, current_situation, recommendation
+- dimension_assessments rows: domain, current_dimensions and target_dimensions (each with governance, process, people, automation, metrics from 0 to 4), notes
+- observations_and_findings rows: id, domain, severity, title, description, business_impact, evidence_sources
+- actionable_recommendations rows: id, priority, domain, finding_id, title, horizon, effort, owner, success_measure, operational_impact, action_plan
+- top_risks rows: id, title, severity, likelihood, impact, domain, mitigation, finding_id, recommendation_id
+- operational_kpis: critical_vuln_patch_sla_percentage, mttd_hours, mttr_containment_hours, mfa_coverage_percentage, edr_siem_asset_coverage_percentage, privileged_access_pam_percentage, phishing_simulation_click_rate_percentage, backup_recovery_test_success_percentage, third_party_tier1_assessed_percentage, asset_inventory_completeness_percentage
+- roadmap: phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture (each a list of sentences)
 """,
             "tools": ["load_nist_csf_data", "load_iteration_feedback", "validate_nist_csf_json", "persist_final_nist_csf_json"]
         },
@@ -95,6 +109,7 @@ Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIR
         },
         {"name": "reset_loop_state", "function": {"description": "Resets stale loop/approval state and claims the pipeline lock."}, "class": "reset_loop_state_tool.ResetLoopStateCodedTool"},
         {"name": "release_pipeline_lock_for_turn", "function": {"description": "Releases the pipeline lock on early exit."}, "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"},
+        {"name": "import_nist_csf_spreadsheet", "function": {"description": "Imports a completed NIST CSF 2.0 Excel questionnaire (.xlsx) exactly. file_path may be the workbook or a folder that holds one. Set seed_from_baseline to false for a new assessment, so nothing from an earlier one is kept.", "parameters": {"type": "object", "properties": {"file_path": {"type": "string"}, "persist": {"type": "boolean"}, "seed_from_baseline": {"type": "boolean"}}, "required": ["file_path"]}}, "class": "spreadsheet_tool.ImportNistCsfSpreadsheetCodedTool"},
         {"name": "load_directory_context", "function": {"description": "Loads directory text.", "parameters": {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}}, "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"},
         {"name": "load_nist_csf_data", "function": {"description": "Loads master NIST CSF 2.0 JSON."}, "class": "nist_csf_json_tool.LoadMasterNistCsfJsonCodedTool"},
         {"name": "load_full_nist_csf_context", "function": {"description": "Loads full NIST CSF 2.0 context."}, "class": "nist_csf_json_tool.LoadFullNistCsfContextCodedTool"},

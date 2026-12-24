@@ -13,6 +13,7 @@ from process_toolkit import paths
 from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 from .areas import convert_former_items
+from .field_names import unused_content, use_standard_field_names
 from .practice_evaluation import response_issues
 from .spec import CyberFrameworkSpec
 
@@ -135,7 +136,7 @@ def load_master_json(spec: CyberFrameworkSpec) -> Dict[str, Any]:
 
 
 def fill_empty_sections(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
-    """Replaces null sections with empty ones and converts former item names, in-place.
+    """Replaces null sections with empty ones and brings field and item names up to date, in-place.
 
     An extractor writes null for "nothing found".
     """
@@ -146,7 +147,7 @@ def fill_empty_sections(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[
     if isinstance(domains, dict):
         for key in [k for k, v in domains.items() if v is None]:
             del domains[key]
-    return convert_former_items(spec, data)
+    return convert_former_items(spec, use_standard_field_names(spec, data))
 
 
 def extract_valid_json(text: str) -> Optional[Dict[str, Any]]:
@@ -187,6 +188,7 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": ["Root JSON must be a dictionary/object"]}
 
+    json_content = use_standard_field_names(spec, copy.deepcopy(json_content))
     issues: List[str] = []
     issues.extend(f"{i['location']}: {i['issue']}" for i in validate_against_schema(json_content, spec.schema_filename))
 
@@ -280,7 +282,7 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
     if recs is not None and not isinstance(recs, list):
         issues.append("'actionable_recommendations' must be a list of recommendations")
 
-    return {"valid": len(issues) == 0, "issues": issues}
+    return {"valid": len(issues) == 0, "issues": issues, "warnings": unused_content(spec, json_content)}
 
 
 def _get_nested(data: Dict[str, Any], dotted_path: str) -> Any:
@@ -372,4 +374,7 @@ def persist_final_json(spec: CyberFrameworkSpec, json_content: Any) -> str:
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(json_content, f, indent=2, ensure_ascii=False)
     logger.info("Persisted validated %s JSON to %s", spec.display_name, out_path)
-    return f"SUCCESS: Persisted validated {spec.display_name} assessment to {out_path}"
+    message = f"SUCCESS: Persisted validated {spec.display_name} assessment to {out_path}"
+    if val["warnings"]:
+        message += f". WARNING, not shown in any report: {'; '.join(val['warnings'])}"
+    return message

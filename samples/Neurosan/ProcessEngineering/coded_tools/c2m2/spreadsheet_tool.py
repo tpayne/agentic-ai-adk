@@ -27,7 +27,9 @@ class ImportC2m2SpreadsheetCodedTool(CodedTool):
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
         file_path: str = (args.get("file_path") or "") if isinstance(args, dict) else ""
         persist: bool = bool(args.get("persist", True)) if isinstance(args, dict) else True
-        return import_c2m2_spreadsheet(file_path=file_path, persist=persist)
+        # Models may send null for an option they leave out.
+        seed_from_baseline: bool = not (isinstance(args, dict) and args.get("seed_from_baseline") is False)
+        return import_c2m2_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

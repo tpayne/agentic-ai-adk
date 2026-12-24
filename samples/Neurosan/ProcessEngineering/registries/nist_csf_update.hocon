@@ -64,7 +64,16 @@ Call ONE tool per turn:
 1. Call load_nist_csf_data. If no organization_name exists, stop without persisting.
 2. Call load_iteration_feedback(channel="nist_csf_analysis") and apply ONLY the requested deltas, preserving untouched fields.
 3. Call load_iteration_feedback(channel="nist_csf_review") and apply targeted fixes if present.
-4. Call validate_nist_csf_json, fix any issues, and call persist_final_nist_csf_json.
+4. Call validate_nist_csf_json, fix any issues and warnings, and call persist_final_nist_csf_json.
+
+FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
+- category_assessments rows: id (e.g. "GV.SC"), category, domain, assessed, current_score, target_score, current_maturity (e.g. "Tier 2"), confidence, current_situation, recommendation
+- dimension_assessments rows: domain, current_dimensions and target_dimensions (each with governance, process, people, automation, metrics from 0 to 4), notes
+- observations_and_findings rows: id, domain, severity, title, description, business_impact, evidence_sources
+- actionable_recommendations rows: id, priority, domain, finding_id, title, horizon, effort, owner, success_measure, operational_impact, action_plan
+- top_risks rows: id, title, severity, likelihood, impact, domain, mitigation, finding_id, recommendation_id
+- operational_kpis: critical_vuln_patch_sla_percentage, mttd_hours, mttr_containment_hours, mfa_coverage_percentage, edr_siem_asset_coverage_percentage, privileged_access_pam_percentage, phishing_simulation_click_rate_percentage, backup_recovery_test_success_percentage, third_party_tier1_assessed_percentage, asset_inventory_completeness_percentage
+- roadmap: phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture (each a list of sentences)
 """,
             "tools": ["load_nist_csf_data", "load_iteration_feedback", "validate_nist_csf_json", "persist_final_nist_csf_json"]
         },

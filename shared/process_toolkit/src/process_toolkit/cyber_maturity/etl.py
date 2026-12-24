@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from process_toolkit.assessment.text_metrics import next_record_id
 
 from .areas import convert_former_items, norm
+from .field_names import use_standard_field_names
 from .json_store import fill_empty_sections, load_template, persist_final_json, validate_json
 from .parsing import parse_kpi_value
 from .practice_evaluation import (
@@ -538,7 +539,7 @@ def etl_merge_extractions(
         if sf and str(sf) not in collected_files:
             collected_files.append(str(sf))
         cleaned = {k: copy.deepcopy(v) for k, v in frag.items() if not k.startswith("_") and k != "source_file"}
-        convert_former_items(spec, cleaned)  # before merging, which matches rows by ID
+        convert_former_items(spec, use_standard_field_names(spec, cleaned))  # before merging, which matches rows by ID
         conflicts.extend(_merge_practice_responses(spec, merged, cleaned))
         _merge_dict_prefer_captured(merged, _separate_colliding_ids(merged, cleaned))
         chunks_merged += 1

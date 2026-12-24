@@ -10,6 +10,7 @@ from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
 from ..common.utils import (
+    import_c2m2_spreadsheet,
     load_directory_context,
     load_requirements_summary,
     load_master_c2m2_json,
@@ -95,6 +96,7 @@ c2m2_analysis_agent = ProcessLlmAgent(
     tools=[
         log_c2m2_analysis_metadata,
         record_c2m2_analysis_request,
+        import_c2m2_spreadsheet,
         load_directory_context,
         load_requirements_summary,
         load_master_c2m2_json,

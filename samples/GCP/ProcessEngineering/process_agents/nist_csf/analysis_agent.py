@@ -10,6 +10,7 @@ from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
 from ..common.utils import (
+    import_nist_csf_spreadsheet,
     load_directory_context,
     load_requirements_summary,
     load_master_nist_csf_json,
@@ -95,6 +96,7 @@ nist_csf_analysis_agent = ProcessLlmAgent(
     tools=[
         log_nist_csf_analysis_metadata,
         record_nist_csf_analysis_request,
+        import_nist_csf_spreadsheet,
         load_directory_context,
         load_requirements_summary,
         load_master_nist_csf_json,

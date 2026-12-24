@@ -58,11 +58,15 @@ Call ONE tool per turn:
                 }
             },
             "instructions": """
+If a directory path is given, FIRST call import_c2m2_spreadsheet(file_path=<directory path>, seed_from_baseline=false). It loads a completed C2M2 questionnaire workbook exactly.
+- If it returns SUCCESS with no other_files, do not extract the workbook yourself: call save_iteration_feedback(channel="c2m2_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Completed workbook imported and saved.", "metadata": {"workbook_imported": true, "extracted_requirements": {"organization_name": <organization_name from the result>}}}]}), pass on any warnings, and stop here.
+- If it returns SUCCESS and lists other_files, continue below for facts in those files, and add "workbook_imported": true to the metadata.
+- If it returns NO_WORKBOOK or ERROR, continue below with load_directory_context.
 Extract ONLY verifiable facts supplied in request (or directory via load_directory_context if a path is given): organization_name, scope, industry_sector, security_platforms, annual security spend, cyber risk exposure, security KPIs (Critical Vuln Patch SLA %, MTTD, MTTR, MFA %, EDR/SIEM %, PAM %, Phishing click %, Backup recovery %, Asset inventory %, Tier-1 vendors assessed %), findings, goals. NEVER fabricate uncaptured domains or make prohibited certification claims (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified").
 If no real source material exists, call save_iteration_feedback(channel="c2m2_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Insufficient source material", "metadata": {}}]}) and reply: REQUIREMENTS EXTRACTION FAILED: <reason>.
 Otherwise call save_iteration_feedback(channel="c2m2_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "C2M2 intake completed.", "metadata": {"extracted_requirements": <extracted JSON>}}]}).
 """,
-            "tools": ["load_directory_context", "save_iteration_feedback"]
+            "tools": ["import_c2m2_spreadsheet", "load_directory_context", "save_iteration_feedback"]
         },
         {
             "name": "C2M2_Agent",
@@ -76,9 +80,19 @@ You are the Lead C2M2 v2.1 Cybersecurity Maturity Assessment Author. Populate ON
 1. Call load_c2m2_data to load the baseline or empty template.
 C2M2 v2.1 objectives (ID = domain code plus number, e.g. THREAT-1): ASSET: 1 Manage IT and OT Asset Inventory, 2 Manage Information Asset Inventory, 3 Manage IT and OT Asset Configuration, 4 Manage Changes to IT and OT Assets, 5 Management Activities; THREAT: 1 Reduce Cybersecurity Vulnerabilities, 2 Respond to Threats and Share Threat Information, 3 Management Activities; RISK: 1 Establish and Maintain Cyber Risk Management Strategy and Program, 2 Identify Cyber Risk, 3 Analyze Cyber Risk, 4 Respond to Cyber Risk, 5 Management Activities; ACCESS: 1 Establish Identities and Manage Authentication, 2 Control Logical Access, 3 Control Physical Access, 4 Management Activities; SITUATION: 1 Perform Logging, 2 Perform Monitoring, 3 Establish and Maintain Situational Awareness, 4 Management Activities; RESPONSE: 1 Detect Cybersecurity Events, 2 Analyze Cybersecurity Events and Declare Incidents, 3 Respond to Cybersecurity Incidents, 4 Address Cybersecurity in Continuity of Operations, 5 Management Activities; THIRD-PARTIES: 1 Identify and Prioritize Third Parties, 2 Manage Third-Party Risk, 3 Management Activities; WORKFORCE: 1 Implement Workforce Controls, 2 Increase Cybersecurity Awareness, 3 Assign Cybersecurity Responsibilities, 4 Develop Cybersecurity Workforce, 5 Management Activities; ARCHITECTURE: 1 Establish and Maintain Cybersecurity Architecture Strategy and Program, 2 Implement Network Protections, 3 Implement IT and OT Asset Security, 4 Implement Software Security, 5 Implement Data Security, 6 Management Activities; PROGRAM: 1 Establish Cybersecurity Program Strategy, 2 Establish and Maintain Cybersecurity Program, 3 Management Activities. Choose the objective by its title, never by guessing a number. PRACTICE RESPONSES: when a source answers individual C2M2 practices (IDs such as ASSET-1a), record each one in the list `practice_responses` with `id`, `response` (Fully Implemented, Largely Implemented, Partially Implemented or Not Implemented) and `notes`. Record only practices the source answers; never infer the rest and never fill gaps with Not Implemented. The toolkit works out the MIL from them, so do not also invent a score for that objective.
 2. Call load_iteration_feedback with channel="c2m2_analysis". If metadata.extracted_requirements is missing and no saved baseline exists, do not invent content and stop. Otherwise populate ONLY captured fields (c2m2_domains: asset_change_config, threat_vulnerability, risk_management, identity_access, situational_awareness, response_continuity, third_party_risk, workforce_management, cybersecurity_architecture, program_management; practice_assessments; operational_kpis; dimension_assessments; observations_and_findings; actionable_recommendations; roadmap).
+   If metadata.workbook_imported is true, the assessment loaded in step 1 is already saved from the workbook: keep every score, row and value in it, add only facts from other files, and if there is nothing to add and no review issue to fix, stop without calling persist_final_c2m2_json.
 3. Call load_iteration_feedback with channel="c2m2_review" and apply ONLY targeted fixes if any issues are returned.
-4. Call validate_c2m2_json and fix any reported issues.
+4. Call validate_c2m2_json and fix any reported issues and warnings.
 5. Call persist_final_c2m2_json to save c2m2_data.json. Do not output raw JSON in chat text.
+
+FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
+- practice_assessments rows: id (e.g. "THREAT-1"), practice, domain, assessed, current_score, target_score, current_maturity (e.g. "MIL2"), confidence, current_situation, recommendation
+- dimension_assessments rows: domain, current_dimensions and target_dimensions (each with governance, process, people, automation, metrics from 0 to 4), notes
+- observations_and_findings rows: id, domain, severity, title, description, business_impact, evidence_sources
+- actionable_recommendations rows: id, priority, domain, finding_id, title, horizon, effort, owner, success_measure, operational_impact, action_plan
+- top_risks rows: id, title, severity, likelihood, impact, domain, mitigation, finding_id, recommendation_id
+- operational_kpis: critical_vuln_patch_sla_percentage, mttd_hours, mttr_containment_hours, mfa_coverage_percentage, edr_siem_asset_coverage_percentage, privileged_access_pam_percentage, phishing_simulation_click_rate_percentage, backup_recovery_test_success_percentage, third_party_tier1_assessed_percentage, asset_inventory_completeness_percentage
+- roadmap: phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture (each a list of sentences)
 """,
             "tools": ["load_c2m2_data", "load_iteration_feedback", "validate_c2m2_json", "persist_final_c2m2_json"]
         },
@@ -96,6 +110,7 @@ Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIR
         },
         {"name": "reset_loop_state", "function": {"description": "Resets stale loop/approval state and claims the pipeline lock."}, "class": "reset_loop_state_tool.ResetLoopStateCodedTool"},
         {"name": "release_pipeline_lock_for_turn", "function": {"description": "Releases the pipeline lock on early exit."}, "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"},
+        {"name": "import_c2m2_spreadsheet", "function": {"description": "Imports a completed C2M2 Excel questionnaire (.xlsx) exactly. file_path may be the workbook or a folder that holds one. Set seed_from_baseline to false for a new assessment, so nothing from an earlier one is kept.", "parameters": {"type": "object", "properties": {"file_path": {"type": "string"}, "persist": {"type": "boolean"}, "seed_from_baseline": {"type": "boolean"}}, "required": ["file_path"]}}, "class": "spreadsheet_tool.ImportC2m2SpreadsheetCodedTool"},
         {"name": "load_directory_context", "function": {"description": "Loads directory text.", "parameters": {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}}, "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"},
         {"name": "load_c2m2_data", "function": {"description": "Loads master C2M2 JSON."}, "class": "c2m2_json_tool.LoadMasterC2m2JsonCodedTool"},
         {"name": "load_full_c2m2_context", "function": {"description": "Loads full C2M2 context."}, "class": "c2m2_json_tool.LoadFullC2m2ContextCodedTool"},

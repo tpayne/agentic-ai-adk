@@ -1421,11 +1421,15 @@ def export_c2m2_spreadsheet(
 def import_c2m2_spreadsheet(
     file_path: str,
     persist: bool = True,
+    seed_from_baseline: bool = True,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Imports a completed C2M2 v2.1 Questionnaire workbook (.xlsx) into c2m2_data.json."""
+    """Imports a completed C2M2 v2.1 Questionnaire workbook (.xlsx) into c2m2_data.json.
+
+    `file_path` may also be a folder that holds one completed workbook. Set `seed_from_baseline` to
+    false for a new assessment, so nothing from the saved one is kept."""
     with _session(session_id):
-        return _import_c2m2_spreadsheet(file_path=file_path, persist=persist)
+        return _import_c2m2_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
 
 
 @mcp.tool
@@ -1649,11 +1653,15 @@ def export_nist_csf_spreadsheet(
 def import_nist_csf_spreadsheet(
     file_path: str,
     persist: bool = True,
+    seed_from_baseline: bool = True,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Imports a completed NIST CSF 2.0 Questionnaire workbook (.xlsx) into nist_csf_data.json."""
+    """Imports a completed NIST CSF 2.0 Questionnaire workbook (.xlsx) into nist_csf_data.json.
+
+    `file_path` may also be a folder that holds one completed workbook. Set `seed_from_baseline` to
+    false for a new assessment, so nothing from the saved one is kept."""
     with _session(session_id):
-        return _import_nist_csf_spreadsheet(file_path=file_path, persist=persist)
+        return _import_nist_csf_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
 
 
 @mcp.tool

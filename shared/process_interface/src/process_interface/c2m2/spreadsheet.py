@@ -32,10 +32,16 @@ def export_c2m2_spreadsheet(
 def import_c2m2_spreadsheet(
     file_path: str,
     persist: bool = True,
+    seed_from_baseline: bool = True,
 ) -> Dict[str, Any]:
     if config.is_mcp_mode():
         return _transport.call(
             "import_c2m2_spreadsheet",
-            {"file_path": file_path, "persist": persist, "session_id": paths.current_session_id()},
+            {
+                "file_path": file_path,
+                "persist": persist,
+                "seed_from_baseline": seed_from_baseline,
+                "session_id": paths.current_session_id(),
+            },
         )
-    return _toolkit_import(file_path=file_path, persist=persist)
+    return _toolkit_import(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)

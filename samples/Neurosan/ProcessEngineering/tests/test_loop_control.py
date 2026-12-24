@@ -75,3 +75,14 @@ def test_independent_runs_do_not_leak_iteration_count():
     reset_approval_state()  # what a NEW top-level request's reset_loop_state call does
     second_run = tool.invoke({"required": required, "max_iterations": 5}, {})
     assert second_run["iteration"] == 1
+
+
+def test_a_null_max_iterations_uses_the_default(tmp_path, monkeypatch):
+    """Seen in a live run: the model sent max_iterations as null."""
+    from coded_tools.common import loop_control
+
+    monkeypatch.setattr(loop_control, "load_counter", lambda: 0)
+    monkeypatch.setattr(loop_control, "save_counter", lambda n: None)
+    monkeypatch.setattr(loop_control, "load_approval_state", lambda: {})
+    result = loop_control.LoopControlCodedTool().invoke({"required": {"x": "APPROVED"}, "max_iterations": None}, {})
+    assert "CONTINUE" in str(result)

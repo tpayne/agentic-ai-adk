@@ -11,3 +11,12 @@ Return ONLY a strict JSON object containing verifiable facts explicitly present 
 - `maturity_history` (only overall scores stated for earlier or planned periods, 1.0-4.0 scale: `[{"period": "2024", "score": <number>, "status": "observed" | "target"}]`)
 
 NEVER fabricate unmentioned functions, scores, or metrics. Output valid JSON only.
+
+FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
+- category_assessments rows: id (e.g. "GV.SC"), category, domain, assessed, current_score, target_score, current_maturity (e.g. "Tier 2"), confidence, current_situation, recommendation
+- dimension_assessments rows: domain, current_dimensions and target_dimensions (each with governance, process, people, automation, metrics from 0 to 4), notes
+- observations_and_findings rows: id, domain, severity, title, description, business_impact, evidence_sources
+- actionable_recommendations rows: id, priority, domain, finding_id, title, horizon, effort, owner, success_measure, operational_impact, action_plan
+- top_risks rows: id, title, severity, likelihood, impact, domain, mitigation, finding_id, recommendation_id
+- operational_kpis: critical_vuln_patch_sla_percentage, mttd_hours, mttr_containment_hours, mfa_coverage_percentage, edr_siem_asset_coverage_percentage, privileged_access_pam_percentage, phishing_simulation_click_rate_percentage, backup_recovery_test_success_percentage, third_party_tier1_assessed_percentage, asset_inventory_completeness_percentage
+- roadmap: phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture (each a list of sentences)

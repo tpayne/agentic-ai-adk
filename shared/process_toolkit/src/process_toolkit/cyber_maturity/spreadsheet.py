@@ -318,7 +318,7 @@ def _write_record_tab(wb: Any, spec: CyberFrameworkSpec, title: str, headers: Li
         ws.column_dimensions[get_column_letter(ci)].width = width
     for rn, values in enumerate([*rows, *([None] * len(headers) for _ in range(10))], start=4):
         for ci, val in enumerate(values, start=1):
-            c = ws.cell(row=rn, column=ci, value=val)
+            c = ws.cell(row=rn, column=ci, value=_cell_value(val))
             c.font = Font(name="Arial", size=9)
             c.border = _thin_border()
             c.alignment = Alignment(vertical="top", wrap_text=True)
@@ -439,7 +439,7 @@ def export_spreadsheet(
             f'=IF(ISNUMBER(D{row_n}),ROUND(D{row_n}*(C{row_n}/100),3),"")',
         ]
         for ci, val in enumerate(vals, start=1):
-            cell = ws_sc.cell(row=row_n, column=ci, value=val)
+            cell = ws_sc.cell(row=row_n, column=ci, value=_cell_value(val))
             cell.font = Font(name="Arial", size=9)
             cell.border = border
             if idx % 2 == 1:
@@ -501,7 +501,7 @@ def export_spreadsheet(
             pr.get("current_score") if assessed else None,
         ]
         for ci, val in enumerate(row_vals, start=1):
-            c = ws_wt.cell(row=rn, column=ci, value=val)
+            c = ws_wt.cell(row=rn, column=ci, value=_cell_value(val))
             c.font = Font(name="Arial", size=9)
             c.border = border
             if ci in (4, 5, 6, 8, 9):
@@ -571,7 +571,7 @@ def export_spreadsheet(
                 (saved_answers.get(str(item.get("id"))) or {}).get("notes", ""),
             ]
             for ci, val in enumerate(row_vals, start=1):
-                c = ws.cell(row=rn, column=ci, value=val)
+                c = ws.cell(row=rn, column=ci, value=_cell_value(val))
                 c.font = Font(name="Arial", size=9)
                 c.border = border
                 c.alignment = Alignment(vertical="top", wrap_text=True)
@@ -637,7 +637,7 @@ def export_spreadsheet(
             *(rec.get(f"{k}_target", t_dict.get(k)) for k in CYBER_DIMENSION_KEYS),
         ]
         for ci, val in enumerate(vals, start=1):
-            c = ws_dim.cell(row=rn, column=ci, value=val)
+            c = ws_dim.cell(row=rn, column=ci, value=_cell_value(val))
             c.font = Font(name="Arial", size=9)
             c.border = border
             if ci in (3, 4, 5, 6, 7) or ci >= 11:
@@ -669,7 +669,7 @@ def export_spreadsheet(
             meta["kpi_id"], meta["label"], observed, meta["benchmark_value"],
             cr.get("kpi_status", ""), cr.get("capability_score"), cr.get("classification", ""), observed,
         ), start=1):
-            c = ws_kpi.cell(row=rn, column=ci, value=val)
+            c = ws_kpi.cell(row=rn, column=ci, value=_cell_value(val))
             c.font = Font(name="Arial", size=9)
             c.border = border
             if ci == 3:
@@ -719,7 +719,7 @@ def export_spreadsheet(
         obs = spec.observable_evidence.get(lvl) or {}
         crit = " | ".join(obs.get("observable_criteria") or ())
         for ci, val in enumerate((lvl, obs.get("score", spec.maturity_score_map.get(lvl)), obs.get("summary", ""), crit), start=1):
-            c = ws_ref.cell(row=rn, column=ci, value=val)
+            c = ws_ref.cell(row=rn, column=ci, value=_cell_value(val))
             c.font = Font(name="Arial", size=9)
             c.border = border
             c.alignment = Alignment(wrap_text=True, vertical="top")
@@ -756,6 +756,15 @@ def export_spreadsheet(
         "blank_template": blank_template,
         "framework": spec.display_name,
     }
+
+
+def _cell_value(value: Any) -> Any:
+    """Lists and nested values as text, because a cell cannot hold them."""
+    if isinstance(value, dict):
+        return "; ".join(f"{k}: {_cell_value(v)}" for k, v in value.items() if v not in (None, ""))
+    if isinstance(value, (list, tuple)):
+        return "; ".join(str(_cell_value(v)) for v in value if v not in (None, ""))
+    return value
 
 
 def _is_number(value: Any) -> bool:
@@ -1138,6 +1147,37 @@ class _WorkbookImport:
             self.data["questionnaire_responses"] = [*earlier, *self.answers]
 
 
+def _import_from_folder(spec: CyberFrameworkSpec, folder: str, *, persist: bool, seed_from_baseline: bool) -> Dict[str, Any]:
+    names = sorted(f for f in os.listdir(folder) if not f.startswith((".", "~$")) and os.path.isfile(os.path.join(folder, f)))
+    completed: List[str] = []
+    problems: List[str] = []
+    for name in names:
+        if not name.lower().endswith(".xlsx"):
+            continue
+        trial = import_spreadsheet(spec, os.path.join(folder, name), persist=False, seed_from_baseline=False)
+        if trial["status"] == "SUCCESS" and trial["extracted_fields_count"]:
+            completed.append(name)
+        elif trial["status"] != "SUCCESS":
+            problems.append(f"{name}: {trial['error']}")
+    if len(completed) != 1:
+        found = f"more than one completed {spec.short_name} workbook ({', '.join(completed)}); import the folder instead" if completed else f"no completed {spec.short_name} workbook"
+        return {"status": "NO_WORKBOOK", "message": f"Found {found}. Nothing was saved.", "other_files": names, "problems": problems}
+
+    result = import_spreadsheet(spec, os.path.join(folder, completed[0]), persist=persist, seed_from_baseline=seed_from_baseline)
+    data = result.pop("data", None) or {}
+    summary = data.get("executive_summary") or {}
+    if persist and not result.get("persisted"):
+        result.update(status="ERROR", error=result.get("persist_message") or result.get("error"))
+    return {
+        **result,
+        "organization_name": (data.get("document_metadata") or {}).get("organization_name"),
+        "maturity_score": summary.get("maturity_score"),
+        "overall_maturity": summary.get("overall_maturity"),
+        "rated_items": sum(1 for r in data.get(spec.items_key) or [] if isinstance(r, dict) and r.get("current_score") is not None),
+        "other_files": [n for n in names if n != completed[0]],
+    }
+
+
 def import_spreadsheet(
     spec: CyberFrameworkSpec,
     file_path: str,
@@ -1145,7 +1185,13 @@ def import_spreadsheet(
     persist: bool = True,
     seed_from_baseline: bool = True,
 ) -> Dict[str, Any]:
-    """Imports a completed C2M2 or NIST CSF 2.0 Excel questionnaire workbook into structured JSON."""
+    """Imports a completed C2M2 or NIST CSF 2.0 Excel questionnaire workbook into structured JSON.
+
+    `file_path` may also be a folder holding one completed workbook; the result then summarizes the
+    import and lists the folder's other files instead of returning all the data.
+    """
+    if file_path and os.path.isdir(file_path):
+        return _import_from_folder(spec, file_path, persist=persist, seed_from_baseline=seed_from_baseline)
     if not file_path or not os.path.isfile(file_path):
         return {"status": "ERROR", "error": f"Spreadsheet file not found: {file_path}"}
 

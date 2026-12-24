@@ -647,7 +647,10 @@ def extract_top_risks(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]], 
         return []
     explicit = [r for r in (data.get("top_risks") or []) if isinstance(r, dict) and has_captured_value(r)]
     if explicit:
-        return explicit[:limit]
+        return [
+            {**r, "title": r.get("title") or r.get("impact") or f"Risk {n}", "severity": r.get("severity") or ""}
+            for n, r in enumerate(explicit[:limit], start=1)
+        ]
     # Derive from Critical / High findings
     severity_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     findings = [f for f in (data.get("observations_and_findings") or []) if isinstance(f, dict) and has_captured_value(f)]
@@ -826,7 +829,7 @@ def build_executive_top_10_qa(
         qa.append({
             "num": len(qa) + 1,
             "question": "What are the top cybersecurity risks requiring executive attention?",
-            "answer": "; ".join(f"{r['title']} ({r['severity']})" for r in risks[:3]) + ".",
+            "answer": "; ".join(f"{r['title']} ({r['severity']})" if r["severity"] else str(r["title"]) for r in risks[:3]) + ".",
         })
     if recs:
         qa.append({
@@ -1053,7 +1056,9 @@ def enforce_consistency_gate(
     strict: bool = True,
     auto_sync: bool = True,
 ) -> Dict[str, Any]:
-    working = copy.deepcopy(data)
+    from .json_store import fill_empty_sections
+
+    working = fill_empty_sections(spec, copy.deepcopy(data))
     # Check raw out-of-range scores BEFORE auto_sync can overwrite executive_summary values
     pre_check = validate_consistency(spec, working)
     if strict and not pre_check["valid"]:
