@@ -363,6 +363,11 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
 
+      # The image-ingestion tests run real OCR, as the apps' Docker images do.
+      - name: Install Tesseract OCR
+        if: matrix.name == 'rest'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+
       - name: Install dependencies (including dev/test)
         run: uv sync --locked
 
