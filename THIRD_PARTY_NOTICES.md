@@ -22,7 +22,7 @@ The FinOps assessment schemas, questionnaire workbooks, visual maturity charts, 
 
 The cybersecurity maturity assessment schemas, questionnaire workbooks, visual maturity charts, Word report sections, and PowerPoint slide decks structure assessments around two publicly published U.S. Government cybersecurity frameworks:
 
-- **Cybersecurity Capability Maturity Model (C2M2) Version 2.1**: Developed by the **U.S. Department of Energy (DOE) Office of Cybersecurity, Energy Security, and Emergency Response (CESER)** in partnership with **Carnegie Mellon University Software Engineering Institute (CMU SEI)** (10 Domains, 23 Practice Objectives, Maturity Indicator Levels MIL0–MIL3).
+- **Cybersecurity Capability Maturity Model (C2M2) Version 2.1**: Developed by the **U.S. Department of Energy (DOE) Office of Cybersecurity, Energy Security, and Emergency Response (CESER)** in partnership with **Carnegie Mellon University Software Engineering Institute (CMU SEI)** (10 Domains, 43 Objectives, Maturity Indicator Levels MIL0–MIL3).
 - **NIST Cybersecurity Framework (CSF) 2.0 (NIST CSWP 29, February 2024)**: Published by the **National Institute of Standards and Technology (NIST)**, U.S. Department of Commerce (6 Core Functions: Govern, Identify, Protect, Detect, Respond, Recover; 22 Categories `GV.OC`–`RC.CO`; Implementation Tiers 1–4).
 - **Non-endorsement**: This project and its generated reports, spreadsheets, and slide decks are independent MIT-licensed open-source outputs. They are **not affiliated with, endorsed by, sponsored by, or certified by the U.S. Department of Energy, CESER, CMU SEI, NIST, or the U.S. Department of Commerce**.
 

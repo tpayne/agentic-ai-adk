@@ -42,6 +42,72 @@ def _item_names(spec: CyberFrameworkSpec) -> Dict[str, PracticeSpec]:
     return out
 
 
+def former_item(spec: CyberFrameworkSpec, name: Any) -> Optional[PracticeSpec]:
+    """The current item for a name used by an earlier version of the taxonomy."""
+    hit = spec.former_items.get(str(name or "").strip())
+    return spec.practice_by_id[hit[1]] if hit else None
+
+
+def convert_former_items(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Brings an assessment saved with an earlier item list up to date, in-place.
+
+    The names decide, because an ID such as THREAT-1 now means something else. A rating moves to the
+    item that covers its main subject; items split off from it stay unrated until they are assessed.
+    """
+    rows = [r for r in (data.get(spec.items_key) or []) if isinstance(r, dict)]
+    cfg = data.get(spec.weights_key)
+    weights = cfg.get("practice_weights") if isinstance(cfg, dict) else None
+    weights = weights if isinstance(weights, dict) else {}
+    stale = any(
+        former_item(spec, r.get(spec.item_name_field)) and r.get("id") in (None, "", spec.former_items[str(r[spec.item_name_field]).strip()][0])
+        for r in rows
+    )
+    if not stale and not any(former_item(spec, k) for k in weights):
+        return data
+
+    if weights:
+        if cfg.get("is_custom"):
+            # Keep each domain's total, shared between its items in the default proportions.
+            totals: Dict[str, float] = {}
+            for name, value in weights.items():
+                item = former_item(spec, name) or find_item(spec, name)
+                if item and isinstance(value, (int, float)):
+                    totals[item.domain_key] = totals.get(item.domain_key, 0.0) + float(value)
+            shares = {d.key: sum(p.default_weight for p in spec.practices if p.domain_key == d.key) for d in spec.domains}
+            cfg["practice_weights"] = {
+                p.name: round(totals.get(p.domain_key, shares[p.domain_key]) * p.default_weight / shares[p.domain_key], 4) for p in spec.practices
+            }
+        else:
+            cfg.pop("practice_weights")
+
+    # Rows already named as today keep their IDs; when old and new rows are mixed, an ID in free text could be either.
+    current_names = {p.name for p in spec.practices}
+    current = any(r.get(spec.item_name_field) in current_names for r in rows)
+    names = {old: spec.practice_by_id[new].name for old, (_, new) in spec.former_items.items()}
+    ids = {old_id: new for old_id, new in spec.former_items.values()}
+    name_re = re.compile("|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)))
+    id_re = re.compile(rf"(?<![A-Za-z0-9-])({'|'.join(sorted(ids, key=len, reverse=True))})(?![A-Za-z0-9-])")
+
+    def _convert(node: Any) -> Any:
+        if isinstance(node, str):
+            node = name_re.sub(lambda m: names[m.group(0)], node)
+            return node if current else id_re.sub(lambda m: ids[m.group(1)], node)
+        if isinstance(node, list):
+            return [_convert(v) for v in node]
+        if isinstance(node, dict):
+            return {k: _convert(v) for k, v in node.items()}
+        return node
+
+    for key in list(data):
+        if key != spec.weights_key:
+            data[key] = _convert(data[key])
+    for row in data.get(spec.items_key) or []:
+        item = next((p for p in spec.practices if isinstance(row, dict) and p.name == row.get(spec.item_name_field)), None)
+        if item:
+            row["id"] = item.id
+    return data
+
+
 def item_ids_in(spec: CyberFrameworkSpec, text: Any) -> List[str]:
     """IDs such as "GV.SC" or "ACCESS-2" written in `text`, including sub-IDs such as "PR.AA-01"."""
     s = str(text or "")

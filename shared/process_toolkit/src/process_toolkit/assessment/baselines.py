@@ -31,6 +31,7 @@ from process_toolkit.schema.itsm_maturity_json import load_master_itsm_maturity_
 from process_toolkit.schema.c2m2_json import load_master_c2m2_json
 from process_toolkit.schema.nist_csf_json import load_master_nist_csf_json
 from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+from process_toolkit.cyber_maturity.areas import convert_former_items
 from process_toolkit.c2m2.validation import has_any_captured_c2m2_data as _c2m2_has_data
 from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
 from process_toolkit.nist_csf.validation import has_any_captured_nist_csf_data as _nist_csf_has_data
@@ -336,6 +337,8 @@ def compare_assessment_to_baseline(schema_type: str, baseline_id: str = "") -> D
 
     record = matches[-1]
     before = record["data"]
+    if schema_type == "c2m2":
+        before = convert_former_items(C2M2_SPEC, before)
     b_sum, a_sum = _dict(before.get("executive_summary")), _dict(after.get("executive_summary"))
     b_score, a_score = _number(b_sum.get("maturity_score")), _number(a_sum.get("maturity_score"))
     overall_delta = _delta(b_score, a_score)

@@ -56,10 +56,15 @@ logger = logging.getLogger("ProcessArchitect.CyberMaturityUpdate")
 def _domain_field_scores(spec: CyberFrameworkSpec, data: Dict[str, Any], domain_key: str) -> List[float]:
     prefix = f"{spec.domains_key}.{domain_key}."
     id_to_item, _ = build_item_maps(spec)
+    # An answer that already rates its own item must not also set the domain rating its siblings inherit.
+    rated = {
+        p.id for r in (data.get(spec.items_key) or []) if isinstance(r, dict) and r.get("current_score") is not None
+        for p in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if p
+    }
     scores: List[float] = []
     for item in id_to_item.values():
         target = str(item.get("target_field") or "")
-        if not target.startswith(prefix):
+        if not target.startswith(prefix) or item.get("item_id") in rated:
             continue
         if item.get("measurement_class") == "operational_kpi":
             continue
@@ -497,11 +502,17 @@ def update_assessment(
         exclude_areas = [*(exclude_areas or []), *sf["exclude_areas"]]
         include_areas = [*(include_areas or []), *sf["include_areas"]]
 
-    # 3. Structured field_updates
+    # 3. Structured field_updates. An answer to a question about one item rates that item.
     if isinstance(field_updates, dict):
+        asked = {q["target_field"]: q for q in build_item_maps(spec)[0].values() if q.get("item_id") and q.get("target_field")}
+        answered: List[Dict[str, Any]] = []
         for path, val in field_updates.items():
             set_field(spec, data, path, val)
             updated_fields.append(path)
+            level = eval_choice_maturity_level(spec, asked[path], str(val)) if path in asked and val is not None else None
+            if level in spec.maturity_score_map:
+                answered.append({"id": asked[path]["item_id"], "current_score": spec.maturity_score_map[level]})
+        item_updates = [*answered, *(item_updates or [])]
 
     # 4. Practice / Category score updates
     if item_updates:

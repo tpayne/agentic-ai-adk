@@ -3,7 +3,7 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Performs an end-to-end C2M2 v2.1 Cybersecurity Maturity assessment (10 Domains (ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM) and 23 Practice Objectives, MIL0-MIL3 (0.0-3.0 scale), 5 orthogonal dimensions), generates prioritized remediation recommendations, and produces a client-ready Word report and executive deck.",
+        "description": "Performs an end-to-end C2M2 v2.1 Cybersecurity Maturity assessment (10 Domains (ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM) and 43 Objectives, MIL0-MIL3 (0.0-3.0 scale), 5 orthogonal dimensions), generates prioritized remediation recommendations, and produces a client-ready Word report and executive deck.",
         "tags": ["c2m2", "cybersecurity", "process-engineering-port"],
         "sample_queries": [
             "Conduct a C2M2 v2.1 cybersecurity maturity assessment for GridCore Energy ($9M annual security spend, 68% critical vuln patch SLA, 92% MFA, 79% EDR/SIEM coverage, 18 hr MTTD, 14 hr MTTR)."
@@ -14,7 +14,7 @@
         {
             "name": "C2M2_Pipeline",
             "function": {
-                "description": "I orchestrate an end-to-end C2M2 v2.1 Cybersecurity Maturity Assessment: intake analysis, synthesis across 10 Domains (ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM) and 23 Practice Objectives, automated quality/non-endorsement audit loop, and Word report + executive deck generation.",
+                "description": "I orchestrate an end-to-end C2M2 v2.1 Cybersecurity Maturity Assessment: intake analysis, synthesis across 10 Domains (ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM) and 43 Objectives, automated quality/non-endorsement audit loop, and Word report + executive deck generation.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -74,6 +74,7 @@ You are the Lead C2M2 v2.1 Cybersecurity Maturity Assessment Author. Populate ON
 
 # SEQUENCE
 1. Call load_c2m2_data to load the baseline or empty template.
+C2M2 v2.1 objectives (ID = domain code plus number, e.g. THREAT-1): ASSET: 1 Manage IT and OT Asset Inventory, 2 Manage Information Asset Inventory, 3 Manage IT and OT Asset Configuration, 4 Manage Changes to IT and OT Assets, 5 Management Activities; THREAT: 1 Reduce Cybersecurity Vulnerabilities, 2 Respond to Threats and Share Threat Information, 3 Management Activities; RISK: 1 Establish and Maintain Cyber Risk Management Strategy and Program, 2 Identify Cyber Risk, 3 Analyze Cyber Risk, 4 Respond to Cyber Risk, 5 Management Activities; ACCESS: 1 Establish Identities and Manage Authentication, 2 Control Logical Access, 3 Control Physical Access, 4 Management Activities; SITUATION: 1 Perform Logging, 2 Perform Monitoring, 3 Establish and Maintain Situational Awareness, 4 Management Activities; RESPONSE: 1 Detect Cybersecurity Events, 2 Analyze Cybersecurity Events and Declare Incidents, 3 Respond to Cybersecurity Incidents, 4 Address Cybersecurity in Continuity of Operations, 5 Management Activities; THIRD-PARTIES: 1 Identify and Prioritize Third Parties, 2 Manage Third-Party Risk, 3 Management Activities; WORKFORCE: 1 Implement Workforce Controls, 2 Increase Cybersecurity Awareness, 3 Assign Cybersecurity Responsibilities, 4 Develop Cybersecurity Workforce, 5 Management Activities; ARCHITECTURE: 1 Establish and Maintain Cybersecurity Architecture Strategy and Program, 2 Implement Network Protections, 3 Implement IT and OT Asset Security, 4 Implement Software Security, 5 Implement Data Security, 6 Management Activities; PROGRAM: 1 Establish Cybersecurity Program Strategy, 2 Establish and Maintain Cybersecurity Program, 3 Management Activities. Choose the objective by its title, never by guessing a number.
 2. Call load_iteration_feedback with channel="c2m2_analysis". If metadata.extracted_requirements is missing and no saved baseline exists, do not invent content and stop. Otherwise populate ONLY captured fields (c2m2_domains: asset_change_config, threat_vulnerability, risk_management, identity_access, situational_awareness, response_continuity, third_party_risk, workforce_management, cybersecurity_architecture, program_management; practice_assessments; operational_kpis; dimension_assessments; observations_and_findings; actionable_recommendations; roadmap).
 3. Call load_iteration_feedback with channel="c2m2_review" and apply ONLY targeted fixes if any issues are returned.
 4. Call validate_c2m2_json and fix any reported issues.

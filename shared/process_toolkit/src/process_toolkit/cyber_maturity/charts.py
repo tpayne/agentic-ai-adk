@@ -330,8 +330,8 @@ def _render_domains_map(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_d
         ax.add_patch(hdr)
         ax.text(
             c + 0.50, r + 0.825,
-            textwrap.shorten(f"{d['code']} · {d['short_name']}", width=26, placeholder="…"),
-            ha="center", va="center", fontsize=8.2, fontweight="bold", color="white",
+            d["code"] if d["code"] == d["short_name"] else f"{d['code']}\n{textwrap.shorten(d['short_name'], width=28, placeholder='…')}",
+            ha="center", va="center", fontsize=8.0, fontweight="bold", color="white",
         )
         score_txt = (
             f"Score: {d['current_score']:.2f}/{spec.score_max:g} ({d['current_maturity']})"
@@ -340,9 +340,9 @@ def _render_domains_map(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_d
         )
         ax.text(c + 0.50, r + 0.64, score_txt, ha="center", va="center", fontsize=7.6, fontweight="bold", color=_NAVY)
         p_lines = []
-        for p in d["practices"][:4]:
+        for p in d["practices"][:6]:
             tag = f"{p['current_score']:.1f}" if p["assessed"] and p["current_score"] is not None else "—"
-            p_lines.append(f"• {textwrap.shorten(p['short_name'], 20, placeholder='…')} ({tag})")
+            p_lines.append(f"• {textwrap.shorten(p['short_name'].removeprefix(d['code'] + ' '), 24, placeholder='…')} ({tag})")
         ax.text(c + 0.09, r + 0.55, "\n".join(p_lines), ha="left", va="top", fontsize=7.0, color=_SLATE, linespacing=1.35)
 
     fig.text(0.5, 0.01, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
@@ -428,7 +428,8 @@ def _render_executive_overview(spec: CyberFrameworkSpec, profile: Dict[str, Any]
     return out_path
 
 
-def _render_practice_heatmap(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: str) -> Optional[str]:
+def _render_practice_heatmap(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: str, columns: int = 1) -> Optional[str]:
+    """One bar per rated item, weakest first. Two columns keep a long list readable on a slide."""
     assessed = [
         (d["short_name"], p)
         for d in profile["domains"]
@@ -438,33 +439,38 @@ def _render_practice_heatmap(spec: CyberFrameworkSpec, profile: Dict[str, Any], 
     if not assessed:
         return None
     assessed.sort(key=lambda x: x[1]["current_score"])
-    fig_h = max(4.2, min(11.5, len(assessed) * 0.36 + 1.5))
-    fig, ax = plt.subplots(figsize=(11.2, fig_h), dpi=180, facecolor="white")
-
-    labels = [f"{p['id']} {textwrap.shorten(p['name'], 42, placeholder='…')}" for _, p in assessed]
-    scores = [float(p["current_score"]) for _, p in assessed]
-    targets = [float(p["target_score"]) if p.get("target_score") is not None else float(p["current_score"]) for _, p in assessed]
-    y = np.arange(len(labels))
-
-    colors = [_score_color(spec, s) for s in scores]
-    ax.barh(y, scores, height=0.62, color=colors, alpha=0.88, label="Current Score")
-    ax.scatter(targets, y, color=spec.primary_color_hex, marker="D", s=34, zorder=5, label="Target Score")
-    for yi, sc, (_, p) in zip(y, scores, assessed):
-        tag = f"{sc:.2f} ({p['current_maturity']})" + ("*" if p.get("rating_inherited") else "")
-        ax.text(sc + 0.05, yi, tag, va="center", fontsize=7.5, color=_NAVY)
-
-    ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=8, color=_NAVY)
-    ax.set_xlim(max(0.0, spec.score_min - 0.1), spec.score_max + 0.75)
-    ax.set_xlabel(f"Score ({spec.scale_label})", fontsize=8.5, color=_SLATE)
-    ax.set_title(f"{spec.short_name} {spec.item_label_plural} RAG Priority Heatmap (Weakest First)", fontsize=11, fontweight="bold", color=_NAVY)
-    ax.grid(axis="x", linestyle="--", alpha=0.35)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.legend(loc="lower right", fontsize=8)
+    per_col = math.ceil(len(assessed) / columns)
+    fig_h = max(4.2, per_col * (0.36 if per_col <= 28 else 0.3) + 1.5)
+    fig, axes = plt.subplots(1, columns, figsize=(11.2 if columns == 1 else 16.5, fig_h), dpi=180, facecolor="white", squeeze=False)
+    for n, ax in enumerate(axes[0]):
+        part = assessed[n * per_col:(n + 1) * per_col]
+        labels = [textwrap.shorten(f"{p['id']} {p['name']}", 52, placeholder="…") for _, p in part]
+        scores = [float(p["current_score"]) for _, p in part]
+        targets = [float(p["target_score"]) if p.get("target_score") is not None else float(p["current_score"]) for _, p in part]
+        y = np.arange(len(labels))
+        ax.barh(y, scores, height=0.62, color=[_score_color(spec, s) for s in scores], alpha=0.88, label="Current Score")
+        ax.scatter(targets, y, color=spec.primary_color_hex, marker="D", s=34, zorder=5, label="Target Score")
+        for yi, sc, (_, p) in zip(y, scores, part):
+            tag = f"{sc:.2f} ({p['current_maturity']})" + ("*" if p.get("rating_inherited") else "")
+            ax.text(sc + 0.05, yi, tag, va="center", fontsize=7.5, color=_NAVY)
+        ax.set_yticks(y)
+        ax.set_yticklabels(labels, fontsize=8, color=_NAVY)
+        ax.set_ylim(per_col - 0.4, -0.6)  # weakest at the top, same row height in every column
+        ax.set_xlim(max(0.0, spec.score_min - 0.1), spec.score_max + 0.75)
+        ax.set_xlabel(f"Score ({spec.scale_label})", fontsize=8.5, color=_SLATE)
+        ax.grid(axis="x", linestyle="--", alpha=0.35)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+    title = f"{spec.short_name} {spec.item_label_plural} RAG Priority Heatmap (Weakest First)"
+    if columns == 1:
+        axes[0][0].set_title(title, fontsize=11, fontweight="bold", color=_NAVY)
+    else:
+        fig.suptitle(title, fontsize=13, fontweight="bold", color=_NAVY, y=0.94)
+        fig.subplots_adjust(wspace=0.62)
+    axes[0][-1].legend(loc="lower right", fontsize=8)
     fig.text(0.5, 0.01, "* Inherited from parent domain rating (provisional).  " + spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
 
-    out_path = os.path.join(out_dir, f"{spec.schema_type}_practice_heatmap.png")
+    out_path = os.path.join(out_dir, f"{spec.schema_type}_practice_heatmap{'_wide' if columns > 1 else ''}.png")
     fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return out_path
@@ -522,7 +528,7 @@ def _render_weighting_model(spec: CyberFrameworkSpec, profile: Dict[str, Any], o
     ax.invert_yaxis()
     ax.set_xlim(0, max(weights, default=20) + 6)
     ax.set_xlabel("Weight Share (%)", fontsize=8.5, color=_SLATE)
-    ax.set_title(f"{spec.short_name} Active Weighting Model — {format_domain_weights_note(spec, profile['weights'])}", fontsize=9.8, fontweight="bold", color=_NAVY)
+    ax.set_title(textwrap.fill(f"{spec.short_name} Active Weighting Model — {format_domain_weights_note(spec, profile['weights'])}", 95), fontsize=9.8, fontweight="bold", color=_NAVY)
     ax.grid(axis="x", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -604,7 +610,7 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
     ).hexdigest()[:16]
     if out_dir is None and sig in _CHART_CACHE:
         cached = _CHART_CACHE[sig]
-        if all(not p or os.path.isfile(p) for k, p in cached.items() if k.endswith("_path") or k in ("domains_map", "executive_overview", "practice_heatmap", "dimension_radar", "weighting_model", "benefits_by_recommendation", "maturity_trend")):
+        if all(not p or os.path.isfile(p) for k, p in cached.items() if k.endswith("_path") or k in ("domains_map", "executive_overview", "practice_heatmap", "practice_heatmap_wide", "dimension_radar", "weighting_model", "benefits_by_recommendation", "maturity_trend")):
             _CHART_CACHE.move_to_end(sig)
             return cached
 
@@ -615,6 +621,7 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
     conf_info = compute_assessment_confidence(spec, data)
     benefit_pos = compute_benefit_position(data)
 
+    rated = sum(1 for d in profile["domains"] for p in d["practices"] if p["assessed"] and p["current_score"] is not None)
     bundle = {
         "profile": profile,
         "confidence": conf_info,
@@ -622,6 +629,7 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
         "domains_map": _safe_render("domains_map", _render_domains_map, spec, profile, work_dir),
         "executive_overview": _safe_render("executive_overview", _render_executive_overview, spec, profile, conf_info, work_dir),
         "practice_heatmap": _safe_render("practice_heatmap", _render_practice_heatmap, spec, profile, work_dir),
+        "practice_heatmap_wide": _safe_render("practice_heatmap_wide", _render_practice_heatmap, spec, profile, work_dir, 2) if rated > 28 else None,
         "dimension_radar": _safe_render("dimension_radar", _render_dimension_radar, spec, data, work_dir),
         "weighting_model": _safe_render("weighting_model", _render_weighting_model, spec, profile, work_dir),
         "benefits_by_recommendation": _safe_render("benefits_by_recommendation", _render_benefits_by_recommendation, spec, data, work_dir),

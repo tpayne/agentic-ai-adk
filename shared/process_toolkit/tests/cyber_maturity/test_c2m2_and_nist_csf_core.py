@@ -93,7 +93,7 @@ def isolated_output_dir(tmp_path, monkeypatch):
 class TestTaxonomiesAndWeights:
     def test_c2m2_taxonomy_completeness_and_weights(self):
         assert len(C2M2_SPEC.domains) == 10
-        assert len(C2M2_SPEC.practices) == 23
+        assert len(C2M2_SPEC.practices) == 43
         assert C2M2_SPEC.score_min == 0.0
         assert C2M2_SPEC.score_max == 3.0
         assert C2M2_SPEC.maturity_levels == ("MIL0", "MIL1", "MIL2", "MIL3")

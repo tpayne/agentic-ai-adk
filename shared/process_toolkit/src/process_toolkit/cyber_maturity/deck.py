@@ -346,7 +346,7 @@ def generate_cyber_deck(
     if bundle.get("practice_heatmap") and os.path.isfile(bundle["practice_heatmap"]):
         slide_num += 1
         s4 = _add_slide_chrome(prs, spec, f"{spec.item_label_plural} RAG Priority Heatmap", "Ordered from weakest maturity gap to strongest capability", org_name, slide_num)
-        _add_picture_fit(s4, bundle["practice_heatmap"], 0.6, 1.05, 12.1, 5.95)
+        _add_picture_fit(s4, bundle.get("practice_heatmap_wide") or bundle["practice_heatmap"], 0.6, 1.05, 12.1, 5.95)
 
     # Maturity trend (only when earlier assessment periods were captured)
     if bundle.get("maturity_trend") and os.path.isfile(bundle["maturity_trend"]):

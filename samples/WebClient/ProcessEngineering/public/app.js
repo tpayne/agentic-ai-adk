@@ -7376,8 +7376,7 @@
         const values = [];
         const cellLabels = [];
         const scored = practices.filter((p) => assessedItemScore(p, "current", cyberArtifact) !== null);
-        const maxRows = 24;
-        scored.slice(0, maxRows).forEach((p) => {
+        scored.forEach((p) => {
           const cur = assessedItemScore(p, "current", cyberArtifact);
           const tgt = assessedItemScore(p, "target", cyberArtifact);
           if (cur !== null) {
@@ -7395,16 +7394,20 @@
             }
           }
         });
-        if (rows.length) {
+        const maxRows = 24; // the renderer rejects larger heatmaps, so a longer list becomes several
+        const parts = Math.ceil(rows.length / maxRows);
+        for (let i = 0; i < parts; i += 1) {
+          const from = i * maxRows;
+          const name = isC2M2 ? "C2M2 Objective Heatmap" : "NIST CSF 2.0 Category Heatmap";
           specs.push({
             type: "heatmap",
-            title: isC2M2 ? "C2M2 Practice Objective Heatmap" : "NIST CSF 2.0 Category Heatmap",
+            title: parts > 1 ? `${name} (${i + 1} of ${parts})` : name,
             colorScale: "rag",
             thresholds: isC2M2 ? { low: 1.5, high: 2.35 } : { low: 1.75, high: 2.5 },
-            rows,
+            rows: rows.slice(from, from + maxRows),
             columns: hasAnyTarget ? ["Current", "Target"] : ["Current"],
-            values,
-            cellLabels,
+            values: values.slice(from, from + maxRows),
+            cellLabels: cellLabels.slice(from, from + maxRows),
           });
         }
       }

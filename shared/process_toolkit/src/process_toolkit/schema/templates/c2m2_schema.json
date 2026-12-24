@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "C2M2 v2.1 Cybersecurity Maturity Assessment Schema",
-  "description": "Independent MIT-licensed JSON Schema for Cybersecurity Capability Maturity Model (C2M2 v2.1) assessments across 10 Domains, 23 Practice Objectives, MIL0-MIL3 (0.0-3.0) scale, 5 orthogonal diagnostic dimensions, separated operational security KPIs, evidence confidence model, benchmark attribution, top risks, benefit ranges, and phased roadmap. Independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI.",
+  "description": "Independent MIT-licensed JSON Schema for Cybersecurity Capability Maturity Model (C2M2 v2.1) assessments across 10 Domains, 43 Objectives, MIL0-MIL3 (0.0-3.0) scale, 5 orthogonal diagnostic dimensions, separated operational security KPIs, evidence confidence model, benchmark attribution, top risks, benefit ranges, and phased roadmap. Independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI.",
   "type": "object",
   "required": ["document_metadata"],
   "properties": {

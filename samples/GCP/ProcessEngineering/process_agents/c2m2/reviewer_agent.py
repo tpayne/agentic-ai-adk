@@ -15,7 +15,7 @@ c2m2_reviewer_agent = ProcessLlmAgent(
     description=(
         "Audits an existing saved C2M2 v2.1 cybersecurity maturity assessment for evidence rigor, "
         "DOE/CESER/SEI non-endorsement compliance, MIL0-MIL3 scale consistency across 10 domains "
-        "and 23 objectives, Fragile Heroics / Paper Compliance, and prioritized improvements."
+        "and 43 objectives, Fragile Heroics / Paper Compliance, and prioritized improvements."
     ),
     instruction_file="c2m2/standalone_reviewer_agent.txt",
     tools=[

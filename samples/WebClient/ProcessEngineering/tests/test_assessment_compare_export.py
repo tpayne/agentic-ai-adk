@@ -92,6 +92,13 @@ def test_practice_heatmap_fits_the_renderer_and_says_when_it_is_cut(count, shown
     assert "rows.length > 24 ||" in app  # the renderer limit this follows
 
 
+def test_all_c2m2_objectives_reach_the_heatmaps():
+    charts = _run('buildChartSpecsFromJsonArtifact("c2m2", input.data, "heatmap")', data=json.loads((EXAMPLES / "C2M2/c2m2_data.json").read_text(encoding="utf-8")))
+    assert [len(c["rows"]) for c in charts] == [24, 19]
+    assert [c["title"] for c in charts] == ["C2M2 Objective Heatmap (1 of 2)", "C2M2 Objective Heatmap (2 of 2)"]
+    assert charts[1]["rows"][-1].startswith("PROGRAM-3")
+
+
 def test_dimension_scored_practices_reach_the_heatmap_and_comparison():
     before, after = _example("itsm_maturity"), _example("itsm_maturity")
     assert "current_score" not in before["practice_assessments"][0]

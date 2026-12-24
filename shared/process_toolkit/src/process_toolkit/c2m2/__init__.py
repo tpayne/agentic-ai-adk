@@ -2,7 +2,7 @@
 
 Framework & Attribution Notice:
     Independent, MIT-licensed open-source utility aligned with U.S. DOE C2M2 v2.1
-    public-domain concepts (10 Domains, 23 Objectives, MIL0–MIL3). Not affiliated
+    public-domain concepts (10 Domains, 43 Objectives, MIL0–MIL3). Not affiliated
     with, endorsed by, sponsored by, or certified by the U.S. DOE, CESER, or CMU SEI.
 """
 

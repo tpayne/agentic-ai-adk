@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from process_toolkit import paths
 from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
+from .areas import convert_former_items
 from .spec import CyberFrameworkSpec
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityJson")
@@ -132,7 +133,10 @@ def load_master_json(spec: CyberFrameworkSpec) -> Dict[str, Any]:
 
 
 def fill_empty_sections(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
-    """Replaces null sections with empty ones, in-place: an extractor writes null for "nothing found"."""
+    """Replaces null sections with empty ones and converts former item names, in-place.
+
+    An extractor writes null for "nothing found".
+    """
     for key, default in build_default_template(spec).items():
         if key in data and data[key] is None and isinstance(default, (dict, list)):
             data[key] = type(default)()
@@ -140,7 +144,7 @@ def fill_empty_sections(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[
     if isinstance(domains, dict):
         for key in [k for k, v in domains.items() if v is None]:
             del domains[key]
-    return data
+    return convert_former_items(spec, data)
 
 
 def extract_valid_json(text: str) -> Optional[Dict[str, Any]]:

@@ -221,7 +221,7 @@ ARTIFACT_CONTRACTS: Dict[str, ArtifactContract] = {
     "c2m2_artifacts": ArtifactContract(
         artifact_type="c2m2_artifacts",
         name="C2M2 v2.1 Cybersecurity Maturity Assessment Document",
-        description="Comprehensive C2M2 v2.1 aligned cybersecurity capability maturity assessment (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI): 10 domains, 23 practice objectives, MIL0-MIL3 (0-3) scale, 5-dimension scoring, separated operational security KPIs, evidence confidence model, benchmark attribution, top risks, benefit ranges, and phased remediation roadmap.",
+        description="Comprehensive C2M2 v2.1 aligned cybersecurity capability maturity assessment (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI): 10 domains, 43 objectives, MIL0-MIL3 (0-3) scale, 5-dimension scoring, separated operational security KPIs, evidence confidence model, benchmark attribution, top risks, benefit ranges, and phased remediation roadmap.",
         version="1.0",
         producer="c2m2",
         file_format="json",

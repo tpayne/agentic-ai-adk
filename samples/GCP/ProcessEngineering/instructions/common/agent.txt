@@ -754,7 +754,7 @@ Examples:
 - "Update our saved ITSM maturity assessment with new P1 MTTR and regenerate the report." → Update_ITSM_Maturity_Pipeline.
 
 ### 1l. C2M2 v2.1 CYBERSECURITY CAPABILITY MATURITY ASSESSMENT (CREATION / UPDATE / IMPORT)
-Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **C2M2 v2.1** cybersecurity capability maturity assessment (10 C2M2 Domains: ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM; 23 objectives on MIL0-MIL3; 5 dimensions; security KPIs).
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **C2M2 v2.1** cybersecurity capability maturity assessment (10 C2M2 Domains: ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM; 43 objectives on MIL0-MIL3; 5 dimensions; security KPIs).
 
 PRECEDENCE:
 - Asking HOW to run/scope a C2M2 assessment, asking for discovery interview questions, asking for a guided turn-by-turn C2M2 self-assessment, objective MIL rating, 5-Dimension bottlenecks, Excel export/import, baselines/comparisons, weighting presets, quick telemetry updates via `update_c2m2_assessment`, or generating the C2M2 executive deck -> route to 4t (`C2M2_Consultant_Agent`).

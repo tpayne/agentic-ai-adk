@@ -380,6 +380,7 @@ class CyberFrameworkSpec:
     secondary_color_hex: str = "#0D9488"
     template_builder: Optional[Callable[[], Dict[str, Any]]] = None
     extra_metadata: Dict[str, Any] = field(default_factory=dict)
+    former_items: Dict[str, Tuple[str, str]] = field(default_factory=dict)  # former name -> (former ID, current ID)
 
     @property
     def domain_by_key(self) -> Dict[str, DomainSpec]:

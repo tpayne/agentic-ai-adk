@@ -34,7 +34,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from process_toolkit import paths
 
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
-from .areas import find_domain, find_item
+from .areas import find_domain, find_item, former_item
 from .parsing import kpi_range_issue, parse_kpi_value
 from .spec import (
     ASSESSMENT_EFFORT_TIERS,
@@ -489,7 +489,7 @@ def export_spreadsheet(
                 c.fill = input_fill
             elif idx % 2 == 1:
                 c.fill = zebra
-    for ci, w in enumerate((14, 32, 38, 12, 14, 14, 14, 24, 36, 20, 12), start=1):
+    for ci, w in enumerate((18, 46, 76, 12, 14, 14, 14, 24, 36, 20, 12), start=1):
         ws_wt.column_dimensions[get_column_letter(ci)].width = w
     ws_wt.column_dimensions["K"].hidden = True
 
@@ -780,12 +780,13 @@ class _WorkbookImport:
         new_weights: Dict[str, float] = {}
         for row in rows:
             row = row + [None] * (11 - len(row))
-            p = find_item(spec, row[0])
+            renamed = former_item(spec, row[2])  # a workbook exported before the item list changed
+            p = renamed or find_item(spec, row[0])
             if p is None:
                 continue
             where = f"Weights & Practices '{p.id}'"
             weight, current, target, quality, notes = row[3], row[4], row[5], _text(row[7]), _text(row[8])
-            if _is_number(weight) and weight >= 0 and abs(float(weight) - saved_weights.get(p.name, 0.0)) > 0.011:
+            if not renamed and _is_number(weight) and weight >= 0 and abs(float(weight) - saved_weights.get(p.name, 0.0)) > 0.011:
                 new_weights[p.name] = float(weight)
             cur = self._score(current, f"{where} current_score", spec.score_min, spec.score_max, spec.scale_range_hint)
             tgt = self._score(target, f"{where} target_score", spec.score_min, spec.score_max, spec.scale_range_hint)
@@ -960,6 +961,40 @@ class _WorkbookImport:
                 "notes": _text(row[8]) if len(row) > 8 else "",
             })
 
+    def _rate_from_answers(self) -> None:
+        """Rates an item from the question asked about it, unless the workbook or saved file already scores it.
+
+        A changed answer replaces an older score, but never one typed into this workbook.
+        """
+        spec = self.spec
+        earlier = {str(q.get("id")): _text(q.get("response")) for q in (self.data.get("questionnaire_responses") or []) if isinstance(q, dict)}
+        rows = self.data.setdefault(spec.items_key, [])
+        by_id = {p.id: r for r in rows if isinstance(r, dict) for p in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if p}
+        for answer in self.answers:
+            question = self.id_to_item[answer["id"]]
+            p = spec.practice_by_id.get(question.get("item_id") or "")
+            if p is None or p.id in self.rescored:
+                continue
+            row = by_id.get(p.id)
+            scored = row is not None and any(row.get(k) is not None for k in ("current_score", "current_dimensions"))
+            if scored and earlier.get(answer["id"], answer["response"]) == answer["response"]:
+                continue
+            entry = row if row is not None else {}
+            level = eval_choice_maturity_level(spec, question, answer["response"])
+            if level is None:
+                if answer["response"].strip().lower() not in ("n/a", "not applicable") or scored:
+                    continue
+                entry.update({"assessed": False, "current_score": None})
+            else:
+                entry.update({"assessed": True, "current_score": spec.maturity_score_map[level], "current_maturity": level, "score_source": "explicit"})
+                for source, target in (("evidence_quality", "evidence_quality"), ("notes", "notes")):
+                    if answer[source]:
+                        entry[target] = answer[source]
+            entry.update({"id": p.id, spec.item_name_field: p.name, "name": p.name})
+            entry.setdefault("domain", spec.domain_display_names.get(p.domain_key, p.domain_key))
+            if row is None:
+                rows.append(entry)
+
     def finish(self) -> None:
         """Settles values that appear on more than one tab, once every tab has been read."""
         from .update import set_kpi_value, sync_item_dimensions
@@ -996,6 +1031,7 @@ class _WorkbookImport:
                 sync_item_dimensions(self.spec, self.data, item_id)
 
         if self.answers:
+            self._rate_from_answers()
             answered = {a["id"] for a in self.answers}
             earlier = [q for q in (self.data.get("questionnaire_responses") or []) if isinstance(q, dict) and str(q.get("id")) not in answered]
             self.data["questionnaire_responses"] = [*earlier, *self.answers]

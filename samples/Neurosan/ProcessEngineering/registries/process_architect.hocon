@@ -229,7 +229,7 @@ CRITICAL DISAMBIGUATION vs. ITSM PROCESS DOCUMENT:
 
 Signal words for a C2M2 CYBERSECURITY MATURITY ASSESSMENT: "C2M2", "C2M2 v2.1", "Cybersecurity Capability Maturity Model",
 "MIL0", "MIL1", "MIL2", "MIL3", "Maturity Indicator Level", "DOE C2M2", "OT/IT cybersecurity maturity",
-"10 C2M2 domains", "23 C2M2 objectives", "C2M2 self-assessment", "C2M2 discovery questionnaire".
+"10 C2M2 domains", "43 C2M2 objectives", "C2M2 self-assessment", "C2M2 discovery questionnaire".
 -> C2M2 ASSESSMENT (/c2m2, /c2m2_update, /c2m2_import, /c2m2_consultant, /c2m2_reviewer, /c2m2_simulation_query).
 
 Signal words for a NIST CSF 2.0 CYBERSECURITY ASSESSMENT: "NIST CSF", "NIST CSF 2.0", "Cybersecurity Framework",
@@ -880,7 +880,7 @@ PRECEDENCE:
 
 ### 1l. C2M2 CYBERSECURITY MATURITY ASSESSMENT CREATION, IMPORT OR UPDATE
 Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a C2M2 v2.1 Cybersecurity Capability Maturity Model
-assessment (10 Domains, 23 Practice Objectives, MIL0-MIL3 on 0.0-3.0 scale).
+assessment (10 Domains, 43 Objectives, MIL0-MIL3 on 0.0-3.0 scale).
 
 PRECEDENCE:
 - Asking HOW to run/scope a C2M2 assessment, asking for discovery interview questions, asking the agent to drive a

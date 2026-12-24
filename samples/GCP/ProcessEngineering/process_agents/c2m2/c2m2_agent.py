@@ -14,7 +14,7 @@ c2m2_agent = ProcessLlmAgent(
     name="C2M2_Agent",
     description=(
         "Builds a comprehensive C2M2 v2.1 aligned cybersecurity maturity assessment document "
-        "(executive summary, 10-domain / 23-objective MIL0-MIL3 evaluations, 5-dimension scoring, "
+        "(executive summary, 10-domain / 43-objective MIL0-MIL3 evaluations, 5-dimension scoring, "
         "observations, prioritized remediation recommendations, and phased roadmap) from extracted data, "
         "or applies review feedback on a revision pass."
     ),

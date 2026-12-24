@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from process_toolkit.assessment.text_metrics import next_record_id
 
-from .areas import norm
+from .areas import convert_former_items, norm
 from .json_store import fill_empty_sections, load_template, persist_final_json, validate_json
 from .parsing import parse_kpi_value
 from .spec import CyberFrameworkSpec
@@ -492,7 +492,7 @@ def etl_merge_extractions(
 
     collected_files: List[str] = list(source_files or [])
     if isinstance(preparsed_xlsx_data, dict):
-        _merge_dict_prefer_captured(merged, preparsed_xlsx_data)
+        _merge_dict_prefer_captured(merged, convert_former_items(spec, copy.deepcopy(preparsed_xlsx_data)))
 
     chunks_merged = 0
     for idx, frag in enumerate(extractions or []):
@@ -506,7 +506,8 @@ def etl_merge_extractions(
         sf = frag.get("source_file") or frag.get("_source_file")
         if sf and str(sf) not in collected_files:
             collected_files.append(str(sf))
-        cleaned = {k: v for k, v in frag.items() if not k.startswith("_") and k != "source_file"}
+        cleaned = {k: copy.deepcopy(v) for k, v in frag.items() if not k.startswith("_") and k != "source_file"}
+        convert_former_items(spec, cleaned)  # before merging, which matches rows by ID
         _merge_dict_prefer_captured(merged, _separate_colliding_ids(merged, cleaned))
         chunks_merged += 1
 

@@ -735,7 +735,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     # -------------------------------------------------------------
     "c2m2": AgentCard(
         name="c2m2",
-        description="C2M2 v2.1 aligned cybersecurity maturity assessment across 10 domains, 23 practice objectives, MIL0-MIL3 scale, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI), producing Word report, executive deck, and multi-tab Excel workbook.",
+        description="C2M2 v2.1 aligned cybersecurity maturity assessment across 10 domains, 43 objectives, MIL0-MIL3 scale, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI), producing Word report, executive deck, and multi-tab Excel workbook.",
         category="cybersecurity",
         agent_type="pipeline",
         inputs=["c2m2_brief", "directory_context", "security_telemetry"],
@@ -779,7 +779,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
     "c2m2_reviewer": AgentCard(
         name="c2m2_reviewer",
-        description="Audits a saved C2M2 assessment for MIL0-MIL3 scoring integrity across 10 domains and 23 objectives, Fragile Heroics / Paper Compliance detection, evidence rigor, DOE/CESER/SEI non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
+        description="Audits a saved C2M2 assessment for MIL0-MIL3 scoring integrity across 10 domains and 43 objectives, Fragile Heroics / Paper Compliance detection, evidence rigor, DOE/CESER/SEI non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
         category="cybersecurity",
         agent_type="reviewer",
         inputs=["c2m2_artifacts"],

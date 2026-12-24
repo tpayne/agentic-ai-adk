@@ -8,7 +8,7 @@
     "date": "2026-Q4",
     "population": "Cross-industry mid-to-large enterprises and critical infrastructure operators",
     "is_external_sourced": false,
-    "derivation_methodology": "Weighted average of all 23 C2M2 practice objective benchmarks (0.0–3.0 MIL scale).",
+    "derivation_methodology": "Weighted average of all 43 C2M2 practice objective benchmarks (0.0–3.0 MIL scale).",
     "disclaimer": "Reference values represent an internal illustrative C2M2 benchmark model unless replaced with licensed sector benchmark cohorts."
   },
   "assessment_metadata": {

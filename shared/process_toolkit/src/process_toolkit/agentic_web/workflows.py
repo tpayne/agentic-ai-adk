@@ -152,7 +152,7 @@ WORKFLOW_DEFINITIONS: Dict[str, WorkflowDefinition] = {
     "c2m2_assessment_lifecycle": WorkflowDefinition(
         workflow="c2m2_assessment_lifecycle",
         name="C2M2 v2.1 Cybersecurity Capability Maturity Lifecycle",
-        description="End-to-end C2M2 v2.1 aligned cybersecurity maturity assessment lifecycle (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI): multi-asset security telemetry import, guided discovery & SME interviews, 10-domain / 23-objective / MIL0-MIL3 / 5-dimension evaluation, separated security KPI correlation, risk-reduction simulation, peer quality audit, and Word/PPTX/Excel deliverable generation.",
+        description="End-to-end C2M2 v2.1 aligned cybersecurity maturity assessment lifecycle (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI): multi-asset security telemetry import, guided discovery & SME interviews, 10-domain / 43-objective / MIL0-MIL3 / 5-dimension evaluation, separated security KPI correlation, risk-reduction simulation, peer quality audit, and Word/PPTX/Excel deliverable generation.",
         version="1.0.0",
         steps=[
             "c2m2_import",

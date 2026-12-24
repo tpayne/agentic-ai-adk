@@ -77,7 +77,7 @@ full_c2m2_pipeline = SequentialAgent(
     name="Full_C2M2_Pipeline",
     description=(
         "Use this tool ONLY when the user wants to CREATE or CONDUCT a C2M2 v2.1 cybersecurity "
-        "capability maturity assessment (scoring 10 C2M2 domains / 23 practice objectives on the "
+        "capability maturity assessment (scoring 10 C2M2 domains / 43 objectives on the "
         "MIL0-MIL3 scale, 5 orthogonal dimensions, separated security KPIs, and generating a "
         "client-ready Word report, executive deck, and Excel workbook)."
     ),
