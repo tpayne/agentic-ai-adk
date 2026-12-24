@@ -1,0 +1,1270 @@
+{
+  "name": "Northstar Financial Group — NIST CSF 2.0 Remediation Backlog",
+  "summary": "52-week remediation backlog grounded in nist_csf_data.json (NIST-CSF2-2026-NORTHSTAR-001) to advance Northstar Financial Group from 2.60 toward 3.54 out of 4.0. Addresses risks R1-R5, findings FIND-01 through FIND-05 and recommendations REC-01 through REC-06.",
+  "source_artifact": "nist_csf_assessment",
+  "source_name": "Northstar Financial Group — NIST CSF 2.0 Assessment (NIST-CSF2-2026-NORTHSTAR-001)",
+  "timescale_weeks": 52,
+  "roles": [
+    {
+      "name": "CISO / Cybersecurity Program Lead",
+      "allocation_percent": 50
+    },
+    {
+      "name": "Security Architect",
+      "allocation_percent": 50
+    },
+    {
+      "name": "SOC Lead / Detection Engineer",
+      "allocation_percent": 50
+    },
+    {
+      "name": "IAM Engineer",
+      "allocation_percent": 50
+    },
+    {
+      "name": "Vulnerability Management Engineer",
+      "allocation_percent": 50
+    },
+    {
+      "name": "GRC Analyst",
+      "allocation_percent": 50
+    },
+    {
+      "name": "IR Lead",
+      "allocation_percent": 50
+    }
+  ],
+  "epics": [
+    {
+      "id": "EPIC-001",
+      "title": "Phase 1: Supplier and Identity Risk Reduction (0-90 Days)",
+      "description": "Close the supplier review backlog and remove weak or long-lived credentials.",
+      "strategic_theme": "Supply Chain & Identity",
+      "traces_to": [
+        "FIND-01",
+        "FIND-03",
+        "GV.SC",
+        "PR.AA",
+        "R1",
+        "R2",
+        "REC-01",
+        "REC-02"
+      ],
+      "dependencies": [],
+      "timing": "Weeks 1-13",
+      "priority_components": {
+        "user_business_value": 20,
+        "time_criticality": 20,
+        "risk_reduction": 20
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-001",
+          "title": "Continuous Supplier Monitoring and FinTech Security Gates",
+          "description": "Monitor FinTech suppliers continuously and build security checks into procurement.",
+          "strategic_theme": "Supply Chain & Identity",
+          "traces_to": [
+            "REC-01",
+            "R1",
+            "FIND-01",
+            "GV.SC"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-13",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 20,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-001",
+              "title": "Monitor Tier-1 and Tier-2 FinTech suppliers",
+              "description": "Deploy automated attack-surface monitoring for the FinTech suppliers with the greatest access.",
+              "strategic_theme": "Supply Chain & Identity",
+              "traces_to": [
+                "REC-01",
+                "R1",
+                "FIND-01",
+                "GV.SC"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-4",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All Tier-1 and Tier-2 FinTech suppliers are monitored",
+                "Material posture changes alert the supplier owner",
+                "The 38% overdue Tier-2 review backlog is cleared"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.5,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-002",
+              "title": "Add architecture and API scoping gates to procurement",
+              "description": "Require a security architecture review and API scope approval before a supplier is connected.",
+              "strategic_theme": "Supply Chain & Identity",
+              "traces_to": [
+                "REC-01",
+                "R1",
+                "FIND-01",
+                "GV.SC"
+              ],
+              "dependencies": [
+                "STORY-001"
+              ],
+              "timing": "Weeks 5-8",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "No new supplier API goes live without both approvals",
+                "API access is limited to documented scopes",
+                "Exceptions are approved by the CISO and time-bound"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 12.0,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-003",
+              "title": "Add 72-hour breach notification terms to contracts",
+              "description": "Update supplier contracts with a 72-hour notification requirement and a tested contact route.",
+              "strategic_theme": "Supply Chain & Identity",
+              "traces_to": [
+                "REC-01",
+                "R1",
+                "FIND-01",
+                "GV.SC"
+              ],
+              "dependencies": [
+                "STORY-002"
+              ],
+              "timing": "Weeks 9-13",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 3,
+              "resources": [
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "CISO / Cybersecurity Program Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "The clause is part of the standard supplier contract",
+                "Tier-1 suppliers have accepted the terms or have an escalation",
+                "A notification test reaches the incident response team"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 20.0,
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 7.5,
+          "child_job_size_sum": 16,
+          "child_duration_days_sum": 65,
+          "child_effort_person_days_sum": 65.0
+        },
+        {
+          "id": "FEAT-002",
+          "title": "Phishing-Resistant MFA, PAM and Workload Identity",
+          "description": "Finish MFA and PAM coverage and replace static service credentials.",
+          "strategic_theme": "Supply Chain & Identity",
+          "traces_to": [
+            "REC-02",
+            "R2",
+            "FIND-03",
+            "PR.AA"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-13",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 20,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-004",
+              "title": "Enforce FIDO2 MFA on the remaining accounts",
+              "description": "Move the remaining corporate and contractor accounts to phishing-resistant MFA.",
+              "strategic_theme": "Supply Chain & Identity",
+              "traces_to": [
+                "REC-02",
+                "R2",
+                "FIND-03",
+                "PR.AA"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-4",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "IAM Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "MFA coverage reaches at least 99%",
+                "Weaker sign-in factors are disabled",
+                "Remaining exceptions are documented and time-bound"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 12.0,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-005",
+              "title": "Vault the remaining privileged accounts",
+              "description": "Onboard the 26% of privileged accounts outside CyberArk and enable just-in-time elevation.",
+              "strategic_theme": "Supply Chain & Identity",
+              "traces_to": [
+                "REC-02",
+                "R2",
+                "FIND-03",
+                "PR.AA"
+              ],
+              "dependencies": [
+                "STORY-004"
+              ],
+              "timing": "Weeks 5-8",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "IAM Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "PAM coverage rises from 74% to at least 96%",
+                "Privileged elevation is time-limited and approved",
+                "Standing administrator access is removed where JIT is available"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.5,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-006",
+              "title": "Replace static service keys with workload identity",
+              "description": "Move payment cloud workloads from long-lived keys to OIDC workload identity federation.",
+              "strategic_theme": "Supply Chain & Identity",
+              "traces_to": [
+                "REC-02",
+                "R2",
+                "FIND-03",
+                "PR.AA"
+              ],
+              "dependencies": [
+                "STORY-005"
+              ],
+              "timing": "Weeks 9-13",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "IAM Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "An inventory lists every long-lived service key and its owner",
+                "Payment workloads authenticate with short-lived tokens",
+                "Retired keys are revoked and new static keys are blocked"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.5,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 7.5,
+          "child_job_size_sum": 21,
+          "child_duration_days_sum": 50,
+          "child_effort_person_days_sum": 50.0
+        }
+      ],
+      "state": "In Analysis",
+      "wsjf_score": 3.0,
+      "child_job_size_sum": 37,
+      "child_duration_days_sum": 115,
+      "child_effort_person_days_sum": 115.0
+    },
+    {
+      "id": "EPIC-002",
+      "title": "Phase 2: Detection, Patching and Recovery (90-180 Days)",
+      "description": "Close log gaps, patch payment middleware on time, and prove cyber recovery.",
+      "strategic_theme": "Detection & Resilience",
+      "traces_to": [
+        "DE.CM",
+        "FIND-02",
+        "FIND-04",
+        "FIND-05",
+        "ID.RA",
+        "R3",
+        "R4",
+        "R5",
+        "RC.RP",
+        "REC-03",
+        "REC-04",
+        "REC-05"
+      ],
+      "dependencies": [
+        "EPIC-001"
+      ],
+      "timing": "Weeks 14-26",
+      "priority_components": {
+        "user_business_value": 13,
+        "time_criticality": 13,
+        "risk_reduction": 20
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-003",
+          "title": "SaaS and Mainframe Monitoring with SOAR Triage",
+          "description": "Bring SaaS and mainframe logs into Splunk ES, cut noise, and automate first response.",
+          "strategic_theme": "Detection & Resilience",
+          "traces_to": [
+            "REC-03",
+            "R3",
+            "FIND-04",
+            "DE.CM"
+          ],
+          "dependencies": [
+            "FEAT-002"
+          ],
+          "timing": "Weeks 14-26",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-007",
+              "title": "Send SaaS and mainframe logs to Splunk ES",
+              "description": "Onboard Tier-1 SaaS audit logs and mainframe security feeds.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-03",
+                "R3",
+                "FIND-04",
+                "DE.CM"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 14-17",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All Tier-1 SaaS audit logs reach Splunk ES",
+                "EDR/SIEM coverage of critical assets rises from 82% to at least 96%",
+                "An alert fires when a log source goes silent"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 5.75,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-008",
+              "title": "Tune the 25 noisiest correlation rules",
+              "description": "Review the rules producing the most false positives and tune, merge, or retire them.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-03",
+                "R3",
+                "FIND-04",
+                "DE.CM"
+              ],
+              "dependencies": [
+                "STORY-007"
+              ],
+              "timing": "Weeks 18-21",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "IR Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "False positives from the 25 rules fall by more than 50%",
+                "Each change is tested against past incidents",
+                "Rule owners and review dates are recorded"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-009",
+              "title": "Automate session revocation and workload quarantine",
+              "description": "Build SOAR playbooks that revoke SaaS sessions and quarantine cloud workloads.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-03",
+                "R3",
+                "FIND-04",
+                "DE.CM"
+              ],
+              "dependencies": [
+                "STORY-008"
+              ],
+              "timing": "Weeks 22-26",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "IR Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Both playbooks pass a controlled test",
+                "Mean time to detect falls from 14 hours to under 4 hours",
+                "Mean time to respond falls from 9.5 hours to under 3.5 hours"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 5.75,
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 5.75,
+          "child_job_size_sum": 21,
+          "child_duration_days_sum": 65,
+          "child_effort_person_days_sum": 65.0
+        },
+        {
+          "id": "FEAT-004",
+          "title": "Risk-Based Patching for Payment Middleware",
+          "description": "Route critical findings straight to engineering and pre-approve emergency patch windows.",
+          "strategic_theme": "Detection & Resilience",
+          "traces_to": [
+            "REC-04",
+            "R4",
+            "FIND-02",
+            "ID.RA"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 14-26",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-010",
+              "title": "Send critical findings to engineering sprint queues",
+              "description": "Connect Wiz and Qualys critical findings to the owning engineering team with a due date.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-04",
+                "R4",
+                "FIND-02",
+                "ID.RA"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 14-17",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Critical findings reach the owning team without manual entry",
+                "Each item has a 14-day due date",
+                "Unowned assets are escalated"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-011",
+              "title": "Pre-authorise emergency patch windows",
+              "description": "Agree standing emergency change windows for internet-facing payment services.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-04",
+                "R4",
+                "FIND-02",
+                "ID.RA"
+              ],
+              "dependencies": [
+                "STORY-010"
+              ],
+              "timing": "Weeks 18-21",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "CISO / Cybersecurity Program Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Change management has approved the standing windows",
+                "Each window has a tested rollback plan",
+                "An emergency patch is applied through the new route"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-012",
+              "title": "Gate container releases and report SLA compliance",
+              "description": "Block releases with critical vulnerabilities and report patch SLA compliance weekly.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-04",
+                "R4",
+                "FIND-02",
+                "ID.RA"
+              ],
+              "dependencies": [
+                "STORY-011"
+              ],
+              "timing": "Weeks 22-26",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Builds with unapproved critical CVEs are blocked",
+                "SLA compliance appears on the executive dashboard weekly",
+                "Critical 14-day patch compliance rises from 64% to at least 92%"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 5.75,
+          "child_job_size_sum": 15,
+          "child_duration_days_sum": 50,
+          "child_effort_person_days_sum": 50.0
+        },
+        {
+          "id": "FEAT-005",
+          "title": "Immutable Backups and Clean-Room Recovery",
+          "description": "Cover every Tier-1 service with immutable backups and rehearse recovery.",
+          "strategic_theme": "Detection & Resilience",
+          "traces_to": [
+            "REC-05",
+            "R5",
+            "FIND-05",
+            "RC.RP"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 14-26",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-013",
+              "title": "Move the remaining Tier-1 services to immutable backups",
+              "description": "Onboard the 15% of Tier-1 services outside the Rubrik immutable vaults.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-05",
+                "R5",
+                "FIND-05",
+                "RC.RP"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 14-17",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "IR Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All Tier-1 services have immutable backups",
+                "Backup deletion needs separate approval",
+                "Backup coverage is reported monthly"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-014",
+              "title": "Automate quarterly clean-room recovery drills",
+              "description": "Restore core banking workloads into a clean room and attest recovery time and recovery point.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-05",
+                "R5",
+                "FIND-05",
+                "RC.RP"
+              ],
+              "dependencies": [
+                "STORY-013"
+              ],
+              "timing": "Weeks 18-21",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "IR Lead",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Drills run quarterly with recorded RTO and RPO results",
+                "Recovery drill success rises from 81% to at least 98%",
+                "Failed steps have an owner and a retest date"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 5.75,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-015",
+              "title": "Run a joint recovery exercise with payment partners",
+              "description": "Rehearse a cyber recovery with the top five payment rail partners.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-05",
+                "R5",
+                "FIND-05",
+                "RC.RP"
+              ],
+              "dependencies": [
+                "STORY-014"
+              ],
+              "timing": "Weeks 22-26",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "IR Lead",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All five partners take part",
+                "Partner contacts and reconnection steps are confirmed",
+                "Lessons learned are added to the recovery plan"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 5.75,
+          "child_job_size_sum": 18,
+          "child_duration_days_sum": 65,
+          "child_effort_person_days_sum": 65.0
+        }
+      ],
+      "state": "In Analysis",
+      "wsjf_score": 2.3,
+      "child_job_size_sum": 54,
+      "child_duration_days_sum": 180,
+      "child_effort_person_days_sum": 180.0
+    },
+    {
+      "id": "EPIC-003",
+      "title": "Phase 3: Continuous Assurance (180-365 Days)",
+      "description": "Give the Board live risk indicators and check cloud controls continuously.",
+      "strategic_theme": "Governance & Assurance",
+      "traces_to": [
+        "FIND-01",
+        "GV.OV",
+        "REC-06"
+      ],
+      "dependencies": [
+        "EPIC-002"
+      ],
+      "timing": "Weeks 27-52",
+      "priority_components": {
+        "user_business_value": 8,
+        "time_criticality": 8,
+        "risk_reduction": 8
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-006",
+          "title": "Board KRI Dashboard and Continuous Control Monitoring",
+          "description": "Publish live NIST CSF 2.0 risk indicators and check cloud controls as code.",
+          "strategic_theme": "Governance & Assurance",
+          "traces_to": [
+            "REC-06",
+            "FIND-01",
+            "GV.OV"
+          ],
+          "dependencies": [
+            "FEAT-003",
+            "FEAT-004",
+            "FEAT-005"
+          ],
+          "timing": "Weeks 27-52",
+          "priority_components": {
+            "user_business_value": 8,
+            "time_criticality": 8,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-016",
+              "title": "Launch the live Board KRI dashboard",
+              "description": "Agree key risk indicators with the Board and publish them from source systems.",
+              "strategic_theme": "Governance & Assurance",
+              "traces_to": [
+                "REC-06",
+                "FIND-01",
+                "GV.OV"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 27-34",
+              "duration_days": 40,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "CISO / Cybersecurity Program Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Each indicator has an owner, source, and tolerance",
+                "Figures refresh without manual spreadsheets",
+                "The Board risk committee uses the dashboard in a meeting"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 3.0,
+              "effort_person_days": 40.0,
+              "effort_hours": 320.0
+            },
+            {
+              "id": "STORY-017",
+              "title": "Enforce policy as code across cloud accounts",
+              "description": "Write baseline cloud controls as code and check every account continuously.",
+              "strategic_theme": "Governance & Assurance",
+              "traces_to": [
+                "REC-06",
+                "FIND-01",
+                "GV.OV"
+              ],
+              "dependencies": [
+                "STORY-016"
+              ],
+              "timing": "Weeks 35-43",
+              "duration_days": 45,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Every cloud account is checked against the baseline",
+                "New violations alert the account owner",
+                "Approved exceptions expire automatically"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 1.85,
+              "effort_person_days": 45.0,
+              "effort_hours": 360.0
+            },
+            {
+              "id": "STORY-018",
+              "title": "Automate audit evidence packs",
+              "description": "Collect control evidence automatically and arrange it by NIST CSF 2.0 Category.",
+              "strategic_theme": "Governance & Assurance",
+              "traces_to": [
+                "REC-06",
+                "FIND-01",
+                "GV.OV"
+              ],
+              "dependencies": [
+                "STORY-017"
+              ],
+              "timing": "Weeks 44-52",
+              "duration_days": 45,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Evidence is collected on a schedule with timestamps",
+                "Packs are arranged by NIST CSF 2.0 Category",
+                "Internal audit accepts a pack without extra manual evidence"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 4.8,
+              "effort_person_days": 45.0,
+              "effort_hours": 360.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 1.85,
+          "child_job_size_sum": 26,
+          "child_duration_days_sum": 130,
+          "child_effort_person_days_sum": 130.0
+        }
+      ],
+      "state": "In Analysis",
+      "wsjf_score": 1.2,
+      "child_job_size_sum": 26,
+      "child_duration_days_sum": 130,
+      "child_effort_person_days_sum": 130.0
+    }
+  ],
+  "resources": [
+    {
+      "name": "CISO / Cybersecurity Program Lead",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "Security Architect",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "SOC Lead / Detection Engineer",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "IAM Engineer",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "Vulnerability Management Engineer",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "GRC Analyst",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "IR Lead",
+      "allocation_percent": 50.0
+    }
+  ],
+  "total_job_size": 117,
+  "total_duration_days": 425,
+  "total_effort_person_days": 425.0,
+  "total_effort_hours": 3400.0,
+  "schedule_duration_working_days": 260,
+  "team_fte": 3.5,
+  "total_capacity_person_days": 910.0,
+  "total_capacity_hours": 7280.0,
+  "capacity_utilization_percent": 46.7,
+  "capacity_notes": "Direct delivery tasks account for 425.0 person-days (46.7% utilization of 910.0 person-day team capacity across 52 weeks at 3.5 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
+  "rate_card": [
+    {
+      "person": "TBD",
+      "role": "CISO / Cybersecurity Program Lead",
+      "effort_mix": 0.1426,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for CISO / Cybersecurity Program Lead; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "Security Architect",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for Security Architect; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "SOC Lead / Detection Engineer",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for SOC Lead / Detection Engineer; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "IAM Engineer",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for IAM Engineer; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "Vulnerability Management Engineer",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for Vulnerability Management Engineer; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "GRC Analyst",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for GRC Analyst; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "IR Lead",
+      "effort_mix": 0.1429,
+      "daily_rate": 1200.0,
+      "basis": "Sensible market benchmark rate for IR Lead; standard 8hr daily basis."
+    }
+  ],
+  "requirements_reference": {
+    "REC-01": {
+      "id": "REC-01",
+      "title": "Automated Third-Party Supply Chain Risk Monitoring & FinTech Security Gates",
+      "statement": "Deploy automated attack-surface monitoring for all Tier-1 and Tier-2 FinTech suppliers; Embed mandatory security architecture and API scoping gates in vendor procurement; Implement automated 72-hour third-party breach notification SLAs in contracts",
+      "category": "actionable_recommendations"
+    },
+    "REC-02": {
+      "id": "REC-02",
+      "title": "Full Phishing-Resistant MFA, PAM Expansion & Workload Identity Federation",
+      "statement": "Enforce FIDO2 MFA across remaining 14% corporate and contractor accounts; Vault remaining 26% privileged accounts in CyberArk with JIT elevation; Replace static service keys with OIDC workload identity federation",
+      "category": "actionable_recommendations"
+    },
+    "REC-03": {
+      "id": "REC-03",
+      "title": "Complete SaaS/Mainframe SIEM Onboarding & SOAR Alert Triage Automation",
+      "statement": "Ingest Tier-1 SaaS audit logs and mainframe security feeds into Splunk ES; Tune top 25 noisy correlation rules to cut false positives by >50%; Automate SOAR session revocation and cloud workload quarantine playbooks",
+      "category": "actionable_recommendations"
+    },
+    "REC-04": {
+      "id": "REC-04",
+      "title": "Automated Risk-Based Vulnerability Patching for Payment Middleware",
+      "statement": "Integrate Wiz/Qualys critical findings directly into engineering sprint queues; Pre-authorize automated emergency patch windows for internet-facing payment services; Track SLA compliance weekly on executive security dashboards",
+      "category": "actionable_recommendations"
+    },
+    "REC-05": {
+      "id": "REC-05",
+      "title": "100% Immutable Tier-1 Backups & Automated Clean-Room Cyber Recovery",
+      "statement": "Onboard remaining 15% Tier-1 services into Rubrik immutable air-gapped vaults; Automate quarterly clean-room recovery drills with RTO/RPO attestation; Run joint recovery exercise with top 5 payment rail partners",
+      "category": "actionable_recommendations"
+    },
+    "REC-06": {
+      "id": "REC-06",
+      "title": "Continuous Control Monitoring & Live Board Cyber KRI Dashboard",
+      "statement": "Automate KRI feeds from Splunk, Wiz, Okta, CyberArk, and Rubrik into executive dashboard; Align internal audit control testing with continuous policy-as-code assertions; Automate quarterly FFIEC/PCI compliance evidence packages",
+      "category": "actionable_recommendations"
+    },
+    "FIND-01": {
+      "id": "FIND-01",
+      "title": "FinTech & SaaS Supply Chain Risk Review Backlog (GV.SC)",
+      "statement": "38% of Tier-2 FinTech and SaaS suppliers lack annual security reassessments or continuous breach monitoring.",
+      "category": "observations_and_findings"
+    },
+    "FIND-02": {
+      "id": "FIND-02",
+      "title": "Legacy Payment Middleware Critical CVE Patching at 64% (ID.RA)",
+      "statement": "Critical vulnerability remediation within the 14-day SLA is 64%, driven by manual approval cycles on legacy payment middleware.",
+      "category": "observations_and_findings"
+    },
+    "FIND-03": {
+      "id": "FIND-03",
+      "title": "Non-Human Identity & Privileged Access Gaps (PR.AA)",
+      "statement": "PAM vaults 74% of privileged accounts; non-human API keys and service tokens lack automated rotation and short-lived federation.",
+      "category": "observations_and_findings"
+    },
+    "FIND-04": {
+      "id": "FIND-04",
+      "title": "SaaS/Mainframe Log Blind Spots & 14-Hour MTTD (DE.CM/DE.AE)",
+      "statement": "EDR/SIEM telemetry covers 82% of critical assets while alert fatigue slows Mean Time to Detect to 14 hours.",
+      "category": "observations_and_findings"
+    },
+    "FIND-05": {
+      "id": "FIND-05",
+      "title": "Clean-Room Cyber Recovery Verification at 81% (RC.RP)",
+      "statement": "15% of critical workloads lack immutable backup coverage and quarterly clean-room recovery drills succeed 81% of the time.",
+      "category": "observations_and_findings"
+    },
+    "R1": {
+      "id": "R1",
+      "title": "Third-Party FinTech API Supply Chain Compromise",
+      "statement": "Deploy continuous third-party risk telemetry and enforce API zero-trust scoping across all FinTech partners.",
+      "category": "top_risks"
+    },
+    "R2": {
+      "id": "R2",
+      "title": "Abuse of Long-Lived Non-Human Service Tokens in Payments Cloud",
+      "statement": "Migrate static service credentials to short-lived workload identity federation and expand CyberArk PAM to >=96%.",
+      "category": "top_risks"
+    },
+    "R3": {
+      "id": "R3",
+      "title": "Delayed Detection of SaaS Account Takeover & Data Exfiltration",
+      "statement": "Onboard 100% of Tier-1 SaaS and identity logs into Splunk ES with SOAR auto-revocation playbooks.",
+      "category": "top_risks"
+    },
+    "R4": {
+      "id": "R4",
+      "title": "Exploitation of Unpatched Critical CVEs in Payment Middleware",
+      "statement": "Automate CI/CD vulnerability gating and pre-approved maintenance windows to hit >=92% 14-day SLA.",
+      "category": "top_risks"
+    },
+    "R5": {
+      "id": "R5",
+      "title": "Extended Core Banking Downtime During Cyber Recovery",
+      "statement": "Expand Rubrik immutable backups to 100% of Tier-1 apps and automate quarterly clean-room recovery testing.",
+      "category": "top_risks"
+    },
+    "GV.OV": {
+      "id": "GV.OV",
+      "title": "Oversight",
+      "statement": "Advance GV.OV (Oversight) from Tier 2 to Tier 3 through automated enforcement and periodic verification.",
+      "category": "category_assessments"
+    },
+    "GV.SC": {
+      "id": "GV.SC",
+      "title": "Cybersecurity Supply Chain Risk Management",
+      "statement": "Advance GV.SC (Cybersecurity Supply Chain Risk Management) from Tier 2 to Tier 3 through automated enforcement and periodic verification.",
+      "category": "category_assessments"
+    },
+    "ID.RA": {
+      "id": "ID.RA",
+      "title": "Risk Assessment",
+      "statement": "Advance ID.RA (Risk Assessment) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
+      "category": "category_assessments"
+    },
+    "PR.AA": {
+      "id": "PR.AA",
+      "title": "Identity Management, Authentication, and Access Control",
+      "statement": "Advance PR.AA (Identity Management, Authentication, and Access Control) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
+      "category": "category_assessments"
+    },
+    "DE.CM": {
+      "id": "DE.CM",
+      "title": "Continuous Monitoring",
+      "statement": "Advance DE.CM (Continuous Monitoring) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
+      "category": "category_assessments"
+    },
+    "RC.RP": {
+      "id": "RC.RP",
+      "title": "Incident Recovery Plan Execution",
+      "statement": "Advance RC.RP (Incident Recovery Plan Execution) from Tier 2 to Tier 4 through automated enforcement and periodic verification.",
+      "category": "category_assessments"
+    }
+  },
+  "currency": "USD",
+  "currency_symbol": "$"
+}

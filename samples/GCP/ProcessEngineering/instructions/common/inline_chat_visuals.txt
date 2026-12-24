@@ -30,7 +30,7 @@ Supported `<ARTIFACT_NAME>` values:
 2. INLINE DATA-DRIVEN CHARTS & DIAGRAMS (use when visualizing known metrics, partial interview notes, suggested ratings, comparisons, or custom diagrams directly in chat — works even before an artifact is saved to disk):
 - **Maturity Gauge / Speedometer** (`"type":"gauge"`):
   `{"type":"gauge","title":"FinOps Maturity","value":2.6,"min":1,"max":5,"scale":"finops","target":3.8,"benchmark":2.9,"unit":" / 5","label":"Walk","subtitle":"Confidence: 82%"}`
-  (`scale` can be `"finops"`, `"itsm"`, or `"maturity"`, or omit for a standard 0–100 KPI gauge.)
+  (`scale` can be `"finops"`, `"itsm"`, `"c2m2"` with `"min":0,"max":3,"unit":" / 3"`, `"nist_csf"` with `"min":1,"max":4,"unit":" / 4"`, or `"maturity"`, or omit for a standard 0–100 KPI gauge.)
 - **RAG / Maturity / Confidence Heatmap** (`"type":"heatmap"`):
   `{"type":"heatmap","title":"Practice Maturity Heatmap","colorScale":"rag","rows":["Incident","Change","CMDB"],"columns":["Current","Target"],"values":[[2.8,4.0],[2.1,3.8],[1.9,3.5]],"cellLabels":[["2.8","4.0"],["2.1","3.8"],["1.9","3.5"]]}`
   (`colorScale`: `"rag"`, `"confidence"`, or `"blue"`.)
@@ -40,7 +40,7 @@ Supported `<ARTIFACT_NAME>` values:
   `{"type":"radar","title":"5-Dimension Capability Profile","axes":["Governance","Process","People","Automation","Metrics"],"max":4,"series":[{"name":"Current","values":[2.2,2.4,2.0,1.2,2.1]},{"name":"Target","values":[3.6,3.8,3.4,3.2,3.6]}]}`
 - **Savings / Cost Bridge Waterfall** (`"type":"waterfall"`):
   `{"type":"waterfall","title":"Run Cost: Q1 to Q2 Actuals","prefix":"$","unit":"M","steps":[{"label":"Q1 Actual","value":3.6,"kind":"total"},{"label":"Rightsizing","value":-0.3,"kind":"delta"},{"label":"New Workloads","value":0.1,"kind":"delta"},{"label":"Q2 Actual","value":3.4,"kind":"total"}]}`
-  (Only when the start, every step and the end were all captured. FinOps and ITSM maturity savings are unvalidated estimates, so even when asked for a savings waterfall, use a horizontal `bar` of each recommendation's expected benefit plus the gross total, say it is gross and unvalidated, and never project an end-state spend or split a total by assumed shares:
+  (Only when the start, every step and the end were all captured. FinOps, ITSM maturity, C2M2, and NIST CSF 2.0 savings are unvalidated estimates, so even when asked for a savings waterfall, use a horizontal `bar` of each recommendation's expected benefit plus the gross total, say it is gross and unvalidated, and never project an end-state spend or split a total by assumed shares:
   `{"type":"bar","title":"Benefit by Recommendation (gross, unvalidated)","horizontal":true,"min":0,"categories":["REC-01 Change","REC-02 KCS","Total (gross)"],"series":[{"name":"Expected $K/yr","values":[450,525,975]}]}`)
 - **2x2 Prioritization Matrix / Scatter** (`"type":"matrix"`):
   `{"type":"matrix","title":"Initiative Prioritization","xLabel":"Effort","yLabel":"Impact","points":[{"label":"REC-01 Change Auto","x":4,"y":9},{"label":"REC-02 KCS Launch","x":3,"y":8}]}`

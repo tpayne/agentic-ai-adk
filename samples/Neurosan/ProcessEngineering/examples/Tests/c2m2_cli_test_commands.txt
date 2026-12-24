@@ -19,6 +19,8 @@
 #   - Consultant Q&A, gap diagnostics, 5-Dimension bottlenecks, risk-reduction
 #     simulation (+ what-if), quality audit, weighting preset update, baselines,
 #     and executive PowerPoint deck generation.
+#   - Practice-by-practice self-evaluation (record, clear, override warning).
+#   - Scope filtering, remediation backlog and project plan export.
 #   - Sole literal restore of an exported c2m2_data.json.
 #   - Fresh inline C2M2 creation pipeline with iterative review loop.
 #   - Guided, agent-driven turn-by-turn C2M2 self-assessment interview mode
@@ -61,7 +63,7 @@ I want to run a C2M2 v2.1 cybersecurity maturity assessment for our utility IT/O
 What information is missing from our C2M2 cybersecurity assessment?
 
 # A8. PRACTICAL CLIENT INTERVIEW PREP / BLIND VALIDATION:
-I am running a partially blind C2M2 discovery interview with a CISO and OT operations head to validate their self-assessment. Give me practical behavioral questions and "Show Me" evidence cues across AM, TVM, ACCESS, SA, and RESPONSE.
+I am running a partially blind C2M2 discovery interview with a CISO and OT operations head to validate their self-assessment. Give me practical behavioral questions and "Show Me" evidence cues across ASSET, THREAT, ACCESS, SITUATION, and RESPONSE.
 
 # A9. CLEAN-SLATE OBJECTIVE SUGGESTED MATURITY RATING FROM RAW NOTES:
 Based on my discovery notes so far, give me an objective C2M2 MIL0-MIL3 rating: critical patch SLA is 52% within 14 days, MFA covers 68% of accounts, PAM covers 55%, MTTD is 30 hours, and backup restore testing succeeds 70% of the time. Management self-rated at MIL2 (2.2/3.0).
@@ -95,6 +97,19 @@ Show me an inline C2M2 maturity gauge, practice objective heatmap, and 5-dimensi
 # B4d. Baselines
 Save this C2M2 assessment as our Q4_Baseline.
 
+# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets)
+Filter out any uncovered areas from our C2M2 assessment and regenerate the Word report and Excel workbook.
+
+# B4f. PRACTICE SELF-EVALUATION: must save exactly these five responses (no others) and rate ASSET-3 at MIL2,
+# because its MIL3 practice is not implemented
+In our C2M2 assessment, ASSET-3a, ASSET-3b, ASSET-3c and ASSET-3d are largely implemented and ASSET-3e is not implemented.
+
+# B4g. OVERRIDE WARNING: must report that the practice responses still decide ASSET-3 (MIL2)
+Set the C2M2 objective ASSET-3 to a score of 3.0.
+
+# B4h. NEGATIVE: unknown practice ID -- must be refused, not saved under another ID
+Record C2M2 practice ASSET-9z as fully implemented.
+
 # B5. Risk-reduction & SOC efficiency simulation + what-if
 Run a C2M2 cybersecurity risk-reduction simulation on our saved assessment.
 What if we reach 98% MFA coverage, 92% critical patch SLA, and 96% verified backup restore rate in our C2M2 simulation?
@@ -108,6 +123,14 @@ Apply critical_infrastructure weights to our C2M2 assessment and update MFA cove
 # B8. Compare against Q4_Baseline & generate executive PowerPoint deck
 Compare our C2M2 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our C2M2 assessment.
+
+# B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT C2M2_Update_Pipeline).
+# Every traces_to ID must exist in c2m2_data.json.
+Turn our saved C2M2 assessment recommendations into a remediation backlog.
+Export the portfolio backlog as a project plan.
+
+# B10. REGENERATE ONLY: must re-render the saved JSON (Regenerate_Document_Agent), not re-run the pipeline
+Regenerate the C2M2 assessment report.
 
 list
 
@@ -140,7 +163,7 @@ sleep 1
 Conduct a C2M2 v2.1 cybersecurity maturity assessment for Cascade Transmission Corp with $7.2M annual \
 security spend, 64% critical vulnerability 14-day patch SLA, 78% MFA coverage, 65% PAM coverage, \
 82% EDR coverage, 22 hour MTTD, 14 hour MTTR, and 79% verified backup restore success. Focus on \
-TVM, ACCESS, SA, and RESPONSE; omit unassessed domains.
+THREAT, ACCESS, SITUATION, and RESPONSE; omit unassessed domains.
 
 list
 
@@ -175,6 +198,26 @@ Resume the guided C2M2 self-assessment interview for Valley Water Utility and te
 That is everything I know right now -- please finalize the guided C2M2 assessment, give me the objective MIL0-MIL3 rating, and generate the Word, PowerPoint, and Excel deliverables.
 
 list
+
+# E7. Confirm THREAT recorded, ACCESS flagged Not Known without an invented number, THIRD-PARTIES excluded as N/A
+What is in our saved C2M2 assessment, and which areas were marked Not Known or N/A during the guided interview?
+
+clear
+
+# ------------------------------------------------------------
+# PART F -- Full-framework interview, scope names & practice answers
+# ------------------------------------------------------------
+
+$ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# F1. UNRECOGNIZED SCOPE: "TVM" is not a C2M2 v2.1 domain code -- must say so and ask, not silently cover everything
+Start a guided C2M2 self-assessment for Cascade Transit Authority covering only TVM.
+
+# F2. Full framework -- must continue with one question at a time
+Please cover the full C2M2 framework instead.
+
+# F3. Practice-by-practice answers inside the interview
+Let's go practice by practice for ASSET. ASSET-1a is fully implemented, ASSET-1b is partially implemented, and I don't know the rest.
 
 clear
 

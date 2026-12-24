@@ -8,10 +8,14 @@ on:
     paths:
       - "samples/**"
       - "shared/**"
+      - "scripts/**"
+      - ".github/workflows/testbuild.yml"
   pull_request:
     paths:
       - "samples/**"
       - "shared/**"
+      - "scripts/**"
+      - ".github/workflows/testbuild.yml"
   workflow_dispatch:
 
 concurrency:
@@ -329,3 +333,80 @@ jobs:
       - name: Run pytest suite
         run: uv run pytest -q
 
+  # The business logic behind every ProcessEngineering app (assessments
+  # including C2M2 and NIST CSF 2.0, document/deck/workbook generation,
+  # backlogs, project plans) is tested here. The app suites above only
+  # cover their own wiring to it. Split so the shards run side by side;
+  # "rest" ignores the other shards' folders, so a new test folder always
+  # runs somewhere. The web client's tests run public/app.js in the
+  # runner's own Node.js and need nothing beyond this environment.
+  process_toolkit_tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: cyber_maturity_and_webclient
+            tests: tests/cyber_maturity ../../samples/WebClient/ProcessEngineering/tests
+          - name: docgen
+            tests: tests/docgen
+          - name: rest
+            tests: tests --ignore=tests/cyber_maturity --ignore=tests/docgen
+    name: process_toolkit_tests (${{ matrix.name }})
+    defaults:
+      run:
+        working-directory: shared/process_toolkit
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install dependencies (including dev/test)
+        run: uv sync --locked
+
+      - name: Run pytest suite
+        run: uv run --locked pytest ${{ matrix.tests }} -q -rs
+
+  # The in-process/MCP switch both agent apps call the toolkit through.
+  process_interface_tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shared/process_interface
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install dependencies (including dev/test)
+        run: uv sync --locked
+
+      - name: Run pytest suite
+        run: uv run --locked pytest tests/ -q -rs
+
+  # scripts/tests skips itself when the NLP extra or the spaCy model is
+  # missing, so both are installed here and checked before the run.
+  scripts_tests:
+    runs-on: ubuntu-latest
+    env:
+      SPACY_MODEL: https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install dependencies (including dev/test)
+        run: |
+          uv sync --locked --python 3.12 --project shared/process_toolkit --extra deterministic-nlp
+          uv pip install --python shared/process_toolkit/.venv/bin/python "en_core_web_sm @ $SPACY_MODEL"
+
+      - name: Run pytest suite
+        run: |
+          shared/process_toolkit/.venv/bin/python -c "import sklearn, rapidfuzz, vaderSentiment, en_core_web_sm"
+          shared/process_toolkit/.venv/bin/python -m pytest scripts/tests -q -rs

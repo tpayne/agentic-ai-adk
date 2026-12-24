@@ -98,7 +98,7 @@ Derive evaluation criteria dynamically from the loaded authoritative source (req
 - Audit the backlog against the overarching engagement GOAL:
   - Are all requested phases represented as epics?
   - Are all requested deliverables from the prompt explicitly named verbatim as Features or Stories?
-  - Do traces_to entries map strictly to valid domain IDs in the loaded authoritative source (e.g. FR-*/CON-* for requirements/design; REC-*/FIND-*/R*/capability or practice IDs for FinOps/ITSM maturity assessments)?
+  - Do traces_to entries map strictly to valid domain IDs in the loaded authoritative source (e.g. FR-*/CON-* for requirements/design; REC-*/FIND-*/R*/capability, practice or category IDs for FinOps/ITSM maturity/C2M2/NIST CSF 2.0 assessments)?
   - When evaluating external tools or vendors, is market evaluation genuinely objective and vendor-neutral
     across relevant options?
 

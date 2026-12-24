@@ -50,9 +50,9 @@
                 "description": """
 I regenerate ONLY the rendered deliverables from whatever process, design, requirements summary,
 proposal response, test specification, Enterprise Architecture artifact set, ITSM process document,
-FinOps assessment, or ITSM Maturity assessment JSON is ALREADY saved on disk (Word .docx + companion
+FinOps, ITSM Maturity, C2M2, or NIST CSF 2.0 assessment JSON is ALREADY saved on disk (Word .docx + companion
 PowerPoint .pptx deck, plus flow/architecture diagram for process/design and synchronized Excel
-workbook .xlsx for FinOps and ITSM Maturity). I never re-run analysis, generation, or review loops,
+workbook .xlsx for FinOps, ITSM Maturity, C2M2 and NIST CSF 2.0). I never re-run analysis, generation, or review loops,
 and I never change the saved JSON itself. Tell me to regenerate the document.
 """,
                 "parameters": {

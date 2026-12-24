@@ -1462,7 +1462,8 @@ def etl_merge_c2m2_extractions(
     session_id: Optional[str] = None,
 ) -> dict:
     """Deterministically ETL-merges 1..N partial C2M2 extractions + Excel + CSV telemetry hints
-    into validated c2m2_data.json with discrepancy flagging and provenance."""
+    into validated c2m2_data.json with discrepancy flagging and provenance. Extractions may carry
+    `practice_responses` rows ({"id": "ASSET-1a", "response": "Largely Implemented", "notes": ...})."""
     with _session(session_id):
         return _etl_merge_c2m2_extractions(
             extractions=extractions,
@@ -1496,7 +1497,12 @@ def update_c2m2_assessment(
     session_id: Optional[str] = None,
 ) -> dict:
     """Updates the session's saved C2M2 assessment (strictly enforcing 0-3 MIL and 0-4 dimension scales;
-    refusing off-scale scores without saving) and regenerates Word/PPTX/Excel in lockstep."""
+    refusing off-scale scores without saving) and regenerates Word/PPTX/Excel in lockstep.
+
+    Individual practices are answered with `field_updates={"practice_responses.ASSET-1a": "Largely Implemented"}`
+    (or `{"response": ..., "notes": ...}`; an empty value clears it), or in `update_request` text such as
+    "ASSET-1a and ASSET-1b are largely implemented". Responses: Fully, Largely, Partially or Not Implemented.
+    They set the objective's MIL and override a typed score, which is reported in `warnings`."""
     with _session(session_id):
         return _update_c2m2_assessment(
             update_request=update_request,
@@ -1522,7 +1528,8 @@ def next_c2m2_assessment_question(
     scope_areas: Optional[list[str]] = None,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Returns the next outstanding C2M2 v2.1 guided self-assessment question."""
+    """Returns the next outstanding C2M2 v2.1 guided self-assessment question, with the domain's
+    individual practices (ID, MIL, summary, saved response) and the response scale."""
     with _session(session_id):
         return _next_c2m2_assessment_question(scope_areas=scope_areas)
 
@@ -1542,7 +1549,9 @@ def record_c2m2_interview_response(
     finalize_and_generate: bool = False,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Records one turn of a guided C2M2 v2.1 SME self-assessment interview."""
+    """Records one turn of a guided C2M2 v2.1 SME self-assessment interview. Practice responses may be
+    written in `answer_text` ("ASSET-1a: largely implemented") or passed in `field_updates`
+    ({"practice_responses.ASSET-1a": "Largely Implemented"})."""
     with _session(session_id):
         return _record_c2m2_interview_response(
             step_id=step_id,

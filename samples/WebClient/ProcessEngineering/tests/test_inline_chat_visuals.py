@@ -137,8 +137,17 @@ def test_all_12_inline_chart_and_diagram_types_render_valid_svg_in_node():
         }),
         ("artifact_cloudarch", {"type": "artifact", "artifact": "cloudarch", "title": "Live Cloud Arch"}),
         ("artifact_itsm_maturity", {"type": "artifact", "artifact": "itsm_maturity", "title": "Live ITSM Dashboard", "view": "dashboard"}),
+        ("artifact_c2m2", {"type": "artifact", "artifact": "c2m2", "title": "Live C2M2", "view": "dashboard"}),
+        ("artifact_nist_csf", {"type": "artifact", "artifact": "nist_csf", "title": "Live NIST CSF 2.0", "view": "heatmap"}),
+        ("gauge_c2m2", {"type": "gauge", "title": "C2M2", "value": 1.09, "min": 0, "max": 3, "scale": "c2m2", "target": 2.71, "unit": " / 3"}),
+        ("gauge_nist_csf", {"type": "gauge", "title": "NIST CSF 2.0", "value": 2.6, "min": 1, "max": 4, "scale": "nist_csf", "target": 3.54, "unit": " / 4"}),
     ]
 
+    examples = REPO_ROOT / "samples/GCP/ProcessEngineering/examples"
+    cyber_examples = {
+        "c2m2": json.loads((examples / "C2M2/c2m2_data.json").read_text(encoding="utf-8")),
+        "nist_csf": json.loads((examples / "NIST_CSF/nist_csf_data.json").read_text(encoding="utf-8")),
+    }
     driver = f"""
 const DIAGRAM_META = {{
   cloudarch: {{ kind: "xml" }},
@@ -213,6 +222,18 @@ const finSpecs = buildChartSpecsFromJsonArtifact("finops", {{
 }}, "dashboard");
 if (finSpecs.length !== 3) throw new Error("finops dashboard expected 3 specs, got " + finSpecs.length);
 
+const cyberExamples = {json.dumps(cyber_examples)};
+for (const [name, data] of Object.entries(cyberExamples)) {{
+  for (const view of ["dashboard", "gauge", "heatmap", "radar"]) {{
+    const specs = buildChartSpecsFromJsonArtifact(name, data, view);
+    if (!specs.length) throw new Error(name + " " + view + " produced no charts");
+    for (const spec of specs) {{
+      const out = renderChartBlock(JSON.stringify(spec));
+      if (!out.includes("<svg") || out.includes("NaN")) throw new Error(name + " " + view + " did not render: " + out.slice(0, 160));
+    }}
+  }}
+}}
+
 // Regression 1: Double-quote attribute XSS breakout must be escaped
 const attrXss = renderChartBlock(JSON.stringify({{
   type: "bar",
@@ -286,7 +307,7 @@ if (buildChartSpecsFromJsonArtifact("design", {{ high_level_design: {{ component
 
 console.log("ALL_VISUALS_OK:" + cases.length);
 """
-    proc = subprocess.run(["node", "-e", driver], capture_output=True, text=True, timeout=15)
+    proc = subprocess.run(["node", "-"], input=driver, capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert proc.returncode == 0, f"Node test failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
     assert f"ALL_VISUALS_OK:{len(test_cases)}" in proc.stdout
 
@@ -302,6 +323,8 @@ def test_gcp_and_neurosan_consultants_include_inline_chat_visuals_instructions()
     for token in ("```chart", "```diagram", '"cloudarch"', '"process_flow_vsdx"', '"portfolio_backlog_pert_cpm"', '"swimlane"', '"pert"', '"gantt"', '"radar"', '"waterfall"'):
         assert token in gcp_txt, f"Missing {token} in GCP inline_chat_visuals.txt"
         assert token in ns_txt, f"Missing {token} in Neuro-SAN inline_chat_visuals_instructions.hocon"
+    for scale in ('`"c2m2"` with `"min":0,"max":3', '`"nist_csf"` with `"min":1,"max":4'):
+        assert scale in gcp_txt and scale in ns_txt, scale
 
     gcp_utils = (REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "process_agents" / "common" / "utils.py").read_text(encoding="utf-8")
     assert "inline_chat_visuals.txt" in gcp_utils
@@ -310,6 +333,8 @@ def test_gcp_and_neurosan_consultants_include_inline_chat_visuals_instructions()
         "process_architect.hocon",
         "finops_consultant.hocon",
         "itsm_maturity_consultant.hocon",
+        "c2m2_consultant.hocon",
+        "nist_csf_consultant.hocon",
         "cloudarch_consultant.hocon",
         "process_consultant.hocon",
         "design_consultant.hocon",

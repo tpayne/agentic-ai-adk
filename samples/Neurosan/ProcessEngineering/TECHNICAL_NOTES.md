@@ -622,8 +622,8 @@ The service exposes:
 | `POST` | `/chat/stream` | Same request body; response is `text/event-stream` instead -- see [Streaming](#streaming) below. |
 | `POST` | `/chat/<session_id>/stop` | Cancel that session's in-flight `/chat/stream` turn, if any. See [Stopping a turn](#stopping-a-turn) below. |
 | `DELETE` | `/chat/<session_id>` | Drop a session's server-side state. |
-| `GET` | `/artifacts/<name>` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `enterprise_architecture`, `itsm`, and `finops` -- read-only access to the matching saved JSON artifact. See [Process/Design artifacts](#processdesign-artifacts) below. |
-| `GET` | `/artifacts/<name>/download` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `enterprise_architecture`, `itsm`, and `finops` -- download the matching JSON as a real file attachment (vs. `GET /artifacts/<name>`'s JSON-wrapped read). |
+| `GET` | `/artifacts/<name>` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `enterprise_architecture`, `itsm`, `finops`, `itsm_maturity`, `c2m2`, and `nist_csf` -- read-only access to the matching saved JSON artifact. See [Process/Design artifacts](#processdesign-artifacts) below. |
+| `GET` | `/artifacts/<name>/download` | `name` includes `process`, `design`, `requirements`, `proposal_response`, `test_specification`, `portfolio_backlog`, `enterprise_architecture`, `itsm`, `finops`, `itsm_maturity`, `c2m2`, and `nist_csf` -- download the matching JSON as a real file attachment (vs. `GET /artifacts/<name>`'s JSON-wrapped read). |
 | `GET` | `/artifacts/portfolio_backlog_workbook/download` | Download the generated `portfolio_backlog.xlsx` Enterprise Agile Portfolio Backlog workbook as a real file attachment. |
 | `GET` | `/artifacts/documents` | List every generated `.docx` currently in `output/`. See [Downloading generated artifacts](#downloading-generated-artifacts) below. |
 | `GET` | `/artifacts/documents/<filename>/download` | Download one generated `.docx` as a real file attachment. |
@@ -1283,9 +1283,9 @@ design for resilience and scalability."
 
 ---
 
-## Sample Prompts — FinOps & ITSM Maturity Assessments & Inline Chat Graphics
+## Sample Prompts — FinOps, ITSM Maturity, C2M2 & NIST CSF 2.0 Assessments & Inline Chat Graphics
 
-The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```diagram ```` JSON blocks directly inside chat replies as interactive, expandable, PNG-exportable SVG visuals — and can also hydrate live saved session artifacts (`finops`, `itsm_maturity`, `cloudarch`, Visio `.vsdx`, MMP/ProjectLibre Gantt, and PERT/CPM PNGs) inline.
+The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```diagram ```` JSON blocks directly inside chat replies as interactive, expandable, PNG-exportable SVG visuals — and can also hydrate live saved session artifacts (`finops`, `itsm_maturity`, `c2m2`, `nist_csf`, `cloudarch`, Visio `.vsdx`, MMP/ProjectLibre Gantt, and PERT/CPM PNGs) inline.
 
 ### FinOps Assessment & Inline Visuals
 
@@ -1314,6 +1314,17 @@ The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```di
 - "Show our ITSM modernization roadmap as a Gantt chart."
 - "Embed our saved ITSM maturity dashboard directly in chat." *(live session embed: `artifact: "itsm_maturity"`, views: `dashboard`, `gauge`, `heatmap`, `radar`)*
 
+### C2M2 v2.1 & NIST CSF 2.0 Cybersecurity Assessments & Inline Visuals
+
+- "I am interviewing a CISO and an OT operations head to validate their C2M2 self-assessment. Give me practical questions and 'show me' checks."
+- "Suggest an objective C2M2 MIL0–MIL3 rating from our discovery notes and flag any Fragile Heroics or Paper Compliance."
+- "ASSET-3a, ASSET-3b and ASSET-3c are largely implemented; ASSET-3d is partially implemented. Record that in our C2M2 self-evaluation."
+- "Show our C2M2 maturity gauge and objective heatmap in chat." *(live session embed: `artifact: "c2m2"`, views: `dashboard`, `gauge`, `heatmap`, `radar`)*
+- "Give me an objective NIST CSF 2.0 Tier 1–4 rating for our saved assessment and compare it with their self-assessment."
+- "Embed our saved NIST CSF 2.0 dashboard directly in chat." *(live session embed: `artifact: "nist_csf"`, views: `dashboard`, `gauge`, `heatmap`, `radar`)*
+- "What if we reach 98% MFA coverage and 92% critical patch SLA in our C2M2 simulation?"
+- "Turn our saved NIST CSF 2.0 assessment recommendations into a remediation backlog and project plan."
+
 ### Cross-Domain Diagrams & Live Session Artifact Embeds
 
 - "Show our transformation plan as a PERT/CPM network diagram highlighting the critical path."
@@ -1327,6 +1338,8 @@ The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```di
 - "Start a guided FinOps self-assessment for Contoso Retail and ask me the questions one at a time."
 - "Walk me through just Cost Allocation, Rate Optimization, and Governance in our FinOps assessment — ask one question per turn."
 - "Start a guided ITSM maturity self-assessment for Apex Global and interview me step by step on what's still outstanding."
+- "Start a guided C2M2 self-assessment covering only THREAT, ACCESS and RESPONSE, one question at a time."
+- "Walk me through a guided NIST CSF 2.0 self-assessment for Govern and Protect."
 - *(During any turn)*: Answer with what you know, say **"Not known"** to record an honest verification gap without guessing, say **"N/A"** to exclude an out-of-scope area, or say **"That's all I have — finish and generate the rating and deliverables"** at any point to compute objective ratings and build `.docx`, `.pptx`, and `.xlsx` in lockstep.
 
 ### Updating Assessment JSON from Chat & Regenerating All Assets
@@ -1335,6 +1348,9 @@ The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```di
 - "Commit the suggested objective ratings from our ITSM discovery notes, update Incident Management 5-Dimension scores to 3/3/3/2/3, exclude out-of-scope uncovered areas, and regenerate all ITSM deliverables."
 - "Regenerate the FinOps assessment report and deliverables from the saved JSON."
 - "Regenerate the ITSM maturity assessment report and assets from the saved JSON."
+- "Update MFA coverage to 91% in our C2M2 assessment and apply the critical infrastructure weights."
+- "Regenerate the C2M2 assessment report from the saved JSON."
+- "Regenerate the NIST CSF 2.0 assessment report from the saved JSON."
 
 ---
 
@@ -1400,7 +1416,7 @@ The following are examples of sample cloud architecture diagrams created by this
 
 ---
 
-## Sample WebClient Inline Graphics (FinOps, ITSM Maturity & Diagrams)
+## Sample WebClient Inline Graphics (FinOps, ITSM Maturity, C2M2, NIST CSF 2.0 & Diagrams)
 
 The following SVGs are genuine outputs of the WebClient's inline chat renderer (`samples/WebClient/ProcessEngineering/public/app.js`). Every graphic supports click-to-expand lightbox viewing and one-click **PNG** export directly inside the chat stream.
 
@@ -1495,6 +1511,28 @@ The following SVGs are genuine outputs of the WebClient's inline chat renderer (
 
 ![Telemetry Reference Architecture](../../GCP/ProcessEngineering/images/webclient_visuals/bonus-arch.svg)
 
+### C2M2 & NIST CSF 2.0 Assessment Graphics
+
+#### 18. C2M2 Maturity Gauge (`type: "gauge"`, `scale: "c2m2"`)
+> **Prompt:** *"Show our C2M2 maturity gauge in chat."*
+
+![18. C2M2 Maturity Gauge](../../GCP/ProcessEngineering/images/webclient_visuals/c2m2-gauge.svg)
+
+#### 19. C2M2 Objective Heatmap (`type: "heatmap"`, `colorScale: "rag"`)
+> **Prompt:** *"Show the C2M2 objective heatmap."*
+
+![19. C2M2 Objective Heatmap](../../GCP/ProcessEngineering/images/webclient_visuals/c2m2-heatmap.svg)
+
+#### 20. NIST CSF 2.0 Maturity Gauge (`type: "gauge"`, `scale: "nist_csf"`)
+> **Prompt:** *"Show our NIST CSF 2.0 maturity gauge in chat."*
+
+![20. NIST CSF 2.0 Maturity Gauge](../../GCP/ProcessEngineering/images/webclient_visuals/nist-csf-gauge.svg)
+
+#### 21. NIST CSF 2.0 Category Heatmap (`type: "heatmap"`, `colorScale: "rag"`)
+> **Prompt:** *"Show the NIST CSF 2.0 category heatmap."*
+
+![21. NIST CSF 2.0 Category Heatmap](../../GCP/ProcessEngineering/images/webclient_visuals/nist-csf-heatmap.svg)
+
 #### Live Session Artifact Embed Reference (`type: "artifact"`)
 
 When a session already has saved files on disk, agents can embed live artifacts directly in chat without copying raw numbers:
@@ -1503,6 +1541,8 @@ When a session already has saved files on disk, agents can embed live artifacts 
 | :--- | :--- | :--- |
 | `"finops"` (`view`: `dashboard` / `gauge` / `domains` / `radar`) | Hydrates live charts from `finops_data.json` | *"Show our saved FinOps dashboard visuals in chat."* |
 | `"itsm_maturity"` (`view`: `dashboard` / `gauge` / `heatmap` / `radar`) | Hydrates live charts from `itsm_maturity_data.json` | *"Embed our saved ITSM maturity dashboard in chat."* |
+| `"c2m2"` (`view`: `dashboard` / `gauge` / `heatmap` / `radar`) | Hydrates live charts from `c2m2_data.json` | *"Embed our saved C2M2 dashboard in chat."* |
+| `"nist_csf"` (`view`: `dashboard` / `gauge` / `heatmap` / `radar`) | Hydrates live charts from `nist_csf_data.json` | *"Embed our saved NIST CSF 2.0 dashboard in chat."* |
 | `"cloudarch"` | Live Draw.io cloud architecture XML | *"Show our cloud architecture diagram in chat."* |
 | `"process_flow_vsdx"` / `"design_flow_vsdx"` / `"cloudarch_vsdx"` | Live Visio `.vsdx` diagram viewer | *"Show the Visio diagram inline in chat."* |
 | `"portfolio_backlog_project_plan"` / `"proposal_response_project_plan"` | Live MMP / ProjectLibre Gantt chart | *"Display our project plan Gantt in chat."* |

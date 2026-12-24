@@ -303,10 +303,11 @@ generated yet" apart from "here's an empty template".
   array, its items the same way; for a primitive, the full value. It deliberately does NOT dump
   everything nested below the clicked node — that's what expanding (or clicking into) a child row
   is for.
-- FinOps and ITSM maturity artifacts also show an **assessment overview** above the tree when the
+- FinOps, ITSM maturity, C2M2, and NIST CSF 2.0 artifacts also show an **assessment overview** above the tree when the
   corresponding values are present: maturity/target/benchmark scores, confidence, spend or savings,
   domain maturity, strengths, gaps, and priority actions. The full assessment remains available in
-  the tree below; missing summary fields are omitted rather than inferred.
+  the tree below; missing summary fields are omitted rather than inferred. C2M2 assessments also show
+  how many of the 356 practices have been answered, and with what response.
   - **Export actions (CSV)** saves the recommendations, one per row, for a spreadsheet or tracker.
   - **Compare…** takes an assessment JSON you downloaded earlier (it is read in the browser, not
     uploaded) and shows what changed: overall score, domain ratings, capability or practice scores,
@@ -486,8 +487,8 @@ credential being carried cross-origin for a permissive CORS policy to leak.
   (native `<dialog closedby="any">` lightbox) and **PNG** (2× resolution export) controls.
   - **Charts & executive visuals:** `bar` (single-series, multi-series grouped, horizontal, benchmark
     line), `line` (single/multi-series), `heatmap` (`blue`, `rag` Red/Amber/Green, `confidence`, and
-    custom `cellLabels`), `gauge` (classic arc or multi-band FinOps/ITSM maturity speedometer with
-    `target` and `benchmark` markers), `radar` (5-Lens / 5-Dimension spider chart), `waterfall`
+    custom `cellLabels`), `gauge` (classic arc or multi-band FinOps, ITSM maturity, C2M2 (0–3), or NIST CSF 2.0
+    (1–4) maturity speedometer with `target` and `benchmark` markers), `radar` (5-Lens / 5-Dimension spider chart), `waterfall`
     (cost/savings bridge), `matrix`/`scatter` (2×2 prioritization matrix), and `donut`/`pie`.
   - **Process & architecture diagrams:** `swimlane` (actor lanes, tasks, decisions, handoff arrows),
     `pert` (PERT/CPM activity network with automatic critical-path highlighting), `gantt` (project

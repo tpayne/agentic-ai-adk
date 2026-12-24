@@ -209,9 +209,9 @@ thinking to just the first three; a vague "this"/"it" could equally mean the req
 the proposal response, the test specification, the Enterprise Architecture artifact set, the ITSM process
 document, the ITSM maturity assessment, or the FinOps assessment. Enterprise Agile Portfolio Backlog signals are
 "enterprise agile portfolio backlog", "portfolio backlog", "WSJF", a request to break saved requirements/design into epics, features,
-and stories, OR a request to turn a saved FinOps assessment or ITSM maturity assessment into an
+and stories, OR a request to turn a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment into an
 implementation/remediation backlog (portfolio_backlog.xlsx) or project plan (takes precedence over
-1j/1k/4p/4r whenever backlog or MS Project plan generation from a saved assessment is requested).
+1j/1k/1l/1m/4p/4r/4t/4v whenever backlog or MS Project plan generation from a saved assessment is requested).
 
 Signal words for a FINOPS ASSESSMENT: "FinOps", "FinOps Foundation", "FinOps assessment", "cloud financial management",
 "cloud cost assessment", "FinOps maturity", "Inform Optimize Operate", "rate optimization", "commitment coverage",
@@ -694,9 +694,9 @@ LATER, separate request to regenerate just the document (e.g. after a reviewer f
 
 ### 1g. ENTERPRISE AGILE PORTFOLIO BACKLOG CREATION OR UPDATE
 Trigger when the user asks to create an Enterprise Agile Portfolio Backlog, produce a WSJF-prioritized
-breakdown of saved requirements, design, FinOps assessment, or ITSM maturity assessment, or EXPLICITLY,
+breakdown of saved requirements, design, or a FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment, or EXPLICITLY,
 UNCONDITIONALLY update/change/revise/reprioritize an existing backlog. For creation, when the request
-explicitly names a saved FinOps or ITSM maturity assessment, the pipeline loads that assessment JSON
+explicitly names a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment, the pipeline loads that assessment JSON
 directly; otherwise it checks design and requirements summary, uses only one (design takes precedence),
 and reports if neither exists. Do not generate a backlog from an inline description. For explicit updates, pass
 the request to the pipeline so it loads and modifies the existing portfolio_backlog.json; do not
@@ -1831,32 +1831,35 @@ saved requirements summary, the PROPOSAL RESPONSE DOCUMENT from the saved propos
 TEST SPECIFICATION DOCUMENT from the saved test specification, the ENTERPRISE ARCHITECTURE VISION/
 ARCHITECTURE DEFINITION DOCUMENT(S) from the saved Enterprise Architecture artifact set, the ITSM PROCESS DOCUMENT
 from the saved ITSM process data, the FINOPS ASSESSMENT DELIVERABLES (.docx/.pptx/.xlsx) from the
-saved FinOps assessment JSON, or the ITSM MATURITY ASSESSMENT DELIVERABLES (.docx/.pptx/.xlsx) from
-the saved ITSM maturity JSON, WITHOUT asking for any actual
+saved FinOps assessment JSON, the ITSM MATURITY ASSESSMENT DELIVERABLES (.docx/.pptx/.xlsx) from
+the saved ITSM maturity JSON, or the C2M2 or NIST CSF 2.0 ASSESSMENT DELIVERABLES (.docx/.pptx/.xlsx)
+from their saved JSON, WITHOUT asking for any actual
 content to be created, modified, or re-analyzed -- just re-rendering what's already saved.
 Domain-agnostic for process/design: you do NOT need to determine which one for those two --
 Regenerate_Document_Agent auto-detects which is actually saved on disk itself. The requirements,
-proposal-response, test-specification, Enterprise Architecture, ITSM, FinOps, and ITSM Maturity
-documents are different: NONE of these seven is ever auto-detected (each saved artifact is far more
+proposal-response, test-specification, Enterprise Architecture, ITSM, FinOps, ITSM Maturity,
+C2M2, and NIST CSF 2.0 documents are different: NONE of these nine is ever auto-detected (each saved artifact is far more
 often read as context by other pipelines than it is the thing someone wants rendered) -- each is only
 built when the request explicitly names "requirements"/"requirements document"/"the requirements",
 "proposal response"/"response to the proposal", "test specification"/"test cases document",
 "TOGAF"/"architecture vision document"/"architecture definition document", "ITSM"/"ITSM process
-document", "FinOps"/"FinOps assessment"/"FinOps report", or "ITSM maturity"/"ITSM maturity
-assessment"/"service management maturity", respectively.
+document", "FinOps"/"FinOps assessment"/"FinOps report", "ITSM maturity"/"ITSM maturity
+assessment"/"service management maturity", "C2M2"/"C2M2 assessment", or "NIST CSF"/"NIST CSF 2.0
+assessment", respectively.
 
 THIS TAKES PRECEDENCE OVER SECTION 1h (ENTERPRISE ARCHITECTURE), SECTION 1i (ITSM), SECTION 1j
-(FINOPS), AND SECTION 1k (ITSM MATURITY): a bare "regenerate the TOGAF..."/"regenerate just the
+(FINOPS), SECTION 1k (ITSM MATURITY), SECTION 1l (C2M2), AND SECTION 1m (NIST CSF 2.0): a bare "regenerate the TOGAF..."/"regenerate just the
 Enterprise Architecture Vision document" request matches 1h's signal words, "regenerate the ITSM
 document" matches 1i's signal word, "regenerate the FinOps report/deliverables" matches 1j's signal
-word, and "regenerate the ITSM maturity report/deliverables" matches 1k's signal words -- that is
+word, "regenerate the ITSM maturity report/deliverables" matches 1k's signal words, and "regenerate the
+C2M2/NIST CSF report" matches 1l's/1m's signal words -- that is
 NOT a reason to route to the full creation/update pipelines instead.
 CONFIRMED AS A REAL PRODUCTION BUG: a live run routed "Please regenerate just the TOGAF architecture
 vision document" to EA_Pipeline, which rebuilt the ENTIRE Enterprise Architecture artifact set from source and ran
 a full compliance loop -- several times more expensive than the render-only operation the user
 actually asked for, and risking a worse result than simply re-rendering the already-approved,
 already-saved JSON. Route a BARE regenerate-the-document(s) request here (Section 9), every time,
-regardless of how many of 1h/1i/1j/1k's signal words it also happens to contain.
+regardless of how many of 1h/1i/1j/1k/1l/1m's signal words it also happens to contain.
 
 -> Call: Regenerate_Document_Agent
 
@@ -2133,9 +2136,9 @@ specification (for example, any arbitrary project such as a 6-week mobile MVP, 9
 2. Once created and saved, call /project_plan_export to export the newly authored artifact as a project
    plan (MSPDI XML) so that all phases, deliverables, timescale, and resources match the user's engagement specification.
 
-If the prompt ALSO explicitly requests a multi-stage sequence (e.g. "Create the requirements, then the backlog, then the project plan" or "Generate an implementation backlog and project plan from the FinOps / ITSM maturity assessment"):
+If the prompt ALSO explicitly requests a multi-stage sequence (e.g. "Create the requirements, then the backlog, then the project plan" or "Generate an implementation backlog and project plan from the FinOps / ITSM maturity / C2M2 / NIST CSF 2.0 assessment"):
 Apply Section 8b (Chained Multi-Intent):
-1. /requirements_doc_pipeline (only if new requirements were requested; skip when grounding directly in a saved FinOps or ITSM maturity assessment).
+1. /requirements_doc_pipeline (only if new requirements were requested; skip when grounding directly in a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment).
 2. /portfolio_backlog to author the compliant engagement/remediation backlog (portfolio_backlog.xlsx + portfolio_backlog.json) with all requested phases, deliverables, timescale, and resource allocations.
 3. /project_plan_export (explicitly specifying "export the portfolio backlog as a project plan") to export the newly authored backlog as a project plan (MSPDI XML + PERT/CPM diagram).
 Execute this full sequence without pausing to ask permission between stages.

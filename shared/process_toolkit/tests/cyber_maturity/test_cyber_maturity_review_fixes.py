@@ -506,3 +506,26 @@ class TestDeck:
         for key in ("current", "target", "benchmark"):
             assert f"{profile[f'overall_{key}']:.2f}/" in summary["executive_takeaway"]
         assert summary["industry_benchmark_score"] == profile["overall_benchmark"]
+
+
+@pytest.mark.parametrize("framework, unknown, known", [("c2m2", "TVM", "THREAT"), ("nist_csf", "Zebra", "Protect (PR.AA)")])
+def test_interview_reports_scope_names_it_does_not_recognise(framework, unknown, known):
+    from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+    from process_toolkit.cyber_maturity.interview import _unrecognized_scope
+    from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
+
+    spec = C2M2_SPEC if framework == "c2m2" else NIST_CSF_SPEC
+    assert _unrecognized_scope(spec, [unknown]) == [unknown]
+    assert _unrecognized_scope(spec, [known, unknown]) == [unknown]
+    assert _unrecognized_scope(spec, [known]) == []
+    assert _unrecognized_scope(spec, ["Full framework"]) == _unrecognized_scope(spec, None) == []
+
+
+def test_practice_self_evaluation_sample_saves_responses_without_a_score():
+    from pathlib import Path
+    from process_toolkit.c2m2.spreadsheet import import_c2m2_spreadsheet
+
+    package = Path(__file__).resolve().parents[4] / "samples/GCP/ProcessEngineering/examples/TestSamples/C2M2/GridCore_Energy_Baseline"
+    result = import_c2m2_spreadsheet(str(package / "06_practice_self_evaluation.xlsx"), persist=False, seed_from_baseline=False)
+    assert [r["id"] for r in result["data"]["practice_responses"]] == ["ASSET-1a", "THREAT-1a", "ACCESS-2a"]
+    assert not any(row.get("current_score") for row in result["data"]["practice_assessments"])

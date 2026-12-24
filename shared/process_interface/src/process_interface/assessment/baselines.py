@@ -1,4 +1,4 @@
-"""Switchable interface for saving and comparing FinOps / ITSM maturity assessment baselines."""
+"""Switchable interface for saving and comparing FinOps, ITSM maturity, C2M2 and NIST CSF 2.0 assessment baselines."""
 
 from typing import Any, Dict
 

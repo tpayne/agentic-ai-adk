@@ -91,6 +91,8 @@ Sample topics files:
 | `deterministic_extractor_topics_comprehensive.sample.yaml` | ITSM practice/domain catalog. |
 | `deterministic_extractor_topics_finops.sample.yaml` | Short FinOps config example. |
 | `deterministic_extractor_topics.sample.yaml` | Short ITSM config example. |
+| `deterministic_extractor_topics_c2m2.sample.yaml` | Short C2M2 v2.1 config example. |
+| `deterministic_extractor_topics_nist_csf.sample.yaml` | Short NIST CSF 2.0 config example. |
 
 These are starting points, not automatic universal classifiers. Regex rules and
 seed phrases determine what can be found; review the topics and output for your

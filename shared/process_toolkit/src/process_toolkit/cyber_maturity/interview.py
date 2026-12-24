@@ -73,6 +73,18 @@ def _resolve_active_steps(spec: CyberFrameworkSpec, scope_areas: Optional[List[s
     return selected if len(selected) > 1 else steps
 
 
+def _unrecognized_scope(spec: CyberFrameworkSpec, scope_areas: Optional[List[str]]) -> List[str]:
+    """Scope names that match no interview topic, so the client can be asked what they meant."""
+    return [
+        str(name) for name in scope_areas or []
+        if _normalize_scope_text(name) and not _is_full_scope(name) and len(_resolve_active_steps(spec, [name])) == len(spec.interview_steps)
+    ]
+
+
+def _is_full_scope(name: Any) -> bool:
+    return bool(re.search(r"\b(?:full|all|entire|whole|complete|everything)\b", _normalize_scope_text(name)))
+
+
 def _step_has_captured_data(spec: CyberFrameworkSpec, step: Dict[str, Any], data: Dict[str, Any]) -> bool:
     sid = step["step_id"]
     if sid == "org_and_scope":
@@ -110,6 +122,14 @@ def next_assessment_question(
     state = data.get("guided_interview_state") if isinstance(data.get("guided_interview_state"), dict) else {}
     effective_scope = scope_areas if scope_areas else state.get("scope_areas")
     active_steps = _resolve_active_steps(spec, effective_scope)
+    unrecognized = _unrecognized_scope(spec, effective_scope)
+    scope_note: Dict[str, Any] = {}
+    if unrecognized:
+        asked = "the full framework" if len(active_steps) == len(spec.interview_steps) else "the areas that were recognized"
+        scope_note = {
+            "unrecognized_scope_areas": unrecognized,
+            "scope_warning": f"No {spec.short_name} area matches {', '.join(unrecognized)}; this interview covers {asked}. Confirm the intended areas.",
+        }
 
     answered_ids = set(state.get("answered_steps") or [])
     not_known_ids = set(state.get("not_known_steps") or [])
@@ -146,6 +166,7 @@ def next_assessment_question(
             "not_applicable_steps": sorted(na_ids),
             "message": f"All {total} scoped {spec.short_name} interview topics have been addressed. Ready to finalize.",
             "next_question": None,
+            **scope_note,
         }
 
     return {
@@ -167,6 +188,7 @@ def next_assessment_question(
             "answer_examples": next_step.get("answer_examples", ""),
             **_step_practices(spec, next_step, data),
         },
+        **scope_note,
     }
 
 

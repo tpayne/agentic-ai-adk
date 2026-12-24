@@ -81,6 +81,9 @@ Show me an inline NIST CSF 2.0 maturity gauge, category heatmap, and 5-dimension
 # B4d. Baselines
 Save this NIST CSF 2.0 assessment as our Q4_Baseline.
 
+# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets)
+Filter out any uncovered areas from our NIST CSF 2.0 assessment and regenerate the Word report and Excel workbook.
+
 # B5. Risk-reduction & SOC efficiency simulation + what-if
 Run a NIST CSF 2.0 risk-reduction simulation on our saved assessment.
 What if we reach 98% MFA coverage, 94% critical patch SLA, and 97% SIEM log source coverage in our NIST CSF 2.0 simulation?
@@ -94,6 +97,14 @@ Apply regulated_financial weights to our NIST CSF 2.0 assessment and update SIEM
 # B8. Compare against Q4_Baseline & generate executive PowerPoint deck
 Compare our NIST CSF 2.0 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our NIST CSF 2.0 assessment.
+
+# B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT NIST_CSF_Update_Pipeline).
+# Every traces_to ID must exist in nist_csf_data.json.
+Turn our saved NIST CSF 2.0 assessment recommendations into a remediation backlog.
+Export the portfolio backlog as a project plan.
+
+# B10. REGENERATE ONLY: must re-render the saved JSON (Regenerate_Document_Agent), not re-run the pipeline
+Regenerate the NIST CSF 2.0 assessment report.
 
 list
 
@@ -160,6 +171,23 @@ Resume the guided NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank 
 That is everything I know right now -- please finalize the guided NIST CSF 2.0 assessment, give me the objective Tier 1-4 rating, and generate the Word, PowerPoint, and Excel deliverables.
 
 list
+
+# E7. Confirm GV.SC recorded, PR.AA flagged Not Known without an invented number, RC.RP excluded as N/A
+What is in our saved NIST CSF 2.0 assessment, and which areas were marked Not Known or N/A during the guided interview?
+
+clear
+
+# ------------------------------------------------------------
+# PART F -- Guided interview across the FULL framework (no scope given)
+# ------------------------------------------------------------
+
+$ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# F1. POSITIVE: no scope must default to all six functions, asking about organization/scope first
+Walk me through a full NIST CSF 2.0 self-assessment one question at a time -- don't skip anything.
+
+# F2. Provide organization and full scope in one answer
+Cascade Transit Authority, running Microsoft Sentinel and Defender, please assess the full framework.
 
 clear
 

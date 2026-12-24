@@ -85,7 +85,7 @@ Example import request from the ProcessEngineering project directory:
 
 ## C2M2 v2.1 Cybersecurity Multi-Asset Assessment Import
 
-`C2M2/GridCore_Energy_Baseline/` is a fictional multi-asset C2M2 v2.1 discovery package (5 formats: `.docx`, `.csv`, `.pptx`, `.md`, partial `.xlsx`) for `GridCore Energy Systems` featuring an intentional discrepancy between claimed patch SLA/MFA (88% / 94%) in the narrative/deck and empirical CSV telemetry (50% / 70%), plus unassessed domains (independent MIT-licensed utility; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI).
+`C2M2/GridCore_Energy_Baseline/` is a fictional multi-asset C2M2 v2.1 discovery package (5 formats: `.docx`, `.csv`, `.pptx`, `.md`, two partial `.xlsx`) for `GridCore Energy Systems` featuring an intentional discrepancy between claimed patch SLA/MFA (88% / 94%) in the narrative/deck and empirical CSV telemetry (50% / 70%), plus unassessed domains. `05_partial_questionnaire.xlsx` uses the earlier 23-objective layout and must be converted by name. `06_practice_self_evaluation.xlsx` answers three individual practices, too few to settle an objective, so they must be saved without giving it a score (independent MIT-licensed utility; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI).
 
 > Import the C2M2 baseline assets in `./examples/TestSamples/C2M2/GridCore_Energy_Baseline` into `c2m2_data.json`. Highlight any discrepancies between the self-assessment narrative and the security telemetry CSV export, and do not fabricate unassessed domains.
 

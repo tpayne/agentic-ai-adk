@@ -22,7 +22,7 @@ __all__ = ["create_standard_doc_from_file"]
 def _refresh_companion_assets(process_name: str, resolved_type: Optional[str]) -> None:
     """Regenerates companion deliverables after a successful Word build:
     - Executive PowerPoint deck (.pptx) for all supported domains
-    - Synchronized multi-tab Excel workbook (.xlsx) for FinOps & ITSM Maturity
+    - Synchronized multi-tab Excel workbook (.xlsx) for FinOps, ITSM Maturity, C2M2 & NIST CSF 2.0
     """
     try:
         from process_interface.docgen.presentation import create_executive_deck

@@ -16,7 +16,7 @@ topics:
   - name: "Unpatched Critical Vulnerabilities & Patch SLA Backlog"
     schema_target:
       kind: observation
-      domain: "Threat & Vulnerability Management (TVM)"
+      domain: "Threat & Vulnerability Management (THREAT)"
       severity: Critical
     seed_phrases:
       - "critical vulnerability patch SLA"

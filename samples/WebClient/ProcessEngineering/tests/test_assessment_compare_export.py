@@ -14,7 +14,10 @@ EXAMPLES = WEBCLIENT_ROOT.parents[1] / "GCP/ProcessEngineering/examples"
 FILES = {
     "finops": EXAMPLES / "FinOps/finops_data.json",
     "itsm_maturity": EXAMPLES / "ITSM_Maturity/itsm_maturity_data.json",
+    "c2m2": EXAMPLES / "C2M2/c2m2_data.json",
+    "nist_csf": EXAMPLES / "NIST_CSF/nist_csf_data.json",
 }
+TOP_LEVEL = {"finops": "Run", "itsm_maturity": "Optimizing", "c2m2": "MIL3", "nist_csf": "Tier 4"}
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 
@@ -28,6 +31,7 @@ def _run(expression, **values):
 
     source = "\n".join([
         part("  function assessmentValue(", "  function appendAssessmentMetric("),
+        part("  function practiceResponseCounts(", "  function appendPracticeResponses("),
         part("  function assessmentActionsCsv(", "  function appendAssessmentChanges("),
         part("  function maturityLabelToNum(", "  const ALLOWED_INLINE_ARTIFACT_KEYS = "),
         f"const input = {json.dumps(values)};",
@@ -58,7 +62,10 @@ def test_actions_csv_neutralises_formulas_and_handles_no_actions():
     assert _run("assessmentActionsCsv(input.data)", data={}) == ""
 
 
-@pytest.mark.parametrize("kind, key", [("finops", "domains"), ("itsm_maturity", "service_management_domains")])
+@pytest.mark.parametrize("kind, key", [
+    ("finops", "domains"), ("itsm_maturity", "service_management_domains"),
+    ("c2m2", "c2m2_domains"), ("nist_csf", "csf_functions"),
+])
 def test_comparison_separates_progress_from_other_changes(kind, key):
     before, after = _example(kind), _example(kind)
     same = _run("compareAssessments(input.a, input.b, input.kind)", a=before, b=after, kind=kind)
@@ -66,7 +73,7 @@ def test_comparison_separates_progress_from_other_changes(kind, key):
     assert {d["change"] for d in same["domains"]} == {"unchanged"}
     assert (same["items"], same["kpis"], same["caveats"]) == ([], [], [])
 
-    top = "Run" if kind == "finops" else "Optimizing"
+    top = TOP_LEVEL[kind]
     gone, rerated, better = list(after[key])[:3]
     after[key][gone]["maturity"] = ""
     after[key][rerated]["maturity"] = top
@@ -97,6 +104,15 @@ def test_all_c2m2_objectives_reach_the_heatmaps():
     assert [len(c["rows"]) for c in charts] == [24, 19]
     assert [c["title"] for c in charts] == ["C2M2 Objective Heatmap (1 of 2)", "C2M2 Objective Heatmap (2 of 2)"]
     assert charts[1]["rows"][-1].startswith("PROGRAM-3")
+
+
+def test_c2m2_overview_counts_practice_responses():
+    data = _example("c2m2")
+    counts = dict(_run("practiceResponseCounts(input.data)", data=data))
+    assert counts.pop("Practices answered") == "356 of 356" and sum(counts.values()) == 356
+    for response, count in counts.items():
+        assert count == sum(r["response"] == response for r in data["practice_responses"])
+    assert _run("practiceResponseCounts(input.data)", data={"practice_responses": []}) == []
 
 
 def test_dimension_scored_practices_reach_the_heatmap_and_comparison():

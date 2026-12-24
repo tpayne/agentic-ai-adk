@@ -1999,7 +1999,10 @@
       const cellLabels = Array.isArray(chart.cellLabels) ? chart.cellLabels : null;
       const cellWidth = Math.max(54, Math.min(86, Math.floor(460 / columns.length)));
       const cellHeight = 34;
-      const left = 166;
+      // Narrow heatmaps have room for longer row labels.
+      const maxRowLabel = columns.length <= 4 ? 40 : 24;
+      const longestRowLabel = Math.max(...rows.map((row) => Math.min(row.length, maxRowLabel)));
+      const left = Math.max(166, Math.ceil(longestRowLabel * 6.6) + 16);
       const top = 56;
       const legendH = colorScale === "rag" || colorScale === "confidence" ? 28 : 0;
       const minLegendWidth = (colorScale === "rag" || colorScale === "confidence") ? 420 : 0;
@@ -2044,7 +2047,7 @@
         return `<text x="${left + index * cellWidth + (cellWidth - 3) / 2}" y="${top - 12}" text-anchor="middle" class="chart-axis-label"><title>${safeText(column)}</title>${safeText(label)}</text>`;
       }).join("");
       const rowLabels = rows.map((row, index) =>
-        `<text x="${left - 10}" y="${top + index * cellHeight + 21}" text-anchor="end" class="chart-axis-label"><title>${safeText(row)}</title>${safeText(trunc(row, 24))}</text>`
+        `<text x="${left - 10}" y="${top + index * cellHeight + 21}" text-anchor="end" class="chart-axis-label"><title>${safeText(row)}</title>${safeText(trunc(row, maxRowLabel))}</text>`
       ).join("");
       let legend = "";
       if (colorScale === "rag") {
@@ -4509,7 +4512,9 @@
         ? "Capability scores that changed"
         : artifact === "nist_csf"
           ? "Category scores that changed"
-          : "Practice scores that changed",
+          : artifact === "c2m2"
+            ? "Objective scores that changed"
+            : "Practice scores that changed",
       result.items,
     );
     appendAssessmentChanges(panel, "Metrics that changed", result.kpis);
@@ -4587,6 +4592,38 @@
     overview.appendChild(bar);
   }
 
+  // How many of the C2M2 practices have been answered, and with what.
+  function practiceResponseCounts(data) {
+    const counts = new Map(["Fully", "Largely", "Partially", "Not"].map((name) => [`${name} Implemented`, 0]));
+    for (const row of Array.isArray(data?.practice_responses) ? data.practice_responses : []) {
+      const response = assessmentValue(row?.response);
+      if (counts.has(response)) counts.set(response, counts.get(response) + 1);
+    }
+    const answered = [...counts.values()].reduce((sum, count) => sum + count, 0);
+    return answered ? [["Practices answered", `${answered} of 356`], ...counts] : [];
+  }
+
+  function appendPracticeResponses(overview, data) {
+    const rows = practiceResponseCounts(data);
+    if (!rows.length) return;
+    const section = document.createElement("section");
+    section.className = "assessment-overview-section assessment-domain-scores";
+    const heading = document.createElement("h3");
+    heading.textContent = "Practice self-evaluation";
+    const list = document.createElement("ul");
+    for (const [label, value] of rows) {
+      const row = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = label;
+      const count = document.createElement("strong");
+      count.textContent = String(value);
+      row.append(name, count);
+      list.appendChild(row);
+    }
+    section.append(heading, list);
+    overview.appendChild(section);
+  }
+
   function renderAssessmentOverview(data, artifact) {
     const overview = el.assessmentOverview;
     overview.replaceChildren();
@@ -4633,7 +4670,7 @@
       appendAssessmentMetric(
         metrics,
         "Maturity score",
-        Number.isFinite(numericScore) ? `${numericScore.toFixed(1)} / ${scaleMax}` : maturityScore,
+        Number.isFinite(numericScore) ? `${numericScore.toFixed(isCyber ? 2 : 1)} / ${scaleMax}` : maturityScore,
         true,
       );
     }
@@ -4730,6 +4767,7 @@
       }
     }
 
+    if (isC2M2) appendPracticeResponses(overview, data);
     appendAssessmentList(overview, "Key strengths", summary.key_strengths);
     appendAssessmentList(overview, "Critical gaps", summary.critical_gaps);
     const priorityActions = Array.isArray(summary.top_10_priority_actions) && summary.top_10_priority_actions.length

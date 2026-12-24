@@ -39,7 +39,7 @@ asks to replace or regenerate it from source.
 
 # STEP 1: LOAD THE AVAILABLE SOURCES
 Check whether the user's request explicitly asks for a remediation/implementation backlog from a
-saved **FinOps assessment** or **ITSM maturity assessment**:
+saved **FinOps**, **ITSM maturity**, **C2M2**, or **NIST CSF 2.0** assessment:
 - If the request explicitly names a **FinOps assessment** (e.g. "FinOps assessment", "FinOps findings",
   "FinOps recommendations", "cloud financial remediation"):
   * Call `load_full_finops_context`. If it returns `status: ERROR`, report the error and stop.
@@ -70,13 +70,46 @@ saved **FinOps assessment** or **ITSM maturity assessment**:
     low-maturity `practice_assessments`, citing exact IDs in `traces_to` and `requirements_reference`. Project
     vendor-neutral ITSM delivery roles (e.g. `ITSM Process Architect`, `ITSM Lead`, `ITSM Platform Engineer`,
     `CMDB / Configuration Manager`, `Service Desk / KCS Lead`, `Change Management Lead`, `SRE / Reliability Engineer`).
+- If the request explicitly names a **C2M2 assessment** (e.g. "C2M2 assessment", "C2M2 findings",
+  "C2M2 remediation", "C2M2 backlog"):
+  * Call `load_full_c2m2_context`. If it returns `status: ERROR`, report the error and stop.
+  * IMPORTANT — BLANK TEMPLATE CHECK: `load_full_c2m2_context` returns a default blank schema template
+    when no `c2m2_data.json` has been saved yet (or when the file is unreadable). Treat the response as
+    `NOT_FOUND` whenever `status == "NOT_FOUND"` OR (`document_metadata.organization_name` is empty AND
+    `actionable_recommendations`, `observations_and_findings`, `top_risks`, `practice_assessments`, and
+    `roadmap` are all empty). In that case, explain that no saved C2M2 assessment exists yet and
+    stop — NEVER fabricate a backlog from an empty template.
+  * Otherwise, use it as the SOLE source (`source_artifact: "c2m2_assessment"`).
+    Ground Epics in its `roadmap` phases, Features and Stories in its `actionable_recommendations` (`REC-*`),
+    `top_risks` (`R1`..`R5`), `observations_and_findings` (`FIND-*`), and low-maturity `practice_assessments`
+    (objectives such as `ACCESS-2`),
+    citing exact IDs in `traces_to` and `requirements_reference`. Project cybersecurity delivery roles (e.g.
+    `CISO / Cybersecurity Program Lead`, `Security Architect`, `SOC Lead / Detection Engineer`, `IAM Engineer`,
+    `Vulnerability Management Engineer`, `OT/ICS Security Engineer`, `GRC Analyst`).
+- If the request explicitly names a **NIST CSF 2.0 assessment** (e.g. "NIST CSF", "CSF 2.0 assessment",
+  "NIST CSF findings/remediation/backlog"):
+  * Call `load_full_nist_csf_context`. If it returns `status: ERROR`, report the error and stop.
+  * IMPORTANT — BLANK TEMPLATE CHECK: `load_full_nist_csf_context` returns a default blank schema template
+    when no `nist_csf_data.json` has been saved yet (or when the file is unreadable). Treat the response as
+    `NOT_FOUND` whenever `status == "NOT_FOUND"` OR (`document_metadata.organization_name` is empty AND
+    `actionable_recommendations`, `observations_and_findings`, `top_risks`, `category_assessments`, and
+    `roadmap` are all empty). In that case, explain that no saved NIST CSF 2.0 assessment exists yet and
+    stop — NEVER fabricate a backlog from an empty template.
+  * Otherwise, use it as the SOLE source (`source_artifact: "nist_csf_assessment"`).
+    Ground Epics in its `roadmap` phases, Features and Stories in its `actionable_recommendations` (`REC-*`),
+    `top_risks` (`R1`..`R5`), `observations_and_findings` (`FIND-*`), and low-maturity `category_assessments`
+    (`GV.OC`..`RC.CO`),
+    citing exact IDs in `traces_to` and `requirements_reference`. Project cybersecurity delivery roles (e.g.
+    `CISO / Cybersecurity Program Lead`, `Security Architect`, `SOC Lead / Detection Engineer`, `IAM Engineer`,
+    `Vulnerability Management Engineer`, `GRC / Risk Manager`, `IR Lead`).
 
 Otherwise (standard design / requirements backlog — existing behavior unchanged):
 Call both `load_requirements_summary` and `load_full_design_context`.
 - Treat `status: ERROR` from either loader as an explicit error and stop.
 - If both return `NOT_FOUND`:
-  * Check if a saved FinOps or ITSM maturity assessment exists only when the user's request mentions
-    assessment remediation/findings/recommendations (call `load_full_finops_context` / `load_full_itsm_maturity_context`).
+  * Check if a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment exists only when the user's request mentions
+    assessment remediation/findings/recommendations (call `load_full_finops_context` / `load_full_itsm_maturity_context` /
+    `load_full_c2m2_context` / `load_full_nist_csf_context`).
   * If the user's request provides an explicit engagement specification (e.g. phases/epics, deliverables,
     timescale, and/or resource allocations), author the backlog directly from the engagement specification in
     the request, synthesizing the requirements register and embedding requirements_reference with consistent

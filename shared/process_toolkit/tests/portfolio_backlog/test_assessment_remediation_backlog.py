@@ -1,10 +1,11 @@
 """End-to-end tests for generating Portfolio Backlogs (.xlsx + .json) and
-MS Project / PERT-CPM plans from saved FinOps and ITSM Maturity assessments."""
+MS Project / PERT-CPM plans from saved FinOps, ITSM Maturity, C2M2 and NIST CSF 2.0 assessments."""
 
 import json
 import shutil
 from pathlib import Path
 
+import pytest
 from openpyxl import load_workbook
 
 from process_toolkit import paths
@@ -223,6 +224,43 @@ def test_itsm_maturity_assessment_backlog_and_project_plan_end_to_end(tmp_path, 
     assert "successfully exported" in plan_result.lower(), plan_result
     assert (tmp_path / "portfolio_backlog_project_plan.xml").is_file()
     assert (tmp_path / "portfolio_backlog_pert_cpm.png").is_file()
+
+
+CYBER_CASES = [
+    ("c2m2_assessment", "C2M2", "c2m2_data.json", "ACCESS-2", "U.S. Department of Energy"),
+    ("nist_csf_assessment", "NIST_CSF", "nist_csf_data.json", "PR.AA", "endorsed by, or certified by NIST"),
+]
+
+
+@pytest.mark.parametrize("source, folder, data_file, item_id, notice", CYBER_CASES)
+def test_cyber_assessment_backlog_and_project_plan_end_to_end(tmp_path, monkeypatch, source, folder, data_file, item_id, notice):
+    monkeypatch.setattr(paths, "OUTPUT_DIR", str(tmp_path))
+    shutil.copyfile(FINOPS_EXAMPLE.parents[1] / folder / data_file, tmp_path / data_file)
+    backlog = _sample_assessment_backlog(source, f"{folder} Assessment", ["REC-01", "R1", item_id], ["REC-02", "FIND-01"], ["CISO", "IAM Engineer"])
+    state = {}
+    assert save_portfolio_backlog(backlog, state).startswith("SUCCESS")
+    loaded = load_portfolio_backlog(state)
+    assert loaded["source_artifact"] == source and "unresolved_traces" not in loaded
+    assert set(loaded["requirements_reference"]) == {"REC-01", "R1", item_id, "REC-02", "FIND-01"}
+    assert "successfully exported" in build_portfolio_backlog_project_plan().lower()
+    assert notice in (tmp_path / "portfolio_backlog_project_plan.xml").read_text(encoding="utf-8")
+    assert (tmp_path / "portfolio_backlog_pert_cpm.png").is_file()
+
+
+@pytest.mark.parametrize("source, folder, data_file, item_id, notice", CYBER_CASES)
+def test_committed_cyber_example_backlogs_trace_to_their_assessment(source, folder, data_file, item_id, notice):
+    example = FINOPS_EXAMPLE.parents[1] / folder
+    backlog = json.loads((example / "portfolio_backlog.json").read_text(encoding="utf-8"))
+    data = json.loads((example / data_file).read_text(encoding="utf-8"))
+    known = {r["id"] for key in ("actionable_recommendations", "observations_and_findings", "top_risks") for r in data[key]}
+    known |= {r["id"] for r in data.get("practice_assessments") or data["category_assessments"]}
+    features = [f for e in backlog["epics"] for f in e["features"]]
+    stories = [s for f in features for s in f["stories"]]
+    assert (backlog["source_artifact"], len(backlog["epics"]), len(features), len(stories)) == (source, 3, 6, 18)
+    traced = {t for row in [*backlog["epics"], *features, *stories] for t in row["traces_to"]}
+    assert traced <= known
+    assert {r["id"] for r in data["actionable_recommendations"]} <= traced
+    assert notice in (example / "portfolio_backlog_project_plan.xml").read_text(encoding="utf-8")
 
 
 def test_parallel_features_with_overlapping_timing_do_not_chain_serially(tmp_path, monkeypatch):

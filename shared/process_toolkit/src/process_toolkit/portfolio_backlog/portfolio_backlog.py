@@ -116,7 +116,7 @@ def get_role_benchmark(role_name: str) -> tuple[float, str]:
         return (1250.0, f"Cloud & platform engineering benchmark for {clean}; standard 8hr daily basis.")
     if any(w in lower for w in ("developer", "software engineer", "full stack", "backend", "frontend")):
         return (1275.0, f"Software engineering benchmark for {clean}; standard 8hr daily basis.")
-    if any(w in lower for w in ("security", "infosec", "cyber", "compliance")):
+    if any(w in lower for w in ("security", "infosec", "cyber", "compliance", "ciso", "soc ", "iam ", "vulnerability", "grc ")):
         return (1400.0, f"Security & compliance benchmark for {clean}; standard 8hr daily basis.")
     if any(w in lower for w in ("project manager", "scrum master", "agile coach", "delivery lead", "pm")):
         return (1200.0, f"Delivery management benchmark for {clean}; standard 8hr daily basis.")
@@ -1081,7 +1081,7 @@ def _write_assumptions_sheet(workbook, backlog: Dict[str, Any], end_role_row: in
             "Illustrative, not a quote or approved budget",
             "Confirm rates, velocity, scope, and delivery constraints before using for funding decisions.",
         ),
-        ("Source artifact", backlog.get("source_artifact", ""), "Exactly one saved source artifact (design, requirements summary, FinOps assessment, or ITSM maturity assessment)."),
+        ("Source artifact", backlog.get("source_artifact", ""), "Exactly one saved source artifact (design, requirements summary, or a FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment)."),
         ("Source name", backlog.get("source_name", ""), "Artifact used to ground the generated backlog."),
         (
             "User-business value weight",

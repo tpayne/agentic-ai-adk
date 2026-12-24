@@ -735,7 +735,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     # -------------------------------------------------------------
     "c2m2": AgentCard(
         name="c2m2",
-        description="C2M2 v2.1 aligned cybersecurity maturity assessment across 10 domains, 43 objectives, MIL0-MIL3 scale, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI), producing Word report, executive deck, and multi-tab Excel workbook.",
+        description="C2M2 v2.1 aligned cybersecurity maturity assessment across 10 domains, 43 objectives, an optional 356-practice self-evaluation, MIL0-MIL3 scale, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI), producing Word report, executive deck, and multi-tab Excel workbook.",
         category="cybersecurity",
         agent_type="pipeline",
         inputs=["c2m2_brief", "directory_context", "security_telemetry"],
@@ -746,7 +746,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
     "c2m2_update": AgentCard(
         name="c2m2_update",
-        description="State-aware updater for an existing C2M2 assessment that updates security KPIs (Patch SLA, MFA, PAM, EDR/SIEM, MTTD/MTTR, Backup Recovery), practice weights, or policies and regenerates Word/PPTX/Excel deliverables.",
+        description="State-aware updater for an existing C2M2 assessment that updates security KPIs (Patch SLA, MFA, PAM, EDR/SIEM, MTTD/MTTR, Backup Recovery), individual practice responses, objective weights, or policies and regenerates Word/PPTX/Excel deliverables.",
         category="cybersecurity",
         agent_type="pipeline",
         inputs=["c2m2_artifacts", "modification_request"],
@@ -768,18 +768,18 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
     "c2m2_consultant": AgentCard(
         name="c2m2_consultant",
-        description="Practical C2M2 v2.1 Cybersecurity Consultant, Field Discovery Coach, and Objective Rater: crafts evidence-probing C2M2 interview kits, drives optional turn-by-turn guided self-assessments, computes objective MIL0-MIL3 ratings with Fragile Heroics / Paper Compliance detection, explains 5-dimension bottlenecks, manages baselines/comparisons, exports/imports Excel workbooks, and generates executive PowerPoint decks.",
+        description="Practical C2M2 v2.1 Cybersecurity Consultant, Field Discovery Coach, and Objective Rater: crafts evidence-probing C2M2 interview kits, drives optional turn-by-turn guided self-assessments and practice-by-practice self-evaluations, computes objective MIL0-MIL3 ratings with Fragile Heroics / Paper Compliance detection, explains 5-dimension bottlenecks, manages baselines/comparisons, exports/imports Excel workbooks, and generates executive PowerPoint decks.",
         category="cybersecurity",
         agent_type="consultant",
         inputs=["c2m2_artifacts", "interview_notes", "query"],
         outputs=["interview_guidance", "objective_maturity_rating", "c2m2_consultation", "executive_deck"],
         artifacts=["c2m2_artifacts", "executive_deck"],
         dependencies=["c2m2"],
-        tags=["c2m2", "cybersecurity", "consultant", "interview_prep", "objective_rating", "questionnaire", "executive_deck"],
+        tags=["c2m2", "cybersecurity", "consultant", "practice_self_evaluation", "interview_prep", "objective_rating", "questionnaire", "executive_deck"],
     ),
     "c2m2_reviewer": AgentCard(
         name="c2m2_reviewer",
-        description="Audits a saved C2M2 assessment for MIL0-MIL3 scoring integrity across 10 domains and 43 objectives, Fragile Heroics / Paper Compliance detection, evidence rigor, DOE/CESER/SEI non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
+        description="Audits a saved C2M2 assessment for MIL0-MIL3 scoring integrity across 10 domains, 43 objectives and any practice responses, Fragile Heroics / Paper Compliance detection, evidence rigor, DOE/CESER/SEI non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
         category="cybersecurity",
         agent_type="reviewer",
         inputs=["c2m2_artifacts"],

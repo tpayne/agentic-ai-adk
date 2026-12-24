@@ -11,6 +11,8 @@
 | [nist_csf_assessment_executive_deck.pptx](nist_csf_assessment_executive_deck.pptx) | 16:9 widescreen executive presentation deck (also synced to `../ExecutiveDecks/nist_csf_assessment_executive_deck.pptx`) with KPI cards, Tier 1–4 overview charts, Category Heatmap, 5-Dimension radar, Top 5 Risks, Roadmap, and non-endorsement footer. |
 | [nist_csf_questionnaire.xlsx](nist_csf_questionnaire.xlsx) | Blank bidirectional multi-tab NIST CSF 2.0 discovery & maturity assessment Excel workbook ready for client intake (Cover, Executive Scorecard with live formulas & chart, Weights & Categories, Function questionnaire tabs with Tier 1–4 dropdowns & conditional formatting, 5-Dimension Diagnostics, Security KPIs & Risks, Findings, Recommendations, Roadmap, Stakeholder Interviews, Methodology & Rubric). |
 | [nist_csf_example_populated.xlsx](nist_csf_example_populated.xlsx) | Populated multi-tab Excel workbook synced to `nist_csf_data.json` with live formula evaluation and embedded charts. |
+| [portfolio_backlog.json](portfolio_backlog.json) / [portfolio_backlog.xlsx](portfolio_backlog.xlsx) | **52-week remediation backlog** (3 phase Epics, 6 Features, 18 Stories) written from `nist_csf_data.json` (`source_artifact: "nist_csf_assessment"`), tracing `R1`–`R5`, `FIND-01`–`FIND-05`, and `REC-01`–`REC-06`, with WSJF scoring and editable USD planning assumptions. |
+| [portfolio_backlog_project_plan.xml](portfolio_backlog_project_plan.xml) / [portfolio_backlog_pert_cpm.png](portfolio_backlog_pert_cpm.png) | **MS Project / ProjectLibre schedule** and **PERT/CPM network diagram** exported from `portfolio_backlog.json` via `build_portfolio_backlog_project_plan(...)`. |
 
 ## Deterministic Regeneration (Zero LLM)
 
