@@ -107,7 +107,7 @@
       "practice": "Manage IT and OT Asset Inventory",
       "domain": "asset_change_config",
       "domain_display": "Asset, Change, and Configuration Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -129,14 +129,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "IT CMDB covers 91% of corporate assets, but regional OT substation PLC inventory is updated manually semi-annually.",
-      "recommendation": "Advance ASSET-1 (Manage IT and OT Asset Inventory) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ASSET-1 (Manage IT and OT Asset Inventory) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ASSET-2",
       "practice": "Manage Information Asset Inventory",
       "domain": "asset_change_config",
       "domain_display": "Asset, Change, and Configuration Management",
-      "current_score": 0.9,
+      "current_score": 1.0,
       "target_score": 2.6,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -158,14 +159,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Customer and historian data stores are catalogued for Tier-1 systems only; substation set-point files have no named owners.",
-      "recommendation": "Advance ASSET-2 (Manage Information Asset Inventory) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ASSET-2 (Manage Information Asset Inventory) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ASSET-3",
       "practice": "Manage IT and OT Asset Configuration",
       "domain": "asset_change_config",
       "domain_display": "Asset, Change, and Configuration Management",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.6,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -187,14 +189,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Standard hardening baselines exist for enterprise servers; OT configuration baselines lack automated drift detection.",
-      "recommendation": "Advance ASSET-3 (Manage IT and OT Asset Configuration) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ASSET-3 (Manage IT and OT Asset Configuration) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ASSET-4",
       "practice": "Manage Changes to IT and OT Assets",
       "domain": "asset_change_config",
       "domain_display": "Asset, Change, and Configuration Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.6,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -216,14 +219,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Enterprise change review includes security sign-off for Tier-1 apps; emergency OT changes bypass automated impact checks.",
-      "recommendation": "Advance ASSET-4 (Manage Changes to IT and OT Assets) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ASSET-4 (Manage Changes to IT and OT Assets) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ASSET-5",
       "practice": "Management Activities for the ASSET domain",
       "domain": "asset_change_config",
       "domain_display": "Asset, Change, and Configuration Management",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.6,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -245,14 +249,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Asset procedures and owners are defined for corporate IT; substation inventories depend on individual engineers.",
-      "recommendation": "Advance ASSET-5 (Management Activities for the ASSET domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ASSET-5 (Management Activities for the ASSET domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "THREAT-1",
       "practice": "Reduce Cybersecurity Vulnerabilities",
       "domain": "threat_vulnerability",
       "domain_display": "Threat and Vulnerability Management",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -274,14 +279,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Critical vulnerability patch SLA compliance is 58% within 14 days due to manual maintenance window coordination and legacy SCADA dependencies.",
-      "recommendation": "Advance THREAT-1 (Reduce Cybersecurity Vulnerabilities) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance THREAT-1 (Reduce Cybersecurity Vulnerabilities) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "THREAT-2",
       "practice": "Respond to Threats and Share Threat Information",
       "domain": "threat_vulnerability",
       "domain_display": "Threat and Vulnerability Management",
-      "current_score": 1.5,
+      "current_score": 2.0,
       "target_score": 2.8,
       "current_maturity": "MIL2",
       "target_maturity": "MIL3",
@@ -303,14 +309,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Threat intel feeds from E-ISAC are ingested into Sentinel, though correlation to OT asset criticality is semi-manual.",
-      "recommendation": "Advance THREAT-2 (Respond to Threats and Share Threat Information) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance THREAT-2 (Respond to Threats and Share Threat Information) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "THREAT-3",
       "practice": "Management Activities for the THREAT domain",
       "domain": "threat_vulnerability",
       "domain_display": "Threat and Vulnerability Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -332,14 +339,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Patching procedures and an SLA policy exist; maintenance windows leave OT patching short of staff.",
-      "recommendation": "Advance THREAT-3 (Management Activities for the THREAT domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance THREAT-3 (Management Activities for the THREAT domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RISK-1",
       "practice": "Establish and Maintain Cyber Risk Management Strategy and Program",
       "domain": "risk_management",
       "domain_display": "Risk Management",
-      "current_score": 1.5,
+      "current_score": 2.0,
       "target_score": 2.8,
       "current_maturity": "MIL2",
       "target_maturity": "MIL3",
@@ -361,14 +369,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Enterprise cyber risk register is reviewed quarterly by the Board Audit & Risk Committee using qualitative scoring.",
-      "recommendation": "Advance RISK-1 (Establish and Maintain Cyber Risk Management Strategy and Program) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RISK-1 (Establish and Maintain Cyber Risk Management Strategy and Program) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RISK-2",
       "practice": "Identify Cyber Risk",
       "domain": "risk_management",
       "domain_display": "Risk Management",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -390,14 +399,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "The risk register groups enterprise IT risks by category and owner; substation OT risks are usually added only after an incident.",
-      "recommendation": "Advance RISK-2 (Identify Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RISK-2 (Identify Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RISK-3",
       "practice": "Analyze Cyber Risk",
       "domain": "risk_management",
       "domain_display": "Risk Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -419,14 +429,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Higher-priority risks are scored on a qualitative impact and likelihood matrix; no loss estimates are quantified.",
-      "recommendation": "Advance RISK-3 (Analyze Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RISK-3 (Analyze Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RISK-4",
       "practice": "Respond to Cyber Risk",
       "domain": "risk_management",
       "domain_display": "Risk Management",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -448,14 +459,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Risk exceptions require CISO sign-off, but compensating controls for aging OT switches lack automated expiry tracking.",
-      "recommendation": "Advance RISK-4 (Respond to Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RISK-4 (Respond to Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RISK-5",
       "practice": "Management Activities for the RISK domain",
       "domain": "risk_management",
       "domain_display": "Risk Management",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -477,14 +489,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Risk policy and committee oversight are in place; the effectiveness of risk activities is not measured.",
-      "recommendation": "Advance RISK-5 (Management Activities for the RISK domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RISK-5 (Management Activities for the RISK domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ACCESS-1",
       "practice": "Establish Identities and Manage Authentication",
       "domain": "identity_access",
       "domain_display": "Identity and Access Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -506,14 +519,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Phishing-resistant MFA covers 72% of workforce accounts; legacy field contractor VPNs still rely on passwords.",
-      "recommendation": "Advance ACCESS-1 (Establish Identities and Manage Authentication) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ACCESS-1 (Establish Identities and Manage Authentication) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ACCESS-2",
       "practice": "Control Logical Access",
       "domain": "identity_access",
       "domain_display": "Identity and Access Management",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -535,14 +549,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "CyberArk PAM vaults 62% of enterprise admin accounts; 18 shared service accounts remain unrotated across substation jump hosts.",
-      "recommendation": "Advance ACCESS-2 (Control Logical Access) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ACCESS-2 (Control Logical Access) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ACCESS-3",
       "practice": "Control Physical Access",
       "domain": "identity_access",
       "domain_display": "Identity and Access Management",
-      "current_score": 1.5,
+      "current_score": 2.0,
       "target_score": 2.7,
       "current_maturity": "MIL2",
       "target_maturity": "MIL3",
@@ -564,14 +579,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Badge-controlled physical perimeters protect substations and data centers; visitor escort logs remain paper-based at 3 rural sites.",
-      "recommendation": "Advance ACCESS-3 (Control Physical Access) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ACCESS-3 (Control Physical Access) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ACCESS-4",
       "practice": "Management Activities for the ACCESS domain",
       "domain": "identity_access",
       "domain_display": "Identity and Access Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -593,14 +609,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Access policy and IAM ownership are clear for enterprise systems; substation accounts follow local practice.",
-      "recommendation": "Advance ACCESS-4 (Management Activities for the ACCESS domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ACCESS-4 (Management Activities for the ACCESS domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "SITUATION-1",
       "practice": "Perform Logging",
       "domain": "situational_awareness",
       "domain_display": "Situational Awareness",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -622,14 +639,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "EDR/SIEM telemetry covers 73% of critical assets overall, with only 35% of OT DMZ firewalls forwarding logs to Microsoft Sentinel.",
-      "recommendation": "Advance SITUATION-1 (Perform Logging) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance SITUATION-1 (Perform Logging) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "SITUATION-2",
       "practice": "Perform Monitoring",
       "domain": "situational_awareness",
       "domain_display": "Situational Awareness",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -651,14 +669,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "The SOC reviews SIEM and EDR alerts daily, but un-tuned rules cause alert fatigue and MTTD averages 26 hours.",
-      "recommendation": "Advance SITUATION-2 (Perform Monitoring) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance SITUATION-2 (Perform Monitoring) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "SITUATION-3",
       "practice": "Establish and Maintain Situational Awareness",
       "domain": "situational_awareness",
       "domain_display": "Situational Awareness",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -680,14 +699,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Weekly SOC operational metrics are reported, but there is no combined near-real-time view of IT and OT security state.",
-      "recommendation": "Advance SITUATION-3 (Establish and Maintain Situational Awareness) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance SITUATION-3 (Establish and Maintain Situational Awareness) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "SITUATION-4",
       "practice": "Management Activities for the SITUATION domain",
       "domain": "situational_awareness",
       "domain_display": "Situational Awareness",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -709,14 +729,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "SOC runbooks cover enterprise monitoring; OT monitoring has no assigned budget or written procedure.",
-      "recommendation": "Advance SITUATION-4 (Management Activities for the SITUATION domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance SITUATION-4 (Management Activities for the SITUATION domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RESPONSE-1",
       "practice": "Detect Cybersecurity Events",
       "domain": "response_continuity",
       "domain_display": "Event & Incident Response, Continuity of Operations",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -738,16 +759,17 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Enterprise events are ticketed from Sentinel; OT events are reported by phone and documented inconsistently.",
-      "recommendation": "Advance RESPONSE-1 (Detect Cybersecurity Events) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RESPONSE-1 (Detect Cybersecurity Events) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RESPONSE-2",
       "practice": "Analyze Cybersecurity Events and Declare Incidents",
       "domain": "response_continuity",
       "domain_display": "Event & Incident Response, Continuity of Operations",
-      "current_score": 1.5,
+      "current_score": 1.0,
       "target_score": 2.8,
-      "current_maturity": "MIL2",
+      "current_maturity": "MIL1",
       "target_maturity": "MIL3",
       "current_dimensions": {
         "governance": 3,
@@ -767,14 +789,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Documented incident triage playbooks exist for ransomware and BEC; declaration criteria do not cover OT events.",
-      "recommendation": "Advance RESPONSE-2 (Analyze Cybersecurity Events and Declare Incidents) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RESPONSE-2 (Analyze Cybersecurity Events and Declare Incidents) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RESPONSE-3",
       "practice": "Respond to Cybersecurity Incidents",
       "domain": "response_continuity",
       "domain_display": "Event & Incident Response, Continuity of Operations",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -796,14 +819,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Mean time to contain averages 16 hours because isolation requires manual approvals; tabletop exercises are run annually for IT but not OT.",
-      "recommendation": "Advance RESPONSE-3 (Respond to Cybersecurity Incidents) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RESPONSE-3 (Respond to Cybersecurity Incidents) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RESPONSE-4",
       "practice": "Address Cybersecurity in Continuity of Operations",
       "domain": "response_continuity",
       "domain_display": "Event & Incident Response, Continuity of Operations",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -825,14 +849,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Immutable backups cover Tier-1 ERP and historian servers, but verified quarterly restore pass rate is 74% with no end-to-end IT/OT drill.",
-      "recommendation": "Advance RESPONSE-4 (Address Cybersecurity in Continuity of Operations) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RESPONSE-4 (Address Cybersecurity in Continuity of Operations) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "RESPONSE-5",
       "practice": "Management Activities for the RESPONSE domain",
       "domain": "response_continuity",
       "domain_display": "Event & Incident Response, Continuity of Operations",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -854,16 +879,17 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Response roles and procedures are assigned for IT; responsibilities during a joint IT/OT incident are not agreed.",
-      "recommendation": "Advance RESPONSE-5 (Management Activities for the RESPONSE domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance RESPONSE-5 (Management Activities for the RESPONSE domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "THIRD-PARTIES-1",
       "practice": "Identify and Prioritize Third Parties",
       "domain": "third_party_risk",
       "domain_display": "Third-Party Risk Management",
-      "current_score": 0.9,
+      "current_score": 0.0,
       "target_score": 2.5,
-      "current_maturity": "MIL1",
+      "current_maturity": "MIL0",
       "target_maturity": "MIL3",
       "current_dimensions": {
         "governance": 2,
@@ -883,14 +909,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "65% of Tier-1 OT/IT vendors undergo annual security questionnaires; fourth-party software dependencies are untracked.",
-      "recommendation": "Advance THIRD-PARTIES-1 (Identify and Prioritize Third Parties) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance THIRD-PARTIES-1 (Identify and Prioritize Third Parties) from MIL0 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "THIRD-PARTIES-2",
       "practice": "Manage Third-Party Risk",
       "domain": "third_party_risk",
       "domain_display": "Third-Party Risk Management",
-      "current_score": 0.9,
+      "current_score": 1.0,
       "target_score": 2.4,
       "current_maturity": "MIL1",
       "target_maturity": "MIL2",
@@ -912,16 +939,17 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Procurement security clauses are standardized in new contracts; legacy maintenance vendor remote access lacks continuous monitoring.",
-      "recommendation": "Advance THIRD-PARTIES-2 (Manage Third-Party Risk) from MIL1 to MIL2 through automated enforcement and periodic verification."
+      "recommendation": "Advance THIRD-PARTIES-2 (Manage Third-Party Risk) from MIL1 to MIL2 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "THIRD-PARTIES-3",
       "practice": "Management Activities for the THIRD-PARTIES domain",
       "domain": "third_party_risk",
       "domain_display": "Third-Party Risk Management",
-      "current_score": 0.9,
+      "current_score": 0.0,
       "target_score": 2.5,
-      "current_maturity": "MIL1",
+      "current_maturity": "MIL0",
       "target_maturity": "MIL3",
       "current_dimensions": {
         "governance": 2,
@@ -941,14 +969,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Vendor reviews are run by two procurement analysts without a written procedure or effectiveness measures.",
-      "recommendation": "Advance THIRD-PARTIES-3 (Management Activities for the THIRD-PARTIES domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance THIRD-PARTIES-3 (Management Activities for the THIRD-PARTIES domain) from MIL0 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "WORKFORCE-1",
       "practice": "Implement Workforce Controls",
       "domain": "workforce_management",
       "domain_display": "Workforce Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -970,14 +999,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Background checks are completed at hire for employees; long-term field contractors are not vetted again.",
-      "recommendation": "Advance WORKFORCE-1 (Implement Workforce Controls) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance WORKFORCE-1 (Implement Workforce Controls) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "WORKFORCE-2",
       "practice": "Increase Cybersecurity Awareness",
       "domain": "workforce_management",
       "domain_display": "Workforce Management",
-      "current_score": 1.8,
+      "current_score": 2.0,
       "target_score": 2.8,
       "current_maturity": "MIL2",
       "target_maturity": "MIL3",
@@ -999,14 +1029,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Annual security awareness training completion is 94%, with quarterly phishing simulations averaging 6.2% click rate.",
-      "recommendation": "Advance WORKFORCE-2 (Increase Cybersecurity Awareness) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance WORKFORCE-2 (Increase Cybersecurity Awareness) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "WORKFORCE-3",
       "practice": "Assign Cybersecurity Responsibilities",
       "domain": "workforce_management",
       "domain_display": "Workforce Management",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1028,16 +1059,17 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Security roles are documented for corporate IT; SOC Tier-2 attrition leaves single-person dependencies during major incidents.",
-      "recommendation": "Advance WORKFORCE-3 (Assign Cybersecurity Responsibilities) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance WORKFORCE-3 (Assign Cybersecurity Responsibilities) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "WORKFORCE-4",
       "practice": "Develop Cybersecurity Workforce",
       "domain": "workforce_management",
       "domain_display": "Workforce Management",
-      "current_score": 1.2,
+      "current_score": 0.0,
       "target_score": 2.8,
-      "current_maturity": "MIL1",
+      "current_maturity": "MIL0",
       "target_maturity": "MIL3",
       "current_dimensions": {
         "governance": 2,
@@ -1057,14 +1089,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "ICS/SCADA security training reaches a small group of engineers, and skill gaps are not tracked.",
-      "recommendation": "Advance WORKFORCE-4 (Develop Cybersecurity Workforce) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance WORKFORCE-4 (Develop Cybersecurity Workforce) from MIL0 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "WORKFORCE-5",
       "practice": "Management Activities for the WORKFORCE domain",
       "domain": "workforce_management",
       "domain_display": "Workforce Management",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1086,14 +1119,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "HR and security share onboarding procedures; training budgets are set yearly without an effectiveness review.",
-      "recommendation": "Advance WORKFORCE-5 (Management Activities for the WORKFORCE domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance WORKFORCE-5 (Management Activities for the WORKFORCE domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ARCHITECTURE-1",
       "practice": "Establish and Maintain Cybersecurity Architecture Strategy and Program",
       "domain": "cybersecurity_architecture",
       "domain_display": "Cybersecurity Architecture",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1115,14 +1149,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "A target architecture covers corporate IT and cloud; substation networks are reviewed only when projects change them.",
-      "recommendation": "Advance ARCHITECTURE-1 (Establish and Maintain Cybersecurity Architecture Strategy and Program) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ARCHITECTURE-1 (Establish and Maintain Cybersecurity Architecture Strategy and Program) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ARCHITECTURE-2",
       "practice": "Implement Network Protections as an Element of the Cybersecurity Architecture",
       "domain": "cybersecurity_architecture",
       "domain_display": "Cybersecurity Architecture",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1144,14 +1179,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Purdue-model segmentation exists between corporate IT and OT DMZ, but flat Layer-2 VLANs persist inside 4 legacy substations.",
-      "recommendation": "Advance ARCHITECTURE-2 (Implement Network Protections as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ARCHITECTURE-2 (Implement Network Protections as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ARCHITECTURE-3",
       "practice": "Implement IT and OT Asset Security as an Element of the Cybersecurity Architecture",
       "domain": "cybersecurity_architecture",
       "domain_display": "Cybersecurity Architecture",
-      "current_score": 1.2,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1173,14 +1209,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "EDR runs on most enterprise endpoints; legacy PLCs and HMIs rely on compensating controls, and USB use is not restricted in the field.",
-      "recommendation": "Advance ARCHITECTURE-3 (Implement IT and OT Asset Security as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ARCHITECTURE-3 (Implement IT and OT Asset Security as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ARCHITECTURE-4",
       "practice": "Implement Software Security as an Element of the Cybersecurity Architecture",
       "domain": "cybersecurity_architecture",
       "domain_display": "Cybersecurity Architecture",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1202,14 +1239,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Cloud landing zones enforce baseline IaC guardrails; legacy on-prem web applications lack automated SAST/DAST gates.",
-      "recommendation": "Advance ARCHITECTURE-4 (Implement Software Security as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ARCHITECTURE-4 (Implement Software Security as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ARCHITECTURE-5",
       "practice": "Implement Data Security as an Element of the Cybersecurity Architecture",
       "domain": "cybersecurity_architecture",
       "domain_display": "Cybersecurity Architecture",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1231,14 +1269,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Customer data is encrypted in transit and at rest in the cloud; older on-prem databases rely on access controls alone.",
-      "recommendation": "Advance ARCHITECTURE-5 (Implement Data Security as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ARCHITECTURE-5 (Implement Data Security as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "ARCHITECTURE-6",
       "practice": "Management Activities for the ARCHITECTURE domain",
       "domain": "cybersecurity_architecture",
       "domain_display": "Cybersecurity Architecture",
-      "current_score": 1.05,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1260,14 +1299,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "An architecture review board exists for IT projects; OT projects are not required to attend.",
-      "recommendation": "Advance ARCHITECTURE-6 (Management Activities for the ARCHITECTURE domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance ARCHITECTURE-6 (Management Activities for the ARCHITECTURE domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "PROGRAM-1",
       "practice": "Establish Cybersecurity Program Strategy",
       "domain": "program_management",
       "domain_display": "Cybersecurity Program Management",
-      "current_score": 1.65,
+      "current_score": 2.0,
       "target_score": 2.9,
       "current_maturity": "MIL2",
       "target_maturity": "MIL3",
@@ -1289,14 +1329,15 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Board-approved 3-year cybersecurity strategy aligns with NERC CIP and DOE C2M2 milestones with dedicated CISO charter.",
-      "recommendation": "Advance PROGRAM-1 (Establish Cybersecurity Program Strategy) from MIL2 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance PROGRAM-1 (Establish Cybersecurity Program Strategy) from MIL2 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "PROGRAM-2",
       "practice": "Establish and Maintain Cybersecurity Program",
       "domain": "program_management",
       "domain_display": "Cybersecurity Program Management",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.7,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1318,14 +1359,15 @@
       "confidence": "Medium",
       "assessed": true,
       "current_situation": "Annual security budget is $9.4M USD; KRIs are compiled manually in slides rather than live executive dashboards.",
-      "recommendation": "Advance PROGRAM-2 (Establish and Maintain Cybersecurity Program) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance PROGRAM-2 (Establish and Maintain Cybersecurity Program) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
     },
     {
       "id": "PROGRAM-3",
       "practice": "Management Activities for the PROGRAM domain",
       "domain": "program_management",
       "domain_display": "Cybersecurity Program Management",
-      "current_score": 1.35,
+      "current_score": 1.0,
       "target_score": 2.8,
       "current_maturity": "MIL1",
       "target_maturity": "MIL3",
@@ -1347,7 +1389,1443 @@
       "confidence": "High",
       "assessed": true,
       "current_situation": "Program policy, CISO authority and funding are established; progress is tracked manually each quarter.",
-      "recommendation": "Advance PROGRAM-3 (Management Activities for the PROGRAM domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
+      "recommendation": "Advance PROGRAM-3 (Management Activities for the PROGRAM domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "score_source": "practices"
+    }
+  ],
+  "practice_responses": [
+    {
+      "id": "ASSET-1a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-1b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-1c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-1d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-1e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-1f",
+      "response": "Partially Implemented",
+      "notes": "Regional substation PLCs are missing between semi-annual updates."
+    },
+    {
+      "id": "ASSET-1g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-1h",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-2a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-2b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-2c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-2d",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ASSET-2e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-2f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ASSET-2g",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ASSET-2h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-3a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-3b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-3c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-3d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-3e",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ASSET-4a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-4b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-4c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-4d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-4e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-4f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-4g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-4h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-4i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-5a",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-5b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ASSET-5c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-5d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-5e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ASSET-5f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "THREAT-1a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "THREAT-1b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-1c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-1d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-1e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-1f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-1g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-1h",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-1i",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-1j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-1k",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "THREAT-1l",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-1m",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-2a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "THREAT-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-2c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-2d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-2e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-2f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-2g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-2h",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "THREAT-2i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-2j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-2k",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-3a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-3b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-3c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THREAT-3d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-3e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THREAT-3f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "RISK-1a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "RISK-1b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-1c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-1d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-1e",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "RISK-1f",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "RISK-1g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-1h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-2a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-2c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-2d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-2e",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "RISK-2f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-2g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-2h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-2i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-2j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-2k",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "RISK-2l",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "RISK-2m",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-3a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-3b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-3c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-3d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-3e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-3f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-3g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-4a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-4b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-4c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-4d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-4e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-5a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-5b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-5c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-5d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RISK-5e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RISK-5f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ACCESS-1a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-1b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-1c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-1d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-1e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-1f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-1g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-1h",
+      "response": "Partially Implemented",
+      "notes": "Phishing-resistant MFA covers 72% of workforce accounts; contractor VPNs use passwords."
+    },
+    {
+      "id": "ACCESS-1i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-1j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-2a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-2c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-2d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-2e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-2f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-2g",
+      "response": "Partially Implemented",
+      "notes": "18 shared jump-host accounts are not rotated."
+    },
+    {
+      "id": "ACCESS-2h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-2i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-3a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "ACCESS-3b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-3c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-3d",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "ACCESS-3e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-3f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-3g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-3h",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-3i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-3j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-4a",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-4b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-4c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ACCESS-4d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-4e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ACCESS-4f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "SITUATION-1a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "SITUATION-1b",
+      "response": "Partially Implemented",
+      "notes": "35% of OT DMZ firewalls forward logs."
+    },
+    {
+      "id": "SITUATION-1c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-1d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "SITUATION-1e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-1f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-2a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "SITUATION-2b",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "SITUATION-2c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-2d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-2e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-2f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "SITUATION-2g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-2h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-2i",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "SITUATION-3a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "SITUATION-3b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-3c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-3d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-3e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "SITUATION-3f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "SITUATION-3g",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "SITUATION-4a",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-4b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-4c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-4d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "SITUATION-4e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "SITUATION-4f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "RESPONSE-1a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-1b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-1c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-1d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-1e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-1f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-2a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-2c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-2d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-2e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-2f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-2g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-2h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-2i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-3a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "RESPONSE-3b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-3c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-3d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-3e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-3f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-3g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-3h",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-3i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-3j",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-3k",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "RESPONSE-3l",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "RESPONSE-4a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-4b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-4c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-4d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-4e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-4f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-4g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-4h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-4i",
+      "response": "Partially Implemented",
+      "notes": "No end-to-end IT/OT recovery drill has been held."
+    },
+    {
+      "id": "RESPONSE-4j",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "RESPONSE-4k",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "RESPONSE-4l",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-4m",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-4n",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-4o",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-4p",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-5a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "RESPONSE-5b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-5c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-5d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-5e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "RESPONSE-5f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-1a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-1b",
+      "response": "Partially Implemented",
+      "notes": "Fourth-party software dependencies are untracked."
+    },
+    {
+      "id": "THIRD-PARTIES-1c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-1d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-1e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-1f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2j",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2k",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2l",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-2m",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-3a",
+      "response": "Not Implemented",
+      "notes": "Vendor reviews follow no written procedure."
+    },
+    {
+      "id": "THIRD-PARTIES-3b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-3c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-3d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-3e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "THIRD-PARTIES-3f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "WORKFORCE-1a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-1b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-1c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-1d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-1e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-1f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "WORKFORCE-1g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-2a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "WORKFORCE-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-2c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-2d",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "WORKFORCE-2e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-2f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-2g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-3a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-3b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-3c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-3d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-3e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-3f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "WORKFORCE-4a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-4b",
+      "response": "Partially Implemented",
+      "notes": "Skill gaps are not tracked."
+    },
+    {
+      "id": "WORKFORCE-4c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-4d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-4e",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "WORKFORCE-4f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-5a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-5b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-5c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-5d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "WORKFORCE-5e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "WORKFORCE-5f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-1k",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2g",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2h",
+      "response": "Not Implemented",
+      "notes": "Flat Layer-2 VLANs remain inside 4 legacy substations."
+    },
+    {
+      "id": "ARCHITECTURE-2i",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2k",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-2l",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3f",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3g",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3i",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3j",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3k",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3l",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-3m",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4a",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-4h",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5a",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5b",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5d",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-5h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-6a",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-6b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-6c",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-6d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-6e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "ARCHITECTURE-6f",
+      "response": "Not Implemented"
+    },
+    {
+      "id": "PROGRAM-1a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-1b",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-1c",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-1d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "PROGRAM-1e",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "PROGRAM-1f",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-1g",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-1h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "PROGRAM-2a",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-2b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "PROGRAM-2c",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-2d",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "PROGRAM-2e",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-2f",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "PROGRAM-2g",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "PROGRAM-2h",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "PROGRAM-2i",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "PROGRAM-2j",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "PROGRAM-3a",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "PROGRAM-3b",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "PROGRAM-3c",
+      "response": "Largely Implemented"
+    },
+    {
+      "id": "PROGRAM-3d",
+      "response": "Fully Implemented"
+    },
+    {
+      "id": "PROGRAM-3e",
+      "response": "Partially Implemented"
+    },
+    {
+      "id": "PROGRAM-3f",
+      "response": "Not Implemented"
     }
   ],
   "dimension_assessments": [
@@ -1670,7 +3148,7 @@
   },
   "executive_summary": {
     "overall_maturity": "MIL1",
-    "maturity_score": 1.22,
+    "maturity_score": 1.09,
     "target_maturity_score": 2.71,
     "future_maturity_score": 2.71,
     "industry_benchmark_score": 1.71,
@@ -1701,7 +3179,7 @@
       "OT DMZ log ingestion blind spots (35%) driving 26-hour Mean Time to Detect (SITUATION-1/2).",
       "Verified backup restore testing is only 74% with no integrated IT/OT cyber-physical recovery drills (RESPONSE-4)."
     ],
-    "executive_takeaway": "GridCore Energy Systems operates at a weighted C2M2 composite maturity of 1.22/3.0 (MIL1), below the illustrative reference benchmark (1.71/3.0). Prioritizing MFA/PAM hardening, automated critical CVE patching, OT DMZ SIEM ingestion, and verified clean-room backups targets 2.71/3.0 (MIL3) within 12 months (gross unvalidated expected annual value: $1.59M\u2013$2.97M USD, expected $2.28M USD).",
+    "executive_takeaway": "GridCore Energy Systems operates at a weighted C2M2 composite maturity of 1.09/3.0 (MIL1), below the illustrative reference benchmark (1.71/3.0). Prioritizing MFA/PAM hardening, automated critical CVE patching, OT DMZ SIEM ingestion, and verified clean-room backups targets 2.71/3.0 (MIL3) within 12 months (gross unvalidated expected annual value: $1.59M\u2013$2.97M USD, expected $2.28M USD).",
     "top_10_priority_actions": [
       "REC-01: Eliminate Shared Admin Accounts & Enforce Phishing-Resistant MFA + PAM (0-90 Days)",
       "REC-02: Risk-Based Vulnerability SLA Automation & Virtual Patching for OT (0-90 Days)",
@@ -1719,11 +3197,11 @@
         "Customer and historian data stores are catalogued for Tier-1 systems only; substation set-point files have no named owners."
       ],
       "recommendations": [
-        "Advance ASSET-2 (Manage Information Asset Inventory) from MIL1 to MIL3 through automated enforcement and periodic verification.",
-        "Advance ASSET-3 (Manage IT and OT Asset Configuration) from MIL1 to MIL3 through automated enforcement and periodic verification."
+        "Advance ASSET-1 (Manage IT and OT Asset Inventory) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance ASSET-2 (Manage Information Asset Inventory) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
       "asset_inventory_completeness_percentage": "78%",
-      "maturity_score": 1.09,
+      "maturity_score": 1.0,
       "evidence_confidence": "High"
     },
     "threat_vulnerability": {
@@ -1737,7 +3215,7 @@
         "Advance THREAT-3 (Management Activities for the THREAT domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
       "critical_vuln_patch_sla_percentage": "58%",
-      "maturity_score": 1.21,
+      "maturity_score": 1.33,
       "evidence_confidence": "High"
     },
     "risk_management": {
@@ -1747,10 +3225,10 @@
         "The risk register groups enterprise IT risks by category and owner; substation OT risks are usually added only after an incident."
       ],
       "recommendations": [
-        "Advance RISK-3 (Analyze Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification.",
-        "Advance RISK-2 (Identify Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification."
+        "Advance RISK-2 (Identify Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance RISK-3 (Analyze Cyber Risk) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
-      "maturity_score": 1.36,
+      "maturity_score": 1.3,
       "evidence_confidence": "High"
     },
     "identity_access": {
@@ -1760,12 +3238,12 @@
         "CyberArk PAM vaults 62% of enterprise admin accounts; 18 shared service accounts remain unrotated across substation jump hosts."
       ],
       "recommendations": [
-        "Advance ACCESS-2 (Control Logical Access) from MIL1 to MIL3 through automated enforcement and periodic verification.",
-        "Advance ACCESS-1 (Establish Identities and Manage Authentication) from MIL1 to MIL3 through automated enforcement and periodic verification."
+        "Advance ACCESS-1 (Establish Identities and Manage Authentication) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance ACCESS-2 (Control Logical Access) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
       "mfa_coverage_percentage": "72%",
       "privileged_access_pam_percentage": "62%",
-      "maturity_score": 1.19,
+      "maturity_score": 1.17,
       "evidence_confidence": "High"
     },
     "situational_awareness": {
@@ -1775,11 +3253,11 @@
         "The SOC reviews SIEM and EDR alerts daily, but un-tuned rules cause alert fatigue and MTTD averages 26 hours."
       ],
       "recommendations": [
-        "Advance SITUATION-4 (Management Activities for the SITUATION domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance SITUATION-1 (Perform Logging) from MIL1 to MIL3 through automated enforcement and periodic verification.",
         "Advance SITUATION-2 (Perform Monitoring) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
       "edr_siem_asset_coverage_percentage": "73%",
-      "maturity_score": 1.23,
+      "maturity_score": 1.0,
       "evidence_confidence": "High"
     },
     "response_continuity": {
@@ -1789,13 +3267,13 @@
         "Documented incident triage playbooks exist for ransomware and BEC; declaration criteria do not cover OT events."
       ],
       "recommendations": [
-        "Advance RESPONSE-4 (Address Cybersecurity in Continuity of Operations) from MIL1 to MIL3 through automated enforcement and periodic verification.",
-        "Advance RESPONSE-3 (Respond to Cybersecurity Incidents) from MIL1 to MIL3 through automated enforcement and periodic verification."
+        "Advance RESPONSE-1 (Detect Cybersecurity Events) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance RESPONSE-2 (Analyze Cybersecurity Events and Declare Incidents) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
       "mttd_hours": "26",
       "mttr_containment_hours": "16",
       "backup_recovery_test_success_percentage": "74%",
-      "maturity_score": 1.23,
+      "maturity_score": 1.0,
       "evidence_confidence": "High"
     },
     "third_party_risk": {
@@ -1805,11 +3283,11 @@
         "Procurement security clauses are standardized in new contracts; legacy maintenance vendor remote access lacks continuous monitoring."
       ],
       "recommendations": [
-        "Advance THIRD-PARTIES-1 (Identify and Prioritize Third Parties) from MIL1 to MIL3 through automated enforcement and periodic verification.",
-        "Advance THIRD-PARTIES-2 (Manage Third-Party Risk) from MIL1 to MIL2 through automated enforcement and periodic verification."
+        "Advance THIRD-PARTIES-1 (Identify and Prioritize Third Parties) from MIL0 to MIL3 through automated enforcement and periodic verification.",
+        "Advance THIRD-PARTIES-3 (Management Activities for the THIRD-PARTIES domain) from MIL0 to MIL3 through automated enforcement and periodic verification."
       ],
       "third_party_tier1_assessed_percentage": "65%",
-      "maturity_score": 0.9,
+      "maturity_score": 0.53,
       "evidence_confidence": "Medium"
     },
     "workforce_management": {
@@ -1819,11 +3297,11 @@
         "Annual security awareness training completion is 94%, with quarterly phishing simulations averaging 6.2% click rate."
       ],
       "recommendations": [
-        "Advance WORKFORCE-3 (Assign Cybersecurity Responsibilities) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance WORKFORCE-4 (Develop Cybersecurity Workforce) from MIL0 to MIL3 through automated enforcement and periodic verification.",
         "Advance WORKFORCE-1 (Implement Workforce Controls) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
       "phishing_simulation_click_rate_percentage": "6.2%",
-      "maturity_score": 1.33,
+      "maturity_score": 1.07,
       "evidence_confidence": "High"
     },
     "cybersecurity_architecture": {
@@ -1833,10 +3311,10 @@
         "Purdue-model segmentation exists between corporate IT and OT DMZ, but flat Layer-2 VLANs persist inside 4 legacy substations."
       ],
       "recommendations": [
-        "Advance ARCHITECTURE-6 (Management Activities for the ARCHITECTURE domain) from MIL1 to MIL3 through automated enforcement and periodic verification.",
-        "Advance ARCHITECTURE-1 (Establish and Maintain Cybersecurity Architecture Strategy and Program) from MIL1 to MIL3 through automated enforcement and periodic verification."
+        "Advance ARCHITECTURE-1 (Establish and Maintain Cybersecurity Architecture Strategy and Program) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+        "Advance ARCHITECTURE-2 (Implement Network Protections as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
-      "maturity_score": 1.23,
+      "maturity_score": 1.0,
       "evidence_confidence": "High"
     },
     "program_management": {
@@ -1849,7 +3327,7 @@
         "Advance PROGRAM-2 (Establish and Maintain Cybersecurity Program) from MIL1 to MIL3 through automated enforcement and periodic verification.",
         "Advance PROGRAM-3 (Management Activities for the PROGRAM domain) from MIL1 to MIL3 through automated enforcement and periodic verification."
       ],
-      "maturity_score": 1.48,
+      "maturity_score": 1.44,
       "evidence_confidence": "High"
     }
   },

@@ -261,7 +261,7 @@ class TestWorkbook:
 
     @both
     def test_an_edited_score_beats_the_item_dimensions(self, spec):
-        save(spec, example(spec))
+        save(spec, {**example(spec), "practice_responses": []})  # responses would settle the score
         path = export_spreadsheet(spec)["file_path"]
         p = spec.practices[0]
         edit_workbook(path, "Weights & Practices", p.id, 4, spec.score_max)
@@ -340,7 +340,7 @@ class TestUpdate:
 
     @both
     def test_dimension_update_moves_the_item_score(self, spec):
-        save(spec, example(spec))
+        save(spec, {**example(spec), "practice_responses": []})  # responses would settle the score
         p = spec.practices[0]
         dims = dict.fromkeys(("governance", "process", "people", "automation", "metrics"), 4)
         update_assessment(spec, dimension_updates=[{spec.item_name_field: p.id, **dims}], **NO_FILES)

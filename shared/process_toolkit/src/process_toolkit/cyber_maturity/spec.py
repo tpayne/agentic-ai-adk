@@ -304,6 +304,16 @@ class PracticeSpec:
 
 
 @dataclass(frozen=True)
+class SubPracticeSpec:
+    """One practice inside an item, e.g. C2M2's ASSET-1a inside ASSET-1."""
+
+    id: str
+    item_id: str
+    level: int
+    summary: str
+
+
+@dataclass(frozen=True)
 class ScorecardAreaSpec:
     id: str
     label: str
@@ -380,6 +390,7 @@ class CyberFrameworkSpec:
     secondary_color_hex: str = "#0D9488"
     template_builder: Optional[Callable[[], Dict[str, Any]]] = None
     extra_metadata: Dict[str, Any] = field(default_factory=dict)
+    sub_practices: Tuple[SubPracticeSpec, ...] = ()  # rated one by one when practice_responses are captured
     former_items: Dict[str, Tuple[str, str]] = field(default_factory=dict)  # former name -> (former ID, current ID)
 
     @property

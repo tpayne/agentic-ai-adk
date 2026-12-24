@@ -26,6 +26,8 @@ from process_toolkit.cyber_maturity.spec import (
 )
 from process_toolkit.cyber_maturity.weights import make_preset
 
+from .practices import build_c2m2_practices
+
 # ==============================================================================
 # LEGAL / ATTRIBUTION NOTICES
 # ==============================================================================
@@ -741,7 +743,7 @@ C2M2_ASSUMPTIONS_AND_LIMITATIONS: Dict[str, Tuple[str, ...]] = {
     "Scope Limitations": (
         "Independent cybersecurity capability maturity advisory assessment — NOT an official U.S. DOE C2M2 audit, NERC CIP compliance audit, or regulatory certification.",
         "NOT a technical penetration test or exhaustive vulnerability scan.",
-        "Objective IDs and titles follow U.S. DOE C2M2 v2.1; descriptions, weights and benchmarks are this utility's own. Objectives are rated as a whole on the MIL scale, which does not replace a C2M2 self-evaluation of each individual practice.",
+        "Objective IDs and titles follow U.S. DOE C2M2 v2.1; descriptions, weights and benchmarks are this utility's own.",
     ),
     "Evidence & Confidence": (
         "Ratings rest strictly on evidence, telemetry, and stakeholder inputs provided during the assessment window.",
@@ -801,6 +803,7 @@ C2M2_SPEC = CyberFrameworkSpec(
     interview_steps=C2M2_INTERVIEW_STEPS,
     diagnostic_checks=C2M2_DIAGNOSTIC_CHECKS,
     former_items=C2M2_FORMER_ITEMS,
+    sub_practices=build_c2m2_practices(tuple(p.id for p in C2M2_PRACTICES)),
     score_to_level_fn=score_to_maturity_level,
     label_to_score_fn=maturity_label_to_score,
     primary_color_hex="#1E3A8A",

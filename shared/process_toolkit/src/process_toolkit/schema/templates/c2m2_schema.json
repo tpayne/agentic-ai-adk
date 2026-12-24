@@ -19,6 +19,19 @@
     "scopes": { "type": "array", "items": { "type": "string" } },
     "practice_weights": { "type": "object" },
     "practice_assessments": { "type": "array", "items": { "type": "object" } },
+    "practice_responses": {
+      "type": ["array", "null"],
+      "description": "Practice self-evaluation, one row per C2M2 practice ID (e.g. ASSET-1a). Responses: Fully Implemented, Largely Implemented, Partially Implemented, Not Implemented.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "response": { "type": ["string", "null"] },
+          "notes": { "type": ["string", "null"] }
+        },
+        "required": ["id"]
+      }
+    },
     "dimension_assessments": {
       "type": "array",
       "items": {

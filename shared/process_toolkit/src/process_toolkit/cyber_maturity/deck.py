@@ -348,6 +348,21 @@ def generate_cyber_deck(
         s4 = _add_slide_chrome(prs, spec, f"{spec.item_label_plural} RAG Priority Heatmap", "Ordered from weakest maturity gap to strongest capability", org_name, slide_num)
         _add_picture_fit(s4, bundle.get("practice_heatmap_wide") or bundle["practice_heatmap"], 0.6, 1.05, 12.1, 5.95)
 
+    # Practice self-evaluation (only when practices were answered)
+    evaluated = [d for d in bundle["profile"]["domains"] if d.get("practice_evaluation")]
+    if evaluated:
+        slide_num += 1
+        sp = _add_slide_chrome(prs, spec, "Practice Self-Evaluation", "A level is reached only when every practice up to it is Fully or Largely Implemented", org_name, slide_num)
+        rows = [
+            [f"{d['code']} — {d['display_name']}", f"{e['answered']} of {e['total']}", *(str(n) for n in e["counts"].values()), e["level_label"] or "—", str(len(e["gaps"])) if e["level"] is not None else "—"]
+            for d in evaluated for e in [d["practice_evaluation"]]
+        ]
+        _add_styled_table(
+            sp, 0.6, 1.25, 12.1, 0.42 * (len(rows) + 1),
+            [spec.group_label_singular, "Answered", "Fully", "Largely", "Partially", "Not", "Level reached", "Gaps to next level"],
+            rows, spec.primary_color_hex, [4.2, 1.3, 0.9, 0.9, 0.9, 0.9, 1.3, 1.7],
+        )
+
     # Maturity trend (only when earlier assessment periods were captured)
     if bundle.get("maturity_trend") and os.path.isfile(bundle["maturity_trend"]):
         slide_num += 1

@@ -20,11 +20,13 @@ from process_toolkit import paths
 from .areas import resolve_areas, step_item_ids
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .parsing import kpi_range_issue, parse_kpi_value
+from .practice_evaluation import RESPONSE_OPTIONS, practices_for_items
 from .spec import CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import get_nested_val, set_nested_val
 from .update import (
     _validate_field_updates,
     parse_metrics_from_text,
+    rate_answered_items,
     recalculate_maturities_and_score,
     set_field,
     snapshot_cyber_ratings,
@@ -92,6 +94,13 @@ def _save_raw_interview_state(spec: CyberFrameworkSpec, data: Dict[str, Any]) ->
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
+def _step_practices(spec: CyberFrameworkSpec, step: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+    """The practices behind a domain's question, for a client who wants to answer one by one."""
+    ids = [p.id for p in spec.practices if p.domain_key == step.get("area_key")]
+    practices = practices_for_items(spec, data, ids)
+    return {"response_options": list(RESPONSE_OPTIONS), "practices": practices} if practices else {}
+
+
 def next_assessment_question(
     spec: CyberFrameworkSpec,
     scope_areas: Optional[List[str]] = None,
@@ -156,6 +165,7 @@ def next_assessment_question(
             "why_it_matters": next_step.get("why_it_matters", ""),
             "target_fields": list(next_step.get("target_fields") or ()),
             "answer_examples": next_step.get("answer_examples", ""),
+            **_step_practices(spec, next_step, data),
         },
     }
 
@@ -414,6 +424,7 @@ def record_interview_response(
             for p, v in field_updates.items():
                 set_field(spec, data, p, v)
                 updated_fields.append(p)
+            rate_answered_items(spec, data, field_updates)
         sync_typed_executive_fields(data, updated_fields)
         recalculate_maturities_and_score(spec, data, before=before, updated_fields=updated_fields)
 

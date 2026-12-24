@@ -13,6 +13,7 @@ from process_toolkit import paths
 from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
 from .areas import convert_former_items
+from .practice_evaluation import response_issues
 from .spec import CyberFrameworkSpec
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityJson")
@@ -49,6 +50,7 @@ def build_default_template(spec: CyberFrameworkSpec) -> Dict[str, Any]:
         "scopes": [],
         spec.weights_key: {},
         spec.items_key: [],
+        **({"practice_responses": []} if spec.sub_practices else {}),
         "dimension_assessments": [],
         "operational_kpis": {},
         "assessment_confidence": {
@@ -271,6 +273,8 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
                     issues.append(
                         f"dimension_assessments '{label}': {dk}{suffix} is {dv!r}, which must be from 0 to 4"
                     )
+
+    issues.extend(response_issues(spec, json_content))
 
     recs = json_content.get("actionable_recommendations")
     if recs is not None and not isinstance(recs, list):

@@ -36,6 +36,16 @@ from process_toolkit import paths
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .areas import find_domain, find_item, former_item
 from .parsing import kpi_range_issue, parse_kpi_value
+from .practice_evaluation import (
+    PERFORMED,
+    RESPONSE_OPTIONS,
+    RESPONSES_KEY,
+    captured_responses,
+    normalize_response,
+    overridden_scores,
+    response_issues,
+    set_response,
+)
 from .spec import (
     ASSESSMENT_EFFORT_TIERS,
     CYBER_DIMENSION_DEFINITIONS,
@@ -65,6 +75,7 @@ logger = logging.getLogger("ProcessArchitect.CyberMaturitySpreadsheet")
 _FINDINGS_TAB = "Findings"
 _RECS_TAB = "Recommendations"
 _ROADMAP_TAB = "Roadmap"
+_PRACTICES_TAB = "Practice Self-Evaluation"
 _INTERVIEWS_TAB = "Stakeholder Interviews"
 _EXPORTED = "Exported Value"
 _BASIS = "Rating Basis"
@@ -620,6 +631,9 @@ def export_spreadsheet(
     for ci, w in enumerate((38, 22, 14, 14, 14, 14, 14, 15, 16, 15, 30, 14, 14, 14, 14, 14), start=1):
         ws_dim.column_dimensions[get_column_letter(ci)].width = w
 
+    if spec.sub_practices:
+        _write_practice_tab(wb, spec, {} if blank_template else captured_responses(spec, source_data))
+
     # 6. Operational KPIs & Findings/Recommendations Tab
     ws_kpi = wb.create_sheet("Security KPIs & Risks")
     ws_kpi.sheet_properties.tabColor = "D97706"
@@ -726,6 +740,40 @@ def _text(value: Any) -> str:
         return value.strftime("%Y-%m-%d")
     text = str(value if value is not None else "").strip()
     return "" if text.startswith("<Enter ") else text
+
+
+def _write_practice_tab(wb: Any, spec: CyberFrameworkSpec, saved: Dict[str, Dict[str, Any]]) -> None:
+    """One row per practice with a response list. The level follows from the responses on import."""
+    ws = wb.create_sheet(_PRACTICES_TAB)
+    ws.sheet_properties.tabColor = "0F766E"
+    ws["A1"] = f"{spec.short_name} Practice Self-Evaluation (optional, {len(spec.sub_practices)} practices)"
+    ws["A1"].font = Font(name="Arial", size=12, bold=True, color="0F766E")
+    ws["A2"] = (
+        "Largely or Fully Implemented counts as performed. A level needs every practice up to it. "
+        f"These responses replace the {spec.item_label_singular.lower()}'s own score. Practices are short summaries of the framework's text."
+    )
+    ws["A2"].font = Font(name="Arial", size=9, italic=True)
+    for ci, (h, w) in enumerate((("ID", 20), (spec.item_label_singular, 48), ("Level", 9), ("Practice (summary)", 82), ("Response", 24), ("Performed?", 13), ("Evidence / Notes", 44)), start=1):
+        _style_header(ws.cell(row=3, column=ci, value=h), "0F766E")
+        ws.column_dimensions[get_column_letter(ci)].width = w
+    options = DataValidation(type="list", formula1='"' + ",".join(RESPONSE_OPTIONS) + '"', allow_blank=True)
+    ws.add_data_validation(options)
+    performed = ",".join(f'E{{r}}="{o}"' for o in PERFORMED)
+    for rn, p in enumerate(spec.sub_practices, start=4):
+        row = saved.get(p.id) or {}
+        values = (
+            p.id, spec.practice_by_id[p.item_id].name, spec.maturity_levels[p.level], p.summary, row.get("response"),
+            f'=IF(E{rn}="","",IF(OR({performed.format(r=rn)}),"Yes","No"))', row.get("notes"),
+        )
+        for ci, value in enumerate(values, start=1):
+            c = ws.cell(row=rn, column=ci, value=value)
+            c.font = Font(name="Arial", size=9)
+            c.alignment = Alignment(vertical="top", wrap_text=ci in (2, 4, 7))
+            if ci in (5, 7):
+                c.fill = PatternFill("solid", fgColor="FEFCE8")
+        options.add(f"E{rn}")
+    ws.freeze_panes = "A4"
+    ws.auto_filter.ref = f"A3:G{3 + len(spec.sub_practices)}"
 
 
 class _WorkbookImport:
@@ -917,6 +965,24 @@ class _WorkbookImport:
             self.extracted += 1
         self.data[key] = records
 
+    def read_practices(self, rows: List[List[Any]]) -> None:
+        saved = captured_responses(self.spec, self.seed)
+        for row in rows:
+            practice_id, response, notes = (_text(v) for v in ((row + [None] * 7)[i] for i in (0, 4, 6)))
+            if not practice_id or not (response or notes):
+                continue
+            issues = response_issues(self.spec, {RESPONSES_KEY: [{"id": practice_id, "response": response}]})
+            if issues:
+                self.errors.extend(issues)
+                continue
+            if not response:
+                self.warnings.append(f"{practice_id} has notes but no response, so it was not recorded.")
+                continue
+            self.extracted += 1
+            before = saved.get(practice_id) or {}
+            if (before.get("response"), str(before.get("notes") or "")) != (normalize_response(response), notes):
+                set_response(self.spec, self.data, practice_id, response, notes)
+
     def read_roadmap(self, rows: List[List[Any]]) -> None:
         by_label = {label: phase for phase, label in _ROADMAP_PHASES}
         phases: Dict[str, List[str]] = {}
@@ -1067,6 +1133,8 @@ def import_spreadsheet(
             imp.read_dimensions(rows, headers)
         elif ws.title == "Security KPIs & Risks":
             imp.read_kpis(rows, headers)
+        elif ws.title == _PRACTICES_TAB:
+            imp.read_practices(rows)
         elif ws.title == _ROADMAP_TAB:
             imp.read_roadmap(rows)
         elif ws.title in (_FINDINGS_TAB, _RECS_TAB, _INTERVIEWS_TAB):
@@ -1087,6 +1155,11 @@ def import_spreadsheet(
     # Recalculate domain maturities and overall score
     from .update import recalculate_maturities_and_score, sync_typed_executive_fields
     sync_typed_executive_fields(data, imp.changed_fields)
+    typed = {
+        item.id: float(r["current_score"]) for r in (data.get(spec.items_key) or []) if isinstance(r, dict) and r.get("current_score") is not None
+        for item in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if item and item.id in imp.rescored
+    }
+    imp.warnings.extend(overridden_scores(spec, data, typed))
     recalculate_maturities_and_score(spec, data)
 
     persist_msg = ""

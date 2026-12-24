@@ -25,6 +25,14 @@ from process_toolkit.assessment.text_metrics import find_metric, find_money, met
 from .areas import find_domain, find_item, norm
 from .json_store import load_master_json, persist_final_json
 from .parsing import TIME_UNIT, kpi_range_issue, parse_incident_count, parse_money_to_usd, parse_numeric_kpi, to_hours
+from .practice_evaluation import (
+    RESPONSES_KEY,
+    apply_practice_ratings,
+    overridden_scores,
+    response_issues,
+    responses_from_text,
+    set_response,
+)
 from .spec import CYBER_DIMENSION_KEYS, CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import (
     build_item_maps,
@@ -93,6 +101,7 @@ def recalculate_maturities_and_score(
 ) -> None:
     """Recalculates domain/function maturities & overall weighted score while preserving
     assessor-stated ratings on domains unaffected by the update."""
+    apply_practice_ratings(spec, data)
     domains = data.setdefault(spec.domains_key, {})
     continuous: Dict[str, float] = {}
     scores = {k: _domain_field_scores(spec, data, k) for k, v in domains.items() if isinstance(v, dict)}
@@ -189,7 +198,10 @@ def set_kpi_value(spec: CyberFrameworkSpec, data: Dict[str, Any], field: str, va
 def set_field(spec: CyberFrameworkSpec, data: Dict[str, Any], path: str, value: Any) -> None:
     """Sets one dotted field, applying what the field means: KPIs, presets and level names."""
     leaf = path.split(".")[-1]
-    if leaf in CYBER_OPERATIONAL_KPI_BENCHMARKS and path.split(".")[0] in ("operational_kpis", spec.domains_key):
+    if path.startswith(f"{RESPONSES_KEY}."):
+        given = value if isinstance(value, dict) else {"response": value}
+        set_response(spec, data, leaf, given.get("response"), str(given.get("notes") or ""))
+    elif leaf in CYBER_OPERATIONAL_KPI_BENCHMARKS and path.split(".")[0] in ("operational_kpis", spec.domains_key):
         set_kpi_value(spec, data, leaf, value)
     elif path == f"{spec.weights_key}.preset" and value:
         apply_weight_updates(spec, data, preset=str(value))
@@ -197,6 +209,22 @@ def set_field(spec: CyberFrameworkSpec, data: Dict[str, Any], path: str, value: 
         if (leaf == "maturity" or leaf.endswith("_maturity")) and isinstance(value, str):
             value = next((lvl for lvl in spec.maturity_levels if lvl.lower() == value.strip().lower()), value)
         set_nested_val(data, path, value)
+
+
+def rate_answered_items(spec: CyberFrameworkSpec, data: Dict[str, Any], field_updates: Dict[str, Any]) -> None:
+    """Rates each item whose own question is answered by one of these fields."""
+    asked = {q["target_field"]: q for q in build_item_maps(spec)[0].values() if q.get("item_id") and q.get("target_field")}
+    rows = data.setdefault(spec.items_key, [])
+    for path, value in field_updates.items():
+        level = eval_choice_maturity_level(spec, asked[path], str(value)) if path in asked and value is not None else None
+        if level not in spec.maturity_score_map:
+            continue
+        item = spec.practice_by_id[asked[path]["item_id"]]
+        row = next((r for r in rows if isinstance(r, dict) and find_item(spec, r.get("id") or _row_name(spec, r)) == item), None)
+        if row is None:
+            row = {"id": item.id, spec.item_name_field: item.name, "name": item.name, "domain": spec.domain_display_names.get(item.domain_key, "")}
+            rows.append(row)
+        row.update({"assessed": True, "current_score": spec.maturity_score_map[level], "current_maturity": level, "score_source": "explicit"})
 
 
 def sync_item_dimensions(spec: CyberFrameworkSpec, data: Dict[str, Any], item_id: str) -> None:
@@ -281,6 +309,7 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
     inferred: Dict[str, Any] = {}
     if not text:
         return inferred
+    inferred.update({f"{RESPONSES_KEY}.{i}": r for i, r in responses_from_text(spec, text).items()})
     mt = metric_clauses(text)
 
     def _set_kpi(kpi_field: str, label_re: str, unit: str = "%") -> None:
@@ -372,6 +401,10 @@ def _validate_field_updates(spec: CyberFrameworkSpec, field_updates: Optional[Di
         return errs
     valid_levels = {lvl.lower() for lvl in spec.maturity_levels}
     for path, val in field_updates.items():
+        if path.startswith(f"{RESPONSES_KEY}."):
+            given = val.get("response") if isinstance(val, dict) else val
+            errs.extend(response_issues(spec, {RESPONSES_KEY: [{"id": path.split(".", 1)[1], "response": given}]}))
+            continue
         if val is None or (isinstance(val, str) and not val.strip()):
             continue
         leaf = path.split(".")[-1]
@@ -504,15 +537,10 @@ def update_assessment(
 
     # 3. Structured field_updates. An answer to a question about one item rates that item.
     if isinstance(field_updates, dict):
-        asked = {q["target_field"]: q for q in build_item_maps(spec)[0].values() if q.get("item_id") and q.get("target_field")}
-        answered: List[Dict[str, Any]] = []
         for path, val in field_updates.items():
             set_field(spec, data, path, val)
             updated_fields.append(path)
-            level = eval_choice_maturity_level(spec, asked[path], str(val)) if path in asked and val is not None else None
-            if level in spec.maturity_score_map:
-                answered.append({"id": asked[path]["item_id"], "current_score": spec.maturity_score_map[level]})
-        item_updates = [*answered, *(item_updates or [])]
+        rate_answered_items(spec, data, field_updates)
 
     # 4. Practice / Category score updates
     if item_updates:
@@ -652,6 +680,18 @@ def update_assessment(
             include_areas=include_areas,
         )
 
+    stated = {
+        item.id: float(u["current_score"]) for u in (item_updates or []) if isinstance(u, dict) and u.get("current_score") not in (None, "")
+        for item in [find_item(spec, _row_name(spec, u)) or find_item(spec, u.get("id"))] if item
+    }
+    for u in dimension_updates or []:
+        item = find_item(spec, _row_name(spec, u)) if isinstance(u, dict) else None
+        row = next((r for r in data.get(spec.items_key) or [] if item and isinstance(r, dict) and r.get("id") == item.id), {})
+        derived = spec.derive_score_from_dimensions(row.get("current_dimensions") or {})
+        if item and derived is not None:
+            stated.setdefault(item.id, derived)
+    warnings = overridden_scores(spec, data, stated)
+
     # 9. Sync typed executive numbers
     sync_typed_executive_fields(data, updated_fields)
 
@@ -698,5 +738,6 @@ def update_assessment(
         "overall_maturity": (data.get("executive_summary") or {}).get("overall_maturity"),
         "weights_summary": format_domain_weights_note(spec, resolved_w),
         "pruned": pruned,
+        "warnings": warnings,
         "regenerated_artifacts": regenerated,
     }

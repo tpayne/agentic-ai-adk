@@ -341,6 +341,24 @@ def build_cyber_document(
                 ),
             )
 
+        evaluated = [d for d in profile["domains"] if d.get("practice_evaluation")]
+        if evaluated:
+            _bold_lead(
+                doc, "Practice Self-Evaluation",
+                "Responses to the individual practices. Levels here are cumulative: one is reached only when every practice up to it is Fully or "
+                "Largely Implemented, so they can be lower than the weighted scores above. A dash means that responses are missing.",
+            )
+            _table(
+                doc,
+                [spec.group_label_singular, "Answered", "Fully", "Largely", "Partially", "Not", "Level reached"],
+                (
+                    (
+                        f"{d['code']} — {d['display_name']}", f"{e['answered']} of {e['total']}", *e["counts"].values(), e["level_label"] or "—",
+                    )
+                    for d in evaluated for e in [d["practice_evaluation"]]
+                ),
+            )
+
         captured_doms = normalize_captured_domains(spec, data)
         for d in spec.domains:
             dv = captured_doms.get(d.key)
@@ -376,6 +394,11 @@ def build_cyber_document(
                         for p in rated_ps
                     ),
                 )
+            by_practice = (dp or {}).get("practice_evaluation")
+            if by_practice and by_practice["gaps"]:
+                next_level = spec.maturity_levels[by_practice["level"] + 1]
+                doc.add_paragraph(f"Practices to complete to reach {next_level} for the whole {spec.group_label_singular.lower()}:").paragraph_format.keep_with_next = True
+                _table(doc, ["ID", "Practice (summary)", "Response"], ((g["id"], g["summary"], g["response"]) for g in by_practice["gaps"]))
 
     # Section 3.0 Operational KPIs, Fragile Heroics / Paper Compliance & 5-Dimension Diagnostics
     corr_rows = correlate_capability_vs_performance(spec, data, profile)

@@ -32,6 +32,14 @@ from process_toolkit.assessment.text_metrics import next_record_id
 from .areas import convert_former_items, norm
 from .json_store import fill_empty_sections, load_template, persist_final_json, validate_json
 from .parsing import parse_kpi_value
+from .practice_evaluation import (
+    RESPONSES_KEY,
+    captured_responses,
+    find_practice,
+    normalize_response,
+    response_issues,
+    set_response,
+)
 from .spec import CyberFrameworkSpec
 from .spreadsheet import import_spreadsheet
 from .update import recalculate_maturities_and_score, set_kpi_value, sync_typed_executive_fields
@@ -420,6 +428,26 @@ def _separate_colliding_ids(merged: Dict[str, Any], frag: Dict[str, Any]) -> Dic
     return frag
 
 
+def _merge_practice_responses(spec: CyberFrameworkSpec, merged: Dict[str, Any], frag: Dict[str, Any]) -> List[str]:
+    """Moves the fragment's practice responses into `merged`. The first response stays; others are reported."""
+    rows = frag.pop(RESPONSES_KEY, None)
+    notes: List[str] = []
+    for row in rows if spec.sub_practices and isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not str(row.get("response") or "").strip():
+            continue
+        problems = response_issues(spec, {RESPONSES_KEY: [row]})
+        if problems:
+            notes.append(f"Left out: {problems[0]}")
+            continue
+        practice, response = find_practice(spec, row["id"]), normalize_response(row["response"])
+        kept = captured_responses(spec, merged).get(practice.id)
+        if kept is None:
+            set_response(spec, merged, practice.id, response, str(row.get("notes") or ""))
+        elif kept["response"] != response:
+            notes.append(f"{practice.id}: sources disagree ({kept['response']} and {response}); kept {kept['response']}.")
+    return notes
+
+
 def _apply_csv_hints(
     spec: CyberFrameworkSpec,
     merged: Dict[str, Any],
@@ -490,9 +518,12 @@ def etl_merge_extractions(
     merged["framework_version"] = spec.framework_version
     merged["standard_reference"] = spec.standard_reference
 
+    conflicts: List[str] = []
     collected_files: List[str] = list(source_files or [])
     if isinstance(preparsed_xlsx_data, dict):
-        _merge_dict_prefer_captured(merged, convert_former_items(spec, copy.deepcopy(preparsed_xlsx_data)))
+        workbook = convert_former_items(spec, copy.deepcopy(preparsed_xlsx_data))
+        conflicts.extend(_merge_practice_responses(spec, merged, workbook))
+        _merge_dict_prefer_captured(merged, workbook)
 
     chunks_merged = 0
     for idx, frag in enumerate(extractions or []):
@@ -508,10 +539,10 @@ def etl_merge_extractions(
             collected_files.append(str(sf))
         cleaned = {k: copy.deepcopy(v) for k, v in frag.items() if not k.startswith("_") and k != "source_file"}
         convert_former_items(spec, cleaned)  # before merging, which matches rows by ID
+        conflicts.extend(_merge_practice_responses(spec, merged, cleaned))
         _merge_dict_prefer_captured(merged, _separate_colliding_ids(merged, cleaned))
         chunks_merged += 1
 
-    conflicts: List[str] = []
     if csv_telemetry_hints:
         for fn in csv_telemetry_hints:
             if fn not in collected_files:

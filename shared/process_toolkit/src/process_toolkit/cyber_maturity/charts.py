@@ -21,6 +21,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .areas import find_domain, find_item
+from .practice_evaluation import evaluate_practices
 from .spec import (
     CONFIDENCE_SCORE_FACTORS,
     CONFIDENCE_UNCERTAINTY_BANDS,
@@ -133,6 +134,7 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
     for dk, scores in dims_by_domain.items():
         domain_mat_scores.setdefault(dk, round(sum(scores) / len(scores), 2))
 
+    practice_results = evaluate_practices(spec, data)
     domains_out: List[Dict[str, Any]] = []
     all_assessed_weighted_cur: List[Tuple[float, float]] = []
     all_assessed_weighted_tgt: List[Tuple[float, float]] = []
@@ -169,8 +171,12 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             tgt_sc: Optional[float] = None
             rating_inherited = False
 
+            # 0. Practice responses settle the rating when they cover enough of the item
+            by_practice = practice_results["items"].get(p.id)
+            if by_practice and by_practice["level"] is not None:
+                cur_sc = float(by_practice["level"])
             # 1. Prefer explicit score when explicitly overridden, else 5-dimension derived score
-            if ex and ex.get("score_source") == "explicit" and isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool):
+            elif ex and ex.get("score_source") == "explicit" and isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool):
                 cur_sc = round(float(ex["current_score"]), 2)
             elif ex and isinstance(ex.get("current_dimensions"), dict):
                 cur_sc = spec.derive_score_from_dimensions(ex["current_dimensions"])
@@ -222,6 +228,7 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                 "weight": w,
                 "assessed": cur_sc is not None,
                 "rating_inherited": rating_inherited,
+                "practice_evaluation": by_practice,
                 "current_score": cur_sc,
                 "target_score": tgt_sc,
                 "benchmark_score": bmk_sc,
@@ -248,6 +255,7 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             "benchmark_score": dom_bmk,
             "current_maturity": spec.score_to_level_fn(dom_cur) if dom_cur is not None else "",
             "practices": d_practices_out,
+            "practice_evaluation": practice_results["domains"].get(d.key),
         })
 
     overall_cur = compute_weighted_average(all_assessed_weighted_cur)
