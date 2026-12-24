@@ -16,7 +16,8 @@ from process_toolkit.assessment.what_if import invalid_assumptions_result, resol
 
 from .json_store import load_master_json
 from .spec import CyberFrameworkSpec
-from .validation import get_captured_organization_name, parse_numeric_kpi
+from .parsing import parse_incident_count, parse_kpi_value, parse_money_to_usd  # noqa: F401
+from .validation import get_captured_organization_name
 
 
 def format_benefit_range(low_usd: float, high_usd: float) -> str:
@@ -34,56 +35,6 @@ def format_benefit_range(low_usd: float, high_usd: float) -> str:
     return f"{_fmt(min(low_usd, high_usd))} - {_fmt(max(low_usd, high_usd))}/yr"
 
 
-def parse_money_to_usd(val: Any) -> Optional[float]:
-    if val is None or isinstance(val, bool):
-        return None
-    if isinstance(val, (int, float)):
-        return float(val) if math.isfinite(float(val)) and float(val) >= 0 else None
-    s = str(val).strip()
-    if not s:
-        return None
-    m = re.search(r"\$?\s*([\d,]+(?:\.\d+)?)\s*(billion|bn|b|million|mn|m|thousand|k)?\b", s, re.IGNORECASE)
-    if not m:
-        return None
-    try:
-        num = float(m.group(1).replace(",", ""))
-    except ValueError:
-        return None
-    unit = (m.group(2) or "").lower()
-    mult = 1.0
-    if unit in ("billion", "bn", "b"):
-        mult = 1_000_000_000.0
-    elif unit in ("million", "mn", "m"):
-        mult = 1_000_000.0
-    elif unit in ("thousand", "k"):
-        mult = 1_000.0
-    out = num * mult
-    return round(out, 2) if math.isfinite(out) and out >= 0 else None
-
-
-def parse_incident_count(val: Any) -> Optional[int]:
-    if val is None or isinstance(val, bool):
-        return None
-    if isinstance(val, (int, float)):
-        return int(round(val)) if math.isfinite(float(val)) and float(val) > 0 else None
-    s = str(val).strip()
-    if not s:
-        return None
-    m = re.search(r"([\d,]+(?:\.\d+)?)\s*(k|thousand|m|million)?", s, re.IGNORECASE)
-    if not m:
-        return None
-    try:
-        num = float(m.group(1).replace(",", ""))
-    except ValueError:
-        return None
-    unit = (m.group(2) or "").lower()
-    if unit in ("k", "thousand"):
-        num *= 1_000.0
-    elif unit in ("m", "million"):
-        num *= 1_000_000.0
-    return int(round(num)) if num > 0 else None
-
-
 DEFAULT_CYBER_ASSUMPTIONS: Dict[str, float] = {
     "target_critical_vuln_patch_sla_pct": 95.0,
     "target_mfa_coverage_pct": 99.0,
@@ -96,13 +47,13 @@ _FALLBACK_COST_PER_INCIDENT_USD = 8_500.0
 
 def _lookup_kpi(spec: CyberFrameworkSpec, data: Dict[str, Any], field: str) -> Optional[float]:
     op = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else {}
-    v = parse_numeric_kpi(op.get(field))
+    v = parse_kpi_value(field, op.get(field))
     if v is not None:
         return v
     domains = data.get(spec.domains_key) if isinstance(data.get(spec.domains_key), dict) else {}
     for dv in domains.values():
         if isinstance(dv, dict):
-            v = parse_numeric_kpi(dv.get(field))
+            v = parse_kpi_value(field, dv.get(field))
             if v is not None:
                 return v
     return None

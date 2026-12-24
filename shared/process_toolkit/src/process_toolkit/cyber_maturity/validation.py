@@ -5,23 +5,29 @@ Anti-Fabrication Guardrails for Cybersecurity Maturity Assessments (C2M2 v2.1 & 
 from __future__ import annotations
 
 import copy
+import logging
 import math
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from process_toolkit.assessment.text_metrics import latest_value
 
+from .areas import find_domain, record_area, resolve_areas, step_item_ids
+from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd, parse_numeric_kpi, to_hours, TIME_UNIT  # noqa: F401
 from .spec import (
     CONFIDENCE_SCORE_FACTORS,
     CONFIDENCE_UNCERTAINTY_BANDS,
     CONFIDENCE_WEIGHTS,
     CYBER_DIMENSION_KEYS,
     CYBER_DIMENSIONS,
+    CYBER_OPERATIONAL_KPI_BENCHMARKS,
     DEFAULT_SCORING_METHODOLOGY,
     EVIDENCE_QUALITY_DEFAULT_CONFIDENCE,
     CyberFrameworkSpec,
 )
 from .weights import compute_weighted_average, resolve_industry_profile, resolve_weights
+
+logger = logging.getLogger("ProcessArchitect.CyberMaturityValidation")
 
 
 class CyberMaturityMissingCriticalDataError(ValueError):
@@ -273,39 +279,6 @@ def resolve_scoring_methodology(spec: CyberFrameworkSpec, data: Optional[Dict[st
     return meth
 
 
-def parse_numeric_kpi(val: Any) -> Optional[float]:
-    if val is None or isinstance(val, bool):
-        return None
-    if isinstance(val, (int, float)):
-        return float(val) if math.isfinite(float(val)) else None
-    s = str(val).strip()
-    if not s:
-        return None
-    if re.search(r"\b(?:observed|actual|telemetry|csv|empirical|scan)\b", s, re.IGNORECASE):
-        m_b = re.search(
-            r"(\d+(?:\.\d+)?)\s*(?:%|hrs?|hours?|mins?)?\s*\(\s*(?:observed|actual|telemetry|csv|empirical|scan)",
-            s,
-            re.IGNORECASE,
-        )
-        if m_b:
-            return float(m_b.group(1))
-        m_a = re.search(
-            r"\b(?:observed|actual|telemetry|csv|empirical|scan)[^0-9]{0,24}(\d+(?:\.\d+)?)",
-            s,
-            re.IGNORECASE,
-        )
-        if m_a:
-            return float(m_a.group(1))
-    m = re.search(r"-?\d+(?:,\d{3})*(?:\.\d+)?", s)
-    if not m:
-        return None
-    try:
-        v = float(m.group(0).replace(",", ""))
-        return v if math.isfinite(v) else None
-    except ValueError:
-        return None
-
-
 def extract_dimension_scores_0_to_20(rec: Dict[str, Any], item_name_field: str = "practice") -> Dict[str, Any]:
     c_nested = rec.get("current_dimensions") if isinstance(rec.get("current_dimensions"), dict) else {}
     t_nested = rec.get("target_dimensions") if isinstance(rec.get("target_dimensions"), dict) else {}
@@ -526,8 +499,8 @@ def evaluate_operational_kpis(spec: CyberFrameworkSpec, data: Optional[Dict[str,
         if not has_captured_value(raw_val):
             continue
 
-        num = parse_numeric_kpi(raw_val)
-        if num is None:
+        num = parse_kpi_value(k_key, raw_val)
+        if num is None or kpi_range_issue(k_key, raw_val):
             continue
 
         higher = bool(meta["higher_is_better"])
@@ -674,7 +647,7 @@ def rank_recommendations_by_profile(spec: CyberFrameworkSpec, data: Optional[Dic
     pri_rank = {"p1": 0, "critical": 0, "high": 1, "p2": 1, "medium": 2, "p3": 2, "low": 3}
     recs.sort(key=lambda r: (
         pri_rank.get(str(r.get("priority") or "P2").strip().lower(), 2),
-        -(float(r.get("benefit_expected_usd") or 0.0)),
+        -(parse_money_to_usd(r.get("benefit_expected_usd")) or 0.0),
     ))
     return recs
 
@@ -703,7 +676,7 @@ def build_traceability(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]])
         f_obj = findings.get(fid)
         phase = "—"
         for pk, items in roadmap.items():
-            if any(rid.lower() in it.lower() for it in items):
+            if any(re.search(rf"(?<![\w-]){re.escape(rid)}(?![\w-])", it, re.IGNORECASE) for it in items):
                 phase = phase_labels.get(pk, pk)
                 break
         rows.append({
@@ -728,11 +701,7 @@ def compute_benefit_position(data: Optional[Dict[str, Any]]) -> Optional[Dict[st
     low = es.get("estimated_annual_savings_usd_min")
     high = es.get("estimated_annual_savings_usd_max")
     recs = [r for r in (data.get("actionable_recommendations") or []) if isinstance(r, dict)]
-    quant_usd = sum(
-        float(r["benefit_expected_usd"])
-        for r in recs
-        if isinstance(r.get("benefit_expected_usd"), (int, float)) and float(r["benefit_expected_usd"]) > 0
-    )
+    quant_usd = sum(parse_money_to_usd(r.get("benefit_expected_usd")) or 0.0 for r in recs)
     if not (isinstance(low, (int, float)) and isinstance(high, (int, float))) and quant_usd <= 0:
         return None
     r_low = float(low) if isinstance(low, (int, float)) else round(quant_usd * 0.70, 2)
@@ -742,7 +711,7 @@ def compute_benefit_position(data: Optional[Dict[str, Any]]) -> Optional[Dict[st
     for idx, r in enumerate(recs, start=1):
         fid = str(r.get("finding_id") or "").strip()
         rid = str(r.get("id") or r.get("recommendation_id") or f"REC-{idx:02d}")
-        if fid and isinstance(r.get("benefit_expected_usd"), (int, float)) and float(r["benefit_expected_usd"]) > 0:
+        if fid and parse_money_to_usd(r.get("benefit_expected_usd")):
             by_finding.setdefault(fid, []).append(rid)
     overlapping = [rid for rids in by_finding.values() if len(rids) > 1 for rid in rids]
 
@@ -853,6 +822,58 @@ def synchronize_derived_scores(spec: CyberFrameworkSpec, data: Dict[str, Any]) -
     return profile
 
 
+_NEGATION_RE = re.compile(r"\b(?:not|never|no|nor|neither|without|cannot|non)\b|n['’]t\b", re.IGNORECASE)
+
+
+def _iter_strings(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _iter_strings(v)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            yield from _iter_strings(v)
+
+
+def _claims(phrase: str, text: str) -> bool:
+    """True when `text` makes the claim, rather than disclaiming it ("we are not NIST Certified")."""
+    for m in re.finditer(re.escape(phrase), text, re.IGNORECASE):
+        sentence_so_far = re.split(r"[.;!?\n]", text[:m.start()])[-1]
+        if not _NEGATION_RE.search(sentence_so_far):
+            return True
+    return False
+
+
+def extract_maturity_history(
+    spec: CyberFrameworkSpec,
+    data: Optional[Dict[str, Any]],
+    profile: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, Any]]:
+    """Captured maturity scores by period, oldest first as captured. Returns [] when none were captured."""
+    raw = data.get("maturity_history") if isinstance(data, dict) else None
+    current = {"current": "overall_current", "target": "overall_target"}
+    out: List[Dict[str, Any]] = []
+    for row in raw if isinstance(raw, list) else []:
+        if not isinstance(row, dict):
+            continue
+        period = str(row.get("period") or row.get("year") or "").strip()
+        status = str(row.get("status") or "observed").strip().lower()
+        score = row.get("overall_score", row.get("score"))
+        computed = (profile or {}).get(current.get(status, ""))
+        if computed is not None:
+            score = computed  # the saved figure for this period goes stale as ratings change
+        if period and isinstance(score, (int, float)) and not isinstance(score, bool) and math.isfinite(score):
+            out.append({
+                "period": period,
+                "overall_score": round(float(score), 2),
+                "level": spec.score_to_level_fn(float(score)),
+                "status": status,
+                "note": str(row.get("note") or "").strip(),
+            })
+    return out
+
+
 def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Deterministic consistency and compliance audit for C2M2 or NIST CSF 2.0 assessments."""
     if not isinstance(data, dict):
@@ -867,9 +888,9 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
         issues.append("No assessment evidence or domain/function data captured.")
 
     # Check non-endorsement / compliance language across serialized JSON
-    raw_text = str(data).lower()
+    texts = list(_iter_strings(data))
     for phrase in spec.forbidden_endorsement_phrases:
-        if phrase.lower() in raw_text:
+        if any(_claims(phrase, t) for t in texts):
             issues.append(f"Prohibited certification/endorsement claim detected: '{phrase}'.")
 
     # Strict scale range checks
@@ -931,6 +952,22 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
                     ):
                         issues.append(f"dimension_assessments '{lbl}' {dim_block}.{dk}={dv!r} must be between 0 and 4.")
 
+    for row in (data.get("maturity_history") or []):
+        if isinstance(row, dict):
+            sv = row.get("overall_score", row.get("score"))
+            if sv is not None and (
+                not isinstance(sv, (int, float)) or isinstance(sv, bool) or not (spec.score_min <= float(sv) <= spec.score_max)
+            ):
+                issues.append(f"maturity_history '{row.get('period') or row.get('year')}' score={sv!r} is outside valid range {spec.scale_range_hint}.")
+
+    kpi_blocks = [data.get("operational_kpis"), *(domains.values() if isinstance(domains, dict) else ())]
+    kpi_issues = [
+        kpi_range_issue(k, block.get(k))
+        for block in kpi_blocks if isinstance(block, dict)
+        for k in CYBER_OPERATIONAL_KPI_BENCHMARKS
+    ]
+    issues.extend(f"{i}." for i in dict.fromkeys(filter(None, kpi_issues)))
+
     # Traceability FK check
     finding_ids = {
         str(f.get("id") or f.get("finding_id") or "").strip()
@@ -972,8 +1009,8 @@ def enforce_consistency_gate(
     if auto_sync and has_any_captured_assessment_data(spec, working):
         try:
             synchronize_derived_scores(spec, working)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Could not synchronize derived %s scores: %s", spec.display_name, e)
     check = validate_consistency(spec, working)
     if strict and not check["valid"]:
         raise CyberMaturityConsistencyError(check["issues"], artifact_label=artifact_label or spec.display_name)
@@ -988,56 +1025,115 @@ def prune_uncovered_areas(
     exclude_areas: Optional[List[str]] = None,
     include_areas: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Prunes uncovered, excluded, or out-of-scope domains and items in-place."""
-    excl = [str(x).strip().lower() for x in (exclude_areas or []) if str(x).strip()]
-    incl = [str(x).strip().lower() for x in (include_areas or []) if str(x).strip()]
+    """Removes unassessed, excluded or out-of-scope areas in-place, with every record that belongs to them.
 
-    def _matches(tokens: List[str], label: str) -> bool:
-        low = label.lower()
-        return any(t in low or low in t for t in tokens)
+    Terms that match no domain or item are returned in `unresolved_areas` and remove nothing.
+    """
+    ex_domains, ex_items, unresolved = resolve_areas(spec, exclude_areas)
+    in_domains, in_items, in_unresolved = resolve_areas(spec, include_areas)
+    unresolved += in_unresolved
 
-    domains = data.get(spec.domains_key)
+    all_items = {p.id: p.domain_key for p in spec.practices}
+    gone_items: Set[str] = {i for i, d in all_items.items() if i in ex_items or d in ex_domains}
+    if in_domains or in_items:
+        gone_items |= {i for i, d in all_items.items() if i not in in_items and d not in in_domains}
+    gone_domains = {d.key for d in spec.domains if all(i in gone_items for i, dk in all_items.items() if dk == d.key)}
+
+    def _out_of_scope(rec: Any) -> bool:
+        if not isinstance(rec, dict):
+            return False
+        d_key, item_ids = record_area(spec, rec)
+        return item_ids <= gone_items if item_ids else d_key in gone_domains
+
     removed_domains: List[str] = []
+    domains = data.get(spec.domains_key)
     if isinstance(domains, dict):
-        for d_key in list(domains.keys()):
-            disp = spec.domain_display_names.get(d_key, d_key)
-            combo = f"{d_key} {disp}"
-            val = domains.get(d_key)
-            drop = False
-            if filter_uncovered and not has_captured_value(val):
-                drop = True
-            if excl and _matches(excl, combo):
-                drop = True
-            if incl and not _matches(incl, combo):
-                drop = True
-            if drop:
+        for d_key in list(domains):
+            if (find_domain(spec, d_key) or d_key) in gone_domains or (filter_uncovered and not has_captured_value(domains[d_key])):
                 del domains[d_key]
                 removed_domains.append(d_key)
 
-    items = data.get(spec.items_key)
     removed_items: List[str] = []
+    items = data.get(spec.items_key)
     if isinstance(items, list):
         kept = []
         for item in items:
             if not isinstance(item, dict):
                 continue
-            name = str(item.get(spec.item_name_field) or item.get("name") or item.get("id") or "")
-            dom = str(item.get("domain") or item.get("function") or "")
-            combo = f"{name} {dom} {item.get('id', '')}"
-            drop = False
-            if filter_uncovered and item.get("assessed") is False:
-                drop = True
-            if excl and _matches(excl, combo):
-                drop = True
-            if incl and not _matches(incl, combo):
-                drop = True
-            if drop:
-                removed_items.append(name or str(item.get("id", "")))
+            by_id = {**item, spec.item_name_field: item.get("id") or item.get(spec.item_name_field) or item.get("name")}
+            if (gone_items and _out_of_scope(by_id)) or (filter_uncovered and item.get("assessed") is False):
+                removed_items.append(str(item.get(spec.item_name_field) or item.get("name") or item.get("id") or ""))
             else:
                 kept.append(item)
         data[spec.items_key] = kept
 
-    return {"removed_domains": removed_domains, "removed_items": removed_items}
+    if exclude_areas or include_areas:
+        # Without this an excluded item would come back, inheriting the rating of a domain that stays.
+        meta = data.get("assessment_metadata")
+        if not isinstance(meta, dict):
+            meta = data["assessment_metadata"] = {}
+        brought_back = in_items | {i for i, d in all_items.items() if d in in_domains}
+        still_excluded = (set(meta.get("excluded_items") or []) - brought_back) | gone_items
+        meta["excluded_items"] = [i for i in all_items if i in still_excluded]
+
+    if gone_items:
+        _prune_records(spec, data, gone_items, gone_domains, _out_of_scope)
+
+    return {"removed_domains": removed_domains, "removed_items": removed_items, "unresolved_areas": unresolved}
+
+
+def _prune_records(spec: CyberFrameworkSpec, data: Dict[str, Any], gone_items: Set[str], gone_domains: Set[str], out_of_scope: Any) -> None:
+    """Drops the KPIs, answers, findings, recommendations and evidence of areas that left the scope."""
+    gone_fields: Set[str] = set()
+    for step in spec.interview_steps:
+        ids = step_item_ids(spec, step)
+        if ids and set(ids) <= gone_items:
+            gone_fields.update(f for f in step.get("target_fields") or () if f.startswith(f"{spec.domains_key}."))
+    for field, (d_key, item_id) in spec.kpi_domain_map.items():
+        if item_id in gone_items:
+            gone_fields.add(f"{spec.domains_key}.{d_key}.{field}")
+            if isinstance(data.get("operational_kpis"), dict):
+                data["operational_kpis"].pop(field, None)
+    for path in gone_fields:
+        _, d_key, leaf = path.split(".", 2)
+        block = (data.get(spec.domains_key) or {}).get(d_key)
+        if isinstance(block, dict):
+            block.pop(leaf, None)
+
+    old_rec_ids = _record_ids(data.get("actionable_recommendations"))
+    for key in ("observations_and_findings", "actionable_recommendations", "top_risks", "dimension_assessments"):
+        if isinstance(data.get(key), list):
+            data[key] = [r for r in data[key] if not out_of_scope(r)]
+    gone_recs = old_rec_ids - _record_ids(data.get("actionable_recommendations"))
+    roadmap = data.get("roadmap")
+    if gone_recs and isinstance(roadmap, dict):
+        for phase, lines in roadmap.items():
+            if isinstance(lines, list):
+                roadmap[phase] = [ln for ln in lines if not _mentions_only(str(ln), gone_recs, old_rec_ids)]
+
+    if isinstance(data.get("questionnaire_responses"), list):
+        targets = {str(q["id"]): str(q.get("target_field") or "") for tab in spec.questionnaire_tabs for q in tab.get("items") or []}
+        gone_prefixes = tuple(f"{spec.domains_key}.{d}." for d in gone_domains)
+        data["questionnaire_responses"] = [
+            q for q in data["questionnaire_responses"]
+            if not isinstance(q, dict)
+            or not (targets.get(str(q.get("id")), "") in gone_fields or targets.get(str(q.get("id")), "").startswith(gone_prefixes or ("\0",)))
+        ]
+
+    conf = data.get("assessment_confidence")
+    if isinstance(conf, dict) and isinstance(conf.get("by_area"), list):
+        kept = [a for a in conf["by_area"] if not (isinstance(a, dict) and out_of_scope({"area": a.get("area"), "practice": a.get("area")}))]
+        if len(kept) != len(conf["by_area"]):
+            data["assessment_confidence"] = {"by_area": kept}
+
+
+def _record_ids(rows: Any) -> Set[str]:
+    return {str(r["id"]) for r in rows or [] if isinstance(r, dict) and r.get("id")}
+
+
+def _mentions_only(line: str, gone: Set[str], known: Set[str]) -> bool:
+    mentioned = {i for i in known if re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", line, re.IGNORECASE)}
+    return bool(mentioned) and mentioned <= gone
 
 
 def suggest_rating(
@@ -1070,8 +1166,8 @@ def suggest_rating(
             ("mfa_coverage_percentage", r"\bmfa\b[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
             ("edr_siem_asset_coverage_percentage", r"(?:edr|siem|endpoint\s+telemetry)[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
             ("privileged_access_pam_percentage", r"(?:pam|privileged\s+access)[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
-            ("mttd_hours", r"\bmttd\b[^0-9]{0,20}(\d+(?:\.\d+)?)\s*(?:h|hrs?|hours?)"),
-            ("mttr_containment_hours", r"\bmttr\b[^0-9]{0,20}(\d+(?:\.\d+)?)\s*(?:h|hrs?|hours?)"),
+            ("mttd_hours", rf"\bmttd\b[^0-9]{{0,20}}(\d+(?:\.\d+)?)\s*{TIME_UNIT}"),
+            ("mttr_containment_hours", rf"\bmttr\b[^0-9]{{0,20}}(\d+(?:\.\d+)?)\s*{TIME_UNIT}"),
             ("phishing_simulation_click_rate_percentage", r"phishing[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
             ("backup_recovery_test_success_percentage", r"(?:backup|recovery\s+test)[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
             ("asset_inventory_completeness_percentage", r"asset\s+inventory[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
@@ -1080,7 +1176,13 @@ def suggest_rating(
         for field_k, pat in patterns:
             m = re.search(pat, notes, re.IGNORECASE)
             if m:
-                note_signals[field_k] = latest_value(m, unit="%" if "percentage" in field_k else r"(?:h|hrs?|hours?)")
+                if "percentage" in field_k:
+                    note_signals[field_k] = latest_value(m)
+                else:
+                    # "3 days" and "6 hours to 45 minutes" both have to end up in hours.
+                    changed_to = re.match(rf"\s*(?:to|->|→)\s*(\d+(?:\.\d+)?)\s*({TIME_UNIT})", notes[m.end():], re.IGNORECASE)
+                    value, unit = changed_to.groups() if changed_to else (m.group(1), re.search(r"[a-z]+$", m.group(0), re.IGNORECASE).group(0))
+                    note_signals[field_k] = to_hours(float(value), unit)
 
     # Merge temporary view with note signals for evaluation
     working = copy.deepcopy(data) if has_saved else {"document_metadata": {"organization_name": "Draft"}, spec.domains_key: {}}
@@ -1181,7 +1283,9 @@ def suggest_rating(
         })
 
     overall_suggested = round(sum(suggested_scores) / len(suggested_scores), 2) if suggested_scores else None
-    saved_overall = (data.get("executive_summary") or {}).get("maturity_score") if has_saved else self_note_score
+    saved_overall = (data.get("executive_summary") or {}).get("maturity_score") if has_saved else None
+    if saved_overall is None:
+        saved_overall = self_note_score
     heroics = detect_fragile_heroics(spec, working)
 
     return {

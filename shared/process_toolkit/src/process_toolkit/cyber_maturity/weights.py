@@ -7,6 +7,7 @@ import math
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from .areas import find_item
 from .spec import CyberFrameworkSpec
 
 
@@ -83,20 +84,29 @@ def make_preset(
 
 
 def canonical_practice_lookup(spec: CyberFrameworkSpec, raw_name: str) -> Optional[str]:
-    if not raw_name:
-        return None
-    s = str(raw_name).strip().lower()
-    lookup = spec.practice_by_name_lower
-    if s in lookup:
-        return lookup[s].name
-    # Strip leading ID prefixes like "1.1 " or "GV.OC: "
-    cleaned = re.sub(r"^[a-z0-9.\-]+[\s:\-]+", "", s).strip()
-    if cleaned in lookup:
-        return lookup[cleaned].name
-    for p in spec.practices:
-        if s in p.name.lower() or p.short_name.lower() in s:
-            return p.name
-    return None
+    """The canonical practice/category name for a name, ID or alias; None when unknown or ambiguous."""
+    item = find_item(spec, raw_name)
+    return item.name if item else None
+
+
+def preset_key(spec: CyberFrameworkSpec, preset: Any) -> Optional[str]:
+    """The canonical weighting preset for a name or alias, or None when there is no such preset."""
+    key = re.sub(r"[\s-]+", "_", str(preset or "").strip().lower())
+    key = spec.preset_aliases.get(key, key)
+    return key if key in spec.weighting_presets else None
+
+
+def _rescale_around(weights: Dict[str, float], fixed: Dict[str, float]) -> Dict[str, float]:
+    """Holds `fixed` weights at their stated value and shares the rest of 100% among the others."""
+    others = [k for k in weights if k not in fixed]
+    room = 100.0 - sum(fixed.values())
+    rest = sum(weights[k] for k in others)
+    if not others or room < 0:
+        return {**weights, **fixed}  # nothing left to adjust: the caller normalizes the whole set
+    share = {k: round(weights[k] * room / rest if rest > 0 else room / len(others), 2) for k in others}
+    largest = max(others, key=lambda k: share[k])
+    share[largest] = round(share[largest] + room - sum(share.values()), 2)  # rounding must not move a stated weight
+    return {**share, **fixed}
 
 
 def compute_weighted_average(pairs: List[Tuple[float, float]]) -> Optional[float]:
@@ -124,9 +134,7 @@ def resolve_weights(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]] = N
             "scorecard_area_weights": copy.deepcopy(default_preset["scorecard_area_weights"]),
         }
 
-    preset_raw = str(raw_cfg.get("preset") or "enterprise_default").strip().lower().replace(" ", "_").replace("-", "_")
-    preset_key = spec.preset_aliases.get(preset_raw, preset_raw)
-    base = spec.weighting_presets.get(preset_key, default_preset)
+    base = spec.weighting_presets.get(preset_key(spec, raw_cfg.get("preset")) or "", default_preset)
     actual_preset = base["preset"]
 
     p_weights = copy.deepcopy(base["practice_weights"])
@@ -187,9 +195,10 @@ def apply_weight_updates(
 ) -> Dict[str, Any]:
     """Applies preset and/or custom weight updates into `data[spec.weights_key]` normalized to 100.0%."""
     if preset:
-        p_key = str(preset).strip().lower().replace(" ", "_").replace("-", "_")
-        p_key = spec.preset_aliases.get(p_key, p_key)
-        base = spec.weighting_presets.get(p_key, spec.weighting_presets["enterprise_default"])
+        p_key = preset_key(spec, preset)
+        if p_key is None:
+            raise ValueError(f"Unknown weighting preset {preset!r}. Choose one of: {', '.join(spec.weighting_presets)}.")
+        base = spec.weighting_presets[p_key]
         resolved = {
             "preset": base["preset"],
             "is_custom": False,
@@ -207,31 +216,29 @@ def apply_weight_updates(
     p_weights = dict(resolved["practice_weights"])
     is_custom = bool(resolved["is_custom"])
 
-    if domain_updates:
-        for d_key, target_pct in domain_updates.items():
-            practices = spec.domain_to_practices.get(d_key)
-            if not practices:
-                continue
-            cur_dom_sum = sum(p_weights.get(p, 0.0) for p in practices)
-            t_val = max(0.0, float(target_pct))
-            if cur_dom_sum > 0:
-                factor = t_val / cur_dom_sum
-                for p in practices:
-                    p_weights[p] = round(p_weights.get(p, 0.0) * factor, 4)
-            else:
-                share = t_val / len(practices)
-                for p in practices:
-                    p_weights[p] = round(share, 4)
-            is_custom = True
+    pinned: Dict[str, float] = {}
+    for raw_k, val in (practice_updates or {}).items():
+        canon = canonical_practice_lookup(spec, raw_k)
+        if canon:
+            pinned[canon] = max(0.0, float(val))
+            if abs(p_weights.get(canon, 0.0) - pinned[canon]) > 0.05:
+                is_custom = True
 
-    if practice_updates:
-        for raw_k, val in practice_updates.items():
-            canon = canonical_practice_lookup(spec, raw_k)
-            if canon:
-                new_val = max(0.0, float(val))
-                if abs(p_weights.get(canon, 0.0) - new_val) > 0.05:
-                    is_custom = True
-                p_weights[canon] = new_val
+    fixed = dict(pinned)
+    for d_key, target_pct in (domain_updates or {}).items():
+        practices = spec.domain_to_practices.get(d_key)
+        if not practices:
+            continue
+        free = [p for p in practices if p not in pinned]
+        room = max(0.0, max(0.0, float(target_pct)) - sum(pinned.get(p, 0.0) for p in practices))
+        current = sum(p_weights.get(p, 0.0) for p in free)
+        for p in free:
+            fixed[p] = round(p_weights.get(p, 0.0) * room / current if current > 0 else room / len(free), 2)
+        if free:
+            fixed[free[0]] = round(fixed[free[0]] + room - sum(fixed[p] for p in free), 2)
+        is_custom = True
+    if fixed:
+        p_weights = _rescale_around(p_weights, fixed)
 
     norm_p = normalize_weights(p_weights, list(spec.default_practice_weights.keys()))
     norm_d = rollup_domain_weights(spec, norm_p)
@@ -277,6 +284,20 @@ def format_domain_weights_note(spec: CyberFrameworkSpec, weights: Mapping[str, A
     return f"Weights ({preset_lbl}): " + ", ".join(parts)
 
 
+# A sector only selects a preset when the text talks about weighting; "our cloud risk profile" does not.
+_PRESET_NOUN = r"(?:weight(?:s|ing|ings|ed)?|presets?|unweighted|(?:weighting|industry|sector|scoring)\s+profile)\b"
+_PRESET_VERB = r"\b(?:use|apply|adopt|select|choose|set|switch\s+to|change\s+to)\s+(?:the\s+|an?\s+)?"
+_PRESET_WORDS = (
+    ("critical_infrastructure_ot", r"critical\s+infra\w*|energy|utility|utilities|ot|ics|manufacturing"),
+    ("regulated_banking", r"(?:regulated\s+)?bank(?:ing)?|financial\s+services"),
+    ("healthcare", r"healthcare|clinical|hipaa|hospital"),
+    ("cloud_saas_digital", r"cloud[\s-]native|cloud|saas|digital[\s-]native"),
+    ("public_sector", r"public\s+sector|government|federal|defen[cs]e"),
+    ("equal", r"equal(?:ly)?"),
+    ("enterprise_default", r"default|reset|enterprise\s+default"),
+)
+
+
 def parse_weight_updates_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, Any]:
     result: Dict[str, Any] = {
         "preset": None,
@@ -287,21 +308,20 @@ def parse_weight_updates_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[
     if not text or not re.search(r"weight|preset|profile|equal|unweighted", text, re.IGNORECASE):
         return result
 
-    tl = text.lower()
-    if re.search(r"critical\s+infra|energy|utility|utilities|\bot\b.*weight|ics\s+weight|manufacturing\s+weight", tl):
-        result["preset"] = "critical_infrastructure_ot"
-    elif re.search(r"regulated\s+bank|banking\s+weight|financial\s+services", tl):
-        result["preset"] = "regulated_banking"
-    elif re.search(r"healthcare|clinical|hipaa|hospital", tl):
-        result["preset"] = "healthcare"
-    elif re.search(r"cloud[\s-]native|saas|digital[\s-]native", tl):
-        result["preset"] = "cloud_saas_digital"
-    elif re.search(r"public\s+sector|government|federal|defense", tl):
-        result["preset"] = "public_sector"
-    elif re.search(r"equal\s+weight|unweighted", tl):
+    # Only sentences about weighting count: "MFA is 80%" next to one is a KPI, not a weight.
+    text = ". ".join(
+        part for part in re.split(r"[;\n]+|\.(?!\d)", text)
+        if re.search(r"weight|preset|profile|equal|unweighted", part, re.IGNORECASE)
+    )
+
+    for key, sector in _PRESET_WORDS:
+        named = rf"\b(?:{sector})\b"
+        if re.search(rf"{named}(?:[\s-]+\w+){{0,2}}[\s-]+{_PRESET_NOUN}|{_PRESET_NOUN}\s*(?::|=|to|for|as|using|with|is)?\s*(?:the\s+|an?\s+)?{named}|{_PRESET_VERB}{named}(?:[\s-]+\w+){{0,2}}[\s-]+profile", text, re.IGNORECASE):
+            result["preset"] = key
+            break
+
+    if result["preset"] is None and re.search(r"\bunweighted\b", text, re.IGNORECASE):
         result["preset"] = "equal"
-    elif re.search(r"default\s+weight|reset\s+.*weight|enterprise\s+default", tl):
-        result["preset"] = "enterprise_default"
 
     for d in spec.domains:
         for label in (d.display_name, d.short_name, d.code):
@@ -324,5 +344,10 @@ def parse_weight_updates_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[
         m = re.search(pat, text, re.IGNORECASE)
         if m:
             result["scorecard_updates"][area.id] = float(m.group(1))
+
+    if result["preset"] and any(result[k] for k in ("domain_updates", "practice_updates", "scorecard_updates")):
+        # "Set the weight for OT asset inventory to 10%" names an item, not the OT preset.
+        if not re.search(r"\b(?:weights|weightings?|presets?|profile)\b", text, re.IGNORECASE):
+            result["preset"] = None
 
     return result

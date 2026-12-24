@@ -5,6 +5,7 @@ Assessments (C2M2 v2.1 & NIST CSF 2.0).
 from __future__ import annotations
 
 import os
+import textwrap
 from typing import Any, Dict, List, Optional
 
 from pptx import Presentation
@@ -33,6 +34,20 @@ from .validation import (
 def _rgb(hex_str: str) -> RGBColor:
     h = hex_str.lstrip("#")
     return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _add_picture_fit(slide: Any, path: str, left: float, top: float, width: float, height: float) -> None:
+    """Places a picture as large as fits inside the box, centred, whatever its proportions."""
+    pic = slide.shapes.add_picture(path, Inches(left), Inches(top))
+    scale = min(Inches(width) / pic.width, Inches(height) / pic.height)
+    pic.width, pic.height = int(pic.width * scale), int(pic.height * scale)
+    pic.left = Inches(left) + (Inches(width) - pic.width) // 2
+    pic.top = Inches(top) + (Inches(height) - pic.height) // 2
+
+
+def _short(value: Any, limit: int) -> str:
+    """Cuts at a word boundary, with an ellipsis so the reader can see text is missing."""
+    return textwrap.shorten(str(value or ""), limit, placeholder="…")
 
 
 def _add_slide_chrome(
@@ -135,9 +150,11 @@ def _add_kpi_tile(slide: Any, left: float, top: float, width: float, height: flo
         p3.space_before = Pt(2)
 
 
-def _add_styled_table(slide: Any, left: float, top: float, width: float, height: float, headers: List[str], rows: List[List[str]], header_hex: str) -> None:
+def _add_styled_table(slide: Any, left: float, top: float, width: float, height: float, headers: List[str], rows: List[List[str]], header_hex: str, col_widths: Optional[List[float]] = None) -> None:
     tbl_shape = slide.shapes.add_table(len(rows) + 1, len(headers), Inches(left), Inches(top), Inches(width), Inches(height))
     tbl = tbl_shape.table
+    for ci, share in enumerate(col_widths or []):
+        tbl.columns[ci].width = int(Inches(width) * share / sum(col_widths))
     for ci, h in enumerate(headers):
         cell = tbl.cell(0, ci)
         cell.fill.solid()
@@ -323,13 +340,19 @@ def generate_cyber_deck(
     if bundle.get("executive_overview") and os.path.isfile(bundle["executive_overview"]):
         slide_num += 1
         s3 = _add_slide_chrome(prs, spec, f"{spec.short_name} Maturity Dashboard", f"Composite & {spec.group_label_singular.lower()}-level posture vs. target and illustrative benchmark", org_name, slide_num)
-        s3.shapes.add_picture(bundle["executive_overview"], Inches(0.6), Inches(1.1), width=Inches(12.1))
+        _add_picture_fit(s3, bundle["executive_overview"], 0.6, 1.05, 12.1, 5.95)
 
     # Slide 4: Practice / Category Heatmap
     if bundle.get("practice_heatmap") and os.path.isfile(bundle["practice_heatmap"]):
         slide_num += 1
         s4 = _add_slide_chrome(prs, spec, f"{spec.item_label_plural} RAG Priority Heatmap", "Ordered from weakest maturity gap to strongest capability", org_name, slide_num)
-        s4.shapes.add_picture(bundle["practice_heatmap"], Inches(0.8), Inches(1.05), height=Inches(5.85))
+        _add_picture_fit(s4, bundle["practice_heatmap"], 0.6, 1.05, 12.1, 5.95)
+
+    # Maturity trend (only when earlier assessment periods were captured)
+    if bundle.get("maturity_trend") and os.path.isfile(bundle["maturity_trend"]):
+        slide_num += 1
+        st = _add_slide_chrome(prs, spec, "Maturity Trend", "Overall score by assessment period — planned periods are dashed", org_name, slide_num)
+        _add_picture_fit(st, bundle["maturity_trend"], 0.6, 1.05, 12.1, 5.95)
 
     # Slide 5: 5-Dimension Diagnostics (if captured)
     dim_sum = summarize_dimension_bottlenecks(spec, data)
@@ -337,7 +360,7 @@ def generate_cyber_deck(
         slide_num += 1
         s5 = _add_slide_chrome(prs, spec, "5-Dimension Systemic Diagnostics", f"Weakest: {dim_sum['weakest_dimension']} ({dim_sum['weakest_avg']:.2f}/4.0)  |  Strongest: {dim_sum['strongest_dimension']} ({dim_sum['strongest_avg']:.2f}/4.0)", org_name, slide_num)
         if bundle.get("dimension_radar") and os.path.isfile(bundle["dimension_radar"]):
-            s5.shapes.add_picture(bundle["dimension_radar"], Inches(0.5), Inches(1.15), height=Inches(5.6))
+            _add_picture_fit(s5, bundle["dimension_radar"], 0.4, 1.1, 6.2, 5.85)
         dim_rows = [
             [d["dimension"], f"{d['current_avg']:.2f}", f"{d['target_avg']:.2f}" if d.get("target_avg") is not None else "—", f"{d['gap']:+.2f}" if d.get("gap") is not None else "—"]
             for d in dim_sum["dimensions"]
@@ -351,12 +374,12 @@ def generate_cyber_deck(
         slide_num += 1
         s6 = _add_slide_chrome(prs, spec, "Operational Security Telemetry & Top Risks", "Separated KPI performance, Fragile Heroics / Paper Compliance signals, and top risks", org_name, slide_num)
         if corr:
-            k_rows = [[c["kpi_label"][:34], c["kpi_value"], c["kpi_status"], c["classification"]] for c in corr[:7]]
-            _add_styled_table(s6, 0.5, 1.15, 12.3, 2.75, ["Security KPI", "Observed", "KPI Status", "Capability Correlation"], k_rows, spec.accent_color_hex)
+            k_rows = [[_short(c["kpi_label"], 60), c["kpi_value"], c["kpi_status"], c["classification"]] for c in corr[:7]]
+            _add_styled_table(s6, 0.5, 1.15, 12.3, 2.75, ["Security KPI", "Observed", "KPI Status", "Capability Correlation"], k_rows, spec.accent_color_hex, [4.6, 1.6, 2.2, 3.9])
         if risks:
-            r_rows = [[r.get("id", ""), r.get("severity", ""), str(r.get("title", ""))[:46], str(r.get("impact", ""))[:58]] for r in risks[:4]]
+            r_rows = [[r.get("id", ""), r.get("severity", ""), _short(r.get("title"), 85), _short(r.get("impact"), 58)] for r in risks[:4]]
             top_r = 4.2 if corr else 1.25
-            _add_styled_table(s6, 0.5, top_r, 12.3, 2.55, ["Risk ID", "Severity", "Top Risk", "Impact"], r_rows, "#991B1B")
+            _add_styled_table(s6, 0.5, top_r, 12.3, 2.55, ["Risk ID", "Severity", "Top Risk", "Impact"], r_rows, "#991B1B", [1.0, 1.2, 6.6, 3.5])
 
     # Slide 7: Priority Recommendations
     recs = rank_recommendations_by_profile(spec, data)
@@ -367,14 +390,14 @@ def generate_cyber_deck(
             [
                 str(r.get("id") or r.get("recommendation_id") or ""),
                 str(r.get("priority") or ""),
-                str(r.get("title") or "")[:44],
+                _short(r.get("title"), 110),
                 str(r.get("effort") or "—"),
                 str(r.get("horizon") or "—"),
-                str(r.get("financial_impact") or r.get("operational_impact") or "—")[:28],
+                _short(r.get("financial_impact") or r.get("operational_impact") or "—", 130),
             ]
             for r in recs[:8]
         ]
-        _add_styled_table(s7, 0.5, 1.15, 12.3, 5.5, ["ID", "Priority", "Recommendation", "Effort", "Horizon", "Indicative Value (Gross)"], r_rows, spec.primary_color_hex)
+        _add_styled_table(s7, 0.5, 1.15, 12.3, 5.5, ["ID", "Priority", "Recommendation", "Effort", "Horizon", "Indicative Value (Gross)"], r_rows, spec.primary_color_hex, [0.9, 0.8, 4.2, 0.9, 1.2, 4.3])
 
     # Slide 8: Phased Roadmap
     roadmap = get_captured_roadmap_phases(data)

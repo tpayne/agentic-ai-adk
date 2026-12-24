@@ -1037,9 +1037,9 @@
   "executive_summary": {
     "overall_maturity": "Tier 3",
     "maturity_score": 2.6,
-    "target_maturity_score": 3.53,
-    "future_maturity_score": 3.53,
-    "industry_benchmark_score": 2.75,
+    "target_maturity_score": 3.54,
+    "future_maturity_score": 3.54,
+    "industry_benchmark_score": 2.18,
     "overall_confidence_pct": 95.7,
     "annual_security_spend_estimate": "$12.8M USD",
     "annual_security_spend_usd": 12800000.0,
@@ -1067,7 +1067,7 @@
       "Non-human service tokens and 26% of privileged accounts remain outside automated PAM/federation (PR.AA).",
       "Incomplete SaaS/mainframe SIEM ingestion and alert noise keep MTTD at 14 hours (DE.CM/DE.AE)."
     ],
-    "executive_takeaway": "Northstar Financial Group operates at a weighted NIST CSF 2.0 composite score of 2.60/4.0 (Tier 3), trailing the illustrative regulated financial benchmark (2.75/4.0). Closing GV.SC supply chain gaps, PR.AA non-human identity risks, DE.CM log blind spots, and RC.RP recovery verification lifts posture to 3.53/4.0 (Tier 4 Adaptive) with gross unvalidated expected annual value of $2.11M\u2013$3.92M USD (expected $3.01M USD).",
+    "executive_takeaway": "Northstar Financial Group operates at a weighted NIST CSF 2.0 composite score of 2.60/4.0 (Tier 3), above the illustrative reference benchmark (2.18/4.0) but short of its 12-month target. Closing GV.SC supply chain gaps, PR.AA non-human identity risks, DE.CM log blind spots, and RC.RP recovery verification lifts posture to 3.54/4.0 (Tier 4 Adaptive) with gross unvalidated expected annual value of $2.11M\u2013$3.92M USD (expected $3.01M USD).",
     "top_10_priority_actions": [
       "REC-01: Automated Third-Party Supply Chain Risk Monitoring & FinTech Security Gates (0-90 Days)",
       "REC-02: Full Phishing-Resistant MFA, PAM Expansion & Workload Identity Federation (0-90 Days)",

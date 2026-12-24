@@ -6,10 +6,13 @@ Exports and imports a rich Excel workbook (.xlsx) with:
 - Executive Scorecard (live Excel weighted formulas + native BarChart)
 - Weighting & Profiles (editable percentage weights normalized to 100%)
 - Overview & Scope tab + grouped Domain/Function questionnaire tabs (dropdowns, conditional formatting, formulas)
-- 5-Dimension Diagnostics tab (0-4 per dimension -> derived framework score)
+- 5-Dimension Diagnostics tab (current and target, 0-4 per dimension -> derived framework score)
 - Operational Security KPIs & Fragile Heroics / Paper Compliance tab
-- Findings, Recommendations & Roadmap tab
+- Findings, Recommendations, Roadmap and Stakeholder Interviews tabs
 - Observable Evidence & Methodology Reference tab
+
+Values shown on more than one tab carry the exported value in a hidden column, so the import can
+tell which copy was edited.
 """
 
 from __future__ import annotations
@@ -31,7 +34,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from process_toolkit import paths
 
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
-from .simulation import parse_incident_count, parse_money_to_usd
+from .areas import find_domain, find_item
+from .parsing import kpi_range_issue, parse_kpi_value
 from .spec import (
     ASSESSMENT_EFFORT_TIERS,
     CYBER_DIMENSION_DEFINITIONS,
@@ -56,6 +60,51 @@ from .validation import (
 from .weights import canonical_practice_lookup, compute_weighted_average, resolve_weights
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturitySpreadsheet")
+
+
+_FINDINGS_TAB = "Findings"
+_RECS_TAB = "Recommendations"
+_ROADMAP_TAB = "Roadmap"
+_INTERVIEWS_TAB = "Stakeholder Interviews"
+_EXPORTED = "Exported Value"
+_BASIS = "Rating Basis"
+_INHERITED = "Inherited (provisional)"
+_ROADMAP_PHASES = (
+    ("phase_1_quick_wins", "Phase 1 - Quick Wins (0-90 days)"),
+    ("phase_2_foundations", "Phase 2 - Foundations (3-6 months)"),
+    ("phase_3_scale_and_culture", "Phase 3 - Scale & Culture (6-12 months)"),
+)
+_DIM_COLUMN_LABELS = {
+    "governance": "Policy & Gov", "process": "Process", "people": "Workforce", "automation": "Automation", "metrics": "Verification",
+}
+# The Assessor and Assessment Date can only be entered on the cover; the rest repeat the Overview tab.
+_COVER_FIELDS = {
+    "Organization": "document_metadata.organization_name",
+    "Assessment Scope": "document_metadata.scope",
+    "Assessor": "document_metadata.assessor",
+    "Assessment Date": "document_metadata.assessment_date",
+}
+
+
+def _record_tabs(spec: CyberFrameworkSpec) -> Tuple[Tuple[str, str, str, Tuple[Tuple[str, str, int], ...]], ...]:
+    """(tab title, data key, ID prefix, ((header, field, width), ...)) for each list of records."""
+    group, item = spec.group_label_singular, spec.item_label_singular
+    return (
+        (_FINDINGS_TAB, "observations_and_findings", "FIND", (
+            ("ID", "id", 12), (group, "domain", 32), ("Severity", "severity", 12), ("Title", "title", 40),
+            ("Description", "description", 60), ("Business Impact", "business_impact", 40),
+        )),
+        (_RECS_TAB, "actionable_recommendations", "REC", (
+            ("ID", "id", 12), ("Priority", "priority", 10), (group, "domain", 32), (item, spec.item_name_field, 18),
+            ("Finding ID", "finding_id", 12), ("Title", "title", 44), ("Effort", "effort", 12), ("Horizon", "horizon", 14),
+            ("Benefit Low (USD)", "benefit_low_usd", 16), ("Benefit Expected (USD)", "benefit_expected_usd", 16),
+            ("Benefit High (USD)", "benefit_high_usd", 16), ("Owner", "owner", 22), ("Success Measure", "success_measure", 40),
+        )),
+        (_INTERVIEWS_TAB, "stakeholder_interviews", "SI", (
+            ("ID", "id", 12), ("Role", "role", 32), ("Cohort", "cohort", 20), ("Topic", "topic", 28),
+            ("Key Insights", "key_insights", 64), ("Self Rating", "self_rating", 16), ("Notes", "notes", 40),
+        )),
+    )
 
 
 def get_nested_val(data: Dict[str, Any], dotted_path: str) -> Any:
@@ -214,6 +263,36 @@ def _thin_border() -> Border:
     return Border(left=s, right=s, top=s, bottom=s)
 
 
+def _captured_kpi(spec: CyberFrameworkSpec, data: Dict[str, Any], field: str) -> Any:
+    value = (data.get("operational_kpis") or {}).get(field)
+    if not has_captured_value(value):
+        d_key, _ = spec.kpi_domain_map.get(field, ("", ""))
+        value = get_nested_val(data, f"{spec.domains_key}.{d_key}.{field}") if d_key else None
+    return value if has_captured_value(value) else ""
+
+
+def _write_record_tab(wb: Any, spec: CyberFrameworkSpec, title: str, headers: List[Tuple[str, int]], rows: List[Any]) -> Any:
+    """A tab of records with empty input rows below them for additions."""
+    ws = wb.create_sheet(title)
+    ws.sheet_properties.tabColor = spec.accent_color_hex.lstrip("#")
+    ws["A1"] = f"{spec.short_name} {title}"
+    ws["A1"].font = Font(name="Arial", size=12, bold=True, color=spec.primary_color_hex.lstrip("#"))
+    ws["A2"] = "Edit any yellow cell or add rows at the bottom. Leave the ID empty on a new row; an emptied cell keeps the saved value."
+    ws["A2"].font = Font(name="Arial", size=8, italic=True, color="64748B")
+    for ci, (header, width) in enumerate(headers, start=1):
+        _style_header(ws.cell(row=3, column=ci, value=header), spec.primary_color_hex)
+        ws.column_dimensions[get_column_letter(ci)].width = width
+    for rn, values in enumerate([*rows, *([None] * len(headers) for _ in range(10))], start=4):
+        for ci, val in enumerate(values, start=1):
+            c = ws.cell(row=rn, column=ci, value=val)
+            c.font = Font(name="Arial", size=9)
+            c.border = _thin_border()
+            c.alignment = Alignment(vertical="top", wrap_text=True)
+            c.fill = PatternFill(start_color="FFFBEB", end_color="FFFBEB", fill_type="solid")
+    ws.freeze_panes = "A4"
+    return ws
+
+
 def export_spreadsheet(
     spec: CyberFrameworkSpec,
     data: Optional[Dict[str, Any]] = None,
@@ -271,6 +350,8 @@ def export_spreadsheet(
         c2.font = Font(name="Arial", size=10, color="1E293B")
         c1.border = c2.border = border
         c2.alignment = Alignment(wrap_text=True)
+        if k in _COVER_FIELDS:
+            c2.fill = input_fill
 
     # 2. Executive Scorecard
     ws_sc = wb.create_sheet("Executive Scorecard")
@@ -373,7 +454,7 @@ def export_spreadsheet(
     ws_wt.sheet_properties.tabColor = spec.secondary_color_hex.lstrip("#")
     ws_wt["A1"] = f"{spec.short_name} {spec.item_label_plural} & Configurable Percentage Weights"
     ws_wt["A1"].font = Font(name="Arial", size=13, bold=True, color=hdr_bg)
-    wt_headers = ["ID", spec.group_label_singular, spec.item_label_singular, "Weight (%)", "Current Score", "Target Score", "Ref. Benchmark", "Evidence Quality", "Notes / Evidence"]
+    wt_headers = ["ID", spec.group_label_singular, spec.item_label_singular, "Weight (%)", "Current Score", "Target Score", "Ref. Benchmark", "Evidence Quality", "Notes / Evidence", _BASIS, _EXPORTED]
     for ci, h in enumerate(wt_headers, start=1):
         _style_header(ws_wt.cell(row=3, column=ci, value=h), hdr_bg)
 
@@ -394,9 +475,11 @@ def export_spreadsheet(
             round(float(pw_map.get(p.name, p.default_weight)), 2),
             pr.get("current_score") if assessed else None,
             pr.get("target_score") if assessed else None,
-            p.industry_benchmark,
+            pr.get("benchmark_score", p.industry_benchmark),
             pr.get("evidence_quality") if assessed else "",
-            pr.get("notes") or pr.get("evidence") or ("" if blank_template else ""),
+            pr.get("notes") or pr.get("evidence") or "",
+            (_INHERITED if pr.get("rating_inherited") else "Assessed") if assessed else "",
+            pr.get("current_score") if assessed else None,
         ]
         for ci, val in enumerate(row_vals, start=1):
             c = ws_wt.cell(row=rn, column=ci, value=val)
@@ -406,10 +489,14 @@ def export_spreadsheet(
                 c.fill = input_fill
             elif idx % 2 == 1:
                 c.fill = zebra
-    for ci, w in enumerate((10, 32, 38, 12, 14, 14, 14, 24, 36), start=1):
+    for ci, w in enumerate((14, 32, 38, 12, 14, 14, 14, 24, 36, 20, 12), start=1):
         ws_wt.column_dimensions[get_column_letter(ci)].width = w
+    ws_wt.column_dimensions["K"].hidden = True
 
     # 4. Questionnaire Tabs
+    saved_answers = {
+        str(q.get("id")): q for q in (source_data.get("questionnaire_responses") or []) if isinstance(q, dict) and not blank_template
+    }
     for tab in spec.questionnaire_tabs:
         title = str(tab["title"])[:31]
         ws = wb.create_sheet(title)
@@ -456,8 +543,9 @@ def export_spreadsheet(
                 item.get("guidance", ""),
                 existing_val,
                 formula,
-                "" if blank_template else item.get("default_evidence_quality", ""),
-                "",
+                # Only what was recorded: a default here would be read back as captured evidence.
+                (saved_answers.get(str(item.get("id"))) or {}).get("evidence_quality", ""),
+                (saved_answers.get(str(item.get("id"))) or {}).get("notes", ""),
             ]
             for ci, val in enumerate(row_vals, start=1):
                 c = ws.cell(row=rn, column=ci, value=val)
@@ -493,6 +581,7 @@ def export_spreadsheet(
         f"Derived Score ({spec.scale_range_hint})",
         "Target Total (/20)",
         "Notes",
+        *(f"Target {_DIM_COLUMN_LABELS[k]} (0-4)" for k in CYBER_DIMENSION_KEYS),
     ]
     for ci, h in enumerate(dim_headers, start=1):
         _style_header(ws_dim.cell(row=3, column=ci, value=h), "4F46E5")
@@ -500,15 +589,16 @@ def export_spreadsheet(
     dim_rows = [] if blank_template else [r for r in (source_data.get("dimension_assessments") or []) if isinstance(r, dict)]
     span = spec.score_max - spec.score_min
     if not dim_rows:
-        # Provide starter rows for top practices in blank template
-        for p in spec.practices[:10]:
+        for p in spec.practices:
             dim_rows.append({spec.item_name_field: p.name, "target_group": "Enterprise-Wide"})
 
     for idx, rec in enumerate(dim_rows):
         rn = 4 + idx
         c_dict = rec.get("current_dimensions") if isinstance(rec.get("current_dimensions"), dict) else {}
+        t_dict = rec.get("target_dimensions") if isinstance(rec.get("target_dimensions"), dict) else {}
         vals = [
-            rec.get(spec.item_name_field) or rec.get("practice") or rec.get("category") or "",
+            rec.get(spec.item_name_field) or rec.get("practice") or rec.get("category")
+            or rec.get("domain") or rec.get("function") or rec.get("domain_key") or "",
             rec.get("target_group") or "Enterprise-Wide",
             rec.get("governance_current", c_dict.get("governance")),
             rec.get("process_current", c_dict.get("process")),
@@ -516,17 +606,18 @@ def export_spreadsheet(
             rec.get("automation_current", c_dict.get("automation")),
             rec.get("metrics_current", c_dict.get("metrics")),
             f'=IF(COUNT(C{rn}:G{rn})>0,SUM(C{rn}:G{rn}),"")',
-            f'=IF(ISNUMBER(H{rn}),ROUND({spec.score_min}+(H{rn}/20)*{span},2),"")',
-            rec.get("target_score") if isinstance(rec.get("target_score"), (int, float)) else "",
+            f'=IF(ISNUMBER(H{rn}),ROUND({spec.score_min}+(H{rn}/(4*COUNT(C{rn}:G{rn})))*{span},2),"")',
+            f'=IF(COUNT(L{rn}:P{rn})>0,SUM(L{rn}:P{rn}),"")',
             rec.get("notes") or rec.get("comments") or "",
+            *(rec.get(f"{k}_target", t_dict.get(k)) for k in CYBER_DIMENSION_KEYS),
         ]
         for ci, val in enumerate(vals, start=1):
             c = ws_dim.cell(row=rn, column=ci, value=val)
             c.font = Font(name="Arial", size=9)
             c.border = border
-            if ci in (3, 4, 5, 6, 7, 10, 11):
+            if ci in (3, 4, 5, 6, 7) or ci >= 11:
                 c.fill = input_fill
-    for ci, w in enumerate((38, 22, 14, 14, 14, 14, 14, 15, 16, 15, 30), start=1):
+    for ci, w in enumerate((38, 22, 14, 14, 14, 14, 14, 15, 16, 15, 30, 14, 14, 14, 14, 14), start=1):
         ws_dim.column_dimensions[get_column_letter(ci)].width = w
 
     # 6. Operational KPIs & Findings/Recommendations Tab
@@ -534,36 +625,53 @@ def export_spreadsheet(
     ws_kpi.sheet_properties.tabColor = "D97706"
     ws_kpi["A1"] = "Separated Cybersecurity Operational KPIs & Capability Correlation"
     ws_kpi["A1"].font = Font(name="Arial", size=12, bold=True, color=hdr_bg)
-    kpi_headers = ["KPI ID", "Security Metric", "Observed Value", "Benchmark (Illustrative)", "KPI Status", "Capability Score", "Correlation Classification"]
+    kpi_headers = ["KPI ID", "Security Metric", "Observed Value", "Benchmark (Illustrative)", "KPI Status", "Capability Score", "Correlation Classification", _EXPORTED]
     for ci, h in enumerate(kpi_headers, start=1):
         _style_header(ws_kpi.cell(row=3, column=ci, value=h), "D97706")
 
-    corr_rows = [] if blank_template else correlate_capability_vs_performance(spec, source_data, profile)
-    if corr_rows:
-        for idx, cr in enumerate(corr_rows):
-            rn = 4 + idx
-            for ci, val in enumerate((
-                cr["kpi_id"], cr["kpi_label"], cr["kpi_value"],
-                spec.operational_kpis().get(next((k for k, v in spec.operational_kpis().items() if v["kpi_id"] == cr["kpi_id"]), ""), {}).get("benchmark_value", ""),
-                cr["kpi_status"], cr["capability_score"], cr["classification"],
-            ), start=1):
-                c = ws_kpi.cell(row=rn, column=ci, value=val)
-                c.font = Font(name="Arial", size=9)
-                c.border = border
-        _apply_conditional_formatting(spec, ws_kpi, f"E4:E{3 + len(corr_rows)}")
-    else:
-        for idx, (k, meta) in enumerate(spec.operational_kpis().items()):
-            rn = 4 + idx
-            for ci, val in enumerate((meta["kpi_id"], meta["label"], "", meta["benchmark_value"], "", "", ""), start=1):
-                c = ws_kpi.cell(row=rn, column=ci, value=val)
-                c.font = Font(name="Arial", size=9)
-                c.border = border
-                if ci == 3:
-                    c.fill = input_fill
+    corr_by_id = {} if blank_template else {c["kpi_id"]: c for c in correlate_capability_vs_performance(spec, source_data, profile)}
+    kpis = spec.operational_kpis()
+    for idx, (k_field, meta) in enumerate(kpis.items()):
+        rn = 4 + idx
+        cr = corr_by_id.get(meta["kpi_id"]) or {}
+        observed = "" if blank_template else _captured_kpi(spec, source_data, k_field)
+        for ci, val in enumerate((
+            meta["kpi_id"], meta["label"], observed, meta["benchmark_value"],
+            cr.get("kpi_status", ""), cr.get("capability_score"), cr.get("classification", ""), observed,
+        ), start=1):
+            c = ws_kpi.cell(row=rn, column=ci, value=val)
+            c.font = Font(name="Arial", size=9)
+            c.border = border
+            if ci == 3:
+                c.fill = input_fill
+    _apply_conditional_formatting(spec, ws_kpi, f"E4:E{3 + len(kpis)}")
+    ws_kpi.column_dimensions["H"].hidden = True
     for ci, w in enumerate((12, 42, 18, 22, 16, 16, 30), start=1):
         ws_kpi.column_dimensions[get_column_letter(ci)].width = w
 
-    # 7. Methodology & Rubric Reference Tab
+    # 7. Findings, Recommendations, Roadmap & Stakeholder Interviews
+    for title, key, _, columns in _record_tabs(spec):
+        records = [] if blank_template else [r for r in (source_data.get(key) or []) if isinstance(r, dict)]
+        rows = []
+        for pos, rec in enumerate(records, start=1):
+            values = [rec.get(field) for _, field, _ in columns]
+            values[0] = rec.get("id") or f"#{pos}"
+            if key == "stakeholder_interviews" and not values[1]:
+                values[1] = rec.get("stakeholder_role")
+            rows.append([", ".join(map(str, v)) if isinstance(v, list) else v for v in values])
+        _write_record_tab(wb, spec, title, [(h, w) for h, _, w in columns], rows)
+        if title == _RECS_TAB:
+            roadmap = {} if blank_template or not isinstance(source_data.get("roadmap"), dict) else source_data["roadmap"]
+            lines = [
+                (label, str(ln)) for phase, label in _ROADMAP_PHASES
+                for ln in (roadmap.get(phase) if isinstance(roadmap.get(phase), list) else []) if has_captured_value(ln)
+            ]
+            ws_rm = _write_record_tab(wb, spec, _ROADMAP_TAB, [("Phase", 38), ("Action (start with its REC-xx ID)", 100)], lines)
+            dv = DataValidation(type="list", formula1='"' + ",".join(label for _, label in _ROADMAP_PHASES) + '"', allow_blank=True)
+            ws_rm.add_data_validation(dv)
+            dv.add(f"A4:A{ws_rm.max_row}")
+
+    # 8. Methodology & Rubric Reference Tab
     ws_ref = wb.create_sheet("Methodology & Rubric")
     ws_ref.sheet_properties.tabColor = "334155"
     ws_ref["A1"] = f"{spec.display_name} — Observable Maturity Criteria & Scoring Methodology"
@@ -601,6 +709,298 @@ def export_spreadsheet(
     }
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _row_values(cells: Any) -> List[Any]:
+    """Cell values, with a percent-formatted 0.95 read as the 95 it shows on screen."""
+    return [
+        round(c.value * 100.0, 6) if _is_number(c.value) and "%" in str(c.number_format or "") else c.value
+        for c in cells
+    ]
+
+
+def _text(value: Any) -> str:
+    if hasattr(value, "strftime"):  # a date typed into Excel
+        return value.strftime("%Y-%m-%d")
+    text = str(value if value is not None else "").strip()
+    return "" if text.startswith("<Enter ") else text
+
+
+class _WorkbookImport:
+    """Applies the tabs of one completed workbook to `data`. `seed` is what was saved before."""
+
+    def __init__(self, spec: CyberFrameworkSpec, data: Dict[str, Any], seed: Dict[str, Any]):
+        self.spec, self.data, self.seed = spec, data, seed
+        self.extracted = 0
+        self.errors: List[str] = []
+        self.warnings: List[str] = []
+        self.changed_fields: List[str] = []
+        self.answers: List[Dict[str, Any]] = []
+        self.cover: Dict[str, str] = {}
+        self.questionnaire_kpis: Dict[str, Any] = {}
+        self.kpi_tab: Dict[str, Tuple[Any, Any]] = {}
+        self.changed_dimension_items: List[str] = []
+        self.rescored: set = set()
+        self.id_to_item, self.id_to_target = build_item_maps(spec)
+
+    def _score(self, value: Any, where: str, lo: float, hi: float, hint: str) -> Optional[float]:
+        if not _is_number(value):
+            if _text(value):
+                self.errors.append(f"{where}={value!r} is not a number from {hint}.")
+            return None
+        if not lo <= float(value) <= hi:
+            self.errors.append(f"{where}={float(value):g} is outside {hint}.")
+            return None
+        return round(float(value), 2)
+
+    def _set(self, path: str, value: Any) -> None:
+        before = get_nested_val(self.seed, path)
+        shown = ", ".join(map(str, before)) if isinstance(before, list) else _text(before)
+        if shown != (", ".join(value) if isinstance(value, list) else _text(value)):
+            self.changed_fields.append(path)
+        set_nested_val(self.data, path, value)
+
+    def read_cover(self, rows: List[List[Any]]) -> None:
+        self.cover = {
+            _COVER_FIELDS[str(r[0]).strip()]: _text(r[1])
+            for r in rows if len(r) > 1 and str(r[0] or "").strip() in _COVER_FIELDS and _text(r[1])
+        }
+
+    def read_items(self, rows: List[List[Any]], headers: Dict[str, int]) -> None:
+        spec = self.spec
+        items = [r for r in (self.data.get(spec.items_key) or []) if isinstance(r, dict)]
+        by_id = {}
+        for r in items:
+            found = find_item(spec, r.get("id")) or find_item(spec, r.get(spec.item_name_field) or r.get("name"))
+            if found:
+                by_id[found.id] = r
+        saved_weights = resolve_weights(spec, self.data)["practice_weights"]
+        new_weights: Dict[str, float] = {}
+        for row in rows:
+            row = row + [None] * (11 - len(row))
+            p = find_item(spec, row[0])
+            if p is None:
+                continue
+            where = f"Weights & Practices '{p.id}'"
+            weight, current, target, quality, notes = row[3], row[4], row[5], _text(row[7]), _text(row[8])
+            if _is_number(weight) and weight >= 0 and abs(float(weight) - saved_weights.get(p.name, 0.0)) > 0.011:
+                new_weights[p.name] = float(weight)
+            cur = self._score(current, f"{where} current_score", spec.score_min, spec.score_max, spec.scale_range_hint)
+            tgt = self._score(target, f"{where} target_score", spec.score_min, spec.score_max, spec.scale_range_hint)
+            if cur is None:
+                continue
+            exported = row[headers[_EXPORTED]] if _EXPORTED in headers else None
+            inherited = _BASIS in headers and _text(row[headers[_BASIS]]) == _INHERITED
+            if inherited and _is_number(exported) and abs(cur - exported) < 0.005 and not quality and not notes:
+                # Still only the domain's rating, not an assessment of this item.
+                domain = self.data.setdefault(spec.domains_key, {}).setdefault(p.domain_data_key, {})
+                if not has_captured_value(domain.get("maturity")):
+                    domain["maturity"] = spec.score_to_level_fn(cur)
+                continue
+            previous = by_id.get(p.id)
+            entry = previous if previous is not None else {}
+            shown = exported if _is_number(exported) else self._saved_score(p.id)
+            entry.update({"id": p.id, spec.item_name_field: p.name, "name": p.name, "assessed": True})
+            entry.setdefault("domain", spec.domain_display_names.get(p.domain_key, p.domain_key))
+            entry["current_score"], entry["current_maturity"] = cur, spec.score_to_level_fn(cur)
+            if shown is None or abs(cur - float(shown)) >= 0.005:
+                self.rescored.add(p.id)
+                if isinstance(entry.get("current_dimensions"), dict) or shown is not None:
+                    entry["score_source"] = "explicit"
+            if tgt is not None:
+                entry["target_score"] = tgt
+                entry["target_maturity"] = spec.score_to_level_fn(tgt)
+            if quality:
+                entry["evidence_quality"] = quality
+            if notes:
+                entry["notes"] = notes
+            if previous is None:
+                items.append(entry)
+            self.extracted += 1
+        self.data[spec.items_key] = items
+        if new_weights:
+            from .weights import apply_weight_updates
+            apply_weight_updates(spec, self.data, practice_updates=new_weights)
+
+    def _saved_score(self, item_id: str) -> Optional[float]:
+        from .charts import resolve_profile
+        for d in resolve_profile(self.spec, self.seed)["domains"]:
+            for p in d["practices"]:
+                if p["id"] == item_id:
+                    return p["current_score"]
+        return None
+
+    def read_dimensions(self, rows: List[List[Any]], headers: Dict[str, int]) -> None:
+        from .update import find_dimension_row, set_dimension
+
+        spec = self.spec
+        dims = [r for r in (self.data.get("dimension_assessments") or []) if isinstance(r, dict)]
+        columns = [("current", k, 2 + i) for i, k in enumerate(CYBER_DIMENSION_KEYS)]
+        for k in CYBER_DIMENSION_KEYS:
+            col = headers.get(f"Target {_DIM_COLUMN_LABELS[k]} (0-4)")
+            if col is not None:
+                columns.append(("target", k, col))
+        for row in rows:
+            label = _text(row[0] if row else None)
+            if not label:
+                continue
+            scores = {
+                (when, k): self._score(row[col], f"5-Dimension Diagnostics '{label}' {when} {k}", 0.0, 4.0, "0 to 4")
+                for when, k, col in columns if col < len(row)
+            }
+            scores = {key: v for key, v in scores.items() if v is not None}
+            if not scores:
+                continue
+            item = find_item(spec, label)
+            d_key = None if item else find_domain(spec, label)
+            if item is None and d_key is None:
+                self.errors.append(f"5-Dimension Diagnostics '{label}' is not a known {spec.item_label_singular.lower()} or {spec.group_label_singular.lower()}.")
+                continue
+            group = _text(row[1] if len(row) > 1 else None) or "Enterprise-Wide"
+            rec = find_dimension_row(spec, dims, item.id if item else d_key, group)
+            if rec is None:
+                rec = {spec.item_name_field: item.name} if item else {"domain": spec.domain_display_names[d_key], "domain_key": d_key}
+                rec["target_group"] = group
+                dims.append(rec)
+            before = {(w, k): rec.get(f"{k}_{w}", (rec.get(f"{w}_dimensions") or {}).get(k)) for w, k in scores}
+            for (when, k), v in scores.items():
+                set_dimension(rec, when, k, v)
+            if len(row) > 10 and _text(row[10]):
+                rec["notes"] = _text(row[10])
+            if item and before != scores:
+                self.changed_dimension_items.append(item.id)
+            self.extracted += 1
+        self.data["dimension_assessments"] = dims
+
+    def read_kpis(self, rows: List[List[Any]], headers: Dict[str, int]) -> None:
+        by_id = {meta["kpi_id"]: k for k, meta in CYBER_OPERATIONAL_KPI_BENCHMARKS.items()}
+        col = headers.get(_EXPORTED)
+        for row in rows:
+            field = by_id.get(_text(row[0] if row else None))
+            if field and len(row) > 2 and _text(row[2]):
+                exported = row[col] if col is not None and col < len(row) else _captured_kpi(self.spec, self.seed, field)
+                self.kpi_tab[field] = (row[2], exported)
+
+    def read_records(self, title: str, rows: List[List[Any]], headers: Dict[str, int]) -> None:
+        from .update import upsert_record
+
+        _, key, prefix, columns = next(t for t in _record_tabs(self.spec) if t[0] == title)
+        records = self.data.get(key) if isinstance(self.data.get(key), list) else []
+        saved = list(records)
+        for row in rows:
+            rec: Dict[str, Any] = {}
+            for header, field, _ in columns:
+                col = headers.get(header)
+                value = row[col] if col is not None and col < len(row) else None
+                if _text(value):
+                    rec[field] = value if _is_number(value) else _text(value)
+            ref = str(rec.pop("id", ""))
+            if not rec:
+                continue
+            position = re.fullmatch(r"#(\d+)", ref)
+            if position and int(position.group(1)) <= len(saved) and isinstance(saved[int(position.group(1)) - 1], dict):
+                target = saved[int(position.group(1)) - 1]
+            else:
+                target = next((r for r in records if isinstance(r, dict) and ref and str(r.get("id") or "") == ref), None)
+            if target is None:
+                upsert_record(records, {"id": "" if position else ref, **rec}, prefix)
+            else:
+                # Unedited list cells ("FIND-01, FIND-02") keep their list.
+                target.update({
+                    k: v for k, v in rec.items()
+                    if not (isinstance(target.get(k), list) and ", ".join(map(str, target[k])) == v)
+                    and not (k == "role" and target.get("stakeholder_role") == v)
+                })
+            self.extracted += 1
+        self.data[key] = records
+
+    def read_roadmap(self, rows: List[List[Any]]) -> None:
+        by_label = {label: phase for phase, label in _ROADMAP_PHASES}
+        phases: Dict[str, List[str]] = {}
+        for row in rows:
+            label, action = (_text(v) for v in (row + [None, None])[:2])
+            if not action:
+                continue
+            m = re.search(r"\b([123])\b", label)
+            phase = by_label.get(label) or (_ROADMAP_PHASES[int(m.group(1)) - 1][0] if m else None)
+            if phase is None:
+                self.errors.append(f"Roadmap action '{action[:60]}' needs a phase (1, 2 or 3).")
+                continue
+            phases.setdefault(phase, []).append(action)
+            self.extracted += 1
+        if phases:
+            roadmap = self.data["roadmap"] = {**(self.data.get("roadmap") or {})}
+            for phase, _ in _ROADMAP_PHASES:  # an action moved to another phase must leave the first one
+                roadmap[phase] = phases.get(phase, [])
+
+    def read_questionnaire(self, title: str, rows: List[List[Any]]) -> None:
+        for row in rows:
+            qid = _text(row[0] if row else None)
+            item = self.id_to_item.get(qid)
+            answer = row[5] if len(row) > 5 else None
+            if item is None or not _text(answer):
+                continue
+            path = self.id_to_target.get(qid) or ""
+            leaf = path.split(".")[-1]
+            if leaf in CYBER_OPERATIONAL_KPI_BENCHMARKS:
+                self.questionnaire_kpis[leaf] = answer
+            elif path == "document_metadata.security_platforms":
+                self._set(path, [s.strip() for s in _text(answer).split(",") if s.strip()])
+            elif path:
+                self._set(path, _text(answer))
+            self.extracted += 1
+            self.answers.append({
+                "id": qid,
+                "domain": title,
+                "topic": item.get("topic", ""),
+                "response": _text(answer),
+                "evidence_quality": _text(row[7]) if len(row) > 7 else "",
+                "notes": _text(row[8]) if len(row) > 8 else "",
+            })
+
+    def finish(self) -> None:
+        """Settles values that appear on more than one tab, once every tab has been read."""
+        from .update import set_kpi_value, sync_item_dimensions
+
+        for path, value in self.cover.items():
+            on_overview = any(self.id_to_target.get(a["id"]) == path for a in self.answers)
+            edited_here = value != _text(get_nested_val(self.seed, path))
+            if not on_overview or (edited_here and path not in self.changed_fields):
+                self._set(path, value)
+                self.extracted += 1
+
+        for field in dict.fromkeys([*self.questionnaire_kpis, *self.kpi_tab]):
+            asked = self.questionnaire_kpis.get(field)
+            listed, exported = self.kpi_tab.get(field, (None, None))
+            asked_n, listed_n, exported_n = (parse_kpi_value(field, v) for v in (asked, listed, exported))
+            value = listed if listed is not None else asked
+            if asked is not None and listed is not None and asked_n != listed_n:
+                if listed_n == exported_n:
+                    value = asked  # only the questionnaire tab was edited
+                elif asked_n != exported_n:
+                    self.warnings.append(
+                        f"{field} was changed to {_text(asked)} on its questionnaire tab and to {_text(listed)} on 'Security KPIs & Risks'; used {_text(listed)}."
+                    )
+            issue = kpi_range_issue(field, value)
+            if issue:
+                self.errors.append(f"{issue}.")
+                continue
+            set_kpi_value(self.spec, self.data, field, value)
+            if field in self.kpi_tab:
+                self.extracted += 1
+
+        for item_id in dict.fromkeys(self.changed_dimension_items):
+            if item_id not in self.rescored:  # a score typed over in the same workbook is the later word
+                sync_item_dimensions(self.spec, self.data, item_id)
+
+        if self.answers:
+            answered = {a["id"] for a in self.answers}
+            earlier = [q for q in (self.data.get("questionnaire_responses") or []) if isinstance(q, dict) and str(q.get("id")) not in answered]
+            self.data["questionnaire_responses"] = [*earlier, *self.answers]
+
+
 def import_spreadsheet(
     spec: CyberFrameworkSpec,
     file_path: str,
@@ -618,171 +1018,27 @@ def import_spreadsheet(
         return {"status": "ERROR", "error": f"Failed to open workbook '{file_path}': {e}"}
 
     data = load_master_json(spec) if seed_from_baseline else load_template(spec)
-    id_to_item, id_to_target = build_item_maps(spec)
-    extracted_count = 0
-    q_responses: List[Dict[str, Any]] = []
-    validation_errors: List[str] = []
-    kpi_id_to_field = {meta["kpi_id"]: k_key for k_key, meta in CYBER_OPERATIONAL_KPI_BENCHMARKS.items()}
-
-    # Parse questionnaire sheets by matching Q-ID column
+    seed = copy.deepcopy(data)
+    imp = _WorkbookImport(spec, data, seed)
     for ws in wb.worksheets:
-        if ws.title in ("Cover & Guide", "Executive Scorecard", "Methodology & Rubric"):
-            continue
-        if ws.title == "Weights & Practices":
-            existing_items = [r for r in (data.get(spec.items_key) or []) if isinstance(r, dict)]
-            existing_by_key: Dict[str, Dict[str, Any]] = {}
-            for er in existing_items:
-                for ek in (er.get("id"), er.get(spec.item_name_field), er.get("name")):
-                    if ek:
-                        existing_by_key[str(ek).strip().lower()] = er
-            p_assessments: List[Dict[str, Any]] = []
-            custom_weights: Dict[str, float] = {}
-            for row in ws.iter_rows(min_row=4, values_only=True):
-                if not row or not row[0]:
-                    continue
-                pid = str(row[0]).strip()
-                dom = str(row[1] or "").strip()
-                pname = str(row[2] or "").strip()
-                w_val = row[3] if len(row) > 3 else None
-                cur_v = row[4] if len(row) > 4 else None
-                tgt_v = row[5] if len(row) > 5 else None
-                eq_v = str(row[7] or "").strip() if len(row) > 7 else ""
-                notes_v = str(row[8] or "").strip() if len(row) > 8 else ""
-                if isinstance(w_val, (int, float)) and not isinstance(w_val, bool) and float(w_val) >= 0:
-                    custom_weights[pname] = float(w_val)
-                if isinstance(cur_v, (int, float)) and not isinstance(cur_v, bool):
-                    cf = float(cur_v)
-                    if not (spec.score_min <= cf <= spec.score_max):
-                        validation_errors.append(
-                            f"Weights & Practices '{pid}' current_score={cf} is outside {spec.scale_range_hint}."
-                        )
-                        continue
-                    prev = existing_by_key.get(pid.lower()) or existing_by_key.get(pname.lower())
-                    entry: Dict[str, Any] = copy.deepcopy(prev) if isinstance(prev, dict) else {}
-                    entry.update({
-                        "id": pid,
-                        spec.item_name_field: pname,
-                        "name": pname,
-                        "domain": entry.get("domain") or dom,
-                        "assessed": True,
-                        "current_score": round(cf, 2),
-                        "current_maturity": spec.score_to_level_fn(cf),
-                    })
-                    if isinstance(tgt_v, (int, float)) and not isinstance(tgt_v, bool):
-                        tf_v = float(tgt_v)
-                        if not (spec.score_min <= tf_v <= spec.score_max):
-                            validation_errors.append(
-                                f"Weights & Practices '{pid}' target_score={tf_v} is outside {spec.scale_range_hint}."
-                            )
-                        else:
-                            entry["target_score"] = round(tf_v, 2)
-                    if eq_v:
-                        entry["evidence_quality"] = eq_v
-                    if notes_v:
-                        entry["notes"] = notes_v
-                    p_assessments.append(entry)
-                    extracted_count += 1
-            if p_assessments:
-                # Preserve any untouched baseline items not present in the imported rows
-                seen_ids = {str(x.get("id") or "").strip().lower() for x in p_assessments if x.get("id")}
-                for er in existing_items:
-                    eid = str(er.get("id") or "").strip().lower()
-                    if eid and eid not in seen_ids:
-                        p_assessments.append(er)
-                data[spec.items_key] = p_assessments
-            if custom_weights:
-                from .weights import apply_weight_updates
-                apply_weight_updates(spec, data, practice_updates=custom_weights)
-            continue
-
-        if ws.title == "5-Dimension Diagnostics":
-            existing_dims = [r for r in (data.get("dimension_assessments") or []) if isinstance(r, dict)]
-            dim_by_name = {
-                str(r.get(spec.item_name_field) or r.get("domain") or "").strip().lower(): r
-                for r in existing_dims
-            }
-            dim_list: List[Dict[str, Any]] = []
-            for row in ws.iter_rows(min_row=4, values_only=True):
-                if not row or not row[0]:
-                    continue
-                vals = [row[i] if len(row) > i else None for i in range(2, 7)]
-                if not any(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
-                    continue
-                item_lbl = str(row[0]).strip()
-                prev_d = dim_by_name.get(item_lbl.lower())
-                rec: Dict[str, Any] = copy.deepcopy(prev_d) if isinstance(prev_d, dict) else {}
-                rec[spec.item_name_field] = item_lbl
-                rec["target_group"] = str(row[1] or rec.get("target_group") or "Enterprise-Wide").strip()
-                for k, v in zip(CYBER_DIMENSION_KEYS, vals):
-                    if isinstance(v, (int, float)) and not isinstance(v, bool):
-                        fv = float(v)
-                        if not (0.0 <= fv <= 4.0):
-                            validation_errors.append(
-                                f"5-Dimension Diagnostics '{item_lbl}' {k}={fv} must be between 0 and 4."
-                            )
-                        else:
-                            rec[f"{k}_current"] = fv
-                            if isinstance(rec.get("current_dimensions"), dict):
-                                rec["current_dimensions"][k] = fv
-                if len(row) > 10 and row[10]:
-                    rec["notes"] = str(row[10]).strip()
-                dim_list.append(rec)
-                extracted_count += 1
-            if dim_list:
-                data["dimension_assessments"] = dim_list
-            continue
-
-        if ws.title == "Security KPIs & Risks":
-            op_kpis = data.setdefault("operational_kpis", {})
-            for row in ws.iter_rows(min_row=4, values_only=True):
-                if not row or not row[0]:
-                    continue
-                kid = str(row[0]).strip()
-                if kid in kpi_id_to_field:
-                    raw_v = row[2] if len(row) > 2 else None
-                    if raw_v is not None and str(raw_v).strip() and not str(raw_v).strip().startswith("<Enter "):
-                        k_field = kpi_id_to_field[kid]
-                        op_kpis[k_field] = raw_v
-                        d_key, _ = spec.kpi_domain_map.get(k_field, ("", ""))
-                        if d_key:
-                            set_nested_val(data, f"{spec.domains_key}.{d_key}.{k_field}", str(raw_v).strip())
-                        extracted_count += 1
-            continue
-
-        # Standard questionnaire sheet
-        for row in ws.iter_rows(min_row=4, values_only=True):
-            if not row or not row[0]:
-                continue
-            qid = str(row[0]).strip()
-            if qid not in id_to_item:
-                continue
-            raw_ans = row[5] if len(row) > 5 else None
-            if raw_ans is None or not str(raw_ans).strip():
-                continue
-            ans_str = str(raw_ans).strip()
-            if ans_str.startswith("<Enter "):
-                continue
-            item = id_to_item[qid]
-            tf = id_to_target.get(qid)
-            if tf:
-                if tf == "document_metadata.security_platforms" and isinstance(ans_str, str):
-                    set_nested_val(data, tf, [s.strip() for s in ans_str.split(",") if s.strip()])
-                else:
-                    set_nested_val(data, tf, ans_str)
-                    leaf = tf.split(".")[-1]
-                    if leaf in CYBER_OPERATIONAL_KPI_BENCHMARKS:
-                        data.setdefault("operational_kpis", {})[leaf] = ans_str
-                extracted_count += 1
-            eq = str(row[7] or "").strip() if len(row) > 7 else ""
-            notes = str(row[8] or "").strip() if len(row) > 8 else ""
-            q_responses.append({
-                "id": qid,
-                "domain": ws.title,
-                "topic": item.get("topic", ""),
-                "response": ans_str,
-                "evidence_quality": eq,
-                "notes": notes,
-            })
+        rows = [_row_values(r) for r in ws.iter_rows(min_row=4)]
+        headers = {str(c.value).strip(): i for i, c in enumerate(ws[3]) if c.value is not None} if ws.max_row >= 3 else {}
+        if ws.title == "Cover & Guide":
+            imp.read_cover(rows)
+        elif ws.title == "Weights & Practices":
+            imp.read_items(rows, headers)
+        elif ws.title == "5-Dimension Diagnostics":
+            imp.read_dimensions(rows, headers)
+        elif ws.title == "Security KPIs & Risks":
+            imp.read_kpis(rows, headers)
+        elif ws.title == _ROADMAP_TAB:
+            imp.read_roadmap(rows)
+        elif ws.title in (_FINDINGS_TAB, _RECS_TAB, _INTERVIEWS_TAB):
+            imp.read_records(ws.title, rows, headers)
+        elif ws.title not in ("Executive Scorecard", "Methodology & Rubric"):
+            imp.read_questionnaire(ws.title, rows)
+    imp.finish()
+    extracted_count, validation_errors = imp.extracted, imp.errors
 
     if validation_errors:
         return {
@@ -792,26 +1048,9 @@ def import_spreadsheet(
             "extracted_fields_count": extracted_count,
         }
 
-    if q_responses:
-        data["questionnaire_responses"] = q_responses
-
-    # Sync typed executive numeric fields
-    es = data.setdefault("executive_summary", {})
-    if es.get("annual_security_spend_estimate") and not es.get("annual_security_spend_usd"):
-        usd = parse_money_to_usd(es["annual_security_spend_estimate"])
-        if usd is not None:
-            es["annual_security_spend_usd"] = usd
-    if es.get("annual_cyber_risk_exposure_estimate") and not es.get("annual_cyber_risk_exposure_usd"):
-        usd = parse_money_to_usd(es["annual_cyber_risk_exposure_estimate"])
-        if usd is not None:
-            es["annual_cyber_risk_exposure_usd"] = usd
-    if es.get("annual_security_incidents") and not es.get("annual_security_incidents_count"):
-        cnt = parse_incident_count(es["annual_security_incidents"])
-        if cnt is not None:
-            es["annual_security_incidents_count"] = cnt
-
     # Recalculate domain maturities and overall score
-    from .update import recalculate_maturities_and_score
+    from .update import recalculate_maturities_and_score, sync_typed_executive_fields
+    sync_typed_executive_fields(data, imp.changed_fields)
     recalculate_maturities_and_score(spec, data)
 
     persist_msg = ""
@@ -828,5 +1067,6 @@ def import_spreadsheet(
         "extracted_fields_count": extracted_count,
         "persisted": persist and persist_msg.startswith("SUCCESS"),
         "persist_message": persist_msg,
+        "warnings": imp.warnings,
         "data": data,
     }

@@ -20,6 +20,7 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
 
+from .areas import find_domain, find_item
 from .spec import (
     CONFIDENCE_SCORE_FACTORS,
     CONFIDENCE_UNCERTAINTY_BANDS,
@@ -31,6 +32,7 @@ from .validation import (
     compute_assessment_confidence,
     compute_benefit_position,
     extract_dimension_scores_0_to_20,
+    extract_maturity_history,
     has_captured_dimension_assessments,
     has_captured_recommendations,
     has_captured_value,
@@ -57,11 +59,19 @@ def clear_cyber_chart_cache() -> None:
 
 
 def _safe_render(name: str, fn: Callable[..., Optional[str]], *args: Any, **kwargs: Any) -> Optional[str]:
+    open_before = set(plt.get_fignums())
     try:
         return fn(*args, **kwargs)
     except Exception as e:
         logger.warning("Cyber maturity chart render failed for '%s': %s", name, e)
+        for num in set(plt.get_fignums()) - open_before:
+            plt.close(num)
         return None
+
+
+def _number(value: Any) -> Optional[float]:
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return round(float(value), 2) if ok else None
 
 
 def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -73,40 +83,45 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
     pw_map = resolved_w["practice_weights"]
 
     conf_info = compute_assessment_confidence(spec, data)
-    conf_by_area: Dict[str, Dict[str, Any]] = {
-        str(ca.get("area") or "").strip().lower(): ca
-        for ca in (conf_info.get("by_area") or [])
-        if isinstance(ca, dict) and ca.get("area")
-    }
+    conf_by_area: Dict[str, Dict[str, Any]] = {}
+    for ca in (conf_info.get("by_area") or []):
+        if isinstance(ca, dict) and ca.get("area"):
+            item = find_item(spec, ca["area"])
+            area_id = find_domain(spec, ca["area"]) or (item.id if item else None)
+            if area_id:
+                conf_by_area.setdefault(area_id, ca)
 
-    explicit_by_id: Dict[str, Dict[str, Any]] = {}
-    explicit_by_name: Dict[str, Dict[str, Any]] = {}
+    explicit: Dict[str, Dict[str, Any]] = {}
     for p in (data.get(spec.items_key) or []):
         if not isinstance(p, dict):
             continue
-        pid = str(p.get("id") or "").strip()
-        pname = str(p.get(spec.item_name_field) or p.get("practice") or p.get("category") or p.get("name") or "").strip().lower()
-        if pid:
-            explicit_by_id[pid.lower()] = p
-        if pname and (
-            p.get("current_score") is not None
-            or p.get("current_maturity")
-            or isinstance(p.get("current_dimensions"), dict)
-            or p.get("assessed") is False
-        ):
-            explicit_by_name[pname] = p
+        item = find_item(spec, p.get("id")) or find_item(
+            spec, p.get(spec.item_name_field) or p.get("practice") or p.get("category") or p.get("name")
+        )
+        if item:
+            explicit[item.id] = p
+    excluded = set((data.get("assessment_metadata") or {}).get("excluded_items") or []) - set(explicit)
 
-    dim_by_name: Dict[str, List[Tuple[float, float, Dict[str, Any]]]] = {}
+    # Diagnostic rows describe either one item or a whole domain; the latter only stand in for a missing rating.
+    dims_by_item: Dict[str, List[Tuple[float, float, bool]]] = {}
+    dims_by_domain: Dict[str, List[float]] = {}
     for rec in (data.get("dimension_assessments") or []):
         if not isinstance(rec, dict):
             continue
         parsed = extract_dimension_scores_0_to_20(rec, spec.item_name_field)
         c_sc = spec.derive_score_from_dimensions(parsed["current"])
-        if c_sc is not None:
-            t_sc = spec.derive_score_from_dimensions(parsed["target"])
-            if t_sc is None:
-                t_sc = min(spec.score_max, round(c_sc + 0.7, 2))
-            dim_by_name.setdefault(parsed["practice"].lower(), []).append((c_sc, t_sc, parsed["current"]))
+        if c_sc is None:
+            continue
+        t_sc = spec.derive_score_from_dimensions(parsed["target"])
+        item = find_item(spec, rec.get(spec.item_name_field) or rec.get("practice") or rec.get("category") or rec.get("id"))
+        if item:
+            dims_by_item.setdefault(item.id, []).append(
+                (c_sc, t_sc if t_sc is not None else min(spec.score_max, round(c_sc + 0.7, 2)), t_sc is not None)
+            )
+        else:
+            d_key = find_domain(spec, rec.get("domain_key") or rec.get("domain") or rec.get("function") or rec.get(spec.item_name_field))
+            if d_key:
+                dims_by_domain.setdefault(d_key, []).append(c_sc)
 
     captured_domains = normalize_captured_domains(spec, data)
     domain_mat_scores: Dict[str, float] = {}
@@ -114,6 +129,9 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
         m_lbl = dv.get("maturity")
         if has_captured_value(m_lbl):
             domain_mat_scores[dk] = spec.label_to_score_fn(str(m_lbl), (spec.score_min + spec.score_max) / 2.0)
+
+    for dk, scores in dims_by_domain.items():
+        domain_mat_scores.setdefault(dk, round(sum(scores) / len(scores), 2))
 
     domains_out: List[Dict[str, Any]] = []
     all_assessed_weighted_cur: List[Tuple[float, float]] = []
@@ -133,13 +151,16 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             if p.domain_key != d.key:
                 continue
             w = float(pw_map.get(p.name, p.default_weight))
-            ex = explicit_by_id.get(p.id.lower()) or explicit_by_name.get(p.name.lower()) or explicit_by_name.get(p.short_name.lower())
+            ex = explicit.get(p.id)
+            bmk_sc = _number((ex or {}).get("industry_benchmark"))
+            if bmk_sc is None:
+                bmk_sc = p.industry_benchmark
 
-            if ex and ex.get("assessed") is False:
+            if (ex and ex.get("assessed") is False) or p.id in excluded:
                 d_practices_out.append({
                     "id": p.id, "name": p.name, "short_name": p.short_name, "domain_key": d.key,
                     "weight": w, "assessed": False, "rating_inherited": False,
-                    "current_score": None, "target_score": None, "benchmark_score": p.industry_benchmark,
+                    "current_score": None, "target_score": None, "benchmark_score": bmk_sc,
                     "current_maturity": "", "confidence_label": "", "evidence_quality": "", "notes": "",
                 })
                 continue
@@ -153,10 +174,9 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                 cur_sc = round(float(ex["current_score"]), 2)
             elif ex and isinstance(ex.get("current_dimensions"), dict):
                 cur_sc = spec.derive_score_from_dimensions(ex["current_dimensions"])
-            if cur_sc is None and p.name.lower() in dim_by_name:
-                vals = dim_by_name[p.name.lower()]
-                cur_sc = round(sum(v[0] for v in vals) / len(vals), 2)
-                tgt_sc = round(sum(v[1] for v in vals) / len(vals), 2)
+            dim_rows = dims_by_item.get(p.id) or []
+            if cur_sc is None and dim_rows:
+                cur_sc = round(sum(v[0] for v in dim_rows) / len(dim_rows), 2)
             # 2. Explicit practice/category score
             if cur_sc is None and ex:
                 if isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool):
@@ -169,14 +189,18 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                 rating_inherited = True
 
             if cur_sc is not None:
+                # A stated target wins, then the item's own dimension targets, then its diagnostic rows.
+                tgt_sc = _number((ex or {}).get("target_score"))
+                if tgt_sc is None and isinstance((ex or {}).get("target_dimensions"), dict):
+                    tgt_sc = spec.derive_score_from_dimensions(ex["target_dimensions"])
                 if tgt_sc is None:
-                    if ex and isinstance(ex.get("target_score"), (int, float)) and not isinstance(ex.get("target_score"), bool):
-                        tgt_sc = round(float(ex["target_score"]), 2)
+                    if dim_rows and (any(v[2] for v in dim_rows) or not (ex or {}).get("current_dimensions")):
+                        tgt_sc = round(sum(v[1] for v in dim_rows) / len(dim_rows), 2)
                     else:
-                        tgt_sc = min(spec.score_max, round(max(cur_sc + 0.6, p.industry_benchmark + 0.3), 2))
+                        tgt_sc = min(spec.score_max, round(max(cur_sc + 0.6, bmk_sc + 0.3), 2))
                 conf_lbl = str((ex or {}).get("evidence_confidence") or (ex or {}).get("confidence") or "").strip()
                 if not conf_lbl:
-                    ca = conf_by_area.get(d.display_name.lower()) or conf_by_area.get(p.name.lower())
+                    ca = conf_by_area.get(p.id) or conf_by_area.get(d.key)
                     conf_lbl = str(ca.get("confidence_label") or "") if ca else ("Low" if rating_inherited else "Medium")
                 unc = CONFIDENCE_UNCERTAINTY_BANDS.get(conf_lbl, 0.25)
                 cfac = CONFIDENCE_SCORE_FACTORS.get(conf_lbl, 0.85)
@@ -184,10 +208,10 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                 all_conf_weighted_cur.append((cur_sc, w * cfac))
                 d_cur_pairs.append((cur_sc, w))
                 d_tgt_pairs.append((tgt_sc, w))
-                d_bmk_pairs.append((p.industry_benchmark, w))
+                d_bmk_pairs.append((bmk_sc, w))
                 all_assessed_weighted_cur.append((cur_sc, w))
                 all_assessed_weighted_tgt.append((tgt_sc, w))
-                all_assessed_weighted_bmk.append((p.industry_benchmark, w))
+                all_assessed_weighted_bmk.append((bmk_sc, w))
                 all_assessed_unweighted_cur.append(cur_sc)
 
             d_practices_out.append({
@@ -200,7 +224,7 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
                 "rating_inherited": rating_inherited,
                 "current_score": cur_sc,
                 "target_score": tgt_sc,
-                "benchmark_score": p.industry_benchmark,
+                "benchmark_score": bmk_sc,
                 "current_maturity": spec.score_to_level_fn(cur_sc) if cur_sc is not None else "",
                 "confidence_label": conf_lbl if cur_sc is not None else "",
                 "evidence_quality": str((ex or {}).get("evidence_quality") or ""),
@@ -334,10 +358,11 @@ def _render_executive_overview(spec: CyberFrameworkSpec, profile: Dict[str, Any]
         return None
 
     fig = plt.figure(figsize=(11.5, 5.4), dpi=180, facecolor="white")
-    gs = fig.add_gridspec(2, 3, width_ratios=[1.1, 1.4, 1.4], height_ratios=[1, 1], wspace=0.35, hspace=0.45)
+    gs = fig.add_gridspec(2, 3, width_ratios=[1.0, 0.45, 2.45], height_ratios=[1, 1], wspace=0.1, hspace=0.45)
 
     # Panel 1: Overall Maturity Semi-Gauge
     ax_g = fig.add_subplot(gs[:, 0])
+    ax_g.set_aspect("equal")
     ax_g.set_xlim(-1.25, 1.25)
     ax_g.set_ylim(-0.35, 1.25)
     ax_g.axis("off")
@@ -367,7 +392,7 @@ def _render_executive_overview(spec: CyberFrameworkSpec, profile: Dict[str, Any]
     ax_g.set_title("Composite Maturity", fontsize=10.5, fontweight="bold", color=_NAVY, pad=6)
 
     # Panel 2: Horizontal Bar Chart by Domain/Function (spans right 2 columns)
-    ax_b = fig.add_subplot(gs[:, 1:])
+    ax_b = fig.add_subplot(gs[:, 2])  # the narrow middle column leaves room for the area names
     if assessed_doms:
         labels = [textwrap.shorten(f"{d['code']} {d['short_name']}", 24, placeholder="…") for d in assessed_doms]
         y = np.arange(len(labels))
@@ -390,13 +415,13 @@ def _render_executive_overview(spec: CyberFrameworkSpec, profile: Dict[str, Any]
         ax_b.grid(axis="x", linestyle="--", alpha=0.35)
         ax_b.spines["top"].set_visible(False)
         ax_b.spines["right"].set_visible(False)
-        ax_b.legend(loc="lower right", fontsize=7.5, frameon=True)
+        ax_b.legend(loc="upper center", bbox_to_anchor=(0.5, -0.11), ncol=3, fontsize=7.5, frameon=False)
         ax_b.set_title(f"Assessed {spec.group_label_plural} — Current vs. Target & Illustrative Benchmark", fontsize=10, fontweight="bold", color=_NAVY)
     else:
         ax_b.axis("off")
 
     fig.suptitle(f"{spec.display_name} — Executive Maturity Overview", fontsize=12.5, fontweight="bold", color=_NAVY, y=0.99)
-    fig.text(0.5, 0.01, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
+    fig.text(0.5, -0.04, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
     out_path = os.path.join(out_dir, f"{spec.schema_type}_executive_overview.png")
     fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
     plt.close(fig)
@@ -471,8 +496,8 @@ def _render_dimension_radar(spec: CyberFrameworkSpec, data: Dict[str, Any], out_
     ax.set_yticks([1, 2, 3, 4])
     ax.set_yticklabels(["1", "2", "3", "4"], fontsize=7.5, color=_SLATE)
     ax.set_title(f"{spec.short_name} 5-Dimension Diagnostic Radar (0-4 Scale)", fontsize=11, fontweight="bold", color=_NAVY, pad=20)
-    ax.legend(loc="upper right", bbox_to_anchor=(1.25, 1.12), fontsize=8)
-    fig.text(0.5, 0.01, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=2, fontsize=8, frameon=False)
+    fig.text(0.5, -0.05, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
 
     out_path = os.path.join(out_dir, f"{spec.schema_type}_dimension_radar.png")
     fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
@@ -543,6 +568,35 @@ def _render_benefits_by_recommendation(spec: CyberFrameworkSpec, data: Dict[str,
     return out_path
 
 
+def _render_maturity_trend(spec: CyberFrameworkSpec, data: Dict[str, Any], profile: Dict[str, Any], out_dir: str) -> Optional[str]:
+    history = extract_maturity_history(spec, data, profile)
+    if len(history) < 2:
+        return None
+    x = np.arange(len(history))
+    scores = [h["overall_score"] for h in history]
+    projected = [h["status"] in ("target", "vision", "projected") for h in history]
+    fig, ax = plt.subplots(figsize=(10.0, 4.0), dpi=180, facecolor="white")
+    for i in range(1, len(history)):
+        ax.plot(x[i - 1:i + 1], scores[i - 1:i + 1], color=spec.primary_color_hex, linewidth=2.2, linestyle="--" if projected[i] else "-")
+    for xi, sc, proj, h in zip(x, scores, projected, history):
+        ax.scatter([xi], [sc], s=60, zorder=5, color="white" if proj else spec.primary_color_hex, edgecolor=spec.primary_color_hex, linewidth=1.8)
+        ax.annotate(f"{sc:.2f} ({h['level']})", (xi, sc), textcoords="offset points", xytext=(0, 10), ha="center", fontsize=8.5, fontweight="bold", color=_NAVY)
+    ax.set_xticks(x)
+    ax.set_xticklabels([textwrap.shorten(h["period"], 22, placeholder="…") for h in history], fontsize=8.5, color=_NAVY)
+    ax.set_xlim(-0.5, len(history) - 0.5)
+    ax.set_ylim(spec.score_min, spec.score_max * 1.12)
+    ax.set_ylabel(f"Score ({spec.scale_label})", fontsize=8.5, color=_SLATE)
+    ax.set_title(f"{spec.short_name} Maturity Trend (dashed = planned)", fontsize=11, fontweight="bold", color=_NAVY)
+    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    fig.text(0.5, -0.01, spec.trademark_notice_short, ha="center", fontsize=6.5, color="#64748B", style="italic")
+    out_path = os.path.join(out_dir, f"{spec.schema_type}_maturity_trend.png")
+    fig.savefig(out_path, dpi=180, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    return out_path
+
+
 def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_dir: Optional[str] = None) -> Dict[str, Any]:
     """Generates and caches all high-resolution Matplotlib charts for a C2M2 or NIST CSF 2.0 report/deck."""
     sig = hashlib.sha256(
@@ -550,7 +604,7 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
     ).hexdigest()[:16]
     if out_dir is None and sig in _CHART_CACHE:
         cached = _CHART_CACHE[sig]
-        if all(not p or os.path.isfile(p) for k, p in cached.items() if k.endswith("_path") or k in ("domains_map", "executive_overview", "practice_heatmap", "dimension_radar", "weighting_model", "benefits_by_recommendation")):
+        if all(not p or os.path.isfile(p) for k, p in cached.items() if k.endswith("_path") or k in ("domains_map", "executive_overview", "practice_heatmap", "dimension_radar", "weighting_model", "benefits_by_recommendation", "maturity_trend")):
             _CHART_CACHE.move_to_end(sig)
             return cached
 
@@ -571,6 +625,7 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
         "dimension_radar": _safe_render("dimension_radar", _render_dimension_radar, spec, data, work_dir),
         "weighting_model": _safe_render("weighting_model", _render_weighting_model, spec, profile, work_dir),
         "benefits_by_recommendation": _safe_render("benefits_by_recommendation", _render_benefits_by_recommendation, spec, data, work_dir),
+        "maturity_trend": _safe_render("maturity_trend", _render_maturity_trend, spec, data, profile, work_dir),
     }
 
     if out_dir is None:

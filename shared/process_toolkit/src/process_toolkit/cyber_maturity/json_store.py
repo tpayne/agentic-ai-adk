@@ -125,10 +125,22 @@ def load_master_json(spec: CyberFrameworkSpec) -> Dict[str, Any]:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict) and data.get("document_metadata"):
-                    return data
+                    return fill_empty_sections(spec, data)
         except Exception as e:
             logger.warning("Could not read existing %s: %s -- falling back to template.", path, e)
     return load_template(spec)
+
+
+def fill_empty_sections(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Replaces null sections with empty ones, in-place: an extractor writes null for "nothing found"."""
+    for key, default in build_default_template(spec).items():
+        if key in data and data[key] is None and isinstance(default, (dict, list)):
+            data[key] = type(default)()
+    domains = data.get(spec.domains_key)
+    if isinstance(domains, dict):
+        for key in [k for k, v in domains.items() if v is None]:
+            del domains[key]
+    return data
 
 
 def extract_valid_json(text: str) -> Optional[Dict[str, Any]]:
@@ -170,8 +182,7 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
         return {"valid": False, "issues": ["Root JSON must be a dictionary/object"]}
 
     issues: List[str] = []
-    schema_issues = validate_against_schema(json_content, spec.schema_filename)
-    issues.extend(schema_issues)
+    issues.extend(f"{i['location']}: {i['issue']}" for i in validate_against_schema(json_content, spec.schema_filename))
 
     if not get_captured_organization_name(json_content):
         issues.append("Missing required critical field: document_metadata.organization_name")
@@ -324,6 +335,7 @@ def persist_final_json(spec: CyberFrameworkSpec, json_content: Any) -> str:
     if not isinstance(json_content, dict):
         return f"ERROR: {spec.display_name} JSON payload must be a JSON object."
 
+    fill_empty_sections(spec, json_content)
     json_content.setdefault("schema_version", "1.0.0")
     json_content.setdefault("assessment_type", spec.schema_type)
     json_content.setdefault("framework_version", spec.framework_version)

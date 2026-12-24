@@ -12,6 +12,7 @@ Transform captured intake requirements and review feedback into a validated `nis
      * `csf_functions`: ONLY functions among the 6 canonical keys (`govern`, `identify`, `protect`, `detect`, `respond`, `recover`) with real evidence. Omit uncaptured functions.
      * `category_assessments`: emit categories from the 22 official CSF 2.0 categories (`GV.OC`..`RC.CO`), `"assessed": true` with `current_score` (1.0-4.0) and `target_score` ONLY where evidenced; `"assessed": false` with `current_score: null` for unassessed categories.
      * `operational_kpis`, `dimension_assessments` (ONLY if 5-dimension evidence captured), `observations_and_findings` (`FIND-01`..), `actionable_recommendations` (`REC-01`.. with gross Low/Expected/High ranges; owner & success_measure ONLY when captured), `roadmap` (prefix each item with its `REC-xx` ID).
+     * `maturity_history`: ONLY overall scores the client stated for earlier or planned periods (`period`, `score`, `status` `observed` | `target`). Never infer one.
    - Maintain strict NIST non-endorsement posture (never claim "NIST Certified" or "Official NIST Audit").
 3. Call `load_iteration_feedback(channel="nist_csf_review")`. Apply ONLY targeted fixes listed in actionable issues.
 4. Call `validate_nist_csf_json`. Fix any reported issues and re-validate.

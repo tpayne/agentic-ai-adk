@@ -8,5 +8,6 @@ Return ONLY a strict JSON object containing verifiable facts explicitly present 
 - `c2m2_domains` (only domains actually discussed in this chunk)
 - `practice_assessments` (only explicitly scored objectives on 0.0-3.0 MIL scale; NEVER invent scores)
 - `observations_and_findings`, `actionable_recommendations`, `roadmap` (only items supported by this chunk)
+- `maturity_history` (only overall scores stated for earlier or planned periods, 0.0-3.0 scale: `[{"period": "2024", "score": <number>, "status": "observed" | "target"}]`)
 
 NEVER fabricate unmentioned domains, scores, or metrics. Output valid JSON only.

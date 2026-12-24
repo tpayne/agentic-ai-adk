@@ -23,14 +23,18 @@ import json
 import logging
 import math
 import os
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .json_store import load_template, persist_final_json, validate_json
-from .simulation import parse_incident_count, parse_money_to_usd
+from process_toolkit.assessment.text_metrics import next_record_id
+
+from .areas import norm
+from .json_store import fill_empty_sections, load_template, persist_final_json, validate_json
+from .parsing import parse_kpi_value
 from .spec import CyberFrameworkSpec
-from .spreadsheet import import_spreadsheet, set_nested_val
-from .update import recalculate_maturities_and_score
+from .spreadsheet import import_spreadsheet
+from .update import recalculate_maturities_and_score, set_kpi_value, sync_typed_executive_fields
 from .validation import has_captured_value
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityETL")
@@ -88,6 +92,10 @@ def _read_file_text(file_path: str, max_chars: int = 30000) -> str:
     return ""
 
 
+# Rows a control does not apply to, or has no result for, say nothing about its pass rate.
+_NOT_A_RESULT = frozenset({"", "-", "n/a", "na", "none", "null", "unknown", "not applicable", "not tested", "pending", "exempt"})
+
+
 def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
     """Deterministically analyzes a security operations / vulnerability / IAM CSV export to compute
     empirical cybersecurity KPIs."""
@@ -101,11 +109,17 @@ def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
         headers = {h.strip().lower(): h for h in (reader.fieldnames or []) if h}
         hints["csv_rows_sampled"] = len(rows)
 
-        def _bool_rate(col_names: Tuple[str, ...], true_vals: Tuple[str, ...] = ("true", "yes", "1", "y", "met", "pass", "passed", "enabled", "enrolled", "vaulted")) -> Optional[float]:
+        def _only(rows_in: List[Dict[str, Any]], col_names: Tuple[str, ...], wanted: str) -> List[Dict[str, Any]]:
+            """Rows whose `col_names` value matches `wanted`; every row when the export has no such column."""
+            col = next((headers[k] for k in col_names if k in headers), None)
+            return [r for r in rows_in if re.search(wanted, str(r.get(col) or ""), re.IGNORECASE)] if col else rows_in
+
+        def _bool_rate(col_names: Tuple[str, ...], true_vals: Tuple[str, ...] = ("true", "yes", "1", "y", "met", "pass", "passed", "enabled", "enrolled", "vaulted"), sample: Optional[List[Dict[str, Any]]] = None) -> Optional[float]:
             col = next((headers[k] for k in col_names if k in headers), None)
             if not col:
                 return None
-            vals = [str(r.get(col, "")).strip().lower() for r in rows if str(r.get(col, "")).strip()]
+            vals = [str(r.get(col) or "").strip().lower() for r in (rows if sample is None else sample)]
+            vals = [v for v in vals if v not in _NOT_A_RESULT]
             if not vals:
                 return None
             ok = sum(1 for v in vals if v in true_vals)
@@ -125,8 +139,13 @@ def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
                     pass
             return round(sum(nums) / len(nums), 1) if nums else None
 
-        # Vulnerability / Patch SLA %
-        vuln_rate = _bool_rate(("patched_within_sla", "patch_sla_met", "vuln_sla_met", "remediated_in_sla", "within_sla"))
+        # Vulnerability / Patch SLA %. A plain "severity" column rates the vulnerability only in a
+        # vulnerability export; in an incident export it rates the incident.
+        severity_cols = ("vuln_severity", "vulnerability_severity", "cve_severity", "cvss_severity")
+        if any(re.search(r"cve|cvss|vuln(?!_sla)|plugin", h) for h in headers):
+            severity_cols += ("severity", "criticality")
+        vuln_rate = _bool_rate(("patched_within_sla", "patch_sla_met", "vuln_sla_met", "remediated_in_sla", "within_sla"),
+                               sample=_only(rows, severity_cols, r"\bcritical\b"))
         if vuln_rate is not None:
             hints["observed_critical_vuln_patch_sla_pct"] = vuln_rate
 
@@ -169,7 +188,8 @@ def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
             hints["observed_backup_recovery_pass_pct"] = bkp
 
         # Third-party assessed %
-        tprm = _bool_rate(("vendor_assessed", "third_party_assessed", "annual_assessment_complete"))
+        tprm = _bool_rate(("vendor_assessed", "third_party_assessed", "annual_assessment_complete"),
+                          sample=_only(rows, ("vendor_tier", "tier", "supplier_tier"), r"^\s*(?:t(?:ier)?[\s_-]*)?(?:1|one)\s*$"))
         if tprm is not None:
             hints["observed_third_party_assessed_pct"] = tprm
 
@@ -266,6 +286,7 @@ def inspect_directory_assets(
     chunk_max_chars = max(1500, chunk_max_tokens * 4)
     overlap_chars = max(100, chunk_overlap_tokens * 4)
     chars_budget = max_chars
+    not_fully_read: List[str] = []
 
     for fname in supported:
         fpath = os.path.join(directory, fname)
@@ -284,12 +305,19 @@ def inspect_directory_assets(
             if hints:
                 csv_telemetry_hints[fname] = hints
 
-        text = _read_file_text(fpath, max_chars=min(chars_budget, 24000))
+        limit = min(chars_budget, 24000)
+        text = _read_file_text(fpath, max_chars=limit + 1)
+        cut_short = len(text) > limit
+        text = text[:limit]
         if text:
             chars_budget = max(0, chars_budget - len(text))
             for ch in _chunk_text(text, fname, max_chars=chunk_max_chars, overlap_chars=overlap_chars):
                 if len(all_chunks) < max_chunks:
                     all_chunks.append(ch)
+                else:
+                    cut_short = True
+        if cut_short:
+            not_fully_read.append(fname)
 
     return {
         "status": "READY_FOR_ETL",
@@ -300,7 +328,9 @@ def inspect_directory_assets(
         "chunks": all_chunks,
         "preparsed_xlsx_data": preparsed_xlsx,
         "csv_telemetry_hints": csv_telemetry_hints,
-        "message": f"Found {len(supported)} asset(s) ({len(all_chunks)} chunk(s)) ready for {spec.display_name} ETL extraction.",
+        "files_not_fully_read": not_fully_read,
+        "message": f"Found {len(supported)} asset(s) ({len(all_chunks)} chunk(s)) ready for {spec.display_name} ETL extraction."
+        + (f" Too large to read completely, so tell the user: {', '.join(not_fully_read)}." if not_fully_read else ""),
     }
 
 
@@ -349,6 +379,47 @@ def _merge_dict_prefer_captured(dst: Dict[str, Any], src: Dict[str, Any]) -> Non
                 dst[k] = copy.deepcopy(v)
 
 
+def _separate_colliding_ids(merged: Dict[str, Any], frag: Dict[str, Any]) -> Dict[str, Any]:
+    """Each chunk numbers its own FIND-01 and REC-01, so records that are not the same get a free ID.
+
+    References inside the fragment follow the new IDs. A record with the same ID and title is the
+    same record: its new details are merged and it is not added twice.
+    """
+    frag = copy.deepcopy(frag)
+    renamed: Dict[str, str] = {}
+    for key, prefix in (("observations_and_findings", "FIND"), ("actionable_recommendations", "REC")):
+        existing = [r for r in merged.get(key) or [] if isinstance(r, dict)]
+        kept: List[Any] = []
+        for rec in frag.get(key) or [] if isinstance(frag.get(key), list) else []:
+            if not isinstance(rec, dict):
+                continue
+            rid = str(rec.get("id") or "").strip()
+            title = norm(rec.get("title") or rec.get("description"))
+            twin = next((r for r in existing if title and norm(r.get("title") or r.get("description")) == title), None)
+            clash = next((r for r in [*existing, *kept] if rid and str(r.get("id") or "").strip() == rid), None)
+            if twin is not None:
+                if rid and twin.get("id") and rid != twin["id"]:
+                    renamed[rid] = str(twin["id"])
+                if rec.get("finding_id") in renamed:
+                    rec["finding_id"] = renamed[rec["finding_id"]]
+                _merge_dict_prefer_captured(twin, {k: v for k, v in rec.items() if k != "id"})
+                continue
+            if clash is not None:
+                rec["id"] = renamed[rid] = next_record_id([*existing, *kept, *(r for r in frag[key] if isinstance(r, dict))], prefix)
+            if rec.get("finding_id") in renamed:
+                rec["finding_id"] = renamed[rec["finding_id"]]
+            kept.append(rec)
+        if key in frag:
+            frag[key] = kept
+    roadmap = frag.get("roadmap")
+    if renamed and isinstance(roadmap, dict):
+        pattern = re.compile("|".join(rf"(?<![\w-]){re.escape(i)}(?![\w-])" for i in renamed))
+        for phase, lines in roadmap.items():
+            if isinstance(lines, list):
+                roadmap[phase] = [pattern.sub(lambda m: renamed[m.group(0)], str(ln)) for ln in lines]
+    return frag
+
+
 def _apply_csv_hints(
     spec: CyberFrameworkSpec,
     merged: Dict[str, Any],
@@ -381,20 +452,22 @@ def _apply_csv_hints(
             if not has_captured_value(existing) and d_key:
                 existing = (merged.get(spec.domains_key) or {}).get(d_key, {}).get(kpi_field)
             if has_captured_value(existing):
-                from .validation import parse_numeric_kpi
-                ex_num = parse_numeric_kpi(existing)
+                ex_num = parse_kpi_value(kpi_field, existing)
+                if "(Observed in" in str(existing):
+                    # Two exports measured this: keep the first and say so when they disagree.
+                    if ex_num is not None and abs(ex_num - float(obs_val)) >= 3.0:
+                        conflicts.append(
+                            f"Telemetry exports disagree on {kpi_field}: kept '{existing}'; '{fname}' observed '{obs_str}'."
+                        )
+                    continue
                 if ex_num is not None and abs(ex_num - float(obs_val)) >= 3.0:
                     combined = f"{existing} (Claimed) vs {obs_str} (Observed in {fname})"
-                    op_kpis[kpi_field] = combined
-                    if d_key:
-                        set_nested_val(merged, f"{spec.domains_key}.{d_key}.{kpi_field}", combined)
+                    set_kpi_value(spec, merged, kpi_field, combined)
                     conflicts.append(
                         f"Telemetry discrepancy on {kpi_field}: narrative claimed '{existing}' vs CSV '{fname}' observed '{obs_str}'."
                     )
                     continue
-            op_kpis[kpi_field] = f"{obs_str} (Observed in {fname})"
-            if d_key:
-                set_nested_val(merged, f"{spec.domains_key}.{d_key}.{kpi_field}", f"{obs_str} (Observed in {fname})")
+            set_kpi_value(spec, merged, kpi_field, f"{obs_str} (Observed in {fname})")
 
 
 def etl_merge_extractions(
@@ -412,6 +485,7 @@ def etl_merge_extractions(
     """Deterministically merges partial chunk extractions, pre-parsed Excel, and empirical CSV
     telemetry hints into a single validated cybersecurity assessment JSON."""
     merged = copy.deepcopy(base_data) if isinstance(base_data, dict) else load_template(spec)
+    fill_empty_sections(spec, merged)
     merged["assessment_type"] = spec.schema_type
     merged["framework_version"] = spec.framework_version
     merged["standard_reference"] = spec.standard_reference
@@ -420,6 +494,7 @@ def etl_merge_extractions(
     if isinstance(preparsed_xlsx_data, dict):
         _merge_dict_prefer_captured(merged, preparsed_xlsx_data)
 
+    chunks_merged = 0
     for idx, frag in enumerate(extractions or []):
         if isinstance(frag, str):
             try:
@@ -432,7 +507,8 @@ def etl_merge_extractions(
         if sf and str(sf) not in collected_files:
             collected_files.append(str(sf))
         cleaned = {k: v for k, v in frag.items() if not k.startswith("_") and k != "source_file"}
-        _merge_dict_prefer_captured(merged, cleaned)
+        _merge_dict_prefer_captured(merged, _separate_colliding_ids(merged, cleaned))
+        chunks_merged += 1
 
     conflicts: List[str] = []
     if csv_telemetry_hints:
@@ -441,28 +517,13 @@ def etl_merge_extractions(
                 collected_files.append(fn)
         _apply_csv_hints(spec, merged, csv_telemetry_hints, conflicts)
 
-    # Renumber findings & recommendations cleanly if missing IDs
-    for idx, f in enumerate(merged.get("observations_and_findings") or [], start=1):
-        if isinstance(f, dict) and not f.get("id"):
-            f["id"] = f"FIND-{idx:02d}"
-    for idx, r in enumerate(merged.get("actionable_recommendations") or [], start=1):
-        if isinstance(r, dict) and not r.get("id"):
-            r["id"] = f"REC-{idx:02d}"
+    for key, prefix in (("observations_and_findings", "FIND"), ("actionable_recommendations", "REC")):
+        rows = merged.get(key) or []
+        for row in rows:
+            if isinstance(row, dict) and not row.get("id"):
+                row["id"] = next_record_id(rows, prefix)
 
-    # Sync typed spend/exposure/incident counts
-    es = merged.setdefault("executive_summary", {})
-    if es.get("annual_security_spend_estimate") and not es.get("annual_security_spend_usd"):
-        usd = parse_money_to_usd(es["annual_security_spend_estimate"])
-        if usd is not None:
-            es["annual_security_spend_usd"] = usd
-    if es.get("annual_cyber_risk_exposure_estimate") and not es.get("annual_cyber_risk_exposure_usd"):
-        usd = parse_money_to_usd(es["annual_cyber_risk_exposure_estimate"])
-        if usd is not None:
-            es["annual_cyber_risk_exposure_usd"] = usd
-    if es.get("annual_security_incidents") and not es.get("annual_security_incidents_count"):
-        cnt = parse_incident_count(es["annual_security_incidents"])
-        if cnt is not None:
-            es["annual_security_incidents_count"] = cnt
+    sync_typed_executive_fields(merged)
 
     if collected_files or source_directory:
         am = merged.setdefault("assessment_metadata", {})
@@ -481,12 +542,21 @@ def etl_merge_extractions(
         else:
             persist_msg = "VALIDATION_FAILED: " + "; ".join(val["issues"])
 
+    coverage_warning: Optional[str] = None
+    if isinstance(expected_chunk_count, int) and chunks_merged < expected_chunk_count:
+        coverage_warning = (
+            f"Only {chunks_merged} of {expected_chunk_count} chunk(s) were extracted and merged, "
+            "so facts in the others are missing. Extract them before relying on this assessment."
+        )
+
     return {
         "status": "SUCCESS" if (not persist or persist_msg.startswith("SUCCESS")) else "ERROR",
         "is_valid": bool(val["valid"]),
         "validation_issues": list(val["issues"]),
         "source_files": sorted(set(collected_files)),
         "expected_chunk_count": expected_chunk_count,
+        "merged_chunk_count": chunks_merged,
+        "chunk_coverage_warning": coverage_warning,
         "discrepancies": conflicts,
         "conflicts_detected": conflicts,
         "persisted": persist and persist_msg.startswith("SUCCESS"),

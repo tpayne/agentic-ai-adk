@@ -8,5 +8,6 @@ Return ONLY a strict JSON object containing verifiable facts explicitly present 
 - `csf_functions` (only functions among `govern`, `identify`, `protect`, `detect`, `respond`, `recover` actually discussed in this chunk)
 - `category_assessments` (only explicitly scored CSF 2.0 categories on 1.0-4.0 Tier scale; NEVER invent scores)
 - `observations_and_findings`, `actionable_recommendations`, `roadmap` (only items supported by this chunk)
+- `maturity_history` (only overall scores stated for earlier or planned periods, 1.0-4.0 scale: `[{"period": "2024", "score": <number>, "status": "observed" | "target"}]`)
 
 NEVER fabricate unmentioned functions, scores, or metrics. Output valid JSON only.

@@ -6,6 +6,7 @@
    - `LITERAL_JSON_RESTORE`: call `validate_c2m2_json` then `persist_final_c2m2_json` on `literal_data` verbatim, then report restored summary.
    - `READY_FOR_ETL`:
      * For every chunk in `chunks`, invoke `C2M2_Chunk_Extractor_Agent` to obtain a partial extraction JSON dict (preserving `source_file`).
-     * Call `etl_merge_c2m2_extractions(extractions=..., source_directory=..., source_files=..., preparsed_xlsx_data=..., csv_telemetry_hints=..., persist=True)`.
+     * Call `etl_merge_c2m2_extractions(extractions=..., source_directory=..., source_files=..., preparsed_xlsx_data=..., csv_telemetry_hints=..., persist=True, expected_chunk_count=<chunk_count>)`.
+     * If the merge returns `chunk_coverage_warning`, extract the missing chunks and merge again, or tell the user what is missing. If `files_not_fully_read` is not empty, name those files to the user: their remaining content was not imported.
 3. Call `diagnose_c2m2_missing_fields()` to report remaining unassessed domains honestly.
 4. Highlight every narrative-vs-CSV telemetry discrepancy surfaced by the merge and list all ingested source files. Never fabricate unassessed C2M2 domains.

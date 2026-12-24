@@ -1199,9 +1199,9 @@
   "executive_summary": {
     "overall_maturity": "MIL1",
     "maturity_score": 1.26,
-    "target_maturity_score": 2.68,
-    "future_maturity_score": 2.68,
-    "industry_benchmark_score": 1.95,
+    "target_maturity_score": 2.69,
+    "future_maturity_score": 2.69,
+    "industry_benchmark_score": 1.71,
     "overall_confidence_pct": 97.3,
     "annual_security_spend_estimate": "$9.4M USD",
     "annual_security_spend_usd": 9400000.0,
@@ -1229,7 +1229,7 @@
       "OT DMZ log ingestion blind spots (35%) driving 26-hour Mean Time to Detect (SITUATION-1/2).",
       "Verified backup restore testing is only 74% with no integrated IT/OT cyber-physical recovery drills (RESPONSE-3)."
     ],
-    "executive_takeaway": "GridCore Energy Systems operates at a weighted C2M2 composite maturity of 1.26/3.0 (MIL1), below the illustrative critical-infrastructure reference benchmark (1.95/3.0). Prioritizing MFA/PAM hardening, automated critical CVE patching, OT DMZ SIEM ingestion, and verified clean-room backups targets 2.68/3.0 (MIL3) within 12 months (gross unvalidated expected annual value: $1.59M\u2013$2.97M USD, expected $2.28M USD).",
+    "executive_takeaway": "GridCore Energy Systems operates at a weighted C2M2 composite maturity of 1.26/3.0 (MIL1), below the illustrative reference benchmark (1.71/3.0). Prioritizing MFA/PAM hardening, automated critical CVE patching, OT DMZ SIEM ingestion, and verified clean-room backups targets 2.69/3.0 (MIL3) within 12 months (gross unvalidated expected annual value: $1.59M\u2013$2.97M USD, expected $2.28M USD).",
     "top_10_priority_actions": [
       "REC-01: Eliminate Shared Admin Accounts & Enforce Phishing-Resistant MFA + PAM (0-90 Days)",
       "REC-02: Risk-Based Vulnerability SLA Automation & Virtual Patching for OT (0-90 Days)",

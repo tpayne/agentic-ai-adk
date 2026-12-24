@@ -31,6 +31,7 @@ You are a NIST CSF 2.0 Cybersecurity Maturity Multi-Asset Data Importer & ETL Sp
    - If status is READY_FOR_ETL:
      * When chunk_count > 1, call /nist_csf_chunk_extractor once per chunk verbatim and collect all partial JSON objects.
      * Call etl_merge_nist_csf_extractions(extractions=[...], source_directory=<directory>, source_files=<files>, preparsed_xlsx_data=<if present>, csv_telemetry_hints=<if present>, persist=True, expected_chunk_count=<chunk_count>).
+     * If the merge returns chunk_coverage_warning, extract the missing chunks and merge again, or tell the user what is missing. If files_not_fully_read is not empty, name those files: their remaining content was not imported.
 2. Call diagnose_nist_csf_missing_fields to report remaining gaps honestly.
 3. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies, and remaining unassessed areas (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
 """,

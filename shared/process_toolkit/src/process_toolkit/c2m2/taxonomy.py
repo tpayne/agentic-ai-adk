@@ -169,7 +169,10 @@ C2M2_DOMAINS: Tuple[DomainSpec, ...] = (
 
 
 # ==============================================================================
-# 23 CANONICAL C2M2 v2.1 PRACTICE OBJECTIVES (SUM = 100.0%)
+# 23 CONSOLIDATED PRACTICE OBJECTIVES (SUM = 100.0%)
+# This utility's own grouping, not DOE's list: C2M2 v2.1 publishes 43 objectives (33
+# approach objectives plus one Management Activities objective per domain), so IDs such
+# as ASSET-1 do not match DOE's numbering.
 # ==============================================================================
 
 C2M2_PRACTICES: Tuple[PracticeSpec, ...] = (
@@ -644,6 +647,7 @@ C2M2_ASSUMPTIONS_AND_LIMITATIONS: Dict[str, Tuple[str, ...]] = {
     "Scope Limitations": (
         "Independent cybersecurity capability maturity advisory assessment — NOT an official U.S. DOE C2M2 audit, NERC CIP compliance audit, or regulatory certification.",
         "NOT a technical penetration test or exhaustive vulnerability scan.",
+        "The 23 practice objectives consolidate the 43 objectives published in C2M2 v2.1; their names and IDs are this utility's own and do not match DOE's numbering or replace a practice-by-practice C2M2 self-evaluation.",
     ),
     "Evidence & Confidence": (
         "Ratings rest strictly on evidence, telemetry, and stakeholder inputs provided during the assessment window.",

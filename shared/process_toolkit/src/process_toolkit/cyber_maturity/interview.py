@@ -17,13 +17,18 @@ from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
 
-from .json_store import load_master_json, load_template, persist_final_json
-from .spec import CyberFrameworkSpec
+from .areas import resolve_areas, step_item_ids
+from .json_store import load_master_json, load_template, persist_final_json, validate_json
+from .parsing import kpi_range_issue, parse_kpi_value
+from .spec import CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import get_nested_val, set_nested_val
 from .update import (
+    _validate_field_updates,
     parse_metrics_from_text,
     recalculate_maturities_and_score,
+    set_field,
     snapshot_cyber_ratings,
+    sync_typed_executive_fields,
     update_assessment,
 )
 from .validation import (
@@ -43,18 +48,25 @@ def _resolve_active_steps(spec: CyberFrameworkSpec, scope_areas: Optional[List[s
     steps = list(spec.interview_steps)
     if not scope_areas:
         return steps
-    norm_terms = [_normalize_scope_text(t) for t in scope_areas if _normalize_scope_text(t)]
-    if not norm_terms:
+    if not any(_normalize_scope_text(t) for t in scope_areas):
         return steps
+    # Names of areas are matched exactly; whatever is left ("vendor", "backup") by whole words.
+    domains, items, unresolved = resolve_areas(spec, scope_areas)
+    item_domains = {spec.practice_by_id[i].domain_key for i in items}
+    norm_terms = [_normalize_scope_text(t) for t in unresolved]
     selected: List[Dict[str, Any]] = []
     for st in steps:
         if st.get("always_include"):
             selected.append(st)
             continue
-        haystack = _normalize_scope_text(
+        covers = step_item_ids(spec, st)
+        if st.get("area_key") in domains or (set(covers) & items if covers else st.get("area_key") in item_domains):
+            selected.append(st)
+            continue
+        haystack = set(_normalize_scope_text(
             f"{st.get('step_id', '')} {st.get('area_key', '')} {st.get('area_label', '')} {' '.join(st.get('keywords') or ())}"
-        )
-        if any(term in haystack or haystack in term for term in norm_terms):
+        ).split())
+        if any(set(term.split()) <= haystack for term in norm_terms):
             selected.append(st)
     return selected if len(selected) > 1 else steps
 
@@ -148,6 +160,43 @@ def next_assessment_question(
     }
 
 
+_STATUS_SYNONYMS = {
+    "answer": "answered",
+    "unknown": "not_known", "dont_know": "not_known", "don_t_know": "not_known", "unsure": "not_known",
+    "na": "not_applicable", "n_a": "not_applicable", "out_of_scope": "not_applicable",
+    "begin": "start", "started": "start", "complete": "finalize", "finish": "finalize", "finalise": "finalize",
+}
+_STEP_LISTS = ("answered_steps", "not_known_steps", "not_applicable_steps")
+
+
+def _mark_step(state: Dict[str, Any], step_id: str, list_name: str) -> None:
+    """Records the step's latest status; a step answered later is no longer unknown or out of scope."""
+    for name in _STEP_LISTS:
+        steps = [s for s in state.get(name) or [] if s != step_id]
+        state[name] = [*steps, step_id] if name == list_name and step_id else steps
+
+
+def _organization_from_answer(text: str) -> str:
+    """The organization's name out of an answer such as "We are Acme Power, covering IT and OT"."""
+    first = re.split(r"[,;\n]|\.(?:\s|$)|\s+[-–—]\s+", text.strip(), maxsplit=1)[0]
+    lead = r"^(?:we\s+are|we're|this\s+is|it\s+is|(?:the\s+|our\s+)?(?:organi[sz]ation|company|legal)(?:\s+name)?(?:\s+is|\s*:)|the\s+name\s+is)\s+"
+    return re.sub(lead, "", first, flags=re.IGNORECASE).strip()
+
+
+def _unknown_areas_finding(spec: CyberFrameworkSpec, state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    unknown = set(state.get("not_known_steps") or [])
+    labels = [st["area_label"] for st in spec.interview_steps if st["step_id"] in unknown]
+    if not labels:
+        return None
+    return {
+        "id": "FIND-UNKNOWN-GAPS",
+        "domain": "Assessment Coverage",
+        "severity": "Medium",
+        "title": "Areas the interviewees could not answer",
+        "description": "No answer was available during the guided interview for: " + "; ".join(labels) + ". These areas are not rated from it.",
+    }
+
+
 def record_interview_response(
     spec: CyberFrameworkSpec,
     *,
@@ -165,7 +214,8 @@ def record_interview_response(
 ) -> Dict[str, Any]:
     """Records one guided interview turn and returns the next question — or finalizes
     objective ratings and regenerates Word/PowerPoint/Excel deliverables."""
-    status_norm = str(response_status or "answered").strip().lower()
+    status_norm = re.sub(r"[^a-z]+", "_", str(response_status or "answered").strip().lower()).strip("_")
+    status_norm = _STATUS_SYNONYMS.get(status_norm, status_norm)
     if status_norm not in ("start", "answered", "not_known", "not_applicable", "finalize"):
         return {"status": "ERROR", "error": f"Unsupported response_status '{response_status}'."}
 
@@ -192,10 +242,14 @@ def record_interview_response(
         if answer_text:
             inferred = parse_metrics_from_text(spec, answer_text)
             for p, v in inferred.items():
-                set_nested_val(data, p, v)
+                set_field(spec, data, p, v)
         if field_updates:
+            field_errs = _validate_field_updates(spec, field_updates)
+            if field_errs:
+                return {"status": "ERROR", "error": "; ".join(field_errs), "saved": False}
             for p, v in field_updates.items():
-                set_nested_val(data, p, v)
+                set_field(spec, data, p, v)
+        sync_typed_executive_fields(data, field_updates or ())
         _save_raw_interview_state(spec, data)
         nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
         return {**nxt, "action_status": "STARTED", "organization_name": get_captured_organization_name(data)}
@@ -215,17 +269,20 @@ def record_interview_response(
         exclude_na: List[str] = []
         for st in spec.interview_steps:
             if st["step_id"] in na_step_ids:
-                ak = str(st.get("area_key") or "").strip()
-                if ak == "govern_supply_chain":
-                    exclude_na.append("GV.SC")
-                elif ak and ak not in ("org_scope", "culture_sponsorship"):
-                    exclude_na.append(ak)
-                else:
-                    exclude_na.append(st["area_label"])
+                # Two steps can share a function, so name only the categories this one covers.
+                exclude_na.extend(step_item_ids(spec, st) or ([st["area_key"]] if st.get("area_key") in spec.domain_by_key else []))
+        unknown_finding = _unknown_areas_finding(spec, state)
+        if unknown_finding:
+            findings_to_add = [*(findings_to_add or []), unknown_finding]
+        else:
+            data["observations_and_findings"] = [
+                f for f in data.get("observations_and_findings") or [] if not (isinstance(f, dict) and f.get("id") == "FIND-UNKNOWN-GAPS")
+            ]
         _save_raw_interview_state(spec, data)
         upd_res = update_assessment(
             spec,
             update_request=answer_text,
+            parse_scope=False,
             field_updates=field_updates,
             item_updates=item_updates,
             dimension_updates=dimension_updates,
@@ -260,11 +317,12 @@ def record_interview_response(
         if nq:
             step_id = nq["step_id"]
     step = step_by_id.get(step_id)
+    if step_id and step is None:
+        return {"status": "ERROR", "error": f"Unknown step_id '{step_id}'. Use one of: {', '.join(step_by_id)}.", "saved": False}
 
     # 3. Not known — honestly record gap, never fabricate
     if status_norm == "not_known":
-        if step_id and step_id not in state["not_known_steps"]:
-            state["not_known_steps"].append(step_id)
+        _mark_step(state, step_id, "not_known_steps")
         if answer_text:
             state["notes_log"].append({"step_id": step_id, "status": "not_known", "text": answer_text})
         _save_raw_interview_state(spec, data)
@@ -278,8 +336,7 @@ def record_interview_response(
 
     # 4. Not applicable — exclude from scope
     if status_norm == "not_applicable":
-        if step_id and step_id not in state["not_applicable_steps"]:
-            state["not_applicable_steps"].append(step_id)
+        _mark_step(state, step_id, "not_applicable_steps")
         if answer_text:
             state["notes_log"].append({"step_id": step_id, "status": "not_applicable", "text": answer_text})
         _save_raw_interview_state(spec, data)
@@ -297,6 +354,7 @@ def record_interview_response(
         chk = update_assessment(
             spec,
             update_request=answer_text,
+            parse_scope=False,
             field_updates=field_updates,
             item_updates=item_updates,
             dimension_updates=dimension_updates,
@@ -321,10 +379,11 @@ def record_interview_response(
         if answer_text:
             inferred = parse_metrics_from_text(spec, answer_text)
             for p, v in inferred.items():
-                set_nested_val(data, p, v)
+                set_field(spec, data, p, v)
                 updated_fields.append(p)
             if step and step.get("target_fields"):
                 primary_tf = step["target_fields"][0]
+                kpi = primary_tf.split(".")[-1]
                 if not has_captured_value(get_nested_val(data, primary_tf)):
                     if primary_tf == "stakeholder_interviews":
                         data.setdefault("stakeholder_interviews", []).append({
@@ -332,11 +391,18 @@ def record_interview_response(
                             "topic": "Culture & Executive Sponsorship",
                             "notes": answer_text.strip(),
                         })
+                    elif primary_tf == "document_metadata.organization_name":
+                        set_nested_val(data, primary_tf, _organization_from_answer(answer_text) or answer_text.strip())
+                    elif kpi in CYBER_OPERATIONAL_KPI_BENCHMARKS:
+                        # A KPI holds a measurement; an answer without one stays in the notes only.
+                        num = parse_kpi_value(kpi, answer_text)
+                        if num is not None and not kpi_range_issue(kpi, answer_text):
+                            unit = CYBER_OPERATIONAL_KPI_BENCHMARKS[kpi]["unit"]
+                            set_field(spec, data, primary_tf, f"{num:g}%" if unit == "%" else f"{num:g} {unit}")
                     else:
                         set_nested_val(data, primary_tf, answer_text.strip())
                     updated_fields.append(primary_tf)
         if field_updates:
-            from .update import _validate_field_updates
             field_errs = _validate_field_updates(spec, field_updates)
             if field_errs:
                 return {
@@ -346,22 +412,21 @@ def record_interview_response(
                     "saved": False,
                 }
             for p, v in field_updates.items():
-                set_nested_val(data, p, v)
+                set_field(spec, data, p, v)
                 updated_fields.append(p)
+        sync_typed_executive_fields(data, updated_fields)
         recalculate_maturities_and_score(spec, data, before=before, updated_fields=updated_fields)
 
-    if step_id and step_id not in state["answered_steps"]:
-        state["answered_steps"].append(step_id)
+    _mark_step(state, step_id, "answered_steps")
     if answer_text:
         state["notes_log"].append({"step_id": step_id, "status": "answered", "text": answer_text})
 
-    # Validate before persisting to disk
-    from .json_store import validate_json
-    val_check = validate_json(spec, data)
-    if not val_check.get("valid"):
+    # Early turns have no ratings or organization yet; that is progress, not an error.
+    blocking = [i for i in validate_json(spec, data).get("issues") or [] if not i.startswith("Missing required")]
+    if blocking:
         return {
             "status": "ERROR",
-            "error": "; ".join(str(i) for i in (val_check.get("issues") or ["Validation failed"])),
+            "error": "; ".join(blocking),
             "recorded_step_id": step_id,
             "saved": False,
         }

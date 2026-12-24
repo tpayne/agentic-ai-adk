@@ -40,6 +40,7 @@ from .validation import (
     correlate_capability_vs_performance,
     enforce_consistency_gate,
     extract_low_confidence_items,
+    extract_maturity_history,
     extract_top_risks,
     get_captured_organization_name,
     get_captured_roadmap_phases,
@@ -287,6 +288,16 @@ def build_cyber_document(
         if bundle.get("benefits_by_recommendation"):
             _add_centered_picture(doc, bundle["benefits_by_recommendation"], 6.3, "Indicative Annual Risk-Reduction / Efficiency Value by Recommendation (Gross, Unvalidated).")
 
+        history = extract_maturity_history(spec, data, profile)
+        if history:
+            doc.add_heading("Maturity Trend", level=2)
+            _add_centered_picture(doc, bundle.get("maturity_trend"), 6.0, f"{spec.short_name} maturity by period.")
+            _table(
+                doc,
+                ["Period", f"Score ({spec.scale_range_hint})", "Level", "Status", "Note"],
+                ((h["period"], f"{h['overall_score']:.2f}", h["level"], h["status"].capitalize(), h["note"] or "—") for h in history),
+            )
+
         for heading, key in (("Key Strengths Observed", "key_strengths"), ("Critical Gaps & Exposures", "critical_gaps")):
             items = [str(x).strip() for x in (es.get(key) or []) if has_captured_value(x)]
             if items:
@@ -416,7 +427,7 @@ def build_cyber_document(
             )
 
     # Section 4.0 Observations, Top Risks, Recommendations & Traceability
-    if has_captured_findings(data) or has_captured_recommendations(data):
+    if has_captured_findings(data) or has_captured_recommendations(data) or extract_top_risks(spec, data):
         add_iso_page_break(doc)
         doc.add_heading("4.0 Findings, Top Risks & Prioritized Remediation Plan", level=1)
         risks = extract_top_risks(spec, data, limit=5)
