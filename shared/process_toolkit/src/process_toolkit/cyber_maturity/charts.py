@@ -251,6 +251,8 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
         dom_cur = compute_weighted_average(d_cur_pairs)
         dom_tgt = compute_weighted_average(d_tgt_pairs)
         dom_bmk = compute_weighted_average(d_bmk_pairs)
+        full_dom_weight = float((resolved_w.get("domain_weights") or {}).get(d.key, 0.0))
+        assessed_dom_weight = round(sum(w for _, w in d_cur_pairs), 4) if d_cur_pairs else full_dom_weight
         domains_out.append({
             "key": d.key,
             "code": d.code,
@@ -258,7 +260,8 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             "display_name": d.display_name,
             "short_name": d.short_name,
             "color_hex": d.color_hex,
-            "weight": float((resolved_w.get("domain_weights") or {}).get(d.key, 0.0)),
+            "weight": assessed_dom_weight,
+            "full_weight": full_dom_weight,
             "assessed": dom_cur is not None,
             "current_score": dom_cur,
             "target_score": dom_tgt,

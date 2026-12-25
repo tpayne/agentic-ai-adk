@@ -8678,16 +8678,24 @@
     openMarkerDialog({ mode: "create", anchorType: "timeline", afterTranscriptIndex: state.transcript.length });
   });
 
+  function addMessageCopyButton(meta, text, label) {
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "copy-btn";
+    if (label) {
+      setMessageActionIcon(copyBtn, "copy", label);
+    } else {
+      setMessageActionIcon(copyBtn, "copy", "Copy");
+    }
+    copyBtn.addEventListener("click", () => copyText(text));
+    meta.appendChild(copyBtn);
+  }
+
   // Copy + (if supported) Speak buttons for an agent message's meta row --
   // shared by addMessage and createLiveAgentMessage().finalize() below,
   // which previously built the Copy button twice, nearly identically.
   function addMessageActionButtons(meta, text) {
-    const copyBtn = document.createElement("button");
-    copyBtn.type = "button";
-    copyBtn.className = "copy-btn";
-    setMessageActionIcon(copyBtn, "copy", "Copy");
-    copyBtn.addEventListener("click", () => copyText(text));
-    meta.appendChild(copyBtn);
+    addMessageCopyButton(meta, text);
 
     if (SPEECH_SUPPORTED) {
       const speakBtn = document.createElement("button");
@@ -8772,6 +8780,8 @@
 
     if (role === "agent") {
       addMessageActionButtons(meta, text);
+    } else if (role === "user" && typeof text === "string" && text.trim()) {
+      addMessageCopyButton(meta, text, "Copy prompt");
     }
     if (role === "user" || role === "agent") {
       addMessageMarkerButton(meta, row, resolvedIndex);

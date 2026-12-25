@@ -232,7 +232,7 @@ ARTIFACT_CONTRACTS: Dict[str, ArtifactContract] = {
     "nist_csf_artifacts": ArtifactContract(
         artifact_type="nist_csf_artifacts",
         name="NIST CSF 2.0 Cybersecurity Maturity Assessment Document",
-        description="Comprehensive NIST CSF 2.0 aligned cybersecurity maturity assessment (independent; not affiliated with or endorsed by NIST or the U.S. Department of Commerce): 6 core functions, 22 official categories (GV.OC-RC.CO), Implementation Tiers 1-4 (1-4 scale), 5-dimension scoring, separated operational security KPIs, evidence confidence model, benchmark attribution, top risks, benefit ranges, and phased remediation roadmap.",
+        description="Comprehensive NIST CSF 2.0 aligned cybersecurity maturity assessment (independent; not affiliated with or endorsed by NIST or the U.S. Department of Commerce): 6 core functions, 22 official categories (GV.OC-RC.CO), optional responses to all 106 subcategories, Implementation Tiers 1-4 (1-4 scale), 5-dimension scoring, separated operational security KPIs, evidence confidence model, benchmark attribution, top risks, benefit ranges, and phased remediation roadmap.",
         version="1.0",
         producer="nist_csf",
         file_format="json",

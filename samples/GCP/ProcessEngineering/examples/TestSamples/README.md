@@ -91,6 +91,6 @@ Example import request from the ProcessEngineering project directory:
 
 ## NIST CSF 2.0 Cybersecurity Multi-Asset Assessment Import
 
-`NIST_CSF/Northstar_Financial_Baseline/` is a fictional multi-asset NIST CSF 2.0 discovery package (5 formats: `.docx`, `.csv`, `.pptx`, `.md`, partial `.xlsx`) for `Northstar Financial Group` featuring an intentional discrepancy between claimed patch SLA/MFA (91% / 96%) and empirical CSV telemetry (60% / 80%), plus unassessed functions (independent MIT-licensed utility; not affiliated with or endorsed by NIST).
+`NIST_CSF/Northstar_Financial_Baseline/` is a fictional multi-asset NIST CSF 2.0 discovery package (5 formats: `.docx`, `.csv`, `.pptx`, `.md`, two partial `.xlsx`) for `Northstar Financial Group` featuring an intentional discrepancy between claimed patch SLA/MFA (91% / 96%) and empirical CSV telemetry (60% / 80%), plus unassessed functions. `06_subcategory_self_evaluation.xlsx` answers three `GV.OC` subcategories, too few to settle the 5-subcategory category, so they must be saved without giving `GV.OC` a score (independent MIT-licensed utility; not affiliated with or endorsed by NIST).
 
 > Import the NIST CSF 2.0 baseline assets in `./examples/TestSamples/NIST_CSF/Northstar_Financial_Baseline` into `nist_csf_data.json`. Highlight any discrepancies between the self-assessment narrative and the security telemetry CSV export, and do not fabricate unassessed functions.

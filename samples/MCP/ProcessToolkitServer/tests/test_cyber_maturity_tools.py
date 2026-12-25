@@ -67,13 +67,15 @@ class TestCyberMaturityDispatchAndMcpTools:
             missing = expected_tools - names
             assert not missing, f"Missing MCP tools: {sorted(missing)}"
 
-            # 1. Missing-baseline export returns clean ERROR dict (never unhandled exception)
-            for tool_name, sid in (
-                ("export_c2m2_spreadsheet", "empty-c2m2-sess"),
-                ("export_nist_csf_spreadsheet", "empty-nist-sess"),
+            # 1. Missing-baseline export & executive deck return clean ERROR dict (never unhandled exception)
+            for schema_type, tool_name, sid in (
+                ("c2m2", "export_c2m2_spreadsheet", "empty-c2m2-sess"),
+                ("nist_csf", "export_nist_csf_spreadsheet", "empty-nist-sess"),
             ):
                 err_res = _payload(await client.call_tool(tool_name, {"data": {}, "session_id": sid}))
                 assert err_res["status"] == "ERROR"
+                deck_err = _payload(await client.call_tool("generate_executive_deck", {"schema_type": schema_type, "session_id": sid}))
+                assert deck_err["deck"] is None and deck_err["message"].startswith("ERROR:")
 
             # 2. Full end-to-end execution for both C2M2 and NIST CSF 2.0
             for schema_type, alias, example_path, sample_dir, sid in (

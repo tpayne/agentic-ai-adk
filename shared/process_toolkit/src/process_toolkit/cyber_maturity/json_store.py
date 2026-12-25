@@ -302,7 +302,7 @@ def diagnose_missing_fields(
     missing areas, and guided discovery interview questions."""
     from .validation import has_captured_value
 
-    if json_content is None:
+    if not json_content:
         json_content = load_master_json(spec)
     if not isinstance(json_content, dict):
         json_content = load_template(spec)

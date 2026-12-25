@@ -106,9 +106,22 @@ def _save_raw_interview_state(spec: CyberFrameworkSpec, data: Dict[str, Any]) ->
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
-def _step_practices(spec: CyberFrameworkSpec, step: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+def _step_practices(
+    spec: CyberFrameworkSpec,
+    step: Dict[str, Any],
+    data: Dict[str, Any],
+    *,
+    scoped_domains: Optional[set] = None,
+    scoped_items: Optional[set] = None,
+) -> Dict[str, Any]:
     """The practices behind a domain's question, for a client who wants to answer one by one."""
-    ids = [p.id for p in spec.practices if p.domain_key == step.get("area_key")]
+    area_key = step.get("area_key")
+    if scoped_items and area_key not in (scoped_domains or set()):
+        ids = [p.id for p in spec.practices if p.domain_key == area_key and p.id in scoped_items]
+        if not ids:
+            ids = [p.id for p in spec.practices if p.domain_key == area_key]
+    else:
+        ids = [p.id for p in spec.practices if p.domain_key == area_key]
     practices = practices_for_items(spec, data, ids)
     return {"response_options": list(RESPONSE_OPTIONS), "practices": practices} if practices else {}
 
@@ -122,6 +135,7 @@ def next_assessment_question(
     data = data if isinstance(data, dict) and data else load_master_json(spec)
     state = data.get("guided_interview_state") if isinstance(data.get("guided_interview_state"), dict) else {}
     effective_scope = scope_areas if scope_areas else state.get("scope_areas")
+    scoped_domains, scoped_items, _ = resolve_areas(spec, effective_scope) if effective_scope else (set(), set(), [])
     active_steps = _resolve_active_steps(spec, effective_scope)
     unrecognized = _unrecognized_scope(spec, effective_scope)
     scope_note: Dict[str, Any] = {}
@@ -187,7 +201,7 @@ def next_assessment_question(
             "why_it_matters": next_step.get("why_it_matters", ""),
             "target_fields": list(next_step.get("target_fields") or ()),
             "answer_examples": next_step.get("answer_examples", ""),
-            **_step_practices(spec, next_step, data),
+            **_step_practices(spec, next_step, data, scoped_domains=scoped_domains, scoped_items=scoped_items),
         },
         **scope_note,
     }
@@ -414,7 +428,8 @@ def record_interview_response(
             for p, v in inferred.items():
                 set_field(spec, data, p, v)
                 updated_fields.append(p)
-            if step and step.get("target_fields"):
+            has_sub_responses = any(k.startswith(f"{spec.responses_key}.") for k in inferred)
+            if step and step.get("target_fields") and not has_sub_responses:
                 primary_tf = step["target_fields"][0]
                 kpi = primary_tf.split(".")[-1]
                 if not has_captured_value(get_nested_val(data, primary_tf)):

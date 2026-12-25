@@ -4028,13 +4028,18 @@ def create_executive_deck(
 ) -> str:
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
     with native charts, KPI metric cards, and structured summary tables
-    from the current session's analysis data (FinOps, ITSM Maturity, Design, Process, Enterprise Architecture, ITSM, etc.).
+    from the current session's analysis data (FinOps, ITSM Maturity, C2M2, NIST CSF 2.0, Design, Process, Enterprise Architecture, ITSM, etc.).
     Returns the path to the generated .pptx presentation file, or a clean 'ERROR: ...'
     string if required assessment fields are missing.
     """
     from process_interface.docgen.presentation import create_executive_deck as _gen
     try:
         return _gen(process_name=process_name, schema_type=schema_type)
-    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
+    except (
+        FinOpsMissingCriticalDataError,
+        ItsmMaturityMissingCriticalDataError,
+        C2M2MissingCriticalDataError,
+        NistCsfMissingCriticalDataError,
+    ) as e:
         return f"ERROR: {e}"
 

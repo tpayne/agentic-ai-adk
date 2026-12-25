@@ -200,7 +200,8 @@ def set_field(spec: CyberFrameworkSpec, data: Dict[str, Any], path: str, value: 
     leaf = path.split(".")[-1]
     if path.startswith(f"{spec.responses_key}."):
         given = value if isinstance(value, dict) else {"response": value}
-        set_response(spec, data, path.split(".", 1)[1], given.get("response"), str(given.get("notes") or ""))
+        notes = str(given.get("notes") or "") if "notes" in given else None
+        set_response(spec, data, path.split(".", 1)[1], given.get("response"), notes)
     elif leaf in CYBER_OPERATIONAL_KPI_BENCHMARKS and path.split(".")[0] in ("operational_kpis", spec.domains_key):
         set_kpi_value(spec, data, leaf, value)
     elif path == f"{spec.weights_key}.preset" and value:

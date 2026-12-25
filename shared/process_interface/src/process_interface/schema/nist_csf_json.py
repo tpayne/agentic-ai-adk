@@ -33,7 +33,7 @@ def diagnose_nist_csf_missing_fields(data: Optional[Dict[str, Any]] = None) -> D
         if data is not None:
             payload["data"] = data
         return _transport.call("diagnose_nist_csf_missing_fields", payload)
-    if data is None:
+    if not data:
         data = _toolkit.load_master_nist_csf_json()
     return _toolkit.diagnose_nist_csf_missing_fields(data)
 

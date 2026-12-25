@@ -434,7 +434,7 @@ def export_spreadsheet(
         vals = [
             d.code,
             d.display_name,
-            f"=ROUND(SUMIF({wt_dom},B{row_n},{wt_w}),2)",
+            f"=IF({cur_w_sum}>0,ROUND({cur_w_sum},2),ROUND(SUMIF({wt_dom},B{row_n},{wt_w}),2))",
             f'=IF({cur_w_sum}>0,ROUND(SUMPRODUCT(--({wt_dom}=B{row_n}),{wt_w},{wt_cur})/{cur_w_sum},2),"")',
             level_formula(spec, f"D{row_n}"),
             f'=IF({tgt_w_sum}>0,ROUND(SUMPRODUCT(--({wt_dom}=B{row_n}),{wt_w},{wt_tgt})/{tgt_w_sum},2),"")',
@@ -813,9 +813,10 @@ def _write_practice_tab(wb: Any, spec: CyberFrameworkSpec, saved: Dict[str, Dict
         + f"These responses replace the {spec.item_text}'s own score. {spec.sub_practice_label_plural} are short summaries of the framework's text."
     )
     ws["A2"].font = Font(name="Arial", size=9, italic=True)
-    for ci, (h, w) in enumerate((("ID", 20), (spec.item_label_singular, 48), ("Level", 9) if spec.cumulative_levels else (spec.group_label_singular, 12), (f"{spec.sub_practice_label} (summary)", 82), ("Response", 24), ("Performed?", 13), ("Evidence / Notes", 44)), start=1):
+    for ci, (h, w) in enumerate((("ID", 20), (spec.item_label_singular, 48), ("Level", 9) if spec.cumulative_levels else (spec.group_label_singular, 12), (f"{spec.sub_practice_label} (summary)", 82), ("Response", 24), ("Performed?", 13), ("Evidence / Notes", 44), (_EXPORTED, 14)), start=1):
         _style_header(ws.cell(row=3, column=ci, value=h), "0F766E")
         ws.column_dimensions[get_column_letter(ci)].width = w
+    ws.column_dimensions["H"].hidden = True
     options = DataValidation(type="list", formula1='"' + ",".join(RESPONSE_OPTIONS) + '"', allow_blank=True)
     ws.add_data_validation(options)
     performed = ",".join(f'E{{r}}="{o}"' for o in PERFORMED)
@@ -824,7 +825,7 @@ def _write_practice_tab(wb: Any, spec: CyberFrameworkSpec, saved: Dict[str, Dict
         values = (
             p.id, spec.practice_by_id[p.item_id].name,
             spec.maturity_levels[p.level] if spec.cumulative_levels else spec.domain_display_names[spec.practice_by_id[p.item_id].domain_key], p.summary, row.get("response"),
-            f'=IF(E{rn}="","",IF(OR({performed.format(r=rn)}),"Yes","No"))', row.get("notes"),
+            f'=IF(E{rn}="","",IF(OR({performed.format(r=rn)}),"Yes","No"))', row.get("notes"), row.get("response"),
         )
         for ci, value in enumerate(values, start=1):
             c = ws.cell(row=rn, column=ci, value=value)
@@ -1029,14 +1030,22 @@ class _WorkbookImport:
     def read_practices(self, rows: List[List[Any]]) -> None:
         saved = captured_responses(self.spec, self.seed)
         for row in rows:
-            practice_id, response, notes = (_text(v) for v in ((row + [None] * 7)[i] for i in (0, 4, 6)))
-            if not practice_id or not (response or notes):
+            practice_id, response, notes, exported = (_text(v) for v in ((row + [None] * 8)[i] for i in (0, 4, 6, 7)))
+            if not practice_id:
+                continue
+            if not (response or notes):
+                if exported and practice_id in saved:
+                    set_response(self.spec, self.data, practice_id, "")
+                    self.extracted += 1
                 continue
             issues = response_issues(self.spec, {self.spec.responses_key: [{"id": practice_id, "response": response}]})
             if issues:
                 self.errors.extend(issues)
                 continue
             if not response:
+                if exported and practice_id in saved:
+                    set_response(self.spec, self.data, practice_id, "")
+                    self.extracted += 1
                 self.warnings.append(f"{practice_id} has notes but no response, so it was not recorded.")
                 continue
             self.extracted += 1

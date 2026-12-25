@@ -33,7 +33,7 @@ def diagnose_c2m2_missing_fields(data: Optional[Dict[str, Any]] = None) -> Dict[
         if data is not None:
             payload["data"] = data
         return _transport.call("diagnose_c2m2_missing_fields", payload)
-    if data is None:
+    if not data:
         data = _toolkit.load_master_c2m2_json()
     return _toolkit.diagnose_c2m2_missing_fields(data)
 

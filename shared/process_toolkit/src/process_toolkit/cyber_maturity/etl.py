@@ -442,7 +442,7 @@ def _merge_practice_responses(spec: CyberFrameworkSpec, merged: Dict[str, Any], 
         practice, response = find_practice(spec, row["id"]), normalize_response(row["response"])
         kept = captured_responses(spec, merged).get(practice.id)
         if kept is None:
-            set_response(spec, merged, practice.id, response, str(row.get("notes") or ""))
+            set_response(spec, merged, practice.id, response, str(row["notes"]) if row.get("notes") else None)
         elif kept["response"] != response:
             notes.append(f"{practice.id}: sources disagree ({kept['response']} and {response}); kept {kept['response']}.")
     return notes

@@ -1212,7 +1212,7 @@ def suggest_rating(
     and Paper Compliance."""
     from .json_store import load_master_json
 
-    data = json_content if isinstance(json_content, dict) else load_master_json(spec)
+    data = json_content if (isinstance(json_content, dict) and json_content) else load_master_json(spec)
     notes = str(interview_notes or "").strip()
 
     has_saved = has_any_captured_assessment_data(spec, data)

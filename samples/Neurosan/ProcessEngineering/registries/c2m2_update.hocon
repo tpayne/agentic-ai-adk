@@ -51,7 +51,7 @@ Call ONE tool per turn:
             },
             "instructions": """
 1. Call load_c2m2_data. If document_metadata.organization_name is empty, reply verbatim: NO BASELINE TO UPDATE: no saved C2M2 assessment exists yet.
-2. Identify exact JSON paths to update while preserving untouched domains and non-endorsement posture.
+2. Identify exact JSON paths to update (KPIs, MIL0-MIL3 scores, individual practice responses, 5-Dimension ratings, weighting presets, findings/recommendations, or scope exclusions) while preserving untouched domains and non-endorsement posture.
 3. Call save_iteration_feedback(channel="c2m2_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "<delta instructions>", "metadata": {}}]}).
 """,
             "tools": ["load_c2m2_data", "save_iteration_feedback"]

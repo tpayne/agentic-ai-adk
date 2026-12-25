@@ -51,7 +51,7 @@ Call ONE tool per turn:
             },
             "instructions": """
 1. Call load_nist_csf_data. If document_metadata.organization_name is empty, reply verbatim: NO BASELINE TO UPDATE: no saved NIST CSF 2.0 assessment exists yet.
-2. Identify exact JSON paths to update while preserving untouched domains and non-endorsement posture.
+2. Identify exact JSON paths to update (KPIs, Tier 1-4 scores, individual subcategory responses, 5-Dimension ratings, weighting presets, findings/recommendations, or scope exclusions) while preserving untouched domains and non-endorsement posture.
 3. Call save_iteration_feedback(channel="nist_csf_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "<delta instructions>", "metadata": {}}]}).
 """,
             "tools": ["load_nist_csf_data", "save_iteration_feedback"]

@@ -435,9 +435,19 @@ def generate_executive_deck(
     if schema_type:
         _domain_or_error(schema_type)
     with _session(session_id):
+        from process_toolkit.finops.validation import FinOpsMissingCriticalDataError
+        from process_toolkit.itsm_maturity.validation import ItsmMaturityMissingCriticalDataError
+
         directory = paths.output_dir()
         before = _snapshot_mtimes(directory, ".pptx")
-        message = dispatch.generate_executive_deck_for(schema_type, process_name)
+        try:
+            message = dispatch.generate_executive_deck_for(schema_type, process_name)
+        except (
+            _CyberMaturityMissingCriticalDataError,
+            FinOpsMissingCriticalDataError,
+            ItsmMaturityMissingCriticalDataError,
+        ) as exc:
+            return {"message": f"ERROR: {exc}", "deck": None}
         changed = _new_or_changed(before, directory, ".pptx")
         deck = _encode_file(os.path.join(directory, changed[0])) if changed else None
     return {"message": message, "deck": deck}

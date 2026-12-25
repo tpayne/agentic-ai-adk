@@ -158,7 +158,8 @@ first.
 
 **Voice output** (hear a reply instead of reading it): every agent reply gets a small speaker
 icon next to the copy icon in its meta row (same hover-to-reveal behavior; hovering an icon shows a
-floating label saying what it does). Clicking it reads
+floating label saying what it does — user messages also include a matching **Copy prompt** icon
+next to their timestamp and marker button). Clicking it reads
 that reply aloud via the browser's built-in text-to-speech — reusing the same markdown-lite
 renderer used to display the reply first, so formatting syntax (`**bold**`, bullets, table
 pipes, …) is never read aloud literally. While that reply is playing, its icon becomes

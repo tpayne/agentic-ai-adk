@@ -1701,6 +1701,7 @@ The Process Architect WebClient renders fenced ```` ```chart ```` and ```` ```di
 - "ASSET-3a, ASSET-3b and ASSET-3c are largely implemented; ASSET-3d is partially implemented. Record that in our C2M2 self-evaluation."
 - "Show our C2M2 maturity gauge and objective heatmap in chat." *(live session embed: `artifact: "c2m2"`, views: `dashboard`, `gauge`, `heatmap`, `radar`)*
 - "Give me an objective NIST CSF 2.0 Tier 1–4 rating for our saved assessment and compare it with their self-assessment."
+- "PR.AT-01 is fully implemented and PR.AT-02 is largely implemented. Record that in our NIST CSF 2.0 self-evaluation."
 - "Embed our saved NIST CSF 2.0 dashboard directly in chat." *(live session embed: `artifact: "nist_csf"`, views: `dashboard`, `gauge`, `heatmap`, `radar`)*
 - "What if we reach 98% MFA coverage and 92% critical patch SLA in our C2M2 simulation?"
 - "Turn our saved NIST CSF 2.0 assessment recommendations into a remediation backlog and project plan."

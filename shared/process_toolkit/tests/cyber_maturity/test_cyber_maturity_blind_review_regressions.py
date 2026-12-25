@@ -139,7 +139,7 @@ class TestNistCsfQuestionnaireAndExcelFormulas:
         tot_row = last_dom_row + 1
 
         for r in range(5, last_dom_row + 1):
-            assert str(ws.cell(row=r, column=3).value).startswith("=ROUND(SUMIF('Weights & Practices'!")
+            assert str(ws.cell(row=r, column=3).value).startswith("=IF(SUMIFS('Weights & Practices'!")
             assert str(ws.cell(row=r, column=4).value).startswith("=IF(SUMIFS('Weights & Practices'!")
             assert str(ws.cell(row=r, column=5).value).startswith(f"=IF(ISNUMBER(D{r}),")
             assert str(ws.cell(row=r, column=6).value).startswith("=IF(SUMIFS('Weights & Practices'!")
@@ -207,3 +207,129 @@ class TestAliasesAndDiscovery:
         assert len(search_capabilities(category="cybersecurity")) == 12
         desc = get_agent_manifest()["description"]
         assert "C2M2" in desc and "NIST CSF 2.0" in desc
+
+
+class TestRound3BlindReviewRegressions:
+    def test_guided_interview_state_and_scopes_do_not_leak_to_appendix_a(self, output_dir):
+        import docx
+        from process_toolkit.cyber_maturity.interview import record_interview_response
+
+        record_interview_response(NIST_CSF_SPEC, response_status="start", scope_areas=["GV.SC"], organization_name="NoLeak Corp")
+        record_interview_response(
+            NIST_CSF_SPEC,
+            step_id="govern_supply_chain",
+            response_status="answered",
+            answer_text="Tier-1 vendors assessed is 70%.",
+            item_updates=[{"id": "GV.SC", "current_score": 2.5}],
+        )
+        msg = create_standard_doc_from_file("NoLeak Corp", schema_type="nist_csf")
+        assert msg.startswith("SUCCESS"), msg
+        doc = docx.Document(str(next(output_dir.glob("*.docx"))))
+        headings = [p.text for p in doc.paragraphs if p.style.name.startswith("Heading")]
+        assert not any("Appendix A" in h or "Guided Interview State" in h for h in headings), headings
+
+    def test_subcategory_only_interview_answer_does_not_pollute_maturity_field(self):
+        from process_toolkit.cyber_maturity.interview import record_interview_response
+        from process_toolkit.cyber_maturity.json_store import load_master_json
+
+        record_interview_response(NIST_CSF_SPEC, response_status="start", scope_areas=["Govern"], organization_name="SubOnly Corp")
+        res = record_interview_response(
+            NIST_CSF_SPEC,
+            step_id="govern_strategy_policy",
+            response_status="answered",
+            answer_text="GV.OC-01 is largely implemented and GV.OC-02 is fully implemented.",
+        )
+        assert res["status"] != "ERROR"
+        saved = load_master_json(NIST_CSF_SPEC)
+        assert {r["id"] for r in saved.get("subcategory_responses", [])} == {"GV.OC-01", "GV.OC-02"}
+        assert not (saved.get("csf_functions") or {}).get("govern", {}).get("risk_strategy_maturity")
+
+    def test_category_scoped_interview_lists_only_scoped_subcategories(self):
+        res = next_assessment_question(
+            NIST_CSF_SPEC,
+            scope_areas=["GV.SC"],
+            data={"document_metadata": {"organization_name": "Scoped GVSC"}},
+        )
+        assert res["status"] == "QUESTION_READY"
+        assert res["next_question"]["step_id"] == "govern_supply_chain"
+        ids = [p["id"] for p in res["next_question"]["practices"]]
+        assert len(ids) == 10 and all(i.startswith("GV.SC-") for i in ids)
+
+    def test_partial_domain_weight_consistency(self):
+        from process_toolkit.cyber_maturity.charts import resolve_profile
+
+        partial = {
+            "document_metadata": {"organization_name": "Partial Weight Corp"},
+            "category_assessments": [
+                {"id": "GV.OC", "category": "Organizational Context", "current_score": 4.0},
+                {"id": "ID.AM", "category": "Asset Management", "current_score": 2.0},
+            ],
+        }
+        profile = resolve_profile(NIST_CSF_SPEC, partial)
+        by_key = {d["key"]: d for d in profile["domains"] if d["assessed"]}
+        assert by_key["govern"]["weight"] == 2.5
+        assert by_key["identify"]["weight"] == 6.0
+        assert profile["overall_current"] == 2.59
+
+    def test_baseline_comparison_converts_time_units_for_mttd_mttr(self, output_dir):
+        from process_toolkit.assessment.baselines import compare_assessment_to_baseline, save_assessment_baseline
+        from process_toolkit.cyber_maturity.json_store import persist_final_json
+
+        base = {
+            "document_metadata": {"organization_name": "Unit Corp"},
+            "operational_kpis": {"mttd_hours": "30 minutes"},
+            "category_assessments": [{"id": "DE.AE", "category": "Adverse Event Analysis", "current_score": 3.0}],
+        }
+        persist_final_json(NIST_CSF_SPEC, base)
+        save_assessment_baseline("nist_csf", label="Before")
+
+        after = copy.deepcopy(base)
+        after["operational_kpis"]["mttd_hours"] = "2 hrs"
+        persist_final_json(NIST_CSF_SPEC, after)
+        diff = compare_assessment_to_baseline("nist_csf", baseline_id="Before")
+        mttd = next(k for k in diff["kpis"] if k["field"] == "mttd_hours")
+        assert (mttd["before"], mttd["after"], mttd["delta"], mttd["direction"]) == (0.5, 2.0, 1.5, "declined")
+
+    def test_workbook_clearing_subcategory_response_and_notes_persists(self, tmp_path):
+        from process_toolkit.cyber_maturity.json_store import persist_final_json
+
+        persist_final_json(NIST_CSF_SPEC, {
+            "document_metadata": {"organization_name": "Clear Corp"},
+            "subcategory_responses": [
+                {"id": "PR.AT-01", "response": "Fully Implemented", "notes": "Old note"},
+                {"id": "PR.AT-02", "response": "Largely Implemented", "notes": "Role training"},
+            ],
+        })
+        path = export_spreadsheet(NIST_CSF_SPEC, output_path=str(tmp_path / "clear.xlsx"))["file_path"]
+        wb = openpyxl.load_workbook(path)
+        ws = wb["Subcategory Self-Evaluation"]
+        for row in ws.iter_rows(min_row=4):
+            if row[0].value == "PR.AT-01":
+                row[6].value = None  # clear notes
+            elif row[0].value == "PR.AT-02":
+                row[4].value = None  # clear response
+                row[6].value = None
+        wb.save(path)
+
+        imported = import_spreadsheet(NIST_CSF_SPEC, path, persist=True, seed_from_baseline=True)
+        assert imported["status"] == "SUCCESS"
+        subs = imported["data"]["subcategory_responses"]
+        assert subs == [{"id": "PR.AT-01", "response": "Fully Implemented"}]
+
+    def test_captured_responses_handles_whitespace_and_empty_dict_fallback(self):
+        from process_toolkit.cyber_maturity.json_store import diagnose_missing_fields
+        from process_toolkit.cyber_maturity.practice_evaluation import captured_responses
+
+        got = captured_responses(NIST_CSF_SPEC, {"subcategory_responses": [{"id": "GV.OC - 01", "response": "Fully Implemented"}]})
+        assert "GV.OC-01" in got
+
+        Path(paths.output_path(NIST_CSF_SPEC.json_filename)).write_text(
+            json.dumps({
+                "document_metadata": {"organization_name": "Fallback Corp", "scope": "Global"},
+                "operational_kpis": {"mfa_coverage_percentage": "95%"},
+                "csf_functions": {"protect": {"mfa_coverage_percentage": "95%"}},
+            }),
+            encoding="utf-8",
+        )
+        assert diagnose_missing_fields(NIST_CSF_SPEC, {})["completion_percentage"] > 0
+        assert suggest_rating(NIST_CSF_SPEC, {})["status"] == "SUCCESS"

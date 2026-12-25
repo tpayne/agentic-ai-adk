@@ -845,7 +845,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
         outputs=["interview_guidance", "objective_maturity_rating", "nist_csf_consultation", "executive_deck"],
         artifacts=["nist_csf_artifacts", "executive_deck"],
         dependencies=["nist_csf"],
-        tags=["nist_csf", "cybersecurity", "consultant", "interview_prep", "objective_rating", "questionnaire", "executive_deck"],
+        tags=["nist_csf", "cybersecurity", "consultant", "subcategory_self_evaluation", "interview_prep", "objective_rating", "questionnaire", "executive_deck"],
     ),
     "nist_csf_reviewer": AgentCard(
         name="nist_csf_reviewer",

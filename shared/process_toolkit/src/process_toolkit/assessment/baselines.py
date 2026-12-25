@@ -269,9 +269,19 @@ def _compare_items(spec: _Domain, before: Dict[str, Any], after: Dict[str, Any])
 
 
 def _compare_kpis(spec: _Domain, before: Dict[str, Any], after: Dict[str, Any]) -> List[Dict[str, Any]]:
+    from process_toolkit.cyber_maturity.parsing import parse_kpi_value
+    from process_toolkit.cyber_maturity.spec import CYBER_OPERATIONAL_KPI_BENCHMARKS
+
     def _value(data: Dict[str, Any], field: str) -> Optional[float]:
         for block in (_dict(data.get("operational_kpis")), *_dict(data.get(spec.domains_key)).values()):
-            number = _number(_dict(block).get(field))
+            raw = _dict(block).get(field)
+            if raw is None or raw == "":
+                continue
+            if field in CYBER_OPERATIONAL_KPI_BENCHMARKS:
+                number = parse_kpi_value(field, raw)
+                if number is not None:
+                    return number
+            number = _number(raw)
             if number is not None:
                 return number
         return None

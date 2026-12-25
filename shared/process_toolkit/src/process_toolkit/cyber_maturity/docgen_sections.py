@@ -852,7 +852,8 @@ def _add_glossary(doc: docx.Document, data: Dict[str, Any]) -> bool:
 # What the sections above, or the scoring behind them, use. Anything else goes to an appendix.
 _CONSUMED_KEYS = {
     "assessment_type", "schema_version", "framework_version", "standard_reference", "benchmark_metadata", "document_metadata",
-    "assessment_metadata", "executive_summary", "operational_kpis", "assessment_confidence", "assessment_interview_state", "questionnaire_responses",
+    "assessment_metadata", "executive_summary", "operational_kpis", "assessment_confidence", "assessment_interview_state",
+    "guided_interview_state", "scopes", "questionnaire_responses",
     "stakeholder_interviews", "top_risks", "practice_responses", "subcategory_responses", "practice_weights", "category_weights", "domain_weights", "function_weights",
     "weights", "industry_profile", "maturity_history", "dimension_assessments", "maturity_matrix", "observations_and_findings",
     "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references", "scoring_methodology", "assumptions_and_limitations", "appendix",

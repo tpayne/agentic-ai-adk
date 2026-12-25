@@ -139,6 +139,25 @@ def test_gcp_cyber_parity_guards_aliases_and_objective_rating():
     n_res = suggest_nist_csf_rating(interview_notes="Critical patch SLA is 60%, MFA coverage is 82%, backup restore verification is 75%.")
     assert n_res["status"] == "SUCCESS" and 1.0 <= n_res["overall_suggested_score"] <= 4.0
 
+    # Consultant instructions document responses syntax & warnings relay
+    for pkg, key in (("c2m2", "practice_responses"), ("nist_csf", "subcategory_responses")):
+        cons_txt = (GCP_ROOT / "instructions" / pkg / "consultant_agent.txt").read_text(encoding="utf-8")
+        assert key in cons_txt and "warnings" in cons_txt
+
+
+def test_gcp_create_executive_deck_catches_cyber_missing_data(monkeypatch, tmp_path):
+    from process_agents.common import utils
+    from process_interface import paths as iface_paths
+
+    monkeypatch.setattr(iface_paths, "output_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(iface_paths, "output_path", lambda name: str(tmp_path / name))
+    import process_toolkit.paths as tk_paths
+    monkeypatch.setattr(tk_paths, "OUTPUT_DIR", str(tmp_path))
+
+    for schema in ("c2m2", "nist_csf"):
+        res = utils.create_executive_deck("Empty Org", schema_type=schema)
+        assert isinstance(res, str) and res.startswith("ERROR:"), res
+
 
 def test_nist_csf_agents_know_the_subcategory_self_evaluation():
     for name in ("nist_csf_agent", "chunk_extractor_agent"):

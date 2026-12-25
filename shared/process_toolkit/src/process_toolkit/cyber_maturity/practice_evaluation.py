@@ -49,13 +49,12 @@ def captured_responses(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[s
     """Practice ID -> its row, for every row with a usable response."""
     if not spec.sub_practices:
         return {}
-    by_id = {p.id.lower(): p.id for p in spec.sub_practices}
     out: Dict[str, Dict[str, Any]] = {}
     for row in _rows(spec, data):
-        practice_id = by_id.get(str(row.get("id") or "").strip().lower())
+        practice = find_practice(spec, row.get("id"))
         response = normalize_response(row.get("response"))
-        if practice_id and response:
-            out[practice_id] = {**row, "id": practice_id, "response": response}
+        if practice and response:
+            out[practice.id] = {**row, "id": practice.id, "response": response}
     return out
 
 
@@ -79,8 +78,8 @@ def response_issues(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> List[str]
     return issues
 
 
-def set_response(spec: CyberFrameworkSpec, data: Dict[str, Any], practice_id: str, response: Any, notes: str = "") -> None:
-    """Records one response; an empty one removes it."""
+def set_response(spec: CyberFrameworkSpec, data: Dict[str, Any], practice_id: str, response: Any, notes: Optional[str] = None) -> None:
+    """Records one response; an empty one removes it. Passing notes='' explicitly clears saved notes."""
     practice = find_practice(spec, practice_id)
     if practice is None:
         return
@@ -89,8 +88,11 @@ def set_response(spec: CyberFrameworkSpec, data: Dict[str, Any], practice_id: st
     value = normalize_response(response)
     if value:
         row = {**old, "id": practice.id, "response": value}
-        if notes:
-            row["notes"] = notes
+        if notes is not None:
+            if notes:
+                row["notes"] = notes
+            else:
+                row.pop("notes", None)
         kept.append(row)
     order = {p.id: n for n, p in enumerate(spec.sub_practices)}
     data[spec.responses_key] = sorted(kept, key=lambda r: order.get(str(r.get("id")), len(order)))

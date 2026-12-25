@@ -185,6 +185,14 @@ def test_neurosan_cyber_what_if_null_booleans_and_hocon_parity(monkeypatch):
     c2_agent = next(t for t in c2_upd_parsed["tools"] if t["name"] == "C2M2_Agent")
     assert "practice_responses" in c2_agent["instructions"] and "ASSET-1a" in c2_agent["instructions"]
 
+    # Import HOCONs run chunk extractor for every chunk (not only chunk_count > 1), and consultant HOCONs relay warnings
+    for reg_name in ("c2m2_import.hocon", "nist_csf_import.hocon"):
+        txt = (registries / reg_name).read_text(encoding="utf-8")
+        assert "For every chunk in chunks" in txt and "chunk_count > 1" not in txt
+    for reg_name, key in (("c2m2_consultant.hocon", "practice_responses"), ("nist_csf_consultant.hocon", "subcategory_responses")):
+        txt = (registries / reg_name).read_text(encoding="utf-8")
+        assert key in txt and "warnings" in txt
+
 
 def test_nist_csf_agents_know_the_subcategory_self_evaluation():
     registries = Path(__file__).resolve().parents[1] / "registries"

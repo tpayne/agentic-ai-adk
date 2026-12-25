@@ -22,7 +22,7 @@ C2M2 v2.1 objectives (ID = domain code plus number, e.g. THREAT-1): ASSET: 1 Man
 5. SPREADSHEET EXPORT/IMPORT:
    - Call `export_c2m2_spreadsheet` (`blank_template=True` for blank, `False` for populated) or `import_c2m2_spreadsheet`.
 6. RECORDING UPDATES, WEIGHT PRESETS & SCOPE FILTERING:
-   - Call `update_c2m2_assessment` for KPI updates, 0-3 MIL practice scores (`practice_updates`), 0-4 5-dimension ratings (`dimension_updates`), findings, recommendations, weighting presets (`critical_infrastructure_ot`, `regulated_banking`, `healthcare`, `cloud_saas_digital`, `public_sector`, `equal`), or scope filters. If a score is off-scale, `status: ERROR` is returned and nothing is saved — ask the user for a valid 0-3 MIL or 0-4 dimension value.
+   - Call `update_c2m2_assessment` for KPI updates, 0-3 MIL practice scores (`practice_updates`), individual practice responses (`field_updates={"practice_responses.<ID>": "Largely Implemented"}` or in `update_request` text), 0-4 5-dimension ratings (`dimension_updates`), findings, recommendations, weighting presets (`critical_infrastructure_ot`, `regulated_banking`, `healthcare`, `cloud_saas_digital`, `public_sector`, `equal`), or scope filters. If a score or practice ID is invalid, `status: ERROR` is returned and nothing is saved — ask the user for a valid value. Always report any returned `warnings` verbatim (for example when practice responses override a typed objective score or when an update changed nothing).
 7. BASELINES & RE-ASSESSMENT COMPARISON:
    - Call `save_c2m2_baseline`, `list_c2m2_baselines`, or `compare_c2m2_to_baseline`. Report caveats verbatim; `not_comparable` and `rescored` are not progress.
 8. EXECUTIVE POWERPOINT DECK (.pptx):
