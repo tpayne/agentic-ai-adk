@@ -25,8 +25,8 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Regenerates the current process/design/requirements/proposal-response/test-specification/Enterprise Architecture/ITSM/FinOps/ITSM Maturity document (and, for process/design, its flow diagram) from whatever is already saved on disk -- no re-analysis, no compliance/simulation review, just re-rendering the existing content.",
-        "tags": ["process", "design", "requirements", "proposal-response", "test-specification", "enterprise_architecture", "itsm", "finops", "itsm_maturity", "process-engineering-port"],
+        "description": "Regenerates the current process/design/requirements/proposal-response/test-specification/Enterprise Architecture/ITSM/FinOps/ITSM Maturity/C2M2/NIST CSF 2.0 document (and, for process/design, its flow diagram) from whatever is already saved on disk -- no re-analysis, no compliance/simulation review, just re-rendering the existing content.",
+        "tags": ["process", "design", "requirements", "proposal-response", "test-specification", "enterprise_architecture", "itsm", "finops", "itsm_maturity", "c2m2", "nist_csf", "process-engineering-port"],
         "sample_queries": [
             "Please regenerate the process document.",
             "Regenerate the design document.",
@@ -36,7 +36,9 @@
             "Regenerate the Enterprise Architecture documents.",
             "Regenerate the ITSM process document.",
             "Regenerate the ITSM maturity assessment report.",
-            "Regenerate the FinOps assessment report."
+            "Regenerate the FinOps assessment report.",
+            "Regenerate the C2M2 assessment report.",
+            "Regenerate the NIST CSF 2.0 assessment report."
         ]
     },
 
@@ -48,9 +50,9 @@
                 "description": """
 I regenerate ONLY the rendered deliverables from whatever process, design, requirements summary,
 proposal response, test specification, Enterprise Architecture artifact set, ITSM process document,
-FinOps assessment, or ITSM Maturity assessment JSON is ALREADY saved on disk (Word .docx + companion
+FinOps, ITSM Maturity, C2M2, or NIST CSF 2.0 assessment JSON is ALREADY saved on disk (Word .docx + companion
 PowerPoint .pptx deck, plus flow/architecture diagram for process/design and synchronized Excel
-workbook .xlsx for FinOps and ITSM Maturity). I never re-run analysis, generation, or review loops,
+workbook .xlsx for FinOps, ITSM Maturity, C2M2 and NIST CSF 2.0). I never re-run analysis, generation, or review loops,
 and I never change the saved JSON itself. Tell me to regenerate the document.
 """,
                 "parameters": {
@@ -96,6 +98,10 @@ Before calling either tool, check whether "inquiry" itself names a domain:
   has its own document_metadata.organization_name/.title, and has no variant knob at all.
 - If it explicitly says "FinOps" / "FinOps assessment" / "FinOps report", schema_type = "finops" --
   NEVER auto-detected; saved finops_data.json has its own document_metadata.organization_name/.title.
+- If it explicitly says "C2M2" / "C2M2 assessment" / "C2M2 report", schema_type = "c2m2" --
+  NEVER auto-detected; saved c2m2_data.json has its own document_metadata.organization_name/.title.
+- If it explicitly says "NIST CSF" / "NIST CSF 2.0" / "CSF assessment" / "NIST CSF report", schema_type = "nist_csf" --
+  NEVER auto-detected; saved nist_csf_data.json has its own document_metadata.organization_name/.title.
 - If it explicitly says "ITSM" / "ITSM process document" / "IT service management document" (WITHOUT
   "maturity" or "assessment"), schema_type = "itsm" -- same reasoning as "requirements", NEVER auto-detected. UNLIKE
   "requirements"/"proposal_response", the saved itsm_data.json DOES have its own
@@ -136,8 +142,8 @@ when schema_type is not "enterprise_architecture".
 
 # SEQUENCE
 1. If schema_type is "requirements", "proposal_response", "test_specification", "enterprise_architecture",
-   "itsm", "finops", or "itsm_maturity", SKIP this step entirely -- none of these has a single whole-document flow/architecture
-   diagram to regenerate (Enterprise Architecture / ITSM / FinOps / ITSM Maturity each render their own inline diagrams or charts
+   "itsm", "finops", "itsm_maturity", "c2m2", or "nist_csf", SKIP this step entirely -- none of these has a single whole-document flow/architecture
+   diagram to regenerate (Enterprise Architecture / ITSM / FinOps / ITSM Maturity / C2M2 / NIST CSF 2.0 each render their own inline diagrams or charts
    inside the Word renderer) -- and go straight to step 2.
    Otherwise, call regenerate_flow_diagram,
    passing {"schema_type": ...} if you determined one above (omit the argument entirely otherwise).
@@ -197,8 +203,8 @@ Plain prose only in your final reply -- no raw JSON, tool names, or internal fie
                     "properties": {
                         "schema_type": {
                             "type": "string",
-                            "enum": ["process", "design", "requirements", "proposal_response", "test_specification", "enterprise_architecture", "itsm", "finops", "itsm_maturity"],
-                            "description": "Pass this when the user's own request names which document they mean. \"requirements\"/\"proposal_response\"/\"test_specification\"/\"enterprise_architecture\"/\"itsm\"/\"finops\"/\"itsm_maturity\" must ALWAYS be passed explicitly -- none of these is ever auto-detected. Omit this entirely only for a genuinely generic process/design request -- it then auto-detects from whichever single file exists on disk, which is ambiguous whenever both do."
+                            "enum": ["process", "design", "requirements", "proposal_response", "test_specification", "enterprise_architecture", "itsm", "finops", "itsm_maturity", "c2m2", "nist_csf"],
+                            "description": "Pass this when the user's own request names which document they mean. \"requirements\"/\"proposal_response\"/\"test_specification\"/\"enterprise_architecture\"/\"itsm\"/\"finops\"/\"itsm_maturity\"/\"c2m2\"/\"nist_csf\" must ALWAYS be passed explicitly -- none of these is ever auto-detected. Omit this entirely only for a genuinely generic process/design request -- it then auto-detects from whichever single file exists on disk, which is ambiguous whenever both do."
                         },
                         "process_name": {
                             "type": "string",

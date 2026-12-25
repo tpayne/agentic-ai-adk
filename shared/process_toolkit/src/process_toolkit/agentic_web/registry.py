@@ -42,7 +42,9 @@ def get_agent_manifest(base_url: str = "") -> Dict[str, Any]:
         "description": (
             "Enterprise-grade multi-agent platform for business process modeling, "
             "systems architecture, cloud diagrams, test specifications, agile backlogs, "
-            "RFP proposals, enterprise architecture (ADM Phase A-G), and ITSM process management. "
+            "RFP proposals, enterprise architecture (ADM Phase A-G), ITSM process management, "
+            "FinOps maturity assessments, ITSM maturity assessments, and C2M2 v2.1 / NIST CSF 2.0 "
+            "cybersecurity maturity assessments. "
             "This manifest describes this project's own Agent Discovery API; it is not a conformance claim "
             "against any external agent-interoperability standard."
         ),
@@ -89,8 +91,14 @@ def search_capabilities(
     results = []
 
     for card in AGENT_CARDS.values():
-        if category and card.category.lower() != category.lower():
-            continue
+        if category:
+            cat_l = category.lower()
+            card_cat = card.category.lower()
+            if cat_l == "cybersecurity":
+                if card_cat not in ("cybersecurity", "c2m2", "nist_csf"):
+                    continue
+            elif card_cat != cat_l:
+                continue
         if agent_type and card.agent_type.lower() != agent_type.lower():
             continue
         if artifact and artifact.lower() not in [a.lower() for a in card.artifacts]:

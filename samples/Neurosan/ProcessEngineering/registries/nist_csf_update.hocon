@@ -1,0 +1,107 @@
+# NIST CSF 2.0 Cybersecurity Maturity Update Pipeline (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Updates an existing NIST CSF 2.0 Cybersecurity Maturity assessment with revised security telemetry, weights, or findings, audited in a review loop before regenerating Word report and Excel workbook.",
+        "tags": ["nist_csf", "cybersecurity", "process-engineering-port", "update"],
+        "sample_queries": [
+            "Update our NIST CSF 2.0 assessment with 94% critical vuln patch SLA and apply regulated_banking weights."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "NIST_CSF_Update_Pipeline",
+            "function": {
+                "description": "I update an EXISTING NIST CSF 2.0 Cybersecurity Maturity assessment in response to a change request or new security telemetry, audited in a review loop before regenerating Word report and Excel workbook.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The user's update request."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# REQUIRED SEQUENCE
+Call ONE tool per turn:
+1. Call reset_loop_state. If ERROR, stop and report verbatim.
+2. Call NIST_CSF_Update_Analysis_Agent(request=<user request>). If reply starts with "NO BASELINE TO UPDATE", call release_pipeline_lock_for_turn FIRST, then STOP and report verbatim.
+3. Call NIST_CSF_Agent.
+4. Call NIST_CSF_Reviewer_Agent.
+5. Call loop_control(required={"nist_csf_review_status": "APPROVED"}, max_iterations=2).
+   - If "verdict" is "CONTINUE": go back to step 3.
+   - If "verdict" is "STOP": proceed to step 6.
+6. Call generate_nist_csf_document(process_name=<org name>).
+7. Call export_nist_csf_spreadsheet.
+8. Call format_review_status_summary(channels=["nist_csf_review"]).
+9. Report the outcome plainly from step 8 (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
+""",
+            "tools": [
+                "reset_loop_state", "release_pipeline_lock_for_turn", "NIST_CSF_Update_Analysis_Agent",
+                "NIST_CSF_Agent", "NIST_CSF_Reviewer_Agent", "loop_control",
+                "generate_nist_csf_document", "export_nist_csf_spreadsheet", "format_review_status_summary"
+            ],
+            "middleware": ${pipeline_middleware}
+        },
+        {
+            "name": "NIST_CSF_Update_Analysis_Agent",
+            "function": {
+                "description": "Diffs a change request against the existing NIST CSF 2.0 baseline.",
+                "parameters": {"type": "object", "properties": {"request": {"type": "string"}}, "required": ["request"]}
+            },
+            "instructions": """
+1. Call load_nist_csf_data. If document_metadata.organization_name is empty, reply verbatim: NO BASELINE TO UPDATE: no saved NIST CSF 2.0 assessment exists yet.
+2. Identify exact JSON paths to update (KPIs, Tier 1-4 scores, individual subcategory responses, 5-Dimension ratings, weighting presets, findings/recommendations, or scope exclusions) while preserving untouched domains and non-endorsement posture.
+3. Call save_iteration_feedback(channel="nist_csf_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "<delta instructions>", "metadata": {}}]}).
+""",
+            "tools": ["load_nist_csf_data", "save_iteration_feedback"]
+        },
+        {
+            "name": "NIST_CSF_Agent",
+            "function": {"description": "Applies targeted deltas and reviewer fixes to nist_csf_data.json."},
+            "command": "Update the NIST CSF 2.0 Cybersecurity Maturity assessment now.",
+            "instructions": """
+1. Call load_nist_csf_data. If no organization_name exists, stop without persisting.
+2. Call load_iteration_feedback(channel="nist_csf_analysis") and apply ONLY the requested deltas, preserving untouched fields.
+3. Call load_iteration_feedback(channel="nist_csf_review") and apply targeted fixes if present.
+4. Call validate_nist_csf_json, fix any issues and warnings, and call persist_final_nist_csf_json.
+
+SUBCATEGORY RESPONSES: when an update answers individual NIST CSF 2.0 subcategories (IDs such as GV.OC-01), record each one in the list `subcategory_responses` with `id`, `response` (Fully Implemented, Largely Implemented, Partially Implemented or Not Implemented) and `notes`. Record only subcategories an update answers; never infer the rest and never fill gaps with Not Implemented. The toolkit rates a category once all its subcategories are answered, so do not also invent a score for that category.
+FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
+- category_assessments rows: id (e.g. "GV.SC"), category, domain, assessed, current_score, target_score, current_maturity (e.g. "Tier 2"), confidence, current_situation, recommendation
+- dimension_assessments rows: domain, current_dimensions and target_dimensions (each with governance, process, people, automation, metrics from 0 to 4), notes
+- observations_and_findings rows: id, domain, severity, title, description, business_impact, evidence_sources
+- actionable_recommendations rows: id, priority, domain, finding_id, title, horizon, effort, owner, success_measure, operational_impact, action_plan
+- top_risks rows: id, title, severity, likelihood, impact, domain, mitigation, finding_id, recommendation_id
+- operational_kpis: critical_vuln_patch_sla_percentage, mttd_hours, mttr_containment_hours, mfa_coverage_percentage, edr_siem_asset_coverage_percentage, privileged_access_pam_percentage, phishing_simulation_click_rate_percentage, backup_recovery_test_success_percentage, third_party_tier1_assessed_percentage, asset_inventory_completeness_percentage
+- roadmap: phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture (each a list of sentences)
+""",
+            "tools": ["load_nist_csf_data", "load_iteration_feedback", "validate_nist_csf_json", "persist_final_nist_csf_json"]
+        },
+        {
+            "name": "NIST_CSF_Reviewer_Agent",
+            "function": {"description": "Audits updated nist_csf_data.json."},
+            "command": "Audit the updated NIST CSF 2.0 Cybersecurity Maturity assessment now.",
+            "instructions": """
+Non-conversational audit. Reply ONLY REVISION REQUIRED or NIST_CSF_REVIEW_APPROVED.
+1. Call load_full_nist_csf_context and validate_nist_csf_consistency.
+2. Verify requested updates applied accurately, valid Implementation Tiers 1-4 (1.0-4.0 scale) scores, zero fabricated domains, never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
+3. Call save_iteration_feedback(channel="nist_csf_review", feedback=...) including NIST_CSF_REVIEW_APPROVED if passing.
+""",
+            "tools": ["load_full_nist_csf_context", "validate_nist_csf_consistency", "save_iteration_feedback"]
+        },
+        {"name": "reset_loop_state", "function": {"description": "Resets loop state and claims pipeline lock."}, "class": "reset_loop_state_tool.ResetLoopStateCodedTool"},
+        {"name": "release_pipeline_lock_for_turn", "function": {"description": "Releases pipeline lock on early exit."}, "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"},
+        {"name": "load_nist_csf_data", "function": {"description": "Loads master NIST CSF 2.0 JSON."}, "class": "nist_csf_json_tool.LoadMasterNistCsfJsonCodedTool"},
+        {"name": "load_full_nist_csf_context", "function": {"description": "Loads full NIST CSF 2.0 context."}, "class": "nist_csf_json_tool.LoadFullNistCsfContextCodedTool"},
+        {"name": "validate_nist_csf_json", "function": {"description": "Validates NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.ValidateNistCsfJsonCodedTool"},
+        {"name": "validate_nist_csf_consistency", "function": {"description": "Validates NIST CSF 2.0 consistency.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.ValidateNistCsfConsistencyCodedTool"},
+        {"name": "persist_final_nist_csf_json", "function": {"description": "Persists nist_csf_data.json.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.PersistFinalNistCsfJsonCodedTool"},
+        {"name": "load_iteration_feedback", "function": {"description": "Loads feedback mailbox.", "parameters": {"type": "object", "properties": {"channel": {"type": "string"}, "reset_data": {"type": "boolean"}}}}, "class": "load_iteration_feedback_tool.LoadIterationFeedbackCodedTool"},
+        {"name": "save_iteration_feedback", "function": {"description": "Saves feedback mailbox.", "parameters": {"type": "object", "properties": {"feedback": {"type": "object"}, "channel": {"type": "string"}}, "required": ["feedback"]}}, "class": "save_iteration_feedback_tool.SaveIterationFeedbackCodedTool"},
+        {"name": "loop_control", "function": {"description": "Evaluates loop stopping condition.", "parameters": {"type": "object", "properties": {"required": {"type": "object"}, "max_iterations": {"type": "integer"}}, "required": ["required"]}}, "class": "loop_control_tool.LoopControlCodedTool"},
+        {"name": "generate_nist_csf_document", "function": {"description": "Regenerates Word report (.docx) and releases pipeline lock.", "parameters": {"type": "object", "properties": {"process_name": {"type": "string"}}}}, "class": "doc_generation_tool.GenerateNistCsfDocumentCodedTool"},
+        {"name": "export_nist_csf_spreadsheet", "function": {"description": "Regenerates synchronized Excel workbook (.xlsx).", "parameters": {"type": "object", "properties": {"output_path": {"type": "string"}}}}, "class": "spreadsheet_tool.ExportNistCsfSpreadsheetCodedTool"},
+        {"name": "format_review_status_summary", "function": {"description": "Formats review mailbox summary.", "parameters": {"type": "object", "properties": {"channels": {"type": "array", "items": {"type": "string"}}}}}, "class": "format_review_status_tool.FormatReviewStatusCodedTool"}
+    ]
+}

@@ -1,0 +1,11 @@
+incident_id,severity,mttd_hours,mttr_hours,patch_sla_met,mfa_enabled,pam_vaulted,edr_deployed,siem_ingested,backup_restore_verified
+INC-001,Critical,25,15,Yes,Yes,Yes,Yes,Yes,Yes
+INC-002,Critical,26,16,Yes,Yes,Yes,Yes,Yes,Yes
+INC-003,Critical,27,17,Yes,Yes,Yes,Yes,Yes,Yes
+INC-004,Critical,28,18,Yes,Yes,Yes,Yes,Yes,Yes
+INC-005,High,29,14,Yes,Yes,Yes,Yes,Yes,Yes
+INC-006,High,24,15,No,Yes,Yes,Yes,Yes,Yes
+INC-007,High,25,16,No,Yes,No,Yes,Yes,Yes
+INC-008,High,26,17,No,No,No,Yes,No,No
+INC-009,High,27,18,No,No,No,No,No,No
+INC-010,High,28,14,No,No,No,No,No,No

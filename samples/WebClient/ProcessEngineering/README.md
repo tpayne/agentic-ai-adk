@@ -27,13 +27,13 @@ POST   /chat/stream              same body; text/event-stream of progress/delta/
 DELETE /chat/<session_id>       -> {"status": "ok", "session_id": "...", "cleared": true|false}
 GET    /artifacts/<name>        "process", "design", "requirements", "proposal_response",
                                  "test_specification", "portfolio_backlog", "enterprise_architecture",
-                                 "itsm", "finops", or "itsm_maturity" ->
+                                 "itsm", "finops", "itsm_maturity", "c2m2", or "nist_csf" ->
                                  {"status": "ok", "name": "...", "data": {...the parsed
                                  output/process_data.json / design_data.json /
                                  requirements_summary.json / proposal_response.json /
                                  test_specification.json / portfolio_backlog.json /
                                  ea_data.json / itsm_data.json / finops_data.json /
-                                 itsm_maturity_data.json...}};
+                                 itsm_maturity_data.json / c2m2_data.json / nist_csf_data.json...}};
                                  "cloudarch" -> same envelope, but "data" is the raw
                                  output/cloudarch_drawio.xml TEXT instead of parsed JSON; 404 if
                                  that pipeline hasn't produced an artifact yet
@@ -158,7 +158,8 @@ first.
 
 **Voice output** (hear a reply instead of reading it): every agent reply gets a small speaker
 icon next to the copy icon in its meta row (same hover-to-reveal behavior; hovering an icon shows a
-floating label saying what it does). Clicking it reads
+floating label saying what it does — user messages also include a matching **Copy prompt** icon
+next to their timestamp and marker button). Clicking it reads
 that reply aloud via the browser's built-in text-to-speech — reusing the same markdown-lite
 renderer used to display the reply first, so formatting syntax (`**bold**`, bullets, table
 pipes, …) is never read aloud literally. While that reply is playing, its icon becomes
@@ -278,7 +279,7 @@ The **Artefact Browser** tab is a read-only, hierarchical viewer for whichever p
 output the connected backend has on disk — `output/process_data.json`, `output/design_data.json`,
 `output/requirements_summary.json`, `output/proposal_response.json`,
 `output/test_specification.json`, `output/portfolio_backlog.json`, `output/ea_data.json`,
-`output/itsm_data.json`, `output/finops_data.json`, or `output/itsm_maturity_data.json` —
+`output/itsm_data.json`, `output/finops_data.json`, `output/itsm_maturity_data.json`, `output/c2m2_data.json`, or `output/nist_csf_data.json` —
 fetched via the new `GET /artifacts/<name>` endpoint above. Unlike the Chat and Agent Network tabs
 (built entirely from data already flowing over the streaming contract), this one needed a new
 backend route, since the web client is a static page with no filesystem access of its own: both
@@ -289,7 +290,7 @@ generated yet" apart from "here's an empty template".
 
 - A dropdown (**Process JSON** / **Design JSON** / **Requirements JSON** / **Proposal Response
   JSON** / **Test Specification JSON** / **Portfolio Backlog JSON** / **Enterprise Architecture JSON** / **ITSM
-  JSON** / **FinOps Assessment JSON** / **ITSM Maturity Assessment JSON**) picks which
+  JSON** / **FinOps Assessment JSON** / **ITSM Maturity Assessment JSON** / **C2M2 Cybersecurity Assessment JSON** / **NIST CSF 2.0 Assessment JSON**) picks which
   artifact to load — a plain `<select>` rather than a row of toggle buttons, so a future artefact
   type doesn't keep widening the toolbar. The icon-only refresh button (top-right of the toolbar,
   next to the dropdown) re-fetches the currently selected one on demand — this tab never
@@ -303,10 +304,12 @@ generated yet" apart from "here's an empty template".
   array, its items the same way; for a primitive, the full value. It deliberately does NOT dump
   everything nested below the clicked node — that's what expanding (or clicking into) a child row
   is for.
-- FinOps and ITSM maturity artifacts also show an **assessment overview** above the tree when the
+- FinOps, ITSM maturity, C2M2, and NIST CSF 2.0 artifacts also show an **assessment overview** above the tree when the
   corresponding values are present: maturity/target/benchmark scores, confidence, spend or savings,
   domain maturity, strengths, gaps, and priority actions. The full assessment remains available in
-  the tree below; missing summary fields are omitted rather than inferred.
+  the tree below; missing summary fields are omitted rather than inferred. C2M2 assessments also show
+  how many of the 356 practices have been answered, and with what response, and NIST CSF 2.0 assessments
+  show the same for the 106 subcategories.
   - **Export actions (CSV)** saves the recommendations, one per row, for a spreadsheet or tracker.
   - **Compare…** takes an assessment JSON you downloaded earlier (it is read in the browser, not
     uploaded) and shows what changed: overall score, domain ratings, capability or practice scores,
@@ -486,8 +489,8 @@ credential being carried cross-origin for a permissive CORS policy to leak.
   (native `<dialog closedby="any">` lightbox) and **PNG** (2× resolution export) controls.
   - **Charts & executive visuals:** `bar` (single-series, multi-series grouped, horizontal, benchmark
     line), `line` (single/multi-series), `heatmap` (`blue`, `rag` Red/Amber/Green, `confidence`, and
-    custom `cellLabels`), `gauge` (classic arc or multi-band FinOps/ITSM maturity speedometer with
-    `target` and `benchmark` markers), `radar` (5-Lens / 5-Dimension spider chart), `waterfall`
+    custom `cellLabels`), `gauge` (classic arc or multi-band FinOps, ITSM maturity, C2M2 (0–3), or NIST CSF 2.0
+    (1–4) maturity speedometer with `target` and `benchmark` markers), `radar` (5-Lens / 5-Dimension spider chart), `waterfall`
     (cost/savings bridge), `matrix`/`scatter` (2×2 prioritization matrix), and `donut`/`pie`.
   - **Process & architecture diagrams:** `swimlane` (actor lanes, tasks, decisions, handoff arrows),
     `pert` (PERT/CPM activity network with automatic critical-path highlighting), `gantt` (project
@@ -497,7 +500,7 @@ credential being carried cross-origin for a permissive CORS policy to leak.
     generated artifacts directly in chat (`cloudarch`, `process_flow_vsdx`, `design_flow_vsdx`,
     `cloudarch_vsdx`, `portfolio_backlog_project_plan`, `proposal_response_project_plan`,
     `portfolio_backlog_pert_cpm`, `proposal_response_pert_cpm`, plus auto-visualized `process`,
-    `design`, `itsm`, `finops`, `itsm_maturity`, and `enterprise_architecture` JSON artifacts) with
+    `design`, `itsm`, `finops`, `itsm_maturity`, `c2m2`, `nist_csf`, and `enterprise_architecture` JSON artifacts) with
     **Refresh** and **Diagrams Tab** shortcuts. For example:
     ```chart
     {"type":"line","title":"Requests","data":[{"label":"Mon","value":12},{"label":"Tue","value":18}]}

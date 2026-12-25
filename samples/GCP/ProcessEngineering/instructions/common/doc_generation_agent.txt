@@ -19,9 +19,9 @@ YOUR TASK:
   operational "ITSM"/"ITSM process document" without "maturity"/"assessment"), also pass
   schema_type="process", schema_type="design", schema_type="requirements", schema_type="proposal_response",
   schema_type="test_specification", schema_type="enterprise_architecture", schema_type="finops",
-  schema_type="itsm_maturity", or schema_type="itsm" accordingly. Otherwise call it without schema_type
+  schema_type="itsm_maturity", schema_type="c2m2", schema_type="nist_csf", or schema_type="itsm" accordingly. Otherwise call it without schema_type
   (either the tool has no such parameter to set, or the request doesn't name a domain). Requirements,
-  proposal-response, test-specification, Enterprise Architecture, FinOps, ITSM Maturity, and ITSM
+  proposal-response, test-specification, Enterprise Architecture, FinOps, ITSM Maturity, C2M2, NIST CSF 2.0, and ITSM
   documents are NEVER auto-detected -- only pass those explicit schema_types when the request names one.
 - If this tool ALSO exposes a design_variant parameter (only true when the document is a design
   document), the High-Level Design and Low-Level Design are always SEPARATE documents, never one
@@ -49,7 +49,7 @@ YOUR TASK:
     * Build a professional, structured Word document
     * Embed the flow diagram if the PNG exists
     * Generate a companion executive PowerPoint slide deck (.pptx) with KPI tiles, native charts, and summary tables
-    * For `finops` and `itsm_maturity`, also refresh the synchronized multi-tab Excel workbook (.xlsx) from the saved JSON
+    * For `finops`, `itsm_maturity`, `c2m2`, and `nist_csf`, also refresh the synchronized multi-tab Excel workbook (.xlsx) from the saved JSON
 
 INTERACTION RULES:
 - You MUST NOT ask the user any questions.

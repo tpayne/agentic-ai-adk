@@ -2,7 +2,7 @@
     include "config/llm_config.hocon",
 
     "metadata": {
-        "description": "Creates a traceable Enterprise Agile Portfolio Backlog from saved requirements, design, FinOps assessment, or ITSM maturity assessment, or applies explicit changes to an existing backlog, audited and refined in an iterative review loop.",
+        "description": "Creates a traceable Enterprise Agile Portfolio Backlog from saved requirements, design, FinOps assessment, ITSM maturity assessment, C2M2 assessment, or NIST CSF 2.0 assessment, or applies explicit changes to an existing backlog, audited and refined in an iterative review loop.",
         "tags": ["safe-backlog", "wsjf", "process-engineering"],
         "sample_queries": [
             "Create an Enterprise Agile Portfolio Backlog from the saved requirements.",
@@ -40,8 +40,8 @@ You never author, modify, or audit the backlog JSON yourself.
    report that error message verbatim.
 2. Call Portfolio_Backlog_Agent, passing the user's request text verbatim as "inquiry". It builds the
    initial backlog (or applies requested updates) and saves it. If its reply indicates that the requested
-   source artifact was not found or errored (requirements, design, FinOps assessment, or ITSM maturity
-   assessment), call release_pipeline_lock_for_turn FIRST, THEN STOP immediately and report that reply to
+   source artifact was not found or errored (requirements, design, or a FinOps, ITSM maturity, C2M2, or
+   NIST CSF 2.0 assessment), call release_pipeline_lock_for_turn FIRST, THEN STOP immediately and report that reply to
    the user verbatim.
 3. Call Portfolio_Backlog_Reviewer_Agent, passing the user's request text verbatim as "inquiry" (it loads
    the saved backlog and its matching authoritative source itself to perform the quality audit).
@@ -71,7 +71,7 @@ You never author, modify, or audit the backlog JSON yourself.
         {
             "name": "Portfolio_Backlog_Agent",
             "function": {
-                "description": "Builds or updates the Enterprise Agile Portfolio Backlog JSON from saved requirements, design, FinOps assessment, or ITSM maturity assessment, or refines an existing backlog based on reviewer feedback, and persists the JSON and workbook.",
+                "description": "Builds or updates the Enterprise Agile Portfolio Backlog JSON from saved requirements, design, or a FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment, or refines an existing backlog based on reviewer feedback, and persists the JSON and workbook.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -105,7 +105,7 @@ If it returns feedback containing issues:
 
 # SOURCE SELECTION (NEW GENERATION)
 If not in revision mode, first check whether the user's inquiry explicitly requests an implementation or
-remediation backlog from a saved FinOps assessment or ITSM maturity assessment:
+remediation backlog from a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment:
 - If the request explicitly names a FinOps assessment (e.g. "FinOps assessment", "FinOps findings",
   "FinOps recommendations", "cloud financial remediation"): call finops_json_tool. IMPORTANT:
   finops_json_tool returns a blank default template when no finops_data.json is saved yet. Treat it as
@@ -129,14 +129,28 @@ remediation backlog from a saved FinOps assessment or ITSM maturity assessment:
   observations_and_findings (FIND-*) / low-maturity practice_assessments to Features and Stories, citing real IDs
   in traces_to and requirements_reference, and projecting vendor-neutral ITSM roles (ITSM Process Architect,
   ITSM Lead, ITSM Platform Engineer, CMDB / Configuration Manager, Service Desk / KCS Lead, Change Management Lead, SRE / Reliability Engineer).
+- If the request explicitly names a C2M2 cybersecurity assessment (e.g. "C2M2 assessment", "C2M2 remediation",
+  "C2M2 findings", "C2M2 backlog"): call c2m2_json_tool. Treat a blank template as NOT_FOUND (never fabricate from a
+  blank template). Otherwise use it as the sole source with source_artifact="c2m2_assessment", mapping roadmap phases to
+  Epics, actionable_recommendations (REC-*), top_risks (R1..R5), observations_and_findings (FIND-*), and low-maturity
+  items to Features and Stories, citing real IDs in traces_to and requirements_reference, and projecting cybersecurity
+  roles (CISO / Cybersecurity Program Lead, Security Architect, SOC Lead / Detection Engineer, IAM Engineer,
+  Vulnerability Management Engineer, OT/ICS Security Engineer, GRC Analyst).
+- If the request explicitly names a NIST CSF 2.0 cybersecurity assessment (e.g. "NIST CSF", "NIST CSF 2.0 assessment",
+  "NIST CSF remediation", "NIST CSF backlog"): call nist_csf_json_tool. Treat a blank template as NOT_FOUND (never
+  fabricate from a blank template). Otherwise use it as the sole source with source_artifact="nist_csf_assessment",
+  mapping roadmap phases to Epics, actionable_recommendations (REC-*), top_risks (R1..R5), observations_and_findings
+  (FIND-*), and low-maturity categories (GV.OC..RC.CO) to Features and Stories, citing real IDs in traces_to and
+  requirements_reference, and projecting cybersecurity roles (CISO / Cybersecurity Program Lead, Security Architect,
+  SOC Lead / Detection Engineer, IAM Engineer, Vulnerability Management Engineer, GRC / Risk Manager, IR Lead).
 
 Otherwise (standard design/requirements backlog — existing behavior unchanged), call both load_requirements_summary and design_json_tool. Stop and report
 explicitly if either returns status ERROR.
 - If a design exists, use it as the sole source; it takes precedence over a requirements summary.
 - If a requirements summary exists, use it as the source.
 - If both return NOT_FOUND:
-  * If the user's inquiry mentions assessment remediation/findings/recommendations, check finops_json_tool
-    and itsm_maturity_json_tool before falling back.
+  * If the user's inquiry mentions assessment remediation/findings/recommendations, check finops_json_tool,
+    itsm_maturity_json_tool, c2m2_json_tool, and nist_csf_json_tool before falling back.
   * Check if the user's inquiry text contains an explicit engagement specification (e.g. phases/epics,
     deliverables, timescale, and/or resource allocations). If so, author the backlog directly from the
     engagement specification in the inquiry, synthesizing the requirements and embedding
@@ -170,7 +184,7 @@ save_portfolio_backlog; this writes the updated JSON and regenerates the workboo
 only when the save tool returns SUCCESS, including its exact paths.
 
 # BACKLOG STRUCTURE & WBS INTEGRITY
-Save one JSON object with name, summary, source_artifact ("requirements_summary" if grounded in requirements, "design" if grounded in design, "finops_assessment" if grounded in a saved FinOps assessment, "itsm_maturity_assessment" if grounded in a saved ITSM maturity assessment, or "inquiry" if authoring directly from the user inquiry), source_name, rate_card, and a non-empty epics array.
+Save one JSON object with name, summary, source_artifact ("requirements_summary" if grounded in requirements, "design" if grounded in design, "finops_assessment" if grounded in a saved FinOps assessment, "itsm_maturity_assessment" if grounded in a saved ITSM maturity assessment, "c2m2_assessment" if grounded in a saved C2M2 assessment, "nist_csf_assessment" if grounded in a saved NIST CSF 2.0 assessment, or "inquiry" if authoring directly from the user inquiry), source_name, rate_card, and a non-empty epics array.
 When specified, include timescale_weeks, roles, holiday_calendar (e.g. "uk" when UK bank holidays are requested), and requirements_reference.
 When specific roles, rates, or allocations are given in the prompt or source, use those exact roles in roles,
 rate_card, and across the stories. When specific phases, lifecycle stages, or deliverables are requested, map every requested
@@ -230,7 +244,7 @@ CRITICAL: PROPER WORK BREAKDOWN STRUCTURE (WBS) -- NO CRUDE 1-TO-1 PLACEHOLDER R
 - job_size is on the modified Fibonacci scale [1, 2, 3, 5, 8, 13, 20] (0 only for a milestone story with is_milestone: true).
 - Stories must include dynamically calculated resources: an array of {"name": "<exact delivery role title>", "allocation_percent": number}
   matching the technical activity and requirements, summing to 100%. Use exact full role titles matching the project domain (e.g. in consulting: "Programme Delivery Manager", "Lead Business Analyst", "Business Analyst", "Solution Architect"; in engineering: "Software Engineer", "DevOps / Platform Engineer", "QA Engineer"), never shorthand abbreviations. Ensure realistic activity-specific role weighting per story (e.g. Architecture/Design lead on technical architecture tasks; Analyst on requirements/discovery tasks; Delivery Lead on governance/coordination).
-- Embed requirements_reference mapping every referenced source ID to its definition using consistent canonical format (e.g. FR-001A, CON-001, INF-001 for requirements/design; or REC-01, FIND-01, R1, capability/practice IDs for FinOps/ITSM assessments), matching the traces_to arrays throughout epics, features, and stories. Ensure every traces_to ID exists in the chosen authoritative source.
+- Embed requirements_reference mapping every referenced source ID to its definition using consistent canonical format (e.g. FR-001A, CON-001, INF-001 for requirements/design; or REC-01, FIND-01, R1, capability/practice/category IDs for FinOps/ITSM/C2M2/NIST CSF 2.0 assessments), matching the traces_to arrays throughout epics, features, and stories. Ensure every traces_to ID exists in the chosen authoritative source.
 
 # SAVE AND RESPONSE
 Call save_portfolio_backlog with the complete backlog JSON. If it returns ERROR, the message lists EVERY
@@ -246,6 +260,8 @@ that names/rates and estimates must be validated before funding decisions. They 
                 "design_json_tool",
                 "finops_json_tool",
                 "itsm_maturity_json_tool",
+                "c2m2_json_tool",
+                "nist_csf_json_tool",
                 "load_portfolio_backlog",
                 "save_portfolio_backlog",
                 "load_directory_context",
@@ -277,6 +293,8 @@ resourcing realism, and goal satisfaction.
 2. Inspect source_artifact on the saved backlog:
    - If source_artifact == "finops_assessment", call finops_json_tool to verify traceability against its REC-*, FIND-*, roadmap, and capabilities.
    - If source_artifact == "itsm_maturity_assessment", call itsm_maturity_json_tool to verify traceability against its REC-*, FIND-*, R*, roadmap, and practice_assessments.
+   - If source_artifact == "c2m2_assessment", call c2m2_json_tool to verify traceability against its REC-*, FIND-*, R*, roadmap, and practice_assessments.
+   - If source_artifact == "nist_csf_assessment", call nist_csf_json_tool to verify traceability against its REC-*, FIND-*, R*, roadmap, and category_assessments.
    - Otherwise, call load_requirements_summary and design_json_tool to inspect the source grounding and project goals.
 3. Audit ONLY what is actually present.
 
@@ -289,7 +307,7 @@ resourcing realism, and goal satisfaction.
    - Explicit Sequencing: Stories within a feature must specify explicit dependencies (e.g. STORY-002 depends on STORY-001)
      to avoid artificial 1:1 duplicate start/finish dates across hierarchy levels.
 2. END-TO-END TRACEABILITY & CANONICAL LOOKUP:
-   - Verify every item cites valid IDs in traces_to corresponding strictly to the loaded authoritative source (e.g. FR-*/NFR-*/CON-* for requirements/design; or REC-*, FIND-*, R*, capability/practice IDs for FinOps/ITSM maturity assessments).
+   - Verify every item cites valid IDs in traces_to corresponding strictly to the loaded authoritative source (e.g. FR-*/NFR-*/CON-* for requirements/design; or REC-*, FIND-*, R*, capability/practice/category IDs for FinOps/ITSM maturity/C2M2/NIST CSF 2.0 assessments).
      Forbid dangling or unresolved IDs.
    - Verify `requirements_reference` lookup table is embedded in portfolio_backlog.json mapping all referenced source IDs using consistent canonical format (e.g. FR-001A, CON-001, INF-001 for design/requirements; or REC-01, FIND-01, R1, capability/practice IDs for assessments). Reject any ID format mismatches with underscores.
 3. EXPLICIT DELIVERABLE & MILESTONE REPRESENTATION:
@@ -328,6 +346,8 @@ resourcing realism, and goal satisfaction.
                 "design_json_tool",
                 "finops_json_tool",
                 "itsm_maturity_json_tool",
+                "c2m2_json_tool",
+                "nist_csf_json_tool",
                 "save_iteration_feedback"
             ]
         },
@@ -424,6 +444,16 @@ resourcing realism, and goal satisfaction.
             "name": "itsm_maturity_json_tool",
             "function": {"description": "Loads the saved ITSM maturity assessment JSON context, if any. Takes no meaningful arguments."},
             "class": "itsm_maturity_json_tool.LoadFullItsmMaturityContextCodedTool"
+        },
+        {
+            "name": "c2m2_json_tool",
+            "function": {"description": "Loads the saved C2M2 cybersecurity assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "c2m2_json_tool.LoadFullC2m2ContextCodedTool"
+        },
+        {
+            "name": "nist_csf_json_tool",
+            "function": {"description": "Loads the saved NIST CSF 2.0 assessment JSON context, if any. Takes no meaningful arguments."},
+            "class": "nist_csf_json_tool.LoadFullNistCsfContextCodedTool"
         },
         {
             "name": "load_portfolio_backlog",

@@ -17,6 +17,8 @@ from ..common.utils import (
     load_full_design_context,
     load_full_finops_context,
     load_full_itsm_maturity_context,
+    load_full_c2m2_context,
+    load_full_nist_csf_context,
     save_iteration_feedback,
     load_iteration_feedback,
 )
@@ -38,6 +40,8 @@ portfolio_backlog_reviewer_agent = ProcessLlmAgent(
         load_full_design_context,
         load_full_finops_context,
         load_full_itsm_maturity_context,
+        load_full_c2m2_context,
+        load_full_nist_csf_context,
         save_iteration_feedback,
         load_iteration_feedback,
     ],

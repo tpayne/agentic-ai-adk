@@ -37,7 +37,7 @@ class LoopControlCodedTool(CodedTool):
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         required: Dict[str, str] = args.get("required") or {}
-        max_iterations = int(args.get("max_iterations", 2))
+        max_iterations = int(args.get("max_iterations") or 2)  # models may send null
 
         loop_count = load_counter() + 1
         save_counter(loop_count)

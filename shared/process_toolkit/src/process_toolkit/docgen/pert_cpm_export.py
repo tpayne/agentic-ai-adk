@@ -156,7 +156,11 @@ def generate_pert_cpm_diagram(
         color="#D3DFEC", fontsize=8, fontweight="bold", va="center",
         ha="right", zorder=2,
     )
-    if all_critical:
+    spans = sorted((a["start"], a["finish"]) for a in scored if a.get("duration_days"))
+    overlapping = any(later[0] < earlier[1] for earlier, later in zip(spans, spans[1:]))
+    if all_critical and overlapping:
+        legend = "Every activity is on the critical path (zero float): the parallel work streams leave no slack."
+    elif all_critical:
         legend = (
             "No parallel work streams in this plan -- every activity runs strictly after the "
             "previous one, so the entire sequence IS the critical path (zero float throughout)."

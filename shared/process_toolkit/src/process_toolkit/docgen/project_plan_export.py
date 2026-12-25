@@ -1607,6 +1607,22 @@ def build_portfolio_backlog_project_plan(
             "ISO(R) is a registered trademark of ISO; KCS(R) is a registered service mark of the Consortium for Service Innovation. "
             "Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, ISO, or CSI."
         ).strip()
+    elif source_artifact == "c2m2_assessment":
+        root.notes = (
+            f"{root.notes}\n\n"
+            "Cost Basis Reconciliation: MSPDI XML totals reflect unbuffered scheduled story duration_days at role daily rates, "
+            "whereas portfolio_backlog.xlsx prices story job_size at 1.5 person-days/point plus editable contingency (default 20%).\n"
+            "Framework & Attribution Notice: Independent MIT-licensed utility aligned with U.S. DOE C2M2 v2.1 (10 Domains, MIL0-MIL3). "
+            "Not affiliated with, endorsed by, or certified by the U.S. Department of Energy (DOE), CESER, or Carnegie Mellon University / SEI."
+        ).strip()
+    elif source_artifact == "nist_csf_assessment":
+        root.notes = (
+            f"{root.notes}\n\n"
+            "Cost Basis Reconciliation: MSPDI XML totals reflect unbuffered scheduled story duration_days at role daily rates, "
+            "whereas portfolio_backlog.xlsx prices story job_size at 1.5 person-days/point plus editable contingency (default 20%).\n"
+            "Framework & Attribution Notice: Independent MIT-licensed utility aligned with NIST CSF 2.0 (NIST CSWP 29, 6 Functions, 22 Categories, Tiers 1-4). "
+            "Not affiliated with, endorsed by, or certified by NIST or the U.S. Department of Commerce."
+        ).strip()
 
     rates_by_name: Dict[str, float] = {}
     for entry in backlog.get("rate_card") or []:

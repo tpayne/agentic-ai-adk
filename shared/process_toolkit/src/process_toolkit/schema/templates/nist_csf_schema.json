@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NIST CSF 2.0 Cybersecurity Maturity Assessment Schema",
+  "description": "Independent MIT-licensed JSON Schema for NIST Cybersecurity Framework (CSF) 2.0 assessments across 6 Core Functions (Govern, Identify, Protect, Detect, Respond, Recover), 22 Official Categories (GV.OC through RC.CO), Implementation Tiers 1-4 (1.0-4.0 scale), 5 orthogonal diagnostic dimensions, separated operational security KPIs, evidence confidence model, benchmark attribution, top risks, benefit ranges, and phased roadmap. Independent; not affiliated with or endorsed by NIST or the U.S. Department of Commerce.",
+  "type": "object",
+  "required": ["document_metadata"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "assessment_type": { "type": "string", "enum": ["nist_csf"] },
+    "framework_version": { "type": "string" },
+    "standard_reference": { "type": "string" },
+    "benchmark_metadata": { "type": "object" },
+    "operational_kpis": { "type": "object" },
+    "assessment_confidence": { "type": "object" },
+    "stakeholder_interviews": { "type": "array", "items": { "type": "object" } },
+    "top_risks": { "type": "array", "items": { "type": "object" } },
+    "questionnaire_responses": { "type": "array", "items": { "type": "object" } },
+    "assessment_metadata": { "type": "object" },
+    "scopes": { "type": "array", "items": { "type": "string" } },
+    "category_weights": { "type": "object" },
+    "category_assessments": { "type": "array", "items": { "type": "object" } },
+    "subcategory_responses": {
+      "type": ["array", "null"],
+      "description": "Subcategory self-evaluation, one row per NIST CSF 2.0 subcategory ID (e.g. GV.OC-01). Responses: Fully Implemented, Largely Implemented, Partially Implemented, Not Implemented.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "response": {"type": ["string", "null"]},
+          "notes": {"type": ["string", "null"]}
+        },
+        "required": ["id"]
+      }
+    },
+    "dimension_assessments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string" },
+          "target_group": { "type": "string" },
+          "governance_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "process_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "people_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "automation_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "metrics_current": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "governance_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "process_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "people_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "automation_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 },
+          "metrics_target": { "type": ["integer", "number", "null"], "minimum": 0, "maximum": 4 }
+        }
+      }
+    },
+    "document_metadata": {
+      "type": "object",
+      "required": ["organization_name"],
+      "properties": {
+        "document_id": { "type": "string" },
+        "title": { "type": "string" },
+        "organization_name": { "type": "string" },
+        "version": { "type": "string" },
+        "status": { "type": "string" },
+        "assessor": { "type": "string" },
+        "assessment_date": { "type": "string" },
+        "recipient_name": { "type": "string" },
+        "recipient_title": { "type": "string" },
+        "industry_sector": { "type": "string" },
+        "security_platforms": { "type": "array", "items": { "type": "string" } },
+        "scope": { "type": "string" }
+      }
+    },
+    "executive_summary": {
+      "type": "object",
+      "properties": {
+        "overall_maturity": { "type": ["string", "null"], "enum": ["Tier 1", "Tier 2", "Tier 3", "Tier 4", "", null] },
+        "maturity_score": { "type": ["number", "null"], "minimum": 1.0, "maximum": 4.0 },
+        "target_maturity_score": { "type": ["number", "null"], "minimum": 1.0, "maximum": 4.0 },
+        "future_maturity_score": { "type": ["number", "null"], "minimum": 1.0, "maximum": 4.0 },
+        "industry_benchmark_score": { "type": ["number", "null"], "minimum": 1.0, "maximum": 4.0 },
+        "overall_confidence_pct": { "type": ["number", "null"], "minimum": 0.0, "maximum": 100.0 }
+      }
+    },
+    "csf_functions": {
+      "type": "object",
+      "properties": {
+        "govern": { "type": "object" },
+        "identify": { "type": "object" },
+        "protect": { "type": "object" },
+        "detect": { "type": "object" },
+        "respond": { "type": "object" },
+        "recover": { "type": "object" }
+      }
+    },
+    "maturity_matrix": { "type": "array", "items": { "type": "object" } },
+    "observations_and_findings": { "type": "array", "items": { "type": "object" } },
+    "actionable_recommendations": { "type": "array", "items": { "type": "object" } },
+    "roadmap": { "type": "object" },
+    "adoption_playbook": { "type": "object" },
+    "glossary_and_references": { "type": "array", "items": { "type": "object" } }
+  }
+}

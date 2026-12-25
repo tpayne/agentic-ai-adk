@@ -1,0 +1,50 @@
+# C2M2 v2.1 Cybersecurity Maturity Risk-Reduction & SOC Efficiency Simulator (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Simulates 12-month cybersecurity risk-reduction & SOC efficiency trajectories (Vulnerability Patch Automation, MFA/PAM Hardening, EDR/SIEM Detection, Immutable Backup Recovery) over a saved C2M2 assessment.",
+        "tags": ["c2m2", "cybersecurity", "process-engineering-port", "simulation"],
+        "sample_queries": [
+            "Simulate the 12-month cybersecurity risk-reduction trajectory for our C2M2 assessment."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "C2M2_Simulation_Query_Agent",
+            "function": {
+                "description": "I simulate and explain 12-month cybersecurity risk-reduction and what-if scenarios over a saved C2M2 assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The user's simulation or what-if question."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+1. Call simulate_c2m2 (passing ONLY percentage arguments the user explicitly named for a what-if scenario).
+2. Call load_full_c2m2_context if needed for additional narrative context.
+3. If status is INSUFFICIENT_DATA, state plainly what baseline fields are missing without fabricating numbers.
+4. Present baseline spend & modeled risk exposure, all 4 cyber levers with Low/Expected/High ranges, 12-month phased trajectory, and exact assumptions/overridden_assumptions. never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
+""",
+            "tools": ["simulate_c2m2", "load_full_c2m2_context"]
+        },
+        {
+            "name": "simulate_c2m2",
+            "function": {
+                "description": "Runs the quantitative 12-month cybersecurity risk-reduction simulation over the saved C2M2 assessment. Optional percentages (0-100) run a what-if scenario without changing the saved assessment.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "target_critical_vuln_patch_sla_pct": {"type": "number", "description": "Target critical vuln patch SLA % (default 95)."},
+                        "target_mfa_coverage_pct": {"type": "number", "description": "Target MFA coverage % (default 99)."},
+                        "target_edr_siem_coverage_pct": {"type": "number", "description": "Target EDR/SIEM coverage % (default 96)."},
+                        "target_backup_recovery_pass_pct": {"type": "number", "description": "Target backup recovery test pass % (default 98)."}
+                    }
+                }
+            },
+            "class": "simulation_tool.SimulateC2m2CodedTool"
+        },
+        {"name": "load_full_c2m2_context", "function": {"description": "Loads full C2M2 context."}, "class": "c2m2_json_tool.LoadFullC2m2ContextCodedTool"}
+    ]
+}

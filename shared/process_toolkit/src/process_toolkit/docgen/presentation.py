@@ -5689,6 +5689,17 @@ SUPPORTED_DECK_SCHEMA_TYPES = frozenset({
     "itsm_maturity",
     "smm",
     "itsm_assessment",
+    "c2m2",
+    "c2m2_maturity",
+    "c2m2_assessment",
+    "cyber_c2m2",
+    "nist_csf",
+    "nist_csf_2",
+    "nist_csf_2_0",
+    "csf",
+    "csf_2",
+    "nist_csf_maturity",
+    "nist_csf_assessment",
     "design",
     "enterprise_architecture",
     "ea",
@@ -5722,6 +5733,12 @@ def create_executive_deck(
         itsm_maturity_path = paths.output_path("itsm_maturity_data.json")
         if os.path.isfile(itsm_maturity_path):
             candidates.append(("itsm_maturity", os.path.getmtime(itsm_maturity_path)))
+        c2m2_path = paths.output_path("c2m2_data.json")
+        if os.path.isfile(c2m2_path):
+            candidates.append(("c2m2", os.path.getmtime(c2m2_path)))
+        nist_csf_path = paths.output_path("nist_csf_data.json")
+        if os.path.isfile(nist_csf_path):
+            candidates.append(("nist_csf", os.path.getmtime(nist_csf_path)))
         finops_path = paths.output_path("finops_data.json")
         if os.path.isfile(finops_path):
             candidates.append(("finops", os.path.getmtime(finops_path)))
@@ -5746,6 +5763,16 @@ def create_executive_deck(
     if resolved_type in ("itsm_maturity", "smm", "itsm_assessment"):
         data = load_master_itsm_maturity_json()
         return generate_itsm_maturity_deck(data, process_name)
+    elif resolved_type in ("c2m2", "c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
+        from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+        from process_toolkit.cyber_maturity.deck import generate_cyber_deck
+        from process_toolkit.schema.c2m2_json import load_master_c2m2_json
+        return generate_cyber_deck(C2M2_SPEC, load_master_c2m2_json(), process_name)
+    elif resolved_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
+        from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
+        from process_toolkit.cyber_maturity.deck import generate_cyber_deck
+        from process_toolkit.schema.nist_csf_json import load_master_nist_csf_json
+        return generate_cyber_deck(NIST_CSF_SPEC, load_master_nist_csf_json(), process_name)
     elif resolved_type == "finops":
         data = load_master_finops_json()
         return generate_finops_deck(data, process_name)

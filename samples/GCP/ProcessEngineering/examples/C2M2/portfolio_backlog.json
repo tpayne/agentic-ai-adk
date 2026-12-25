@@ -1,0 +1,1254 @@
+{
+  "name": "GridCore Energy Systems — C2M2 v2.1 Remediation Backlog",
+  "summary": "52-week remediation backlog grounded in c2m2_data.json (C2M2-2026-GRIDCORE-001) to advance GridCore Energy Systems from 1.09 toward 2.71 out of 3.0. Addresses risks R1-R5, findings FIND-01 through FIND-05 and recommendations REC-01 through REC-06.",
+  "source_artifact": "c2m2_assessment",
+  "source_name": "GridCore Energy Systems — C2M2 v2.1 Cybersecurity Maturity Assessment (C2M2-2026-GRIDCORE-001)",
+  "timescale_weeks": 52,
+  "roles": [
+    {
+      "name": "CISO / Cybersecurity Program Lead",
+      "allocation_percent": 50
+    },
+    {
+      "name": "Security Architect",
+      "allocation_percent": 50
+    },
+    {
+      "name": "SOC Lead / Detection Engineer",
+      "allocation_percent": 50
+    },
+    {
+      "name": "IAM Engineer",
+      "allocation_percent": 50
+    },
+    {
+      "name": "Vulnerability Management Engineer",
+      "allocation_percent": 50
+    },
+    {
+      "name": "OT/ICS Security Engineer",
+      "allocation_percent": 50
+    },
+    {
+      "name": "GRC Analyst",
+      "allocation_percent": 50
+    }
+  ],
+  "epics": [
+    {
+      "id": "EPIC-001",
+      "title": "Phase 1: Close the IT-to-OT Access and Patching Gaps (0-90 Days)",
+      "description": "Vault the shared substation accounts, enforce phishing-resistant MFA, and bring critical vulnerabilities inside the 14-day SLA.",
+      "strategic_theme": "Access & Exposure Reduction",
+      "traces_to": [
+        "ACCESS-2",
+        "FIND-01",
+        "FIND-02",
+        "R1",
+        "R2",
+        "REC-01",
+        "REC-02",
+        "THREAT-1"
+      ],
+      "dependencies": [],
+      "timing": "Weeks 1-13",
+      "priority_components": {
+        "user_business_value": 20,
+        "time_criticality": 20,
+        "risk_reduction": 20
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-001",
+          "title": "Privileged Access and Phishing-Resistant MFA",
+          "description": "Bring shared jump-host accounts into CyberArk PAM and enforce FIDO2 MFA on every workforce and contractor VPN.",
+          "strategic_theme": "Access & Exposure Reduction",
+          "traces_to": [
+            "REC-01",
+            "R1",
+            "FIND-02",
+            "ACCESS-2"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-13",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 20,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-001",
+              "title": "Vault the 18 shared substation jump-host accounts",
+              "description": "Onboard each shared admin account into CyberArk PAM, name an owner, and rotate its credentials.",
+              "strategic_theme": "Access & Exposure Reduction",
+              "traces_to": [
+                "REC-01",
+                "R1",
+                "FIND-02",
+                "ACCESS-2"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-4",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "IAM Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All 18 shared accounts are vaulted with a named owner",
+                "Credentials rotate automatically after each checkout",
+                "No jump host accepts an unvaulted admin login"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.5,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-002",
+              "title": "Enforce FIDO2 MFA on workforce and contractor VPNs",
+              "description": "Roll out phishing-resistant MFA to workforce users and field contractors, removing weaker factors.",
+              "strategic_theme": "Access & Exposure Reduction",
+              "traces_to": [
+                "REC-01",
+                "R1",
+                "FIND-02",
+                "ACCESS-2"
+              ],
+              "dependencies": [
+                "STORY-001"
+              ],
+              "timing": "Weeks 5-8",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "IAM Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "MFA coverage rises from 72% to at least 98%",
+                "Contractor VPN sign-in without a FIDO2 factor is refused",
+                "Approved exceptions are time-bound and logged"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.5,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-003",
+              "title": "Enable just-in-time elevation and session recording",
+              "description": "Replace standing privileges with time-limited elevation and record privileged jump-host sessions.",
+              "strategic_theme": "Access & Exposure Reduction",
+              "traces_to": [
+                "REC-01",
+                "R1",
+                "FIND-02",
+                "ACCESS-2"
+              ],
+              "dependencies": [
+                "STORY-002"
+              ],
+              "timing": "Weeks 9-13",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "IAM Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "PAM coverage rises from 62% to at least 96%",
+                "Every privileged jump-host session is recorded and searchable",
+                "Elevation expires automatically at the end of its approved window"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.5,
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 7.5,
+          "child_job_size_sum": 24,
+          "child_duration_days_sum": 65,
+          "child_effort_person_days_sum": 65.0
+        },
+        {
+          "id": "FEAT-002",
+          "title": "Risk-Based Patch SLA and OT Virtual Patching",
+          "description": "Automate critical vulnerability tickets and protect OT assets that cannot be patched.",
+          "strategic_theme": "Access & Exposure Reduction",
+          "traces_to": [
+            "REC-02",
+            "R2",
+            "FIND-01",
+            "THREAT-1"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 1-13",
+          "priority_components": {
+            "user_business_value": 20,
+            "time_criticality": 20,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-004",
+              "title": "Turn Tenable exposure scores into remediation tickets",
+              "description": "Create prioritised tickets from Tenable findings with an owner and a 14-day due date for critical CVEs.",
+              "strategic_theme": "Access & Exposure Reduction",
+              "traces_to": [
+                "REC-02",
+                "R2",
+                "FIND-01",
+                "THREAT-1"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 1-4",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Critical findings create a ticket without manual entry",
+                "Each ticket carries an asset owner and a 14-day due date",
+                "Overdue tickets are reported weekly"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 12.0,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-005",
+              "title": "Deploy virtual patching for legacy SCADA assets",
+              "description": "Apply IDS/IPS signatures in front of SCADA assets and PLCs that cannot be patched.",
+              "strategic_theme": "Access & Exposure Reduction",
+              "traces_to": [
+                "REC-02",
+                "R2",
+                "FIND-01",
+                "THREAT-1"
+              ],
+              "dependencies": [
+                "STORY-004"
+              ],
+              "timing": "Weeks 5-8",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Every unpatchable legacy SCADA asset has a documented compensating rule",
+                "Signatures are tested outside production before activation",
+                "Operations signs off that control traffic is unaffected"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.5,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-006",
+              "title": "Run a bi-weekly vulnerability exception board",
+              "description": "Set up a joint CISO and OT board that approves, time-limits, and reviews patch exceptions.",
+              "strategic_theme": "Access & Exposure Reduction",
+              "traces_to": [
+                "REC-02",
+                "R2",
+                "FIND-01",
+                "THREAT-1"
+              ],
+              "dependencies": [
+                "STORY-005"
+              ],
+              "timing": "Weeks 9-13",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 20,
+                "time_criticality": 20,
+                "risk_reduction": 20
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "CISO / Cybersecurity Program Lead",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "The board meets every two weeks with recorded decisions",
+                "Every exception has an expiry date and a compensating control",
+                "Critical 14-day patch compliance rises from 58% to at least 90%"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 12.0,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 7.5,
+          "child_job_size_sum": 18,
+          "child_duration_days_sum": 50,
+          "child_effort_person_days_sum": 50.0
+        }
+      ],
+      "state": "In Analysis",
+      "wsjf_score": 3.0,
+      "child_job_size_sum": 42,
+      "child_duration_days_sum": 115,
+      "child_effort_person_days_sum": 115.0
+    },
+    {
+      "id": "EPIC-002",
+      "title": "Phase 2: Detection and Recovery Foundations (90-180 Days)",
+      "description": "Close the OT DMZ monitoring gap and prove that backups and response plans work.",
+      "strategic_theme": "Detection & Resilience",
+      "traces_to": [
+        "FIND-03",
+        "FIND-05",
+        "R3",
+        "R4",
+        "REC-03",
+        "REC-04",
+        "RESPONSE-4",
+        "SITUATION-1"
+      ],
+      "dependencies": [
+        "EPIC-001"
+      ],
+      "timing": "Weeks 14-26",
+      "priority_components": {
+        "user_business_value": 13,
+        "time_criticality": 13,
+        "risk_reduction": 20
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-003",
+          "title": "OT DMZ Telemetry and Automated Containment",
+          "description": "Send all OT DMZ and critical identity logs to Microsoft Sentinel and automate the first containment steps.",
+          "strategic_theme": "Detection & Resilience",
+          "traces_to": [
+            "REC-03",
+            "R3",
+            "FIND-03",
+            "SITUATION-1"
+          ],
+          "dependencies": [
+            "FEAT-001"
+          ],
+          "timing": "Weeks 14-26",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-007",
+              "title": "Forward OT DMZ and identity logs to Sentinel",
+              "description": "Onboard OT DMZ firewalls, jump hosts, and critical identity sources to Microsoft Sentinel.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-03",
+                "R3",
+                "FIND-03",
+                "SITUATION-1"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 14-17",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "OT DMZ firewall log coverage rises from 35% to 100%",
+                "EDR/SIEM coverage of critical assets rises from 73% to at least 95%",
+                "An alert fires when a log source goes silent"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 5.75,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-008",
+              "title": "Replace noisy rules with ATT&CK for ICS detections",
+              "description": "Retire low-value correlation rules and add detections mapped to MITRE ATT&CK for ICS.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-03",
+                "R3",
+                "FIND-03",
+                "SITUATION-1"
+              ],
+              "dependencies": [
+                "STORY-007"
+              ],
+              "timing": "Weeks 18-21",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Each retired rule has a recorded reason",
+                "New detections are mapped to MITRE ATT&CK for ICS techniques",
+                "Detections are validated with simulated activity"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 5.75,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            },
+            {
+              "id": "STORY-009",
+              "title": "Automate SOAR isolation for confirmed Tier-1 malware",
+              "description": "Build and test a playbook that isolates affected IT endpoints, with OT actions kept under operator approval.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-03",
+                "R3",
+                "FIND-03",
+                "SITUATION-1"
+              ],
+              "dependencies": [
+                "STORY-008"
+              ],
+              "timing": "Weeks 22-26",
+              "duration_days": 25,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "SOC Lead / Detection Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "The playbook isolates a test endpoint without manual steps",
+                "OT assets are never isolated without operator approval",
+                "Mean time to detect falls from 26 hours to under 6 hours"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 25.0,
+              "effort_hours": 200.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 5.75,
+          "child_job_size_sum": 21,
+          "child_duration_days_sum": 65,
+          "child_effort_person_days_sum": 65.0
+        },
+        {
+          "id": "FEAT-004",
+          "title": "Verified Recovery and IT/OT Exercises",
+          "description": "Test restores in a clean room every month and rehearse a cyber-physical outage end to end.",
+          "strategic_theme": "Detection & Resilience",
+          "traces_to": [
+            "REC-04",
+            "R4",
+            "FIND-05",
+            "RESPONSE-4"
+          ],
+          "dependencies": [],
+          "timing": "Weeks 14-26",
+          "priority_components": {
+            "user_business_value": 13,
+            "time_criticality": 13,
+            "risk_reduction": 20
+          },
+          "job_size": 8,
+          "stories": [
+            {
+              "id": "STORY-010",
+              "title": "Automate monthly clean-room restore tests",
+              "description": "Restore ERP and SCADA historian backups into an isolated clean room every month and record the outcome.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-04",
+                "R4",
+                "FIND-05",
+                "RESPONSE-4"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 14-17",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 20
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "ERP and SCADA historian restores run monthly without manual setup",
+                "Verified restore success rises from 74% to at least 98%",
+                "Failed restores open a tracked corrective action"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 5.75,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-011",
+              "title": "Run a joint ransomware and grid outage tabletop",
+              "description": "Exercise executives, IT, and OT together on a ransomware scenario that affects grid operations.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-04",
+                "R4",
+                "FIND-05",
+                "RESPONSE-4"
+              ],
+              "dependencies": [
+                "STORY-010"
+              ],
+              "timing": "Weeks 18-21",
+              "duration_days": 15,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "CISO / Cybersecurity Program Lead",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Executive, IT, and OT leads all take part",
+                "Decision points and hand-offs are timed and recorded",
+                "Lessons learned have owners and due dates"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 7.8,
+              "effort_person_days": 15.0,
+              "effort_hours": 120.0
+            },
+            {
+              "id": "STORY-012",
+              "title": "Publish escalation and regulator notification runbooks",
+              "description": "Update CEII incident escalation and regulator notification steps using the tabletop lessons.",
+              "strategic_theme": "Detection & Resilience",
+              "traces_to": [
+                "REC-04",
+                "R4",
+                "FIND-05",
+                "RESPONSE-4"
+              ],
+              "dependencies": [
+                "STORY-011"
+              ],
+              "timing": "Weeks 22-26",
+              "duration_days": 20,
+              "priority_components": {
+                "user_business_value": 13,
+                "time_criticality": 13,
+                "risk_reduction": 13
+              },
+              "job_size": 3,
+              "resources": [
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "CISO / Cybersecurity Program Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Runbooks name roles, contacts, and time limits",
+                "Legal and compliance approve the notification steps",
+                "A follow-up drill contains the incident in under 4 hours"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 13.0,
+              "effort_person_days": 20.0,
+              "effort_hours": 160.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 5.75,
+          "child_job_size_sum": 16,
+          "child_duration_days_sum": 50,
+          "child_effort_person_days_sum": 50.0
+        }
+      ],
+      "state": "In Analysis",
+      "wsjf_score": 2.3,
+      "child_job_size_sum": 37,
+      "child_duration_days_sum": 115,
+      "child_effort_person_days_sum": 115.0
+    },
+    {
+      "id": "EPIC-003",
+      "title": "Phase 3: Segmentation and Vendor Assurance (180-365 Days)",
+      "description": "Segment the flat substation networks and bring vendor access under continuous control.",
+      "strategic_theme": "Architecture & Supply Chain",
+      "traces_to": [
+        "ARCHITECTURE-2",
+        "FIND-04",
+        "R5",
+        "REC-05",
+        "REC-06"
+      ],
+      "dependencies": [
+        "EPIC-002"
+      ],
+      "timing": "Weeks 27-52",
+      "priority_components": {
+        "user_business_value": 8,
+        "time_criticality": 8,
+        "risk_reduction": 8
+      },
+      "job_size": 20,
+      "features": [
+        {
+          "id": "FEAT-005",
+          "title": "Substation Discovery and Micro-Segmentation",
+          "description": "Discover OT devices passively and segment the flat Layer-2 networks in four legacy substations.",
+          "strategic_theme": "Architecture & Supply Chain",
+          "traces_to": [
+            "REC-05",
+            "FIND-04",
+            "ARCHITECTURE-2"
+          ],
+          "dependencies": [
+            "FEAT-003"
+          ],
+          "timing": "Weeks 27-52",
+          "priority_components": {
+            "user_business_value": 8,
+            "time_criticality": 8,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-013",
+              "title": "Deploy passive OT discovery sensors",
+              "description": "Install passive network sensors across the regional substations without touching control traffic.",
+              "strategic_theme": "Architecture & Supply Chain",
+              "traces_to": [
+                "REC-05",
+                "FIND-04",
+                "ARCHITECTURE-2"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 27-34",
+              "duration_days": 40,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Sensors report from every in-scope regional substation",
+                "Operations confirms there is no effect on control traffic",
+                "Discovered devices show type, firmware, and location"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 3.0,
+              "effort_person_days": 40.0,
+              "effort_hours": 320.0
+            },
+            {
+              "id": "STORY-014",
+              "title": "Segment control zones in four legacy substations",
+              "description": "Separate Layer-2 control zones with industrial next-generation firewalls, one substation at a time.",
+              "strategic_theme": "Architecture & Supply Chain",
+              "traces_to": [
+                "REC-05",
+                "FIND-04",
+                "ARCHITECTURE-2"
+              ],
+              "dependencies": [
+                "STORY-013"
+              ],
+              "timing": "Weeks 35-43",
+              "duration_days": 45,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 13,
+              "resources": [
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Security Architect",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All four legacy substations enforce zone-to-zone rules",
+                "Each cutover has a tested rollback plan",
+                "A test confirms that east-west movement between zones is blocked"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 1.85,
+              "effort_person_days": 45.0,
+              "effort_hours": 360.0
+            },
+            {
+              "id": "STORY-015",
+              "title": "Reconcile discovered devices into the asset inventory",
+              "description": "Compare discovered OT devices with the enterprise asset inventory every night and resolve differences.",
+              "strategic_theme": "Architecture & Supply Chain",
+              "traces_to": [
+                "REC-05",
+                "FIND-04",
+                "ARCHITECTURE-2"
+              ],
+              "dependencies": [
+                "STORY-014"
+              ],
+              "timing": "Weeks 44-52",
+              "duration_days": 45,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Reconciliation runs nightly and reports differences",
+                "Unknown devices are assigned an owner for investigation",
+                "The semi-annual spreadsheet inventory is retired"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 4.8,
+              "effort_person_days": 45.0,
+              "effort_hours": 360.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 1.85,
+          "child_job_size_sum": 26,
+          "child_duration_days_sum": 130,
+          "child_effort_person_days_sum": 130.0
+        },
+        {
+          "id": "FEAT-006",
+          "title": "Zero-Trust Vendor Access and Supplier Assurance",
+          "description": "Broker vendor maintenance through time-bound access and track supplier security obligations.",
+          "strategic_theme": "Architecture & Supply Chain",
+          "traces_to": [
+            "REC-06",
+            "R5"
+          ],
+          "dependencies": [
+            "FEAT-001"
+          ],
+          "timing": "Weeks 27-52",
+          "priority_components": {
+            "user_business_value": 8,
+            "time_criticality": 8,
+            "risk_reduction": 8
+          },
+          "job_size": 13,
+          "stories": [
+            {
+              "id": "STORY-016",
+              "title": "Broker vendor maintenance through time-bound PAM",
+              "description": "Replace direct vendor remote access with approved, time-limited, fully recorded sessions.",
+              "strategic_theme": "Architecture & Supply Chain",
+              "traces_to": [
+                "REC-06",
+                "R5"
+              ],
+              "dependencies": [],
+              "timing": "Weeks 27-34",
+              "duration_days": 35,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 8,
+              "resources": [
+                {
+                  "name": "IAM Engineer",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "OT/ICS Security Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "All vendor maintenance uses brokered access",
+                "Sessions close automatically when the approved window ends",
+                "Direct vendor remote access paths are removed"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 3.0,
+              "effort_person_days": 35.0,
+              "effort_hours": 280.0
+            },
+            {
+              "id": "STORY-017",
+              "title": "Collect and review SBOMs from critical suppliers",
+              "description": "Request software bills of materials from critical suppliers and check them for known vulnerabilities.",
+              "strategic_theme": "Architecture & Supply Chain",
+              "traces_to": [
+                "REC-06",
+                "R5"
+              ],
+              "dependencies": [
+                "STORY-016"
+              ],
+              "timing": "Weeks 35-43",
+              "duration_days": 40,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "Vulnerability Management Engineer",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Critical suppliers are listed with SBOM status",
+                "Received SBOMs are checked against known vulnerabilities",
+                "Missing or overdue SBOMs are escalated to the contract owner"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 4.8,
+              "effort_person_days": 40.0,
+              "effort_hours": 320.0
+            },
+            {
+              "id": "STORY-018",
+              "title": "Track supplier security obligations continuously",
+              "description": "Record security obligations for critical suppliers and review them on a regular cycle.",
+              "strategic_theme": "Architecture & Supply Chain",
+              "traces_to": [
+                "REC-06",
+                "R5"
+              ],
+              "dependencies": [
+                "STORY-017"
+              ],
+              "timing": "Weeks 44-52",
+              "duration_days": 40,
+              "priority_components": {
+                "user_business_value": 8,
+                "time_criticality": 8,
+                "risk_reduction": 8
+              },
+              "job_size": 5,
+              "resources": [
+                {
+                  "name": "GRC Analyst",
+                  "allocation_percent": 60.0
+                },
+                {
+                  "name": "CISO / Cybersecurity Program Lead",
+                  "allocation_percent": 40.0
+                }
+              ],
+              "acceptance_criteria": [
+                "Each critical supplier has recorded security obligations",
+                "Overdue reviews are visible to the CISO",
+                "Contract renewals include the agreed security terms"
+              ],
+              "state": "In Analysis",
+              "wsjf_score": 4.8,
+              "effort_person_days": 40.0,
+              "effort_hours": 320.0
+            }
+          ],
+          "state": "In Analysis",
+          "wsjf_score": 1.85,
+          "child_job_size_sum": 18,
+          "child_duration_days_sum": 115,
+          "child_effort_person_days_sum": 115.0
+        }
+      ],
+      "state": "In Analysis",
+      "wsjf_score": 1.2,
+      "child_job_size_sum": 44,
+      "child_duration_days_sum": 245,
+      "child_effort_person_days_sum": 245.0
+    }
+  ],
+  "resources": [
+    {
+      "name": "CISO / Cybersecurity Program Lead",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "Security Architect",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "SOC Lead / Detection Engineer",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "IAM Engineer",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "Vulnerability Management Engineer",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "OT/ICS Security Engineer",
+      "allocation_percent": 50.0
+    },
+    {
+      "name": "GRC Analyst",
+      "allocation_percent": 50.0
+    }
+  ],
+  "total_job_size": 123,
+  "total_duration_days": 475,
+  "total_effort_person_days": 475.0,
+  "total_effort_hours": 3800.0,
+  "schedule_duration_working_days": 260,
+  "team_fte": 3.5,
+  "total_capacity_person_days": 910.0,
+  "total_capacity_hours": 7280.0,
+  "capacity_utilization_percent": 52.2,
+  "capacity_notes": "Direct delivery tasks account for 475.0 person-days (52.2% utilization of 910.0 person-day team capacity across 52 weeks at 3.5 FTE); remaining capacity covers governance, cadence meetings, review cycles, and risk buffer.",
+  "rate_card": [
+    {
+      "person": "TBD",
+      "role": "CISO / Cybersecurity Program Lead",
+      "effort_mix": 0.1426,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for CISO / Cybersecurity Program Lead; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "Security Architect",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for Security Architect; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "SOC Lead / Detection Engineer",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for SOC Lead / Detection Engineer; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "IAM Engineer",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for IAM Engineer; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "Vulnerability Management Engineer",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for Vulnerability Management Engineer; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "OT/ICS Security Engineer",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for OT/ICS Security Engineer; standard 8hr daily basis."
+    },
+    {
+      "person": "TBD",
+      "role": "GRC Analyst",
+      "effort_mix": 0.1429,
+      "daily_rate": 1400.0,
+      "basis": "Security & compliance benchmark for GRC Analyst; standard 8hr daily basis."
+    }
+  ],
+  "requirements_reference": {
+    "REC-01": {
+      "id": "REC-01",
+      "title": "Eliminate Shared Admin Accounts & Enforce Phishing-Resistant MFA + PAM",
+      "statement": "Onboard 18 shared substation jump-host accounts into CyberArk PAM; Enforce FIDO2/phishing-resistant MFA on all workforce and contractor VPNs; Enable automated just-in-time privilege elevation and session recording",
+      "category": "actionable_recommendations"
+    },
+    "REC-02": {
+      "id": "REC-02",
+      "title": "Risk-Based Vulnerability SLA Automation & Virtual Patching for OT",
+      "statement": "Integrate Tenable exposure scoring with automated remediation tickets; Deploy IDS/IPS virtual patching signatures for unpatchable legacy SCADA assets; Establish bi-weekly CISO/OT vulnerability exception review board",
+      "category": "actionable_recommendations"
+    },
+    "REC-03": {
+      "id": "REC-03",
+      "title": "Full OT DMZ Telemetry Onboarding & SOAR Playbook Automation",
+      "statement": "Forward 100% of OT DMZ firewall, jump-host, and identity logs to Sentinel; Decommission noisy correlation rules and deploy MITRE ATT&CK for ICS detections; Implement automated SOAR endpoint isolation for confirmed Tier-1 malware",
+      "category": "actionable_recommendations"
+    },
+    "REC-04": {
+      "id": "REC-04",
+      "title": "Automated Immutable Backup Verification & Cyber-Physical Tabletop Drills",
+      "statement": "Automate monthly isolated clean-room restore tests for ERP and SCADA historians; Conduct joint IT/OT executive ransomware and grid outage tabletop exercise; Publish updated CEII incident escalation and regulator notification runbooks",
+      "category": "actionable_recommendations"
+    },
+    "REC-05": {
+      "id": "REC-05",
+      "title": "Substation Micro-Segmentation & Passive OT Asset Discovery",
+      "statement": "Deploy passive OT network sensors across all regional substations; Segment Layer-2 control zones using industrial next-gen firewalls; Reconcile discovered OT devices nightly into enterprise asset inventory",
+      "category": "actionable_recommendations"
+    },
+    "REC-06": {
+      "id": "REC-06",
+      "title": "Zero-Trust Vendor Remote Access & Continuous Supply Chain Monitoring",
+      "statement": "Migrate vendor maintenance tunnels to time-bound PAM brokered access; Require SBOMs and incident notification SLAs in OT software renewals; Track quarterly supplier remediation actions in the enterprise risk register",
+      "category": "actionable_recommendations"
+    },
+    "FIND-01": {
+      "id": "FIND-01",
+      "title": "Critical Vulnerability Patch SLA Backlog (58%)",
+      "statement": "Only 58% of critical CVEs are remediated within the 14-day SLA across enterprise IT and OT DMZ jump hosts due to manual change coordination.",
+      "category": "observations_and_findings"
+    },
+    "FIND-02": {
+      "id": "FIND-02",
+      "title": "Incomplete MFA (72%) & Unvaulted Shared OT Admin Accounts",
+      "statement": "Field contractor VPNs lack phishing-resistant MFA and 18 shared admin accounts on substation jump hosts remain outside CyberArk PAM.",
+      "category": "observations_and_findings"
+    },
+    "FIND-03": {
+      "id": "FIND-03",
+      "title": "OT DMZ SIEM Blind Spots & 26-Hour MTTD",
+      "statement": "Only 35% of OT DMZ firewalls and 73% of critical assets report into EDR/SIEM, delaying threat detection to 26 hours.",
+      "category": "observations_and_findings"
+    },
+    "FIND-04": {
+      "id": "FIND-04",
+      "title": "Flat Layer-2 Substation VLANs & Manual OT Asset Inventory",
+      "statement": "Four legacy substations lack internal east-west micro-segmentation and rely on semi-annual spreadsheet asset inventories.",
+      "category": "observations_and_findings"
+    },
+    "FIND-05": {
+      "id": "FIND-05",
+      "title": "Unverified Backup Recovery Rate (74%) & No OT Tabletop Drills",
+      "statement": "Quarterly restore verification succeeds on 74% of tested systems and cyber-physical outage recovery drills have never been exercised end-to-end.",
+      "category": "observations_and_findings"
+    },
+    "R1": {
+      "id": "R1",
+      "title": "IT-to-OT Lateral Movement via Unvaulted Jump Hosts",
+      "statement": "Enforce phishing-resistant MFA and CyberArk PAM session recording on 100% of jump hosts within 90 days.",
+      "category": "top_risks"
+    },
+    "R2": {
+      "id": "R2",
+      "title": "Exploitation of Overdue Critical CVEs on Internet/DMZ Assets",
+      "statement": "Automate risk-based vulnerability prioritization and emergency patching SLAs to reach >=90% within 14 days.",
+      "category": "top_risks"
+    },
+    "R3": {
+      "id": "R3",
+      "title": "Delayed Detection of Active Intrusion in OT DMZ (26h MTTD)",
+      "statement": "Onboard 100% of OT DMZ firewalls and critical IT identity logs to Sentinel with SOAR auto-containment.",
+      "category": "top_risks"
+    },
+    "R4": {
+      "id": "R4",
+      "title": "Ransomware Recovery Failure on Tier-1 Historian & ERP Systems",
+      "statement": "Automate immutable backup restore drills quarterly to reach >=98% verified recovery success.",
+      "category": "top_risks"
+    },
+    "R5": {
+      "id": "R5",
+      "title": "Unmonitored Third-Party Maintenance Vendor Remote Access",
+      "statement": "Route all vendor maintenance through time-bound zero-trust PAM brokering with full session audit.",
+      "category": "top_risks"
+    },
+    "THREAT-1": {
+      "id": "THREAT-1",
+      "title": "Reduce Cybersecurity Vulnerabilities",
+      "statement": "Advance THREAT-1 (Reduce Cybersecurity Vulnerabilities) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "category": "practice_assessments"
+    },
+    "ACCESS-2": {
+      "id": "ACCESS-2",
+      "title": "Control Logical Access",
+      "statement": "Advance ACCESS-2 (Control Logical Access) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "category": "practice_assessments"
+    },
+    "SITUATION-1": {
+      "id": "SITUATION-1",
+      "title": "Perform Logging",
+      "statement": "Advance SITUATION-1 (Perform Logging) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "category": "practice_assessments"
+    },
+    "RESPONSE-4": {
+      "id": "RESPONSE-4",
+      "title": "Address Cybersecurity in Continuity of Operations",
+      "statement": "Advance RESPONSE-4 (Address Cybersecurity in Continuity of Operations) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "category": "practice_assessments"
+    },
+    "ARCHITECTURE-2": {
+      "id": "ARCHITECTURE-2",
+      "title": "Implement Network Protections as an Element of the Cybersecurity Architecture",
+      "statement": "Advance ARCHITECTURE-2 (Implement Network Protections as an Element of the Cybersecurity Architecture) from MIL1 to MIL3 through automated enforcement and periodic verification.",
+      "category": "practice_assessments"
+    }
+  },
+  "currency": "USD",
+  "currency_symbol": "$"
+}

@@ -1,0 +1,35 @@
+import asyncio
+from typing import Any, Dict, Optional
+
+from neuro_san.interfaces.coded_tool import CodedTool
+
+from process_interface.c2m2.spreadsheet import (
+    export_c2m2_spreadsheet,
+    import_c2m2_spreadsheet,
+)
+from process_interface.c2m2.validation import C2M2MissingCriticalDataError
+
+
+class ExportC2m2SpreadsheetCodedTool(CodedTool):
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
+        output_path: Optional[str] = args.get("output_path") if isinstance(args, dict) else None
+        blank_template: bool = bool(args.get("blank_template", False)) if isinstance(args, dict) else False
+        try:
+            return export_c2m2_spreadsheet(output_path=output_path, blank_template=blank_template)
+        except C2M2MissingCriticalDataError as e:
+            return {"status": "ERROR", "error": str(e)}
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
+class ImportC2m2SpreadsheetCodedTool(CodedTool):
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
+        file_path: str = (args.get("file_path") or "") if isinstance(args, dict) else ""
+        # Models may send null for an option they leave out.
+        persist: bool = not (isinstance(args, dict) and args.get("persist") is False)
+        seed_from_baseline: bool = not (isinstance(args, dict) and args.get("seed_from_baseline") is False)
+        return import_c2m2_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)

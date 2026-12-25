@@ -41,12 +41,15 @@ def test_artifact_browser_exposes_finops_and_itsm_maturity_json():
 
     assert '<option value="finops">FinOps Assessment JSON</option>' in html
     assert '<option value="itsm_maturity">ITSM Maturity Assessment JSON</option>' in html
-    # Both are rendered via the generic tree viewer (rootLabel list), and
-    # neither needs an explicit ARTIFACT_FILENAMES entry since
-    # finops_data.json/itsm_maturity_data.json already follow the default
-    # "<artifact>_data.json" download-filename convention.
+    assert '<option value="c2m2">C2M2 Cybersecurity Assessment JSON</option>' in html
+    assert '<option value="nist_csf">NIST CSF 2.0 Assessment JSON</option>' in html
+    # All four are rendered via the generic tree viewer (rootLabel list), and
+    # none needs an explicit ARTIFACT_FILENAMES entry since *_data.json
+    # already follow the default "<artifact>_data.json" download-filename convention.
     assert '"finops"' in app
     assert '"itsm_maturity"' in app
+    assert '"c2m2"' in app
+    assert '"nist_csf"' in app
     assert '"finops",' in app  # rootLabel array entry in renderArtifactTree
 
 
@@ -56,7 +59,7 @@ def test_assessment_artifacts_have_an_executive_overview():
 
     assert 'id="assessmentOverview"' in html
     assert "function renderAssessmentOverview(data, artifact)" in app
-    assert '["finops", "itsm_maturity"]' in app
+    assert '["finops", "itsm_maturity", "c2m2", "nist_csf"]' in app
     assert '"Priority actions"' in app
 
 

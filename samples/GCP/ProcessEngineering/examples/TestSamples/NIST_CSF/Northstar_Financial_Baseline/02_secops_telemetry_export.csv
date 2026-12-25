@@ -1,0 +1,11 @@
+incident_id,severity,mttd_hours,mttr_hours,patch_sla_met,mfa_enabled,pam_vaulted,edr_deployed,siem_ingested,backup_restore_verified
+SEC-001,Critical,14,9,Yes,Yes,Yes,Yes,Yes,Yes
+SEC-002,Critical,15,10,Yes,Yes,Yes,Yes,Yes,Yes
+SEC-003,Critical,16,11,Yes,Yes,Yes,Yes,Yes,Yes
+SEC-004,High,13,8,Yes,Yes,Yes,Yes,Yes,Yes
+SEC-005,High,14,9,Yes,Yes,Yes,Yes,Yes,Yes
+SEC-006,High,15,10,Yes,Yes,Yes,Yes,Yes,Yes
+SEC-007,High,16,11,No,Yes,Yes,Yes,Yes,Yes
+SEC-008,High,13,8,No,Yes,No,Yes,No,Yes
+SEC-009,High,14,9,No,No,No,Yes,No,No
+SEC-010,High,15,10,No,No,No,No,No,No

@@ -438,11 +438,11 @@ def test_topic_schema_type_rejects_unsupported_target_kinds(schema_type, kind):
         ),
         (
             "topics:\n  - name: X\n    schema_target: {kind: practice_evidence}\n    seed_phrases: []\n",
-            "practice id",
+            "a practice/objective/category id",
         ),
         (
             "topics:\n  - name: X\n    schema_target: {kind: practice_evidence, id: '99.9'}\n    seed_phrases: []\n",
-            "not a recognized ITSM practice id",
+            "not a recognized ITSM practice, C2M2 objective, or NIST CSF 2.0 category id",
         ),
         ("topics:\n  - name: X\n    schema_target: {kind: observation}\n    seed_phrases: []\n", "seed phrase or match pattern"),
     ],
@@ -874,3 +874,40 @@ def test_comprehensive_samples_end_to_end_against_real_examples(tmp_path):
     assert rc == 0
     data = json.loads(output_path.read_text(encoding="utf-8"))
     assert data["document_metadata"]["organization_name"] == "Test Org Ltd"
+
+
+@pytest.mark.parametrize(
+    "schema_type, package, items_key, evidence_ids, domains",
+    [
+        ("c2m2", "C2M2/GridCore_Energy_Baseline", "practice_assessments", {"ASSET-1", "RESPONSE-1"}, "c2m2_domains"),
+        ("nist_csf", "NIST_CSF/Northstar_Financial_Baseline", "category_assessments", {"PR.AA", "DE.CM"}, "csf_functions"),
+    ],
+)
+def test_cyber_samples_extract_evidence_but_no_scores(tmp_path, schema_type, package, items_key, evidence_ids, domains):
+    """The C2M2 and NIST CSF 2.0 topic files run against their sample packages without inventing ratings."""
+    source = SCRIPTS_DIR.parent / "samples/GCP/ProcessEngineering/examples/TestSamples" / package
+    output_path = tmp_path / "out.json"
+    rc = de.main([
+        "--input-dir", str(source),
+        "--topics-config", str(SCRIPTS_DIR / f"deterministic_extractor_topics_{schema_type}.sample.yaml"),
+        "--schema-type", schema_type,
+        "--output-json", str(output_path),
+        "--organization-name", "Test Org Ltd",
+        "--max-statements-per-topic", "2",
+    ])
+    assert rc == 0
+    data = json.loads(output_path.read_text(encoding="utf-8"))
+    assert data["assessment_type"] == schema_type and data["document_metadata"]["organization_name"] == "Test Org Ltd"
+    assert data["observations_and_findings"] and data["actionable_recommendations"]
+    assert {row["id"] for row in data[items_key]} == evidence_ids
+    assert not any(row.get("current_score") for row in data[items_key])
+    assert not any(domain.get("maturity") for domain in data[domains].values())
+
+
+@pytest.mark.parametrize("schema_type, foreign_id", [("c2m2", "GV.OC"), ("nist_csf", "ASSET-1"), ("itsm_maturity", "ASSET-1")])
+def test_evidence_ids_must_belong_to_the_chosen_framework(tmp_path, schema_type, foreign_id):
+    cfg = tmp_path / "topics.yaml"
+    cfg.write_text(f"topics:\n  - name: X\n    schema_target: {{kind: practice_evidence, id: '{foreign_id}'}}\n    seed_phrases: []\n", encoding="utf-8")
+    _, topics = de.load_topics_config(str(cfg))
+    with pytest.raises(ValueError, match="does not recognize practice_evidence id"):
+        de._validate_topic_schema_compatibility(topics, schema_type)

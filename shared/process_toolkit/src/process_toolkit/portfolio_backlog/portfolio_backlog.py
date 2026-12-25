@@ -116,7 +116,7 @@ def get_role_benchmark(role_name: str) -> tuple[float, str]:
         return (1250.0, f"Cloud & platform engineering benchmark for {clean}; standard 8hr daily basis.")
     if any(w in lower for w in ("developer", "software engineer", "full stack", "backend", "frontend")):
         return (1275.0, f"Software engineering benchmark for {clean}; standard 8hr daily basis.")
-    if any(w in lower for w in ("security", "infosec", "cyber", "compliance")):
+    if any(w in lower for w in ("security", "infosec", "cyber", "compliance", "ciso", "soc ", "iam ", "vulnerability", "grc ")):
         return (1400.0, f"Security & compliance benchmark for {clean}; standard 8hr daily basis.")
     if any(w in lower for w in ("project manager", "scrum master", "agile coach", "delivery lead", "pm")):
         return (1200.0, f"Delivery management benchmark for {clean}; standard 8hr daily basis.")
@@ -1081,7 +1081,7 @@ def _write_assumptions_sheet(workbook, backlog: Dict[str, Any], end_role_row: in
             "Illustrative, not a quote or approved budget",
             "Confirm rates, velocity, scope, and delivery constraints before using for funding decisions.",
         ),
-        ("Source artifact", backlog.get("source_artifact", ""), "Exactly one saved source artifact (design, requirements summary, FinOps assessment, or ITSM maturity assessment)."),
+        ("Source artifact", backlog.get("source_artifact", ""), "Exactly one saved source artifact (design, requirements summary, or a FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment)."),
         ("Source name", backlog.get("source_name", ""), "Artifact used to ground the generated backlog."),
         (
             "User-business value weight",
@@ -1169,6 +1169,18 @@ def _write_assumptions_sheet(workbook, backlog: Dict[str, Any], end_role_row: in
             "Framework & Trademark Notice",
             "Vendor-Neutral ITSM Utility — Non-Endorsement & Non-Certification",
             "Independent vendor-neutral utility informed by general service-management principles and ISO/IEC 20000-1 concepts (not a certification audit). ITIL(R) is a registered trademark of PeopleCert / AXELOS Limited; ISO(R) is a registered trademark of ISO; KCS(R) is a registered service mark of the Consortium for Service Innovation. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, ISO, or CSI.",
+        ))
+    elif src_artifact_norm == "c2m2_assessment":
+        assumptions.append((
+            "Framework & Attribution Notice",
+            "C2M2 v2.1 Aligned Cybersecurity Utility — Non-Endorsement & Non-Certification",
+            "Independent MIT-licensed utility aligned with U.S. DOE C2M2 v2.1 public-domain concepts (10 Domains, MIL0-MIL3). Not affiliated with, endorsed by, or certified by the U.S. Department of Energy (DOE), CESER, or Carnegie Mellon University / SEI.",
+        ))
+    elif src_artifact_norm == "nist_csf_assessment":
+        assumptions.append((
+            "Framework & Attribution Notice",
+            "NIST CSF 2.0 Aligned Cybersecurity Utility — Non-Endorsement & Non-Certification",
+            "Independent MIT-licensed utility aligned with NIST CSF 2.0 (NIST CSWP 29, 6 Functions, 22 Categories, Tiers 1-4). Not affiliated with, endorsed by, or certified by NIST or the U.S. Department of Commerce.",
         ))
     for assumption in assumptions:
         sheet.append(list(assumption))
@@ -1546,6 +1558,10 @@ def save_portfolio_backlog(
             backlog["source_artifact"] = "finops_assessment"
         elif any(tok in src_art_norm for tok in ("itsm_maturity", "itsm maturity", "itsm_assessment", "itsm assessment")):
             backlog["source_artifact"] = "itsm_maturity_assessment"
+        elif any(tok in src_art_norm for tok in ("c2m2", "c2m2_assessment", "c2m2_maturity")):
+            backlog["source_artifact"] = "c2m2_assessment"
+        elif any(tok in src_art_norm for tok in ("nist_csf", "nist csf", "csf_2", "csf2")):
+            backlog["source_artifact"] = "nist_csf_assessment"
         elif "design" in src_art_lower:
             backlog["source_artifact"] = "design"
         elif "req" in src_art_lower or "summary" in src_art_lower:
@@ -1686,13 +1702,14 @@ def save_portfolio_backlog(
                         backlog.pop("unresolved_traces", None)
             except Exception:
                 pass
-        elif backlog.get("source_artifact") in ("finops_assessment", "itsm_maturity_assessment"):
+        elif backlog.get("source_artifact") in ("finops_assessment", "itsm_maturity_assessment", "c2m2_assessment", "nist_csf_assessment"):
             try:
-                assessment_filename = (
-                    "finops_data.json"
-                    if backlog.get("source_artifact") == "finops_assessment"
-                    else "itsm_maturity_data.json"
-                )
+                assessment_filename = {
+                    "finops_assessment": "finops_data.json",
+                    "itsm_maturity_assessment": "itsm_maturity_data.json",
+                    "c2m2_assessment": "c2m2_data.json",
+                    "nist_csf_assessment": "nist_csf_data.json",
+                }[backlog.get("source_artifact")]
                 assessment_path = paths.output_path(assessment_filename)
                 if os.path.isfile(assessment_path):
                     with open(assessment_path, "r", encoding="utf-8") as af:
@@ -1731,19 +1748,19 @@ def save_portfolio_backlog(
                                 rkid = _normalize_id_format(str(risk.get("risk_id") or risk.get("id")).strip())
                                 assessment_catalog[rkid] = {
                                     "id": rkid,
-                                    "title": risk.get("risk") or "",
-                                    "statement": risk.get("mitigation") or risk.get("exposure") or "",
+                                    "title": risk.get("title") or risk.get("risk") or "",
+                                    "statement": risk.get("mitigation") or risk.get("impact") or risk.get("exposure") or "",
                                     "category": "top_risks",
                                 }
-                        for item_list_key in ("capabilities", "practice_assessments"):
+                        for item_list_key in ("capabilities", "practice_assessments", "category_assessments"):
                             for cap in assessment_data.get(item_list_key) or []:
                                 if isinstance(cap, dict):
-                                    cid_raw = cap.get("id") or cap.get("capability_id") or cap.get("practice_id")
+                                    cid_raw = cap.get("id") or cap.get("capability_id") or cap.get("practice_id") or cap.get("category_id")
                                     if cid_raw:
                                         cid = _normalize_id_format(str(cid_raw).strip())
                                         assessment_catalog[cid] = {
                                             "id": cid,
-                                            "title": cap.get("name") or cap.get("capability") or cap.get("practice") or "",
+                                            "title": cap.get("name") or cap.get("capability") or cap.get("practice") or cap.get("category") or "",
                                             "statement": cap.get("recommendation") or cap.get("current_situation") or "",
                                             "category": item_list_key,
                                         }
@@ -1798,6 +1815,8 @@ def save_portfolio_backlog(
             is_assessment_source = backlog.get("source_artifact") in (
                 "finops_assessment",
                 "itsm_maturity_assessment",
+                "c2m2_assessment",
+                "nist_csf_assessment",
             )
             if not is_assessment_source:
                 ref_entries = (

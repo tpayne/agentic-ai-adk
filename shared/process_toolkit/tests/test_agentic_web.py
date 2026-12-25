@@ -73,6 +73,18 @@ class TestAgentCards:
             "itsm_reviewer",
             "itsm_scenario_tester",
             "itsm_simulation_query",
+            "c2m2",
+            "c2m2_update",
+            "c2m2_import",
+            "c2m2_consultant",
+            "c2m2_reviewer",
+            "c2m2_simulation_query",
+            "nist_csf",
+            "nist_csf_update",
+            "nist_csf_import",
+            "nist_csf_consultant",
+            "nist_csf_reviewer",
+            "nist_csf_simulation_query",
             "regenerate_document",
         ]
         for name in expected:
@@ -170,6 +182,8 @@ class TestArtifactContracts:
             "pert_cpm",
             "ea_artifacts",
             "itsm_artifacts",
+            "c2m2_artifacts",
+            "nist_csf_artifacts",
             "proposal_response",
         ]
         for t in expected:
@@ -212,6 +226,8 @@ class TestWorkflows:
             "portfolio_planning_lifecycle",
             "bid_proposal_lifecycle",
             "itsm_management_lifecycle",
+            "c2m2_assessment_lifecycle",
+            "nist_csf_assessment_lifecycle",
         ]
         for w in expected:
             assert w in ids

@@ -54,6 +54,10 @@ APPROVAL_MARKERS = {
     "FINOPS_REVIEW_APPROVED": ("finops_review_status", "APPROVED"),
     # ITSM_Maturity_Reviewer_Agent's approval marker for the ITSM Maturity assessment pipeline review loop.
     "ITSM_MATURITY_REVIEW_APPROVED": ("itsm_maturity_review_status", "APPROVED"),
+    # C2M2_Reviewer_Agent's approval marker for the C2M2 assessment pipeline review loop.
+    "C2M2_REVIEW_APPROVED": ("c2m2_review_status", "APPROVED"),
+    # NIST_CSF_Reviewer_Agent's approval marker for the NIST CSF 2.0 assessment pipeline review loop.
+    "NIST_CSF_REVIEW_APPROVED": ("nist_csf_review_status", "APPROVED"),
 }
 
 APPROVED_STATUSES = {
@@ -72,6 +76,8 @@ APPROVED_STATUSES = {
     "PROJECT_PLAN_REVIEW_APPROVED",
     "FINOPS_REVIEW_APPROVED",
     "ITSM_MATURITY_REVIEW_APPROVED",
+    "C2M2_REVIEW_APPROVED",
+    "NIST_CSF_REVIEW_APPROVED",
 }
 
 # Every channel any network's instructions actually save/load (see the
@@ -101,6 +107,12 @@ KNOWN_CHANNELS = (
     "itsm_maturity_analysis",
     "itsm_maturity_review",
     "itsm_maturity_review_status",
+    "c2m2_analysis",
+    "c2m2_review",
+    "c2m2_review_status",
+    "nist_csf_analysis",
+    "nist_csf_review",
+    "nist_csf_review_status",
     "requirements_reviewer",
     "portfolio_backlog_reviewer",
     "project_plan_reviewer",
@@ -263,6 +275,10 @@ _CHANNEL_LABELS = {
     "itsm_simulation": "ITSM Simulation",
     "itsm_maturity_analysis": "ITSM Maturity Analysis",
     "itsm_maturity_review": "ITSM Maturity Review",
+    "c2m2_analysis": "C2M2 Analysis",
+    "c2m2_review": "C2M2 Review",
+    "nist_csf_analysis": "NIST CSF 2.0 Analysis",
+    "nist_csf_review": "NIST CSF 2.0 Review",
     "finops_analysis": "FinOps Analysis",
     "finops_review": "FinOps Review",
     "analysis": "Analysis",

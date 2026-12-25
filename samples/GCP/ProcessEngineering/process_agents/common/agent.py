@@ -300,6 +300,18 @@ from ..itsm_maturity.import_agent import itsm_maturity_import_agent
 from ..itsm_maturity.consultant_agent import itsm_maturity_consultant_agent
 from ..itsm_maturity.reviewer_agent import itsm_maturity_reviewer_agent
 from ..itsm_maturity.simulation_agent import itsm_maturity_simulation_query_agent
+from ..c2m2.create_c2m2_agent import full_c2m2_pipeline
+from ..c2m2.update_c2m2_agent import update_c2m2_pipeline
+from ..c2m2.import_agent import c2m2_import_agent
+from ..c2m2.consultant_agent import c2m2_consultant_agent
+from ..c2m2.reviewer_agent import c2m2_reviewer_agent
+from ..c2m2.simulation_agent import c2m2_simulation_query_agent
+from ..nist_csf.create_nist_csf_agent import full_nist_csf_pipeline
+from ..nist_csf.update_nist_csf_agent import update_nist_csf_pipeline
+from ..nist_csf.import_agent import nist_csf_import_agent
+from ..nist_csf.consultant_agent import nist_csf_consultant_agent
+from ..nist_csf.reviewer_agent import nist_csf_reviewer_agent
+from ..nist_csf.simulation_agent import nist_csf_simulation_query_agent
 
 # Signal handler for abnormal errors
 def handler(signum, frame):
@@ -399,6 +411,18 @@ root_agent = ProcessLlmAgent(
         itsm_maturity_consultant_agent,
         itsm_maturity_reviewer_agent,
         itsm_maturity_simulation_query_agent,
+        full_c2m2_pipeline,
+        update_c2m2_pipeline,
+        c2m2_import_agent,
+        c2m2_consultant_agent,
+        c2m2_reviewer_agent,
+        c2m2_simulation_query_agent,
+        full_nist_csf_pipeline,
+        update_nist_csf_pipeline,
+        nist_csf_import_agent,
+        nist_csf_consultant_agent,
+        nist_csf_reviewer_agent,
+        nist_csf_simulation_query_agent,
     ],
 )
 
@@ -2619,6 +2643,14 @@ def build_web_app(https: bool = True):
             "itsm_maturity": "itsm_maturity_data.json",
             "smm": "itsm_maturity_data.json",
             "itsm_assessment": "itsm_maturity_data.json",
+            "c2m2": "c2m2_data.json",
+            "c2m2_maturity": "c2m2_data.json",
+            "c2m2_assessment": "c2m2_data.json",
+            "nist_csf": "nist_csf_data.json",
+            "nist_csf_2": "nist_csf_data.json",
+            "nist_csf_2_0": "nist_csf_data.json",
+            "csf": "nist_csf_data.json",
+            "nist_csf_assessment": "nist_csf_data.json",
             "finops": "finops_data.json",
             **raw_xml_names,
             **graph_names,
@@ -2631,7 +2663,7 @@ def build_web_app(https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "'itsm', 'itsm_maturity', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
+                    "'itsm', 'itsm_maturity', 'c2m2', 'nist_csf', 'finops', 'cloudarch', 'process_flow_vsdx', 'design_flow_vsdx', "
                     "'cloudarch_vsdx', 'portfolio_backlog_project_plan', or "
                     "'proposal_response_project_plan'. The PERT/CPM diagrams "
                     "('portfolio_backlog_pert_cpm'/'proposal_response_pert_cpm') are images -- "
@@ -2662,6 +2694,14 @@ def build_web_app(https: bool = True):
                     "itsm_maturity": "run the ITSM maturity assessment pipeline at least once.",
                     "smm": "run the ITSM maturity assessment pipeline at least once.",
                     "itsm_assessment": "run the ITSM maturity assessment pipeline at least once.",
+                    "c2m2": "run the C2M2 cybersecurity maturity assessment pipeline at least once.",
+                    "c2m2_maturity": "run the C2M2 cybersecurity maturity assessment pipeline at least once.",
+                    "c2m2_assessment": "run the C2M2 cybersecurity maturity assessment pipeline at least once.",
+                    "nist_csf": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
+                    "nist_csf_2": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
+                    "nist_csf_2_0": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
+                    "csf": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
+                    "nist_csf_assessment": "run the NIST CSF 2.0 cybersecurity maturity assessment pipeline at least once.",
                     "finops": "run the FinOps assessment pipeline at least once.",
                 }
                 hint = missing_guidance.get(name, f"run the {name} pipeline at least once, then try again.")
@@ -3002,6 +3042,14 @@ def build_web_app(https: bool = True):
             "itsm_maturity": "itsm_maturity_data.json",
             "smm": "itsm_maturity_data.json",
             "itsm_assessment": "itsm_maturity_data.json",
+            "c2m2": "c2m2_data.json",
+            "c2m2_maturity": "c2m2_data.json",
+            "c2m2_assessment": "c2m2_data.json",
+            "nist_csf": "nist_csf_data.json",
+            "nist_csf_2": "nist_csf_data.json",
+            "nist_csf_2_0": "nist_csf_data.json",
+            "csf": "nist_csf_data.json",
+            "nist_csf_assessment": "nist_csf_data.json",
         }
         filename = filenames.get(name)
         if filename is None:
@@ -3010,7 +3058,7 @@ def build_web_app(https: bool = True):
                 "error": (
                     f"Unknown artifact '{name}' -- use 'process', 'design', 'requirements', "
                     "'proposal_response', 'test_specification', 'portfolio_backlog', 'enterprise_architecture', "
-                    "'itsm', 'finops', or 'itsm_maturity'."
+                    "'itsm', 'finops', 'itsm_maturity', 'c2m2', or 'nist_csf'."
                 ),
             }), 400
         with toolkit_paths.use_session(_web_session_id_for_get_request()):

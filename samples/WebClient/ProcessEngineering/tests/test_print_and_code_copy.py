@@ -65,5 +65,51 @@ def test_message_actions_are_labelled_icons():
     app = (root / "app.js").read_text(encoding="utf-8")
     for icon, label in (("copy", "Copy"), ("speak", "Speak"), ("stop", "Stop speaking"), ("mark", "Mark with a note")):
         assert f'"{icon}", "{label}")' in app
+    assert 'addMessageCopyButton(meta, text, "Copy prompt")' in app
     assert 'btn.setAttribute("aria-label", label);' in app
     assert "content: attr(data-tooltip);" in (root / "style.css").read_text(encoding="utf-8")
+
+
+def test_user_prompt_copy_button_copies_prompt_text():
+    import shutil
+    import subprocess
+    import pytest
+
+    if shutil.which("node") is None:
+        pytest.skip("node not available")
+
+    root = Path(__file__).resolve().parents[1] / "public"
+    app = (root / "app.js").read_text(encoding="utf-8")
+    icons_block = app.split("  const MESSAGE_ACTION_ICONS = {", 1)[1].split("  function setSpeakButtonIdle(", 1)[0]
+    copy_fn = app.split("  function addMessageCopyButton(", 1)[1].split("  function addMessageActionButtons(", 1)[0]
+    script = f"""
+    const MESSAGE_ACTION_ICONS = {{{icons_block}
+    let copied = null;
+    function copyText(t) {{ copied = t; }}
+    function makeEl(tag) {{
+      const attrs = {{}};
+      const listeners = {{}};
+      const children = [];
+      return {{
+        tag, type: "", className: "", innerHTML: "", dataset: {{}}, children,
+        setAttribute(k, v) {{ attrs[k] = v; }},
+        getAttribute(k) {{ return attrs[k]; }},
+        addEventListener(ev, fn) {{ listeners[ev] = fn; }},
+        appendChild(ch) {{ children.push(ch); }},
+        click() {{ if (listeners.click) listeners.click(); }},
+      }};
+    }}
+    global.document = {{ createElement: makeEl }};
+    function addMessageCopyButton({copy_fn}
+    const meta = makeEl("div");
+    addMessageCopyButton(meta, "Assess GV.OC-01 and PR.AA-01", "Copy prompt");
+    if (meta.children.length !== 1) throw new Error("expected 1 button");
+    const btn = meta.children[0];
+    if (btn.className !== "copy-btn") throw new Error("wrong class: " + btn.className);
+    if (btn.getAttribute("aria-label") !== "Copy prompt") throw new Error("wrong aria-label");
+    if (btn.dataset.tooltip !== "Copy prompt") throw new Error("wrong tooltip");
+    btn.click();
+    if (copied !== "Assess GV.OC-01 and PR.AA-01") throw new Error("copied mismatch: " + copied);
+    """
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15, check=False)
+    assert res.returncode == 0, res.stderr or res.stdout

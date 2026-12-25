@@ -259,7 +259,16 @@ def download_artifact(target: str = "", destination: str = "") -> str:
 
     filename = resolve_artifact_target(target)
     if filename is None:
+        from process_agents.common.artifact_downloads import (
+            list_output_presentations,
+            list_output_spreadsheets,
+        )
         available = [doc["filename"] for doc in list_output_documents()]
+        available.extend(deck["filename"] for deck in list_output_presentations())
+        available.extend(
+            sh["filename"] for sh in list_output_spreadsheets()
+            if sh["filename"] != "portfolio_backlog.xlsx"
+        )
         if portfolio_backlog_workbook_exists():
             available.insert(0, "the Enterprise Agile Portfolio Backlog workbook (portfolio_backlog.xlsx)")
         if cloudarch_diagram_exists():
@@ -494,6 +503,12 @@ finops_stop_if_ready = _build_stop_if_ready(lambda: {"finops_review_status": "AP
 
 # ITSM_Maturity_Reviewer_Agent writes itsm_maturity_review_status
 itsm_maturity_stop_if_ready = _build_stop_if_ready(lambda: {"itsm_maturity_review_status": "APPROVED"})
+
+# C2M2_Reviewer_Agent writes c2m2_review_status
+c2m2_stop_if_ready = _build_stop_if_ready(lambda: {"c2m2_review_status": "APPROVED"})
+
+# NIST_CSF_Reviewer_Agent writes nist_csf_review_status
+nist_csf_stop_if_ready = _build_stop_if_ready(lambda: {"nist_csf_review_status": "APPROVED"})
 
 def _reset_stop_counter(counter_path: str):
     """Reset the persistent stop counter."""

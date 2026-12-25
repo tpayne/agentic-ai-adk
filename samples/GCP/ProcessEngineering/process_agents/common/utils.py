@@ -433,6 +433,10 @@ def _detect_schema_type(data: Any) -> str:
     payload clearly indicates otherwise.
     """
     if isinstance(data, dict):
+        if data.get("assessment_type") == "c2m2" or "c2m2_domains" in data:
+            return "c2m2"
+        if data.get("assessment_type") == "nist_csf" or "csf_functions" in data:
+            return "nist_csf"
         if data.get("assessment_type") == "itsm_maturity" or "service_management_domains" in data:
             return "itsm_maturity"
         if "domains" in data or "maturity_matrix" in data:
@@ -556,6 +560,26 @@ def _validate_itsm_maturity_json(data: dict):
     return res.get("issues", [])
 
 
+def _validate_c2m2_json(data: dict):
+    """Validates a C2M2 v2.1 JSON payload against c2m2_schema.json."""
+    if not isinstance(data, dict):
+        logger.error("C2M2 JSON does not contain a JSON object.")
+        return None
+    from process_interface.schema.c2m2_json import validate_c2m2_json
+    res = validate_c2m2_json(data)
+    return res.get("issues", [])
+
+
+def _validate_nist_csf_json(data: dict):
+    """Validates a NIST CSF 2.0 JSON payload against nist_csf_schema.json."""
+    if not isinstance(data, dict):
+        logger.error("NIST CSF 2.0 JSON does not contain a JSON object.")
+        return None
+    from process_interface.schema.nist_csf_json import validate_nist_csf_json
+    res = validate_nist_csf_json(data)
+    return res.get("issues", [])
+
+
 def _validator_for_schema(schema_type: str):
     """Resolves which private validator a given schema_type dispatches to."""
     if schema_type == "design":
@@ -564,6 +588,10 @@ def _validator_for_schema(schema_type: str):
         return _validate_finops_json
     if schema_type in ("itsm_maturity", "smm", "itsm_assessment"):
         return _validate_itsm_maturity_json
+    if schema_type in ("c2m2", "c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
+        return _validate_c2m2_json
+    if schema_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
+        return _validate_nist_csf_json
     return _validate_process_json
 
 
@@ -589,6 +617,17 @@ def _paths_for_schema(schema_type: str) -> dict:
         "itsm_maturity": ("itsm_maturity_data.json", ".itsm_maturity_data.lock", "itsm_maturity_template.json", "itsm_maturity_data_raw.json"),
         "smm": ("itsm_maturity_data.json", ".itsm_maturity_data.lock", "itsm_maturity_template.json", "itsm_maturity_data_raw.json"),
         "itsm_assessment": ("itsm_maturity_data.json", ".itsm_maturity_data.lock", "itsm_maturity_template.json", "itsm_maturity_data_raw.json"),
+        "c2m2": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
+        "c2m2_maturity": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
+        "c2m2_assessment": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
+        "cyber_c2m2": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
+        "nist_csf": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "nist_csf_2": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "nist_csf_2_0": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "csf": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "csf_2": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "nist_csf_maturity": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "nist_csf_assessment": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
         "itsm": ("itsm_data.json", ".itsm_data.lock", "itsm_template.json", "itsm_data_raw.json"),
         "enterprise_architecture": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
         "ea": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
@@ -634,6 +673,12 @@ def _detect_schema_type_from_disk() -> str:
     design_path = _paths_for_schema("design")["data_file"]
     finops_path = _paths_for_schema("finops")["data_file"]
     itsm_mat_path = _paths_for_schema("itsm_maturity")["data_file"]
+    c2m2_path = _paths_for_schema("c2m2")["data_file"]
+    nist_csf_path = _paths_for_schema("nist_csf")["data_file"]
+    if os.path.exists(c2m2_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
+        return "c2m2"
+    if os.path.exists(nist_csf_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
+        return "nist_csf"
     if os.path.exists(itsm_mat_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
         return "itsm_maturity"
     if os.path.exists(finops_path) and not os.path.exists(process_path) and not os.path.exists(design_path):
@@ -3286,6 +3331,146 @@ def compare_itsm_maturity_to_baseline(baseline_id: str = "") -> dict:
     return compare_assessment_to_baseline("itsm_maturity", baseline_id)
 
 
+# C2M2 v2.1 Cybersecurity Maturity assessment persistence & helpers
+from process_interface.schema.c2m2_json import (  # noqa: E402,F401
+    load_c2m2_template,
+    load_master_c2m2_json,
+    load_full_c2m2_context,
+    validate_c2m2_json,
+    diagnose_c2m2_missing_fields,
+    persist_final_c2m2_json,
+)
+from process_interface.c2m2.etl import (  # noqa: E402,F401
+    inspect_c2m2_directory_assets as _shared_inspect_c2m2_directory_assets,
+    etl_merge_c2m2_extractions,
+)
+from process_interface.c2m2.simulation import (  # noqa: E402,F401
+    simulate_c2m2_impact,
+)
+from process_interface.c2m2.spreadsheet import (  # noqa: E402,F401
+    export_c2m2_spreadsheet as _shared_export_c2m2_spreadsheet,
+    import_c2m2_spreadsheet,
+)
+from process_interface.c2m2.interview import (  # noqa: E402,F401
+    next_c2m2_assessment_question,
+    record_c2m2_interview_response,
+)
+from process_interface.c2m2.update import (  # noqa: E402,F401
+    update_c2m2_assessment,
+)
+from process_interface.c2m2.validation import (  # noqa: E402
+    C2M2MissingCriticalDataError,
+    suggest_c2m2_rating,
+    summarize_c2m2_dimension_bottlenecks,
+    validate_c2m2_consistency,
+)
+
+
+def inspect_c2m2_directory_assets(directory: str) -> dict:
+    """Reads and classifies all supported C2M2 cybersecurity source assets in `directory`."""
+    _log_agent_activity(f"Inspecting C2M2 directory assets from {directory}...")
+    _safe_sleep_from_property("modelSleep", default=0.25)
+    max_chars = int(getProperty("directoryContextMaxChars", default=150000))
+    return _shared_inspect_c2m2_directory_assets(directory, max_chars=max_chars)
+
+
+def export_c2m2_spreadsheet(
+    output_path: Optional[str] = None,
+    data: Optional[dict] = None,
+    blank_template: bool = False,
+) -> dict:
+    """Exports the C2M2 Excel questionnaire workbook (.xlsx), catching missing critical data."""
+    try:
+        return _shared_export_c2m2_spreadsheet(output_path=output_path, data=data, blank_template=blank_template)
+    except C2M2MissingCriticalDataError as e:
+        return {"status": "ERROR", "error": str(e)}
+
+
+def save_c2m2_baseline(label: str = "") -> dict:
+    """Saves a copy of the current C2M2 assessment as a named baseline to compare against later."""
+    return save_assessment_baseline("c2m2", label)
+
+
+def list_c2m2_baselines() -> dict:
+    """Lists the C2M2 assessment baselines saved in this session, newest first."""
+    return list_assessment_baselines("c2m2")
+
+
+def compare_c2m2_to_baseline(baseline_id: str = "") -> dict:
+    """Compares the current C2M2 assessment with a saved baseline."""
+    return compare_assessment_to_baseline("c2m2", baseline_id)
+
+
+# NIST CSF 2.0 Cybersecurity Maturity assessment persistence & helpers
+from process_interface.schema.nist_csf_json import (  # noqa: E402,F401
+    load_nist_csf_template,
+    load_master_nist_csf_json,
+    load_full_nist_csf_context,
+    validate_nist_csf_json,
+    diagnose_nist_csf_missing_fields,
+    persist_final_nist_csf_json,
+)
+from process_interface.nist_csf.etl import (  # noqa: E402,F401
+    inspect_nist_csf_directory_assets as _shared_inspect_nist_csf_directory_assets,
+    etl_merge_nist_csf_extractions,
+)
+from process_interface.nist_csf.simulation import (  # noqa: E402,F401
+    simulate_nist_csf_impact,
+)
+from process_interface.nist_csf.spreadsheet import (  # noqa: E402,F401
+    export_nist_csf_spreadsheet as _shared_export_nist_csf_spreadsheet,
+    import_nist_csf_spreadsheet,
+)
+from process_interface.nist_csf.interview import (  # noqa: E402,F401
+    next_nist_csf_assessment_question,
+    record_nist_csf_interview_response,
+)
+from process_interface.nist_csf.update import (  # noqa: E402,F401
+    update_nist_csf_assessment,
+)
+from process_interface.nist_csf.validation import (  # noqa: E402
+    NistCsfMissingCriticalDataError,
+    suggest_nist_csf_rating,
+    summarize_nist_csf_dimension_bottlenecks,
+    validate_nist_csf_consistency,
+)
+
+
+def inspect_nist_csf_directory_assets(directory: str) -> dict:
+    """Reads and classifies all supported NIST CSF 2.0 cybersecurity source assets in `directory`."""
+    _log_agent_activity(f"Inspecting NIST CSF 2.0 directory assets from {directory}...")
+    _safe_sleep_from_property("modelSleep", default=0.25)
+    max_chars = int(getProperty("directoryContextMaxChars", default=150000))
+    return _shared_inspect_nist_csf_directory_assets(directory, max_chars=max_chars)
+
+
+def export_nist_csf_spreadsheet(
+    output_path: Optional[str] = None,
+    data: Optional[dict] = None,
+    blank_template: bool = False,
+) -> dict:
+    """Exports the NIST CSF 2.0 Excel questionnaire workbook (.xlsx), catching missing critical data."""
+    try:
+        return _shared_export_nist_csf_spreadsheet(output_path=output_path, data=data, blank_template=blank_template)
+    except NistCsfMissingCriticalDataError as e:
+        return {"status": "ERROR", "error": str(e)}
+
+
+def save_nist_csf_baseline(label: str = "") -> dict:
+    """Saves a copy of the current NIST CSF 2.0 assessment as a named baseline to compare against later."""
+    return save_assessment_baseline("nist_csf", label)
+
+
+def list_nist_csf_baselines() -> dict:
+    """Lists the NIST CSF 2.0 assessment baselines saved in this session, newest first."""
+    return list_assessment_baselines("nist_csf")
+
+
+def compare_nist_csf_to_baseline(baseline_id: str = "") -> dict:
+    """Compares the current NIST CSF 2.0 assessment with a saved baseline."""
+    return compare_assessment_to_baseline("nist_csf", baseline_id)
+
+
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:
     """
     Loads a JSON template from the templates directory. Returns the parsed
@@ -3843,13 +4028,18 @@ def create_executive_deck(
 ) -> str:
     """Generates an executive-ready PowerPoint presentation deck (.pptx)
     with native charts, KPI metric cards, and structured summary tables
-    from the current session's analysis data (FinOps, ITSM Maturity, Design, Process, Enterprise Architecture, ITSM, etc.).
+    from the current session's analysis data (FinOps, ITSM Maturity, C2M2, NIST CSF 2.0, Design, Process, Enterprise Architecture, ITSM, etc.).
     Returns the path to the generated .pptx presentation file, or a clean 'ERROR: ...'
     string if required assessment fields are missing.
     """
     from process_interface.docgen.presentation import create_executive_deck as _gen
     try:
         return _gen(process_name=process_name, schema_type=schema_type)
-    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
+    except (
+        FinOpsMissingCriticalDataError,
+        ItsmMaturityMissingCriticalDataError,
+        C2M2MissingCriticalDataError,
+        NistCsfMissingCriticalDataError,
+    ) as e:
         return f"ERROR: {e}"
 

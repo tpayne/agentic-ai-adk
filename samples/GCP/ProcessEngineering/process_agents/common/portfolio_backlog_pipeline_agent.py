@@ -101,8 +101,8 @@ portfolio_backlog_review_loop = LoopAgent(
 portfolio_backlog_pipeline = SequentialAgent(
     name="Portfolio_Backlog_Pipeline",
     description=(
-        "Creates a traceable backlog from saved requirements, design, FinOps assessment, or ITSM maturity "
-        "assessment, or applies explicit changes to an existing backlog, audited and enriched in an iterative "
+        "Creates a traceable backlog from saved requirements, design, or a FinOps, ITSM maturity, C2M2, or NIST CSF "
+        "2.0 assessment, or applies explicit changes to an existing backlog, audited and enriched in an iterative "
         "review loop to ensure realistic WBS task breakdown (no 1-to-1 dummy task repeats), valid resourcing, "
         "and core GOAL alignment, then saves its JSON and supplied-template workbook."
     ),

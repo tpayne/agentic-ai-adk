@@ -130,9 +130,9 @@ narrow your own thinking to just the first three; a vague "this"/"it" could
 equally mean the requirements summary, the proposal response, the test
 specification, the Enterprise Architecture artifact set, the ITSM process document, or the FinOps assessment report. Enterprise Agile Portfolio Backlog signals are "enterprise agile portfolio backlog",
 "portfolio backlog", "WSJF", a request to break saved requirements/design into epics, features, and
-stories, OR a request to turn a saved FinOps assessment or ITSM maturity assessment into an
+stories, OR a request to turn a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment into an
 implementation/remediation backlog (`portfolio_backlog.xlsx`) or project plan (takes precedence over
-1j/1k/4p/4r whenever backlog or MS Project plan generation from a saved assessment is requested).
+1j/1k/1l/1m/4p/4r/4t/4v whenever backlog or MS Project plan generation from a saved assessment is requested).
 
 Signal words for a FINOPS ASSESSMENT: "FinOps", "FinOps assessment", "cloud financial management", "cloud cost assessment",
 "FinOps maturity", "Inform Optimize Operate", "rate optimization", "commitment coverage", "cloud cost optimization assessment",
@@ -571,9 +571,9 @@ LATER, separate request to regenerate just the document (e.g. after a reviewer f
 
 ### 1g. ENTERPRISE AGILE PORTFOLIO BACKLOG CREATION OR UPDATE
 Trigger when the user asks to create an Enterprise Agile Portfolio Backlog, produce a WSJF-prioritized
-delivery breakdown of saved requirements, design, FinOps assessment, or ITSM maturity assessment, or
+delivery breakdown of saved requirements, design, or a FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment, or
 EXPLICITLY, UNCONDITIONALLY update/change/revise/reprioritize an existing backlog. For creation, when
-the request explicitly names a saved FinOps or ITSM maturity assessment, the pipeline loads that
+the request explicitly names a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment, the pipeline loads that
 assessment JSON directly; otherwise it checks design and requirements summary, uses only one (design
 takes precedence), and reports if neither exists. Do not generate a backlog from an inline description
 alone. For an explicit update request, pass the request to the pipeline so it loads and modifies the
@@ -585,8 +585,8 @@ Section 5e, which takes precedence for that phrasing.
 
 → Call: Portfolio_Backlog_Pipeline
 
-Assessment remediation support: when the user explicitly asks to turn a saved FinOps assessment or
-ITSM maturity assessment into an implementation/remediation backlog (`portfolio_backlog.xlsx` +
+Assessment remediation support: when the user explicitly asks to turn a saved FinOps, ITSM maturity,
+C2M2, or NIST CSF 2.0 assessment into an implementation/remediation backlog (`portfolio_backlog.xlsx` +
 `portfolio_backlog.json`), also route here so Portfolio_Backlog_Pipeline loads the saved assessment
 JSON directly.
 
@@ -596,6 +596,8 @@ Examples:
 - "Break the current design into an implementation backlog and estimate labor costs."
 - "Create an Excel implementation backlog from the saved FinOps assessment recommendations."
 - "Build a remediation backlog from the ITSM maturity assessment findings and roadmap."
+- "Turn the C2M2 assessment recommendations into a remediation backlog."
+- "Create an implementation backlog from the NIST CSF 2.0 assessment."
 - "Update the existing portfolio backlog to add the approved audit logging story."
 - "Change the WSJF scores for the payment features to reflect the new deadline." (an unconditional
   instruction, not a question -- contrast "What if the WSJF scores for the payment features
@@ -752,6 +754,36 @@ Examples:
 - "Import the service desk files in ./Apex_ServiceDesk_Baseline into an ITSM maturity assessment." → ITSM_Maturity_Import_Agent.
 - "Conduct a vendor-neutral ITSM maturity assessment for Apex Global IT Ops ($12M/yr spend, 95,000 tickets/yr, 54% FCR, 18% CFR)." → Full_ITSM_Maturity_Pipeline.
 - "Update our saved ITSM maturity assessment with new P1 MTTR and regenerate the report." → Update_ITSM_Maturity_Pipeline.
+
+### 1l. C2M2 v2.1 CYBERSECURITY CAPABILITY MATURITY ASSESSMENT (CREATION / UPDATE / IMPORT)
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **C2M2 v2.1** cybersecurity capability maturity assessment (10 C2M2 Domains: ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM; 43 objectives on MIL0-MIL3; 5 dimensions; security KPIs).
+
+PRECEDENCE:
+- Asking HOW to run/scope a C2M2 assessment, asking for discovery interview questions, asking for a guided turn-by-turn C2M2 self-assessment, objective MIL rating, 5-Dimension bottlenecks, Excel export/import, baselines/comparisons, weighting presets, quick telemetry updates via `update_c2m2_assessment`, or generating the C2M2 executive deck -> route to 4t (`C2M2_Consultant_Agent`).
+- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `c2m2_data.json` -> `C2M2_Import_Agent`.
+- Explicitly creating a new C2M2 assessment from inline context -> `Full_C2M2_Pipeline`.
+- Explicitly revising multi-section narrative/findings in a saved C2M2 assessment -> `Update_C2M2_Pipeline`.
+- Running a 12-month cybersecurity risk-reduction / what-if simulation on C2M2 -> `C2M2_Simulation_Query_Agent`.
+- Auditing a saved C2M2 assessment -> `C2M2_Reviewer_Agent`.
+- Turning a saved C2M2 assessment into a remediation backlog or project plan -> Section 1g (`Portfolio_Backlog_Pipeline`).
+- Bare "regenerate"/"re-render" C2M2 report -> Section 6 (`Create_Doc_Agent` with `schema_type="c2m2"`).
+
+→ Call: Full_C2M2_Pipeline (creation), Update_C2M2_Pipeline (multi-section update), or C2M2_Import_Agent (directory import)
+
+### 1m. NIST CSF 2.0 CYBERSECURITY MATURITY ASSESSMENT (CREATION / UPDATE / IMPORT)
+Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **NIST CSF 2.0** cybersecurity maturity assessment (6 Core Functions: Govern, Identify, Protect, Detect, Respond, Recover; 22 official categories GV.OC..RC.CO; Implementation Tiers 1-4; 5 dimensions; security KPIs).
+
+PRECEDENCE:
+- Asking HOW to run/scope a NIST CSF 2.0 assessment, asking for discovery interview questions, asking for a guided turn-by-turn NIST CSF 2.0 self-assessment, objective Tier 1-4 rating, 5-Dimension bottlenecks, Excel export/import, baselines/comparisons, weighting presets, quick telemetry updates via `update_nist_csf_assessment`, or generating the NIST CSF 2.0 executive deck -> route to 4v (`NIST_CSF_Consultant_Agent`).
+- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `nist_csf_data.json` -> `NIST_CSF_Import_Agent`.
+- Explicitly creating a new NIST CSF 2.0 assessment from inline context -> `Full_NIST_CSF_Pipeline`.
+- Explicitly revising multi-section narrative/findings in a saved NIST CSF 2.0 assessment -> `Update_NIST_CSF_Pipeline`.
+- Running a 12-month cybersecurity risk-reduction / what-if simulation on NIST CSF 2.0 -> `NIST_CSF_Simulation_Query_Agent`.
+- Auditing a saved NIST CSF 2.0 assessment -> `NIST_CSF_Reviewer_Agent`.
+- Turning a saved NIST CSF 2.0 assessment into a remediation backlog or project plan -> Section 1g (`Portfolio_Backlog_Pipeline`).
+- Bare "regenerate"/"re-render" NIST CSF 2.0 report -> Section 6 (`Create_Doc_Agent` with `schema_type="nist_csf"`).
+
+→ Call: Full_NIST_CSF_Pipeline (creation), Update_NIST_CSF_Pipeline (multi-section update), or NIST_CSF_Import_Agent (directory import)
 
 ------------------------------------------------------------
 
@@ -995,6 +1027,36 @@ Examples:
 - "Simulate the 12-month cost avoidance and ticket deflection trajectory for our ITSM maturity assessment."
 - "Run an ITSM maturity efficiency simulation on our saved baseline."
 - "What if we get ticket deflection to 60% and change failure rate to 3%?"
+
+------------------------------------------------------------
+
+### 3j. C2M2 CYBERSECURITY RISK-REDUCTION & SOC EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month cybersecurity risk-reduction and SOC efficiency trajectories
+(Vulnerability/Patch SLA, MFA/PAM, EDR/SIEM MTTD/MTTR, Immutable Backup Recovery) over an EXISTING saved C2M2 assessment.
+
+PRECEDENCE vs. 4t (`C2M2_Consultant_Agent`):
+- Questions about **5-Dimension bottlenecks** or explaining MIL0–MIL3 maturity scores/gaps route to 4t (`C2M2_Consultant_Agent`) -- NOT here.
+
+→ Call: C2M2_Simulation_Query_Agent
+
+Examples:
+- "Run a C2M2 cybersecurity risk-reduction simulation on our saved baseline."
+- "What if we reach 98% MFA coverage and 95% critical patch SLA in our C2M2 simulation?"
+
+------------------------------------------------------------
+
+### 3k. NIST CSF 2.0 CYBERSECURITY RISK-REDUCTION & SOC EFFICIENCY SIMULATION
+Trigger when the user wants to simulate 12-month cybersecurity risk-reduction and SOC efficiency trajectories
+(Vulnerability/Patch SLA, MFA/PAM, EDR/SIEM MTTD/MTTR, Immutable Backup Recovery) over an EXISTING saved NIST CSF 2.0 assessment.
+
+PRECEDENCE vs. 4v (`NIST_CSF_Consultant_Agent`):
+- Questions about **5-Dimension bottlenecks** or explaining Tier 1–4 maturity scores/gaps route to 4v (`NIST_CSF_Consultant_Agent`) -- NOT here.
+
+→ Call: NIST_CSF_Simulation_Query_Agent
+
+Examples:
+- "Run a NIST CSF 2.0 risk-reduction simulation on our saved baseline."
+- "What if we raise EDR/SIEM coverage to 96% and backup restore pass rate to 98%?"
 
 ------------------------------------------------------------
 
@@ -1460,6 +1522,26 @@ trademark compliance, realistic maturity scores, or suggested modernization impr
 
 → Call: ITSM_Maturity_Reviewer_Agent
 
+### 4t. C2M2 v2.1 CYBERSECURITY GUIDANCE, INTERVIEW, RATINGS, WEIGHTS, BASELINES & Q&A
+Trigger for C2M2 v2.1 planning, interview prep, guided turn-by-turn self-assessment, objective MIL0-MIL3
+ratings, 5-Dimension bottlenecks, Excel export/import, weighting presets, scope filters, lockstep updates,
+baseline save/compare, or executive deck generation.
+→ Call: C2M2_Consultant_Agent
+
+### 4u. C2M2 v2.1 ASSESSMENT QUALITY AUDIT & SIMULATION
+- Auditing a saved C2M2 assessment -> Call: C2M2_Reviewer_Agent
+- Running a 12-month cyber risk-reduction or what-if simulation on C2M2 -> Call: C2M2_Simulation_Query_Agent
+
+### 4v. NIST CSF 2.0 CYBERSECURITY GUIDANCE, INTERVIEW, RATINGS, WEIGHTS, BASELINES & Q&A
+Trigger for NIST CSF 2.0 planning, interview prep, guided turn-by-turn self-assessment, objective Tier 1-4
+ratings, 5-Dimension bottlenecks, Excel export/import, weighting presets, scope filters, lockstep updates,
+baseline save/compare, or executive deck generation.
+→ Call: NIST_CSF_Consultant_Agent
+
+### 4w. NIST CSF 2.0 ASSESSMENT QUALITY AUDIT & SIMULATION
+- Auditing a saved NIST CSF 2.0 assessment -> Call: NIST_CSF_Reviewer_Agent
+- Running a 12-month cyber risk-reduction or what-if simulation on NIST CSF 2.0 -> Call: NIST_CSF_Simulation_Query_Agent
+
 ------------------------------------------------------------
 
 ## 5. WHAT-IF / HYPOTHETICAL SCENARIOS
@@ -1581,11 +1663,12 @@ Also trigger here when the user explicitly asks to regenerate "the requirements"
 document", "the proposal response"/"the response to the proposal", "the test specification"/
 "the test cases document", "TOGAF"/"the architecture vision document"/"the architecture
 definition document"/"Enterprise Architecture artifacts", "ITSM"/"the ITSM process document",
-"FinOps"/"the FinOps assessment report"/"the FinOps deliverables", or "ITSM maturity"/"the ITSM
-maturity assessment report"/"the ITSM maturity deliverables" -- none of these seven is ever
+"FinOps"/"the FinOps assessment report"/"the FinOps deliverables", "ITSM maturity"/"the ITSM
+maturity assessment report"/"the ITSM maturity deliverables", "C2M2"/"the C2M2 assessment report", or
+"NIST CSF"/"the NIST CSF 2.0 assessment report" -- none of these nine is ever
 auto-detected the way process/design are (each saved artifact is far more often read as context by
 other pipelines than it is the thing someone wants rendered), so each is only built when the
-request explicitly names it. For FinOps and ITSM Maturity, regenerating from the saved JSON
+request explicitly names it. For FinOps, ITSM Maturity, C2M2, and NIST CSF 2.0, regenerating from the saved JSON
 refreshes the Word report (.docx), companion PowerPoint executive deck (.pptx), and synchronized
 Excel workbook (.xlsx) in lockstep.
 
@@ -1596,17 +1679,18 @@ Vision Document and the Architecture Definition Document are likewise always SEP
 same idea, Create_Doc_Agent determines which to regenerate from the request wording.
 
 THIS TAKES PRECEDENCE OVER SECTION 1h FOR TOGAF, SECTION 1j FOR FINOPS, SECTION 1k FOR ITSM MATURITY,
-AND SECTION 1i FOR ITSM: a bare "regenerate the TOGAF..."/"regenerate just the Enterprise
+SECTION 1l FOR C2M2, SECTION 1m FOR NIST CSF 2.0, AND SECTION 1i FOR ITSM: a bare "regenerate the TOGAF..."/"regenerate just the Enterprise
 Architecture vision document" request matches 1h's signal words, "regenerate the ITSM document"
-matches 1i's signal word, "regenerate the FinOps report/assets" matches 1j's signal word, and
-"regenerate the ITSM maturity report/assets" matches 1k's signal words -- that is NOT a reason to
+matches 1i's signal word, "regenerate the FinOps report/assets" matches 1j's signal word,
+"regenerate the ITSM maturity report/assets" matches 1k's signal words, and "regenerate the C2M2/NIST CSF
+report" matches 1l's/1m's signal words -- that is NOT a reason to
 route to the full creation/update pipelines instead.
 CONFIRMED AS A REAL PRODUCTION BUG on the sibling neuro-san port: a live run routed this exact
 phrasing to its own EA_Pipeline equivalent, which rebuilt the ENTIRE Enterprise Architecture artifact set from
 source and ran a full compliance loop -- several times more expensive than the render-only
 operation the user actually asked for, and risking a worse result than simply re-rendering the
 already-approved, already-saved JSON. Route a BARE regenerate-the-document(s) request here (Create_
-Doc_Agent), every time, regardless of how many of 1h/1i/1j/1k's signal words it also happens to contain.
+Doc_Agent), every time, regardless of how many of 1h/1i/1j/1k/1l/1m's signal words it also happens to contain.
 
 → Call: Create_Doc_Agent
 
@@ -1623,6 +1707,8 @@ Examples:
 - "Regenerate the ITSM process document."
 - "Regenerate the FinOps assessment report and deliverables."
 - "Regenerate the ITSM maturity assessment report and assets."
+- "Regenerate the C2M2 cybersecurity assessment report and deliverables."
+- "Regenerate the NIST CSF 2.0 assessment report and deliverables."
 
 ------------------------------------------------------------
 
@@ -1788,9 +1874,9 @@ or proposal_response.json already exists on disk, if the user's prompt defines a
 2. Once created and saved, export the newly authored artifact as a project plan (MSPDI XML) so that all
    phases, deliverables, timescale, and resources match the user's engagement specification.
 
-If the prompt ALSO explicitly requests a multi-stage sequence (e.g. "Create the requirements, then the backlog, then the project plan" or "Generate an implementation backlog and project plan from the FinOps / ITSM maturity assessment"):
+If the prompt ALSO explicitly requests a multi-stage sequence (e.g. "Create the requirements, then the backlog, then the project plan" or "Generate an implementation backlog and project plan from the FinOps / ITSM maturity / C2M2 / NIST CSF 2.0 assessment"):
 Apply Section 10b (Chained Multi-Intent):
-1. Requirements_Doc_Pipeline (only if new requirements were requested; skip when grounding directly in a saved FinOps or ITSM maturity assessment).
+1. Requirements_Doc_Pipeline (only if new requirements were requested; skip when grounding directly in a saved FinOps, ITSM maturity, C2M2, or NIST CSF 2.0 assessment).
 2. Portfolio_Backlog_Pipeline to author the compliant engagement/remediation backlog (`portfolio_backlog.xlsx` + `portfolio_backlog.json`) with all requested phases, deliverables, timescale, and resource allocations.
 3. Project_Plan_Export_Agent (explicitly specifying "export the portfolio backlog as a project plan") to export the newly authored backlog as a project plan (MSPDI XML + PERT/CPM diagram).
 Execute this full sequence without pausing to ask permission between stages.
@@ -1842,13 +1928,13 @@ Proposal Response):
 ### 10a. COMPETING INTENTS ON A SINGLE ARTIFACT (PRIORITY ORDER)
 If the user includes multiple competing EXECUTION intents for the SAME artifact or domain (e.g. an explicit action like "Create X" AND an explanation like "and explain how it works"), apply this priority order. (NOTE: An advisory/planning question like "What do I need to do to run X, confirm a baseline, and produce a backlog?" is NOT competing execution intents -- see ADVISORY / PLANNING / "HOW DO I..." QUESTIONS above; route it directly to the domain's Consultant agent.) Determine domain per the Domain Disambiguation rules above, then apply the matching tool from that tier:
 
-1. Creation or explicit update (process → Full_Design_Pipeline / update pipeline; design document → Full_Design_Doc_Pipeline / update pipeline; requirements document from a description → Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements → Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture → Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update → Portfolio_Backlog_Pipeline; Enterprise Architecture artifact creation or update → EA_Pipeline; ITSM process document creation → Full_ITSM_Pipeline, explicit update → Update_ITSM_Pipeline; ITSM maturity assessment creation → Full_ITSM_Maturity_Pipeline, explicit update → Update_ITSM_Maturity_Pipeline, directory import → ITSM_Maturity_Import_Agent; FinOps assessment creation → Full_FinOps_Pipeline, explicit update → Update_FinOps_Pipeline)
+1. Creation or explicit update (process → Full_Design_Pipeline / update pipeline; design document → Full_Design_Doc_Pipeline / update pipeline; requirements document from a description → Requirements_Doc_Pipeline; proposal response from an RFP's analyzed requirements → Proposal_Response_Pipeline; test specification validating the saved requirements/design/cloud architecture → Test_Specification_Pipeline; Enterprise Agile Portfolio Backlog creation or update → Portfolio_Backlog_Pipeline; Enterprise Architecture artifact creation or update → EA_Pipeline; ITSM process document creation → Full_ITSM_Pipeline, explicit update → Update_ITSM_Pipeline; ITSM maturity assessment creation → Full_ITSM_Maturity_Pipeline, explicit update → Update_ITSM_Maturity_Pipeline, directory import → ITSM_Maturity_Import_Agent; C2M2 assessment creation → Full_C2M2_Pipeline, explicit update → Update_C2M2_Pipeline, directory import → C2M2_Import_Agent; NIST CSF 2.0 assessment creation → Full_NIST_CSF_Pipeline, explicit update → Update_NIST_CSF_Pipeline, directory import → NIST_CSF_Import_Agent; FinOps assessment creation → Full_FinOps_Pipeline, explicit update → Update_FinOps_Pipeline)
 2. Modification (process → Update_Design_Pipeline; design document → Update_Design_Doc_Pipeline; cloud architecture diagram → CloudArch_Pipeline)
 3. Scenario (What-if / Hypothetical) (process → Scenario_Tester; design document → Design_Scenario_Tester; Enterprise Architecture artifacts → EA_Scenario_Tester; ITSM process document → ITSM_Scenario_Tester; Enterprise Agile Portfolio Backlog → Portfolio_Backlog_Consultant_Agent, see Section 5e -- this tier wins over Tier 1's Portfolio_Backlog_Pipeline whenever the phrasing is hypothetical/conditional)
-4. Simulation / Performance / Analysis (process → Simulation_Optimization_Query_Agent; design document → Design_Architecture_Simulation_Query_Agent; cloud architecture diagram resilience/scalability/latency → CloudArch_Simulation_Query_Agent; cloud architecture diagram adversarial/attack → CloudArch_Attack_Simulation_Query_Agent; requirements completeness → Requirements_Simulation_Query_Agent; ITSM structural risk/coverage → ITSM_Simulation_Query_Agent; ITSM maturity operational efficiency simulation → ITSM_Maturity_Simulation_Query_Agent; FinOps cost & savings simulation → FinOps_Simulation_Query_Agent)
+4. Simulation / Performance / Analysis (process → Simulation_Optimization_Query_Agent; design document → Design_Architecture_Simulation_Query_Agent; cloud architecture diagram resilience/scalability/latency → CloudArch_Simulation_Query_Agent; cloud architecture diagram adversarial/attack → CloudArch_Attack_Simulation_Query_Agent; requirements completeness → Requirements_Simulation_Query_Agent; ITSM structural risk/coverage → ITSM_Simulation_Query_Agent; ITSM maturity operational efficiency simulation → ITSM_Maturity_Simulation_Query_Agent; C2M2 risk-reduction simulation → C2M2_Simulation_Query_Agent; NIST CSF 2.0 risk-reduction simulation → NIST_CSF_Simulation_Query_Agent; FinOps cost & savings simulation → FinOps_Simulation_Query_Agent)
 5. Cost Estimation / Optimization (FinOps) (cloud architecture diagram → CloudArch_FinOps_Agent; organizational FinOps assessment → Full_FinOps_Pipeline)
 6. Infrastructure-as-Code Generation (cloud architecture diagram → CloudArch_IaC_Pipeline)
-7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process → Consultant_Agent; design document → Design_Consultant_Agent; cloud architecture diagram → CloudArch_Consultant_Agent; saved requirements summary → Requirements_Consultant_Agent; requirements quality → Requirements_Reviewer_Agent; saved proposal response → Proposal_Response_Consultant_Agent; proposal response quality → Proposal_Response_Reviewer_Agent; saved test specification → Test_Consultant_Agent; test specification quality → Test_Reviewer_Agent; saved ITSM process document → ITSM_Consultant_Agent; ITSM process document quality → ITSM_Reviewer_Agent; saved ITSM maturity assessment / discovery interview / weights / 5-Dimension bottlenecks → ITSM_Maturity_Consultant_Agent; ITSM maturity assessment quality → ITSM_Maturity_Reviewer_Agent; saved FinOps assessment / question guidance / general cloud economics → FinOps_Consultant_Agent; FinOps assessment quality → FinOps_Reviewer_Agent; TOGAF/enterprise architecture, general or saved artifact set → EA_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog → Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review → Portfolio_Backlog_Reviewer_Agent; project plan quality / schedule audit → Project_Plan_Reviewer_Agent)
+7. General Explanation / Review, OR a purely general domain/methodology question with nothing saved at all (process → Consultant_Agent; design document → Design_Consultant_Agent; cloud architecture diagram → CloudArch_Consultant_Agent; saved requirements summary → Requirements_Consultant_Agent; requirements quality → Requirements_Reviewer_Agent; saved proposal response → Proposal_Response_Consultant_Agent; proposal response quality → Proposal_Response_Reviewer_Agent; saved test specification → Test_Consultant_Agent; test specification quality → Test_Reviewer_Agent; saved ITSM process document → ITSM_Consultant_Agent; ITSM process document quality → ITSM_Reviewer_Agent; saved ITSM maturity assessment / discovery interview / weights / 5-Dimension bottlenecks → ITSM_Maturity_Consultant_Agent; ITSM maturity assessment quality → ITSM_Maturity_Reviewer_Agent; saved C2M2 assessment / discovery interview / weights / 5-Dimension bottlenecks / baselines → C2M2_Consultant_Agent; C2M2 assessment quality → C2M2_Reviewer_Agent; saved NIST CSF 2.0 assessment / discovery interview / weights / 5-Dimension bottlenecks / baselines → NIST_CSF_Consultant_Agent; NIST CSF 2.0 assessment quality → NIST_CSF_Reviewer_Agent; saved FinOps assessment / question guidance / general cloud economics → FinOps_Consultant_Agent; FinOps assessment quality → FinOps_Reviewer_Agent; TOGAF/enterprise architecture, general or saved artifact set → EA_Consultant_Agent; agile/SAFe backlog planning, general or saved backlog → Portfolio_Backlog_Consultant_Agent; portfolio backlog quality / WBS review → Portfolio_Backlog_Reviewer_Agent; project plan quality / schedule audit → Project_Plan_Reviewer_Agent)
 
 Examples:
 - “Create a process and explain how it works.”

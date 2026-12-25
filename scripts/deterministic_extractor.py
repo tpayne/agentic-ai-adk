@@ -210,8 +210,15 @@ if str(_PROCESS_TOOLKIT_SRC) not in sys.path:
 from process_toolkit.finops.etl import etl_merge_finops_extractions  # noqa: E402
 from process_toolkit.itsm_maturity.etl import etl_merge_itsm_maturity_extractions  # noqa: E402
 from process_toolkit.itsm_maturity.taxonomy import ITSM_PRACTICES  # noqa: E402
+from process_toolkit.c2m2.etl import etl_merge_c2m2_extractions  # noqa: E402
+from process_toolkit.c2m2.taxonomy import C2M2_SPEC  # noqa: E402
+from process_toolkit.nist_csf.etl import etl_merge_nist_csf_extractions  # noqa: E402
+from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC  # noqa: E402
 
 _ITSM_PRACTICES_BY_ID = {p.id: p for p in ITSM_PRACTICES}
+_C2M2_ITEMS_BY_ID = {p.id: p for p in C2M2_SPEC.practices}
+_NIST_CSF_ITEMS_BY_ID = {p.id: p for p in NIST_CSF_SPEC.practices}
+_ALL_PRACTICE_ITEMS_BY_ID = {**_ITSM_PRACTICES_BY_ID, **_C2M2_ITEMS_BY_ID, **_NIST_CSF_ITEMS_BY_ID}
 
 # Legacy 9-domain keys etl_merge_finops_extractions' own `domains.<key>` dict understands
 # (see finops/etl.py's own _DOMAIN_DISPLAY_LABELS) -- not an enforced allowlist (that merge
@@ -242,6 +249,8 @@ _SCHEMA_TARGET_KINDS = frozenset({
 _SCHEMA_TARGET_KINDS_BY_SCHEMA = {
     "finops": _SCHEMA_TARGET_KINDS - {"practice_evidence"},
     "itsm_maturity": _SCHEMA_TARGET_KINDS - {"capability_evidence"},
+    "c2m2": _SCHEMA_TARGET_KINDS - {"capability_evidence"},
+    "nist_csf": _SCHEMA_TARGET_KINDS - {"capability_evidence"},
 }
 
 _SEVERITIES = frozenset({"Critical", "High", "Medium", "Low"})
@@ -340,11 +349,10 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
             raise ValueError(f"{where}.schema_target.domain is required for kind={kind!r}")
         if kind == "practice_evidence":
             if not target_id:
-                raise ValueError(f"{where}.schema_target.id (an ITSM practice id, e.g. '3.2') is required for kind='practice_evidence'")
-            if str(target_id) not in _ITSM_PRACTICES_BY_ID:
+                raise ValueError(f"{where}.schema_target.id (a practice/objective/category id, e.g. '3.2', 'ASSET-1', or 'GV.OC') is required for kind='practice_evidence'")
+            if str(target_id) not in _ALL_PRACTICE_ITEMS_BY_ID:
                 raise ValueError(
-                    f"{where}.schema_target.id={target_id!r} is not a recognized ITSM practice id "
-                    f"(see process_toolkit.itsm_maturity.taxonomy.ITSM_PRACTICES)"
+                    f"{where}.schema_target.id={target_id!r} is not a recognized ITSM practice, C2M2 objective, or NIST CSF 2.0 category id"
                 )
         if kind == "capability_evidence" and not target_id:
             raise ValueError(f"{where}.schema_target.id (a FinOps capability name) is required for kind='capability_evidence'")
@@ -394,7 +402,7 @@ def load_topics_config(path: str) -> Tuple[Optional[str], List[TopicConfig]]:
         # short/long display names) -- a user-supplied seed_phrases list is
         # ADDED to these, never replaced.
         if kind == "practice_evidence":
-            prac = _ITSM_PRACTICES_BY_ID[str(target_id)]
+            prac = _ALL_PRACTICE_ITEMS_BY_ID[str(target_id)]
             seed_phrases = _dedupe_preserve_order(
                 seed_phrases + [prac.name, prac.short_name, *prac.aliases, prac.description]
             )
@@ -453,6 +461,22 @@ def _validate_topic_schema_compatibility(topics: List[TopicConfig], schema_type:
             f"--schema-type {schema_type!r} does not support schema_target.kind for: "
             + ", ".join(incompatible)
         )
+    if schema_type in ("itsm_maturity", "c2m2", "nist_csf"):
+        valid_ids = {
+            "itsm_maturity": _ITSM_PRACTICES_BY_ID,
+            "c2m2": _C2M2_ITEMS_BY_ID,
+            "nist_csf": _NIST_CSF_ITEMS_BY_ID,
+        }[schema_type]
+        bad_ids = [
+            f"{topic.name!r} (id={topic.schema_target.id!r})"
+            for topic in topics
+            if topic.schema_target.kind == "practice_evidence" and str(topic.schema_target.id) not in valid_ids
+        ]
+        if bad_ids:
+            raise ValueError(
+                f"--schema-type {schema_type!r} does not recognize practice_evidence id for: "
+                + ", ".join(bad_ids)
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -1910,6 +1934,60 @@ def build_itsm_extractions(matches: List[MatchedStatement], organization_name: O
     return extractions
 
 
+def build_cyber_extractions(
+    matches: List[MatchedStatement],
+    organization_name: Optional[str],
+    schema_type: str,
+) -> List[Dict[str, Any]]:
+    spec = C2M2_SPEC if schema_type == "c2m2" else NIST_CSF_SPEC
+    domains_key = spec.domains_key
+    items_key = spec.items_key
+    item_name_field = spec.item_name_field
+    items_by_id = _C2M2_ITEMS_BY_ID if schema_type == "c2m2" else _NIST_CSF_ITEMS_BY_ID
+    extractions: List[Dict[str, Any]] = []
+    if organization_name:
+        extractions.append({"document_metadata": {"organization_name": organization_name}})
+
+    for m in matches:
+        kind = m.topic.schema_target.kind
+        description = _matched_description(m)
+        ext: Dict[str, Any] = {}
+        if kind == "observation":
+            ext["observations_and_findings"] = [{
+                "id": "",
+                "domain": m.topic.schema_target.domain or m.topic.name,
+                "severity": m.topic.schema_target.severity,
+                "title": _truncate_word_boundary(description, 120),
+                "description": description,
+                "source_evidence": [_source_evidence(m)],
+            }]
+        elif kind == "recommendation":
+            ext["actionable_recommendations"] = [{
+                "id": "",
+                "priority": m.topic.schema_target.priority,
+                "domain": m.topic.schema_target.domain or m.topic.name,
+                "title": _truncate_word_boundary(m.gist, 120),
+                "effort": m.topic.schema_target.effort,
+                "financial_impact": _first_money(m),
+                "source_evidence": [_source_evidence(m)],
+            }]
+        elif kind in ("domain_finding", "domain_recommendation"):
+            dom_key = m.topic.schema_target.domain or re.sub(r"[^a-z0-9]+", "_", _norm_key(m.topic.name)).strip("_")
+            field = "findings" if kind == "domain_finding" else "recommendations"
+            ext[domains_key] = {dom_key: {field: [_inline_citation(m)]}}
+        elif kind == "practice_evidence":
+            item = items_by_id[m.topic.schema_target.id]
+            entry: Dict[str, Any] = {
+                "id": item.id,
+                item_name_field: item.name,
+                "domain": item.domain_key,
+                "current_situation": _inline_citation(m),
+            }
+            ext[items_key] = [entry]
+        extractions.append(ext)
+    return extractions
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -1961,7 +2039,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional JSON report of document structure; headings are included, body text and table values are omitted.",
     )
-    p.add_argument("--schema-type", required=True, choices=("finops", "itsm_maturity"), help="Which assessment schema to populate.")
+    p.add_argument("--schema-type", required=True, choices=("finops", "itsm_maturity", "c2m2", "nist_csf"), help="Which assessment schema to populate.")
     p.add_argument("--output-json", required=True, help="File path to write the final merged assessment JSON to.")
     p.add_argument("--base-json", default=None, help="Optional existing assessment JSON to merge new evidence into (e.g. a prior partial assessment).")
     p.add_argument("--generate-artifacts", action="store_true", help="After writing valid JSON, run regenerate_artifacts.py to generate DOCX, PPTX, and XLSX assets.")
@@ -2075,6 +2153,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             persist=False,
             preserve_capability_metadata=True,
         )
+    elif args.schema_type in ("c2m2", "nist_csf"):
+        extractions = build_cyber_extractions(matches, organization_name, args.schema_type)
+        merge_fn = etl_merge_c2m2_extractions if args.schema_type == "c2m2" else etl_merge_nist_csf_extractions
+        merge_result = merge_fn(
+            extractions, source_directory=args.input_dir, base_data=base_data, persist=False,
+        )
+        if isinstance(merge_result.get("data"), dict):
+            _assign_missing_itsm_ids(merge_result["data"].get("observations_and_findings"), "FIND")
+            _assign_missing_itsm_ids(merge_result["data"].get("actionable_recommendations"), "REC")
     else:
         extractions = build_itsm_extractions(matches, organization_name)
         merge_result = etl_merge_itsm_maturity_extractions(

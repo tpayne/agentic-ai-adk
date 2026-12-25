@@ -512,12 +512,12 @@ def compute_operational_efficiency_bridge(data: Dict[str, Any]) -> Optional[Dict
 # ==============================================================================
 
 
-def _add_chart_footer(fig: Any) -> None:
+def _add_chart_footer(fig: Any, notice: str = TRADEMARK_NOTICE_SHORT) -> None:
     """Renders the vendor-neutral trademark disclaimer cleanly inside the figure width
     (wrapping to 2 centered lines on narrower figures so it never clips horizontally)."""
     fig_w = float(fig.get_figwidth()) if hasattr(fig, "get_figwidth") else 10.5
     max_chars = max(84, int(fig_w * 12.2))
-    footer_txt = textwrap.fill(TRADEMARK_NOTICE_SHORT, width=max_chars)
+    footer_txt = textwrap.fill(notice, width=max_chars)
     fs = 6.3 if "\n" in footer_txt else 6.6
     fig.text(
         0.5, 0.008, footer_txt,
@@ -1686,7 +1686,10 @@ def render_5dim_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional
     return out_path
 
 
-def render_roi_effort_matrix(data: Dict[str, Any], out_path: str) -> Optional[str]:
+def render_roi_effort_matrix(
+    data: Dict[str, Any], out_path: str, *,
+    footer: str = TRADEMARK_NOTICE_SHORT, title: str = "OPERATIONAL IMPACT vs. IMPLEMENTATION EFFORT",
+) -> Optional[str]:
     """Renders a 2-panel Operational Impact vs. Implementation Effort Matrix matching
     FinOps's zero-collision layout:
     - Left panel: 4-quadrant scatter plot with crisp numbered circles (1..N)
@@ -1717,7 +1720,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], out_path: str) -> Optional[st
         pri = str(r.get("priority") or "P2").strip().upper()
         eff = str(r.get("effort") or "Medium").strip().title()
         rid = str(r.get("id") or r.get("recommendation_id") or f"REC-{idx:02d}")
-        title = str(r.get("title") or "Modernization Initiative").strip()
+        rec_title = str(r.get("title") or "Modernization Initiative").strip()
         horizon = str(r.get("horizon") or "").strip()
         low_u = r.get("benefit_low_usd")
         high_u = r.get("benefit_high_usd")
@@ -1731,7 +1734,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], out_path: str) -> Optional[st
             "id": rid,
             "priority": pri,
             "effort": eff,
-            "title": title,
+            "title": rec_title,
             "horizon": horizon,
             "benefit": ben_str,
             "x": _effort_x(eff),
@@ -1768,7 +1771,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], out_path: str) -> Optional[st
         facecolor="#FFFFFF", edgecolor="#CBD5E1", linewidth=1.1, zorder=1,
     ))
     ax_lbg.text(
-        50, 46.5, "OPERATIONAL IMPACT vs. IMPLEMENTATION EFFORT",
+        50, 46.5, title,
         ha="center", va="center", fontsize=9.4, fontweight="bold", color=_NAVY,
     )
 
@@ -1860,7 +1863,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], out_path: str) -> Optional[st
             ha="left", va="center", fontsize=6.4, color=_SLATE, parse_math=False, zorder=3,
         )
 
-    _add_chart_footer(fig)
+    _add_chart_footer(fig, footer)
     _save_chart(fig, out_path)
     return out_path
 

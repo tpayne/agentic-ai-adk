@@ -556,6 +556,10 @@ def generate_clean_diagram(schema_type: str | None = None) -> str:
         return "SKIPPED: Vendor-neutral ITSM maturity assessments render maturity charts and dashboards inline; no separate flow diagram exists."
     if schema_type == "finops":
         return "SKIPPED: FinOps assessments render maturity charts and dashboards inline; no separate flow diagram exists."
+    if schema_type in ("c2m2", "c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
+        return "SKIPPED: C2M2 assessments render maturity charts and dashboards inline; no separate flow diagram exists."
+    if schema_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
+        return "SKIPPED: NIST CSF 2.0 assessments render maturity charts and dashboards inline; no separate flow diagram exists."
 
     try:
         is_design = (schema_type or detect_schema_type_from_disk()) == "design"

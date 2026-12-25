@@ -27,6 +27,8 @@ completed assessment.
 | `deterministic_extractor_topics_finops.sample.yaml` | You want a short FinOps example to copy and modify. |
 | `deterministic_extractor_topics_comprehensive.sample.yaml` | The assessment is specifically ITSM maturity. |
 | `deterministic_extractor_topics.sample.yaml` | You want a short ITSM example to copy and modify. |
+| `deterministic_extractor_topics_c2m2.sample.yaml` | The assessment is a C2M2 v2.1 cybersecurity maturity assessment. Short example to extend. |
+| `deterministic_extractor_topics_nist_csf.sample.yaml` | The assessment is a NIST CSF 2.0 cybersecurity assessment. Short example to extend. |
 
 The comprehensive FinOps file is a useful out-of-the-box FinOps starting point.
 It covers the capability and domain categories represented by this toolkit. It
@@ -320,26 +322,26 @@ inferred from a filename or document section.
 
 | `kind` | Valid `--schema-type` | Output destination |
 | --- | --- | --- |
-| `observation` | `finops`, `itsm_maturity` | Top-level `observations_and_findings`. |
-| `recommendation` | `finops`, `itsm_maturity` | Top-level `actionable_recommendations`. |
-| `domain_finding` | `finops`, `itsm_maturity` | A domain's `findings` list. Requires `domain`. |
-| `domain_recommendation` | `finops`, `itsm_maturity` | A domain's `recommendations` list. Requires `domain`. |
-| `practice_evidence` | `itsm_maturity` only | Qualitative evidence for one ITSM practice. Requires a valid taxonomy `id`. |
+| `observation` | `finops`, `itsm_maturity`, `c2m2`, `nist_csf` | Top-level `observations_and_findings`. |
+| `recommendation` | `finops`, `itsm_maturity`, `c2m2`, `nist_csf` | Top-level `actionable_recommendations`. |
+| `domain_finding` | `finops`, `itsm_maturity`, `c2m2`, `nist_csf` | A domain's `findings` list. Requires `domain`. |
+| `domain_recommendation` | `finops`, `itsm_maturity`, `c2m2`, `nist_csf` | A domain's `recommendations` list. Requires `domain`. |
+| `practice_evidence` | `itsm_maturity`, `c2m2`, `nist_csf` | Qualitative evidence for one ITSM practice, C2M2 objective, or NIST CSF 2.0 category. Requires a valid taxonomy `id` of the chosen schema. |
 | `capability_evidence` | `finops` only | Qualitative evidence for a FinOps capability. Requires an `id`. |
 
-Using a target kind from the other schema is a configuration error. Other
+Using a target kind from another schema is a configuration error. Other
 `schema_target` keys:
 
 | Key | Used by | Meaning and default |
 | --- | --- | --- |
 | `domain` | observations, recommendations, domain targets | Domain label/key. Required for domain targets. For top-level entries it labels the finding/recommendation. It need not occur in the source files. |
-| `id` | practice/capability evidence | ITSM practice identifier (for example `"3.2"`) or FinOps capability name used to merge evidence. |
+| `id` | practice/capability evidence | ITSM practice (for example `"3.2"`), C2M2 objective (`"ASSET-1"`), or NIST CSF 2.0 category (`"GV.SC"`) identifier, or FinOps capability name used to merge evidence. |
 | `severity` | observations | `Critical`, `High`, `Medium` (default), or `Low`. |
 | `priority` | recommendations | `P1`, `P2` (default), or `P3`. |
 | `effort` | recommendations | `Low`, `Medium` (default), or `High`. |
 
 The extractor adds qualitative text and source evidence. It does not derive
-numeric capability maturity, ITSM practice scores, severity, priority, or effort
+numeric capability maturity, ITSM practice, C2M2 objective or NIST CSF 2.0 category scores, severity, priority, or effort
 from the source sentence. Select the destination and these assessment labels
 based on your methodology.
 

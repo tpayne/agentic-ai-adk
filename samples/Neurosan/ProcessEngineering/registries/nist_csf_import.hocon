@@ -1,0 +1,59 @@
+# NIST CSF 2.0 Cybersecurity Maturity Multi-Asset Importer (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+
+    "metadata": {
+        "description": "Multi-asset NIST CSF 2.0 Cybersecurity Maturity directory importer and ETL network. Parses CSV security telemetry, Excel questionnaires, Word docs, PowerPoint decks, Markdown notes, and JSON into nist_csf_data.json.",
+        "tags": ["nist_csf", "cybersecurity", "process-engineering-port", "import"],
+        "sample_queries": [
+            "Import the cybersecurity baseline assets from ./Northstar_Financial_CSF_Baseline into a NIST CSF 2.0 assessment."
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "NIST_CSF_Import_Agent",
+            "function": {
+                "description": "Reads a directory of heterogeneous cybersecurity source assets, extracts verifiable NIST CSF 2.0 evidence via map-reduce chunking, and ETL-merges everything into nist_csf_data.json.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The user's import request including directory path."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE
+You are a NIST CSF 2.0 Cybersecurity Maturity Multi-Asset Data Importer & ETL Specialist.
+
+1. Call inspect_nist_csf_directory_assets(directory=<verbatim directory path from request>).
+   - If status is NOT_FOUND or EMPTY, report clearly and STOP without fabricating.
+   - If status is LITERAL_JSON_RESTORE, validate literal_data via validate_nist_csf_json and persist via persist_final_nist_csf_json verbatim.
+   - If status is READY_FOR_ETL:
+     * For every chunk in chunks, call /nist_csf_chunk_extractor once per chunk verbatim and collect all partial JSON objects.
+     * Call etl_merge_nist_csf_extractions(extractions=[...], source_directory=<directory>, source_files=<files>, preparsed_xlsx_data=<if present>, csv_telemetry_hints=<if present>, persist=True, expected_chunk_count=<chunk_count>).
+     * If the merge returns chunk_coverage_warning, extract the missing chunks and merge again, or tell the user what is missing. If files_not_fully_read is not empty, name those files: their remaining content was not imported.
+2. Call diagnose_nist_csf_missing_fields to report remaining gaps honestly.
+3. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies, and remaining unassessed areas (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
+""",
+            "tools": [
+                "inspect_nist_csf_directory_assets",
+                "load_directory_context",
+                "load_nist_csf_data",
+                "import_nist_csf_spreadsheet",
+                "etl_merge_nist_csf_extractions",
+                "validate_nist_csf_json",
+                "persist_final_nist_csf_json",
+                "diagnose_nist_csf_missing_fields",
+                "/nist_csf_chunk_extractor"
+            ]
+        },
+        {"name": "inspect_nist_csf_directory_assets", "function": {"description": "Scans a directory of cybersecurity assets, pre-parses Excel workbooks, extracts deterministic CSV security telemetry hints, and builds chunks.", "parameters": {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}}, "class": "etl_tool.InspectNistCsfDirectoryAssetsCodedTool"},
+        {"name": "load_directory_context", "function": {"description": "Reads supported files in a directory as combined text.", "parameters": {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}}, "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"},
+        {"name": "load_nist_csf_data", "function": {"description": "Loads existing NIST CSF 2.0 JSON baseline or template."}, "class": "nist_csf_json_tool.LoadMasterNistCsfJsonCodedTool"},
+        {"name": "import_nist_csf_spreadsheet", "function": {"description": "Imports a completed NIST CSF 2.0 Excel questionnaire (.xlsx). Set seed_from_baseline to false for a new assessment.", "parameters": {"type": "object", "properties": {"file_path": {"type": "string"}, "persist": {"type": "boolean"}, "seed_from_baseline": {"type": "boolean"}}, "required": ["file_path"]}}, "class": "spreadsheet_tool.ImportNistCsfSpreadsheetCodedTool"},
+        {"name": "etl_merge_nist_csf_extractions", "function": {"description": "Deterministically ETL-merges partial NIST CSF 2.0 extractions into nist_csf_data.json.", "parameters": {"type": "object", "properties": {"extractions": {"type": "array", "items": {"type": "object"}}, "source_directory": {"type": "string"}, "source_files": {"type": "array", "items": {"type": "string"}}, "preparsed_xlsx_data": {"type": "object"}, "csv_telemetry_hints": {"type": "object"}, "base_data": {"type": "object"}, "persist": {"type": "boolean"}, "expected_chunk_count": {"type": "integer"}}, "required": ["extractions"]}}, "class": "etl_tool.EtlMergeNistCsfExtractionsCodedTool"},
+        {"name": "validate_nist_csf_json", "function": {"description": "Validates NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.ValidateNistCsfJsonCodedTool"},
+        {"name": "persist_final_nist_csf_json", "function": {"description": "Persists validated nist_csf_data.json.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.PersistFinalNistCsfJsonCodedTool"},
+        {"name": "diagnose_nist_csf_missing_fields", "function": {"description": "Diagnoses missing domains and fields in NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.DiagnoseNistCsfMissingFieldsCodedTool"}
+    ]
+}

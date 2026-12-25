@@ -1,0 +1,225 @@
+# ============================================================
+# C2M2 v2.1 Cybersecurity Capability Maturity Assessment & ETL
+# Functional CLI Test Script
+#
+# Run from samples/Neurosan/ProcessEngineering:
+#   uv run python cli.py -f examples/Tests/c2m2_cli_test_commands.txt
+#
+# Exercises C2M2_Import_Agent (with C2M2_Chunk_Extractor_Agent map-reduce
+# and deterministic CSV security telemetry extraction), C2M2_Consultant_Agent,
+# C2M2_Reviewer_Agent, C2M2_Simulation_Query_Agent, C2M2_Pipeline, and
+# C2M2_Update_Pipeline end to end:
+#   - Clean-slate negative & anti-bias checks (missing/empty dir, bare creation
+#     stop condition, simulation without baseline, regenerate before save, 0%
+#     blank intake status).
+#   - DOE / CESER / CMU SEI non-endorsement attribution check.
+#   - Multi-asset directory import & ETL across 5 formats (.docx, .csv security
+#     telemetry, .pptx, .md, .xlsx) with deliberate narrative vs. CSV Patch SLA
+#     & MFA discrepancy and deliberately unassessed domains.
+#   - Consultant Q&A, gap diagnostics, 5-Dimension bottlenecks, risk-reduction
+#     simulation (+ what-if), quality audit, weighting preset update, baselines,
+#     and executive PowerPoint deck generation.
+#   - Practice-by-practice self-evaluation (record, clear, override warning).
+#   - Scope filtering, remediation backlog and project plan export.
+#   - Sole literal restore of an exported c2m2_data.json.
+#   - Fresh inline C2M2 creation pipeline with iterative review loop.
+#   - Guided, agent-driven turn-by-turn C2M2 self-assessment interview mode
+#     (scoped with 'Not known'/'N/A', cross-session resume, finalize-and-generate,
+#     and full-framework start).
+#
+# Test fixture (in this repo), referenced relative to
+# samples/Neurosan/ProcessEngineering:
+#   ../../GCP/ProcessEngineering/examples/TestSamples/C2M2/GridCore_Energy_Baseline
+# ============================================================
+
+$ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
+$ mkdir -p /tmp/c2m2_test_empty_dir
+$ rm -rf /tmp/c2m2_test_missing_dir /tmp/c2m2_literal_restore_dir
+sleep 1
+
+# ------------------------------------------------------------
+# PART A -- negative, anti-bias, attribution & advisory checks
+# ------------------------------------------------------------
+
+# A1. NEGATIVE: import from a directory that does not exist -- must report NOT_FOUND
+Import the C2M2 cybersecurity assessment files from /tmp/c2m2_test_missing_dir into c2m2_data.json.
+
+# A2. NEGATIVE: import from an empty directory -- must report no usable content
+Import the C2M2 cybersecurity assessment files from /tmp/c2m2_test_empty_dir into c2m2_data.json.
+
+# A3. NEGATIVE: bare, underspecified creation request -- must NOT fabricate a fake organization
+Create a C2M2 cybersecurity assessment.
+
+# A4. NEGATIVE: simulation before any C2M2 assessment is saved -- must report INSUFFICIENT_DATA
+Run a C2M2 cybersecurity risk-reduction simulation on our saved baseline.
+
+# A5. NEGATIVE: regenerate C2M2 report before anything has been saved
+Regenerate the C2M2 assessment report.
+
+# A6. ADVISORY ROUTING + NON-ENDORSEMENT ATTRIBUTION:
+I want to run a C2M2 v2.1 cybersecurity maturity assessment for our utility IT/OT environment — what do I need to do, how does MIL0-MIL3 scoring work, and how do the 5 Orthogonal Dimensions fit in?
+
+# A7. ANTI-BIAS BLANK STATE: checking missing fields with nothing saved must report 0% complete
+What information is missing from our C2M2 cybersecurity assessment?
+
+# A8. PRACTICAL CLIENT INTERVIEW PREP / BLIND VALIDATION:
+I am running a partially blind C2M2 discovery interview with a CISO and OT operations head to validate their self-assessment. Give me practical behavioral questions and "Show Me" evidence cues across ASSET, THREAT, ACCESS, SITUATION, and RESPONSE.
+
+# A9. CLEAN-SLATE OBJECTIVE SUGGESTED MATURITY RATING FROM RAW NOTES:
+Based on my discovery notes so far, give me an objective C2M2 MIL0-MIL3 rating: critical patch SLA is 52% within 14 days, MFA covers 68% of accounts, PAM covers 55%, MTTD is 30 hours, and backup restore testing succeeds 70% of the time. Management self-rated at MIL2 (2.2/3.0).
+
+clear
+
+# ------------------------------------------------------------
+# PART B -- Multi-asset directory import & ETL (positive flow)
+# ------------------------------------------------------------
+
+# B1. POSITIVE: multi-asset directory import across .docx, .csv, .pptx, .md, .xlsx.
+# Confirm: narrative claims (88% patch SLA, 94% MFA) vs CSV telemetry (50% patch SLA, 70% MFA)
+# discrepancy is surfaced, unassessed domains are not fabricated, c2m2_data.json persisted.
+Import the C2M2 baseline assets from \
+../../GCP/ProcessEngineering/examples/TestSamples/C2M2/GridCore_Energy_Baseline \
+into c2m2_data.json. Highlight any discrepancies between the self-assessment narrative \
+and the security telemetry CSV export, and do not fabricate unassessed domains.
+
+# B2-B4. Consultant queries against imported baseline
+What is in our saved C2M2 assessment, and which source files did it come from?
+What gaps or missing domains remain in our C2M2 assessment?
+What are the 5-Dimension bottlenecks in our saved C2M2 assessment?
+
+# B4b. Post-import objective calibration + consistency check
+Give me an objective suggested C2M2 rating for our saved assessment, compare it against their self-assessment, and flag any Fragile Heroics or Paper Compliance.
+Run a C2M2 consistency check on our saved assessment.
+
+# B4c. Inline chat visuals
+Show me an inline C2M2 maturity gauge, practice objective heatmap, and 5-dimension radar chart in chat from our saved assessment.
+
+# B4d. Baselines
+Save this C2M2 assessment as our Q4_Baseline.
+
+# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets)
+Filter out any uncovered areas from our C2M2 assessment and regenerate the Word report and Excel workbook.
+
+# B4f. PRACTICE SELF-EVALUATION: must save exactly these five responses (no others) and rate ASSET-3 at MIL2,
+# because its MIL3 practice is not implemented
+In our C2M2 assessment, ASSET-3a, ASSET-3b, ASSET-3c and ASSET-3d are largely implemented and ASSET-3e is not implemented.
+
+# B4g. OVERRIDE WARNING: must report that the practice responses still decide ASSET-3 (MIL2)
+Set the C2M2 objective ASSET-3 to a score of 3.0.
+
+# B4h. NEGATIVE: unknown practice ID -- must be refused, not saved under another ID
+Record C2M2 practice ASSET-9z as fully implemented.
+
+# B5. Risk-reduction & SOC efficiency simulation + what-if
+Run a C2M2 cybersecurity risk-reduction simulation on our saved assessment.
+What if we reach 98% MFA coverage, 92% critical patch SLA, and 96% verified backup restore rate in our C2M2 simulation?
+
+# B6. Quality & attribution audit (C2M2_Reviewer_Agent)
+Review our saved C2M2 assessment for quality, MIL0-MIL3 score validity, DOE/CESER non-endorsement compliance, and suggested improvements.
+
+# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel)
+Apply critical_infrastructure_ot weights to our C2M2 assessment and update MFA coverage to 91%.
+
+# B8. Compare against Q4_Baseline & generate executive PowerPoint deck
+Compare our C2M2 assessment with Q4_Baseline.
+Generate an executive PowerPoint slide deck for our C2M2 assessment.
+
+# B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT C2M2_Update_Pipeline).
+# Every traces_to ID must exist in c2m2_data.json.
+Turn our saved C2M2 assessment recommendations into a remediation backlog.
+Export the portfolio backlog as a project plan.
+
+# B10. REGENERATE ONLY: must re-render the saved JSON (Regenerate_Document_Agent), not re-run the pipeline
+Regenerate the C2M2 assessment report.
+
+list
+
+clear
+
+# ------------------------------------------------------------
+# PART C -- Sole literal restore of c2m2_data.json
+# ------------------------------------------------------------
+
+$ mkdir -p /tmp/c2m2_literal_restore_dir
+$ cp output/c2m2_data.json /tmp/c2m2_literal_restore_dir/c2m2_data.json
+$ rm -f output/c2m2_data.json
+
+# C1. POSITIVE: directory containing ONLY c2m2_data.json must restore verbatim
+Import the C2M2 assessment from /tmp/c2m2_literal_restore_dir.
+
+# C2. Confirm the restored baseline is intact
+What organization, annual security spend, and MFA coverage are in our saved C2M2 assessment?
+
+clear
+
+# ------------------------------------------------------------
+# PART D -- Fresh inline C2M2 creation pipeline
+# ------------------------------------------------------------
+
+$ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
+sleep 1
+
+# D1. POSITIVE: create a fresh C2M2 assessment inline (fictional org)
+Conduct a C2M2 v2.1 cybersecurity maturity assessment for Cascade Transmission Corp with $7.2M annual \
+security spend, 64% critical vulnerability 14-day patch SLA, 78% MFA coverage, 65% PAM coverage, \
+82% EDR coverage, 22 hour MTTD, 14 hour MTTR, and 79% verified backup restore success. Focus on \
+THREAT, ACCESS, SITUATION, and RESPONSE; omit unassessed domains.
+
+list
+
+clear
+
+# ------------------------------------------------------------
+# PART E -- Guided, agent-driven turn-by-turn C2M2 interview
+# ------------------------------------------------------------
+
+$ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# E1. POSITIVE: start a SCOPED guided C2M2 interview
+Please drive a guided, turn-by-turn C2M2 self-assessment interview for Valley Water Utility, asking me \
+one question at a time. Scope it to only Threat & Vulnerability Management, Identity & Access Management, \
+and Third-Party Risk Management.
+
+# E2. SME answers first question
+Critical vulnerabilities are patched within 14 days about 60% of the time; OT SCADA patching happens twice a year with manual exception tracking.
+
+# E3. SME honestly answers 'Not known'
+Not known -- we haven't audited our privileged access coverage across remote contractor accounts yet.
+
+# E4. SME marks final scoped area 'N/A'
+N/A -- third-party vendor risk management is handled by the parent municipal agency and is out of scope.
+
+clear
+
+# E5. RESUME ACROSS A NEW SESSION
+Resume the guided C2M2 self-assessment interview for Valley Water Utility and tell me what is left to ask, if anything.
+
+# E6. FINALIZE
+That is everything I know right now -- please finalize the guided C2M2 assessment, give me the objective MIL0-MIL3 rating, and generate the Word, PowerPoint, and Excel deliverables.
+
+list
+
+# E7. Confirm THREAT recorded, ACCESS flagged Not Known without an invented number, THIRD-PARTIES excluded as N/A
+What is in our saved C2M2 assessment, and which areas were marked Not Known or N/A during the guided interview?
+
+clear
+
+# ------------------------------------------------------------
+# PART F -- Full-framework interview, scope names & practice answers
+# ------------------------------------------------------------
+
+$ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
+
+# F1. UNRECOGNIZED SCOPE: "TVM" is not a C2M2 v2.1 domain code -- must say so and ask, not silently cover everything
+Start a guided C2M2 self-assessment for Cascade Transit Authority covering only TVM.
+
+# F2. Full framework -- must continue with one question at a time
+Please cover the full C2M2 framework instead.
+
+# F3. Practice-by-practice answers inside the interview
+Let's go practice by practice for ASSET. ASSET-1a is fully implemented, ASSET-1b is partially implemented, and I don't know the rest.
+
+clear
+
+# Cleanup temporary test dirs
+$ rm -rf /tmp/c2m2_test_empty_dir /tmp/c2m2_literal_restore_dir

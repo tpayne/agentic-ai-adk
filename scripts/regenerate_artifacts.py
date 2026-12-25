@@ -42,6 +42,10 @@ from process_toolkit.finops.spreadsheet import export_finops_assessment_spreadsh
 from process_toolkit.finops.validation import FinOpsMissingCriticalDataError
 from process_toolkit.itsm_maturity.spreadsheet import export_itsm_maturity_spreadsheet
 from process_toolkit.itsm_maturity.validation import ItsmMaturityMissingCriticalDataError
+from process_toolkit.c2m2.spreadsheet import export_c2m2_spreadsheet
+from process_toolkit.c2m2.validation import C2M2MissingCriticalDataError
+from process_toolkit.nist_csf.spreadsheet import export_nist_csf_spreadsheet
+from process_toolkit.nist_csf.validation import NistCsfMissingCriticalDataError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -49,6 +53,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_MASTER_FILENAMES: Dict[str, str] = {
     "finops": "finops_data.json",
     "itsm_maturity": "itsm_maturity_data.json",
+    "c2m2": "c2m2_data.json",
+    "nist_csf": "nist_csf_data.json",
     "design": "design_data.json",
     "enterprise_architecture": "ea_data.json",
     "ea": "ea_data.json",
@@ -60,6 +66,8 @@ SCHEMA_MASTER_FILENAMES: Dict[str, str] = {
 }
 
 FILENAME_TO_SCHEMA: Dict[str, str] = {
+    "c2m2_data.json": "c2m2",
+    "nist_csf_data.json": "nist_csf",
     "itsm_maturity_data.json": "itsm_maturity",
     "finops_data.json": "finops",
     "design_data.json": "design",
@@ -106,6 +114,10 @@ def _resolve_output_dir(raw: Optional[str], fallback: Path) -> Path:
 def _infer_schema_from_payload(data: dict) -> Optional[str]:
     if not isinstance(data, dict):
         return None
+    if data.get("assessment_type") == "c2m2" or "c2m2_domains" in data:
+        return "c2m2"
+    if data.get("assessment_type") == "nist_csf" or "csf_functions" in data:
+        return "nist_csf"
     if data.get("assessment_type") == "itsm_maturity" or "service_management_domains" in data:
         return "itsm_maturity"
     if any(k in data for k in ("domains", "five_lens_assessment", "capability_weights", "actionable_recommendations")):
@@ -236,7 +248,7 @@ def _stage_and_generate(
                 if schema in SUPPORTED_DECK_SCHEMA_TYPES:
                     try:
                         deck_path = create_executive_deck(process_name=resolved_name, schema_type=schema)
-                    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError) as e:
+                    except (FinOpsMissingCriticalDataError, ItsmMaturityMissingCriticalDataError, C2M2MissingCriticalDataError, NistCsfMissingCriticalDataError) as e:
                         raise RuntimeError(f"ERROR: {e}") from e
                     if deck_path and os.path.isfile(deck_path):
                         dest = output_dir / Path(deck_path).name
@@ -271,9 +283,33 @@ def _stage_and_generate(
                     dest = output_dir / Path(xlsx_path).name
                     shutil.copy2(xlsx_path, dest)
                     produced.append(dest)
+                elif schema == "c2m2":
+                    try:
+                        xlsx_res = export_c2m2_spreadsheet(
+                            output_path=str(tmp_path / "c2m2_populated.xlsx"),
+                            data=data,
+                        )
+                    except C2M2MissingCriticalDataError as e:
+                        raise RuntimeError(f"ERROR: {e}") from e
+                    xlsx_path = xlsx_res["file_path"] if isinstance(xlsx_res, dict) else xlsx_res
+                    dest = output_dir / Path(xlsx_path).name
+                    shutil.copy2(xlsx_path, dest)
+                    produced.append(dest)
+                elif schema == "nist_csf":
+                    try:
+                        xlsx_res = export_nist_csf_spreadsheet(
+                            output_path=str(tmp_path / "nist_csf_populated.xlsx"),
+                            data=data,
+                        )
+                    except NistCsfMissingCriticalDataError as e:
+                        raise RuntimeError(f"ERROR: {e}") from e
+                    xlsx_path = xlsx_res["file_path"] if isinstance(xlsx_res, dict) else xlsx_res
+                    dest = output_dir / Path(xlsx_path).name
+                    shutil.copy2(xlsx_path, dest)
+                    produced.append(dest)
                 elif len(formats) == 1:
                     print(
-                        f"Skipping xlsx: Excel export is currently only supported for 'finops' and 'itsm_maturity' (got '{schema}').",
+                        f"Skipping xlsx: Excel export is currently only supported for 'finops', 'itsm_maturity', 'c2m2', and 'nist_csf' (got '{schema}').",
                         file=sys.stderr,
                     )
         finally:
@@ -412,6 +448,77 @@ def regenerate_itsm_maturity_examples() -> List[Path]:
     return produced
 
 
+def _regenerate_cyber_examples(
+    folder_name: str,
+    schema_type: str,
+    display_name: str,
+    json_filename: str,
+    export_fn,
+) -> List[Path]:
+    """Regenerates canonical committed C2M2 or NIST CSF 2.0 example artifacts in-place."""
+    ex_dir = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / folder_name
+    exec_decks_dir = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / "ExecutiveDecks"
+    json_path = ex_dir / json_filename
+    if not json_path.is_file():
+        raise FileNotFoundError(f"Canonical {display_name} JSON not found: {json_path}")
+
+    with json_path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    produced: List[Path] = []
+    original_output_dir = paths.OUTPUT_DIR
+
+    with tempfile.TemporaryDirectory(prefix=f"regen_{schema_type}_examples_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        shutil.copy2(json_path, tmp_path / json_filename)
+        paths.OUTPUT_DIR = str(tmp_path)
+        try:
+            doc_res = create_standard_doc_from_file(process_name=display_name, schema_type=schema_type)
+            if isinstance(doc_res, str) and doc_res.startswith("ERROR:"):
+                raise RuntimeError(doc_res)
+            docx_matches = sorted(tmp_path.glob("*.docx"))
+            if not docx_matches:
+                raise RuntimeError(f"{display_name} Word report generation produced no .docx output.")
+            report_dest = ex_dir / f"{schema_type}_assessment_report.docx"
+            shutil.copy2(docx_matches[0], report_dest)
+            produced.append(report_dest)
+
+            deck_path = create_executive_deck(process_name=display_name, schema_type=schema_type)
+            if not deck_path or not os.path.isfile(deck_path):
+                raise RuntimeError(f"{display_name} PowerPoint generation produced no .pptx output.")
+            for dest in (
+                ex_dir / f"{schema_type}_assessment_executive_deck.pptx",
+                exec_decks_dir / f"{schema_type}_assessment_executive_deck.pptx",
+            ):
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(deck_path, dest)
+                produced.append(dest)
+
+            blank_res = export_fn(output_path=str(tmp_path / "blank.xlsx"), blank_template=True)
+            blank_tmp = blank_res["file_path"] if isinstance(blank_res, dict) else blank_res
+            blank_dest = ex_dir / f"{schema_type}_questionnaire.xlsx"
+            shutil.copy2(blank_tmp, blank_dest)
+            produced.append(blank_dest)
+
+            pop_res = export_fn(output_path=str(tmp_path / "populated.xlsx"), data=data)
+            pop_tmp = pop_res["file_path"] if isinstance(pop_res, dict) else pop_res
+            pop_dest = ex_dir / f"{schema_type}_example_populated.xlsx"
+            shutil.copy2(pop_tmp, pop_dest)
+            produced.append(pop_dest)
+        finally:
+            paths.OUTPUT_DIR = original_output_dir
+
+    return produced
+
+
+def regenerate_c2m2_examples() -> List[Path]:
+    return _regenerate_cyber_examples("C2M2", "c2m2", "C2M2 Cybersecurity", "c2m2_data.json", export_c2m2_spreadsheet)
+
+
+def regenerate_nist_csf_examples() -> List[Path]:
+    return _regenerate_cyber_examples("NIST_CSF", "nist_csf", "NIST CSF 2.0", "nist_csf_data.json", export_nist_csf_spreadsheet)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Regenerate Word (.docx), PowerPoint (.pptx), and FinOps Excel (.xlsx) artifacts directly from JSON without calling an LLM.",
@@ -464,6 +571,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Regenerate all canonical Vendor-Neutral ITSM Maturity example files in examples/ITSM_Maturity/ and sync examples/ExecutiveDecks/.",
     )
+    parser.add_argument(
+        "--c2m2-examples",
+        action="store_true",
+        help="Regenerate all canonical C2M2 v2.1 example files in examples/C2M2/ and sync examples/ExecutiveDecks/.",
+    )
+    parser.add_argument(
+        "--nist-csf-examples",
+        action="store_true",
+        help="Regenerate all canonical NIST CSF 2.0 example files in examples/NIST_CSF/ and sync examples/ExecutiveDecks/.",
+    )
     return parser
 
 
@@ -471,15 +588,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if args.finops_examples or args.itsm_maturity_examples:
+    if args.finops_examples or args.itsm_maturity_examples or args.c2m2_examples or args.nist_csf_examples:
         produced = []
         if args.finops_examples:
             produced.extend(regenerate_finops_examples())
         if args.itsm_maturity_examples:
             produced.extend(regenerate_itsm_maturity_examples())
+        if args.c2m2_examples:
+            produced.extend(regenerate_c2m2_examples())
+        if args.nist_csf_examples:
+            produced.extend(regenerate_nist_csf_examples())
     else:
         if not args.input:
-            parser.error("Provide --input <path-to-json-or-dir>, --finops-examples, or --itsm-maturity-examples.")
+            parser.error("Provide --input <path-to-json-or-dir>, --finops-examples, --itsm-maturity-examples, --c2m2-examples, or --nist-csf-examples.")
         input_path = _resolve_path(args.input)
         json_path, schema = _locate_json_and_schema(input_path, args.schema)
         out_dir = _resolve_output_dir(args.output_dir, fallback=json_path.parent)

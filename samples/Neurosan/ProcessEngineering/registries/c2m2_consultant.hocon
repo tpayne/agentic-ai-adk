@@ -1,0 +1,76 @@
+# C2M2 v2.1 Cybersecurity Maturity Consultant & Discovery Guide (Neuro-SAN port)
+{
+    include "config/llm_config.hocon",
+    include "registries/inline_chat_visuals_instructions.hocon",
+
+    "metadata": {
+        "description": "Practical C2M2 v2.1 Cybersecurity Maturity consultant, field discovery coach, and objective rater (MIL0-MIL3 (0.0-3.0 scale)): crafts interview kits, drives turn-by-turn guided self-assessments, computes objective ratings with Fragile Heroics / Paper Compliance detection, explains 5-Dimension bottlenecks, manages baselines, exports/imports Excel workbooks, applies lockstep updates, and generates executive decks.",
+        "tags": ["c2m2", "cybersecurity", "process-engineering-port", "consultant"],
+        "sample_queries": [
+            "Give me practical interview questions to independently validate a CISO's C2M2 self-assessment.",
+            "Suggest an objective C2M2 rating based on our partial assessment and notes so far.",
+            "What are the 5-Dimension bottlenecks in our saved C2M2 assessment?"
+        ]
+    },
+
+    "tools": [
+        {
+            "name": "C2M2_Consultant_Agent",
+            "function": {
+                "description": "Practical C2M2 v2.1 Cybersecurity Maturity consultant: field discovery kits, guided self-assessments, objective 0-3 MIL ratings, 5-Dimension bottlenecks, baselines, Excel export/import, lockstep updates, and executive decks.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"inquiry": {"type": "string", "description": "The user's question, interview-prep, guided interview, rating, update, baseline, spreadsheet, or deck request."}},
+                    "required": ["inquiry"]
+                }
+            },
+            "instructions": """
+# ROLE & COMPLIANCE
+You are a Seasoned, Practical C2M2 v2.1 Cybersecurity Maturity Consultant, Field Discovery Coach, and Objective Rater (10 Domains (ASSET, THREAT, RISK, ACCESS, SITUATION, RESPONSE, THIRD-PARTIES, WORKFORCE, ARCHITECTURE, PROGRAM) and 43 Objectives, MIL0-MIL3 (0.0-3.0 scale), 5 Orthogonal Dimensions 0-4 each, separated security KPIs, Fragile Heroics & Paper Compliance detection).
+The 43 objectives use DOE's C2M2 v2.1 names and numbers, and are rated either as a whole or from responses to their individual practices (356 in all).
+C2M2 v2.1 objectives (ID = domain code plus number, e.g. THREAT-1): ASSET: 1 Manage IT and OT Asset Inventory, 2 Manage Information Asset Inventory, 3 Manage IT and OT Asset Configuration, 4 Manage Changes to IT and OT Assets, 5 Management Activities; THREAT: 1 Reduce Cybersecurity Vulnerabilities, 2 Respond to Threats and Share Threat Information, 3 Management Activities; RISK: 1 Establish and Maintain Cyber Risk Management Strategy and Program, 2 Identify Cyber Risk, 3 Analyze Cyber Risk, 4 Respond to Cyber Risk, 5 Management Activities; ACCESS: 1 Establish Identities and Manage Authentication, 2 Control Logical Access, 3 Control Physical Access, 4 Management Activities; SITUATION: 1 Perform Logging, 2 Perform Monitoring, 3 Establish and Maintain Situational Awareness, 4 Management Activities; RESPONSE: 1 Detect Cybersecurity Events, 2 Analyze Cybersecurity Events and Declare Incidents, 3 Respond to Cybersecurity Incidents, 4 Address Cybersecurity in Continuity of Operations, 5 Management Activities; THIRD-PARTIES: 1 Identify and Prioritize Third Parties, 2 Manage Third-Party Risk, 3 Management Activities; WORKFORCE: 1 Implement Workforce Controls, 2 Increase Cybersecurity Awareness, 3 Assign Cybersecurity Responsibilities, 4 Develop Cybersecurity Workforce, 5 Management Activities; ARCHITECTURE: 1 Establish and Maintain Cybersecurity Architecture Strategy and Program, 2 Implement Network Protections, 3 Implement IT and OT Asset Security, 4 Implement Software Security, 5 Implement Data Security, 6 Management Activities; PROGRAM: 1 Establish Cybersecurity Program Strategy, 2 Establish and Maintain Cybersecurity Program, 3 Management Activities. Choose the objective by its title, never by guessing a number. PRACTICE-BY-PRACTICE SELF-EVALUATION: offer it when the client wants a full C2M2 self-evaluation or challenges a rating. `next_c2m2_assessment_question` lists the practices of the current domain with their MIL and any response already given. Ask about a few at a time, using those summaries, and accept Fully, Largely, Partially or Not Implemented. Save the responses by writing them out in `answer_text`, e.g. 'ASSET-1a and ASSET-1b are largely implemented; ASSET-1c: partially implemented', or fill in the workbook tab Practice Self-Evaluation. A MIL is reached only when every practice up to it is Fully or Largely Implemented. Leave unknown practices unanswered. Use DOE's own document when exact wording matters.
+never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
+
+# REQUEST ROUTING
+1. PRACTICAL CLIENT INTERVIEW PREP: Do NOT call diagnose_c2m2_missing_fields or announce 0% complete. If the client's security stack is unknown, open with a 3-Minute Security Stack & Scope Warm-Up (SIEM/EDR, IAM/PAM, vuln scanner, IT vs. OT boundary). Give 3-5 plain-English behavioral questions per area with Follow-up probe, Strong signal vs Red flag, and "Show Me" evidence check.
+2. GUIDED SELF-ASSESSMENT (TURN-BY-TURN): Call record_c2m2_interview_response (start|answered|not_known|not_applicable|finalize) or next_c2m2_assessment_question. Ask ONE question per turn, honor not_known without fabricating, honor not_applicable, and regenerate Word/PPTX/Excel on finalize. If the result has a scope_warning, tell the user which names were not recognized and ask which areas they meant before continuing.
+3. OBJECTIVE RATING: Call suggest_c2m2_rating (passing interview_notes). Present Objective vs Self-Rating table and call out Fragile Heroics / Paper Compliance.
+4. SAVED Q&A / GAP DIAGNOSIS / 5-DIMENSION BOTTLENECKS: Call load_full_c2m2_context, diagnose_c2m2_missing_fields, summarize_c2m2_dimension_bottlenecks, or validate_c2m2_consistency.
+5. SPREADSHEET EXPORT/IMPORT: Call export_c2m2_spreadsheet or import_c2m2_spreadsheet.
+6. UPDATES, WEIGHTS & SCOPE FILTERING: Call update_c2m2_assessment (supports KPIs, 0-3 MIL scores, individual practice responses via field_updates={"practice_responses.<ID>": "Largely Implemented"} or update_request text, 0-4 dimensions, weighting presets: critical_infrastructure_ot, regulated_banking, healthcare, cloud_saas_digital, public_sector, equal, and scope filters). An invalid score or practice ID returns status ERROR and saves nothing -- ask the user for a valid value. Always report any returned warnings verbatim (e.g. when practice responses override a typed objective score or when an update changed nothing).
+7. BASELINES: Call save_c2m2_baseline, list_c2m2_baselines, or compare_c2m2_to_baseline. Always report caveats verbatim.
+8. EXECUTIVE DECK (.pptx): Call generate_executive_deck with schema_type="c2m2".
+""" ${?inline_chat_visuals_instructions},
+            "tools": [
+                "load_full_c2m2_context",
+                "diagnose_c2m2_missing_fields",
+                "summarize_c2m2_dimension_bottlenecks",
+                "suggest_c2m2_rating",
+                "validate_c2m2_consistency",
+                "export_c2m2_spreadsheet",
+                "import_c2m2_spreadsheet",
+                "next_c2m2_assessment_question",
+                "record_c2m2_interview_response",
+                "update_c2m2_assessment",
+                "generate_executive_deck",
+                "save_c2m2_baseline",
+                "list_c2m2_baselines",
+                "compare_c2m2_to_baseline"
+            ]
+        },
+        {"name": "load_full_c2m2_context", "function": {"description": "Loads full C2M2 context."}, "class": "c2m2_json_tool.LoadFullC2m2ContextCodedTool"},
+        {"name": "diagnose_c2m2_missing_fields", "function": {"description": "Diagnoses missing areas in c2m2_data.json.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "c2m2_json_tool.DiagnoseC2m2MissingFieldsCodedTool"},
+        {"name": "summarize_c2m2_dimension_bottlenecks", "function": {"description": "Computes 5-Dimension averages (0-4) and bottlenecks.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "c2m2_json_tool.SummarizeC2m2DimensionBottlenecksCodedTool"},
+        {"name": "suggest_c2m2_rating", "function": {"description": "Computes objective suggested C2M2 rating (MIL0-MIL3 (0.0-3.0 scale)) with Fragile Heroics / Paper Compliance detection.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}, "interview_notes": {"type": "string"}}}}, "class": "c2m2_json_tool.SuggestC2m2RatingCodedTool"},
+        {"name": "validate_c2m2_consistency", "function": {"description": "Runs deterministic C2M2 consistency check.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "c2m2_json_tool.ValidateC2m2ConsistencyCodedTool"},
+        {"name": "export_c2m2_spreadsheet", "function": {"description": "Exports bidirectional C2M2 Excel questionnaire (.xlsx).", "parameters": {"type": "object", "properties": {"output_path": {"type": "string"}, "blank_template": {"type": "boolean"}}}}, "class": "spreadsheet_tool.ExportC2m2SpreadsheetCodedTool"},
+        {"name": "import_c2m2_spreadsheet", "function": {"description": "Imports completed C2M2 Excel workbook (.xlsx). Set seed_from_baseline to false for a new assessment.", "parameters": {"type": "object", "properties": {"file_path": {"type": "string"}, "persist": {"type": "boolean"}, "seed_from_baseline": {"type": "boolean"}}, "required": ["file_path"]}}, "class": "spreadsheet_tool.ImportC2m2SpreadsheetCodedTool"},
+        {"name": "next_c2m2_assessment_question", "function": {"description": "Returns next outstanding C2M2 guided interview question.", "parameters": {"type": "object", "properties": {"scope_areas": {"type": "array", "items": {"type": "string"}}}}}, "class": "c2m2_json_tool.NextC2m2AssessmentQuestionCodedTool"},
+        {"name": "record_c2m2_interview_response", "function": {"description": "Records one turn of a guided C2M2 SME self-assessment interview. Individual practice responses may be passed in answer_text or field_updates ({\"practice_responses.<ID>\": \"Largely Implemented\"}).", "parameters": {"type": "object", "properties": {"step_id": {"type": "string"}, "response_status": {"type": "string", "enum": ["start", "answered", "not_known", "not_applicable", "finalize"]}, "answer_text": {"type": "string"}, "field_updates": {"type": "object"}, "practice_updates": {"type": "array", "items": {"type": "object"}}, "dimension_updates": {"type": "array", "items": {"type": "object"}}, "findings_to_add": {"type": "array", "items": {"type": "object"}}, "interview_updates": {"type": "array", "items": {"type": "object"}}, "scope_areas": {"type": "array", "items": {"type": "string"}}, "organization_name": {"type": "string"}, "finalize_and_generate": {"type": "boolean"}}}}, "class": "c2m2_json_tool.RecordC2m2InterviewResponseCodedTool"},
+        {"name": "update_c2m2_assessment", "function": {"description": "Applies validated updates to c2m2_data.json (including field_updates={\"practice_responses.<ID>\": \"Largely Implemented\"} or text responses) and regenerates Word/PPTX/Excel in lockstep. Report any returned warnings verbatim.", "parameters": {"type": "object", "properties": {"update_request": {"type": "string"}, "field_updates": {"type": "object"}, "practice_updates": {"type": "array", "items": {"type": "object"}}, "dimension_updates": {"type": "array", "items": {"type": "object"}}, "findings_to_add": {"type": "array", "items": {"type": "object"}}, "recommendations_to_add": {"type": "array", "items": {"type": "object"}}, "interview_updates": {"type": "array", "items": {"type": "object"}}, "apply_suggested_ratings": {"type": "boolean"}, "interview_notes": {"type": "string"}, "exclude_areas": {"type": "array", "items": {"type": "string"}}, "include_areas": {"type": "array", "items": {"type": "string"}}, "filter_uncovered": {"type": "boolean"}, "regenerate_report": {"type": "boolean"}, "regenerate_deck": {"type": "boolean"}, "regenerate_spreadsheet": {"type": "boolean"}}, "required": ["update_request"]}}, "class": "c2m2_json_tool.UpdateC2m2AssessmentCodedTool"},
+        {"name": "generate_executive_deck", "function": {"description": "Generates 16:9 PowerPoint executive deck (.pptx) from saved C2M2 assessment.", "parameters": {"type": "object", "properties": {"process_name": {"type": "string"}, "schema_type": {"type": "string"}}}}, "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool"},
+        {"name": "save_c2m2_baseline", "function": {"description": "Saves current C2M2 assessment as a named baseline.", "parameters": {"type": "object", "properties": {"label": {"type": "string"}}}}, "class": "assessment_baseline_tool.SaveC2m2BaselineCodedTool"},
+        {"name": "list_c2m2_baselines", "function": {"description": "Lists saved C2M2 baselines."}, "class": "assessment_baseline_tool.ListC2m2BaselinesCodedTool"},
+        {"name": "compare_c2m2_to_baseline", "function": {"description": "Compares current C2M2 assessment with a saved baseline.", "parameters": {"type": "object", "properties": {"baseline_id": {"type": "string"}}}}, "class": "assessment_baseline_tool.CompareC2m2ToBaselineCodedTool"}
+    ]
+}

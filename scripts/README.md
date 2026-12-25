@@ -12,7 +12,7 @@ uv run --project shared/process_toolkit python scripts/<script>.py [options]
 
 ### `deterministic_extractor.py`
 
-Extracts qualitative FinOps or ITSM maturity evidence from a directory of source
+Extracts qualitative FinOps, ITSM maturity, C2M2 v2.1, or NIST CSF 2.0 evidence from a directory of source
 documents, then writes the corresponding assessment JSON. Input directories are
 searched recursively; supported files include PDF, DOCX, PPTX, XLS/XLSX, CSV/TSV,
 Markdown, HTML, XML, JSON, YAML, TOML, INI, and readable UTF-8/UTF-16 text. Unknown
@@ -68,7 +68,7 @@ supported syntax, examples, and tuning advice.
 | --- | --- |
 | `--input-dir` | One file or a directory of source documents; directories are recursive. |
 | `--topics-config` | JSON/YAML file defining topics and output destinations. |
-| `--schema-type` | `finops` or `itsm_maturity`. |
+| `--schema-type` | `finops`, `itsm_maturity`, `c2m2`, or `nist_csf`. |
 | `--output-json` | Destination for the merged assessment JSON. |
 | `--base-json` | Existing assessment JSON to merge new qualitative evidence into. |
 | `--structure-report` | Optional inventory of parsed files, locations, and short text previews. |
@@ -91,6 +91,8 @@ Sample topics files:
 | `deterministic_extractor_topics_comprehensive.sample.yaml` | ITSM practice/domain catalog. |
 | `deterministic_extractor_topics_finops.sample.yaml` | Short FinOps config example. |
 | `deterministic_extractor_topics.sample.yaml` | Short ITSM config example. |
+| `deterministic_extractor_topics_c2m2.sample.yaml` | Short C2M2 v2.1 config example. |
+| `deterministic_extractor_topics_nist_csf.sample.yaml` | Short NIST CSF 2.0 config example. |
 
 These are starting points, not automatic universal classifiers. Regex rules and
 seed phrases determine what can be found; review the topics and output for your
@@ -108,8 +110,9 @@ uv run --project shared/process_toolkit --extra deterministic-nlp --group dev \
 
 Creates DOCX, PPTX, and XLSX deliverables from an existing assessment JSON. Use
 `--input <json-or-directory>` and optional `--format docx,pptx,xlsx` and
-`--output-dir <directory>`. It also supports `--finops-examples` and
-`--itsm-maturity-examples` to refresh canonical repository examples.
+`--output-dir <directory>`. It also supports `--finops-examples`,
+`--itsm-maturity-examples`, `--c2m2-examples`, and `--nist-csf-examples` to
+refresh canonical repository examples.
 
 ```bash
 uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py \

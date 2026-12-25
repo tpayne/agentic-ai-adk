@@ -277,10 +277,37 @@ def resolve_artifact_target(target: Optional[str]) -> Optional[str]:
         return _resolve_vsdx_target(normalized)
 
     if normalized and any(
+        phrase in normalized for phrase in ("spreadsheet", "workbook", "questionnaire", "excel", ".xlsx")
+    ):
+        sheets = list_output_spreadsheets()
+        if sheets:
+            meaningful_x = [w for w in re.split(r"[\s_\-]+", normalized) if w and w not in ("the", "a", "an", "spreadsheet", "workbook", "questionnaire", "excel", "file", "xlsx", ".xlsx")]
+            for s in sheets:
+                fn_l = s["filename"].lower()
+                if normalized == fn_l or (meaningful_x and all(tok in fn_l for tok in meaningful_x)):
+                    return s["filename"]
+            if meaningful_x:
+                for s in sheets:
+                    fn_l = s["filename"].lower()
+                    if any(tok in fn_l for tok in meaningful_x):
+                        return s["filename"]
+            return sheets[0]["filename"]
+
+    if normalized and any(
         phrase in normalized for phrase in ("presentation", "executive deck", "deck", "slides", "slide", "powerpoint", ".pptx")
     ):
         decks = list_output_presentations()
         if decks:
+            meaningful_d = [w for w in re.split(r"[\s_\-]+", normalized) if w and w not in ("the", "a", "an", "presentation", "executive", "deck", "slides", "slide", "powerpoint", "file", "pptx", ".pptx")]
+            for d in decks:
+                fn_l = d["filename"].lower()
+                if normalized == fn_l or (meaningful_d and all(tok in fn_l for tok in meaningful_d)):
+                    return d["filename"]
+            if meaningful_d:
+                for d in decks:
+                    fn_l = d["filename"].lower()
+                    if any(tok in fn_l for tok in meaningful_d):
+                        return d["filename"]
             return decks[0]["filename"]
 
     docs = list_output_documents()
@@ -293,7 +320,7 @@ def resolve_artifact_target(target: Optional[str]) -> Optional[str]:
     # "high-level design"/"low-level design" (either hyphenated or spaced) are also doc
     # intent -- the abbreviations alone aren't the only way a user names these documents.
     is_doc_intent = (
-        any(word in normalized for word in ("document", "docx", "word", "vision", "definition"))
+        any(word in normalized for word in ("document", "docx", "word", "vision", "definition", "report"))
         or bool(normalized_words & {"doc", "hld", "lld"})
         or any(phrase in normalized for phrase in ("high-level design", "high level design", "low-level design", "low level design"))
     )
@@ -330,7 +357,7 @@ def resolve_artifact_target(target: Optional[str]) -> Optional[str]:
             return doc["filename"]
 
     # Strip common filler words to check if meaningful keywords match a document
-    meaningful = " ".join([w for w in normalized.split() if w not in ("the", "a", "an", "document", "doc", "docx", "file", "word")])
+    meaningful = " ".join([w for w in normalized.split() if w not in ("the", "a", "an", "document", "doc", "docx", "file", "word", "report")])
     if meaningful:
         for doc in docs:
             fn_clean = doc["filename"].lower().replace("_", " ")

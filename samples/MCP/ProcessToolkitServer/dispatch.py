@@ -72,6 +72,18 @@ from process_toolkit.schema.itsm_maturity_json import (
     persist_final_itsm_maturity_json,
     validate_itsm_maturity_json,
 )
+from process_toolkit.schema.c2m2_json import (
+    load_c2m2_template,
+    load_full_c2m2_context,
+    persist_final_c2m2_json,
+    validate_c2m2_json,
+)
+from process_toolkit.schema.nist_csf_json import (
+    load_nist_csf_template,
+    load_full_nist_csf_context,
+    persist_final_nist_csf_json,
+    validate_nist_csf_json,
+)
 from process_toolkit.test_specification.test_specification import (
     load_test_specification,
     save_test_specification,
@@ -135,6 +147,24 @@ DOMAINS: dict[str, DomainOps] = {
         doc_variant_kwarg=None,
         has_diagram=False,  # ITSM maturity report renders maturity charts and dashboards inline
     ),
+    "c2m2": DomainOps(
+        load_template=load_c2m2_template,
+        load_context=load_full_c2m2_context,
+        validate=validate_c2m2_json,
+        persist=persist_final_c2m2_json,
+        persist_is_native=True,
+        doc_variant_kwarg=None,
+        has_diagram=False,  # C2M2 report renders maturity charts and dashboards inline
+    ),
+    "nist_csf": DomainOps(
+        load_template=load_nist_csf_template,
+        load_context=load_full_nist_csf_context,
+        validate=validate_nist_csf_json,
+        persist=persist_final_nist_csf_json,
+        persist_is_native=True,
+        doc_variant_kwarg=None,
+        has_diagram=False,  # NIST CSF 2.0 report renders maturity charts and dashboards inline
+    ),
     "process": DomainOps(
         load_template=load_process_template,
         load_context=load_full_process_context,
@@ -189,6 +219,15 @@ SCHEMA_TYPE_ALIASES: dict[str, str] = {
     "togaf": "enterprise_architecture",
     "smm": "itsm_maturity",
     "itsm_assessment": "itsm_maturity",
+    "c2m2_maturity": "c2m2",
+    "c2m2_assessment": "c2m2",
+    "cyber_c2m2": "c2m2",
+    "nist_csf_2": "nist_csf",
+    "nist_csf_2_0": "nist_csf",
+    "csf": "nist_csf",
+    "csf_2": "nist_csf",
+    "nist_csf_maturity": "nist_csf",
+    "nist_csf_assessment": "nist_csf",
 }
 
 
@@ -211,5 +250,6 @@ def generate_document_for(schema_type: str, process_name: str, variant: Optional
 
 def generate_executive_deck_for(schema_type: Optional[str], process_name: str) -> str:
     """Pass-through to presentation deck generation in docgen/presentation.py."""
-    return create_executive_deck(process_name=process_name, schema_type=schema_type)
+    canonical = resolve_schema_type(schema_type) if schema_type else None
+    return create_executive_deck(process_name=process_name, schema_type=canonical)
 
