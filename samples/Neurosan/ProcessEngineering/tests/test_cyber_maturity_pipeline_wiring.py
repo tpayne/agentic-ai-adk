@@ -118,3 +118,69 @@ def test_neurosan_cyber_consultant_objective_rating_and_baselines(monkeypatch):
         for name in (f"save_{schema_type}_baseline", f"list_{schema_type}_baselines", f"compare_{schema_type}_to_baseline"):
             assert name in front_man["tools"] and name in front_man["instructions"]
             assert getattr(baselines, tools[name]["class"].rsplit(".", 1)[1]).SCHEMA_TYPE == schema_type
+
+
+def test_neurosan_cyber_what_if_null_booleans_and_hocon_parity(monkeypatch):
+    from coded_tools.c2m2 import c2m2_json_tool, etl_tool as c2_etl, simulation_tool as c2_sim, spreadsheet_tool as c2_xls
+    from coded_tools.nist_csf import etl_tool as csf_etl, nist_csf_json_tool, simulation_tool as csf_sim, spreadsheet_tool as csf_xls
+
+    # 1. What-if simulation assumption forwarding (mirroring ADK test)
+    sent_c2 = []
+    monkeypatch.setattr(c2_sim, "simulate_c2m2_impact", lambda data=None, assumptions=None: sent_c2.append(assumptions) or {"status": "SUCCESS"})
+    c2_sim.SimulateC2m2CodedTool().invoke({"target_mfa_coverage_pct": 98, "target_mttd_hours": None}, {})
+    assert sent_c2[0] == {"target_mfa_coverage_pct": 98}
+
+    sent_csf = []
+    monkeypatch.setattr(csf_sim, "simulate_nist_csf_impact", lambda data=None, assumptions=None: sent_csf.append(assumptions) or {"status": "SUCCESS"})
+    csf_sim.SimulateNistCsfCodedTool().invoke({"target_critical_vuln_patch_sla_pct": 95, "target_mttr_hours": None}, {})
+    assert sent_csf[0] == {"target_critical_vuln_patch_sla_pct": 95}
+
+    # 2. JSON null boolean args must preserve True defaults (never silently flip to False)
+    seen = {}
+    monkeypatch.setattr(c2_xls, "import_c2m2_spreadsheet", lambda **kw: seen.update(c2_imp=kw) or {"status": "SUCCESS"})
+    c2_xls.ImportC2m2SpreadsheetCodedTool().invoke({"file_path": "a.xlsx", "persist": None, "seed_from_baseline": None}, {})
+    assert seen["c2_imp"]["persist"] is True and seen["c2_imp"]["seed_from_baseline"] is True
+
+    monkeypatch.setattr(csf_xls, "import_nist_csf_spreadsheet", lambda **kw: seen.update(csf_imp=kw) or {"status": "SUCCESS"})
+    csf_xls.ImportNistCsfSpreadsheetCodedTool().invoke({"file_path": "b.xlsx", "persist": None, "seed_from_baseline": None}, {})
+    assert seen["csf_imp"]["persist"] is True and seen["csf_imp"]["seed_from_baseline"] is True
+
+    monkeypatch.setattr(c2m2_json_tool, "update_c2m2_assessment", lambda **kw: seen.update(c2_upd=kw) or {"status": "SUCCESS"})
+    c2m2_json_tool.UpdateC2m2AssessmentCodedTool().invoke(
+        {"update_request": "test", "regenerate_report": None, "regenerate_deck": None, "regenerate_spreadsheet": None},
+        {},
+    )
+    assert all(seen["c2_upd"][k] is True for k in ("regenerate_report", "regenerate_deck", "regenerate_spreadsheet"))
+
+    monkeypatch.setattr(nist_csf_json_tool, "update_nist_csf_assessment", lambda **kw: seen.update(csf_upd=kw) or {"status": "SUCCESS"})
+    nist_csf_json_tool.UpdateNistCsfAssessmentCodedTool().invoke(
+        {"update_request": "test", "regenerate_report": None, "regenerate_deck": None, "regenerate_spreadsheet": None},
+        {},
+    )
+    assert all(seen["csf_upd"][k] is True for k in ("regenerate_report", "regenerate_deck", "regenerate_spreadsheet"))
+
+    monkeypatch.setattr(c2_etl, "etl_merge_c2m2_extractions", lambda **kw: seen.update(c2_etl=kw) or {"status": "SUCCESS"})
+    c2_etl.EtlMergeC2m2ExtractionsCodedTool().invoke({"extractions": [], "persist": None}, {})
+    assert seen["c2_etl"]["persist"] is True
+
+    monkeypatch.setattr(csf_etl, "etl_merge_nist_csf_extractions", lambda **kw: seen.update(csf_etl=kw) or {"status": "SUCCESS"})
+    csf_etl.EtlMergeNistCsfExtractionsCodedTool().invoke({"extractions": [], "persist": None}, {})
+    assert seen["csf_etl"]["persist"] is True
+
+    # 3. HOCON parity checks: load_requirements_summary, import_*_spreadsheet schema, c2m2_update practice_responses
+    registries = NS_ROOT / "registries"
+    for reg_name in ("c2m2.hocon", "nist_csf.hocon"):
+        parsed = ConfigFactory.parse_string((registries / reg_name).read_text(encoding="utf-8"), basedir=str(NS_ROOT))
+        analysis_agent = next(t for t in parsed["tools"] if t["name"].endswith("_Analysis_Agent"))
+        assert "load_requirements_summary" in analysis_agent["tools"]
+
+    for reg_name in ("c2m2_consultant.hocon", "nist_csf_consultant.hocon", "c2m2_import.hocon", "nist_csf_import.hocon"):
+        parsed = ConfigFactory.parse_string((registries / reg_name).read_text(encoding="utf-8"), basedir=str(NS_ROOT))
+        imp_tool = next(t for t in parsed["tools"] if t["name"].startswith("import_") and t["name"].endswith("_spreadsheet"))
+        props = imp_tool["function"]["parameters"]["properties"]
+        assert {"file_path", "persist", "seed_from_baseline"} <= set(props)
+        assert imp_tool["function"]["parameters"]["required"] == ["file_path"]
+
+    c2_upd_parsed = ConfigFactory.parse_string((registries / "c2m2_update.hocon").read_text(encoding="utf-8"), basedir=str(NS_ROOT))
+    c2_agent = next(t for t in c2_upd_parsed["tools"] if t["name"] == "C2M2_Agent")
+    assert "practice_responses" in c2_agent["instructions"] and "ASSET-1a" in c2_agent["instructions"]

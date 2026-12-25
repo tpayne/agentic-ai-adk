@@ -26,8 +26,8 @@ class ExportC2m2SpreadsheetCodedTool(CodedTool):
 class ImportC2m2SpreadsheetCodedTool(CodedTool):
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
         file_path: str = (args.get("file_path") or "") if isinstance(args, dict) else ""
-        persist: bool = bool(args.get("persist", True)) if isinstance(args, dict) else True
         # Models may send null for an option they leave out.
+        persist: bool = not (isinstance(args, dict) and args.get("persist") is False)
         seed_from_baseline: bool = not (isinstance(args, dict) and args.get("seed_from_baseline") is False)
         return import_c2m2_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
 

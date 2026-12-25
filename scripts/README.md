@@ -110,8 +110,9 @@ uv run --project shared/process_toolkit --extra deterministic-nlp --group dev \
 
 Creates DOCX, PPTX, and XLSX deliverables from an existing assessment JSON. Use
 `--input <json-or-directory>` and optional `--format docx,pptx,xlsx` and
-`--output-dir <directory>`. It also supports `--finops-examples` and
-`--itsm-maturity-examples` to refresh canonical repository examples.
+`--output-dir <directory>`. It also supports `--finops-examples`,
+`--itsm-maturity-examples`, `--c2m2-examples`, and `--nist-csf-examples` to
+refresh canonical repository examples.
 
 ```bash
 uv run --project shared/process_toolkit python scripts/regenerate_artifacts.py \

@@ -320,7 +320,7 @@ def create_standard_doc_from_file(
             resolved_type = "itsm_maturity"
         elif resolved_type in ("c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
             resolved_type = "c2m2"
-        elif resolved_type in ("nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity"):
+        elif resolved_type in ("nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
             resolved_type = "nist_csf"
 
         if resolved_type == "requirements":

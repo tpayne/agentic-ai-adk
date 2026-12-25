@@ -736,7 +736,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "c2m2": AgentCard(
         name="c2m2",
         description="C2M2 v2.1 aligned cybersecurity maturity assessment across 10 domains, 43 objectives, an optional 356-practice self-evaluation, MIL0-MIL3 scale, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI), producing Word report, executive deck, and multi-tab Excel workbook.",
-        category="cybersecurity",
+        category="c2m2",
         agent_type="pipeline",
         inputs=["c2m2_brief", "directory_context", "security_telemetry"],
         outputs=["c2m2_artifacts", "c2m2_document_docx", "c2m2_executive_deck_pptx", "c2m2_spreadsheet_xlsx"],
@@ -747,7 +747,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "c2m2_update": AgentCard(
         name="c2m2_update",
         description="State-aware updater for an existing C2M2 assessment that updates security KPIs (Patch SLA, MFA, PAM, EDR/SIEM, MTTD/MTTR, Backup Recovery), individual practice responses, objective weights, or policies and regenerates Word/PPTX/Excel deliverables.",
-        category="cybersecurity",
+        category="c2m2",
         agent_type="pipeline",
         inputs=["c2m2_artifacts", "modification_request"],
         outputs=["c2m2_artifacts", "c2m2_document_docx", "c2m2_executive_deck_pptx", "c2m2_spreadsheet_xlsx"],
@@ -758,7 +758,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "c2m2_import": AgentCard(
         name="c2m2_import",
         description="Directly imports a directory of heterogeneous cybersecurity source assets (vulnerability/SOC/IAM CSV telemetry, C2M2 Excel workbooks, security decks, policies) into c2m2_data.json.",
-        category="cybersecurity",
+        category="c2m2",
         agent_type="importer",
         inputs=["directory_path"],
         outputs=["c2m2_artifacts"],
@@ -769,7 +769,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "c2m2_consultant": AgentCard(
         name="c2m2_consultant",
         description="Practical C2M2 v2.1 Cybersecurity Consultant, Field Discovery Coach, and Objective Rater: crafts evidence-probing C2M2 interview kits, drives optional turn-by-turn guided self-assessments and practice-by-practice self-evaluations, computes objective MIL0-MIL3 ratings with Fragile Heroics / Paper Compliance detection, explains 5-dimension bottlenecks, manages baselines/comparisons, exports/imports Excel workbooks, and generates executive PowerPoint decks.",
-        category="cybersecurity",
+        category="c2m2",
         agent_type="consultant",
         inputs=["c2m2_artifacts", "interview_notes", "query"],
         outputs=["interview_guidance", "objective_maturity_rating", "c2m2_consultation", "executive_deck"],
@@ -780,7 +780,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "c2m2_reviewer": AgentCard(
         name="c2m2_reviewer",
         description="Audits a saved C2M2 assessment for MIL0-MIL3 scoring integrity across 10 domains, 43 objectives and any practice responses, Fragile Heroics / Paper Compliance detection, evidence rigor, DOE/CESER/SEI non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
-        category="cybersecurity",
+        category="c2m2",
         agent_type="reviewer",
         inputs=["c2m2_artifacts"],
         outputs=["audit_findings", "suggested_improvements"],
@@ -791,7 +791,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "c2m2_simulation_query": AgentCard(
         name="c2m2_simulation_query",
         description="Simulates 12-month cybersecurity risk-reduction and SOC efficiency trajectories across vulnerability patch automation, MFA/PAM hardening, EDR/SIEM detection, and immutable backup recovery over an existing C2M2 assessment.",
-        category="cybersecurity",
+        category="c2m2",
         agent_type="simulator",
         inputs=["c2m2_artifacts", "query"],
         outputs=["simulation_report"],
@@ -806,7 +806,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "nist_csf": AgentCard(
         name="nist_csf",
         description="NIST CSF 2.0 aligned cybersecurity maturity assessment across 6 core functions (Govern, Identify, Protect, Detect, Respond, Recover), 22 official categories (GV.OC-RC.CO), Implementation Tiers 1-4, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by NIST), producing Word report, executive deck, and multi-tab Excel workbook.",
-        category="cybersecurity",
+        category="nist_csf",
         agent_type="pipeline",
         inputs=["nist_csf_brief", "directory_context", "security_telemetry"],
         outputs=["nist_csf_artifacts", "nist_csf_document_docx", "nist_csf_executive_deck_pptx", "nist_csf_spreadsheet_xlsx"],
@@ -817,7 +817,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "nist_csf_update": AgentCard(
         name="nist_csf_update",
         description="State-aware updater for an existing NIST CSF 2.0 assessment that updates security KPIs, category/function tiers, category weights, or policies and regenerates Word/PPTX/Excel deliverables.",
-        category="cybersecurity",
+        category="nist_csf",
         agent_type="pipeline",
         inputs=["nist_csf_artifacts", "modification_request"],
         outputs=["nist_csf_artifacts", "nist_csf_document_docx", "nist_csf_executive_deck_pptx", "nist_csf_spreadsheet_xlsx"],
@@ -828,7 +828,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "nist_csf_import": AgentCard(
         name="nist_csf_import",
         description="Directly imports a directory of heterogeneous cybersecurity source assets (vulnerability/SOC/IAM CSV telemetry, NIST CSF 2.0 Excel workbooks, executive decks, policies) into nist_csf_data.json.",
-        category="cybersecurity",
+        category="nist_csf",
         agent_type="importer",
         inputs=["directory_path"],
         outputs=["nist_csf_artifacts"],
@@ -839,7 +839,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "nist_csf_consultant": AgentCard(
         name="nist_csf_consultant",
         description="Practical NIST CSF 2.0 Cybersecurity Consultant, Field Discovery Coach, and Objective Rater: crafts evidence-probing CSF 2.0 interview kits, drives optional turn-by-turn guided self-assessments, computes objective Tier 1-4 ratings with Fragile Heroics / Paper Compliance detection, explains 5-dimension bottlenecks, manages baselines/comparisons, exports/imports Excel workbooks, and generates executive PowerPoint decks.",
-        category="cybersecurity",
+        category="nist_csf",
         agent_type="consultant",
         inputs=["nist_csf_artifacts", "interview_notes", "query"],
         outputs=["interview_guidance", "objective_maturity_rating", "nist_csf_consultation", "executive_deck"],
@@ -850,7 +850,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "nist_csf_reviewer": AgentCard(
         name="nist_csf_reviewer",
         description="Audits a saved NIST CSF 2.0 assessment for Tier 1-4 scoring integrity across 6 functions and 22 categories, Fragile Heroics / Paper Compliance detection, evidence rigor, NIST non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
-        category="cybersecurity",
+        category="nist_csf",
         agent_type="reviewer",
         inputs=["nist_csf_artifacts"],
         outputs=["audit_findings", "suggested_improvements"],
@@ -861,7 +861,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     "nist_csf_simulation_query": AgentCard(
         name="nist_csf_simulation_query",
         description="Simulates 12-month cybersecurity risk-reduction and SOC efficiency trajectories across vulnerability patch automation, MFA/PAM hardening, EDR/SIEM detection, and immutable backup recovery over an existing NIST CSF 2.0 assessment.",
-        category="cybersecurity",
+        category="nist_csf",
         agent_type="simulator",
         inputs=["nist_csf_artifacts", "query"],
         outputs=["simulation_report"],

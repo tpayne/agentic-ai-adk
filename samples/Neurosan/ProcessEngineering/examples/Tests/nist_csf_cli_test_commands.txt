@@ -92,7 +92,7 @@ What if we reach 98% MFA coverage, 94% critical patch SLA, and 97% SIEM log sour
 Review our saved NIST CSF 2.0 assessment for quality, Tier 1-4 score validity, NIST non-endorsement compliance, and suggested improvements.
 
 # B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel)
-Apply regulated_financial weights to our NIST CSF 2.0 assessment and update SIEM log source coverage to 92%.
+Apply regulated_banking weights to our NIST CSF 2.0 assessment and update SIEM log source coverage to 92%.
 
 # B8. Compare against Q4_Baseline & generate executive PowerPoint deck
 Compare our NIST CSF 2.0 assessment with Q4_Baseline.

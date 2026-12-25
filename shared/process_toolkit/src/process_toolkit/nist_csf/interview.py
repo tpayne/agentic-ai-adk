@@ -11,8 +11,11 @@ from process_toolkit.cyber_maturity.interview import (
 from .taxonomy import NIST_CSF_SPEC
 
 
-def next_nist_csf_assessment_question(scope_areas: Optional[List[str]] = None) -> Dict[str, Any]:
-    return _next_q(NIST_CSF_SPEC, scope_areas=scope_areas)
+def next_nist_csf_assessment_question(
+    scope_areas: Optional[List[str]] = None,
+    data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    return _next_q(NIST_CSF_SPEC, scope_areas=scope_areas, data=data)
 
 
 def record_nist_csf_interview_response(

@@ -103,3 +103,38 @@ def test_gcp_cyber_agents_import_and_what_if_wiring(monkeypatch):
     monkeypatch.setattr(nist_sim, "simulate_nist_csf_impact", lambda data, assumptions: sent_n.append(assumptions) or {})
     nist_sim.simulate_nist_csf_risk_reduction(target_critical_vuln_patch_sla_pct=95)
     assert {k: v for k, v in sent_n[0].items() if v is not None} == {"target_critical_vuln_patch_sla_pct": 95}
+
+
+def test_gcp_cyber_parity_guards_aliases_and_objective_rating():
+    from process_agents.c2m2.consultant_agent import c2m2_consultant_agent
+    from process_agents.nist_csf.consultant_agent import nist_csf_consultant_agent
+    from process_agents.common import utils
+    from process_interface.c2m2.validation import suggest_c2m2_rating
+    from process_interface.nist_csf.validation import suggest_nist_csf_rating
+
+    # Update analysts must enforce NO BASELINE TO UPDATE guard (matching NS)
+    for pkg in ("c2m2", "nist_csf"):
+        txt = (GCP_ROOT / "instructions" / pkg / "update_analysis_agent.txt").read_text(encoding="utf-8")
+        assert "NO BASELINE TO UPDATE" in txt
+        assert f"log_{pkg}_analysis_metadata" in txt
+
+    # Schema aliases resolve consistently
+    for alias, expected_file in (
+        ("cyber_c2m2", "c2m2_data.json"),
+        ("nist_csf_assessment", "nist_csf_data.json"),
+        ("nist_csf_maturity", "nist_csf_data.json"),
+        ("csf_2", "nist_csf_data.json"),
+    ):
+        assert utils._paths_for_schema(alias)["data_file"].endswith(expected_file)
+
+    # Consultant baseline tools wired
+    c2_tool_names = {getattr(t, "__name__", getattr(t, "name", "")) for t in c2m2_consultant_agent.tools}
+    csf_tool_names = {getattr(t, "__name__", getattr(t, "name", "")) for t in nist_csf_consultant_agent.tools}
+    assert {"save_c2m2_baseline", "list_c2m2_baselines", "compare_c2m2_to_baseline"} <= c2_tool_names
+    assert {"save_nist_csf_baseline", "list_nist_csf_baselines", "compare_nist_csf_to_baseline"} <= csf_tool_names
+
+    # Objective rating mirror of NS test
+    c_res = suggest_c2m2_rating(interview_notes="Critical patch SLA is 52%, MFA coverage is 70%, MTTD is 28 hours.")
+    assert c_res["status"] == "SUCCESS" and 0.0 <= c_res["overall_suggested_score"] <= 3.0
+    n_res = suggest_nist_csf_rating(interview_notes="Critical patch SLA is 60%, MFA coverage is 82%, backup restore verification is 75%.")
+    assert n_res["status"] == "SUCCESS" and 1.0 <= n_res["overall_suggested_score"] <= 4.0

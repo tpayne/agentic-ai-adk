@@ -343,13 +343,15 @@ def _content(deck: _Deck) -> List[Tuple[str, Callable[[int], None]]]:
             "It uses the captured KPIs, spend and risk exposure. The two figures will not match, and neither is validated.")
     captured = data.get(spec.domains_key) if isinstance(data.get(spec.domains_key), dict) else {}
     if deck.domains:
+        total_w = sum(float(d.get("weight") or 0.0) for d in deck.domains)
         rows = []
         for d in deck.domains:
             detail = captured.get(d["key"]) if isinstance(captured.get(d["key"]), dict) else {}
             finding = detail.get("findings")
             finding = finding[0] if isinstance(finding, list) and finding else finding
             rec = next((r for r in deck.recs if find_domain(spec, r.get("domain")) == d["key"]), None)
-            rows.append([d["display_name"], f"{d['weight']:.0f}%", f"{d['current_score']:.2f} ({d['current_maturity']})", _fmt(d.get("target_score")), deck.cut(finding, 105), deck.cut((rec or {}).get("title"), 80)])
+            disp_w = (float(d["weight"]) * 100.0 / total_w) if total_w > 0 else float(d["weight"])
+            rows.append([d["display_name"], f"{disp_w:.0f}%", f"{d['current_score']:.2f} ({d['current_maturity']})", _fmt(d.get("target_score")), deck.cut(finding, 105), deck.cut((rec or {}).get("title"), 80)])
         slides.append((f"{deck.group} Evaluations", deck.table(f"{deck.group} Evaluations", [deck.group, "Weight", "Current", "Target", "What We Found", "Priority Action"], rows, [2.5, 0.7, 1.2, 0.7, 3.9, 2.9], row_h=0.5)))
     if deck.conf.get("has_data"):
         low = extract_low_confidence_items(profile)

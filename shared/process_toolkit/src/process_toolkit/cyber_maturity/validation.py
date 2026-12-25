@@ -1229,7 +1229,7 @@ def suggest_rating(
             ("mttd_hours", rf"\bmttd\b[^0-9]{{0,20}}(\d+(?:\.\d+)?)\s*{TIME_UNIT}"),
             ("mttr_containment_hours", rf"\bmttr\b[^0-9]{{0,20}}(\d+(?:\.\d+)?)\s*{TIME_UNIT}"),
             ("phishing_simulation_click_rate_percentage", r"phishing[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
-            ("backup_recovery_test_success_percentage", r"(?:backup|recovery\s+test)[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
+            ("backup_recovery_test_success_percentage", r"(?:backup|recovery\s+test)[^0-9]{0,35}(\d+(?:\.\d+)?)\s*%"),
             ("asset_inventory_completeness_percentage", r"asset\s+inventory[^0-9]{0,20}(\d+(?:\.\d+)?)\s*%"),
             ("third_party_tier1_assessed_percentage", r"(?:third[\s-]party|vendor|supply\s+chain)[^0-9]{0,24}(\d+(?:\.\d+)?)\s*%"),
         ]
@@ -1275,12 +1275,12 @@ def suggest_rating(
     pos_cues = len(re.findall(r"\b(?:automated|zero[\s-]trust|continuous|tested\s+quarterly|24x7\s+soc|immutable\s+backup|policy[\s-]as[\s-]code)\b", notes, re.IGNORECASE))
     qual_adj = max(-0.4, min(0.4, (pos_cues - neg_cues) * 0.12))
 
-    # Extract any self-rated score mentioned in notes
+    # Extract any self-rated score mentioned in notes (prefer explicit decimal / fraction over MIL2 or Tier 3 digit)
     self_note_score: Optional[float] = None
-    m_self = re.search(
-        r"self[\s-]*rat(?:ed|ing)[^0-9]{0,25}(\d+(?:\.\d+)?)",
-        notes,
-        re.IGNORECASE,
+    m_self = (
+        re.search(r"self[\s-]*rat(?:ed|ing)[^;\n]{0,45}?\b(\d+\.\d+)(?:\s*/\s*[34](?:\.0)?)?", notes, re.IGNORECASE)
+        or re.search(r"self[\s-]*rat(?:ed|ing)[^;\n]{0,45}?\b(\d+(?:\.\d+)?)\s*/\s*[34](?:\.0)?", notes, re.IGNORECASE)
+        or re.search(r"self[\s-]*rat(?:ed|ing)[^0-9]{0,25}(\d+(?:\.\d+)?)", notes, re.IGNORECASE)
     )
     if m_self:
         sv = float(m_self.group(1))

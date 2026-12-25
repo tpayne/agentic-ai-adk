@@ -66,7 +66,7 @@ Extract ONLY verifiable facts supplied in request (or directory via load_directo
 If no real source material exists, call save_iteration_feedback(channel="c2m2_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Insufficient source material", "metadata": {}}]}) and reply: REQUIREMENTS EXTRACTION FAILED: <reason>.
 Otherwise call save_iteration_feedback(channel="c2m2_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "C2M2 intake completed.", "metadata": {"extracted_requirements": <extracted JSON>}}]}).
 """,
-            "tools": ["import_c2m2_spreadsheet", "load_directory_context", "save_iteration_feedback"]
+            "tools": ["import_c2m2_spreadsheet", "load_directory_context", "load_requirements_summary", "save_iteration_feedback"]
         },
         {
             "name": "C2M2_Agent",
@@ -112,6 +112,7 @@ Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIR
         {"name": "release_pipeline_lock_for_turn", "function": {"description": "Releases the pipeline lock on early exit."}, "class": "release_pipeline_lock_tool.ReleasePipelineLockForTurnCodedTool"},
         {"name": "import_c2m2_spreadsheet", "function": {"description": "Imports a completed C2M2 Excel questionnaire (.xlsx) exactly. file_path may be the workbook or a folder that holds one. Set seed_from_baseline to false for a new assessment, so nothing from an earlier one is kept.", "parameters": {"type": "object", "properties": {"file_path": {"type": "string"}, "persist": {"type": "boolean"}, "seed_from_baseline": {"type": "boolean"}}, "required": ["file_path"]}}, "class": "spreadsheet_tool.ImportC2m2SpreadsheetCodedTool"},
         {"name": "load_directory_context", "function": {"description": "Loads directory text.", "parameters": {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}}, "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"},
+        {"name": "load_requirements_summary", "function": {"description": "Loads the saved requirements_summary.json if present."}, "class": "load_requirements_summary_tool.LoadRequirementsSummaryCodedTool"},
         {"name": "load_c2m2_data", "function": {"description": "Loads master C2M2 JSON."}, "class": "c2m2_json_tool.LoadMasterC2m2JsonCodedTool"},
         {"name": "load_full_c2m2_context", "function": {"description": "Loads full C2M2 context."}, "class": "c2m2_json_tool.LoadFullC2m2ContextCodedTool"},
         {"name": "validate_c2m2_json", "function": {"description": "Validates C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "c2m2_json_tool.ValidateC2m2JsonCodedTool"},

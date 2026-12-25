@@ -1700,9 +1700,11 @@
       "smm",
       "itsm_assessment",
       "c2m2",
+      "c2m2_maturity",
       "c2m2_assessment",
       "nist_csf",
       "nist_csf_2",
+      "nist_csf_2_0",
       "csf",
       "nist_csf_assessment",
       "enterprise_architecture",
@@ -2005,7 +2007,7 @@
       const left = Math.max(166, Math.ceil(longestRowLabel * 6.6) + 16);
       const top = 56;
       const legendH = colorScale === "rag" || colorScale === "confidence" ? 28 : 0;
-      const minLegendWidth = (colorScale === "rag" || colorScale === "confidence") ? 420 : 0;
+      const minLegendWidth = (colorScale === "rag" || colorScale === "confidence") ? 470 : 0;
       const width = Math.max(left + columns.length * cellWidth + 20, minLegendWidth);
       const height = top + rows.length * cellHeight + 24 + legendH;
       const flatValues = values.flat();
@@ -2053,10 +2055,13 @@
       if (colorScale === "rag") {
         const ly = height - 18;
         const lx = 16;
+        const labels = Array.isArray(chart.legendLabels) && chart.legendLabels.length >= 3
+          ? chart.legendLabels
+          : ["Critical Gap", "Developing", "Defined+"];
         legend =
-          `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${lx + 14}" y="${ly + 9}" class="chart-legend-text">&lt;${lowThresh} Critical Gap</text>` +
-          `<rect x="${lx + 126}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${lx + 140}" y="${ly + 9}" class="chart-legend-text">${lowThresh}–&lt;${highThresh} Developing</text>` +
-          `<rect x="${lx + 278}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${lx + 292}" y="${ly + 9}" class="chart-legend-text">&ge;${highThresh} Defined+</text>`;
+          `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${lx + 14}" y="${ly + 9}" class="chart-legend-text">&lt;${lowThresh} ${safeText(labels[0])}</text>` +
+          `<rect x="${lx + 150}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${lx + 164}" y="${ly + 9}" class="chart-legend-text">${lowThresh}–&lt;${highThresh} ${safeText(labels[1])}</text>` +
+          `<rect x="${lx + 320}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${lx + 334}" y="${ly + 9}" class="chart-legend-text">&ge;${highThresh} ${safeText(labels[2])}</text>`;
       } else if (colorScale === "confidence") {
         const ly = height - 18;
         const lx = 16;
@@ -2115,17 +2120,17 @@
             ]
           : scaleMode === "c2m2"
             ? [
-                { from: minimum, to: 0.75, color: "#ef4444", label: "MIL0" },
-                { from: 0.75, to: 1.5, color: "#f59e0b", label: "MIL1" },
-                { from: 1.5, to: 2.35, color: "#22c55e", label: "MIL2" },
-                { from: 2.35, to: maximum, color: "#0f766e", label: "MIL3" },
+                { from: minimum, to: 0.5, color: "#ef4444", label: "MIL0" },
+                { from: 0.5, to: 1.5, color: "#f59e0b", label: "MIL1" },
+                { from: 1.5, to: 2.5, color: "#22c55e", label: "MIL2" },
+                { from: 2.5, to: maximum, color: "#0f766e", label: "MIL3" },
               ]
             : scaleMode === "nist_csf"
               ? [
-                  { from: minimum, to: 1.75, color: "#ef4444", label: "Tier 1" },
-                  { from: 1.75, to: 2.5, color: "#f59e0b", label: "Tier 2" },
-                  { from: 2.5, to: 3.35, color: "#22c55e", label: "Tier 3" },
-                  { from: 3.35, to: maximum, color: "#0f766e", label: "Tier 4" },
+                  { from: minimum, to: 1.5, color: "#ef4444", label: "Tier 1" },
+                  { from: 1.5, to: 2.5, color: "#f59e0b", label: "Tier 2" },
+                  { from: 2.5, to: 3.5, color: "#22c55e", label: "Tier 3" },
+                  { from: 3.5, to: maximum, color: "#0f766e", label: "Tier 4" },
                 ]
               : [
                   { from: minimum, to: 2.3, color: "#ef4444", label: "Initial / Dev" },
@@ -7381,8 +7386,8 @@
       return specs;
     }
 
-    if (artifactName === "c2m2" || artifactName === "c2m2_assessment" || artifactName === "nist_csf" || artifactName === "nist_csf_2" || artifactName === "csf" || artifactName === "nist_csf_assessment") {
-      const isC2M2 = artifactName === "c2m2" || artifactName === "c2m2_assessment";
+    if (artifactName === "c2m2" || artifactName === "c2m2_maturity" || artifactName === "c2m2_assessment" || artifactName === "nist_csf" || artifactName === "nist_csf_2" || artifactName === "nist_csf_2_0" || artifactName === "csf" || artifactName === "nist_csf_assessment") {
+      const isC2M2 = artifactName === "c2m2" || artifactName === "c2m2_maturity" || artifactName === "c2m2_assessment";
       const es = data.executive_summary || {};
       const org = (data.document_metadata && data.document_metadata.organization_name) || (isC2M2 ? "C2M2 Assessment" : "NIST CSF 2.0");
       const wantAll = normView === "default" || normView === "dashboard" || normView === "all";
@@ -7441,7 +7446,8 @@
             type: "heatmap",
             title: parts > 1 ? `${name} (${i + 1} of ${parts})` : name,
             colorScale: "rag",
-            thresholds: isC2M2 ? { low: 1.5, high: 2.35 } : { low: 1.75, high: 2.5 },
+            thresholds: isC2M2 ? { low: 1.2, high: 2.0 } : { low: 2.0, high: 2.8 },
+            legendLabels: isC2M2 ? ["MIL0–MIL1 Gap", "MIL1–MIL2", "MIL2+ Target"] : ["Tier 1–2 Gap", "Tier 2", "Tier 3+ Target"],
             rows: rows.slice(from, from + maxRows),
             columns: hasAnyTarget ? ["Current", "Target"] : ["Current"],
             values: values.slice(from, from + maxRows),
@@ -7452,14 +7458,19 @@
       const dims = Array.isArray(data.dimension_assessments) ? data.dimension_assessments : [];
       if ((wantAll || normView === "radar") && dims.length) {
         const keys = ["governance", "process", "people", "automation", "metrics"];
-        const hasField = (field) => dims.some((d) => d && d[field] && keys.some((k) => Number.isFinite(Number(d[field][k])) && d[field][k] !== null && d[field][k] !== ""));
-        const avg = (field) => keys.map((k) => {
-          const vals = dims.map((d) => (d && d[field] && d[field][k] !== null && d[field][k] !== "" ? Number(d[field][k]) : NaN)).filter((n) => Number.isFinite(n));
+        const readDim = (d, field, suffix, k) => {
+          const nested = d && d[field] ? d[field][k] : undefined;
+          const raw = nested !== null && nested !== undefined && nested !== "" ? nested : (d ? d[`${k}_${suffix}`] : undefined);
+          return raw !== null && raw !== undefined && raw !== "" ? Number(raw) : NaN;
+        };
+        const hasField = (field, suffix) => dims.some((d) => d && keys.some((k) => Number.isFinite(readDim(d, field, suffix, k))));
+        const avg = (field, suffix) => keys.map((k) => {
+          const vals = dims.map((d) => readDim(d, field, suffix, k)).filter((n) => Number.isFinite(n));
           return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
         });
         const radarSeries = [];
-        if (hasField("current_dimensions")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_dimensions") });
-        if (hasField("target_dimensions")) radarSeries.push({ name: "Target", color: "#0f766e", values: avg("target_dimensions") });
+        if (hasField("current_dimensions", "current")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_dimensions", "current") });
+        if (hasField("target_dimensions", "target")) radarSeries.push({ name: "Target", color: "#0f766e", values: avg("target_dimensions", "target") });
         if (radarSeries.length) {
           specs.push({
             type: "radar",
@@ -7510,9 +7521,11 @@
     "smm",
     "itsm_assessment",
     "c2m2",
+    "c2m2_maturity",
     "c2m2_assessment",
     "nist_csf",
     "nist_csf_2",
+    "nist_csf_2_0",
     "csf",
     "nist_csf_assessment",
     "enterprise_architecture",

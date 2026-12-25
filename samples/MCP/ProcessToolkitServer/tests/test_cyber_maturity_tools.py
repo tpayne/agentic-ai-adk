@@ -1,13 +1,25 @@
-"""Tests for C2M2 v2.1 and NIST CSF 2.0 MCP tools in ProcessToolkitServer."""
+"""End-to-end tests for all 24 C2M2 v2.1 and NIST CSF 2.0 MCP tools in ProcessToolkitServer."""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
 import pytest
 from fastmcp import Client
 
 import dispatch
 import server
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+C2M2_EXAMPLE = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / "C2M2" / "c2m2_data.json"
+NIST_EXAMPLE = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / "NIST_CSF" / "nist_csf_data.json"
+C2M2_SAMPLE_DIR = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / "TestSamples" / "C2M2" / "GridCore_Energy_Baseline"
+NIST_SAMPLE_DIR = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering" / "examples" / "TestSamples" / "NIST_CSF" / "Northstar_Financial_Baseline"
+
+
+def _payload(res) -> dict:
+    return json.loads(res.content[0].text)
 
 
 class TestCyberMaturityDispatchAndMcpTools:
@@ -15,11 +27,13 @@ class TestCyberMaturityDispatchAndMcpTools:
         assert "c2m2" in dispatch.DOMAINS
         assert "nist_csf" in dispatch.DOMAINS
         assert dispatch.resolve_schema_type("c2m2_assessment") == "c2m2"
+        assert dispatch.resolve_schema_type("cyber_c2m2") == "c2m2"
         assert dispatch.resolve_schema_type("nist_csf_2") == "nist_csf"
+        assert dispatch.resolve_schema_type("nist_csf_assessment") == "nist_csf"
         assert dispatch.resolve_schema_type("csf") == "nist_csf"
 
     @pytest.mark.asyncio
-    async def test_mcp_exposes_and_executes_c2m2_and_nist_csf_tools(self):
+    async def test_mcp_exposes_and_executes_all_cyber_tools_and_error_guards(self):
         async with Client(server.mcp) as client:
             tools = await client.list_tools()
             names = {t.name for t in tools}
@@ -53,19 +67,97 @@ class TestCyberMaturityDispatchAndMcpTools:
             missing = expected_tools - names
             assert not missing, f"Missing MCP tools: {sorted(missing)}"
 
-            # Smoke-test rating suggestion over MCP client
-            res_c2m2 = await client.call_tool(
-                "suggest_c2m2_rating",
-                {"interview_notes": "Critical patch SLA is 55%, MFA coverage is 70%, MTTD is 24 hours."},
-            )
-            payload_c2m2 = json.loads(res_c2m2.content[0].text)
-            assert payload_c2m2["status"] == "SUCCESS"
-            assert 0.0 <= payload_c2m2["overall_suggested_score"] <= 3.0
+            # 1. Missing-baseline export returns clean ERROR dict (never unhandled exception)
+            for tool_name, sid in (
+                ("export_c2m2_spreadsheet", "empty-c2m2-sess"),
+                ("export_nist_csf_spreadsheet", "empty-nist-sess"),
+            ):
+                err_res = _payload(await client.call_tool(tool_name, {"data": {}, "session_id": sid}))
+                assert err_res["status"] == "ERROR"
 
-            res_nist = await client.call_tool(
-                "suggest_nist_csf_rating",
-                {"interview_notes": "Critical patch SLA is 62%, MFA coverage is 85%, backup restore verification is 78%."},
-            )
-            payload_nist = json.loads(res_nist.content[0].text)
-            assert payload_nist["status"] == "SUCCESS"
-            assert 1.0 <= payload_nist["overall_suggested_score"] <= 4.0
+            # 2. Full end-to-end execution for both C2M2 and NIST CSF 2.0
+            for schema_type, alias, example_path, sample_dir, sid in (
+                ("c2m2", "cyber_c2m2", C2M2_EXAMPLE, C2M2_SAMPLE_DIR, "mcp-c2m2-e2e"),
+                ("nist_csf", "nist_csf_assessment", NIST_EXAMPLE, NIST_SAMPLE_DIR, "mcp-nist-e2e"),
+            ):
+                data = json.loads(example_path.read_text(encoding="utf-8"))
+                saved = _payload(await client.call_tool("persist_json", {"schema_type": schema_type, "data": data, "session_id": sid}))
+                assert saved["success"] is True, saved
+
+                diag = _payload(await client.call_tool(f"diagnose_{schema_type}_missing_fields", {"session_id": sid}))
+                assert diag["completion_percentage"] > 50
+
+                dims = _payload(await client.call_tool(f"summarize_{schema_type}_dimension_bottlenecks", {"session_id": sid}))
+                assert dims.get("has_data") or "dimension_averages" in dims or "averages" in dims, dims
+
+                sug = _payload(await client.call_tool(f"suggest_{schema_type}_rating", {"interview_notes": None, "session_id": sid}))
+                assert sug["status"] == "SUCCESS"
+
+                val = _payload(await client.call_tool(f"validate_{schema_type}_consistency", {"session_id": sid}))
+                assert "valid" in val or "status" in val
+
+                sim = _payload(await client.call_tool(f"simulate_{schema_type}", {"session_id": sid, "assumptions": {"target_mfa_coverage_pct": 98}}))
+                assert sim["status"] == "SUCCESS"
+
+                # data={} falls back to saved baseline cleanly
+                exp = _payload(await client.call_tool(f"export_{schema_type}_spreadsheet", {"data": {}, "session_id": sid}))
+                assert exp["status"] == "SUCCESS"
+                imp = _payload(await client.call_tool(
+                    f"import_{schema_type}_spreadsheet",
+                    {"file_path": exp["file_path"], "persist": None, "seed_from_baseline": None, "session_id": sid},
+                ))
+                assert imp["status"] == "SUCCESS"
+
+                insp = _payload(await client.call_tool(f"inspect_{schema_type}_directory_assets", {"directory": str(sample_dir), "session_id": sid}))
+                assert insp["status"] == "READY_FOR_ETL"
+
+                etl = _payload(await client.call_tool(
+                    f"etl_merge_{schema_type}_extractions",
+                    {
+                        "extractions": [{"document_metadata": {"organization_name": "ETL Test Org"}}],
+                        "source_directory": None,
+                        "persist": False,
+                        "session_id": sid,
+                    },
+                ))
+                assert etl["status"] == "SUCCESS"
+
+                upd = _payload(await client.call_tool(
+                    f"update_{schema_type}_assessment",
+                    {
+                        "update_request": "Update MFA coverage to 95%",
+                        "interview_notes": None,
+                        "regenerate_report": False,
+                        "regenerate_deck": False,
+                        "regenerate_spreadsheet": False,
+                        "session_id": sid,
+                    },
+                ))
+                assert upd["status"] == "SUCCESS"
+
+                # Baselines
+                bs = _payload(await client.call_tool("save_assessment_baseline", {"schema_type": schema_type, "label": "Q4_MCP", "session_id": sid}))
+                assert bs["status"] == "SUCCESS"
+                bl = _payload(await client.call_tool("list_assessment_baselines", {"schema_type": schema_type, "session_id": sid}))
+                assert bl["count"] >= 1
+                bc = _payload(await client.call_tool("compare_assessment_to_baseline", {"schema_type": schema_type, "baseline_id": "Q4_MCP", "session_id": sid}))
+                assert bc["status"] == "SUCCESS"
+
+                # Document & executive deck via alias
+                doc_res = _payload(await client.call_tool("generate_document", {"schema_type": alias, "process_name": "MCP Alias", "session_id": sid}))
+                assert doc_res["message"].startswith("SUCCESS"), doc_res
+                deck_res = _payload(await client.call_tool("generate_executive_deck", {"schema_type": alias, "process_name": "MCP Alias", "session_id": sid}))
+                assert deck_res["deck"] is not None
+
+                # Guided interview next_question (with inline data) + record_response (with null optional strings)
+                iv_sid = f"{sid}-interview"
+                nq = _payload(await client.call_tool(
+                    f"next_{schema_type}_assessment_question",
+                    {"data": {"document_metadata": {"organization_name": "Inline MCP"}}, "session_id": iv_sid},
+                ))
+                assert nq["status"] == "QUESTION_READY"
+                rec = _payload(await client.call_tool(
+                    f"record_{schema_type}_interview_response",
+                    {"response_status": "start", "organization_name": None, "answer_text": None, "session_id": iv_sid},
+                ))
+                assert rec["status"] in ("QUESTION_READY", "COMPLETE")

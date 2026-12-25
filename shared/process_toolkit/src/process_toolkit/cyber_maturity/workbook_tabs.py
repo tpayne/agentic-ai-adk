@@ -202,6 +202,18 @@ def score_chart(spec: CyberFrameworkSpec, ws_scorecard: Any, first_row: int, las
     return chart
 
 
+def level_formula(spec: CyberFrameworkSpec, score_ref: str, empty_label: str = '""') -> str:
+    """Excel IF formula mapping a numeric score cell to its framework maturity level."""
+    level, previous = empty_label, None
+    steps = [spec.score_min + n * 0.01 for n in range(int(round((spec.score_max - spec.score_min) * 100)) + 1)]
+    for score in steps:
+        name = spec.score_to_level_fn(round(score, 2))
+        if name != previous:
+            level = f'"{name}"' if previous is None else f'IF({score_ref}>={round(score, 2)},"{name}",{level})'
+            previous = name
+    return f"=IF(ISNUMBER({score_ref}),{level},{empty_label})"
+
+
 def write_analytics_tab(wb: Any, spec: CyberFrameworkSpec, data: Dict[str, Any], *, blank_template: bool,
                         scorecard_rows: Tuple[int, int, int], dimension_rows: Tuple[int, int]) -> None:
     """Headline figures and native charts that follow the scorecard, then the report's charts as pictures."""
@@ -210,16 +222,8 @@ def write_analytics_tab(wb: Any, spec: CyberFrameworkSpec, data: Dict[str, Any],
         ws.column_dimensions[get_column_letter(ci)].width = 13
     first, last, total = scorecard_rows
     sheet = f"'{SCORECARD_TAB}'!"
-    # The level is worked out from the live score, using the boundaries the scoring model rounds at.
-    level, previous = '"Not assessed"', None
-    steps = [spec.score_min + n * 0.01 for n in range(int(round((spec.score_max - spec.score_min) * 100)) + 1)]
-    for score in steps:
-        name = spec.score_to_level_fn(round(score, 2))
-        if name != previous:
-            level = f'"{name}"' if previous is None else f'IF({sheet}D{total}>={round(score, 2)},"{name}",{level})'
-            previous = name
     cards = (
-        ("OVERALL LEVEL", f'=IF(ISNUMBER({sheet}D{total}),{level},"Not assessed")'),
+        ("OVERALL LEVEL", level_formula(spec, f"{sheet}D{total}", '"Not assessed"')),
         (f"WEIGHTED SCORE ({spec.scale_range_hint})", f'=IF(ISNUMBER({sheet}D{total}),TEXT({sheet}D{total},"0.00"),"Not assessed")'),
         (f"{spec.group_label_plural.upper()} ASSESSED", f'=COUNT({sheet}D{first}:D{last})&" of {last - first + 1}"'),
         ("WEIGHT TOTAL", f'=TEXT({sheet}C{total},"0.0")&"%"'),

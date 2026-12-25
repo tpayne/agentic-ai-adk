@@ -234,6 +234,35 @@ for (const [name, data] of Object.entries(cyberExamples)) {{
   }}
 }}
 
+// Regression: C2M2 & NIST CSF 2.0 heatmap legend uses framework terminology (not ITSM Developing/Defined+),
+// aliases c2m2_maturity / nist_csf_2_0 work, and flat dimension_assessments rows render a 5-Dimension radar.
+const c2HeatSpec = buildChartSpecsFromJsonArtifact("c2m2_maturity", cyberExamples.c2m2, "heatmap")[0];
+if (c2HeatSpec.thresholds.low !== 1.2 || c2HeatSpec.thresholds.high !== 2.0) throw new Error("C2M2 heatmap thresholds misaligned");
+const c2HeatHtml = renderChartBlock(JSON.stringify(c2HeatSpec));
+if (c2HeatHtml.includes("Developing") || !c2HeatHtml.includes("MIL0")) throw new Error("C2M2 heatmap legend wrong: " + c2HeatHtml.slice(-260));
+
+const csfHeatSpec = buildChartSpecsFromJsonArtifact("nist_csf_2_0", cyberExamples.nist_csf, "heatmap")[0];
+if (csfHeatSpec.thresholds.low !== 2.0 || csfHeatSpec.thresholds.high !== 2.8) throw new Error("NIST CSF heatmap thresholds misaligned");
+const csfHeatHtml = renderChartBlock(JSON.stringify(csfHeatSpec));
+if (csfHeatHtml.includes("Developing") || !csfHeatHtml.includes("Tier 1")) throw new Error("NIST CSF heatmap legend wrong: " + csfHeatHtml.slice(-260));
+
+const flatRadarSpecs = buildChartSpecsFromJsonArtifact("c2m2", {{
+  document_metadata: {{ organization_name: "Flat Dim Org" }},
+  dimension_assessments: [{{
+    domain: "ASSET",
+    governance_current: 2, process_current: 2, people_current: 1, automation_current: 1, metrics_current: 2,
+    governance_target: 3, process_target: 3, people_target: 3, automation_target: 3, metrics_target: 3,
+  }}],
+}}, "radar");
+if (flatRadarSpecs.length !== 1 || flatRadarSpecs[0].series.length !== 2) {{
+  throw new Error("Flat dimension_assessments radar failed: " + JSON.stringify(flatRadarSpecs));
+}}
+
+for (const alias of ["c2m2_maturity", "nist_csf_2_0"]) {{
+  const embedHtml = renderChartBlock(JSON.stringify({{ type: "artifact", artifact: alias, title: alias }}));
+  if (!embedHtml.includes("markdown-artifact-embed")) throw new Error("Alias rejected in renderChartBlock: " + alias);
+}}
+
 // Regression 1: Double-quote attribute XSS breakout must be escaped
 const attrXss = renderChartBlock(JSON.stringify({{
   type: "bar",

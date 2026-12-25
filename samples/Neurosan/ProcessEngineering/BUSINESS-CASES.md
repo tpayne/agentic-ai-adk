@@ -57,6 +57,7 @@ transcribed into a document afterward.
 | **Design document generation & update** | HLD/LLD/combined design: components, interfaces, quality attributes, compliance & standards mapping, risk register, and a resilience/scalability/security/latency simulation against the design |
 | **Cloud architecture diagram & FinOps** | A real drawio/mxGraph cloud architecture diagram (AWS/Azure/GCP), a dry-run resilience/scalability/latency analysis of that diagram, and a monthly cost estimate **grounded in live provider pricing catalogs** (not rule-of-thumb guesses), with concrete cost-optimization recommendations — rightsizing, autoscaling, reserved capacity, storage tiering, orphaned-resource detection |
 | **Requirements extraction** | Reads a directory of source documents (PDF, Word, Excel, Outlook `.msg`) and produces a structured, ID-tracked requirements register with priority flags, conflict detection, clarification-needed flags, and a record of what it inferred versus what was explicitly stated |
+| **Maturity assessments (FinOps, ITSM, C2M2 v2.1 & NIST CSF 2.0)** | End-to-end evidence-grounded maturity assessments across Cloud FinOps (4 domains × 22 capabilities), Vendor-Neutral ITSM Maturity (4 domains × 24 practices), **C2M2 v2.1** (10 domains × 43 objectives, optional 356-practice self-evaluation, MIL0–MIL3), and **NIST CSF 2.0** (6 functions × 22 categories `GV.OC`–`RC.CO`, Tiers 1–4) — featuring multi-asset ETL, guided turn-by-turn SME interviews, Fragile Heroics / Paper Compliance detection, baselines, what-if simulations, and synchronized Word reports, 16:9 executive decks, and live-formula Excel workbooks |
 | **Consultant / what-if / query agents** | Answer questions and run what-if scenarios against any of the above *without* re-running the full generation pipeline — fast, cheap, read-only access to what already exists |
 
 Every generated document carries forward the same requirements register IDs from extraction through
@@ -78,6 +79,7 @@ own estimate, not a promised number.
 | HLD/LLD design document | Several senior-architect-days | Minutes |
 | Cloud architecture diagram + cost estimate | 1–3 days across a cloud architect and a separate FinOps review | Minutes, with catalog-grounded pricing from the start |
 | Requirements register from a document folder | Hours to days of manual reading and synthesis | Minutes |
+| FinOps, ITSM, C2M2 v2.1, or NIST CSF 2.0 maturity assessment (report + deck + workbook) | 1–3 consulting weeks (telemetry reconciliation, scoring, charts, deck, report) | Minutes to a complete, evidence-traceable baseline ready for expert validation |
 
 At a loaded rate of roughly $75–150/hr for a business analyst or architect, a single formal process
 document commonly represents **$1,500–$9,000 of labor** before any review cycle even begins. A

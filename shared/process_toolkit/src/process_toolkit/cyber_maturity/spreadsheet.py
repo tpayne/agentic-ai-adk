@@ -73,6 +73,7 @@ from .workbook_tabs import (
     READ_ONLY_TABS,
     SCORECARD_TAB,
     apply_house_style,
+    level_formula,
     score_chart,
     write_analytics_tab,
     write_instructions_tab,
@@ -416,24 +417,29 @@ def export_spreadsheet(
         _style_header(ws_sc.cell(row=4, column=ci, value=h), hdr_bg)
 
     first_dom_row = 5
+    last_wt_row = 3 + len(spec.practices)
+    wt_ref = "'Weights & Practices'"
+    wt_dom = f"{wt_ref}!$B$4:$B${last_wt_row}"
+    wt_w = f"{wt_ref}!$D$4:$D${last_wt_row}"
+    wt_cur = f"{wt_ref}!$E$4:$E${last_wt_row}"
+    wt_tgt = f"{wt_ref}!$F$4:$F${last_wt_row}"
     for idx, d in enumerate(spec.domains):
         row_n = first_dom_row + idx
         dp = dom_profile_map.get(d.key) or {}
-        w_pct = float((weights.get("domain_weights") or {}).get(d.key, 0.0))
-        cur_sc = dp.get("current_score") if not blank_template and dp.get("assessed") else None
-        tgt_sc = dp.get("target_score") if not blank_template and dp.get("assessed") else None
         bmk_sc = dp.get("benchmark_score")
         if bmk_sc is None:
             ps = [p.industry_benchmark for p in spec.practices if p.domain_key == d.key]
             bmk_sc = round(sum(ps) / len(ps), 2) if ps else None
 
+        cur_w_sum = f'SUMIFS({wt_w},{wt_dom},B{row_n},{wt_cur},">=-1")'
+        tgt_w_sum = f'SUMIFS({wt_w},{wt_dom},B{row_n},{wt_tgt},">=-1")'
         vals = [
             d.code,
             d.display_name,
-            round(w_pct, 2),
-            cur_sc,
-            dp.get("current_maturity") if cur_sc is not None else "",
-            tgt_sc,
+            f"=ROUND(SUMIF({wt_dom},B{row_n},{wt_w}),2)",
+            f'=IF({cur_w_sum}>0,ROUND(SUMPRODUCT(--({wt_dom}=B{row_n}),{wt_w},{wt_cur})/{cur_w_sum},2),"")',
+            level_formula(spec, f"D{row_n}"),
+            f'=IF({tgt_w_sum}>0,ROUND(SUMPRODUCT(--({wt_dom}=B{row_n}),{wt_w},{wt_tgt})/{tgt_w_sum},2),"")',
             bmk_sc,
             f'=IF(AND(ISNUMBER(D{row_n}),ISNUMBER(F{row_n})),ROUND(F{row_n}-D{row_n},2),"")',
             f'=IF(ISNUMBER(D{row_n}),ROUND(D{row_n}*(C{row_n}/100),3),"")',
@@ -456,7 +462,17 @@ def export_spreadsheet(
         column=4,
         value=f'=IF(SUMIF(D{first_dom_row}:D{last_dom_row},">=-1",C{first_dom_row}:C{last_dom_row})>0,ROUND(SUM(I{first_dom_row}:I{last_dom_row})/(SUMIF(D{first_dom_row}:D{last_dom_row},">=-1",C{first_dom_row}:C{last_dom_row})/100),2),"")',
     ).font = Font(name="Arial", size=10, bold=True)
-    ws_sc.cell(row=tot_row, column=5, value=profile.get("overall_current_maturity") if not blank_template else "").font = Font(name="Arial", size=10, bold=True)
+    ws_sc.cell(row=tot_row, column=5, value=level_formula(spec, f"D{tot_row}")).font = Font(name="Arial", size=10, bold=True)
+    ws_sc.cell(
+        row=tot_row,
+        column=6,
+        value=f'=IF(SUMIF(F{first_dom_row}:F{last_dom_row},">=-1",C{first_dom_row}:C{last_dom_row})>0,ROUND(SUMPRODUCT(C{first_dom_row}:C{last_dom_row},F{first_dom_row}:F{last_dom_row})/SUMIF(F{first_dom_row}:F{last_dom_row},">=-1",C{first_dom_row}:C{last_dom_row}),2),"")',
+    ).font = Font(name="Arial", size=10, bold=True)
+    ws_sc.cell(
+        row=tot_row,
+        column=8,
+        value=f'=IF(AND(ISNUMBER(D{tot_row}),ISNUMBER(F{tot_row})),ROUND(F{tot_row}-D{tot_row},2),"")',
+    ).font = Font(name="Arial", size=10, bold=True)
     ws_sc.cell(row=tot_row, column=9, value=f"=ROUND(SUM(I{first_dom_row}:I{last_dom_row}),2)").font = Font(name="Arial", size=10, bold=True)
     for ci in range(1, 10):
         ws_sc.cell(row=tot_row, column=ci).border = border

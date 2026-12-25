@@ -288,13 +288,13 @@ def format_domain_weights_note(spec: CyberFrameworkSpec, weights: Mapping[str, A
 _PRESET_NOUN = r"(?:weight(?:s|ing|ings|ed)?|presets?|unweighted|(?:weighting|industry|sector|scoring)\s+profile)\b"
 _PRESET_VERB = r"\b(?:use|apply|adopt|select|choose|set|switch\s+to|change\s+to)\s+(?:the\s+|an?\s+)?"
 _PRESET_WORDS = (
-    ("critical_infrastructure_ot", r"critical\s+infra\w*|energy|utility|utilities|ot|ics|manufacturing"),
-    ("regulated_banking", r"(?:regulated\s+)?bank(?:ing)?|financial\s+services"),
+    ("critical_infrastructure_ot", r"critical[\s_-]+infra\w*(?:[\s_-]+ot)?|energy|utility|utilities|ot|ics|manufacturing"),
+    ("regulated_banking", r"(?:regulated[\s_-]+)?(?:bank(?:ing)?|financial(?:[\s_-]+services)?)"),
     ("healthcare", r"healthcare|clinical|hipaa|hospital"),
-    ("cloud_saas_digital", r"cloud[\s-]native|cloud|saas|digital[\s-]native"),
-    ("public_sector", r"public\s+sector|government|federal|defen[cs]e"),
+    ("cloud_saas_digital", r"cloud[\s_-]+(?:native|saas(?:[\s_-]+digital)?)|cloud|saas|digital[\s_-]+native"),
+    ("public_sector", r"public[\s_-]+sector|government|federal|defen[cs]e"),
     ("equal", r"equal(?:ly)?"),
-    ("enterprise_default", r"default|reset|enterprise\s+default"),
+    ("enterprise_default", r"default|reset|enterprise[\s_-]+default"),
 )
 
 
@@ -316,7 +316,7 @@ def parse_weight_updates_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[
 
     for key, sector in _PRESET_WORDS:
         named = rf"\b(?:{sector})\b"
-        if re.search(rf"{named}(?:[\s-]+\w+){{0,2}}[\s-]+{_PRESET_NOUN}|{_PRESET_NOUN}\s*(?::|=|to|for|as|using|with|is)?\s*(?:the\s+|an?\s+)?{named}|{_PRESET_VERB}{named}(?:[\s-]+\w+){{0,2}}[\s-]+profile", text, re.IGNORECASE):
+        if re.search(rf"{named}(?:[\s_-]+\w+){{0,2}}[\s_-]+{_PRESET_NOUN}|{_PRESET_NOUN}\s*(?::|=|to|for|as|using|with|is)?\s*(?:the\s+|an?\s+)?{named}|{_PRESET_VERB}{named}(?:[\s_-]+\w+){{0,2}}[\s_-]+profile", text, re.IGNORECASE):
             result["preset"] = key
             break
 

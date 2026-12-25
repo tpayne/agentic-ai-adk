@@ -134,6 +134,9 @@ from process_toolkit.c2m2.etl import (
     etl_merge_c2m2_extractions as _etl_merge_c2m2_extractions,
     inspect_c2m2_directory_assets as _inspect_c2m2_directory_assets,
 )
+from process_toolkit.cyber_maturity.validation import (
+    CyberMaturityMissingCriticalDataError as _CyberMaturityMissingCriticalDataError,
+)
 from process_toolkit.c2m2.validation import (
     suggest_c2m2_rating as _suggest_c2m2_rating,
     summarize_c2m2_dimension_bottlenecks as _summarize_c2m2_dimension_bottlenecks,
@@ -1369,7 +1372,7 @@ def summarize_c2m2_dimension_bottlenecks(
 @mcp.tool
 def suggest_c2m2_rating(
     data: Optional[dict] = None,
-    interview_notes: str = "",
+    interview_notes: Optional[str] = None,
     session_id: Optional[str] = None,
 ) -> dict:
     """Computes an objective suggested C2M2 v2.1 rating (MIL0-MIL3, 0.0-3.0 scale) from saved
@@ -1377,7 +1380,7 @@ def suggest_c2m2_rating(
     with _session(session_id):
         if not data:
             data = dispatch.DOMAINS["c2m2"].load_context()
-        return _suggest_c2m2_rating(json_content=data, interview_notes=interview_notes)
+        return _suggest_c2m2_rating(json_content=data, interview_notes=interview_notes or "")
 
 
 @mcp.tool
@@ -1410,18 +1413,25 @@ def export_c2m2_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[dict] = None,
     session_id: Optional[str] = None,
-    blank_template: bool = False,
+    blank_template: Optional[bool] = False,
 ) -> dict:
     """Exports a bidirectional multi-tab C2M2 v2.1 Questionnaire & Scorecard workbook (.xlsx)."""
     with _session(session_id):
-        return _export_c2m2_spreadsheet(data=data, output_path=output_path, blank_template=blank_template)
+        try:
+            return _export_c2m2_spreadsheet(
+                data=data or None,
+                output_path=output_path,
+                blank_template=bool(blank_template),
+            )
+        except _CyberMaturityMissingCriticalDataError as exc:
+            return {"status": "ERROR", "error": str(exc)}
 
 
 @mcp.tool
 def import_c2m2_spreadsheet(
-    file_path: str,
-    persist: bool = True,
-    seed_from_baseline: bool = True,
+    file_path: Optional[str] = None,
+    persist: Optional[bool] = True,
+    seed_from_baseline: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
     """Imports a completed C2M2 v2.1 Questionnaire workbook (.xlsx) into c2m2_data.json.
@@ -1429,7 +1439,11 @@ def import_c2m2_spreadsheet(
     `file_path` may also be a folder that holds one completed workbook. Set `seed_from_baseline` to
     false for a new assessment, so nothing from the saved one is kept."""
     with _session(session_id):
-        return _import_c2m2_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
+        return _import_c2m2_spreadsheet(
+            file_path=file_path or "",
+            persist=True if persist is None else bool(persist),
+            seed_from_baseline=True if seed_from_baseline is None else bool(seed_from_baseline),
+        )
 
 
 @mcp.tool
@@ -1456,12 +1470,12 @@ def inspect_c2m2_directory_assets(
 @mcp.tool
 def etl_merge_c2m2_extractions(
     extractions: list[dict],
-    source_directory: str = "",
+    source_directory: Optional[str] = None,
     source_files: Optional[list[str]] = None,
     preparsed_xlsx_data: Optional[dict] = None,
     csv_telemetry_hints: Optional[dict] = None,
     base_data: Optional[dict] = None,
-    persist: bool = True,
+    persist: Optional[bool] = True,
     expected_chunk_count: Optional[int] = None,
     session_id: Optional[str] = None,
 ) -> dict:
@@ -1471,33 +1485,33 @@ def etl_merge_c2m2_extractions(
     with _session(session_id):
         return _etl_merge_c2m2_extractions(
             extractions=extractions,
-            source_directory=source_directory,
+            source_directory=source_directory or "",
             source_files=source_files,
             preparsed_xlsx_data=preparsed_xlsx_data,
             csv_telemetry_hints=csv_telemetry_hints,
             base_data=base_data,
-            persist=persist,
+            persist=True if persist is None else bool(persist),
             expected_chunk_count=expected_chunk_count,
         )
 
 
 @mcp.tool
 def update_c2m2_assessment(
-    update_request: str = "",
+    update_request: Optional[str] = None,
     field_updates: Optional[dict] = None,
     practice_updates: Optional[list[dict]] = None,
     dimension_updates: Optional[list[dict]] = None,
     findings_to_add: Optional[list[dict]] = None,
     recommendations_to_add: Optional[list[dict]] = None,
     interview_updates: Optional[list[dict]] = None,
-    apply_suggested_ratings: bool = False,
-    interview_notes: str = "",
+    apply_suggested_ratings: Optional[bool] = False,
+    interview_notes: Optional[str] = None,
     exclude_areas: Optional[list[str]] = None,
     include_areas: Optional[list[str]] = None,
-    filter_uncovered: bool = False,
-    regenerate_report: bool = True,
-    regenerate_deck: bool = True,
-    regenerate_spreadsheet: bool = True,
+    filter_uncovered: Optional[bool] = False,
+    regenerate_report: Optional[bool] = True,
+    regenerate_deck: Optional[bool] = True,
+    regenerate_spreadsheet: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
     """Updates the session's saved C2M2 assessment (strictly enforcing 0-3 MIL and 0-4 dimension scales;
@@ -1509,48 +1523,49 @@ def update_c2m2_assessment(
     They set the objective's MIL and override a typed score, which is reported in `warnings`."""
     with _session(session_id):
         return _update_c2m2_assessment(
-            update_request=update_request,
+            update_request=update_request or "",
             field_updates=field_updates,
             practice_updates=practice_updates,
             dimension_updates=dimension_updates,
             findings_to_add=findings_to_add,
             recommendations_to_add=recommendations_to_add,
             interview_updates=interview_updates,
-            apply_suggested_ratings=apply_suggested_ratings,
-            interview_notes=interview_notes,
+            apply_suggested_ratings=bool(apply_suggested_ratings),
+            interview_notes=interview_notes or "",
             exclude_areas=exclude_areas,
             include_areas=include_areas,
-            filter_uncovered=filter_uncovered,
-            regenerate_report=regenerate_report,
-            regenerate_deck=regenerate_deck,
-            regenerate_spreadsheet=regenerate_spreadsheet,
+            filter_uncovered=bool(filter_uncovered),
+            regenerate_report=True if regenerate_report is None else bool(regenerate_report),
+            regenerate_deck=True if regenerate_deck is None else bool(regenerate_deck),
+            regenerate_spreadsheet=True if regenerate_spreadsheet is None else bool(regenerate_spreadsheet),
         )
 
 
 @mcp.tool
 def next_c2m2_assessment_question(
+    data: Optional[dict] = None,
     scope_areas: Optional[list[str]] = None,
     session_id: Optional[str] = None,
 ) -> dict:
     """Returns the next outstanding C2M2 v2.1 guided self-assessment question, with the domain's
     individual practices (ID, MIL, summary, saved response) and the response scale."""
     with _session(session_id):
-        return _next_c2m2_assessment_question(scope_areas=scope_areas)
+        return _next_c2m2_assessment_question(scope_areas=scope_areas, data=data or None)
 
 
 @mcp.tool
 def record_c2m2_interview_response(
-    step_id: str = "",
-    response_status: str = "answered",
-    answer_text: str = "",
+    step_id: Optional[str] = None,
+    response_status: Optional[str] = "answered",
+    answer_text: Optional[str] = None,
     field_updates: Optional[dict] = None,
     practice_updates: Optional[list[dict]] = None,
     dimension_updates: Optional[list[dict]] = None,
     findings_to_add: Optional[list[dict]] = None,
     interview_updates: Optional[list[dict]] = None,
     scope_areas: Optional[list[str]] = None,
-    organization_name: str = "",
-    finalize_and_generate: bool = False,
+    organization_name: Optional[str] = None,
+    finalize_and_generate: Optional[bool] = False,
     session_id: Optional[str] = None,
 ) -> dict:
     """Records one turn of a guided C2M2 v2.1 SME self-assessment interview. Practice responses may be
@@ -1558,17 +1573,17 @@ def record_c2m2_interview_response(
     ({"practice_responses.ASSET-1a": "Largely Implemented"})."""
     with _session(session_id):
         return _record_c2m2_interview_response(
-            step_id=step_id,
-            response_status=response_status,
-            answer_text=answer_text,
+            step_id=step_id or "",
+            response_status=response_status or "answered",
+            answer_text=answer_text or "",
             field_updates=field_updates,
             practice_updates=practice_updates,
             dimension_updates=dimension_updates,
             findings_to_add=findings_to_add,
             interview_updates=interview_updates,
             scope_areas=scope_areas,
-            organization_name=organization_name,
-            finalize_and_generate=finalize_and_generate,
+            organization_name=organization_name or "",
+            finalize_and_generate=bool(finalize_and_generate),
         )
 
 
@@ -1601,7 +1616,7 @@ def summarize_nist_csf_dimension_bottlenecks(
 @mcp.tool
 def suggest_nist_csf_rating(
     data: Optional[dict] = None,
-    interview_notes: str = "",
+    interview_notes: Optional[str] = None,
     session_id: Optional[str] = None,
 ) -> dict:
     """Computes an objective suggested NIST CSF 2.0 rating (Tier 1-4, 1.0-4.0 scale) from saved
@@ -1609,7 +1624,7 @@ def suggest_nist_csf_rating(
     with _session(session_id):
         if not data:
             data = dispatch.DOMAINS["nist_csf"].load_context()
-        return _suggest_nist_csf_rating(json_content=data, interview_notes=interview_notes)
+        return _suggest_nist_csf_rating(json_content=data, interview_notes=interview_notes or "")
 
 
 @mcp.tool
@@ -1642,18 +1657,25 @@ def export_nist_csf_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[dict] = None,
     session_id: Optional[str] = None,
-    blank_template: bool = False,
+    blank_template: Optional[bool] = False,
 ) -> dict:
     """Exports a bidirectional multi-tab NIST CSF 2.0 Questionnaire & Scorecard workbook (.xlsx)."""
     with _session(session_id):
-        return _export_nist_csf_spreadsheet(data=data, output_path=output_path, blank_template=blank_template)
+        try:
+            return _export_nist_csf_spreadsheet(
+                data=data or None,
+                output_path=output_path,
+                blank_template=bool(blank_template),
+            )
+        except _CyberMaturityMissingCriticalDataError as exc:
+            return {"status": "ERROR", "error": str(exc)}
 
 
 @mcp.tool
 def import_nist_csf_spreadsheet(
-    file_path: str,
-    persist: bool = True,
-    seed_from_baseline: bool = True,
+    file_path: Optional[str] = None,
+    persist: Optional[bool] = True,
+    seed_from_baseline: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
     """Imports a completed NIST CSF 2.0 Questionnaire workbook (.xlsx) into nist_csf_data.json.
@@ -1661,7 +1683,11 @@ def import_nist_csf_spreadsheet(
     `file_path` may also be a folder that holds one completed workbook. Set `seed_from_baseline` to
     false for a new assessment, so nothing from the saved one is kept."""
     with _session(session_id):
-        return _import_nist_csf_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
+        return _import_nist_csf_spreadsheet(
+            file_path=file_path or "",
+            persist=True if persist is None else bool(persist),
+            seed_from_baseline=True if seed_from_baseline is None else bool(seed_from_baseline),
+        )
 
 
 @mcp.tool
@@ -1688,12 +1714,12 @@ def inspect_nist_csf_directory_assets(
 @mcp.tool
 def etl_merge_nist_csf_extractions(
     extractions: list[dict],
-    source_directory: str = "",
+    source_directory: Optional[str] = None,
     source_files: Optional[list[str]] = None,
     preparsed_xlsx_data: Optional[dict] = None,
     csv_telemetry_hints: Optional[dict] = None,
     base_data: Optional[dict] = None,
-    persist: bool = True,
+    persist: Optional[bool] = True,
     expected_chunk_count: Optional[int] = None,
     session_id: Optional[str] = None,
 ) -> dict:
@@ -1702,96 +1728,97 @@ def etl_merge_nist_csf_extractions(
     with _session(session_id):
         return _etl_merge_nist_csf_extractions(
             extractions=extractions,
-            source_directory=source_directory,
+            source_directory=source_directory or "",
             source_files=source_files,
             preparsed_xlsx_data=preparsed_xlsx_data,
             csv_telemetry_hints=csv_telemetry_hints,
             base_data=base_data,
-            persist=persist,
+            persist=True if persist is None else bool(persist),
             expected_chunk_count=expected_chunk_count,
         )
 
 
 @mcp.tool
 def update_nist_csf_assessment(
-    update_request: str = "",
+    update_request: Optional[str] = None,
     field_updates: Optional[dict] = None,
     category_updates: Optional[list[dict]] = None,
     dimension_updates: Optional[list[dict]] = None,
     findings_to_add: Optional[list[dict]] = None,
     recommendations_to_add: Optional[list[dict]] = None,
     interview_updates: Optional[list[dict]] = None,
-    apply_suggested_ratings: bool = False,
-    interview_notes: str = "",
+    apply_suggested_ratings: Optional[bool] = False,
+    interview_notes: Optional[str] = None,
     exclude_areas: Optional[list[str]] = None,
     include_areas: Optional[list[str]] = None,
-    filter_uncovered: bool = False,
-    regenerate_report: bool = True,
-    regenerate_deck: bool = True,
-    regenerate_spreadsheet: bool = True,
+    filter_uncovered: Optional[bool] = False,
+    regenerate_report: Optional[bool] = True,
+    regenerate_deck: Optional[bool] = True,
+    regenerate_spreadsheet: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
     """Updates the session's saved NIST CSF 2.0 assessment (strictly enforcing 1-4 Tier and 0-4 dimension scales;
     refusing off-scale scores without saving) and regenerates Word/PPTX/Excel in lockstep."""
     with _session(session_id):
         return _update_nist_csf_assessment(
-            update_request=update_request,
+            update_request=update_request or "",
             field_updates=field_updates,
             category_updates=category_updates,
             dimension_updates=dimension_updates,
             findings_to_add=findings_to_add,
             recommendations_to_add=recommendations_to_add,
             interview_updates=interview_updates,
-            apply_suggested_ratings=apply_suggested_ratings,
-            interview_notes=interview_notes,
+            apply_suggested_ratings=bool(apply_suggested_ratings),
+            interview_notes=interview_notes or "",
             exclude_areas=exclude_areas,
             include_areas=include_areas,
-            filter_uncovered=filter_uncovered,
-            regenerate_report=regenerate_report,
-            regenerate_deck=regenerate_deck,
-            regenerate_spreadsheet=regenerate_spreadsheet,
+            filter_uncovered=bool(filter_uncovered),
+            regenerate_report=True if regenerate_report is None else bool(regenerate_report),
+            regenerate_deck=True if regenerate_deck is None else bool(regenerate_deck),
+            regenerate_spreadsheet=True if regenerate_spreadsheet is None else bool(regenerate_spreadsheet),
         )
 
 
 @mcp.tool
 def next_nist_csf_assessment_question(
+    data: Optional[dict] = None,
     scope_areas: Optional[list[str]] = None,
     session_id: Optional[str] = None,
 ) -> dict:
     """Returns the next outstanding NIST CSF 2.0 guided self-assessment question."""
     with _session(session_id):
-        return _next_nist_csf_assessment_question(scope_areas=scope_areas)
+        return _next_nist_csf_assessment_question(scope_areas=scope_areas, data=data or None)
 
 
 @mcp.tool
 def record_nist_csf_interview_response(
-    step_id: str = "",
-    response_status: str = "answered",
-    answer_text: str = "",
+    step_id: Optional[str] = None,
+    response_status: Optional[str] = "answered",
+    answer_text: Optional[str] = None,
     field_updates: Optional[dict] = None,
     category_updates: Optional[list[dict]] = None,
     dimension_updates: Optional[list[dict]] = None,
     findings_to_add: Optional[list[dict]] = None,
     interview_updates: Optional[list[dict]] = None,
     scope_areas: Optional[list[str]] = None,
-    organization_name: str = "",
-    finalize_and_generate: bool = False,
+    organization_name: Optional[str] = None,
+    finalize_and_generate: Optional[bool] = False,
     session_id: Optional[str] = None,
 ) -> dict:
     """Records one turn of a guided NIST CSF 2.0 SME self-assessment interview."""
     with _session(session_id):
         return _record_nist_csf_interview_response(
-            step_id=step_id,
-            response_status=response_status,
-            answer_text=answer_text,
+            step_id=step_id or "",
+            response_status=response_status or "answered",
+            answer_text=answer_text or "",
             field_updates=field_updates,
             category_updates=category_updates,
             dimension_updates=dimension_updates,
             findings_to_add=findings_to_add,
             interview_updates=interview_updates,
             scope_areas=scope_areas,
-            organization_name=organization_name,
-            finalize_and_generate=finalize_and_generate,
+            organization_name=organization_name or "",
+            finalize_and_generate=bool(finalize_and_generate),
         )
 
 

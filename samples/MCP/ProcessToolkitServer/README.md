@@ -24,7 +24,7 @@ one tool per domain per operation:
 | `load_template(schema_type)` | The blank/example JSON shape for that domain. |
 | `load_context(schema_type, session_id?)` | The currently saved JSON for that domain within a session (or the template, if nothing saved yet). |
 | `validate_json(schema_type, data)` | Structural validation only -- `{"valid": bool, "issues": [...]}`. Never checks factual correctness. |
-| `persist_json(schema_type, data, session_id?)` | Writes `data` as the domain's baseline. Validates first for `design`/`enterprise_architecture`/`process` (each has a native `persist_final_*` in process_toolkit that does); `requirements`/`proposal_response`/`test_specification` are plain, zero-validation writes, matching process_toolkit's own `save_*` functions exactly (their own docstrings document this as intentional -- an in-progress draft can be saved before it passes `validate_json`'s structural checks). Call `validate_json` separately first if you want to know before persisting. |
+| `persist_json(schema_type, data, session_id?)` | Writes `data` as the domain's baseline. Validates first for `design`/`enterprise_architecture`/`itsm`/`finops`/`itsm_maturity`/`c2m2`/`nist_csf`/`process` (each has a native `persist_final_*` in process_toolkit that does); `requirements`/`proposal_response`/`test_specification` are plain, zero-validation writes, matching process_toolkit's own `save_*` functions exactly (their own docstrings document this as intentional -- an in-progress draft can be saved before it passes `validate_json`'s structural checks). Call `validate_json` separately first if you want to know before persisting. |
 | `generate_document(schema_type, session_id?, variant?, process_name?)` | Renders the Word document(s) from the persisted baseline. `variant` matters only for `design` (`"hld"\|"lld"\|"both"`) and `enterprise_architecture` (`"vision"\|"definition"\|"both"`). Returns the produced file(s) as base64. |
 | `generate_executive_deck(schema_type?, session_id?, process_name?)` | Generates a professional 16:9 widescreen PowerPoint presentation deck (`.pptx`) with native charts, KPI cards, structured tables, and phased roadmap timeline from the persisted session data (FinOps, Design, Process, Enterprise Architecture, etc.). Returns the produced deck as base64. |
 | `generate_diagram(schema_type, session_id?)` | Renders the whole-document flow/architecture diagram -- only meaningful for `design` and `process`. Every other `schema_type` returns `{"diagram": null}` with a `NOT_APPLICABLE` message rather than fabricating one. |
@@ -201,7 +201,7 @@ it and confirm it's a real, non-empty document.
 uv run pytest
 ```
 
-Four test files covering unit, helper, dispatch, MCP protocol, and domain tool integration:
+Five test files covering unit, helper, dispatch, MCP protocol, and domain tool integration:
 
 | File | Level | Covers |
 | --- | --- | --- |
@@ -209,6 +209,7 @@ Four test files covering unit, helper, dispatch, MCP protocol, and domain tool i
 | `tests/test_server_helpers.py` | Unit | `server.py`'s internal helpers (`_domain_or_error`, `_session`, `_snapshot_mtimes`/`_new_or_changed`, `_encode_file`, `_safe_artifact_path`, `_rate_limit_client_id`, `_rate_limiting_enabled`, `_parse_args`'s SSL-flag validation, `_uvicorn_ssl_config`) called directly as plain Python functions, plus the `ToolCallRateLimitingMiddleware` class exercised against short-lived, dedicated FastMCP instances (never the shared `server.mcp` singleton -- see `tests/conftest.py`'s own comment for why). |
 | `tests/test_dispatch.py` | Unit | `dispatch.py`'s `DOMAINS` table (every domain has the right callables, variant-kwarg/diagram flags match reality) and the `_validate_then_save`/`generate_document_for` composition helpers, using stub validate/save functions rather than real domain logic. |
 | `tests/test_new_tools.py` | Integration (domain tools) | FinOps, Vendor-Neutral ITSM Maturity, objective maturity rating (`suggest_*_maturity_rating`), consistency gates (`validate_*_consistency`), Visio/MSPDI export, image import, and Agentic Web discovery tools. |
+| `tests/test_cyber_maturity_tools.py` | Integration (C2M2 & NIST CSF 2.0 MCP tools) | All 24 C2M2 v2.1 and NIST CSF 2.0 MCP tools, `data={}`/missing-baseline error handling, null-argument schema tolerance, baselines, Word reports, and executive decks over `fastmcp.Client`. |
 
 The unit layer caught a real bug during development: `_session`'s
 `try/except` originally wrapped the *call* to `paths.use_session(session_id)`
@@ -226,7 +227,9 @@ This MCP server is an independent, MIT-licensed open-source integration layer.
 All referenced third-party frameworks, standards, and trademarks—including **ITIL®**
 (PeopleCert / AXELOS Limited), **ISO®** (International Organization for Standardization),
 **TOGAF®** (The Open Group), **FinOps®** (FinOps Foundation / The Linux Foundation),
-**SAFe®** (Scaled Agile, Inc.), and **KCS®** (Consortium for Service Innovation)—remain
+**SAFe®** (Scaled Agile, Inc.), **KCS®** (Consortium for Service Innovation), **C2M2**
+(U.S. Department of Energy / CESER & Carnegie Mellon University SEI), and **NIST CSF 2.0**
+(National Institute of Standards and Technology)—remain
 the property of their respective owners. This server and its generated outputs are not
 affiliated with, endorsed by, sponsored by, or certified by any of these organizations.
 See [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md) for full notices.

@@ -11,8 +11,11 @@ from process_toolkit.cyber_maturity.interview import (
 from .taxonomy import C2M2_SPEC
 
 
-def next_c2m2_assessment_question(scope_areas: Optional[List[str]] = None) -> Dict[str, Any]:
-    return _next_q(C2M2_SPEC, scope_areas=scope_areas)
+def next_c2m2_assessment_question(
+    scope_areas: Optional[List[str]] = None,
+    data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    return _next_q(C2M2_SPEC, scope_areas=scope_areas, data=data)
 
 
 def record_c2m2_interview_response(

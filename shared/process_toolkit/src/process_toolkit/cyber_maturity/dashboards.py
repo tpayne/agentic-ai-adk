@@ -88,7 +88,7 @@ def card_height(domain: Dict[str, Any]) -> float:
     return _HEAD + _ROW * len(rated_items(domain)) + 0.25
 
 
-def _draw_card(fig: Any, spec: CyberFrameworkSpec, dom: Dict[str, Any], left: float, bottom: float, width: float, height: float) -> None:
+def _draw_card(fig: Any, spec: CyberFrameworkSpec, dom: Dict[str, Any], left: float, bottom: float, width: float, height: float, display_weight: Optional[float] = None) -> None:
     ax = _inch_axes(fig, left, bottom, width, height)
     _box(ax, 0.02, 0.02, width - 0.04, height - 0.04, "white", _BORDER, 1.1)
     _box(ax, 0.02, height - 0.09, width - 0.04, 0.07, dom["color_hex"], r=0.02)
@@ -96,7 +96,8 @@ def _draw_card(fig: Any, spec: CyberFrameworkSpec, dom: Dict[str, Any], left: fl
     title = textwrap.fill(dom["display_name"], int((width - 2.0) * 11.5))
     ax.text(0.15, height - 0.2, title, ha="left", va="top", fontsize=9.2, fontweight="bold", color=_NAVY, linespacing=1.05)
     lines = title.count("\n") + 1
-    ax.text(0.15, height - 0.27 - lines * 0.145, f"{dom['code']}  |  {dom['current_maturity']}  |  Weight {dom['weight']:.1f}%",
+    w_pct = dom["weight"] if display_weight is None else display_weight
+    ax.text(0.15, height - 0.27 - lines * 0.145, f"{dom['code']}  |  {dom['current_maturity']}  |  Weight {w_pct:.1f}%",
             ha="left", va="top", fontsize=7.4, color=_SLATE)
     _gauge(ax, spec, width - 1.4, height - 0.68, 0.38, dom["current_score"], "#3B7CB8", "CURRENT", dom.get("benchmark_score"))
     if dom.get("target_score") is not None:
@@ -129,6 +130,7 @@ def _legend(ax: Any, x: float, y: float, spec: CyberFrameworkSpec, starred: bool
 def render_dashboard(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: str, columns: int, per_page: int, name: str) -> List[str]:
     """Pages of domain cards: gauges on top, one current/target bar pair per item."""
     domains = assessed_domains(profile)
+    total_w = sum(float(d.get("weight") or 0.0) for d in domains)
     pages = []
     for start in range(0, len(domains), per_page):
         part = domains[start:start + per_page]
@@ -147,18 +149,22 @@ def render_dashboard(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir:
         for row, height in zip(rows, heights):
             y -= height
             for c, dom in enumerate(row):
-                _draw_card(fig, spec, dom, gap + c * (card_w + gap), y, card_w, height)
+                disp_w = (float(dom["weight"]) * 100.0 / total_w) if total_w > 0 else float(dom["weight"])
+                _draw_card(fig, spec, dom, gap + c * (card_w + gap), y, card_w, height, display_weight=disp_w)
             y -= gap
         pages.append(_save(spec, fig, out_dir, f"{name}_{len(pages) + 1}"))
     return pages
 
 
 def render_domain_cards(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: str) -> Dict[str, str]:
+    domains = assessed_domains(profile)
+    total_w = sum(float(d.get("weight") or 0.0) for d in domains)
     cards = {}
-    for dom in assessed_domains(profile):
+    for dom in domains:
         width, height = 6.6, card_height(dom)
         fig = plt.figure(figsize=(width, height), dpi=180, facecolor="white")
-        _draw_card(fig, spec, dom, 0, 0, width, height)
+        disp_w = (float(dom["weight"]) * 100.0 / total_w) if total_w > 0 else float(dom["weight"])
+        _draw_card(fig, spec, dom, 0, 0, width, height, display_weight=disp_w)
         path = os.path.join(out_dir, f"{spec.schema_type}_card_{dom['key']}.png")
         fig.savefig(path, dpi=180, facecolor="white")
         plt.close(fig)

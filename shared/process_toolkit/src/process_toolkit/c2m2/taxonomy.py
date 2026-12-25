@@ -462,8 +462,11 @@ C2M2_PRESET_ALIASES: Dict[str, str] = {
     "ics": "critical_infrastructure_ot",
     "energy": "critical_infrastructure_ot",
     "utilities": "critical_infrastructure_ot",
+    "critical_infrastructure": "critical_infrastructure_ot",
     "banking": "regulated_banking",
+    "financial": "regulated_banking",
     "financial_services": "regulated_banking",
+    "regulated_financial": "regulated_banking",
     "health": "healthcare",
     "saas": "cloud_saas_digital",
     "cloud": "cloud_saas_digital",
@@ -554,7 +557,7 @@ C2M2_QUESTIONNAIRE_TABS: Tuple[Dict[str, Any], ...] = (
     },
     {
         "tab_id": "third_workforce_arch_prog",
-        "title": "3rd-Party, Workforce, Arch & Prog",
+        "title": "TPRM, Workforce, Arch & Prog",
         "tab_color": "0D9488",
         "banner": "C2M2 DOMAINS 7–10: THIRD-PARTY RISK, WORKFORCE, ARCHITECTURE & PROGRAM",
         "items": [

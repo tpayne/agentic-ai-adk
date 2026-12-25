@@ -116,9 +116,10 @@ def _step_practices(spec: CyberFrameworkSpec, step: Dict[str, Any], data: Dict[s
 def next_assessment_question(
     spec: CyberFrameworkSpec,
     scope_areas: Optional[List[str]] = None,
+    data: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Returns the single next outstanding guided-interview question for `spec`."""
-    data = load_master_json(spec)
+    data = data if isinstance(data, dict) and data else load_master_json(spec)
     state = data.get("guided_interview_state") if isinstance(data.get("guided_interview_state"), dict) else {}
     effective_scope = scope_areas if scope_areas else state.get("scope_areas")
     active_steps = _resolve_active_steps(spec, effective_scope)

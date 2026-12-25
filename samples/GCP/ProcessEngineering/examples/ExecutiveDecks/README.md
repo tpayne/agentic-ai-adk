@@ -12,8 +12,8 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 |---|---|:---:|:---:|:---:|---|
 | **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 18 | 1 (+7 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
 | **[`itsm_maturity_assessment_executive_deck.pptx`](itsm_maturity_assessment_executive_deck.pptx)** | Vendor-Neutral Enterprise ITSM Maturity Assessment v2.0 (4 Domains × 24 Practices + Heatmap + Maturity Journey + Confidence/KPI Correlation + Top 5 Risks; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO) | 21 | 1 (+10 Dashboard Graphics) | 4 | [`examples/ITSM_Maturity/itsm_maturity_data.json`](../ITSM_Maturity/itsm_maturity_data.json) |
-| **[`c2m2_assessment_executive_deck.pptx`](c2m2_assessment_executive_deck.pptx)** | C2M2 v2.1 Cybersecurity Capability Maturity Assessment (10 Domains × 43 Objectives, MIL0–MIL3 0–3 scale + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI) | 12+ | Dashboard Graphics | 3+ | [`examples/C2M2/c2m2_data.json`](../C2M2/c2m2_data.json) |
-| **[`nist_csf_assessment_executive_deck.pptx`](nist_csf_assessment_executive_deck.pptx)** | NIST CSF 2.0 Cybersecurity Assessment (6 Core Functions × 22 Categories `GV.OC`–`RC.CO`, Tiers 1–4 1–4 scale + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by NIST) | 12+ | Dashboard Graphics | 3+ | [`examples/NIST_CSF/nist_csf_data.json`](../NIST_CSF/nist_csf_data.json) |
+| **[`c2m2_assessment_executive_deck.pptx`](c2m2_assessment_executive_deck.pptx)** | C2M2 v2.1 Cybersecurity Capability Maturity Assessment (10 Domains × 43 Objectives, MIL0–MIL3 0–3 scale + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI) | 27 | 1 (+12 Dashboard Graphics) | 6 | [`examples/C2M2/c2m2_data.json`](../C2M2/c2m2_data.json) |
+| **[`nist_csf_assessment_executive_deck.pptx`](nist_csf_assessment_executive_deck.pptx)** | NIST CSF 2.0 Cybersecurity Assessment (6 Core Functions × 22 Categories `GV.OC`–`RC.CO`, Tiers 1–4 1–4 scale + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by NIST) | 25 | 1 (+10 Dashboard Graphics) | 5 | [`examples/NIST_CSF/nist_csf_data.json`](../NIST_CSF/nist_csf_data.json) |
 | **[`architecture_hld_executive_deck.pptx`](architecture_hld_executive_deck.pptx)** | System Architecture & High-Level Design (HLD) | 10 | 1 | 2 | [`examples/HAMSAMHLD/design_data.json`](../HAMSAMHLD/design_data.json) |
 | **[`process_engineering_executive_deck.pptx`](process_engineering_executive_deck.pptx)** | Business Process Engineering & Optimization | 9 | 1 | 2 | [`examples/HAMCM/process_data.json`](../HAMCM/process_data.json) |
 | **[`enterprise_architecture_executive_deck.pptx`](enterprise_architecture_executive_deck.pptx)** | Enterprise Architecture (ADM Phase A–F) | 9 | 1 | 1 | [`examples/EnterpriseArchitecture/BackUpAWS/ea_data.json`](../EnterpriseArchitecture/BackUpAWS/ea_data.json) |
@@ -51,6 +51,20 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 - **Slides 14–17**: Domain Evaluations Matrix, Assessment Confidence & KPI Correlation, 5-Dimension Native Chart (0–20 pts), and 5-Dimension Radar
 - **Slides 18–21**: Top 5 Risks, Critical Operational Gaps, Impact vs. Effort Matrix, and Recommendations Backlog with Owners
 - **Slides 22–25**: Phased Roadmap, 3-Stage Adoption Playbook & OCM, Governance & Immediate Next Steps, and Summary & Q&A
+
+### 1c. `c2m2_assessment_executive_deck.pptx`
+> *Framework & Attribution Notice: Independent MIT-licensed utility structured around U.S. DOE C2M2 v2.1 public-domain concepts (10 Domains, 43 Objectives, MIL0–MIL3). Not affiliated with, endorsed by, sponsored by, or certified by U.S. DOE, CESER, or CMU SEI.*
+- **Slides 1–4**: Executive Cover (MIL0–MIL3 Maturity Badge & Non-Endorsement Footnote), Dynamic Agenda, Executive Summary & Security KPIs, and Executive Briefing (Top 10 Questions)
+- **Slides 5–13**: C2M2 Maturity Overview vs. Illustrative Benchmark, 43-Objective Heatmap, Practice Self-Evaluation Summary, Maturity Journey, Multi-Period Trend, Scoring & Weighting Model, and Multi-Page Maturity Dashboard (10 Domains)
+- **Slides 14–19**: Indicative Value by Recommendation, 12-Month Modeled Scenario, Domain Evaluations Matrix, Evidence Confidence, Capability vs. KPI Correlation (Fragile Heroics / Paper Compliance), and 5-Dimension Capability Charts (Native Column + Radar)
+- **Slides 20–27**: Top 5 Cyber Risks, Critical Findings, Impact vs. Effort Matrix, Recommendations Backlog, Phased Remediation Roadmap, Adoption Playbook, Governance & Immediate Next Steps, and Summary & Q&A
+
+### 1d. `nist_csf_assessment_executive_deck.pptx`
+> *Framework & Attribution Notice: Independent MIT-licensed utility structured around NIST CSF 2.0 (NIST CSWP 29) public-domain concepts (6 Functions, 22 Categories, Tiers 1–4). Not affiliated with, endorsed by, sponsored by, or certified by NIST.*
+- **Slides 1–4**: Executive Cover (Tier 1–4 Maturity Badge & Non-Endorsement Footnote), Dynamic Agenda, Executive Summary & Security KPIs, and Executive Briefing (Top 10 Questions)
+- **Slides 5–11**: NIST CSF 2.0 Maturity Overview vs. Illustrative Benchmark, 22-Category Heatmap (`GV.OC`–`RC.CO`), Maturity Journey, Multi-Period Trend, Scoring & Weighting Model, and Multi-Page Maturity Dashboard (6 Functions)
+- **Slides 12–17**: Indicative Value by Recommendation, 12-Month Modeled Scenario, Function Evaluations Matrix, Evidence Confidence, Capability vs. KPI Correlation (Fragile Heroics / Paper Compliance), and 5-Dimension Capability Charts (Native Column + Radar)
+- **Slides 18–25**: Top 5 Cyber Risks, Critical Findings, Impact vs. Effort Matrix, Recommendations Backlog, Phased Remediation Roadmap, Adoption Playbook, Governance & Immediate Next Steps, and Summary & Q&A
 
 ### 2. `architecture_hld_executive_deck.pptx`
 - **Slide 1**: Cover with Architecture Style Kicker, Lead Architect, and ARB Approval Badge

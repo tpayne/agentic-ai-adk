@@ -26,7 +26,7 @@ class EtlMergeC2m2ExtractionsCodedTool(CodedTool):
             preparsed_xlsx_data=args.get("preparsed_xlsx_data"),
             csv_telemetry_hints=args.get("csv_telemetry_hints"),
             base_data=args.get("base_data"),
-            persist=args.get("persist", True),
+            persist=args.get("persist") is not False,
             expected_chunk_count=args.get("expected_chunk_count"),
         )
 

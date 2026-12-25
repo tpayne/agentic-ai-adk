@@ -11,13 +11,16 @@ from process_interface import config, paths, _transport
 __all__ = ["next_c2m2_assessment_question", "record_c2m2_interview_response"]
 
 
-def next_c2m2_assessment_question(scope_areas: Optional[List[str]] = None) -> Dict[str, Any]:
+def next_c2m2_assessment_question(
+    scope_areas: Optional[List[str]] = None,
+    data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     if config.is_mcp_mode():
         return _transport.call(
             "next_c2m2_assessment_question",
-            {"scope_areas": scope_areas, "session_id": paths.current_session_id()},
+            {"data": data, "scope_areas": scope_areas, "session_id": paths.current_session_id()},
         )
-    return _toolkit_next(scope_areas=scope_areas)
+    return _toolkit_next(scope_areas=scope_areas, data=data)
 
 
 def record_c2m2_interview_response(

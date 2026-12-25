@@ -5692,10 +5692,14 @@ SUPPORTED_DECK_SCHEMA_TYPES = frozenset({
     "c2m2",
     "c2m2_maturity",
     "c2m2_assessment",
+    "cyber_c2m2",
     "nist_csf",
     "nist_csf_2",
     "nist_csf_2_0",
     "csf",
+    "csf_2",
+    "nist_csf_maturity",
+    "nist_csf_assessment",
     "design",
     "enterprise_architecture",
     "ea",
@@ -5759,12 +5763,12 @@ def create_executive_deck(
     if resolved_type in ("itsm_maturity", "smm", "itsm_assessment"):
         data = load_master_itsm_maturity_json()
         return generate_itsm_maturity_deck(data, process_name)
-    elif resolved_type in ("c2m2", "c2m2_maturity", "c2m2_assessment"):
+    elif resolved_type in ("c2m2", "c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
         from process_toolkit.c2m2.taxonomy import C2M2_SPEC
         from process_toolkit.cyber_maturity.deck import generate_cyber_deck
         from process_toolkit.schema.c2m2_json import load_master_c2m2_json
         return generate_cyber_deck(C2M2_SPEC, load_master_c2m2_json(), process_name)
-    elif resolved_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf"):
+    elif resolved_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
         from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
         from process_toolkit.cyber_maturity.deck import generate_cyber_deck
         from process_toolkit.schema.nist_csf_json import load_master_nist_csf_json

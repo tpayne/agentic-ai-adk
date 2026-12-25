@@ -27,13 +27,13 @@ POST   /chat/stream              same body; text/event-stream of progress/delta/
 DELETE /chat/<session_id>       -> {"status": "ok", "session_id": "...", "cleared": true|false}
 GET    /artifacts/<name>        "process", "design", "requirements", "proposal_response",
                                  "test_specification", "portfolio_backlog", "enterprise_architecture",
-                                 "itsm", "finops", or "itsm_maturity" ->
+                                 "itsm", "finops", "itsm_maturity", "c2m2", or "nist_csf" ->
                                  {"status": "ok", "name": "...", "data": {...the parsed
                                  output/process_data.json / design_data.json /
                                  requirements_summary.json / proposal_response.json /
                                  test_specification.json / portfolio_backlog.json /
                                  ea_data.json / itsm_data.json / finops_data.json /
-                                 itsm_maturity_data.json...}};
+                                 itsm_maturity_data.json / c2m2_data.json / nist_csf_data.json...}};
                                  "cloudarch" -> same envelope, but "data" is the raw
                                  output/cloudarch_drawio.xml TEXT instead of parsed JSON; 404 if
                                  that pipeline hasn't produced an artifact yet

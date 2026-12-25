@@ -588,9 +588,9 @@ def _validator_for_schema(schema_type: str):
         return _validate_finops_json
     if schema_type in ("itsm_maturity", "smm", "itsm_assessment"):
         return _validate_itsm_maturity_json
-    if schema_type in ("c2m2", "c2m2_maturity", "c2m2_assessment"):
+    if schema_type in ("c2m2", "c2m2_maturity", "c2m2_assessment", "cyber_c2m2"):
         return _validate_c2m2_json
-    if schema_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf"):
+    if schema_type in ("nist_csf", "nist_csf_2", "nist_csf_2_0", "csf", "csf_2", "nist_csf_maturity", "nist_csf_assessment"):
         return _validate_nist_csf_json
     return _validate_process_json
 
@@ -620,10 +620,14 @@ def _paths_for_schema(schema_type: str) -> dict:
         "c2m2": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
         "c2m2_maturity": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
         "c2m2_assessment": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
+        "cyber_c2m2": ("c2m2_data.json", ".c2m2_data.lock", "c2m2_template.json", "c2m2_data_raw.json"),
         "nist_csf": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
         "nist_csf_2": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
         "nist_csf_2_0": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
         "csf": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "csf_2": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "nist_csf_maturity": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
+        "nist_csf_assessment": ("nist_csf_data.json", ".nist_csf_data.lock", "nist_csf_template.json", "nist_csf_data_raw.json"),
         "itsm": ("itsm_data.json", ".itsm_data.lock", "itsm_template.json", "itsm_data_raw.json"),
         "enterprise_architecture": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),
         "ea": ("ea_data.json", ".ea_data.lock", "ea_template.json", "ea_data_raw.json"),

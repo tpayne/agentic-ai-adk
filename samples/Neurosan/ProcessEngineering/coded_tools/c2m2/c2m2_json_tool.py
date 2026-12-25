@@ -128,9 +128,9 @@ class UpdateC2m2AssessmentCodedTool(CodedTool):
             exclude_areas=args.get("exclude_areas"),
             include_areas=args.get("include_areas"),
             filter_uncovered=bool(args.get("filter_uncovered", False)),
-            regenerate_report=args.get("regenerate_report", True),
-            regenerate_deck=args.get("regenerate_deck", True),
-            regenerate_spreadsheet=args.get("regenerate_spreadsheet", True),
+            regenerate_report=args.get("regenerate_report") is not False,
+            regenerate_deck=args.get("regenerate_deck") is not False,
+            regenerate_spreadsheet=args.get("regenerate_spreadsheet") is not False,
         )
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:

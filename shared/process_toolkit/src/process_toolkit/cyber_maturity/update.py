@@ -323,10 +323,10 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
 
     _set_kpi("critical_vuln_patch_sla_percentage", r"critical\s+vuln(?:erability)?\s+(?:patch|remediation)?\s*sla|patch\s+sla")
     _set_kpi("mfa_coverage_percentage", r"mfa\s+coverage|phishing[\s-]resistant\s+mfa|\bmfa\b")
-    _set_kpi("edr_siem_asset_coverage_percentage", r"edr\s*/?\s*siem\s+coverage|edr\s+coverage|siem\s+coverage|endpoint\s+telemetry")
+    _set_kpi("edr_siem_asset_coverage_percentage", r"edr\s*/?\s*siem\s+(?:asset\s+)?coverage|edr\s+coverage|siem\s+(?:log(?:\s+source)?\s+)?coverage|log\s+source\s+coverage|endpoint\s+telemetry")
     _set_kpi("privileged_access_pam_percentage", r"pam\s+coverage|privileged\s+access\s+(?:pam|vaulted)")
     _set_kpi("phishing_simulation_click_rate_percentage", r"phishing\s+(?:simulation\s+)?click\s+rate")
-    _set_kpi("backup_recovery_test_success_percentage", r"backup\s+recovery\s+(?:test\s+)?(?:pass|success)|immutable\s+backup")
+    _set_kpi("backup_recovery_test_success_percentage", r"(?:verified\s+)?backup\s+(?:recovery|restore)\s+(?:test\s+)?(?:pass|success|rate|verification)|immutable\s+backup")
     _set_kpi("third_party_tier1_assessed_percentage", r"third[\s-]party\s+(?:tier[\s-]?1\s+)?assessed|vendor\s+assessment\s+coverage")
     _set_kpi("asset_inventory_completeness_percentage", r"asset\s+inventory\s+(?:completeness|coverage)")
     _set_kpi("mttd_hours", r"\bmttd\b|mean\s+time\s+to\s+detect", unit="hrs")

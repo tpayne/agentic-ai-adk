@@ -163,6 +163,10 @@ def resolve_areas(spec: CyberFrameworkSpec, terms: Optional[Iterable[Any]]) -> T
     for term in terms or ():
         if not norm(term):
             continue
+        ids = item_ids_in(spec, term)
+        if ids:
+            items.update(ids)
+            continue
         d_key = find_domain(spec, term)
         if d_key:
             domains.add(d_key)
