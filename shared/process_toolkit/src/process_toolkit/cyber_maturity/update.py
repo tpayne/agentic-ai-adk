@@ -26,12 +26,12 @@ from .areas import find_domain, find_item, norm
 from .json_store import load_master_json, persist_final_json
 from .parsing import TIME_UNIT, kpi_range_issue, parse_incident_count, parse_money_to_usd, parse_numeric_kpi, to_hours
 from .practice_evaluation import (
-    RESPONSES_KEY,
     apply_practice_ratings,
     overridden_scores,
     response_issues,
     responses_from_text,
     set_response,
+    unknown_ids_in_text,
 )
 from .spec import CYBER_DIMENSION_KEYS, CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import (
@@ -198,9 +198,9 @@ def set_kpi_value(spec: CyberFrameworkSpec, data: Dict[str, Any], field: str, va
 def set_field(spec: CyberFrameworkSpec, data: Dict[str, Any], path: str, value: Any) -> None:
     """Sets one dotted field, applying what the field means: KPIs, presets and level names."""
     leaf = path.split(".")[-1]
-    if path.startswith(f"{RESPONSES_KEY}."):
+    if path.startswith(f"{spec.responses_key}."):
         given = value if isinstance(value, dict) else {"response": value}
-        set_response(spec, data, leaf, given.get("response"), str(given.get("notes") or ""))
+        set_response(spec, data, path.split(".", 1)[1], given.get("response"), str(given.get("notes") or ""))
     elif leaf in CYBER_OPERATIONAL_KPI_BENCHMARKS and path.split(".")[0] in ("operational_kpis", spec.domains_key):
         set_kpi_value(spec, data, leaf, value)
     elif path == f"{spec.weights_key}.preset" and value:
@@ -309,7 +309,7 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
     inferred: Dict[str, Any] = {}
     if not text:
         return inferred
-    inferred.update({f"{RESPONSES_KEY}.{i}": r for i, r in responses_from_text(spec, text).items()})
+    inferred.update({f"{spec.responses_key}.{i}": r for i, r in responses_from_text(spec, text).items()})
     mt = metric_clauses(text)
 
     def _set_kpi(kpi_field: str, label_re: str, unit: str = "%") -> None:
@@ -401,9 +401,9 @@ def _validate_field_updates(spec: CyberFrameworkSpec, field_updates: Optional[Di
         return errs
     valid_levels = {lvl.lower() for lvl in spec.maturity_levels}
     for path, val in field_updates.items():
-        if path.startswith(f"{RESPONSES_KEY}."):
+        if path.startswith(f"{spec.responses_key}."):
             given = val.get("response") if isinstance(val, dict) else val
-            errs.extend(response_issues(spec, {RESPONSES_KEY: [{"id": path.split(".", 1)[1], "response": given}]}))
+            errs.extend(response_issues(spec, {spec.responses_key: [{"id": path.split(".", 1)[1], "response": given}]}))
             continue
         if val is None or (isinstance(val, str) and not val.strip()):
             continue
@@ -691,6 +691,13 @@ def update_assessment(
         if item and derived is not None:
             stated.setdefault(item.id, derived)
     warnings = overridden_scores(spec, data, stated)
+    if update_request:
+        warnings += unknown_ids_in_text(spec, update_request)
+        if data == original:
+            warnings.append(
+                "This request changed nothing: its values were already saved, or its wording was not understood. "
+                "Send the change as structured updates if it is still needed."
+            )
 
     # 9. Sync typed executive numbers
     sync_typed_executive_fields(data, updated_fields)

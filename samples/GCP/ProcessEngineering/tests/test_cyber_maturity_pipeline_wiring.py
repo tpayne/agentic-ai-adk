@@ -138,3 +138,11 @@ def test_gcp_cyber_parity_guards_aliases_and_objective_rating():
     assert c_res["status"] == "SUCCESS" and 0.0 <= c_res["overall_suggested_score"] <= 3.0
     n_res = suggest_nist_csf_rating(interview_notes="Critical patch SLA is 60%, MFA coverage is 82%, backup restore verification is 75%.")
     assert n_res["status"] == "SUCCESS" and 1.0 <= n_res["overall_suggested_score"] <= 4.0
+
+
+def test_nist_csf_agents_know_the_subcategory_self_evaluation():
+    for name in ("nist_csf_agent", "chunk_extractor_agent"):
+        text = (GCP_ROOT / "instructions" / "nist_csf" / f"{name}.txt").read_text(encoding="utf-8")
+        assert "`subcategory_responses`" in text and "GV.OC-01" in text
+    text = (GCP_ROOT / "instructions" / "nist_csf" / "consultant_agent.txt").read_text(encoding="utf-8")
+    assert "SUBCATEGORY SELF-EVALUATION" in text and "NIST sets no rule" in text

@@ -805,7 +805,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     # -------------------------------------------------------------
     "nist_csf": AgentCard(
         name="nist_csf",
-        description="NIST CSF 2.0 aligned cybersecurity maturity assessment across 6 core functions (Govern, Identify, Protect, Detect, Respond, Recover), 22 official categories (GV.OC-RC.CO), Implementation Tiers 1-4, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by NIST), producing Word report, executive deck, and multi-tab Excel workbook.",
+        description="NIST CSF 2.0 aligned cybersecurity maturity assessment across 6 core functions (Govern, Identify, Protect, Detect, Respond, Recover), 22 official categories (GV.OC-RC.CO), an optional 106-subcategory self-evaluation, Implementation Tiers 1-4, 5 orthogonal dimensions, separated security KPIs, evidence confidence model, and industry profiles (independent; not affiliated with or endorsed by NIST), producing Word report, executive deck, and multi-tab Excel workbook.",
         category="nist_csf",
         agent_type="pipeline",
         inputs=["nist_csf_brief", "directory_context", "security_telemetry"],
@@ -816,7 +816,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
     "nist_csf_update": AgentCard(
         name="nist_csf_update",
-        description="State-aware updater for an existing NIST CSF 2.0 assessment that updates security KPIs, category/function tiers, category weights, or policies and regenerates Word/PPTX/Excel deliverables.",
+        description="State-aware updater for an existing NIST CSF 2.0 assessment that updates security KPIs, category/function tiers, individual subcategory responses, category weights, or policies and regenerates Word/PPTX/Excel deliverables.",
         category="nist_csf",
         agent_type="pipeline",
         inputs=["nist_csf_artifacts", "modification_request"],
@@ -838,7 +838,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
     "nist_csf_consultant": AgentCard(
         name="nist_csf_consultant",
-        description="Practical NIST CSF 2.0 Cybersecurity Consultant, Field Discovery Coach, and Objective Rater: crafts evidence-probing CSF 2.0 interview kits, drives optional turn-by-turn guided self-assessments, computes objective Tier 1-4 ratings with Fragile Heroics / Paper Compliance detection, explains 5-dimension bottlenecks, manages baselines/comparisons, exports/imports Excel workbooks, and generates executive PowerPoint decks.",
+        description="Practical NIST CSF 2.0 Cybersecurity Consultant, Field Discovery Coach, and Objective Rater: crafts evidence-probing CSF 2.0 interview kits, drives optional turn-by-turn guided self-assessments and subcategory-by-subcategory self-evaluations, computes objective Tier 1-4 ratings with Fragile Heroics / Paper Compliance detection, explains 5-dimension bottlenecks, manages baselines/comparisons, exports/imports Excel workbooks, and generates executive PowerPoint decks.",
         category="nist_csf",
         agent_type="consultant",
         inputs=["nist_csf_artifacts", "interview_notes", "query"],
@@ -849,7 +849,7 @@ AGENT_CARDS: Dict[str, AgentCard] = {
     ),
     "nist_csf_reviewer": AgentCard(
         name="nist_csf_reviewer",
-        description="Audits a saved NIST CSF 2.0 assessment for Tier 1-4 scoring integrity across 6 functions and 22 categories, Fragile Heroics / Paper Compliance detection, evidence rigor, NIST non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
+        description="Audits a saved NIST CSF 2.0 assessment for Tier 1-4 scoring integrity across 6 functions, 22 categories and any subcategory responses, Fragile Heroics / Paper Compliance detection, evidence rigor, NIST non-endorsement compliance, deterministic consistency, and high-impact remediation opportunities.",
         category="nist_csf",
         agent_type="reviewer",
         inputs=["nist_csf_artifacts"],

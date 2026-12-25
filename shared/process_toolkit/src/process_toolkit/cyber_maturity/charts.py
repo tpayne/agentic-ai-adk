@@ -172,11 +172,11 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
             rating_inherited = False
             basis = ""
 
-            # 0. Practice responses settle the rating when they cover enough of the item
+            # 0. Practice or subcategory responses settle the rating when they cover enough of the item
             by_practice = practice_results["items"].get(p.id)
-            if by_practice and by_practice["level"] is not None:
-                cur_sc = float(by_practice["level"])
-                basis = "Practice responses"
+            if by_practice and by_practice["score"] is not None:
+                cur_sc = by_practice["score"]
+                basis = f"{spec.sub_practice_label} responses"
             # 1. Prefer explicit score when explicitly overridden, else 5-dimension derived score
             elif ex and ex.get("score_source") == "explicit" and isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool):
                 cur_sc = round(float(ex["current_score"]), 2)

@@ -334,11 +334,11 @@ class PracticeSpec:
 
 @dataclass(frozen=True)
 class SubPracticeSpec:
-    """One practice inside an item, e.g. C2M2's ASSET-1a inside ASSET-1."""
+    """One practice inside an item: C2M2's ASSET-1a inside ASSET-1, or NIST's GV.OC-01 inside GV.OC."""
 
     id: str
     item_id: str
-    level: int
+    level: int  # 0 where the framework gives its practices no level
     summary: str
 
 
@@ -419,7 +419,11 @@ class CyberFrameworkSpec:
     secondary_color_hex: str = "#0D9488"
     template_builder: Optional[Callable[[], Dict[str, Any]]] = None
     extra_metadata: Dict[str, Any] = field(default_factory=dict)
-    sub_practices: Tuple[SubPracticeSpec, ...] = ()  # rated one by one when practice_responses are captured
+    sub_practices: Tuple[SubPracticeSpec, ...] = ()  # rated one by one when their responses are captured
+    sub_practice_label: str = "Practice"  # or "Subcategory"
+    sub_practice_label_plural: str = "Practices"
+    responses_key: str = "practice_responses"
+    cumulative_levels: bool = True  # a level needs every practice up to it; otherwise the responses are averaged
     former_items: Dict[str, Tuple[str, str]] = field(default_factory=dict)  # former name -> (former ID, current ID)
 
     @property
@@ -444,6 +448,10 @@ class CyberFrameworkSpec:
     @property
     def default_scorecard_area_weights(self) -> Dict[str, float]:
         return {a.id: a.default_weight for a in self.scorecard_areas}
+
+    @property
+    def self_evaluation_title(self) -> str:
+        return f"{self.sub_practice_label} Self-Evaluation"
 
     @property
     def item_text(self) -> str:

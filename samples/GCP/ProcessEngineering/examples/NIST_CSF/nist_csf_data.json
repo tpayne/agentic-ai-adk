@@ -712,6 +712,463 @@
       "recommendation": "Advance RC.CO (Incident Recovery Communication) from Tier 3 to Tier 4 through automated enforcement and periodic verification."
     }
   ],
+  "subcategory_responses": [
+    {
+      "id": "GV.OC-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.OC-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.OC-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.OC-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RM-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RM-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RM-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RM-04",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RM-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RM-06",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RR-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RR-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.RR-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.PO-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.OV-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.OV-02",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-06",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-07",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-08",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-09",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "GV.SC-10",
+      "response": "Not Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.AM-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.AM-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.AM-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.AM-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.AM-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.AM-07",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-04",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-06",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-07",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-08",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-09",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.RA-10",
+      "response": "Not Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.IM-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.IM-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.IM-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "ID.IM-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.AA-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.AA-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.AA-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.AA-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.AA-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.AT-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.DS-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.DS-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.DS-10",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.PS-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.PS-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.PS-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.PS-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.PS-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.PS-06",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.IR-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.IR-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "PR.IR-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.CM-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.CM-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.CM-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.CM-06",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.AE-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.AE-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.AE-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.AE-06",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "DE.AE-07",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.MA-01",
+      "response": "Fully Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.MA-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.MA-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.MA-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.MA-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.AN-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.AN-06",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.AN-07",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.AN-08",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.CO-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.MI-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RS.MI-02",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RC.RP-01",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RC.RP-02",
+      "response": "Largely Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RC.RP-03",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RC.RP-04",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RC.RP-05",
+      "response": "Partially Implemented",
+      "notes": ""
+    },
+    {
+      "id": "RC.CO-03",
+      "response": "Largely Implemented",
+      "notes": ""
+    }
+  ],
   "dimension_assessments": [
     {
       "domain": "Govern",

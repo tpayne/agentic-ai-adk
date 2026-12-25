@@ -173,7 +173,7 @@ def write_instructions_tab(wb: Any, spec: CyberFrameworkSpec) -> None:
         ("5-Dimension Diagnostics", f"Score each area 0-4 on the five dimensions. '{RUBRIC_TAB}' says what each score means."),
     ]
     if spec.sub_practices:
-        steps.append(("Practice Self-Evaluation", f"Optional. Answer the {len(spec.sub_practices)} individual practices. These answers replace the {item}'s own score."))
+        steps.append((spec.self_evaluation_title, f"Optional. Answer the {len(spec.sub_practices)} individual {spec.sub_practice_label_plural.lower()}. These answers replace the {item}'s own score."))
     steps += [
         ("Security KPIs & Risks", "Enter the observed value of each security metric. KPIs are compared with capability; they do not change the maturity score."),
         ("Findings, Recommendations, Roadmap, Stakeholder Interviews", "Add one row per record. Leave the ID empty on a new row."),

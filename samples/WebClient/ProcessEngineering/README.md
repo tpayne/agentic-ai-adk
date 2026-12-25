@@ -307,7 +307,8 @@ generated yet" apart from "here's an empty template".
   corresponding values are present: maturity/target/benchmark scores, confidence, spend or savings,
   domain maturity, strengths, gaps, and priority actions. The full assessment remains available in
   the tree below; missing summary fields are omitted rather than inferred. C2M2 assessments also show
-  how many of the 356 practices have been answered, and with what response.
+  how many of the 356 practices have been answered, and with what response, and NIST CSF 2.0 assessments
+  show the same for the 106 subcategories.
   - **Export actions (CSV)** saves the recommendations, one per row, for a spreadsheet or tracker.
   - **Compare…** takes an assessment JSON you downloaded earlier (it is read in the browser, not
     uploaded) and shows what changed: overall score, domain ratings, capability or practice scores,

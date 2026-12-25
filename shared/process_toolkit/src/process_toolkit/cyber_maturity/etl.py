@@ -34,7 +34,6 @@ from .field_names import use_standard_field_names
 from .json_store import fill_empty_sections, load_template, persist_final_json, validate_json
 from .parsing import parse_kpi_value
 from .practice_evaluation import (
-    RESPONSES_KEY,
     captured_responses,
     find_practice,
     normalize_response,
@@ -431,12 +430,12 @@ def _separate_colliding_ids(merged: Dict[str, Any], frag: Dict[str, Any]) -> Dic
 
 def _merge_practice_responses(spec: CyberFrameworkSpec, merged: Dict[str, Any], frag: Dict[str, Any]) -> List[str]:
     """Moves the fragment's practice responses into `merged`. The first response stays; others are reported."""
-    rows = frag.pop(RESPONSES_KEY, None)
+    rows = frag.pop(spec.responses_key, None)
     notes: List[str] = []
     for row in rows if spec.sub_practices and isinstance(rows, list) else []:
         if not isinstance(row, dict) or not str(row.get("response") or "").strip():
             continue
-        problems = response_issues(spec, {RESPONSES_KEY: [row]})
+        problems = response_issues(spec, {spec.responses_key: [row]})
         if problems:
             notes.append(f"Left out: {problems[0]}")
             continue

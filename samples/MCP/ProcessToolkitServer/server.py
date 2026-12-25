@@ -1724,7 +1724,8 @@ def etl_merge_nist_csf_extractions(
     session_id: Optional[str] = None,
 ) -> dict:
     """Deterministically ETL-merges 1..N partial NIST CSF 2.0 extractions + Excel + CSV telemetry hints
-    into validated nist_csf_data.json with discrepancy flagging and provenance."""
+    into validated nist_csf_data.json with discrepancy flagging and provenance. Extractions may hold
+    `subcategory_responses` rows ({"id": "GV.OC-01", "response": "Largely Implemented", "notes": ...})."""
     with _session(session_id):
         return _etl_merge_nist_csf_extractions(
             extractions=extractions,
@@ -1758,7 +1759,11 @@ def update_nist_csf_assessment(
     session_id: Optional[str] = None,
 ) -> dict:
     """Updates the session's saved NIST CSF 2.0 assessment (strictly enforcing 1-4 Tier and 0-4 dimension scales;
-    refusing off-scale scores without saving) and regenerates Word/PPTX/Excel in lockstep."""
+    refusing off-scale scores without saving) and regenerates Word/PPTX/Excel in lockstep.
+
+    Individual subcategories are answered with `field_updates={"subcategory_responses.GV.OC-01": "Largely Implemented"}`
+    (Fully, Largely, Partially or Not Implemented; an empty value clears one) or in `update_request` text.
+    A category is rated once all its subcategories are answered, which overrides a typed score and is reported in `warnings`."""
     with _session(session_id):
         return _update_nist_csf_assessment(
             update_request=update_request or "",
@@ -1785,7 +1790,8 @@ def next_nist_csf_assessment_question(
     scope_areas: Optional[list[str]] = None,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Returns the next outstanding NIST CSF 2.0 guided self-assessment question."""
+    """Returns the next outstanding NIST CSF 2.0 guided self-assessment question, with the function's
+    individual subcategories (ID, summary, saved response) and the response scale."""
     with _session(session_id):
         return _next_nist_csf_assessment_question(scope_areas=scope_areas, data=data or None)
 
@@ -1805,7 +1811,9 @@ def record_nist_csf_interview_response(
     finalize_and_generate: Optional[bool] = False,
     session_id: Optional[str] = None,
 ) -> dict:
-    """Records one turn of a guided NIST CSF 2.0 SME self-assessment interview."""
+    """Records one turn of a guided NIST CSF 2.0 SME self-assessment interview. Subcategory responses may be
+    written out in `answer_text` ("GV.OC-01: largely implemented") or sent as `field_updates`
+    ({"subcategory_responses.GV.OC-01": "Largely Implemented"})."""
     with _session(session_id):
         return _record_nist_csf_interview_response(
             step_id=step_id or "",

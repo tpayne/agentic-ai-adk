@@ -84,6 +84,16 @@ Save this NIST CSF 2.0 assessment as our Q4_Baseline.
 # B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets)
 Filter out any uncovered areas from our NIST CSF 2.0 assessment and regenerate the Word report and Excel workbook.
 
+# B4f. SUBCATEGORY SELF-EVALUATION: must save exactly these two responses (no others) and rate PR.AT at 3.5 (Tier 4),
+# the average of Fully (4) and Largely (3)
+In our NIST CSF 2.0 assessment, PR.AT-01 is fully implemented and PR.AT-02 is largely implemented.
+
+# B4g. OVERRIDE WARNING: must report that the subcategory responses still decide PR.AT (3.5)
+Set the NIST CSF 2.0 category PR.AT to a score of 2.0.
+
+# B4h. NEGATIVE: ID.AM-06 does not exist in CSF 2.0 -- must be refused, not saved under another ID
+Record NIST CSF 2.0 subcategory ID.AM-06 as fully implemented.
+
 # B5. Risk-reduction & SOC efficiency simulation + what-if
 Run a NIST CSF 2.0 risk-reduction simulation on our saved assessment.
 What if we reach 98% MFA coverage, 94% critical patch SLA, and 97% SIEM log source coverage in our NIST CSF 2.0 simulation?
@@ -178,7 +188,7 @@ What is in our saved NIST CSF 2.0 assessment, and which areas were marked Not Kn
 clear
 
 # ------------------------------------------------------------
-# PART F -- Guided interview across the FULL framework (no scope given)
+# PART F -- Full-framework interview, scope names & subcategory answers
 # ------------------------------------------------------------
 
 $ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
@@ -188,6 +198,13 @@ Walk me through a full NIST CSF 2.0 self-assessment one question at a time -- do
 
 # F2. Provide organization and full scope in one answer
 Cascade Transit Authority, running Microsoft Sentinel and Defender, please assess the full framework.
+
+# F3. Subcategory-by-subcategory answers inside the interview -- GV.OC must stay unrated from these two alone
+Let's go subcategory by subcategory for Govern. GV.OC-01 is fully implemented, GV.OC-02 is partially implemented, and I don't know the rest.
+
+# F4. UNRECOGNIZED SCOPE: "TVM" is not a NIST CSF 2.0 function or category -- must say so and ask, not silently cover everything
+$ rm -f output/nist_csf_data.json
+Start a guided NIST CSF 2.0 self-assessment for Cascade Transit Authority covering only TVM.
 
 clear
 

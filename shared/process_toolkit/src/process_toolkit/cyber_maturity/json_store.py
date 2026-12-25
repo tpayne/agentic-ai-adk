@@ -51,7 +51,7 @@ def build_default_template(spec: CyberFrameworkSpec) -> Dict[str, Any]:
         "scopes": [],
         spec.weights_key: {},
         spec.items_key: [],
-        **({"practice_responses": []} if spec.sub_practices else {}),
+        **({spec.responses_key: []} if spec.sub_practices else {}),
         "dimension_assessments": [],
         "operational_kpis": {},
         "assessment_confidence": {

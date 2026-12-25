@@ -40,7 +40,6 @@ from .parsing import kpi_range_issue, parse_kpi_value
 from .practice_evaluation import (
     PERFORMED,
     RESPONSE_OPTIONS,
-    RESPONSES_KEY,
     captured_responses,
     normalize_response,
     overridden_scores,
@@ -87,7 +86,6 @@ logger = logging.getLogger("ProcessArchitect.CyberMaturitySpreadsheet")
 _FINDINGS_TAB = "Findings"
 _RECS_TAB = "Recommendations"
 _ROADMAP_TAB = "Roadmap"
-_PRACTICES_TAB = "Practice Self-Evaluation"
 _INTERVIEWS_TAB = "Stakeholder Interviews"
 _EXPORTED = "Exported Value"
 _BASIS = "Rating Basis"
@@ -804,16 +802,18 @@ def _text(value: Any) -> str:
 
 def _write_practice_tab(wb: Any, spec: CyberFrameworkSpec, saved: Dict[str, Dict[str, Any]]) -> None:
     """One row per practice with a response list. The level follows from the responses on import."""
-    ws = wb.create_sheet(_PRACTICES_TAB)
+    ws = wb.create_sheet(spec.self_evaluation_title)
+    many = spec.sub_practice_label_plural.lower()
     ws.sheet_properties.tabColor = "0F766E"
-    ws["A1"] = f"{spec.short_name} Practice Self-Evaluation (optional, {len(spec.sub_practices)} practices)"
+    ws["A1"] = f"{spec.short_name} {spec.self_evaluation_title} (optional, {len(spec.sub_practices)} {many})"
     ws["A1"].font = Font(name="Arial", size=12, bold=True, color="0F766E")
     ws["A2"] = (
-        "Largely or Fully Implemented counts as performed. A level needs every practice up to it. "
-        f"These responses replace the {spec.item_text}'s own score. Practices are short summaries of the framework's text."
+        "Largely or Fully Implemented counts as performed. "
+        + ("A level needs every practice up to it. " if spec.cumulative_levels else f"A {spec.item_text} is rated once all its {many} are answered: the average of Not = 1, Partially = 2, Largely = 3, Fully = 4. ")
+        + f"These responses replace the {spec.item_text}'s own score. {spec.sub_practice_label_plural} are short summaries of the framework's text."
     )
     ws["A2"].font = Font(name="Arial", size=9, italic=True)
-    for ci, (h, w) in enumerate((("ID", 20), (spec.item_label_singular, 48), ("Level", 9), ("Practice (summary)", 82), ("Response", 24), ("Performed?", 13), ("Evidence / Notes", 44)), start=1):
+    for ci, (h, w) in enumerate((("ID", 20), (spec.item_label_singular, 48), ("Level", 9) if spec.cumulative_levels else (spec.group_label_singular, 12), (f"{spec.sub_practice_label} (summary)", 82), ("Response", 24), ("Performed?", 13), ("Evidence / Notes", 44)), start=1):
         _style_header(ws.cell(row=3, column=ci, value=h), "0F766E")
         ws.column_dimensions[get_column_letter(ci)].width = w
     options = DataValidation(type="list", formula1='"' + ",".join(RESPONSE_OPTIONS) + '"', allow_blank=True)
@@ -822,7 +822,8 @@ def _write_practice_tab(wb: Any, spec: CyberFrameworkSpec, saved: Dict[str, Dict
     for rn, p in enumerate(spec.sub_practices, start=4):
         row = saved.get(p.id) or {}
         values = (
-            p.id, spec.practice_by_id[p.item_id].name, spec.maturity_levels[p.level], p.summary, row.get("response"),
+            p.id, spec.practice_by_id[p.item_id].name,
+            spec.maturity_levels[p.level] if spec.cumulative_levels else spec.domain_display_names[spec.practice_by_id[p.item_id].domain_key], p.summary, row.get("response"),
             f'=IF(E{rn}="","",IF(OR({performed.format(r=rn)}),"Yes","No"))', row.get("notes"),
         )
         for ci, value in enumerate(values, start=1):
@@ -1031,7 +1032,7 @@ class _WorkbookImport:
             practice_id, response, notes = (_text(v) for v in ((row + [None] * 7)[i] for i in (0, 4, 6)))
             if not practice_id or not (response or notes):
                 continue
-            issues = response_issues(self.spec, {RESPONSES_KEY: [{"id": practice_id, "response": response}]})
+            issues = response_issues(self.spec, {self.spec.responses_key: [{"id": practice_id, "response": response}]})
             if issues:
                 self.errors.extend(issues)
                 continue
@@ -1230,7 +1231,7 @@ def import_spreadsheet(
             imp.read_dimensions(rows, headers)
         elif ws.title == "Security KPIs & Risks":
             imp.read_kpis(rows, headers)
-        elif ws.title == _PRACTICES_TAB:
+        elif ws.title == spec.self_evaluation_title:
             imp.read_practices(rows)
         elif ws.title == _ROADMAP_TAB:
             imp.read_roadmap(rows)

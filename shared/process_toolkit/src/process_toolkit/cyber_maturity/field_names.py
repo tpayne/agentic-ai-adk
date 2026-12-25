@@ -66,6 +66,11 @@ _ITEM_FIELDS: Dict[str, Sequence[str]] = {
     "current_situation": ("findings", "finding", "current_state", "observations", "description", "notes"),
     "recommendation": ("recommendations",),
 }
+_RESPONSE_FIELDS: Dict[str, Sequence[str]] = {
+    "id": ("practice_id", "subcategory_id", "practice", "subcategory"),
+    "response": ("implementation", "implementation_status", "status", "answer"),
+    "notes": ("evidence", "comments", "note"),
+}
 _ITEM_NAMES = ("category_name", "practice_name", "objective_name", "category", "practice", "objective", "name")
 
 _SECTIONS = {
@@ -159,6 +164,14 @@ def use_standard_field_names(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> 
                 row["id"] = row["id"].split(",")[0].strip()  # e.g. "FIND-05,severity:High"
             if isinstance(row.get("title"), str) and row["title"].endswith(".") and not row["title"].endswith(".."):
                 row["title"] = row["title"][:-1]  # titles are joined into sentences
+
+    if spec.sub_practices:
+        # Each framework has its own name for the individual responses, and models mix them up.
+        _rename(data, {spec.responses_key: ("practice_responses", "subcategory_responses", "practice_assessment_responses", "subcategory_assessments")})
+        rows = data.get(spec.responses_key)
+        for row in rows if isinstance(rows, list) else ():
+            if isinstance(row, dict):
+                _rename(row, _RESPONSE_FIELDS)
 
     risks = data.get("top_risks")
     for row in risks if isinstance(risks, list) else ():

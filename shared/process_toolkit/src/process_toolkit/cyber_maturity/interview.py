@@ -20,7 +20,7 @@ from process_toolkit import paths
 from .areas import resolve_areas, step_item_ids
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .parsing import kpi_range_issue, parse_kpi_value
-from .practice_evaluation import RESPONSE_OPTIONS, practices_for_items
+from .practice_evaluation import RESPONSE_OPTIONS, practices_for_items, unknown_ids_in_text
 from .spec import CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import get_nested_val, set_nested_val
 from .update import (
@@ -477,10 +477,12 @@ def record_interview_response(
     else:
         _save_raw_interview_state(spec, data)
 
+    unknown = unknown_ids_in_text(spec, answer_text)
     nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
     return {
         **nxt,
         "action_status": "RECORDED_ANSWER",
         "recorded_step_id": step_id,
         "saved": True,
+        **({"warnings": unknown} if unknown else {}),
     }

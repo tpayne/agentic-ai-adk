@@ -237,7 +237,7 @@ ARTIFACT_CONTRACTS: Dict[str, ArtifactContract] = {
         producer="nist_csf",
         file_format="json",
         canonical_filename="nist_csf_data.json",
-        schema_fields=["assessment_type", "benchmark_metadata", "document_metadata", "executive_summary", "csf_functions", "operational_kpis", "assessment_confidence", "stakeholder_interviews", "top_risks", "category_assessments", "category_weights", "dimension_assessments", "maturity_matrix", "observations_and_findings", "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references"],
+        schema_fields=["assessment_type", "benchmark_metadata", "document_metadata", "executive_summary", "csf_functions", "operational_kpis", "assessment_confidence", "stakeholder_interviews", "top_risks", "category_assessments", "subcategory_responses", "category_weights", "dimension_assessments", "maturity_matrix", "observations_and_findings", "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references"],
         mime_type="application/json",
     ),
     "executive_deck": ArtifactContract(

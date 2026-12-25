@@ -25,6 +25,8 @@ from process_toolkit.cyber_maturity.spec import (
 )
 from process_toolkit.cyber_maturity.weights import make_preset
 
+from .subcategories import build_nist_csf_subcategories
+
 # ==============================================================================
 # LEGAL / ATTRIBUTION NOTICES
 # ==============================================================================
@@ -690,4 +692,9 @@ NIST_CSF_SPEC = CyberFrameworkSpec(
     primary_color_hex="#0F3D5E",
     accent_color_hex="#0284C7",
     secondary_color_hex="#0F766E",
+    sub_practices=build_nist_csf_subcategories(tuple(c.id for c in NIST_CSF_CATEGORIES)),
+    sub_practice_label="Subcategory",
+    sub_practice_label_plural="Subcategories",
+    responses_key="subcategory_responses",
+    cumulative_levels=False,
 )

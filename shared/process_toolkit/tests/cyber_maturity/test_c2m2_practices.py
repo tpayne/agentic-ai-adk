@@ -102,7 +102,7 @@ def test_responses_in_plain_words():
     text = "ASSET-1a and ASSET-1b are largely implemented; THIRD-PARTIES-2c: PI. ASSET-1c from partially to fully implemented, ASSET-1 is fully covered."
     assert responses_from_text(SPEC, text) == {"ASSET-1a": LARGE, "ASSET-1b": LARGE, "THIRD-PARTIES-2c": PART, "ASSET-1c": FULL}
     assert responses_from_text(SPEC, "ASSET-1a is not fully implemented") == {}
-    assert responses_from_text(NIST_CSF_SPEC, "GV.OC-01 is fully implemented") == {}
+    assert responses_from_text(NIST_CSF_SPEC, "ASSET-1a is fully implemented") == {}
 
 
 def test_update_rates_the_objective_and_reports_a_conflicting_score():

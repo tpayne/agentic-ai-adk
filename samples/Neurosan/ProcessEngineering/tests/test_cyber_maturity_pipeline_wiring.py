@@ -184,3 +184,12 @@ def test_neurosan_cyber_what_if_null_booleans_and_hocon_parity(monkeypatch):
     c2_upd_parsed = ConfigFactory.parse_string((registries / "c2m2_update.hocon").read_text(encoding="utf-8"), basedir=str(NS_ROOT))
     c2_agent = next(t for t in c2_upd_parsed["tools"] if t["name"] == "C2M2_Agent")
     assert "practice_responses" in c2_agent["instructions"] and "ASSET-1a" in c2_agent["instructions"]
+
+
+def test_nist_csf_agents_know_the_subcategory_self_evaluation():
+    registries = Path(__file__).resolve().parents[1] / "registries"
+    for name in ("nist_csf", "nist_csf_update", "nist_csf_chunk_extractor"):
+        text = (registries / f"{name}.hocon").read_text(encoding="utf-8")
+        assert "`subcategory_responses`" in text and "GV.OC-01" in text
+    text = (registries / "nist_csf_consultant.hocon").read_text(encoding="utf-8")
+    assert "SUBCATEGORY SELF-EVALUATION" in text and "NIST sets no rule" in text

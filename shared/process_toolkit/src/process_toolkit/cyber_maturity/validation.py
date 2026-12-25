@@ -14,7 +14,7 @@ from process_toolkit.assessment.text_metrics import latest_value
 
 from .areas import find_domain, record_area, resolve_areas, step_item_ids
 from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd, parse_numeric_kpi, to_hours, TIME_UNIT  # noqa: F401
-from .practice_evaluation import RESPONSES_KEY, apply_practice_ratings, captured_responses, evaluate_practices
+from .practice_evaluation import apply_practice_ratings, captured_responses, evaluate_practices
 from .spec import (
     CONFIDENCE_SCORE_FACTORS,
     CONFIDENCE_UNCERTAINTY_BANDS,
@@ -270,16 +270,22 @@ def resolve_assumptions_and_limitations(spec: CyberFrameworkSpec, data: Optional
     out = dict(spec.assumptions_and_limitations)
     if spec.sub_practices:
         done = evaluate_practices(spec, data or {})
-        rated = sum(r["level"] is not None for r in done["items"].values())
+        rated = sum(r["score"] is not None for r in done["items"].values())
+        one, many = spec.sub_practice_label, spec.sub_practice_label_plural.lower()
         items = spec.items_text
         if not done["answered"]:
-            note = f"{spec.item_label_plural} are rated as a whole. The practice self-evaluation ({done['total']} practices) was not completed, so ratings do not show that every individual practice was checked."
+            note = f"{spec.item_label_plural} are rated as a whole. The {one.lower()} self-evaluation ({done['total']} {many}) was not completed, so ratings do not show that every individual {one.lower()} was checked."
         else:
-            note = f"Practice self-evaluation: {done['answered']} of {done['total']} practices have a response, and {rated} of {len(spec.practices)} {items} are rated from them. "
+            note = f"{one} self-evaluation: {done['answered']} of {done['total']} {many} have a response, and {rated} of {len(spec.practices)} {items} are rated from them. "
             if rated < len(spec.practices):
                 note += f"Any other rated {items} are rated as a whole. "
-            note += "Practices are shown as short summaries; the framework's own text is authoritative."
-        out["Practice Coverage"] = (note,)
+            if not spec.cumulative_levels:
+                note += (
+                    f"{spec.short_name} sets no rule for rating a {spec.item_text} from its {many}, so this utility averages the responses "
+                    "(Not = 1, Partially = 2, Largely = 3, Fully = 4) once all of them are given. "
+                )
+            note += f"{spec.sub_practice_label_plural} are shown as short summaries; the framework's own text is authoritative."
+        out[f"{one} Coverage"] = (note,)
     return out
 
 
@@ -1141,9 +1147,9 @@ def prune_uncovered_areas(
 
 def _prune_records(spec: CyberFrameworkSpec, data: Dict[str, Any], gone_items: Set[str], gone_domains: Set[str], out_of_scope: Any) -> None:
     """Drops the KPIs, answers, findings, recommendations and evidence of areas that left the scope."""
-    if isinstance(data.get(RESPONSES_KEY), list):
+    if isinstance(data.get(spec.responses_key), list):
         gone = {p.id for p in spec.sub_practices if p.item_id in gone_items}
-        data[RESPONSES_KEY] = [r for r in data[RESPONSES_KEY] if not (isinstance(r, dict) and r.get("id") in gone)]
+        data[spec.responses_key] = [r for r in data[spec.responses_key] if not (isinstance(r, dict) and r.get("id") in gone)]
     gone_fields: Set[str] = set()
     for step in spec.interview_steps:
         ids = step_item_ids(spec, step)

@@ -115,6 +115,14 @@ def test_c2m2_overview_counts_practice_responses():
     assert _run("practiceResponseCounts(input.data)", data={"practice_responses": []}) == []
 
 
+def test_nist_csf_overview_counts_subcategory_responses():
+    data = _example("nist_csf")
+    counts = dict(_run("practiceResponseCounts(input.data)", data=data))
+    assert counts.pop("Subcategories answered") == f"{len(data['subcategory_responses'])} of 106"
+    assert sum(counts.values()) == len(data["subcategory_responses"])
+    assert _run("practiceResponseCounts(input.data)", data={"subcategory_responses": []}) == []
+
+
 def test_dimension_scored_practices_reach_the_heatmap_and_comparison():
     before, after = _example("itsm_maturity"), _example("itsm_maturity")
     assert "current_score" not in before["practice_assessments"][0]

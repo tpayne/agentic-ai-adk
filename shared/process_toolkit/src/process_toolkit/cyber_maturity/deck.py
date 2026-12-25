@@ -308,13 +308,16 @@ def _content(deck: _Deck) -> List[Tuple[str, Callable[[int], None]]]:
     evaluated = [d for d in profile["domains"] if d.get("practice_evaluation")]
     if evaluated:
         rows = [
-            [f"{d['display_name']} ({d['code']})", f"{e['answered']} of {e['total']}", *(str(n) for n in e["counts"].values()), e["level_label"] or "—", str(len(e["gaps"])) if e["level"] is not None else "—"]
+            [f"{d['display_name']} ({d['code']})", f"{e['answered']} of {e['total']}", *(str(n) for n in e["counts"].values()), *(((e["level_label"] or "—"), str(len(e["gaps"])) if e["level"] is not None else "—") if spec.cumulative_levels else (f"{e['performed']} of {e['answered']}", str(len(e["gaps"]))))]
             for d in evaluated for e in [d["practice_evaluation"]]
         ]
-        slides.append(("Practice Self-Evaluation", deck.table(
-            "Practice Self-Evaluation", [deck.group, "Answered", "Fully", "Largely", "Partially", "Not", "Level reached", "Gaps to next level"], rows,
-            [4.2, 1.3, 0.9, 0.9, 1.0, 0.8, 1.3, 1.6], "A level is reached only when every practice up to it is Fully or Largely Implemented",
-            "Levels can therefore be lower than the weighted scores. The report lists the practices that hold each area back.", row_h=0.4)))
+        levels = spec.cumulative_levels
+        slides.append((spec.self_evaluation_title, deck.table(
+            spec.self_evaluation_title, [deck.group, "Answered", "Fully", "Largely", "Partially", "Not", *(("Level reached", "Gaps to next level") if levels else ("Fully or Largely", "Still to do"))], rows,
+            [4.2, 1.3, 0.9, 0.9, 1.0, 0.8, 1.3, 1.6], "A level is reached only when every practice up to it is Fully or Largely Implemented" if levels
+            else f"A {spec.item_text} is rated from its {spec.sub_practice_label_plural.lower()} once all of them are answered",
+            "Levels can therefore be lower than the weighted scores. The report lists the practices that hold each area back." if levels
+            else f"The rating is the average response, this utility's own method: {spec.short_name} sets no rule for it.", row_h=0.4)))
     if len(deck.items) >= 4 and deck.target is not None:
         future = longer_term_score(profile)
         picture("Maturity Journey", deck.image("maturity_journey"), f"The 12-month plan moves the overall score from {_fmt(deck.current)} to {_fmt(deck.target)}.",

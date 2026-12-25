@@ -4597,15 +4597,17 @@
     overview.appendChild(bar);
   }
 
-  // How many of the C2M2 practices have been answered, and with what.
+  // How many of the C2M2 practices or NIST CSF 2.0 subcategories have been answered, and with what.
   function practiceResponseCounts(data) {
     const counts = new Map(["Fully", "Largely", "Partially", "Not"].map((name) => [`${name} Implemented`, 0]));
-    for (const row of Array.isArray(data?.practice_responses) ? data.practice_responses : []) {
+    const nist = Array.isArray(data?.subcategory_responses);
+    const rows = nist ? data.subcategory_responses : data?.practice_responses;
+    for (const row of Array.isArray(rows) ? rows : []) {
       const response = assessmentValue(row?.response);
       if (counts.has(response)) counts.set(response, counts.get(response) + 1);
     }
     const answered = [...counts.values()].reduce((sum, count) => sum + count, 0);
-    return answered ? [["Practices answered", `${answered} of 356`], ...counts] : [];
+    return answered ? [nist ? ["Subcategories answered", `${answered} of 106`] : ["Practices answered", `${answered} of 356`], ...counts] : [];
   }
 
   function appendPracticeResponses(overview, data) {
@@ -4614,7 +4616,7 @@
     const section = document.createElement("section");
     section.className = "assessment-overview-section assessment-domain-scores";
     const heading = document.createElement("h3");
-    heading.textContent = "Practice self-evaluation";
+    heading.textContent = Array.isArray(data?.subcategory_responses) ? "Subcategory self-evaluation" : "Practice self-evaluation";
     const list = document.createElement("ul");
     for (const [label, value] of rows) {
       const row = document.createElement("li");
@@ -4772,7 +4774,7 @@
       }
     }
 
-    if (isC2M2) appendPracticeResponses(overview, data);
+    appendPracticeResponses(overview, data);
     appendAssessmentList(overview, "Key strengths", summary.key_strengths);
     appendAssessmentList(overview, "Critical gaps", summary.critical_gaps);
     const priorityActions = Array.isArray(summary.top_10_priority_actions) && summary.top_10_priority_actions.length

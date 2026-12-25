@@ -161,3 +161,23 @@ class TestCyberMaturityDispatchAndMcpTools:
                     {"response_status": "start", "organization_name": None, "answer_text": None, "session_id": iv_sid},
                 ))
                 assert rec["status"] in ("QUESTION_READY", "COMPLETE")
+
+    @pytest.mark.asyncio
+    async def test_individual_practices_and_subcategories_over_mcp(self):
+        async with Client(server.mcp) as client:
+            for schema_type, key, first, total in (("c2m2", "practice_responses", "ASSET-1a", 36), ("nist_csf", "subcategory_responses", "GV.OC-01", 31)):
+                sid = f"mcp-{schema_type}-responses"
+                record, following = f"record_{schema_type}_interview_response", f"next_{schema_type}_assessment_question"
+                await client.call_tool(record, {"response_status": "start", "organization_name": "Acme", "session_id": sid})
+                question = _payload(await client.call_tool(following, {"session_id": sid}))["next_question"]
+                while not question.get("practices"):
+                    await client.call_tool(record, {"step_id": question["step_id"], "answer_text": "Acme, all sites", "session_id": sid})
+                    question = _payload(await client.call_tool(following, {"session_id": sid}))["next_question"]
+                assert question["practices"][0]["id"] == first and len(question["practices"]) == total
+                saved = _payload(await client.call_tool(record, {"step_id": question["step_id"], "answer_text": f"{first} is largely implemented", "session_id": sid}))
+                assert saved["saved"] is True
+                res = _payload(await client.call_tool(f"update_{schema_type}_assessment", {
+                    "field_updates": {f"{key}.{first}": "Fully Implemented"}, "session_id": sid,
+                    "regenerate_report": False, "regenerate_deck": False, "regenerate_spreadsheet": False,
+                }))
+                assert res["status"] == "SUCCESS" and f"{key}.{first}" in res["updated_fields"]

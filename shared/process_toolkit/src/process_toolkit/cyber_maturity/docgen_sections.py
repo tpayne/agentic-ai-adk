@@ -426,13 +426,17 @@ def _add_practice_levels(spec: CyberFrameworkSpec, doc: docx.Document, profile: 
     evaluated = [d for d in profile["domains"] if d.get("practice_evaluation")]
     if not evaluated:
         return
-    doc.add_heading("Practice Self-Evaluation", level=2)
+    doc.add_heading(spec.self_evaluation_title, level=2)
+    last = "Level reached" if spec.cumulative_levels else "Fully or Largely"
     doc.add_paragraph(
         "Responses to the individual practices. Levels here are cumulative: one is reached only when every practice up to it is Fully or "
         "Largely Implemented, so they can be lower than the weighted scores above. A dash means that responses are missing."
+        if spec.cumulative_levels else
+        f"Responses to the individual {spec.sub_practice_label_plural.lower()}. A {spec.item_text} is rated from them once all of its own are answered, as the average of "
+        f"Not (1), Partially (2), Largely (3) and Fully (4). This is the utility's own method, because {spec.short_name} sets no rule for it."
     )
-    _table(doc, [spec.group_label_singular, "Answered", "Fully", "Largely", "Partially", "Not", "Level reached"], (
-        (f"{d['code']} — {d['display_name']}", f"{e['answered']} of {e['total']}", *e["counts"].values(), e["level_label"] or "—")
+    _table(doc, [spec.group_label_singular, "Answered", "Fully", "Largely", "Partially", "Not", last], (
+        (f"{d['code']} — {d['display_name']}", f"{e['answered']} of {e['total']}", *e["counts"].values(), (e["level_label"] or "—") if spec.cumulative_levels else f"{e['performed']} of {e['answered']}")
         for d in evaluated for e in [d["practice_evaluation"]]
     ))
 
@@ -506,9 +510,12 @@ def _add_item_details(spec: CyberFrameworkSpec, doc: docx.Document, bundle: Dict
             ))
         by_practice = d.get("practice_evaluation")
         if by_practice and by_practice["gaps"]:
-            next_level = spec.maturity_levels[by_practice["level"] + 1]
-            doc.add_paragraph(f"Practices to complete to reach {next_level} for the whole {group.lower()}:").paragraph_format.keep_with_next = True
-            _table(doc, ["ID", "Practice (summary)", "Response"], ((g["id"], g["summary"], g["response"]) for g in by_practice["gaps"]))
+            if spec.cumulative_levels:
+                lead = f"Practices to complete to reach {spec.maturity_levels[by_practice['level'] + 1]} for the whole {group.lower()}:"
+            else:
+                lead = f"{spec.sub_practice_label_plural} answered as Partially or Not Implemented in this {group.lower()}:"
+            doc.add_paragraph(lead).paragraph_format.keep_with_next = True
+            _table(doc, ["ID", f"{spec.sub_practice_label} (summary)", "Response"], ((g["id"], g["summary"], g["response"]) for g in by_practice["gaps"]))
     return True
 
 
@@ -846,7 +853,7 @@ def _add_glossary(doc: docx.Document, data: Dict[str, Any]) -> bool:
 _CONSUMED_KEYS = {
     "assessment_type", "schema_version", "framework_version", "standard_reference", "benchmark_metadata", "document_metadata",
     "assessment_metadata", "executive_summary", "operational_kpis", "assessment_confidence", "assessment_interview_state", "questionnaire_responses",
-    "stakeholder_interviews", "top_risks", "practice_responses", "practice_weights", "category_weights", "domain_weights", "function_weights",
+    "stakeholder_interviews", "top_risks", "practice_responses", "subcategory_responses", "practice_weights", "category_weights", "domain_weights", "function_weights",
     "weights", "industry_profile", "maturity_history", "dimension_assessments", "maturity_matrix", "observations_and_findings",
     "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references", "scoring_methodology", "assumptions_and_limitations", "appendix",
 }

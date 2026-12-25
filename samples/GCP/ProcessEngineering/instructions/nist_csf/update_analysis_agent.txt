@@ -14,7 +14,8 @@ structured delta feedback for `NIST_CSF_Agent`. Your ONLY responsibility is to c
    captured assessment data), do NOT call `save_iteration_feedback` and do NOT invent a brand-new
    organization as a substitute. Respond with exactly:
    NO BASELINE TO UPDATE: no saved NIST CSF 2.0 assessment exists yet.
-3. Compare the user's update request (new KPI telemetry, Tier 1-4 scores, 5-Dimension ratings,
+3. Compare the user's update request (new KPI telemetry, Tier 1-4 scores, subcategory responses,
+   5-Dimension ratings,
    weighting presets, new findings/recommendations, or scope exclusions) against the saved
    `nist_csf_data.json`:
    - Identify the exact JSON paths and fields requiring modification while preserving every

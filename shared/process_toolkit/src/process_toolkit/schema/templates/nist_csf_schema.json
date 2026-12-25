@@ -19,6 +19,19 @@
     "scopes": { "type": "array", "items": { "type": "string" } },
     "category_weights": { "type": "object" },
     "category_assessments": { "type": "array", "items": { "type": "object" } },
+    "subcategory_responses": {
+      "type": ["array", "null"],
+      "description": "Subcategory self-evaluation, one row per NIST CSF 2.0 subcategory ID (e.g. GV.OC-01). Responses: Fully Implemented, Largely Implemented, Partially Implemented, Not Implemented.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "response": {"type": ["string", "null"]},
+          "notes": {"type": ["string", "null"]}
+        },
+        "required": ["id"]
+      }
+    },
     "dimension_assessments": {
       "type": "array",
       "items": {
