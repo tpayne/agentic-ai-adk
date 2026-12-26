@@ -76,7 +76,7 @@ What are the 5-Dimension bottlenecks in our saved NIST CSF 2.0 assessment?
 Give me an objective suggested NIST CSF 2.0 rating for our saved assessment, compare it against their self-assessment, and flag any Fragile Heroics or Paper Compliance.
 Run a NIST CSF 2.0 consistency check on our saved assessment.
 
-# B4c. Inline chat visuals
+# B4c. Inline chat visuals. Must embed the saved assessment, not retyped scores, and show no radar: no dimension scores are saved
 Show me an inline NIST CSF 2.0 maturity gauge, category heatmap, and 5-dimension radar chart in chat from our saved assessment.
 
 # B4d. Baselines
@@ -86,7 +86,7 @@ Save this NIST CSF 2.0 assessment as our Q4_Baseline.
 # Confirm: Govern is KEPT, because its categories are rated, and is not reported as removed.
 Filter out any uncovered areas from our NIST CSF 2.0 assessment and regenerate the Word report and Excel workbook.
 
-# B4f. SUBCATEGORY SELF-EVALUATION: must save exactly these two responses (no others) and rate PR.AT at 3.5 (Tier 4 Adaptive),
+# B4f. SUBCATEGORY SELF-EVALUATION (an update, not an interview answer: no interview question may follow): must save exactly these two responses (no others) and rate PR.AT at 3.5 (Tier 4 Adaptive),
 # the average of Fully (4) and Largely (3)
 In our NIST CSF 2.0 assessment, PR.AT-01 is fully implemented and PR.AT-02 is largely implemented.
 
@@ -104,7 +104,8 @@ What if we reach 98% MFA coverage, 94% critical patch SLA, and 97% SIEM log sour
 # B6. Quality & attribution audit (NIST_CSF_Reviewer_Agent)
 Review our saved NIST CSF 2.0 assessment for quality, Tier 1-4 score validity, NIST non-endorsement compliance, and suggested improvements.
 
-# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel)
+# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel). Must report Govern 20.9% and Protect 22.7%
+# (regulated_banking), not the default 18% and 22%, and an overall score of 2.78
 Apply regulated_banking weights to our NIST CSF 2.0 assessment and update SIEM log source coverage to 92%.
 
 # B8. Compare against Q4_Baseline & generate executive PowerPoint deck

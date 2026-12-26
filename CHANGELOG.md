@@ -50,6 +50,12 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
   * An unknown practice or subcategory ID is refused with the valid IDs next to it, and the agents carry the official category and objective names.
   * Backlogs resolve official category and objective IDs that the assessment did not rate. Project plans add a sign-off milestone to each phase when the epics of a C2M2 or NIST CSF backlog are phases (or with `include_phase_gates`, now also in Neuro SAN), and state their milestones and holidays.
   * Saved baselines show their organization.
+  * Structured updates, third live run: setting one rating by its path (such as `category_assessments.PR.AT.current_score`) replaced the whole list and deleted every other rating. It now changes only that rating. A weighting preset is accepted under its common names, and a field name that nothing reads returns an error instead of a success.
+  * A typed score that practice or subcategory responses override returns `NOT_APPLIED` with the rating that stands.
+  * Practice or subcategory responses sent with no interview in progress are saved as an update and return the new rating.
+  * A KPI captured in only one of its two places counts as covering its domain, so a scope filter no longer drops that domain.
+* **Project plan milestones** (every backlog): a milestone with no dependency of its own, or alone in a feature, was scheduled on day one and pulled its phase's start date back. It now falls at the end of the work before it.
+* **CI**: the Neuro SAN network check starts one process instead of one per network, which failed now and then with "Bad address", and now covers the FinOps, ITSM maturity, C2M2 and NIST CSF networks too.
 * **ITSM executive Q&A** credited a fixed share of savings to self-service and knowledge work whatever the assessment said. It now names the recommendations with the largest captured benefits.
 * **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.
 * **Assessment updates from free text**: "from 60% to 75%" stored the old value, "$18.5M" was stored as "$18", and lookalike words (e.g. "unallocated", "CPU utilization") were recorded as a different metric.

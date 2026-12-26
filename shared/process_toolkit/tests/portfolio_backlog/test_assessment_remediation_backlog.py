@@ -534,3 +534,49 @@ def test_assessment_role_benchmarks_resolve_cleanly_without_breaking_existing_ro
     assert finops_rate == 1300.0
     assert itsm_rate == 1400.0
     assert swe_rate == 1275.0
+
+
+@pytest.mark.parametrize("source, own_feature", [("nist_csf_assessment", True), ("c2m2_assessment", False), ("itsm_maturity_assessment", True)])
+def test_milestones_fall_at_the_end_of_their_phase(tmp_path, monkeypatch, source, own_feature):
+    """A milestone the author wrote used to land on the first day and pull the phase's start back to it."""
+    import xml.etree.ElementTree as ET
+
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan, validate_mspdi_xml
+
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    rank = {"priority_components": {"user_business_value": 13, "time_criticality": 8, "risk_reduction": 8}, "job_size": 8}
+
+    def story(sid, title, **extra):
+        return {"id": sid, "title": title, "description": "d", "strategic_theme": "Scale", "traces_to": ["REC-001"], "dependencies": [],
+                "duration_days": 10, "acceptance_criteria": ["done"], **rank, **extra}
+
+    def feature(fid, title, stories, **extra):
+        return {"id": fid, "title": title, "description": "d", "strategic_theme": "Scale", "traces_to": ["REC-001"], "dependencies": [], "stories": stories, **rank, **extra}
+
+    epics = []
+    for n in (1, 2):
+        work = feature(f"FEAT-{n}1", f"Work {n}", [story(f"STORY-{n}1", f"Build {n}")])
+        done = story(f"STORY-{n}2", f"Phase {n} complete", is_milestone=True, duration_days=0)
+        if own_feature:
+            features = [work, feature(f"FEAT-{n}2", f"Governance {n}", [done], dependencies=[f"FEAT-{n}1"])]
+        else:
+            work["stories"].append(done)
+            features = [work]
+        epics.append({"id": f"EPIC-{n}", "title": f"Phase {n}: Step", "description": "d", "strategic_theme": "Scale", "traces_to": ["REC-001"],
+                      "dependencies": [f"EPIC-{n - 1}"] if n > 1 else [], "features": features, **rank})
+    assert save_portfolio_backlog({"name": "Plan", "source_artifact": source, "epics": epics}).startswith("SUCCESS")
+    result = build_portfolio_backlog_project_plan(start_date="2027-01-04")
+    assert "Milestones: 2." in result
+
+    xml_path = tmp_path / "portfolio_backlog_project_plan.xml"
+    assert validate_mspdi_xml(str(xml_path)) == []
+    ns = {"p": "http://schemas.microsoft.com/project"}
+    tasks = {t.find("p:Name", ns).text: t for t in ET.parse(xml_path).getroot().findall(".//p:Task", ns)}
+
+    def at(name, field):
+        return tasks[name].find(f"p:{field}", ns).text
+
+    for n in (1, 2):
+        assert at(f"Phase {n} complete", "Finish") == at(f"Build {n}", "Finish") == at(f"Phase {n}: Step", "Finish")
+        assert at(f"Phase {n}: Step", "Start") == at(f"Build {n}", "Start")
+    assert at("Phase 2: Step", "Start") > at("Phase 1 complete", "Finish")

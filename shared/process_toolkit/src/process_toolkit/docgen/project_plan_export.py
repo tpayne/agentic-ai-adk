@@ -387,7 +387,8 @@ def _schedule_task_tree(
             if not l.children and not getattr(l, "is_milestone", False)
         ]
         if not leaves:
-            return [task] if not task.children else []
+            # A feature that holds only a milestone still has to wait for what it depends on.
+            return [task] if not task.children else [l for l in _flatten([task]) if not l.children]
         leaf_uids = {l.uid for l in leaves}
         entries = [
             l for l in leaves
@@ -438,6 +439,17 @@ def _schedule_task_tree(
                     for p in non_gate_terminals:
                         if p != gate.uid and p not in gate.predecessor_uids:
                             gate.predecessor_uids.append(p)
+
+    # 3b. A milestone with no dependency of its own marks the end of the work listed before it, not day one
+    def _anchor_milestones(parent: "_Task"):
+        for i, child in enumerate(parent.children):
+            _anchor_milestones(child)
+            if child.children or not child.is_milestone or child.predecessor_uids or child.dependencies or (child.start_week or 0) > 1:
+                continue
+            for earlier in parent.children[:i]:
+                child.predecessor_uids.extend(_terminal_leaf_uids(earlier))
+
+    _anchor_milestones(root)
 
     # 4. Resolve explicit summary dependencies (using all terminal leaves of target)
     for t in all_tasks:
@@ -646,6 +658,19 @@ def _flatten(tasks: List["_Task"]) -> List["_Task"]:
 # ---------------------------------------------------------------------------
 # MSPDI XML rendering
 # ---------------------------------------------------------------------------
+
+def _marks_a_moment(task: "_Task") -> bool:
+    """True for a milestone, and for a summary with nothing but milestones on a single day."""
+    if task.children:
+        return task.start == task.finish and all(_marks_a_moment(c) for c in task.children)
+    return task.is_milestone or (task.duration_days == 0 and not task.is_summary)
+
+
+def _starts_at_day_end(task: "_Task") -> bool:
+    if task.children:
+        return all(_starts_at_day_end(c) for c in task.children if c.start == task.start)
+    return _marks_a_moment(task)
+
 
 def _wbs_numbers(tasks: List["_Task"], prefix: str = "") -> Dict[int, str]:
     numbers: Dict[int, str] = {}
@@ -972,7 +997,7 @@ def _render_mspdi(
         ET.SubElement(task_el, "Priority").text = "500"
         is_milestone = getattr(task, "is_milestone", False) or (task.duration_days == 0 and not task.children and not task.is_summary)
         if task.start:
-            s_hour = _WORK_END_HOUR if is_milestone else _WORK_START_HOUR
+            s_hour = _WORK_END_HOUR if is_milestone or _starts_at_day_end(task) else _WORK_START_HOUR
             ET.SubElement(task_el, "Start").text = _date_xml(task.start, s_hour)
         if task.finish:
             ET.SubElement(task_el, "Finish").text = _date_xml(task.finish, _WORK_END_HOUR)
@@ -982,7 +1007,7 @@ def _render_mspdi(
             else _count_working_days(task.start, task.finish, holidays) if task.start and task.finish
             else 1
         )
-        if is_milestone:
+        if is_milestone or _marks_a_moment(task):
             ET.SubElement(task_el, "Duration").text = "PT0H0M0S"
         else:
             ET.SubElement(task_el, "Duration").text = _duration_xml(duration_days)
@@ -1422,6 +1447,7 @@ def build_portfolio_backlog_project_plan(
         logger.debug("build_portfolio_backlog_project_plan: no saved portfolio backlog found (status=%s)", backlog.get("status"))
         return "ERROR: No saved portfolio backlog found. Create one first."
 
+    gates_by_default = False
     if include_phase_gates is None:
         if backlog.get("include_phase_gates") is not None:
             include_phase_gates = bool(backlog.get("include_phase_gates"))
@@ -1437,11 +1463,11 @@ def build_portfolio_backlog_project_plan(
                 "phase gate" in corpus or "phase gates" in corpus
                 or "phase sign-off" in corpus or "phase sign off" in corpus
                 or "sign-off milestone" in corpus or "sign off milestone" in corpus
+            )
+            gates_by_default = not include_phase_gates and (
                 # In a C2M2 or NIST CSF remediation, epics that are themselves the phases ("Phase 1: Quick Wins") each end in a gate.
-                or (
-                    re.match(r"c2m2|nist_csf", str(backlog.get("source_artifact") or ""), re.IGNORECASE) is not None
-                    and all(re.match(r"\s*phase\s+\d", str(e.get("title") or ""), re.IGNORECASE) for e in backlog["epics"] if isinstance(e, dict))
-                )
+                re.match(r"c2m2|nist_csf", str(backlog.get("source_artifact") or ""), re.IGNORECASE) is not None
+                and all(re.match(r"\s*phase\s+\d", str(e.get("title") or ""), re.IGNORECASE) for e in backlog["epics"] if isinstance(e, dict))
             )
 
     if not target_duration_weeks and backlog.get("timescale_weeks"):
@@ -1587,8 +1613,10 @@ def build_portfolio_backlog_project_plan(
                 _Task(uid=next_uid(), name="(no stories)", outline_level=4, is_summary=False)
             )
             epic_task.children[-1].children[-1].duration_days = 1
-        if include_phase_gates or epic.get("include_phase_gate") or epic.get("gate"):
-            epic_leaves = [t for t in _flatten(epic_task.children) if not t.children]
+        epic_leaves = [t for t in _flatten(epic_task.children) if not t.children]
+        # A phase that already ends in its own milestone does not need a second one that nobody asked for.
+        wants_gate = gates_by_default and not epic_leaves[-1].is_milestone
+        if include_phase_gates or wants_gate or epic.get("include_phase_gate") or epic.get("gate"):
             epic_title = epic.get("title") or epic.get("id") or "Phase"
             gate_task = _Task(
                 uid=next_uid(),

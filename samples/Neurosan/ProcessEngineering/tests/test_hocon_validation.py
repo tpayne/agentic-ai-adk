@@ -1,4 +1,4 @@
-"""Shells out to `ns validate` for every network this port owns (not the
+"""Runs `ns validate` for every network this port owns (not the
 scaffolded example networks neuro-san-studio ships) -- catches a broken
 HOCON file (bad "class" path, etc.) that a pure-Python unit test
 wouldn't.
@@ -7,10 +7,10 @@ wouldn't.
 test_every_tool_declares_at_least_one_property below for one it misses
 entirely."""
 
-import os
-import shutil
+import json
+import re
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -68,32 +68,67 @@ PORTED_NETWORKS = [
     "registries/itsm_simulation_query.hocon",
     "registries/project_plan_export.hocon",
     "registries/project_plan_reviewer.hocon",
+    "registries/finops.hocon",
+    "registries/finops_chunk_extractor.hocon",
+    "registries/finops_consultant.hocon",
+    "registries/finops_import.hocon",
+    "registries/finops_reviewer.hocon",
+    "registries/finops_simulation_query.hocon",
+    "registries/finops_update.hocon",
+    "registries/itsm_maturity.hocon",
+    "registries/itsm_maturity_chunk_extractor.hocon",
+    "registries/itsm_maturity_consultant.hocon",
+    "registries/itsm_maturity_import.hocon",
+    "registries/itsm_maturity_reviewer.hocon",
+    "registries/itsm_maturity_simulation_query.hocon",
+    "registries/itsm_maturity_update.hocon",
+    "registries/c2m2.hocon",
+    "registries/c2m2_chunk_extractor.hocon",
+    "registries/c2m2_consultant.hocon",
+    "registries/c2m2_import.hocon",
+    "registries/c2m2_reviewer.hocon",
+    "registries/c2m2_simulation_query.hocon",
+    "registries/c2m2_update.hocon",
+    "registries/nist_csf.hocon",
+    "registries/nist_csf_chunk_extractor.hocon",
+    "registries/nist_csf_consultant.hocon",
+    "registries/nist_csf_import.hocon",
+    "registries/nist_csf_reviewer.hocon",
+    "registries/nist_csf_simulation_query.hocon",
+    "registries/nist_csf_update.hocon",
+    "registries/cloudarch_visio_export.hocon",
+    "registries/process_visio_export.hocon",
     "registries/process_architect.hocon",
 ]
 
-_NS_EXECUTABLE = shutil.which("ns", path=str(PROJECT_ROOT / ".venv" / "bin")) or "ns"
-
-
-def _validate(network_path: str) -> str:
-    result = subprocess.run(
-        [_NS_EXECUTABLE, "validate", network_path],
-        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=60,
-    )
-    return result.stdout + result.stderr
-
 
 @pytest.fixture(scope="module")
-def validations():
-    """One `ns validate` process per network, a few at a time: each spends
-    seconds just importing the coded tools the network names."""
-    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
-        yield {path: pool.submit(_validate, path) for path in PORTED_NETWORKS}
+def validations() -> Dict[str, str]:
+    """The output of `ns validate` for every network, from one child process.
+
+    One process per network, started from a thread pool, failed in CI now and
+    then with "OSError: [Errno 14] Bad address" on whichever network was
+    starting at the time. It also imported the same coded tools every time."""
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("validate_networks.py")), *PORTED_NETWORKS],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=300,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads(result.stdout)
 
 
 @pytest.mark.parametrize("network_path", PORTED_NETWORKS)
 def test_network_passes_structural_validation(network_path, validations):
-    combined_output = validations[network_path].result()
-    assert "Validation passed" in combined_output, combined_output
+    output = validations[network_path]
+    assert "Validation passed" in output and output.endswith("exit code 0"), output
+
+
+def test_every_network_of_this_port_is_validated():
+    shipped = {
+        f"registries/{p.name}" for p in (PROJECT_ROOT / "registries").glob("*.hocon")
+        if re.match(r"(finops|itsm|c2m2|nist_csf|cloudarch|process|design|ea_|enterprise|portfolio|project_plan|proposal|requirements|test_|regenerate)", p.name)
+    }
+    assert shipped - set(PORTED_NETWORKS) == set()
 
 
 def _collect_tool_entries(tools: List[Any], entries: List[Dict[str, Any]]) -> None:

@@ -245,6 +245,14 @@ def use_standard_field_names(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> 
             if isinstance(value, dict) and "value" in value:
                 kpis[key] = value["value"]
         _rename_kpis(spec, kpis)
+        # A KPI is kept in two places. With only one filled in, its area looks unassessed and a scope filter would drop it.
+        for field, (d_key, _) in spec.kpi_domain_map.items():
+            block = domains.get(d_key) if isinstance(domains, dict) else None
+            if isinstance(block, dict):
+                if _empty(block.get(field)) and not _empty(kpis.get(field)):
+                    block[field] = kpis[field]
+                elif _empty(kpis.get(field)) and not _empty(block.get(field)):
+                    kpis[field] = block[field]
     return data
 
 

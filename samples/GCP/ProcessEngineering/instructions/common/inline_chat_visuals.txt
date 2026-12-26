@@ -7,6 +7,7 @@ WHEN THE USER ASKS TO SEE A VISUAL IN CHAT (e.g. "show me a maturity gauge", "pl
 STRICT ANTI-FABRICATION RULE FOR INLINE VISUALS:
 - ONLY plot numbers, scores, steps, components, tasks, or artifacts that actually exist in the loaded session data or were explicitly provided in the conversation.
 - NEVER invent scores, spend figures, dates, or fake components just to fill a chart. If a requested domain or artifact has no data yet, state clearly what is missing (or show only the known subset and note what is excluded).
+- When the figures are saved, use the artifact embed in section 1. Never retype saved scores into a chart, chart an unrated area, or show interview or intake progress on a maturity scale.
 - Keep JSON strictly valid (double quotes, no trailing commas, no comments inside JSON).
 
 1. LIVE SESSION ARTIFACT EMBEDS (preferred when the session already has a saved artifact on disk — renders the REAL saved artifact live inside chat):

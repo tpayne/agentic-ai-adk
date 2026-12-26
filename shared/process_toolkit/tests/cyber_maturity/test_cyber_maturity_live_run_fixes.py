@@ -270,3 +270,103 @@ def test_responses_nested_in_a_domain_are_used_or_reported(spec):
     }])
     assert [r["id"] for r in res["data"][spec.responses_key]] == [sub.id]
     assert any(sub.item_id in w and "not used" in w for w in json_store.validate_json(spec, res["data"])["warnings"])
+
+
+# --- third live run ---------------------------------------------------------
+
+def _answered(spec):
+    """One item rated 4 / 3 by its own responses, next to two items rated as a whole."""
+    item = "PR.AT" if spec is NIST_CSF_SPEC else "THREAT-1"
+    others = [p.id for p in spec.practices if p.id != item][:2]
+    _save(
+        spec,
+        **{
+            spec.items_key: [{"id": i, spec.item_name_field: spec.practice_by_id[i].name, "assessed": True, "current_score": 2.0} for i in others],
+            spec.responses_key: [{"id": p.id, "response": "Fully Implemented"} for p in spec.sub_practices if p.item_id == item],
+        },
+    )
+    return item, others
+
+
+def _scores(spec):
+    return {r["id"]: r.get("current_score") for r in json_store.load_master_json(spec)[spec.items_key]}
+
+
+@BOTH
+@pytest.mark.parametrize("shape", ["{key}.{id}.current_score", "{key}.{id}", "{id}", "{id}.score", "{key}"])
+def test_setting_one_rating_by_path_keeps_the_others(spec, shape):
+    _, others = _answered(spec)
+    path = shape.format(key=spec.items_key, id=others[0])
+    value = [{"id": others[0], "current_score": 3.0}] if shape == "{key}" else 3.0
+    before = _scores(spec)
+    res = update_assessment(spec, field_updates={path: value}, **QUIET)
+    assert res["status"] == "SUCCESS" and res["item_ratings"][0]["score"] == 3.0
+    assert _scores(spec) == {**before, others[0]: 3.0}
+
+
+@BOTH
+def test_an_interview_answer_by_path_keeps_the_other_ratings(spec):
+    _, others = _answered(spec)
+    record_interview_response(spec, response_status="start", organization_name="Acme")
+    before = _scores(spec)
+    record_interview_response(spec, answer_text="We rate this higher now", field_updates={f"{spec.items_key}.{others[0]}.current_score": 3.0})
+    assert _scores(spec) == {**before, others[0]: 3.0}
+
+
+@BOTH
+@pytest.mark.parametrize("name", ["weighting_preset", "preset", "weights", "WK", "WK.preset", "WK.weighting_preset"])
+def test_a_weighting_preset_is_applied_under_its_common_names(spec, name):
+    _answered(spec)
+    res = update_assessment(spec, field_updates={name.replace("WK", spec.weights_key): "regulated_banking"}, **QUIET)
+    assert "Regulated Banking" in res["weights_summary"]
+
+
+@BOTH
+@pytest.mark.parametrize("path", ["maturity_rating", "observations_and_findings.FIND-01.severity", "KEY.XX-99.current_score"])
+def test_a_field_nothing_reads_is_refused(spec, path):
+    _answered(spec)
+    before = json_store.load_master_json(spec)
+    res = update_assessment(spec, field_updates={path.replace("KEY", spec.items_key): "High"}, **QUIET)
+    assert res["status"] == "ERROR" and res["saved"] is False
+    assert json_store.load_master_json(spec) == before
+
+
+@BOTH
+def test_an_overridden_score_is_not_reported_as_a_success(spec):
+    item, _ = _answered(spec)
+    stands = _scores(spec)[item]
+    for kwargs in ({"update_request": f"Set {item} to a score of 2.0."}, {"item_updates": [{"id": item, "current_score": 2.0}]}):
+        res = update_assessment(spec, **kwargs, **QUIET)
+        assert res["status"] == "NOT_APPLIED" and res["saved"] is False
+        assert res["item_ratings"][0]["score"] == stands and "was not used" in res["message"]
+    # The rest of a mixed request is still saved.
+    res = update_assessment(spec, f"Set {item} to a score of 2.0. MFA coverage is 91%.", **QUIET)
+    assert res["status"] == "SUCCESS" and "was not used" in res["warnings"][0]
+    assert json_store.load_master_json(spec)["operational_kpis"]["mfa_coverage_percentage"] == "91%"
+
+
+def test_responses_without_an_interview_are_an_update():
+    _save(NIST_CSF_SPEC, category_assessments=[{"id": "GV.OC", "category": "Organizational Context", "assessed": True, "current_score": 3.0}])
+    text = "In our NIST CSF 2.0 assessment, PR.AT-01 is fully implemented and PR.AT-02 is largely implemented."
+    res = record_interview_response(NIST_CSF_SPEC, answer_text=text)
+    assert res["item_ratings"] == [{"id": "PR.AT", "score": 3.5, "level": "Tier 4 (Adaptive)"}]
+    assert "next_question" not in res and "guided_interview_state" not in json_store.load_master_json(NIST_CSF_SPEC)
+    # Inside an interview the rating comes back too, with the next question.
+    record_interview_response(NIST_CSF_SPEC, response_status="start", organization_name="Acme")
+    res = record_interview_response(NIST_CSF_SPEC, answer_text="PR.AT-01 is partially implemented")
+    assert res["item_ratings"][0]["score"] == 2.5 and res["next_question"]
+
+
+@BOTH
+def test_a_kpi_kept_in_one_place_covers_its_domain(spec):
+    field = "backup_recovery_test_success_percentage"
+    domain = spec.kpi_domain_map[field][0]
+    _save(spec, operational_kpis={field: "80%"})
+    assert json_store.load_master_json(spec)[spec.domains_key][domain][field] == "80%"
+    update_assessment(spec, filter_uncovered=True, **QUIET)
+    assert list(json_store.load_master_json(spec)[spec.domains_key]) == [domain]
+    # Taking the domain out of scope still removes the KPI from both places.
+    _save(spec, operational_kpis={field: "80%", "mfa_coverage_percentage": "90%"})
+    update_assessment(spec, exclude_areas=[domain], **QUIET)
+    data = json_store.load_master_json(spec)
+    assert domain not in data[spec.domains_key] and field not in data["operational_kpis"]

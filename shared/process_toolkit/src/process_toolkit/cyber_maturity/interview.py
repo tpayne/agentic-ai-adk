@@ -18,19 +18,21 @@ from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
 
-from .areas import item_ids_in, record_area, resolve_areas, step_item_ids
+from .areas import find_item, item_ids_in, record_area, resolve_areas, step_item_ids
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd
-from .practice_evaluation import RESPONSE_OPTIONS, practices_for_items, responses_from_text, unknown_ids_in_text
+from .practice_evaluation import RESPONSE_OPTIONS, item_scores_from_text, practices_for_items, responses_from_text, unknown_ids_in_text
 from .spec import CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import get_nested_val, set_nested_val
 from .update import (
+    _rating_rows,
     _validate_field_updates,
     parse_metrics_from_text,
     rate_answered_items,
     recalculate_maturities_and_score,
     set_field,
     snapshot_cyber_ratings,
+    sort_field_updates,
     sync_typed_executive_fields,
     update_assessment,
 )
@@ -389,6 +391,16 @@ def record_interview_response(
         data = load_template(spec)
 
     answer_text = _RELAY_RE.sub("", answer_text or "", count=1) if _RELAY_RE.match(answer_text or "") else (answer_text or "")
+    if (
+        status_norm == "answered" and "guided_interview_state" not in data and not (scope_areas or organization_name or step_id or finalize_and_generate)
+        and get_captured_organization_name(data) and (responses_from_text(spec, answer_text) or item_scores_from_text(spec, answer_text))
+    ):
+        # Ratings sent for a saved assessment, with no interview to be an answer to.
+        res = update_assessment(
+            spec, answer_text, parse_scope=False, field_updates=field_updates, item_updates=item_updates, dimension_updates=dimension_updates,
+            findings_to_add=findings_to_add, interview_updates=interview_updates,
+        )
+        return {**res, "message": " ".join(filter(None, [res.get("message"), "No guided interview is in progress: report item_ratings and any warnings, and do not ask an interview question."]))}
     under_way = bool((data.get("guided_interview_state") or {}).get("started_at"))
     saved_org = get_captured_organization_name(data)
     state = data.setdefault("guided_interview_state", {
@@ -506,6 +518,15 @@ def record_interview_response(
     if step_id and step is None:
         return {"status": "ERROR", "error": f"Unknown step_id '{step_id}'. Use one of: {', '.join(step_by_id)}.", "saved": False}
 
+    # One rating sent as a field path becomes a row, as in update_assessment, so it cannot replace the other ratings.
+    field_updates, given_rows, field_problems = sort_field_updates(spec, data, field_updates)
+    if field_problems:
+        return {"status": "ERROR", "error": "; ".join(field_problems), "recorded_step_id": None, "saved": False}
+    item_updates = [*(item_updates or []), *given_rows.get("item_updates", [])]
+    dimension_updates = [*(dimension_updates or []), *given_rows.get("dimension_updates", [])]
+    findings_to_add = [*(findings_to_add or []), *given_rows.get("findings_to_add", [])]
+    interview_updates = [*(interview_updates or []), *given_rows.get("interview_updates", [])]
+
     unknown = unknown_ids_in_text(spec, answer_text)
     structured = field_updates or item_updates or dimension_updates or findings_to_add or interview_updates
     if unknown and not structured and not responses_from_text(spec, answer_text):
@@ -576,7 +597,9 @@ def record_interview_response(
             regenerate_deck=False,
             regenerate_spreadsheet=False,
         )
-        if chk.get("status") != "SUCCESS":
+        if chk.get("status") == "NOT_APPLIED":
+            unknown = [*unknown, *chk["warnings"]]
+        elif chk.get("status") != "SUCCESS":
             return {
                 "status": "ERROR",
                 "error": chk.get("error", "Failed to save interview response."),
@@ -658,11 +681,17 @@ def record_interview_response(
         _save_raw_interview_state(spec, data)
 
     nxt = _question_after(spec, state)
+    given = {*responses_from_text(spec, answer_text), *(p.split(".", 1)[1] for p in field_updates if p.startswith(f"{spec.responses_key}."))}
+    answered_ids = {p.item_id for p in spec.sub_practices if p.id in given} | {
+        i.id for u in item_updates for i in [find_item(spec, u.get("id") or u.get(spec.item_name_field))] if i
+    }
+    item_ratings = _rating_rows(spec, data, answered_ids)
     return {
         **nxt,
         "action_status": "RECORDED_ANSWER",
         "recorded_step_id": step_id,
         "saved": True,
+        **({"item_ratings": item_ratings} if item_ratings else {}),
         **routed,
         **({"warnings": unknown} if unknown else {}),
     }

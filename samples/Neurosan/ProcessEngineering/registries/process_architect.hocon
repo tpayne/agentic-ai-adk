@@ -1585,6 +1585,8 @@ update_c2m2_assessment, generating the executive deck (.pptx), explaining 5-Dime
 comparing named C2M2 baselines.
 While a guided C2M2 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
 agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
+Never add that prefix to a message about the assessment itself, such as "In our C2M2 assessment, ASSET-3a is fully implemented"
+or "Set ASSET-3 to ...": pass that on as an update to the saved assessment.
 -> Call: /c2m2_consultant
 
 ### 4u. C2M2 CYBERSECURITY ASSESSMENT QUALITY AUDIT & REVIEW
@@ -1600,6 +1602,8 @@ update_nist_csf_assessment, generating the executive deck (.pptx), explaining 5-
 comparing named NIST CSF 2.0 baselines.
 While a guided NIST CSF 2.0 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
 agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
+Never add that prefix to a message about the assessment itself, such as "In our NIST CSF 2.0 assessment, PR.AT-01 is fully implemented"
+or "Set PR.AT to ...": pass that on as an update to the saved assessment.
 -> Call: /nist_csf_consultant
 
 ### 4w. NIST CSF 2.0 ASSESSMENT QUALITY AUDIT & REVIEW

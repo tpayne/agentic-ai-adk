@@ -23,7 +23,7 @@ from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate
 from process_toolkit.assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
 
 from .areas import find_domain, find_item, norm
-from .json_store import load_master_json, persist_final_json
+from .json_store import load_master_json, load_template, persist_final_json
 from .parsing import TIME_UNIT, kpi_range_issue, parse_incident_count, parse_money_to_usd, parse_numeric_kpi, to_hours
 from .practice_evaluation import (
     apply_practice_ratings,
@@ -211,6 +211,82 @@ def set_field(spec: CyberFrameworkSpec, data: Dict[str, Any], path: str, value: 
         if (leaf == "maturity" or leaf.endswith("_maturity")) and isinstance(value, str):
             value = next((lvl for lvl in spec.maturity_levels if lvl.lower() == value.strip().lower()), value)
         set_nested_val(data, path, value)
+
+
+_PRESET_FIELDS = {"preset", "weights", "weighting", "weight_preset", "weights_preset", "weighting_preset", "weighting_profile", "weight_profile"}
+_SCORE_FIELDS = {"": "current_score", "score": "current_score", "rating": "current_score", "tier": "current_score", "mil": "current_score"}
+_LIST_INPUTS = {
+    "dimension_assessments": "dimension_updates",
+    "observations_and_findings": "findings_to_add",
+    "actionable_recommendations": "recommendations_to_add",
+    "stakeholder_interviews": "interview_updates",
+}
+
+
+def _leading_id(ids: Iterable[str], path: str) -> tuple:
+    """The ID a path starts with, and what follows it. IDs contain dots themselves, e.g. "PR.AT.current_score"."""
+    for i in sorted(ids, key=len, reverse=True):
+        if path.lower() == i.lower() or path.lower().startswith(f"{i.lower()}."):
+            return i, path[len(i) + 1:]
+    return "", path
+
+
+def sort_field_updates(spec: CyberFrameworkSpec, data: Dict[str, Any], field_updates: Optional[Dict[str, Any]]) -> tuple:
+    """Splits field updates into (fields, rows by input name, problems).
+
+    A path into a list becomes a row for that list, so setting one rating can never replace the others. A path that
+    nothing reads is a problem, because saving it would look like success and change nothing.
+    """
+    fields: Dict[str, Any] = {}
+    rows: Dict[str, List[Dict[str, Any]]] = {}
+    problems: List[str] = []
+    item_ids = [p.id for p in spec.practices]
+    sub_ids = [p.id for p in spec.sub_practices]
+    known = {*load_template(spec), *(data or {})}
+
+    def _item_row(item_id: str, field: str, value: Any) -> None:
+        row = dict(value) if isinstance(value, dict) else {_SCORE_FIELDS.get(field, field): value}
+        rows.setdefault("item_updates", []).append({**row, "id": item_id})
+
+    for raw, value in (field_updates or {}).items():
+        path = re.sub(r"^\$?\.", "", str(raw).strip())
+        root, _, rest = path.partition(".")
+        sub_id, sub_rest = _leading_id(sub_ids, rest if root == spec.responses_key else path)
+        item_id, item_rest = _leading_id(item_ids, rest if root == spec.items_key else path)
+        if isinstance(value, str) and (
+            path in _PRESET_FIELDS or path == spec.weights_key or (root == spec.weights_key and rest in _PRESET_FIELDS)
+        ):
+            fields[f"{spec.weights_key}.preset"] = value
+        elif root == spec.responses_key and not rest and isinstance(value, (list, dict)):
+            given = value.items() if isinstance(value, dict) else ((r.get("id"), r) for r in value if isinstance(r, dict))
+            fields.update({f"{spec.responses_key}.{i}": r for i, r in given})
+        elif sub_id and sub_rest in ("", "response"):
+            fields[f"{spec.responses_key}.{sub_id}"] = value
+        elif root == spec.items_key and not rest and isinstance(value, (list, dict)):
+            if isinstance(value, dict):
+                for ref, row in value.items():
+                    _item_row(str(ref), "", row)
+            else:
+                rows.setdefault("item_updates", []).extend(r for r in value if isinstance(r, dict))
+        elif item_id and "." not in item_rest:
+            _item_row(item_id, item_rest, value)
+        elif root == spec.items_key:
+            named = find_item(spec, rest.rpartition(".")[0]) or find_item(spec, rest)
+            if named:
+                _item_row(named.id, "" if find_item(spec, rest) else rest.rpartition(".")[2], value)
+            else:
+                problems.append(f"{path}: name the {spec.item_text} by its ID, e.g. {spec.items_key}.{item_ids[0]}.current_score.")
+        elif path in _LIST_INPUTS and isinstance(value, list):
+            rows.setdefault(_LIST_INPUTS[path], []).extend(r for r in value if isinstance(r, dict))
+        elif path in CYBER_OPERATIONAL_KPI_BENCHMARKS:
+            fields[f"operational_kpis.{path}"] = value
+        elif root not in known:
+            problems.append(f"{path}: the assessment has no field with this name, so nothing would use it.")
+        elif rest and isinstance((data or {}).get(root), list) and root != spec.responses_key:
+            problems.append(f"{path}: {root} is a list. Send the whole row, with its ID, as a structured update instead.")
+        else:
+            fields[path] = value
+    return fields, rows, problems
 
 
 def rate_answered_items(spec: CyberFrameworkSpec, data: Dict[str, Any], field_updates: Dict[str, Any]) -> None:
@@ -430,6 +506,20 @@ def _row_name(spec: CyberFrameworkSpec, row: Dict[str, Any]) -> str:
     return next((str(row[k]).strip() for k in keys if row.get(k)), "")
 
 
+def _rating_rows(spec: CyberFrameworkSpec, data: Dict[str, Any], ids: Iterable[str]) -> List[Dict[str, Any]]:
+    ids = set(ids)
+    return [
+        {"id": r["id"], "score": r["current_score"], "level": spec.level_title(spec.score_to_level_fn(r["current_score"]))}
+        for r in data.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("id") in ids and isinstance(r.get("current_score"), (int, float))
+    ]
+
+
+def _ratings(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
+    return {str(r.get("id")): (r.get("current_score"), r.get("target_score"), r.get("notes"), r.get("current_situation"), r.get("evidence"))
+            for r in data.get(spec.items_key) or [] if isinstance(r, dict)}
+
+
 def update_assessment(
     spec: CyberFrameworkSpec,
     update_request: str = "",
@@ -458,6 +548,20 @@ def update_assessment(
     data = copy.deepcopy(original)
     before = snapshot_cyber_ratings(spec, data)
 
+    given_fields, given_rows, field_problems = sort_field_updates(spec, data, field_updates)
+    field_updates = given_fields if isinstance(field_updates, dict) else None
+    item_updates = [*(item_updates or []), *given_rows.get("item_updates", [])]
+    dimension_updates = [*(dimension_updates or []), *given_rows.get("dimension_updates", [])]
+    findings_to_add = [*(findings_to_add or []), *given_rows.get("findings_to_add", [])]
+    recommendations_to_add = [*(recommendations_to_add or []), *given_rows.get("recommendations_to_add", [])]
+    interview_updates = [*(interview_updates or []), *given_rows.get("interview_updates", [])]
+    logger.info(
+        "%s update: request=%d chars, fields=%s, items=%s, dimensions=%d, exclude=%s, include=%s, filter_uncovered=%s",
+        spec.short_name, len(update_request or ""), sorted(field_updates or {}),
+        [_row_name(spec, u) or u.get("id") for u in item_updates if isinstance(u, dict)], len(dimension_updates),
+        exclude_areas or [], include_areas or [], filter_uncovered,
+    )
+
     # A score written in the request counts like a structured one, unless that item is already in the structured updates.
     structured = {i.id for u in item_updates or [] if isinstance(u, dict) for i in [find_item(spec, _row_name(spec, u)) or find_item(spec, u.get("id"))] if i}
     item_updates = [*(item_updates or []), *(
@@ -465,7 +569,7 @@ def update_assessment(
     )]
 
     # 1. Pre-validate all numeric scores BEFORE mutating/persisting anything
-    validation_errors: List[str] = _validate_field_updates(spec, field_updates)
+    validation_errors: List[str] = [*field_problems, *_validate_field_updates(spec, field_updates)]
     for row in (item_updates or []):
         if not isinstance(row, dict):
             continue
@@ -699,6 +803,7 @@ def update_assessment(
         if item and derived is not None:
             stated.setdefault(item.id, derived)
     warnings = overridden_scores(spec, data, stated)
+    not_used = bool(warnings)
     if update_request:
         unknown = unknown_ids_in_text(spec, update_request)
         if unknown and data == original and not apply_suggested_ratings:
@@ -716,6 +821,17 @@ def update_assessment(
 
     # 10. Recalculate & persist
     recalculate_maturities_and_score(spec, data, before=before, updated_fields=updated_fields)
+    if not_used and _ratings(spec, data) == _ratings(spec, original) and all(f.startswith(f"{spec.items_key}.") for f in updated_fields):
+        # Called a success, this gets reported to the user as "the score is now 2.0".
+        return {
+            "status": "NOT_APPLIED",
+            "saved": False,
+            "message": "The score was not applied and the rating has not changed. " + " ".join(warnings),
+            "item_ratings": _rating_rows(spec, data, set(stated)),
+            "maturity_score": (data.get("executive_summary") or {}).get("maturity_score"),
+            "overall_maturity": (data.get("executive_summary") or {}).get("overall_maturity"),
+            "warnings": warnings,
+        }
     persist_msg = persist_final_json(spec, data)
     if not persist_msg.startswith("SUCCESS"):
         return {
@@ -748,11 +864,7 @@ def update_assessment(
             regenerated["xlsx_error"] = str(e)
 
     touched = {*stated, *(p.item_id for p in spec.sub_practices if f"{spec.responses_key}.{p.id}" in updated_fields)}
-    item_ratings = [
-        {"id": r["id"], "score": r["current_score"], "level": spec.level_title(spec.score_to_level_fn(r["current_score"]))}
-        for r in data.get(spec.items_key) or []
-        if isinstance(r, dict) and r.get("id") in touched and isinstance(r.get("current_score"), (int, float))
-    ]
+    item_ratings = _rating_rows(spec, data, touched)
 
     resolved_w = resolve_weights(spec, data)
     return {

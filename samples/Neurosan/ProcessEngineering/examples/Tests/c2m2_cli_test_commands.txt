@@ -91,7 +91,7 @@ What are the 5-Dimension bottlenecks in our saved C2M2 assessment?
 Give me an objective suggested C2M2 rating for our saved assessment, compare it against their self-assessment, and flag any Fragile Heroics or Paper Compliance.
 Run a C2M2 consistency check on our saved assessment.
 
-# B4c. Inline chat visuals
+# B4c. Inline chat visuals. Must embed the saved assessment, not retyped scores
 Show me an inline C2M2 maturity gauge, practice objective heatmap, and 5-dimension radar chart in chat from our saved assessment.
 
 # B4d. Baselines
@@ -101,7 +101,7 @@ Save this C2M2 assessment as our Q4_Baseline.
 # Confirm: every domain with a rated objective is KEPT.
 Filter out any uncovered areas from our C2M2 assessment and regenerate the Word report and Excel workbook.
 
-# B4f. PRACTICE SELF-EVALUATION: must save exactly these five responses (no others) and rate ASSET-3 at MIL2,
+# B4f. PRACTICE SELF-EVALUATION (an update, not an interview answer: no interview question may follow): must save exactly these five responses (no others) and rate ASSET-3 at MIL2,
 # because its MIL3 practice is not implemented
 In our C2M2 assessment, ASSET-3a, ASSET-3b, ASSET-3c and ASSET-3d are largely implemented and ASSET-3e is not implemented.
 
@@ -118,7 +118,7 @@ What if we reach 98% MFA coverage, 92% critical patch SLA, and 96% verified back
 # B6. Quality & attribution audit (C2M2_Reviewer_Agent)
 Review our saved C2M2 assessment for quality, MIL0-MIL3 score validity, DOE/CESER non-endorsement compliance, and suggested improvements.
 
-# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel)
+# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel). Must report the weights the tool returns
 Apply critical_infrastructure_ot weights to our C2M2 assessment and update MFA coverage to 91%.
 
 # B8. Compare against Q4_Baseline & generate executive PowerPoint deck

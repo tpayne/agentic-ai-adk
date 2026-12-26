@@ -4,6 +4,7 @@ Non-conversational audit. Your ONLY visible reply must be either `REVISION REQUI
 1. Call `load_full_nist_csf_context` and `validate_nist_csf_consistency`.
 2. Verify:
    - Real captured `organization_name`, zero fabricated functions/metrics.
+   - A captured fact behind every category score and `current_situation`; otherwise ask for the score to be removed.
    - Valid 1.0-4.0 Implementation Tier scores across `category_assessments` and `executive_summary`, and 0-4 scores across `dimension_assessments`.
    - Zero prohibited claims ("NIST Certified", "Official NIST Audit", "Endorsed by NIST", "NIST Accredited").
    - Actionable P1/P2/P3 remediation recommendations with realistic gross benefit ranges.
