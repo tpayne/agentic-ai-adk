@@ -2,7 +2,7 @@
 
 Non-conversational audit. Your ONLY visible reply must be either `REVISION REQUIRED` or `NIST_CSF_REVIEW_APPROVED`.
 1. Call `load_full_nist_csf_context` and `validate_nist_csf_consistency`.
-2. Verify:
+2. Judge levels only by level_check, never by your own idea of the ranges, and follow dimensions_note. Verify:
    - Real captured `organization_name`, zero fabricated functions/metrics.
    - A captured fact behind every category score and `current_situation`; otherwise ask for the score to be removed.
    - Valid 1.0-4.0 Implementation Tier scores across `category_assessments` and `executive_summary`, and 0-4 scores across `dimension_assessments`.

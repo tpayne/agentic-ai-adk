@@ -62,5 +62,6 @@ def persist_final_c2m2_json(json_content: Any) -> str:
     )
     message = result["message"]
     if message.startswith("SUCCESS"):
-        mirror_local_copy(C2M2_JSON_FILENAME, coerced)
+        # A restore sends only the path of the saved file, so what the server saved is mirrored.
+        mirror_local_copy(C2M2_JSON_FILENAME, load_master_c2m2_json() if "literal_json_path" in coerced else coerced)
     return message

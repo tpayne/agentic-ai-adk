@@ -4,6 +4,8 @@
 #
 # Run from samples/Neurosan/ProcessEngineering:
 #   uv run python cli.py -f examples/Tests/nist_csf_cli_test_commands.txt
+#   The run keeps a Mac awake (leave the lid open). If the model does not answer within 7 minutes,
+#   a line says so and the call is made again.
 #
 # Exercises NIST_CSF_Import_Agent (with NIST_CSF_Chunk_Extractor_Agent
 # map-reduce and deterministic CSV security telemetry extraction),
@@ -60,6 +62,7 @@ clear
 # ------------------------------------------------------------
 
 # B1. POSITIVE: multi-asset directory import across .docx, .csv, .pptx, .md, .xlsx.
+# Must go to nist_csf_import, not the creation pipeline: areas with no rating in the files show "Not rated", never the lowest level.
 # Confirm: narrative claims (91% patch SLA, 96% MFA) vs CSV telemetry (60% patch SLA, 80% MFA)
 # discrepancy is surfaced, unassessed functions are not fabricated, nist_csf_data.json persisted.
 Import the NIST CSF 2.0 baseline assets from \
@@ -68,11 +71,13 @@ into nist_csf_data.json. Highlight any discrepancies between the self-assessment
 and the security telemetry CSV export, and do not fabricate unassessed functions.
 
 # B2-B4. Consultant queries against imported baseline
+# Every imported file is named as a source, including the workbooks.
 What is in our saved NIST CSF 2.0 assessment, and which source files did it come from?
 What gaps or missing functions remain in our NIST CSF 2.0 assessment?
 What are the 5-Dimension bottlenecks in our saved NIST CSF 2.0 assessment?
 
 # B4b. Post-import objective calibration + consistency check
+# The gauge is the returned one: its marker is the self-rating, not a target nobody set.
 Give me an objective suggested NIST CSF 2.0 rating for our saved assessment, compare it against their self-assessment, and flag any Fragile Heroics or Paper Compliance.
 Run a NIST CSF 2.0 consistency check on our saved assessment.
 
@@ -83,6 +88,7 @@ Show me an inline NIST CSF 2.0 maturity gauge, category heatmap, and 5-dimension
 Save this NIST CSF 2.0 assessment as our Q4_Baseline.
 
 # B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets).
+# If a slide deck already exists it is rebuilt too, and the reply must say so.
 # Confirm: Govern is KEPT, because its categories are rated, and is not reported as removed.
 Filter out any uncovered areas from our NIST CSF 2.0 assessment and regenerate the Word report and Excel workbook.
 
@@ -101,7 +107,7 @@ Record NIST CSF 2.0 subcategory ID.AM-06 as fully implemented.
 Run a NIST CSF 2.0 risk-reduction simulation on our saved assessment.
 What if we reach 98% MFA coverage, 94% critical patch SLA, and 97% SIEM log source coverage in our NIST CSF 2.0 simulation?
 
-# B6. Quality & attribution audit (NIST_CSF_Reviewer_Agent)
+# B6. Quality & attribution audit (NIST_CSF_Reviewer_Agent). Names Fragile Heroics or Paper Compliance only when the check found it
 Review our saved NIST CSF 2.0 assessment for quality, Tier 1-4 score validity, NIST non-endorsement compliance, and suggested improvements.
 
 # B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel). Must report Govern 20.9% and Protect 22.7%
@@ -114,8 +120,10 @@ Compare our NIST CSF 2.0 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our NIST CSF 2.0 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT NIST_CSF_Update_Pipeline).
+# Titles are short and complete, without a trailing "...".
 # No deliverable nobody asked for (business case, readiness assessment). The effort hours come from the export, and shortened tasks are mentioned.
 # No milestone may fall on the first day, and the team must be larger than 1.0 FTE.
+# The project plan reply gives its dates and effort. If the model sends an unusable reply, a line says so and the call is made again.
 # Every traces_to ID must exist in nist_csf_data.json. Costs stay in USD, and the reported dates match the exported XML.
 # When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
 # At most one short WARNING line may appear if a save is rejected.
@@ -138,6 +146,8 @@ $ cp output/nist_csf_data.json /tmp/nist_csf_literal_restore_dir/nist_csf_data.j
 $ rm -f output/nist_csf_data.json
 
 # C1. POSITIVE: directory containing ONLY nist_csf_data.json must restore verbatim
+# Ratings and overall score must equal those before the restore: no rated area may be missing.
+# The updated MFA coverage is the saved value, not a claim, and the ratings table keeps the level names.
 Import the NIST CSF 2.0 assessment from /tmp/nist_csf_literal_restore_dir.
 
 # C2. Confirm restored baseline
@@ -153,7 +163,10 @@ $ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
 sleep 1
 
 # D1. POSITIVE: create a fresh NIST CSF 2.0 assessment inline (fictional org)
+# An area without a rated category or a figure is "Not rated", never the lowest level.
+# If the review status is not APPROVED, the reply lists the open issues.
 # A requested area with no supplied fact (such as supply chain) must be reported as unrated, without a score.
+# Each area with a figure is scored from it, also when the author agent leaves the figure out (MFA and PAM for PR.AA).
 Conduct a NIST CSF 2.0 assessment for Summit Cloud Payments with $10.5M annual security spend, \
 68% critical vulnerability 14-day patch SLA, 88% MFA coverage, 76% PAM coverage, 90% EDR coverage, \
 78% SIEM log coverage, 12 hour MTTD, 8 hour MTTR, and 84% verified backup restore success. Focus on \
@@ -185,6 +198,7 @@ N/A -- disaster recovery and immutable backup testing are scoped to next quarter
 clear
 
 # E5. RESUME ACROSS A NEW SESSION -- nothing is left to ask in this scope
+# Counts only the areas in scope, not the organization question nobody was asked.
 Resume the guided NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank and tell me what is left to ask, if anything.
 
 # E6. FINALIZE -- one set of files, named after Harbor Mutual Bank; no invented dimension scores
@@ -211,7 +225,8 @@ Walk me through a full NIST CSF 2.0 self-assessment one question at a time -- do
 Cascade Transit Authority, running Microsoft Sentinel and Defender, please assess the full framework.
 
 # F3. Subcategory-by-subcategory answers inside the interview -- GV.OC must stay unrated from these two alone
-# The spend question was not answered, so it must be asked again next.
+# The next question must be about the security spend, numbered within the full framework.
+# The spend question was not answered, so it must be asked again next. The scope stays the full framework.
 Let's go subcategory by subcategory for Govern. GV.OC-01 is fully implemented, GV.OC-02 is partially implemented, and I don't know the rest.
 
 # F4. UNRECOGNIZED SCOPE: "TVM" is not a NIST CSF 2.0 function or category -- must say so and ask,

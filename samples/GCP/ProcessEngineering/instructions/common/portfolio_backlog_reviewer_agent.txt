@@ -51,7 +51,7 @@ Evaluate the loaded backlog against the following strict quality criteria:
    - Multi-Tier Granularity:
      * Each Epic MUST be broken down into 2 to 3 distinct, well-scoped Features representing
        concrete functional or architectural domains.
-     * Each Feature MUST contain 2 to 4 granular, executable User Stories / Tasks.
+     * Each Feature MUST contain 2 to 4 granular, executable User Stories / Tasks. In an assessment-sourced backlog (FinOps, ITSM maturity, C2M2, NIST CSF 2.0), a single story is acceptable when it is not a repeat of the feature.
      * Story titles must describe concrete engineering, discovery, or delivery activities relevant to the domain.
    - Explicit Sequencing: Stories within a feature must specify explicit dependencies (e.g. STORY-002 depends on STORY-001)
      so that child tasks sequence cleanly rather than duplicating identical date bounds across hierarchy levels.
@@ -59,7 +59,7 @@ Evaluate the loaded backlog against the following strict quality criteria:
 3. ACCEPTANCE CRITERIA SUBSTANCE & EXPLICIT DELIVERABLE REPRESENTATION
    - Every tangible deliverable, decision gate, or governance output specified in the engagement scope or requirements summary (e.g. reports, catalogues, architectural blueprints, assessment matrices, models, roadmaps, or final recommendations) must be explicitly represented as a dedicated
      trackable story, work package, or milestone task (not buried in narrative notes).
-   - Each story must define 3 to 5 clear, concrete, observable acceptance criteria verifying verifiable delivery outcomes.
+   - Each story must define 3 to 5 clear, concrete, observable acceptance criteria verifying verifiable delivery outcomes. A sign-off milestone (`is_milestone: true`) needs only one or two.
    - Reject generic criteria (e.g. "Task completed", "Document written").
 
 4. RESOURCING & WSJF PRIORITIZATION & SCHEDULE DURATION ALIGNMENT

@@ -14,14 +14,14 @@ import logging
 import json
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from process_toolkit import paths
 
 from .areas import find_item, item_ids_in, record_area, resolve_areas, step_item_ids
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd
-from .practice_evaluation import RESPONSE_OPTIONS, item_scores_from_text, practices_for_items, responses_from_text, unknown_ids_in_text
+from .practice_evaluation import RESPONSE_OPTIONS, find_practice, item_scores_from_text, practices_for_items, responses_from_text, unknown_ids_in_text
 from .spec import CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import get_nested_val, set_nested_val
 from .update import (
@@ -266,7 +266,11 @@ def next_assessment_question(
                 next_step = st
 
     total = len(active_steps)
+    # The organization is usually named in the request, so nobody was asked: the first question shown is number 1.
+    unasked = int(any(st["step_id"] == "org_and_scope" for st in active_steps) and (next_step or {}).get("step_id") != "org_and_scope"
+                  and "org_and_scope" not in answered_ids | not_known_ids | na_ids)
     if next_step is None:
+        resolved_count, total = resolved_count - unasked, total - unasked
         return {
             "status": "COMPLETE",
             "framework": spec.display_name,
@@ -286,9 +290,6 @@ def next_assessment_question(
             **scope_note,
         }
 
-    # The organization is usually named in the request, so nobody was asked: the first question shown is number 1.
-    unasked = int(any(st["step_id"] == "org_and_scope" for st in active_steps) and next_step["step_id"] != "org_and_scope"
-                  and "org_and_scope" not in answered_ids | not_known_ids | na_ids)
     question = {
         "step_id": next_step["step_id"],
         "area_key": next_step["area_key"],
@@ -409,11 +410,12 @@ def _topic_hits(spec: CyberFrameworkSpec, step: Dict[str, Any], text: str) -> in
 
 def _step_the_answer_is_about(
     spec: CyberFrameworkSpec, step: Dict[str, Any], text: str, data: Dict[str, Any], state: Dict[str, Any], status: str,
+    named: Optional[Set[str]] = None,
 ) -> Dict[str, Any]:
     """The open step an answer belongs to when it plainly skips the question asked and answers another one."""
     sid = step["step_id"]
     # Named subcategories say exactly which question an answer belongs to, also when that one was not asked yet.
-    named = {p.item_id for p in spec.sub_practices if p.id in responses_from_text(spec, text)} | set(item_scores_from_text(spec, text))
+    named = named or {p.item_id for p in spec.sub_practices if p.id in responses_from_text(spec, text)} | set(item_scores_from_text(spec, text))
     if named and status == "answered":
         about = [
             st for st in _resolve_active_steps(spec, state.get("scope_areas") or None)
@@ -576,6 +578,15 @@ def record_interview_response(
     rescoped = status_norm in ("answered", "start") and under_way and not (field_updates or item_updates or dimension_updates) and _changes_scope(answer_text, scope_areas)
     if rescoped:
         scope_areas, status_norm, answer_text = scope_areas or ["full framework"], "start", ""
+    # An answer may also arrive as another "start"; it is taken as an answer below.
+    is_answer = status_norm in ("answered", "not_known", "not_applicable") or (status_norm == "start" and bool(answer_text.strip()) and not _REQUEST_RE.search(answer_text))
+    if scope_areas and under_way and is_answer and not rescoped and not _changes_scope(answer_text, scope_areas):
+        # The area an answer is about, sent as the scope, ended a full-framework interview after one answer.
+        open_step = (next_assessment_question(spec, scope_areas=state.get("scope_areas") or None).get("next_question") or {}).get("step_id")
+        if open_step != "org_and_scope" and not re.search(r"\b(?:only|just|scope|focus)\b", answer_text, re.IGNORECASE):
+            scope_areas = None
+    if scope_areas and {d.key for d in spec.domains} <= set(resolve_areas(spec, scope_areas)[0]):
+        scope_areas = ["full framework"]  # every area by name is the full framework, with its questions about the organization
     if scope_areas:
         state["scope_areas"] = list(scope_areas)
     if organization_name and organization_name.strip():
@@ -709,8 +720,14 @@ def record_interview_response(
         return {"status": "ERROR", "error": " ".join(unknown), "recorded_step_id": None, "saved": False}
 
     routed: Dict[str, Any] = {}
-    if step and structured and (sent := [p.id for p in spec.sub_practices if f"{spec.responses_key}.{p.id}" in field_updates]):
-        about = _step_the_answer_is_about(spec, step, " ".join(f"{i} is fully implemented." for i in sent), data, state, status_norm)
+    sent = {p.item_id for p in spec.sub_practices if f"{spec.responses_key}.{p.id}" in (field_updates or {})}
+    for row in item_updates:
+        rid = row.get("id") or row.get(spec.item_name_field) if isinstance(row, dict) else None
+        found = find_practice(spec, rid) if rid else None
+        item = None if found or not rid else find_item(spec, rid)
+        sent |= {found.item_id} if found else {item.id} if item else set()
+    if step and structured and sent:
+        about = _step_the_answer_is_about(spec, step, "", data, state, status_norm, named=sent)
         if about is not step:
             routed = {"routing_note": f"The answer was about {about['area_label']}, so it was recorded there. {step['area_label']} is still open."}
             step, step_id = about, about["step_id"]

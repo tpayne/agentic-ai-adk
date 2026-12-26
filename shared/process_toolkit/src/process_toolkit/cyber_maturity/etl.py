@@ -175,6 +175,7 @@ def extract_csv_cyber_telemetry_hints(file_path: str) -> Dict[str, Any]:
         siem_only = _bool_rate(("siem_ingested", "siem_logging"))
         if edr_only is not None and siem_only is not None:
             hints["observed_edr_siem_coverage_pct"] = round((edr_only + siem_only) / 2.0, 1)
+            hints["observed_edr_only_pct"], hints["observed_siem_only_pct"] = edr_only, siem_only
         elif edr_only is not None:
             hints["observed_edr_siem_coverage_pct"] = edr_only
         elif siem_only is not None:
@@ -276,14 +277,21 @@ def inspect_directory_assets(
                 obj.get("assessment_type") == spec.schema_type
                 or spec.domains_key in obj
             ):
+                from .source_facts import forget_source_facts
+
+                forget_source_facts()  # the file is restored as it is
                 return {
                     "status": "LITERAL_JSON_RESTORE",
                     "directory": os.path.abspath(directory),
                     "files": supported,
                     "literal_json_path": os.path.abspath(sole_path),
-                    "literal_data": obj,
                     "chunks": [],
                     "message": f"Detected sole canonical {spec.display_name} JSON '{supported[0]}' suitable for literal restore.",
+                    # Not the data itself: an agent that typed it again lost a rated category.
+                    "next_step": (
+                        f'Call the persist tool with json_content={json.dumps({"literal_json_path": os.path.abspath(sole_path)})}. It saves the file as it is; never type its content.'
+                    ),
+                    "report_note": "This is a saved assessment that was restored. No source document or telemetry was read again.",
                 }
         except Exception:
             pass
@@ -295,6 +303,7 @@ def inspect_directory_assets(
     overlap_chars = max(100, chunk_overlap_tokens * 4)
     chars_budget = max_chars
     not_fully_read: List[str] = []
+    workbooks_read: List[str] = []
 
     for fname in supported:
         fpath = os.path.join(directory, fname)
@@ -306,6 +315,7 @@ def inspect_directory_assets(
                     preparsed_xlsx = res["data"]
                 else:
                     _merge_dict_prefer_captured(preparsed_xlsx, res["data"])
+                workbooks_read.append(fname)
                 continue
             # Non-questionnaire workbook: fall through to text chunk extraction below
         if ext == ".csv":
@@ -335,6 +345,7 @@ def inspect_directory_assets(
         "chunk_count": len(all_chunks),
         "chunks": all_chunks,
         "preparsed_xlsx_data": preparsed_xlsx,
+        "workbooks_read": workbooks_read,
         "csv_telemetry_hints": csv_telemetry_hints,
         "files_not_fully_read": not_fully_read,
         "message": f"Found {len(supported)} asset(s) ({len(all_chunks)} chunk(s)) ready for {spec.display_name} ETL extraction."
@@ -488,7 +499,10 @@ def _apply_csv_hints(
                             f"Telemetry exports disagree on {kpi_field}: kept '{existing}'; '{fname}' observed '{obs_str}'."
                         )
                     continue
-                if ex_num is not None and abs(ex_num - float(obs_val)) >= 3.0:
+                # An extractor that counted one column of this export has measured it too; nobody claimed that number.
+                own_columns = [file_hints.get(k) for k in ("observed_edr_only_pct", "observed_siem_only_pct")] if hk == "observed_edr_siem_coverage_pct" else []
+                counted_here = ex_num is not None and any(isinstance(v, (int, float)) and abs(ex_num - v) < 0.1 for v in own_columns)
+                if ex_num is not None and abs(ex_num - float(obs_val)) >= 3.0 and not counted_here:
                     combined = f"{existing} (Claimed) vs {obs_str} (Observed in {fname})"
                     set_kpi_value(spec, merged, kpi_field, combined)
                     conflicts.append(
@@ -567,6 +581,8 @@ def etl_merge_extractions(
         found = inspect_directory_assets(spec, source_directory)
         preparsed_xlsx_data = found.get("preparsed_xlsx_data") or preparsed_xlsx_data
         csv_telemetry_hints = found.get("csv_telemetry_hints") or csv_telemetry_hints
+        # Workbooks are read here and not by the extractor, so its files alone leave them out of the sources.
+        collected_files += [f for f in found.get("workbooks_read") or [] if f not in collected_files]
     if isinstance(csv_telemetry_hints, dict) and any(str(k).startswith("observed_") for k in csv_telemetry_hints):
         exports = [f for f in collected_files if str(f).lower().endswith(".csv")]
         flat = {k: v for k, v in csv_telemetry_hints.items() if not isinstance(v, dict)}

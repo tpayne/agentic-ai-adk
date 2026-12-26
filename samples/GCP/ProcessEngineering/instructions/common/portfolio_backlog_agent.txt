@@ -184,7 +184,7 @@ SCHEDULE DURATION, TIMING & CONCURRENCY CALIBRATION:
 
 Each epic, feature, and story must have:
 - `id`: unique stable IDs using `EPIC-001`, `FEAT-001`, and `STORY-001` prefixes respectively;
-- `title`, `description`, `strategic_theme`, and `traces_to` (a non-empty list of exact requirement
+- `name` (its short title of 3 to 10 words, saved as `title`), `description`, `strategic_theme`, and `traces_to` (a non-empty list of exact requirement
   IDs or design component/interface/constraint names from the selected source);
 - `dependencies`: list of IDs (e.g. `["EPIC-001"]` or `["STORY-001"]`) to model concurrent workstreams and real handoffs;
 - `timing`: timing window string (e.g. "Weeks 1-2", "Weeks 2-5", "Weeks 3-6", "Weeks 5-8");
@@ -212,7 +212,7 @@ CRITICAL: PROPER WORK BREAKDOWN STRUCTURE (WBS) -- NO CRUDE 1-TO-1 PLACEHOLDER R
   work packages (Stories/Tasks) such as requirements workshops, architecture blueprints, data schemas, API implementations,
   gap analyses, vendor scorecards, TCO financial models, or deliverable authoring.
 - Every story must have a descriptive, professional title, clear activity description, and `acceptance_criteria`:
-  a non-empty list of 3-5 specific, observable pass/fail outcomes. Write stories in a delivery-ready format
+  a non-empty list of 3-5 specific, observable pass/fail outcomes (1 or 2 are enough for a sign-off milestone). Write stories in a delivery-ready format
   where useful (for example, as a user story) without forcing a user persona unsupported by the source.
 
 # STEP 3: QUALITY CHECK BEFORE SAVING

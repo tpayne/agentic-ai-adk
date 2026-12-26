@@ -23,6 +23,8 @@
         # CONFIRMED AS A REAL PRODUCTION BUG: without it, a request that Google accepted but never
         # answered froze a run for good, with no error. Long backlog replies have taken over four
         # minutes, so keep this well above that. OpenAI and Anthropic clients have their own limit.
+        # coded_tools/common/model_call_limit.py applies this limit in real time, including time the
+        # computer was asleep, and does the asking again: neuro-san itself does not retry a timeout.
         "timeout": 420
         "timeout": ${?MODEL_TIMEOUT_SECONDS}
 

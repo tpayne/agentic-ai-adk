@@ -362,3 +362,28 @@ class TestAssessmentBaselinesAndWhatIf:
                 assert compare_assessment_to_baseline(schema_type)["status"] == "NO_BASELINE"
             for simulate in (simulate_finops_savings_and_risk, simulate_itsm_maturity_impact):
                 assert "supported_assumptions" in simulate(assumptions={"unknown": 1})
+
+
+@pytest.mark.parametrize("name", ["c2m2", "nist_csf"])
+def test_mcp_mode_restores_a_saved_assessment_from_its_file(mcp_mode, tmp_path, name):
+    """The agent sends only the file's path, so the local copy must hold the assessment, not the path."""
+    import importlib
+    import json
+
+    schema = importlib.import_module(f"process_interface.schema.{name}_json")
+    inspect = getattr(importlib.import_module(f"process_interface.{name}.etl"), f"inspect_{name}_directory_assets")
+    persist = getattr(schema, f"persist_final_{name}_json")
+    filename = getattr(schema, f"{name.upper()}_JSON_FILENAME")
+    saved = getattr(schema, f"load_{name}_template")()
+    saved["document_metadata"]["organization_name"] = "Acme"
+    saved["executive_summary"]["annual_security_spend_estimate"] = "$2M"
+    folder = tmp_path / "restore"
+    folder.mkdir()
+    (folder / filename).write_text(json.dumps(saved))
+
+    found = inspect(str(folder))
+    assert found["status"] == "LITERAL_JSON_RESTORE"
+    message = persist({"literal_json_path": found["literal_json_path"]})
+    assert message.startswith("SUCCESS"), message
+    with open(paths.output_path(filename), encoding="utf-8") as f:
+        assert json.load(f)["document_metadata"]["organization_name"] == "Acme"

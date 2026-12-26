@@ -888,7 +888,12 @@ PRECEDENCE:
   bottlenecks, saving/comparing baselines, generating the executive deck, OR recording chat-derived assessment results
   via update_c2m2_assessment (which regenerates Word .docx, PowerPoint .pptx, and Excel .xlsx in lockstep) -> route to 4t (/c2m2_consultant).
 - Explicitly importing/ingesting a directory of SOC/security CSV telemetry, baseline docs, decks, spreadsheets, or a saved
-  c2m2_data.json without requesting full narrative generation -> route to /c2m2_import.
+  c2m2_data.json -> route to /c2m2_import, never to /c2m2.
+  Asking the import to highlight discrepancies, report gaps or not fabricate anything is still an import, not a request for
+  full narrative generation: "import ... from <directory>" always goes to /c2m2_import.
+  CONFIRMED AS A REAL PRODUCTION BUG: "Import the C2M2 baseline assets from <directory> into c2m2_data.json. Highlight any
+  discrepancies between the self-assessment narrative and the security telemetry CSV export, and do not fabricate unassessed
+  domains." was sent to the creation pipeline (/c2m2), which made up scores (0.76 overall instead of the 1.23 in the files).
 - Creating a new C2M2 assessment from inline context -> /c2m2.
 - Revising multi-section narrative/findings in a saved C2M2 assessment -> /c2m2_update.
 - Turning a saved C2M2 assessment into a remediation backlog or project plan -> Section 1g (/portfolio_backlog) or Section 8b.
@@ -906,7 +911,10 @@ PRECEDENCE:
   bottlenecks, saving/comparing baselines, generating the executive deck, OR recording chat-derived assessment results
   via update_nist_csf_assessment (which regenerates Word .docx, PowerPoint .pptx, and Excel .xlsx in lockstep) -> route to 4v (/nist_csf_consultant).
 - Explicitly importing/ingesting a directory of security CSV telemetry, baseline docs, decks, spreadsheets, or a saved
-  nist_csf_data.json without requesting full narrative generation -> route to /nist_csf_import.
+  nist_csf_data.json -> route to /nist_csf_import, never to /nist_csf.
+  Asking the import to highlight discrepancies, report gaps or not fabricate anything is still an import, not a request for
+  full narrative generation: "import ... from <directory>" always goes to /nist_csf_import.
+  The same request for C2M2 was misrouted in production; see Section 1l.
 - Creating a new NIST CSF 2.0 assessment from inline context -> /nist_csf.
 - Revising multi-section narrative/findings in a saved NIST CSF 2.0 assessment -> /nist_csf_update.
 - Turning a saved NIST CSF 2.0 assessment into a remediation backlog or project plan -> Section 1g (/portfolio_backlog) or Section 8b.

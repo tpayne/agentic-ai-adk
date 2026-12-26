@@ -1173,6 +1173,17 @@ class _WorkbookImport:
             self.data["questionnaire_responses"] = [*earlier, *self.answers]
 
 
+def _merge_workbooks(spec: CyberFrameworkSpec, folder: str, *, persist: bool, seed_from_baseline: bool) -> Dict[str, Any]:
+    """Merges the folder's completed workbooks and CSV telemetry, exactly as the folder import does before a model reads the other files."""
+    from .etl import etl_merge_extractions
+    from .json_store import load_master_json
+
+    base = load_master_json(spec) if seed_from_baseline else None
+    merged = etl_merge_extractions(spec, [], source_directory=folder, base_data=base, persist=persist)
+    kept = ("status", "data", "persisted", "persist_message", "error", "validation_issues", "discrepancies", "conflicts_detected")
+    return {k: merged[k] for k in kept if k in merged}
+
+
 def _import_from_folder(spec: CyberFrameworkSpec, folder: str, *, persist: bool, seed_from_baseline: bool) -> Dict[str, Any]:
     names = sorted(f for f in os.listdir(folder) if not f.startswith((".", "~$")) and os.path.isfile(os.path.join(folder, f)))
     completed: List[str] = []
@@ -1185,22 +1196,29 @@ def _import_from_folder(spec: CyberFrameworkSpec, folder: str, *, persist: bool,
             completed.append(name)
         elif trial["status"] != "SUCCESS":
             problems.append(f"{name}: {trial['error']}")
-    if len(completed) != 1:
-        found = f"more than one completed {spec.short_name} workbook ({', '.join(completed)}); import the folder instead" if completed else f"no completed {spec.short_name} workbook"
-        return {"status": "NO_WORKBOOK", "message": f"Found {found}. Nothing was saved.", "other_files": names, "problems": problems}
+    if not completed:
+        return {"status": "NO_WORKBOOK", "message": f"Found no completed {spec.short_name} workbook. Nothing was saved.", "other_files": names, "problems": problems}
 
-    result = import_spreadsheet(spec, os.path.join(folder, completed[0]), persist=persist, seed_from_baseline=seed_from_baseline)
+    if len(completed) > 1:
+        result = _merge_workbooks(spec, folder, persist=persist, seed_from_baseline=seed_from_baseline)
+    else:
+        result = import_spreadsheet(spec, os.path.join(folder, completed[0]), persist=persist, seed_from_baseline=seed_from_baseline)
     data = result.pop("data", None) or {}
     summary = data.get("executive_summary") or {}
     if persist and not result.get("persisted"):
         result.update(status="ERROR", error=result.get("persist_message") or result.get("error"))
+    elif persist and not seed_from_baseline and result.get("status") == "SUCCESS":
+        from .source_facts import remember_workbook_ratings
+
+        remember_workbook_ratings(spec, data)
     return {
         **result,
         "organization_name": (data.get("document_metadata") or {}).get("organization_name"),
         "maturity_score": summary.get("maturity_score"),
         "overall_maturity": summary.get("overall_maturity"),
         "rated_items": sum(1 for r in data.get(spec.items_key) or [] if isinstance(r, dict) and r.get("current_score") is not None),
-        "other_files": [n for n in names if n != completed[0]],
+        "workbooks": completed,
+        "other_files": [n for n in names if n not in completed],
     }
 
 

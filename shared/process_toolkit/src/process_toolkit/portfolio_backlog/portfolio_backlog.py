@@ -809,6 +809,21 @@ def _fill_parent_traces_from_children(epics: list[Any]) -> None:
         fill(epic, features, "epic")
 
 
+def _fill_child_traces_from_parents(epics: list[Any]) -> None:
+    """Gives a feature or story that cites nothing the references of the item above it, when that cites some."""
+    def fill(parent: Any, children: Any) -> None:
+        refs = _trace_refs(parent)
+        for child in children if isinstance(children, list) else []:
+            if refs and isinstance(child, dict) and not _trace_refs(child):
+                child["traces_to"] = list(refs)
+
+    for epic in epics:
+        features = epic.get("features") if isinstance(epic, dict) else None
+        fill(epic, features)
+        for feature in features if isinstance(features, list) else []:
+            fill(feature, feature.get("stories") if isinstance(feature, dict) else None)
+
+
 def _work_items(epics: Any) -> list[dict]:
     """Every epic, feature and story that is an object, parents first."""
     found: list[dict] = []
@@ -820,9 +835,23 @@ def _work_items(epics: Any) -> list[dict]:
     return found
 
 
+def _first_clause(text: Any) -> str:
+    return re.split(r"[.;:\n](?:\s|$)", str(text or "").strip(), maxsplit=1)[0].strip()
+
+
 def _title_from_description(text: Any) -> str:
     """The opening clause of a description, short enough for a title."""
-    first = re.split(r"[.;:\n](?:\s|$)", str(text or "").strip(), maxsplit=1)[0].strip()
+    first = _first_clause(text)
+    if len(first) > 60:
+        # Leave out what the work is for: "Rollout of MFA and PAM to address the risk of ..." is about the rollout.
+        cut = re.match(
+            r"((?:\S+\s+){2,}?\S+?),?\s+(?:to\s+(?:address|bridge|close|cover|ensure|reduce|support|meet|improve|enable|provide|achieve|mitigate|prevent|eliminate)|"
+            r"identified|that|which|in\s+order\s+to|so\s+that|by|between|using|across)\b", first, re.IGNORECASE)
+        if cut and len(cut.group(1)) >= 20:
+            first = cut.group(1)
+    clause = first[:91].rpartition(",")[0]
+    if len(first) > 90 and len(clause) >= 20:
+        return clause.rstrip(" ,-")
     return first if len(first) <= 90 else first[:90].rsplit(" ", 1)[0].rstrip(" ,-") + "..."
 
 
@@ -845,6 +874,10 @@ def _restore_missing_titles(backlog: Dict[str, Any]) -> List[str]:
     for item in missing:
         item_id = _normalize_id_format(str(item.get("id") or ""))
         title = titles.get(item_id) or _title_from_description(item.get("description"))
+        shortened = item_id not in titles and title != _first_clause(item.get("description"))
+        theme = str(item.get("strategic_theme") or "").strip()
+        if shortened and theme and isinstance(item.get("features"), list):
+            title = theme  # an epic's theme names it better than half a sentence
         if title:
             item["title"] = title
             filled.append(item_id or "(no id)")
@@ -918,16 +951,20 @@ def _not_objects(items: list[Any], location: str) -> Optional[str]:
     return f"{location} holds {len(wrong)} entries that are not objects, such as {str(wrong[0])[:60]!r}; write each one out in full as an object."
 
 
-def _fill_parent_sizes_from_children(epics: list[Any]) -> None:
-    """Gives a feature or epic with no job_size the total of the items beneath it, on the backlog's own scale."""
+def _fill_parent_sizes_from_children(epics: list[Any], from_assessment: bool = False) -> None:
+    """Gives a feature or epic with no job_size the total of the items beneath it, on the backlog's own scale.
+
+    In an assessment backlog, a feature sized 0 gets it too. One that holds only sign-off milestones gets the
+    smallest size: their own size is 0, which a feature cannot have."""
     def fill(parent: dict, children: Any) -> None:
-        if parent.get("job_size") is not None or not isinstance(children, list):
+        zero_feature = from_assessment and parent.get("job_size") == 0 and "stories" in parent
+        if (parent.get("job_size") is not None and not zero_feature) or not isinstance(children, list) or not children:
             return
         try:
             total = sum(float(c["job_size"]) for c in children)
         except (KeyError, TypeError, ValueError):
             return
-        if total > 0:
+        if total > 0 or (from_assessment and "stories" in parent and all(c.get("is_milestone") for c in children)):
             parent["job_size"] = min(FIBONACCI_SIZES, key=lambda x: abs(x - total))
 
     for epic in epics:
@@ -986,7 +1023,10 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
 
     _restore_missing_titles(backlog)
     _fill_parent_traces_from_children(epics)
-    _fill_parent_sizes_from_children(epics)
+    from_assessment = backlog.get("source_artifact") in ("c2m2_assessment", "nist_csf_assessment", "finops_assessment", "itsm_maturity_assessment")
+    if from_assessment:
+        _fill_child_traces_from_parents(epics)
+    _fill_parent_sizes_from_children(epics, from_assessment)
 
     seen_ids: set[str] = set()
     errors: List[str] = []
@@ -1129,6 +1169,9 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
         try:
             working_days = round(float(backlog["timescale_weeks"]) * 5)
             backlog["schedule_duration_working_days"] = working_days
+            # Here, because roles sent as "IAM Engineer (20%)" and stories sent as text have been read by now.
+            if backlog.get("source_artifact") in ("c2m2_assessment", "nist_csf_assessment", "finops_assessment", "itsm_maturity_assessment"):
+                _raise_availability(backlog)
             team_res = backlog.get("resources") or backlog.get("roles") or []
             team_fte = 0.0
             for r in team_res:
@@ -1775,8 +1818,6 @@ def save_portfolio_backlog(
         else:
             backlog["source_artifact"] = "requirements_summary"
 
-        if backlog["source_artifact"] in ("c2m2_assessment", "nist_csf_assessment", "finops_assessment", "itsm_maturity_assessment"):
-            _raise_availability(backlog)
         work_items = _flatten_backlog(backlog)
         logger.info(
             "save_portfolio_backlog: flattened backlog into %d work items across %d epics",
@@ -2164,7 +2205,7 @@ def save_portfolio_backlog(
             for kind in ("Feature", "Story")
         }
         ranked_epics = "; ".join(
-            f"{epic['id']} {epic['title']} (WSJF {epic['wsjf_score']})"
+            f"{epic['id']} {epic['title']} (WSJF {epic['wsjf_score']}), traces to {', '.join(map(str, epic.get('traces_to') or [])) or 'nothing'}"
             for epic in sorted(backlog["epics"], key=lambda e: e["wsjf_score"], reverse=True)
         )
         return (

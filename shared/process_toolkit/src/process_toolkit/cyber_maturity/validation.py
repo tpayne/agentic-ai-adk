@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import json
 import re
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
@@ -103,6 +104,21 @@ def get_captured_organization_name(data: Optional[Dict[str, Any]]) -> Optional[s
     return None
 
 
+_SAYS_NOT_ASSESSED = re.compile(
+    r"\s*(?:(?:was|is|were|are)\s+)?not\s+(?:(?:been|formally|yet|currently)\s+)*(?:assessed|rated|evaluated|covered|audited|in\s+scope)\b[^,;%\d]*$|\s*unassessed\W*$",
+    re.IGNORECASE,
+)
+
+
+def _holds_evidence(value: Any) -> bool:
+    """Whether an area holds more than remarks such as "Not assessed in this phase."."""
+    if isinstance(value, dict):
+        return any(_holds_evidence(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_holds_evidence(v) for v in value)
+    return has_captured_value(value) and not (isinstance(value, str) and _SAYS_NOT_ASSESSED.match(value))
+
+
 def normalize_captured_domains(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     if not isinstance(data, dict):
         return {}
@@ -111,7 +127,7 @@ def normalize_captured_domains(spec: CyberFrameworkSpec, data: Optional[Dict[str
         return {}
     out: Dict[str, Dict[str, Any]] = {}
     for k, v in raw.items():
-        if isinstance(v, dict) and has_captured_value(v):
+        if isinstance(v, dict) and has_captured_value(v) and _holds_evidence(v):
             out[k] = v
     return out
 
@@ -935,6 +951,33 @@ def extract_maturity_history(
     return out
 
 
+_NO_HEROICS = (
+    "No Fragile Heroics or Paper Compliance pattern was found: that check needs dimension scores. "
+    "Claimed values that differ from telemetry are reporting gaps and can be named as such."
+)
+
+
+def score_ranges(spec: CyberFrameworkSpec) -> str:
+    """Which scores each level covers, e.g. "MIL1 (Initiated) 0.50 to 1.49"."""
+    ranges: Dict[str, List[float]] = {}
+    for step in range(round(spec.score_min * 100), round(spec.score_max * 100) + 1):
+        ranges.setdefault(spec.score_to_level_fn(step / 100), []).append(step / 100)
+    return ", ".join(f"{spec.level_title(level)} {scores[0]:.2f} to {scores[-1]:.2f}" for level, scores in ranges.items())
+
+
+def _level_check(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str:
+    """Compares every saved level with its score. A reviewer without the ranges has called 0.64 a MIL0 score."""
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    pairs = [("overall", es.get("maturity_score"), es.get("overall_maturity"))]
+    pairs += [(str(r.get("id") or r.get(spec.item_name_field)), r.get("current_score"), r.get("current_maturity")) for r in data.get(spec.items_key) or [] if isinstance(r, dict)]
+    wrong = [
+        f"{name}: {score:g} is {spec.score_to_level_fn(float(score))}, not {level}" for name, score, level in pairs
+        if isinstance(score, (int, float)) and not isinstance(score, bool) and str(level or "").strip() and str(level).strip().lower() != spec.score_to_level_fn(float(score)).lower()
+    ]
+    found = f"These levels do not match their scores: {'; '.join(wrong)}." if wrong else "Every saved level matches its score."
+    return f"{found} A level covers these scores: {score_ranges(spec)}."
+
+
 def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Deterministic consistency and compliance audit for C2M2 or NIST CSF 2.0 assessments."""
     if not isinstance(data, dict):
@@ -1043,7 +1086,8 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
             warnings.append(f"Recommendation '{rec.get('id') or rec.get('title')}' references unknown finding_id '{fid}'.")
 
     # Fragile heroics & paper compliance advisories
-    for h in detect_fragile_heroics(spec, data):
+    heroics = detect_fragile_heroics(spec, data)
+    for h in heroics:
         warnings.append(f"{h['classification']}: {h['kpi_label']} ({h['kpi_value']}) vs capability score {h['capability_score']}.")
 
     return {
@@ -1051,6 +1095,9 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
         "status": "PASSED" if not issues else "FAILED",
         "issues": issues,
         "warnings": warnings,
+        "level_check": _level_check(spec, data),
+        "dimensions_note": "5-Dimension scores are optional. When none are saved, the client gave none: that is not a defect, so do not ask for them.",
+        "fragile_heroics_summary": f"{len(heroics)} alert(s), listed in warnings." if heroics else _NO_HEROICS,
     }
 
 
@@ -1211,6 +1258,17 @@ def _record_ids(rows: Any) -> Set[str]:
 def _mentions_only(line: str, gone: Set[str], known: Set[str]) -> bool:
     mentioned = {i for i in known if re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", line, re.IGNORECASE)}
     return bool(mentioned) and mentioned <= gone
+
+
+def _suggested_gauge(spec: CyberFrameworkSpec, suggested: float, own: Any) -> str:
+    """A chat gauge of the suggested score. Agents that wrote their own gave it a target nobody had set."""
+    chart: Dict[str, Any] = {
+        "type": "gauge", "title": f"Suggested {spec.short_name} Rating", "value": suggested, "min": 0, "max": spec.score_max, "scale": spec.schema_type,
+        "unit": f" / {spec.score_max:g}", "label": spec.score_to_level_fn(suggested), "subtitle": "Based on the evidence provided",
+    }
+    if isinstance(own, (int, float)) and not isinstance(own, bool):
+        chart.update(target=own, subtitle="Marker: current self-rating")
+    return "```chart\n" + json.dumps(chart) + "\n```"
 
 
 def suggest_rating(
@@ -1406,11 +1464,11 @@ def suggest_rating(
         ),
         "area_ratings": area_ratings,
         "comparison_table": comparison,
+        **({"chart_block": _suggested_gauge(spec, overall_suggested, saved_overall), "chart_note": "Copy chart_block as it is, and write no other chart."} if overall_suggested is not None else {}),
         "fragile_heroics_alerts": heroics,
         "fragile_heroics_summary": (
             f"{len(heroics)} alert(s), listed in fragile_heroics_alerts." if heroics else
-            "No Fragile Heroics or Paper Compliance pattern was found: that check needs dimension scores. "
-            "Claimed values that differ from telemetry are reporting gaps and can be named as such."
+            _NO_HEROICS
         ),
         "uncovered_domains": [
             d.display_name for d in spec.domains if d.key not in set(all_domain_keys)

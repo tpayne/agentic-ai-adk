@@ -768,7 +768,7 @@ def test_an_approval_next_to_the_notes_is_reported_as_approved():
 
 
 @BOTH
-@pytest.mark.parametrize("extra, own_score", [({}, False), ({"self_assessment": "Management rates itself highly"}, True)])
+@pytest.mark.parametrize("extra, own_score", [({}, False), ({"scope": "C2M2 v2.1 / NIST CSF 2.0 Self-Assessment", "dimension_assessments": []}, False), ({"self_assessment": "Management rates itself at 2.9"}, True)])
 def test_new_scores_match_what_the_measurements_suggest(spec, extra, own_score):
     from process_toolkit.cyber_maturity.source_facts import remember_source_facts
 
@@ -811,3 +811,467 @@ def test_baseline_comparison_is_ready_to_show(spec):
     assert "| 70% | 91% | +21 points |" in res["comparison_table"] and "| 1.50 | 2.00 | +0.50 |" in res["comparison_table"]
     chart = json.loads(res["comparison_chart"].strip("`").removeprefix("chart"))
     assert chart["max"] == spec.score_max and "MFA" not in json.dumps(chart)
+
+
+# --- fourth live C2M2 run ---------------------------------------------------
+
+def _two_workbook_folder(spec, tmp_path):
+    from process_toolkit.cyber_maturity.spreadsheet import export_spreadsheet
+
+    folder = tmp_path / "client"
+    folder.mkdir()
+    (folder / "notes.md").write_text("Interview notes", encoding="utf-8")
+    rated = [spec.practices[0], spec.practices[1]]
+    for n, item in enumerate(rated):
+        _save(spec, **{spec.items_key: [{"id": item.id, "assessed": True, "current_score": 1.5}], "operational_kpis": {"mfa_coverage_percentage": "70%"}})
+        res = export_spreadsheet(spec)
+        assert "ERROR" not in str(res)
+        path = json_store.paths.output_path(f"{spec.schema_type}_questionnaire.xlsx")
+        (folder / f"{n}.xlsx").write_bytes(open(path, "rb").read())
+    return folder, {i.id for i in rated}
+
+
+@BOTH
+def test_a_folder_with_two_completed_workbooks_keeps_their_ratings(spec, tmp_path):
+    from process_toolkit.cyber_maturity.spreadsheet import import_spreadsheet
+    from process_toolkit.feedback.iteration_feedback import reset_feedback_channels, save_iteration_feedback
+
+    folder, rated = _two_workbook_folder(spec, tmp_path)
+    res = import_spreadsheet(spec, str(folder), seed_from_baseline=False)
+    assert res["status"] == "SUCCESS" and res["persisted"] and res["other_files"] == ["notes.md"] and len(res["workbooks"]) == 2
+    saved = json_store.load_master_json(spec)
+    score = saved["executive_summary"]["maturity_score"]
+
+    facts = {"organization_name": "Acme", "security_kpis": {"mttd_hours": "20 hours"}}
+    save_iteration_feedback({"issues": [{"metadata": {"workbook_imported": True, "extracted_requirements": facts}}]}, f"{spec.schema_type}_analysis")
+    written = copy.deepcopy(saved)
+    invented = spec.practices[-1]
+    written[spec.items_key] = [{"id": i, "assessed": True, "current_score": 0, "score_source": "practices", "current_situation": "Kept"} for i in [*rated, invented.id]]
+    written["operational_kpis"] = {"mfa_coverage_percentage": 10, "mttd_hours": 20, "third_party_tier1_assessed_percentage": 0}
+    written["dimension_assessments"] = [{"domain": invented.domain_key, "current_dimensions": {"process": 1}}]
+    message = json_store.persist_authored_json(spec, written)
+    assert "KEPT the ratings" in message
+    after = json_store.load_master_json(spec)
+    rows = {r["id"]: r for r in after[spec.items_key] if r.get("current_score") is not None}
+    assert set(rows) == rated and all(r["current_score"] == 1.5 and r["current_situation"] == "Kept" for r in rows.values())
+    assert after["executive_summary"]["maturity_score"] == score and after["dimension_assessments"] == []
+    kpis = after["operational_kpis"]
+    assert str(kpis["mfa_coverage_percentage"]).startswith("70") and kpis["mttd_hours"] == 20 and not kpis.get("third_party_tier1_assessed_percentage")
+
+    reset_feedback_channels()  # the next request is not held to these workbooks
+    written[spec.items_key] = [{"id": invented.id, "assessed": True, "current_score": spec.score_min + 1}]
+    assert "KEPT" not in json_store.persist_authored_json(spec, written)
+
+
+@BOTH
+def test_an_area_described_as_not_assessed_is_unrated_and_not_at_the_lowest_level(spec):
+    first, last = spec.domains[0].key, spec.domains[-1].key
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Acme"
+    low = spec.maturity_levels[0]
+    data[spec.domains_key][first] = {"maturity": low, "findings": "Not assessed.", "third_party_tier1_assessed_percentage": "0%"}
+    data[spec.domains_key][last] = {"maturity": low, "findings": "No process exists; vendors were not assessed."}
+    data["operational_kpis"] = {"third_party_tier1_assessed_percentage": 0}
+    assert "LEFT UNRATED" in json_store.persist_authored_json(spec, data)
+    saved = json_store.load_master_json(spec)
+    assert not saved[spec.domains_key][first]["maturity"] and saved[spec.domains_key][last]["maturity"] == low
+    assert not saved["operational_kpis"].get("third_party_tier1_assessed_percentage")
+
+
+@BOTH
+@pytest.mark.parametrize("key, name", [("organization", "Cascade Transmission Corp"), ("organization_name", "Cascade")])
+def test_intake_facts_are_used_when_the_name_is_shortened_or_under_another_key(spec, key, name):
+    from process_toolkit.cyber_maturity.source_facts import _facts_for, remember_source_facts
+
+    remember_source_facts(spec, {"issues": [{"metadata": {"extracted_requirements": {key: name, "mfa": "78%"}}}]})
+    assert _facts_for(spec, {"document_metadata": {"organization_name": "Cascade Transmission"}})
+    assert _facts_for(spec, {"document_metadata": {"organization_name": "Other Corp"}}) is None
+
+
+@BOTH
+def test_practice_answers_the_client_did_not_give_are_not_saved(spec):
+    from process_toolkit.cyber_maturity.source_facts import remember_source_facts
+
+    given, invented = ("THREAT-1a", "ACCESS-1a") if spec is C2M2_SPEC else ("ID.AM-01", "PR.AA-01")
+    facts = {"organization_name": "Cascade", "mfa_coverage": "70%", "notes": f"{given} is partially implemented"}
+    remember_source_facts(spec, {"issues": [{"metadata": {"extracted_requirements": facts}}]})
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Cascade"
+    data[spec.responses_key] = [{"id": given, "response": "Partially Implemented"}, {"id": invented, "response": "Largely Implemented"}]
+    message = json_store.persist_authored_json(spec, data)
+    assert f"NOT SAVED: the answers for {invented}," in message
+    saved = json.dumps(json_store.load_master_json(spec)[spec.responses_key])
+    assert given in saved and invented not in saved
+
+
+@BOTH
+@pytest.mark.parametrize("wrap", [
+    lambda facts: {"issues": [{"metadata": {"extracted_requirements": facts}}]},
+    lambda facts: {"status": "REVISION REQUIRED", "metadata": {"extracted_requirements": facts}},
+    lambda facts: {"data": {"metadata": {"organization_name": "Cascade", "extracted_requirements": {"kpis": facts["kpis"]}}}},
+    lambda facts: {"issues": [{"metadata": {"extracted_requirements": {"kpis": facts["kpis"]}}}]},
+    lambda facts: {"issues": [{"metadata": {"extracted_requirements": "Cascade: 68% MFA coverage"}}]},
+    lambda facts: "Intake completed. Cascade: 68% MFA coverage",
+])
+def test_intake_facts_are_kept_however_the_agent_nests_them(spec, wrap):
+    from process_toolkit.cyber_maturity.source_facts import _facts_for
+    from process_toolkit.feedback.iteration_feedback import save_iteration_feedback
+
+    new = {"document_metadata": {"organization_name": "Cascade"}}
+    save_iteration_feedback(wrap({"organization_name": "Cascade", "kpis": {"mfa": "68%"}}), f"{spec.schema_type}_analysis")
+    assert "68%" in json.dumps(_facts_for(spec, new))
+    save_iteration_feedback({"issues": [{"instruction": "Insufficient source material", "metadata": {}}]}, f"{spec.schema_type}_analysis")
+    assert _facts_for(spec, new) is None
+
+
+def _three_phase_backlog(roles):
+    def feature(n, role):
+        story = {"id": f"STORY-{n:03}", "title": f"Story {n}", "job_size": 5, "duration_days": 15, "resources": [{"name": role, "allocation_percent": 100}]}
+        return {"id": f"FEAT-{n:03}", "title": f"Feature {n}", "stories": [story]}
+
+    epics = [
+        {"id": f"EPIC-{i + 1:03}", "title": theme, "timing": f"Weeks {4 * i + 1}-{4 * i + 4}", "features": [feature(2 * i + 1, roles[0]), feature(2 * i + 2, roles[1])]}
+        for i, theme in enumerate(("Critical Remediation", "Visibility", "Sustainability"))
+    ]
+    return {"status": "OK", "name": "Remediation", "source_artifact": "c2m2_assessment", "timescale_weeks": 12, "epics": epics}
+
+
+@pytest.mark.parametrize("roles, fits", [(("IAM Engineer", "SOC Lead"), True), (("SOC Lead", "SOC Lead"), False)])
+def test_plan_runs_independent_features_side_by_side_before_it_shortens_tasks(roles, fits):
+    from process_toolkit import paths
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
+
+    with open(paths.output_path("portfolio_backlog.json"), "w", encoding="utf-8") as f:
+        json.dump(_three_phase_backlog(roles), f)
+    message = build_portfolio_backlog_project_plan(start_date="2027-01-11")
+    assert ("side by side" in message) is fits and ("were shortened" in message) is not fits
+    assert ("Scheduled effort: 720 hours" in message) is fits
+    assert "Milestones: 3" in message  # epics whose weeks follow each other are phases, whatever they are called
+
+
+def test_epic_without_a_title_is_named_after_its_theme():
+    from process_toolkit.portfolio_backlog.portfolio_backlog import _restore_missing_titles
+
+    epic = {"id": "EPIC-001", "strategic_theme": "Critical Remediation", "description": "Establish governance and address the most critical gaps identified in the assessment, " * 2, "features": []}
+    _restore_missing_titles({"name": "New", "epics": [epic]})
+    assert epic["title"] == "Critical Remediation"
+
+
+@BOTH
+def test_naming_every_area_is_the_full_framework(spec):
+    record_interview_response(spec, response_status="start", organization_name="Acme", scope_areas=[spec.domains[0].display_name])
+    res = record_interview_response(spec, scope_areas=[d.code for d in spec.domains], answer_text="Please cover the full framework instead.")
+    assert res["next_question"]["step_id"] == "spend_and_exposure"
+    assert json_store.load_master_json(spec)["guided_interview_state"]["scope_areas"] == ["full framework"]
+
+
+@BOTH
+@pytest.mark.parametrize("where", ["item", "domain"])
+def test_a_level_without_a_score_is_held_to_the_measurements_too(spec, where):
+    from process_toolkit.cyber_maturity.source_facts import remember_source_facts
+
+    remember_source_facts(spec, {"issues": [{"metadata": {"extracted_requirements": {"organization_name": "Cascade", "security_kpis": {"mfa_coverage": "68%"}}}}]})
+    item = spec.practice_by_id[spec.kpi_domain_map["mfa_coverage_percentage"][1]]
+    level = spec.maturity_levels[-1]
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Cascade"
+    data["operational_kpis"] = {"mfa_coverage_percentage": "68%"}
+    if where == "item":
+        data[spec.items_key] = [{"id": item.id, "assessed": True, "current_score": None, "current_maturity": level}]
+    else:
+        data[spec.domains_key][item.domain_key]["maturity"] = level
+    assert "LOWERED" in json_store.persist_authored_json(spec, data)
+    suggested = next(r for r in suggest_rating(spec)["area_ratings"] if r["domain_key"] == item.domain_key)["suggested_score"]
+    table = json_store.diagnose_missing_fields(spec)["domain_ratings_table"]
+    assert f"| {spec.domain_display_names[item.domain_key]} | {suggested:.2f} |" in table
+
+
+@BOTH
+@pytest.mark.parametrize("sent_as", ["text", "practices", "fields"])
+def test_an_answer_about_one_area_does_not_narrow_the_interview(spec, sent_as):
+    practice = next(p for p in spec.sub_practices if spec.practice_by_id[p.item_id].domain_key == spec.domains[1].key)
+    record_interview_response(spec, response_status="start", organization_name="Acme", scope_areas=["full framework"])
+    how = {"practices": {"item_updates": [{"id": practice.id, "response": "Fully Implemented"}]}, "fields": {"field_updates": {f"{spec.responses_key}.{practice.id}": "Fully Implemented"}}}
+    res = record_interview_response(spec, scope_areas=[spec.domains[1].display_name], answer_text=f"{practice.id} is fully implemented.", **how.get(sent_as, {}))
+    assert res["next_question"]["step_id"] == "spend_and_exposure" and res["recorded_step_id"] != "spend_and_exposure"
+    saved = json_store.load_master_json(spec)
+    assert saved["guided_interview_state"]["scope_areas"] == ["full framework"]
+    assert [r["id"] for r in saved[spec.responses_key]] == [practice.id]
+
+
+@BOTH
+@pytest.mark.parametrize("sent, claimed", [(70, False), (80, False), (92, True)])
+def test_a_figure_counted_in_the_export_is_not_a_claim(spec, sent, claimed):
+    hints = {"t.csv": {"observed_edr_siem_coverage_pct": 75.0, "observed_edr_only_pct": 80.0, "observed_siem_only_pct": 70.0}}
+    etl_merge_extractions(spec, [{"document_metadata": {"organization_name": "Acme"}, "operational_kpis": {"edr_siem_asset_coverage_percentage": sent}}], csv_telemetry_hints=hints)
+    saved = json_store.load_master_json(spec)["operational_kpis"]["edr_siem_asset_coverage_percentage"]
+    assert "75.0%" in saved and ("(Claimed)" in saved) is claimed
+
+
+@BOTH
+def test_consistency_check_says_whether_it_found_fragile_heroics(spec):
+    from process_toolkit.cyber_maturity.validation import validate_consistency
+
+    _save(spec, operational_kpis={"mfa_coverage_percentage": "70%"})
+    assert validate_consistency(spec, json_store.load_master_json(spec))["fragile_heroics_summary"].startswith("No Fragile Heroics")
+
+
+def test_team_size_counts_roles_written_as_text():
+    _save(NIST_CSF_SPEC, executive_summary={"executive_takeaway": "Annual budget is $1M."})
+    item = {"description": "d", "traces_to": ["PR.AA"], "job_size": 3, "priority_components": {"user_business_value": 5, "time_criticality": 3, "risk_reduction": 5}}
+    stories = [
+        {**item, "id": f"STORY-00{n}", "title": f"Story {n}", "acceptance_criteria": ["Done."], "duration_days": 5, "resources": [{"name": role, "allocation_percent": 80}]}
+        for n, role in enumerate(("IAM Engineer", "SOC Lead"), 1)
+    ]
+    message = save_portfolio_backlog({
+        "name": "Remediation", "summary": "s", "source_artifact": "nist_csf_assessment", "timescale_weeks": 12, "roles": ["IAM Engineer (10%)", "SOC Lead (10%)"],
+        "epics": [{**item, "id": "EPIC-001", "title": "Protect", "features": [{**item, "id": "FEAT-001", "title": "Access", "stories": stories}]}],
+    })
+    assert message.startswith("SUCCESS") and "traces to" in message
+    from process_toolkit import paths
+    with open(paths.output_path("portfolio_backlog.json"), encoding="utf-8") as f:
+        assert json.load(f)["team_fte"] == 1.6
+
+
+@BOTH
+@pytest.mark.parametrize("kpis", [
+    {"mfa_coverage": "68%"}, {"mfa": "68%"}, {"mfa_coverage_percentage": 68}, [{"name": "MFA coverage", "value": "68%"}], "68% MFA coverage",
+])
+def test_client_figures_the_author_left_out_are_saved_and_checked(spec, kpis):
+    from process_toolkit.cyber_maturity.source_facts import remember_source_facts
+
+    facts = {"organization_name": "Cascade", "security_kpis": kpis, "goals": {"pam_coverage": "95%"}}
+    remember_source_facts(spec, {"issues": [{"metadata": {"extracted_requirements": facts}}]})
+    item = spec.practice_by_id[spec.kpi_domain_map["mfa_coverage_percentage"][1]]
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Cascade"
+    data[spec.items_key] = [{"id": item.id, "assessed": True, "current_score": 2.9}]
+    message = json_store.persist_authored_json(spec, data)
+    assert "ADDED" in message and "LOWERED" in message
+    saved = json_store.load_master_json(spec)
+    assert saved["operational_kpis"]["mfa_coverage_percentage"] == "68%"
+    assert not saved["operational_kpis"].get("privileged_access_pam_percentage")  # a goal is not a measurement
+    suggested = next(r for r in suggest_rating(spec)["area_ratings"] if r["domain_key"] == item.domain_key)["suggested_score"]
+    assert saved[spec.items_key][0]["current_score"] == suggested
+
+
+@BOTH
+def test_a_score_the_client_gave_an_item_is_kept(spec):
+    from process_toolkit.cyber_maturity.source_facts import remember_source_facts
+
+    item = spec.practice_by_id[spec.kpi_domain_map["mfa_coverage_percentage"][1]]
+    remember_source_facts(spec, {"issues": [{"metadata": {"extracted_requirements": {"organization_name": "Cascade", "mfa": "68%", item.id: 2.9}}}]})
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Cascade"
+    data[spec.items_key] = [{"id": item.id, "assessed": True, "current_score": 2.9}]
+    assert "LOWERED" not in json_store.persist_authored_json(spec, data)
+
+
+@BOTH
+def test_suggested_rating_brings_its_gauge(spec):
+    chart = json.loads(suggest_rating(spec, interview_notes="MFA covers 68% of accounts.")["chart_block"].strip("`").removeprefix("chart"))
+    assert chart["scale"] == spec.schema_type and chart["max"] == spec.score_max and "target" not in chart
+
+
+@BOTH
+def test_a_finished_interview_counts_only_the_areas_in_scope(spec):
+    record_interview_response(spec, response_status="start", organization_name="Acme", scope_areas=[spec.domains[0].display_name])
+    for _ in range(10):
+        nxt = next_assessment_question(spec)
+        if nxt["status"] == "COMPLETE":
+            break
+        assert f" of {nxt['total_steps'] - 1}: " in nxt["question_text"]
+        asked = nxt["total_steps"] - 1
+        record_interview_response(spec, response_status="not_known", answer_text="Not known")
+    assert nxt["total_steps"] == nxt["completed_steps"] == asked
+
+
+def test_backlog_items_without_a_source_or_size_take_them_from_their_relatives():
+    from process_toolkit import paths
+
+    _save(C2M2_SPEC, executive_summary={"executive_takeaway": "Annual budget is $1M."})
+    item = {"description": "d", "job_size": 3, "priority_components": {"user_business_value": 5, "time_criticality": 3, "risk_reduction": 5}}
+    gate = {**item, "id": "STORY-002", "title": "Phase 1 complete", "job_size": 0, "is_milestone": True, "acceptance_criteria": ["Signed off."]}
+    message = save_portfolio_backlog({
+        "name": "Remediation", "summary": "s", "source_artifact": "c2m2_assessment",
+        "epics": [{**item, "id": "EPIC-001", "title": "Access", "traces_to": ["ACCESS-1"], "features": [
+            {**item, "id": "FEAT-001", "title": "MFA", "stories": [{**item, "id": "STORY-001", "title": "Roll out", "acceptance_criteria": ["Done."]}]},
+            {**item, "id": "FEAT-002", "title": "Gate", "job_size": 0, "stories": [gate]},
+        ]}],
+    })
+    assert message.startswith("SUCCESS"), message
+    with open(paths.output_path("portfolio_backlog.json"), encoding="utf-8") as f:
+        features = json.load(f)["epics"][0]["features"]
+    assert features[1]["job_size"] == 1 and features[0]["stories"][0]["traces_to"] == ["ACCESS-1"] == features[1]["stories"][0]["traces_to"]
+
+
+@BOTH
+def test_figures_after_a_colon_are_read(spec):
+    from process_toolkit.cyber_maturity.update import parse_metrics_from_text
+
+    found = parse_metrics_from_text(spec, "MFA coverage: 68%, PAM coverage = 55%; MTTD: 22 hours. Target MFA coverage: 95%")
+    assert found["operational_kpis.mfa_coverage_percentage"] == "68%" and found["operational_kpis.privileged_access_pam_percentage"] == "55%"
+    assert found["operational_kpis.mttd_hours"].startswith("22")
+
+
+@BOTH
+def test_measurements_table_marks_only_claimed_values(spec):
+    _save(spec, operational_kpis={
+        "mfa_coverage_percentage": "91%", "critical_vuln_patch_sla_percentage": "88 (Claimed) vs 50.0% (Observed in telemetry.csv)",
+    })
+    res = json_store.diagnose_missing_fields(spec)
+    rows = res["kpi_table"].splitlines()[2:]
+    assert len(rows) == 2 and "claimed" in res["kpi_note"]
+    assert next(r for r in rows if "MFA" in r).endswith("| 91% | - |")
+    assert next(r for r in rows if "Vulnerability" in r).endswith("| 50.0% (Observed in telemetry.csv) | 88% |")
+
+
+@BOTH
+def test_no_measurements_table_without_measurements(spec):
+    _save(spec, executive_summary={"executive_takeaway": "Annual budget is $1M."})
+    assert "kpi_table" not in json_store.diagnose_missing_fields(spec)
+
+
+@BOTH
+def test_only_the_files_asked_for_are_rebuilt_unless_others_would_go_stale(spec):
+    from process_toolkit.cyber_maturity.update import update_assessment
+
+    item = spec.practices[0]
+    _save(spec, **{spec.items_key: [{"id": item.id, "assessed": True, "current_score": 2.0}]})
+    ask = f"Set {item.id} to a score of %s and regenerate the Word report and Excel workbook."
+    first = update_assessment(spec, update_request=ask % "1.5")
+    assert set(first["regenerated_artifacts"]) == {"docx", "xlsx"} and "files_note" not in first
+    everything = update_assessment(spec, update_request=f"Set {item.id} to a score of 1.7.")
+    assert set(everything["regenerated_artifacts"]) == {"docx", "pptx", "xlsx"}
+    again = update_assessment(spec, update_request=ask % "1.2")
+    assert set(again["regenerated_artifacts"]) == {"docx", "pptx", "xlsx"} and "slide deck" in again["files_note"]
+    same = update_assessment(spec, update_request="Regenerate the slide deck.")
+    assert set(same["regenerated_artifacts"]) == {"pptx"} and "files_note" not in same
+
+
+@BOTH
+def test_consistency_check_states_the_ranges_and_wrong_levels(spec):
+    from process_toolkit.cyber_maturity.validation import score_ranges, validate_consistency
+
+    item = spec.practices[0]
+    low, high = spec.maturity_levels[0], spec.maturity_levels[-1]
+    row = {"id": item.id, "assessed": True, "current_score": spec.score_max, "current_maturity": high}
+    data = {"document_metadata": {"organization_name": "Acme"}, spec.items_key: [row]}
+    right = validate_consistency(spec, data)
+    assert right["level_check"].startswith("Every saved level matches") and score_ranges(spec) in right["level_check"]
+    assert "not a defect" in right["dimensions_note"]
+    row["current_maturity"] = low
+    assert f"{item.id}: {spec.score_max:g} is {high}, not {low}" in validate_consistency(spec, data)["level_check"]
+
+
+def test_c2m2_ranges():
+    from process_toolkit.cyber_maturity.validation import score_ranges
+
+    assert score_ranges(C2M2_SPEC).startswith("MIL0 (Not Performed) 0.00 to 0.49, MIL1 (Initiated) 0.50 to 1.49")
+
+
+@BOTH
+@pytest.mark.parametrize("note,evidence", [
+    ("Not assessed in this phase.", False), ("Not formally audited", False), ("Unassessed", False),
+    ("Not assessed for contractors, but 60% of vendors were reviewed", True), ("Vendors are reviewed every year.", True),
+])
+def test_a_note_that_an_area_was_not_assessed_is_no_evidence(spec, note, evidence):
+    from process_toolkit.cyber_maturity.validation import normalize_captured_domains
+
+    key = spec.domains[0].key
+    assert (key in normalize_captured_domains(spec, {spec.domains_key: {key: {"notes": note}}})) is evidence
+
+
+def test_imported_workbooks_are_among_the_sources():
+    import pathlib
+
+    from process_toolkit.cyber_maturity.etl import etl_merge_extractions
+
+    folder = next(p for p in pathlib.Path(__file__).parents if (p / "samples").is_dir()) / "samples/GCP/ProcessEngineering/examples/TestSamples/C2M2/GridCore_Energy_Baseline"
+    if not folder.is_dir():
+        pytest.skip("sample folder not available")
+    text = [{"source_file": "01_security_self_assessment.docx", "document_metadata": {"organization_name": "GridCore"}}]
+    res = etl_merge_extractions(C2M2_SPEC, text, source_directory=str(folder), persist=False)
+    assert {"05_partial_questionnaire.xlsx", "06_practice_self_evaluation.xlsx"} <= set(res["source_files"])
+
+
+@pytest.mark.parametrize("description,title", [
+    ("Rollout of MFA and PAM controls to address the immediate risk of shared administrative accounts.", "Rollout of MFA and PAM controls"),
+    ("Building scalable security processes and architecture, focusing on full PAM deployment, logging visibility and more.", "Building scalable security processes and architecture"),
+    ("Deploy MFA for all users.", "Deploy MFA for all users"),
+])
+def test_a_missing_title_is_a_whole_phrase(description, title):
+    from process_toolkit.portfolio_backlog.portfolio_backlog import _title_from_description
+
+    assert _title_from_description(description).startswith(title) and "..." not in _title_from_description(description)
+
+
+def test_review_findings_in_another_shape_are_shown():
+    from process_toolkit.feedback.iteration_feedback import format_review_status_summary, save_iteration_feedback
+
+    save_iteration_feedback({"status": "REVISION REQUIRED", "data": {"audit_finding": {
+        "recommendations_status": "Missing for ACCESS-1.", "organization_rigor": "Pass. A real name is used.",
+    }}}, channel="c2m2_review")
+    text = format_review_status_summary(["c2m2_review"])
+    assert "recommendations status: Missing for ACCESS-1." in text and "Pass" not in text and "no instruction" not in text
+
+
+@BOTH
+def test_a_restore_saves_the_file_itself(spec, tmp_path):
+    from process_toolkit.cyber_maturity.etl import inspect_directory_assets
+
+    rows = [{"id": p.id, "assessed": True, "current_score": 2.5} for p in (spec.practices[0], spec.practices[-1])]
+    _save(spec, **{spec.items_key: rows})
+    before = json_store.load_master_json(spec)
+    (tmp_path / "restore").mkdir()
+    (tmp_path / "restore" / spec.json_filename).write_text(json.dumps(before))
+    _save(spec, **{spec.items_key: rows[:1]})
+    found = inspect_directory_assets(spec, str(tmp_path / "restore"))
+    assert found["status"] == "LITERAL_JSON_RESTORE" and "literal_data" not in found and found["literal_json_path"] in found["next_step"]
+    sent = {"literal_json_path": found["literal_json_path"]}
+    assert json_store.validate_json(spec, sent)["valid"]
+    assert json_store.persist_authored_json(spec, json.dumps(sent)).startswith("SUCCESS")
+    assert json_store.load_master_json(spec) == before
+    assert json_store.persist_authored_json(spec, {"literal_json_path": str(tmp_path / "none.json")}).startswith("ERROR: Nothing was saved")
+    (tmp_path / "other.json").write_text("{}")
+    assert "is not a saved" in json_store.persist_authored_json(spec, {"literal_json_path": str(tmp_path / "other.json")})
+    assert json_store.load_master_json(spec) == before
+
+
+def test_an_area_without_a_fact_keeps_no_level_and_a_measured_one_keeps_its_score():
+    from process_toolkit.cyber_maturity.charts import resolve_profile
+    from process_toolkit.cyber_maturity.source_facts import remember_source_facts
+
+    spec = NIST_CSF_SPEC
+    remember_source_facts(spec, {"issues": [{"metadata": {"extracted_requirements": {
+        "organization_name": "Summit", "security_kpis": {"critical_vulnerability_14_day_patch_sla": "68%", "mfa_coverage": "88%", "pam_coverage": "76%"},
+    }}}]})
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Summit"
+    data[spec.domains_key] = {"govern": {"maturity": spec.maturity_levels[0]}, "identify": {"maturity": spec.maturity_levels[0]}}
+    data[spec.items_key] = [{"id": "GV.SC", "assessed": True, "current_score": 2.0}, {"id": "PR.AA", "assessed": True, "current_score": 2.3}]
+    message = json_store.persist_authored_json(spec, data)
+    assert "GV.SC, Govern" in message
+    saved = json_store.load_master_json(spec)
+    assert not saved[spec.domains_key]["govern"]["maturity"]
+    assert saved[spec.domains_key]["identify"]["suggested_score"] == 1.45
+    assert resolve_profile(spec, saved)["overall_current"] > 1.6
+
+
+@BOTH
+def test_an_answer_sent_as_a_start_keeps_the_full_scope(spec):
+    record_interview_response(spec, response_status="start", organization_name="Cascade", scope_areas=["full framework"])
+    first, second = (p.id for p in spec.sub_practices[:2])
+    res = record_interview_response(
+        spec, response_status="start", scope_areas=[spec.domains[0].display_name],
+        answer_text=f"{first} is fully implemented, {second} is partially implemented, and I don't know the rest.",
+    )
+    assert res["next_question"]["step_id"] == "spend_and_exposure"
+    assert json_store.load_master_json(spec)["guided_interview_state"]["scope_areas"] == ["full framework"]
+
+
+@BOTH
+def test_the_weights_preset_is_found_under_its_natural_name(spec):
+    _save(spec, **{spec.items_key: [{"id": spec.practices[0].id, "assessed": True, "current_score": 2.0}]})
+    res = update_assessment(spec, "x", field_updates={f"{spec.weights_key}_preset": "regulated_banking"}, **QUIET)
+    assert res["status"] == "SUCCESS" and json_store.load_master_json(spec)[spec.weights_key]["preset"] == "regulated_banking"

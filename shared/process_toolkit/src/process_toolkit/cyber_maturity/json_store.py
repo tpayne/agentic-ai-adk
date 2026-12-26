@@ -179,6 +179,10 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
         has_any_captured_assessment_data,
     )
 
+    try:
+        json_content = literal_restore_content(spec, json_content)
+    except ValueError as exc:
+        return {"valid": False, "issues": [str(exc)]}
     if isinstance(json_content, str):
         try:
             json_content = json.loads(json_content)
@@ -321,6 +325,22 @@ def _domain_ratings_table(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str
     return "\n".join([f"| {spec.group_label_singular} | Score | Level |", "| :--- | :--- | :--- |", *rows])
 
 
+def _kpi_table(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str:
+    """The saved measurements, with a claimed value only where one is saved. Agents have called an updated value "claimed"."""
+    kpis = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else {}
+    rows = []
+    for field, meta in spec.operational_kpis().items():
+        value = str(kpis.get(field) if kpis.get(field) is not None else "").strip()
+        if not value:
+            continue
+        both = re.match(r"(.+?)\s*\(Claimed\)\s*vs\s*(.+?)\s*\((Observed[^)]*)\)", value)
+        saved, claimed = (f"{both.group(2)} ({both.group(3)})", both.group(1)) if both else (value, "-")
+        if meta.get("unit") == "%":
+            saved, claimed = (f"{v}%" if re.fullmatch(r"\d+(?:\.\d+)?", v) else v for v in (saved, claimed))
+        rows.append(f"| {meta['label']} | {saved} | {claimed} |")
+    return "\n".join(["| Measurement | Saved value | Claimed instead |", "| :--- | :--- | :--- |", *rows]) if rows else ""
+
+
 def chart_blocks(spec: CyberFrameworkSpec, has_ratings: bool, has_dimensions: bool, has_score: bool = False) -> Dict[str, str]:
     """Chat blocks that draw the saved assessment, ready to paste. Agents that write their own have retyped and rounded scores."""
     views = [*(["gauge", "heatmap"] if has_ratings else ["gauge"] if has_score else []), *(["radar"] if has_dimensions else [])]
@@ -404,6 +424,7 @@ def diagnose_missing_fields(
         total, completed = interview["total_topics"], interview["total_topics"] - len(interview["remaining_areas"])
     # An interview can rate a domain without rating any of its items: there is a score to show, but no heatmap.
     has_score = isinstance((json_content.get("executive_summary") or {}).get("maturity_score"), (int, float))
+    kpi_table = _kpi_table(spec, json_content)
     completion_pct = round((completed / total) * 100.0, 1) if total else 0.0
     return {
         "completion_percentage": completion_pct,
@@ -413,23 +434,68 @@ def diagnose_missing_fields(
         "guided_questions": guided_questions,
         "rated_items": rated_items,
         "domain_ratings_table": _domain_ratings_table(spec, json_content),
+        **({
+            "kpi_table": kpi_table,
+            "kpi_note": "Show kpi_table as it is. Only a value in its last column was claimed; never call a saved value claimed. A claimed value is a reporting gap, not Paper Compliance.",
+        } if kpi_table else {}),
         "chart_views_with_data": [*(["gauge", "heatmap"] if rated_items else ["gauge"] if has_score else []), *(["radar"] if has_dimensions else [])],
         "chart_blocks": chart_blocks(spec, bool(rated_items), has_dimensions, has_score),
         **({"guided_interview": interview} if interview else {}),
     }
 
 
+def literal_restore_content(spec: CyberFrameworkSpec, json_content: Any) -> Any:
+    """The saved assessment in the file that {"literal_json_path": ...} names, or json_content itself when it names none."""
+    content = extract_valid_json(json_content) if isinstance(json_content, str) and "literal_json_path" in json_content else json_content
+    path = content.get("literal_json_path") if isinstance(content, dict) else None
+    if not path:
+        return json_content
+    try:
+        with open(str(path), "r", encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"could not read {path}: {exc}") from exc
+    if not isinstance(saved, dict) or not (saved.get("assessment_type") == spec.schema_type or spec.domains_key in saved):
+        raise ValueError(f"{path} is not a saved {spec.display_name} assessment")
+    return saved
+
+
 def persist_authored_json(spec: CyberFrameworkSpec, json_content: Any) -> str:
     """persist_final_json for JSON an agent wrote: scores that the intake facts of a new assessment do not support are left out."""
-    from .source_facts import align_scores_with_evidence, drop_invented_dimensions, drop_unsupported_scores
+    from .source_facts import (
+        add_client_measurements, align_scores_with_evidence, clear_levels_of_unassessed_areas, drop_invented_dimensions, drop_invented_responses,
+        drop_unsupported_scores, restore_workbook_ratings,
+    )
 
+    try:
+        restored = literal_restore_content(spec, json_content)
+    except ValueError as exc:
+        return f"ERROR: Nothing was saved: {exc}"
+    if restored is not json_content:
+        return persist_final_json(spec, restored)
     data = extract_valid_json(json_content) if isinstance(json_content, str) else json_content
     if not isinstance(data, dict):
         return persist_final_json(spec, json_content)
-    data, dropped = drop_unsupported_scores(spec, use_standard_field_names(spec, copy.deepcopy(data)))
+    data = use_standard_field_names(spec, copy.deepcopy(data))
+    from_workbook = restore_workbook_ratings(spec, data)
+    unassessed = clear_levels_of_unassessed_areas(spec, data)
+    no_responses = drop_invented_responses(spec, data)
+    data, dropped = drop_unsupported_scores(spec, data)
     no_dimensions = drop_invented_dimensions(spec, data)
+    added = add_client_measurements(spec, data)
     lowered = align_scores_with_evidence(spec, data)
     message = persist_final_json(spec, data)
+    if from_workbook and message.startswith("SUCCESS"):
+        message += (
+            ". KEPT the ratings and measurements of the imported workbooks and telemetry instead of the ones you sent. "
+            "Do not send others, and word the findings to match the saved ones"
+        )
+    if no_responses and message.startswith("SUCCESS"):
+        message += f". NOT SAVED: the answers for {', '.join(no_responses)}, because the client did not give them. Never work out an answer from a measurement"
+    if unassessed and message.startswith("SUCCESS"):
+        message += f". LEFT UNRATED, because the findings say they were not assessed: {', '.join(unassessed)}"
+    if added and message.startswith("SUCCESS"):
+        message += f". ADDED the client's own figures that you left out: {', '.join(added)}. Keep them"
     if no_dimensions and message.startswith("SUCCESS"):
         message += ". NOT SAVED: the 5-Dimension scores, because the client stated none. Do not add them again, and show no radar chart"
     if lowered and message.startswith("SUCCESS"):

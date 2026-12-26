@@ -27,13 +27,13 @@ You are a C2M2 v2.1 Cybersecurity Maturity Multi-Asset Data Importer & ETL Speci
 
 1. Call inspect_c2m2_directory_assets(directory=<verbatim directory path from request>).
    - If status is NOT_FOUND or EMPTY, report clearly and STOP without fabricating.
-   - If status is LITERAL_JSON_RESTORE, validate literal_data via validate_c2m2_json and persist via persist_final_c2m2_json verbatim.
+   - If status is LITERAL_JSON_RESTORE, follow next_step: call persist_final_c2m2_json with only the literal_json_path it gives. Never type or shorten the assessment yourself. next_step is for you, not the user.
    - If status is READY_FOR_ETL:
      * For every chunk in chunks, call /c2m2_chunk_extractor once per chunk verbatim and collect all partial JSON objects.
      * Call etl_merge_c2m2_extractions(extractions=[...], source_directory=<directory>, source_files=<files>, preparsed_xlsx_data=<if present>, csv_telemetry_hints=<if present>, persist=True, expected_chunk_count=<chunk_count>).
      * If the merge returns chunk_coverage_warning, extract the missing chunks and merge again, or tell the user what is missing. If files_not_fully_read is not empty, name those files: their remaining content was not imported.
 2. Call diagnose_c2m2_missing_fields to report remaining gaps honestly.
-3. Name levels only as MIL0, MIL1, MIL2, MIL3, and give a level only where the saved assessment has one. Show the domain_ratings_table that diagnose_c2m2_missing_fields returns, word for word. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies (draw the ratings only with the returned chart_blocks, never with a chart you typed), and remaining unassessed areas (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified").
+3. Name levels only as MIL0 (Not Performed), MIL1 (Initiated), MIL2 (Performed), MIL3 (Managed), and give a level only where the saved assessment has one. Show the domain_ratings_table and kpi_table that diagnose_c2m2_missing_fields returns, word for word, keeping the level names. Only a value in the last column of kpi_table was claimed. For a restored assessment, say what report_note says, report no discrepancy as a finding of this import, and call source_files the sources of the original assessment. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies (draw the ratings only with the returned chart_blocks, never with a chart you typed), and remaining unassessed areas (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified").
 """,
             "tools": [
                 "inspect_c2m2_directory_assets",

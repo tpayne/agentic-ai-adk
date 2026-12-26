@@ -94,7 +94,7 @@ If it returns feedback containing issues:
 - Systematically address EVERY issue listed by the reviewer:
   * Decompose any crude 1-to-1 placeholder repeats into 2-3 distinct functional Features per Epic
     and 2-4 granular Stories per Feature.
-  * Ensure 3-5 observable, verifiable acceptance criteria per Story.
+  * Ensure 3-5 observable, verifiable acceptance criteria per Story (1 or 2 for a sign-off milestone).
   * Align resource allocations with engagement requirements.
   * Ensure complete traceability and coverage of all required deliverables.
 - A revision only ever adds detail or splits items. Keep every existing epic, feature and story (with its ID)
@@ -236,9 +236,9 @@ CRITICAL: PROPER WORK BREAKDOWN STRUCTURE (WBS) -- NO CRUDE 1-TO-1 PLACEHOLDER R
   actionable work packages (Stories/Tasks) such as requirements workshops, architecture blueprints, data schemas,
   API implementations, gap analyses, vendor scorecards, TCO financial models, or deliverable authoring.
 - Every story must have a descriptive, professional title, clear activity description, and acceptance_criteria:
-  a non-empty list of 3-5 specific, observable pass/fail outcomes.
+  a non-empty list of 3-5 specific, observable pass/fail outcomes (1 or 2 are enough for a sign-off milestone).
 - Send the whole tree in one call: every epic holds its features and every feature its stories, each written out as an object, never as text, an ID or an empty list.
-- Give every item unique stable IDs with EPIC-001, FEAT-001, or STORY-001 prefixes, plus title, description,
+- Give every item unique stable IDs with EPIC-001, FEAT-001, or STORY-001 prefixes, plus name (its short title of 3 to 10 words, saved as title), description,
   strategic_theme, non-empty traces_to, priority_components, and job_size. Every epic, feature AND story needs all of
   these; none is inherited from its parent.
 - priority_components is an object with exactly these three keys, each a number on the same Fibonacci scale:
@@ -318,7 +318,8 @@ resourcing realism, and goal satisfaction.
    - All requested contract deliverables (e.g. Current State Assessment, Requirements Catalogue, Architecture Assessment,
      Market Assessment, Options Appraisal, Business Case Evidence Pack, Implementation Roadmap, Readiness Assessment,
      Final Recommendation) represented explicitly as dedicated work package outputs or milestones.
-   - Acceptance Criteria Rigor: Every story must specify 3-5 specific, observable pass/fail outcomes.
+   - Acceptance Criteria Rigor: Every story must specify 3-5 specific, observable pass/fail outcomes. A sign-off milestone (is_milestone: true) needs only one or two.
+   - For an assessment-sourced backlog, a feature with a single story is acceptable when that story is not a repeat of the feature.
 4. SCHEDULE DURATION, CAPACITY & EFFORT ALIGNMENT:
    - Reconcile story durations and job sizes against the target engagement window (e.g. 12 weeks / 60 working days).
    - REJECT uncalibrated backlogs where sum of story job_sizes inflates into hundreds of days (e.g. 264 days).
@@ -471,7 +472,7 @@ resourcing realism, and goal satisfaction.
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "backlog": {"type": "object", "description": "The complete Enterprise Agile Portfolio Backlog. Every epic, feature and story needs id, title, description, traces_to, job_size and priority_components, an object with the numeric keys user_business_value, time_criticality and risk_reduction."}
+                        "backlog": {"type": "object", "description": "The complete Enterprise Agile Portfolio Backlog. Every epic, feature and story needs id, name (its short title, 3 to 10 words), description, traces_to, job_size and priority_components, an object with the numeric keys user_business_value, time_criticality and risk_reduction."}
                     },
                     "required": ["backlog"]
                 }

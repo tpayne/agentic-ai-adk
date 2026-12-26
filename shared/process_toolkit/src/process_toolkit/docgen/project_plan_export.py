@@ -274,6 +274,7 @@ class _Task:
         self.end_week: Optional[int] = None
         self.has_explicit_timing: bool = False
         self.is_milestone: bool = False
+        self.side_by_side: bool = False  # root only: independent features overlap to fit the target
         self.shortened_from_days: int = 0  # root only: the path before it was shortened to fit the target
         self.shortened_to_days: int = 0
 
@@ -317,8 +318,13 @@ def _schedule_task_tree(
     anchor_start: _dt.date,
     holidays: FrozenSet[_dt.date] = _NO_HOLIDAYS,
     target_duration_weeks: Optional[float] = None,
+    features_side_by_side: bool = False,
 ) -> _dt.date:
+    """Dates every task. Features that depend on nothing follow each other, unless the work then does not fit the target:
+    those of one epic that need no role twice then run side by side, before any task is shortened."""
     all_tasks = _flatten([root])
+    given_predecessors = {t.uid: list(t.predecessor_uids) for t in all_tasks}
+    could_overlap = False
     has_parallel_explicit_siblings = any(
         any(
             i > 0
@@ -409,7 +415,21 @@ def _schedule_task_tree(
 
     # 2. Link intra-branch siblings without explicit dependencies (bottom-up so
     #    summary terminal/entry leaves reflect parallel vs sequential structure)
+    def _peak_load(task: "_Task") -> Dict[str, float]:
+        load: Dict[str, float] = {}
+        for leaf in _flatten([task]):
+            for name, share in (leaf.resources or []) if not leaf.children else []:
+                load[name] = max(load.get(name, 0.0), share)
+        return load
+
+    def _can_run_beside(earlier: List["_Task"], child: "_Task") -> bool:
+        if not child.is_summary or not all(e.is_summary for e in earlier):
+            return False
+        loads = [_peak_load(t) for t in (*earlier, child)]
+        return all(sum(load.get(name, 0.0) for load in loads) <= 1.0 for name in loads[-1])
+
     def _link_internal_siblings(parent: "_Task"):
+        nonlocal could_overlap
         for child in parent.children:
             if child.children:
                 _link_internal_siblings(child)
@@ -422,6 +442,11 @@ def _schedule_task_tree(
                 has_explicit_leaf_pred = any(
                     leaf.dependencies or leaf.predecessor_uids for leaf in init_leaves
                 )
+                if parent is not root and not has_explicit_leaf_pred and _can_run_beside(parent.children[:i], child):
+                    could_overlap = True
+                    if features_side_by_side:
+                        root.side_by_side = True
+                        continue
                 if not has_explicit_leaf_pred and not _siblings_overlap(prev_sibling, child):
                     prev_leaves = _terminal_leaf_uids(prev_sibling)
                     for init_leaf in init_leaves:
@@ -524,6 +549,10 @@ def _schedule_task_tree(
         max_path_len = max(longest_path.values(), default=0)
 
         # Proportionally compress leaf task durations if total critical path overruns target
+        if max_path_len > total_target_working_days and could_overlap and not features_side_by_side:
+            for t in all_tasks:
+                t.predecessor_uids = given_predecessors[t.uid]
+            return _schedule_task_tree(root, anchor_start, holidays, target_duration_weeks, features_side_by_side=True)
         if max_path_len > total_target_working_days and total_target_working_days > 0:
             scale = total_target_working_days / max_path_len
             root.shortened_from_days, root.shortened_to_days = max_path_len, total_target_working_days
@@ -1436,6 +1465,7 @@ def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None, root:
     return (
         f"\nSchedule: starts {start}, finishes {finish}. Currency: {currency}. Milestones: {milestones}. "
         f"Holidays: {holidays}. Scheduled effort: {hours:,.0f} hours."
+        + (" Features that do not depend on each other run side by side to fit the target." if root and root.side_by_side else "")
         + (
             f" Task durations were shortened to fit: the longest chain of tasks was estimated at {root.shortened_from_days} working days and the "
             f"target allows {root.shortened_to_days}, so the scheduled effort is below the backlog's own estimate. Tell the user this."
@@ -1444,6 +1474,14 @@ def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None, root:
         + (" This plan is identical to the one exported before it, so do not say that anything was corrected." if previous and previous == _read_plan(os.path.basename(xml_path)) else "")
         + " Report exactly these facts."
     )
+
+
+def _epics_are_phases(epics: List[Dict[str, Any]]) -> bool:
+    """Epics named "Phase 1: ...", or with week ranges that follow each other ("Weeks 1-4", "Weeks 5-8")."""
+    if all(re.match(r"\s*phase\s+\d", str(e.get("title") or ""), re.IGNORECASE) for e in epics):
+        return True
+    windows = [_parse_timing_window(e.get("timing") or "")[:2] for e in epics]
+    return len(windows) > 1 and all(a and b for a, b in windows) and all(prev[1] < cur[0] for prev, cur in zip(windows, windows[1:]))
 
 
 def build_portfolio_backlog_project_plan(
@@ -1489,7 +1527,7 @@ def build_portfolio_backlog_project_plan(
             gates_by_default = not include_phase_gates and (
                 # In a C2M2 or NIST CSF remediation, epics that are themselves the phases ("Phase 1: Quick Wins") each end in a gate.
                 re.match(r"c2m2|nist_csf", str(backlog.get("source_artifact") or ""), re.IGNORECASE) is not None
-                and all(re.match(r"\s*phase\s+\d", str(e.get("title") or ""), re.IGNORECASE) for e in backlog["epics"] if isinstance(e, dict))
+                and _epics_are_phases([e for e in backlog["epics"] if isinstance(e, dict)])
             )
 
     if not target_duration_weeks and backlog.get("timescale_weeks"):

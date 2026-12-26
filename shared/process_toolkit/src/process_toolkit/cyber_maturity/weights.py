@@ -280,7 +280,7 @@ def resolve_industry_profile(spec: CyberFrameworkSpec, data: Optional[Dict[str, 
 def format_domain_weights_note(spec: CyberFrameworkSpec, weights: Mapping[str, Any]) -> str:
     dom_w = weights.get("domain_weights") or {}
     parts = [f"{d.short_name}: {float(dom_w.get(d.key, 0.0)):.1f}%" for d in spec.domains if d.key in dom_w]
-    preset_lbl = str(weights.get("preset") or "enterprise_default").replace("_", " ").title()
+    preset_lbl = str(weights.get("preset") or "enterprise_default").replace("_", " ").title().replace(" Ot", " OT")
     return f"Weights ({preset_lbl}): " + ", ".join(parts)
 
 

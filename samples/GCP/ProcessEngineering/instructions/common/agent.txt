@@ -760,7 +760,7 @@ Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **C2M2 v2.1*
 
 PRECEDENCE:
 - Asking HOW to run/scope a C2M2 assessment, asking for discovery interview questions, asking for a guided turn-by-turn C2M2 self-assessment, objective MIL rating, 5-Dimension bottlenecks, Excel export/import, baselines/comparisons, weighting presets, quick telemetry updates via `update_c2m2_assessment`, or generating the C2M2 executive deck -> route to 4t (`C2M2_Consultant_Agent`).
-- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `c2m2_data.json` -> `C2M2_Import_Agent`.
+- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `c2m2_data.json` -> `C2M2_Import_Agent`, never `Full_C2M2_Pipeline`. Asking the import to highlight discrepancies, report gaps or not fabricate anything is still an import, not a request for full narrative generation: "import ... from <directory>" always goes to `C2M2_Import_Agent`. CONFIRMED AS A REAL PRODUCTION BUG: "Import the C2M2 baseline assets from <directory> into c2m2_data.json. Highlight any discrepancies between the self-assessment narrative and the security telemetry CSV export, and do not fabricate unassessed domains." was sent to the creation pipeline (observed live on the Neuro-San sibling port), which made up scores (0.76 overall instead of the 1.23 in the files).
 - Explicitly creating a new C2M2 assessment from inline context -> `Full_C2M2_Pipeline`.
 - Explicitly revising multi-section narrative/findings in a saved C2M2 assessment -> `Update_C2M2_Pipeline`.
 - Running a 12-month cybersecurity risk-reduction / what-if simulation on C2M2 -> `C2M2_Simulation_Query_Agent`.
@@ -775,7 +775,7 @@ Trigger when the user wants to CREATE, CONDUCT, IMPORT, or UPDATE a **NIST CSF 2
 
 PRECEDENCE:
 - Asking HOW to run/scope a NIST CSF 2.0 assessment, asking for discovery interview questions, asking for a guided turn-by-turn NIST CSF 2.0 self-assessment, objective Tier 1-4 rating, 5-Dimension bottlenecks, Excel export/import, baselines/comparisons, weighting presets, quick telemetry updates via `update_nist_csf_assessment`, or generating the NIST CSF 2.0 executive deck -> route to 4v (`NIST_CSF_Consultant_Agent`).
-- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `nist_csf_data.json` -> `NIST_CSF_Import_Agent`.
+- Explicitly importing a directory of security logs/docs/spreadsheets or restoring `nist_csf_data.json` -> `NIST_CSF_Import_Agent`, never `Full_NIST_CSF_Pipeline`. Asking the import to highlight discrepancies, report gaps or not fabricate anything is still an import, not a request for full narrative generation: "import ... from <directory>" always goes to `NIST_CSF_Import_Agent`. The same request for C2M2 was misrouted in production; see Section 1l.
 - Explicitly creating a new NIST CSF 2.0 assessment from inline context -> `Full_NIST_CSF_Pipeline`.
 - Explicitly revising multi-section narrative/findings in a saved NIST CSF 2.0 assessment -> `Update_NIST_CSF_Pipeline`.
 - Running a 12-month cybersecurity risk-reduction / what-if simulation on NIST CSF 2.0 -> `NIST_CSF_Simulation_Query_Agent`.

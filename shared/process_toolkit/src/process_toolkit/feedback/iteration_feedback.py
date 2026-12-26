@@ -12,7 +12,8 @@ escalate) and its replacement.
 import json
 import logging
 import os
-from typing import Any, Dict, Sequence
+import re
+from typing import Any, Dict, List, Sequence
 
 from process_toolkit.paths import output_path
 
@@ -311,6 +312,18 @@ def _channel_label(channel: str) -> str:
     return _CHANNEL_LABELS.get(channel, channel.replace("_", " ").title())
 
 
+def _nested_findings(value: Any, name: str = "") -> List[str]:
+    """The texts of findings a reviewer saved in a shape of its own, without the checks that passed."""
+    if isinstance(value, dict):
+        return [t for k, v in value.items() for t in _nested_findings(v, str(k))]
+    if isinstance(value, list):
+        return [t for v in value for t in _nested_findings(v, name)]
+    text = str(value or "").strip()
+    if not text or isinstance(value, bool) or re.match(r"(?:pass(?:ed)?|ok|valid|approved|compliant|none)\b", text, re.IGNORECASE):
+        return []
+    return [f"{name.replace('_', ' ')}: {text}" if name else text]
+
+
 def format_review_status_summary(channels: Sequence[str] = ("compliance", "simulation")) -> str:
     """Deterministically renders each named channel's CURRENT mailbox state
     (APPROVED, or every open issue's own persisted "instruction" text) into
@@ -353,7 +366,13 @@ def format_review_status_summary(channels: Sequence[str] = ("compliance", "simul
         for issue in data if isinstance(data, list) else [data]:
             if not isinstance(issue, dict):
                 continue
-            instruction = issue.get("instruction") or issue.get("issue") or "(no instruction text recorded)"
+            instruction = issue.get("instruction") or issue.get("issue")
+            if not instruction:
+                nested = _nested_findings(issue)
+                lines += [f"  - {text}" for text in nested]
+                if nested:
+                    continue
+                instruction = "(no instruction text recorded)"
             location = issue.get("location")
             prefix = f"[{location}] " if location else ""
             lines.append(f"  - {prefix}{instruction}")

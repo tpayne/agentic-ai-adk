@@ -208,7 +208,7 @@ Most GCP ADK settings can be set in `properties/agentapp.properties` **or** over
 | `PROCESS_TOOLKIT_MCP_URL` | `http://127.0.0.1:8090/mcp` | Remote MCP server URL when `PROCESS_TOOLKIT_MODE=mcp`. |
 | `PROCESS_TOOLKIT_MCP_TIMEOUT` | `30.0` | HTTP timeout in seconds for MCP toolkit calls. |
 | `loopIterations` | `2` | Maximum generate/review loop iterations for creation/update pipelines. |
-| `modelSleep` / `modelTimeoutSeconds` | `3` / `300` | Inter-call pacing delay and per-call LLM timeout (seconds). |
+| `modelSleep` / `modelTimeoutSeconds` | `3` / `300` | Inter-call pacing delay and per-call LLM timeout (seconds, counting time the computer was asleep). `-f` and `-i` runs keep a Mac awake unless `KEEP_AWAKE=0`. |
 | `contextCompactionTokenThreshold` / `contextCompactionEventRetention` | `150000` / `8` | ADK context compaction trigger threshold (tokens) and retained raw events. |
 | `maxLlmCallsPerInvocation` | `200` | Circuit breaker capping total LLM calls per top-level user turn. |
 | `enableGroundingAgent` / `enableDrawioShapeSearch` | `False` / `False` | Optional OpenAPI grounding stage (`OPENAPI_SPEC`) and `@drawio/mcp` shape lookup tool. |

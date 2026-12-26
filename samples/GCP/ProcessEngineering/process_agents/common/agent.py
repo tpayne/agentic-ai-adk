@@ -341,6 +341,8 @@ from .agent_wrappers import ProcessLlmAgent  # DefaultLlmAgent shortcut
 from .utils_agent import clear_pipeline_lock, download_artifact
 from .long_running_jobs import JobTracker
 from process_interface.docgen.derived_artifacts import ensure_derived_artifact
+from process_interface.llm_errors import credit_exhausted_message
+from process_interface.long_calls import keep_awake
 
 root_agent = ProcessLlmAgent(
     name="Process_Architect_Orchestrator",
@@ -1427,9 +1429,9 @@ async def _stream_chat_turn(
             "usage": {**usage_totals, "model": MODEL},
         })
         raise
-    except Exception:
+    except Exception as exc:
         logger.exception("Web chat stream error")
-        event_queue.put({"status": "error", "error": "An internal error has occurred."})
+        event_queue.put({"status": "error", "error": credit_exhausted_message(exc) or "An internal error has occurred."})
     finally:
         await _release_any_leftover_pipeline_lock(user_id, session_id)
         event_queue.put(None)
@@ -1642,12 +1644,13 @@ def build_web_app(https: bool = True):
             web_session_id, response_text, usage = asyncio.run(
                 _run_chat_turn(session_id, query.strip(), files=files)
             )
-        except Exception:
+        except Exception as exc:
             logger.exception("Web chat error")
+            no_credit = credit_exhausted_message(exc)
             return jsonify({
                 "status": "error",
-                "error": "An internal error has occurred.",
-            }), 500
+                "error": no_credit or "An internal error has occurred.",
+            }), 503 if no_credit else 500
 
         # Previously only visible at DEBUG, so a successful turn's
         # outcome/duration/usage left no trace at this project's default
@@ -3279,8 +3282,9 @@ async def process_file(file_path: str):
     handle_logical_line.
     """
     try:
-        with open(file_path, "r", encoding="utf-8-sig"):
-            pass
+        # Read in full before the first line runs: a script edited during a long run must not change it halfway.
+        with open(file_path, "r", encoding="utf-8-sig") as f:
+            raw_lines = f.readlines()
     except Exception as e:
         display_text(f"- Error opening file '{file_path}': {e}", type="error")
         sys.exit(1)
@@ -3359,13 +3363,21 @@ async def process_file(file_path: str):
         except Exception as e:
             sys.stdout = sys.__stdout__
             sys.stdout.flush()
-            display_text(f"- An error occurred: {str(e)}", type="error")
+            no_credit = credit_exhausted_message(e)
+            display_text(f"- {no_credit}" if no_credit else f"- An error occurred: {str(e)}", type="error")
+            if no_credit:  # later lines can delete files that the failed requests should have put back
+                display_text(
+                    "[Action]: Stopped the script here, because every later request would fail for the same reason. "
+                    "The remaining lines, including shell commands, were not run.",
+                    type="error",
+                )
+                sys.exit(1)
 
         await asyncio.sleep(float(getProperty("modelSleep", default=0.5)))
         return False
 
     try:
-        with open(file_path, "r", encoding="utf-8-sig") as f:
+        if raw_lines:
             # Lines ending in "\" continue onto the next line, joined with a
             # single space rather than a newline, so:
             #   one \
@@ -3374,7 +3386,7 @@ async def process_file(file_path: str):
             # is assembled and submitted as one logical line: "one two three four".
             continuation_parts = []
 
-            for raw_line in f:
+            for raw_line in raw_lines:
                 bare = raw_line.rstrip("\n").rstrip("\r")
 
                 if bare.rstrip().endswith("\\"):
@@ -3433,7 +3445,7 @@ async def process_single_prompt(prompt: str):
     except Exception as e:
         sys.stdout = sys.__stdout__
         sys.stdout.flush()
-        display_text(f"- An error occurred: {str(e)}", type="error")
+        display_text(f"- {credit_exhausted_message(e) or f'An error occurred: {e}'}", type="error")
         sys.exit(1)
 
 
@@ -3522,8 +3534,8 @@ async def start_local_chat():
         except Exception as e:
             sys.stdout = sys.__stdout__
             sys.stdout.flush()
-            display_text(f"- An error occurred: {str(e)}", type="error")
-            
+            display_text(f"- {credit_exhausted_message(e) or f'An error occurred: {e}'}", type="error")
+
 # ---------------------------------------------------------
 # CLI Entry
 # ---------------------------------------------------------
@@ -3658,10 +3670,12 @@ async def run_cli():
         return
 
     if args.file:
+        keep_awake()
         await process_file(args.file)
         return
 
     if args.input:
+        keep_awake()
         await process_single_prompt(args.input)
         return
 

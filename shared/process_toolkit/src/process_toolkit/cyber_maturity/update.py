@@ -16,11 +16,14 @@ import copy
 import datetime
 import logging
 import math
+import os
 import re
 from typing import Any, Dict, Iterable, List, Optional
 
+from process_toolkit import paths
 from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
 from process_toolkit.assessment.text_metrics import find_metric, find_money, leading_value, metric_clauses, next_record_id
+from process_toolkit.filenames import safe_filename_component
 
 from .areas import find_domain, find_item, norm
 from .json_store import diagnose_missing_fields, load_master_json, load_template, persist_final_json
@@ -277,7 +280,7 @@ def sort_field_updates(spec: CyberFrameworkSpec, data: Dict[str, Any], field_upd
         if not item_id:
             item_id, item_rest = _leading_id(item_ids, path)
         if isinstance(value, str) and (
-            path in _PRESET_FIELDS or path == spec.weights_key or (root == spec.weights_key and rest in _PRESET_FIELDS)
+            path in _PRESET_FIELDS or path in (spec.weights_key, f"{spec.weights_key}_preset") or (root == spec.weights_key and rest in _PRESET_FIELDS)
         ):
             fields[f"{spec.weights_key}.preset"] = value
         elif root == spec.responses_key and not rest and isinstance(value, (list, dict)):
@@ -414,7 +417,8 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
     if not text:
         return inferred
     inferred.update({f"{spec.responses_key}.{i}": r for i, r in responses_from_text(spec, text).items()})
-    mt = metric_clauses(text)
+    # "MFA coverage: 68%" says the same as "MFA coverage 68%".
+    mt = metric_clauses(re.sub(r"(?<=[A-Za-z)%])\s*[:=]\s*(?=[~<>$€£]?\s?\d)", " ", text))
 
     def _set_kpi(kpi_field: str, label_re: str, unit: str = "%") -> None:
         if unit == "%":
@@ -548,6 +552,33 @@ def _rating_rows(spec: CyberFrameworkSpec, data: Dict[str, Any], ids: Iterable[s
 def _ratings(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
     return {str(r.get("id")): (r.get("current_score"), r.get("target_score"), r.get("notes"), r.get("current_situation"), r.get("evidence"))
             for r in data.get(spec.items_key) or [] if isinstance(r, dict)}
+
+
+_FILE_NAMES = {"docx": "Word report", "pptx": "slide deck", "xlsx": "Excel workbook"}
+_FILE_WORDS = {
+    "docx": r"\bword\b|\bdocx\b|\breport\b",
+    "pptx": r"\bdeck\b|\bpower\s?point\b|\bpptx?\b|\bpresentation\b|\bslides?\b",
+    "xlsx": r"\bexcel\b|\bworkbook\b|\bspreadsheet\b|\bxlsx\b",
+}
+
+
+def _files_asked_for(request: str) -> set:
+    """The kinds of file a request asks to rebuild by name, such as "regenerate the Word report and Excel workbook"."""
+    asked: set = set()
+    for part in re.findall(r"\b(?:re-?generat|re-?build|re-?creat|re-?export|refresh)\w*\b([^.;\n]*)", request or "", re.IGNORECASE):
+        asked |= {kind for kind, words in _FILE_WORDS.items() if re.search(words, part, re.IGNORECASE)}
+    return asked
+
+
+def _saved_file(spec: CyberFrameworkSpec, org_name: str, kind: str) -> str:
+    """Where this assessment's file of that kind is kept."""
+    if kind == "xlsx":
+        return paths.output_path(spec.xlsx_filename)
+    if kind == "pptx":
+        safe_org = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in org_name).strip("_")
+        return paths.output_path(f"{safe_org}_{spec.short_name.replace(' ', '_')}_Executive_Deck.pptx")
+    ending = "C2M2_Maturity_Assessment" if spec.schema_type == "c2m2" else "NIST_CSF_2_0_Assessment"
+    return paths.output_path(f"{safe_filename_component(org_name)}_{ending}.docx")
 
 
 def update_assessment(
@@ -874,7 +905,8 @@ def update_assessment(
         return {
             "status": "NOT_APPLIED",
             "saved": False,
-            "message": "The score was not applied and the rating has not changed. " + " ".join(warnings),
+            "message": "The score was not applied and the rating has not changed. " + " ".join(warnings)
+            + ("" if (data.get("guided_interview_state") or {}).get("started_at") else " No guided interview is in progress: do not call the next-question tool or ask an interview question."),
             "item_ratings": _rating_rows(spec, data, set(stated)),
             "maturity_score": (data.get("executive_summary") or {}).get("maturity_score"),
             "overall_maturity": (data.get("executive_summary") or {}).get("overall_maturity"),
@@ -891,19 +923,31 @@ def update_assessment(
     # 11. Lockstep deliverable regeneration
     regenerated: Dict[str, str] = {}
     org_name = get_captured_organization_name(data) or spec.short_name
-    if regenerate_report:
+    # Other files are left alone when the request names some, unless they exist: those would then show old ratings.
+    asked = _files_asked_for(update_request)
+    also: List[str] = []
+
+    def _wanted(kind: str, flag: bool) -> bool:
+        if not flag or not asked or kind in asked:
+            return flag
+        if data == original or not os.path.exists(_saved_file(spec, org_name, kind)):
+            return False
+        also.append(kind)
+        return True
+
+    if _wanted("docx", regenerate_report):
         try:
             from process_toolkit.docgen.generation import create_standard_doc_from_file
             regenerated["docx"] = create_standard_doc_from_file(org_name, schema_type=spec.schema_type)
         except Exception as e:
             regenerated["docx_error"] = str(e)
-    if regenerate_deck:
+    if _wanted("pptx", regenerate_deck):
         try:
             from process_toolkit.docgen.presentation import create_executive_deck
             regenerated["pptx"] = create_executive_deck(org_name, schema_type=spec.schema_type)
         except Exception as e:
             regenerated["pptx_error"] = str(e)
-    if regenerate_spreadsheet:
+    if _wanted("xlsx", regenerate_spreadsheet):
         try:
             xl = export_spreadsheet(spec, data=data, blank_template=False)
             if xl.get("status") == "SUCCESS":
@@ -928,6 +972,9 @@ def update_assessment(
         "pruned": pruned,
         "warnings": warnings,
         "regenerated_artifacts": regenerated,
+        **({"files_note": (
+            f"The user did not ask for the {' and '.join(_FILE_NAMES[k] for k in also)}. Say that it was rebuilt too, because the existing one would no longer match the saved assessment."
+        )} if also else {}),
         "chart_blocks": diagnosis["chart_blocks"],
         "domain_ratings_table": diagnosis["domain_ratings_table"],
     }
