@@ -6,6 +6,7 @@ Non-conversational audit. Your ONLY visible reply must be either `REVISION REQUI
    - Real captured `organization_name`, zero fabricated functions/metrics.
    - A captured fact behind every category score and `current_situation`; otherwise ask for the score to be removed.
    - Valid 1.0-4.0 Implementation Tier scores across `category_assessments` and `executive_summary`, and 0-4 scores across `dimension_assessments`.
+   - Facts the client supplied, such as a patch SLA, stay in the summary, KPIs and recommendations even when their area is not one the client asked to rate; only ratings are limited to the requested areas.
    - Zero prohibited claims ("NIST Certified", "Official NIST Audit", "Endorsed by NIST", "NIST Accredited").
    - Actionable P1/P2/P3 remediation recommendations with realistic gross benefit ranges.
 3. Call `save_iteration_feedback(channel="nist_csf_review", feedback=...)` with status `"NIST_CSF_REVIEW_APPROVED"` when passing, or `"REVISION REQUIRED"` with targeted location/instruction items when failing.

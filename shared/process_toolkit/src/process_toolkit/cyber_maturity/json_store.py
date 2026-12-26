@@ -294,6 +294,16 @@ def _get_nested(data: Dict[str, Any], dotted_path: str) -> Any:
     return cur
 
 
+def chart_blocks(spec: CyberFrameworkSpec, has_ratings: bool, has_dimensions: bool) -> Dict[str, str]:
+    """Chat blocks that draw the saved assessment, ready to paste. Agents that write their own have retyped and rounded scores."""
+    views = [*(["gauge", "heatmap"] if has_ratings else []), *(["radar"] if has_dimensions else [])]
+    titles = {"gauge": "Overall Maturity", "heatmap": "Maturity Heatmap", "radar": "5-Dimension Radar"}
+    return {
+        view: "```diagram\n" + json.dumps({"type": "artifact", "artifact": spec.schema_type, "title": f"{spec.short_name} {titles[view]}", "view": view}) + "\n```"
+        for view in views
+    }
+
+
 def diagnose_missing_fields(
     spec: CyberFrameworkSpec,
     json_content: Optional[Dict[str, Any]] = None,
@@ -361,6 +371,10 @@ def diagnose_missing_fields(
             has_captured_value((r.get("current_dimensions") or {}).get(k)) or has_captured_value(r.get(f"{k}_current")) for k in CYBER_DIMENSION_KEYS
         ) for r in json_content.get("dimension_assessments") or []
     )
+    if in_scope is not None:
+        # In an interview about chosen areas, an area is dealt with once it is answered, not known or N/A.
+        missing_areas = [*interview["not_known"], *interview["remaining_areas"]]
+        total, completed = interview["total_topics"], interview["total_topics"] - len(interview["remaining_areas"])
     completion_pct = round((completed / total) * 100.0, 1) if total else 0.0
     return {
         "completion_percentage": completion_pct,
@@ -370,8 +384,26 @@ def diagnose_missing_fields(
         "guided_questions": guided_questions,
         "rated_items": rated_items,
         "chart_views_with_data": [*(["gauge", "heatmap"] if rated_items else []), *(["radar"] if has_dimensions else [])],
+        "chart_blocks": chart_blocks(spec, bool(rated_items), has_dimensions),
         **({"guided_interview": interview} if interview else {}),
     }
+
+
+def persist_authored_json(spec: CyberFrameworkSpec, json_content: Any) -> str:
+    """persist_final_json for JSON an agent wrote: scores that the intake facts of a new assessment do not support are left out."""
+    from .source_facts import drop_unsupported_scores
+
+    data = extract_valid_json(json_content) if isinstance(json_content, str) else json_content
+    if not isinstance(data, dict):
+        return persist_final_json(spec, json_content)
+    data, dropped = drop_unsupported_scores(spec, use_standard_field_names(spec, copy.deepcopy(data)))
+    message = persist_final_json(spec, data)
+    if dropped and message.startswith("SUCCESS"):
+        message += (
+            f". NOT SAVED: the scores for {', '.join(dropped)}, because the client gave no fact about them. "
+            "They stay unrated: do not add them again, and report them as unrated for lack of evidence"
+        )
+    return message
 
 
 def persist_final_json(spec: CyberFrameworkSpec, json_content: Any) -> str:

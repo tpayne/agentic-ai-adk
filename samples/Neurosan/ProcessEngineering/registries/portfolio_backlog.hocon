@@ -310,6 +310,7 @@ resourcing realism, and goal satisfaction.
    - Verify every item cites valid IDs in traces_to corresponding strictly to the loaded authoritative source (e.g. FR-*/NFR-*/CON-* for requirements/design; or REC-*, FIND-*, R*, capability/practice/category IDs for FinOps/ITSM maturity/C2M2/NIST CSF 2.0 assessments).
      Forbid dangling or unresolved IDs.
    - Verify `requirements_reference` lookup table is embedded in portfolio_backlog.json mapping all referenced source IDs using consistent canonical format (e.g. FR-001A, CON-001, INF-001 for design/requirements; or REC-01, FIND-01, R1, capability/practice IDs for assessments). Reject any ID format mismatches with underscores.
+   - For an assessment-sourced backlog (FinOps, ITSM maturity, C2M2, NIST CSF 2.0), require only deliverables the user or the assessment names, and never ask to renumber or reformat its IDs: REC-001 and REC-03 are both correct when saved that way.
 3. EXPLICIT DELIVERABLE & MILESTONE REPRESENTATION:
    - All requested contract deliverables (e.g. Current State Assessment, Requirements Catalogue, Architecture Assessment,
      Market Assessment, Options Appraisal, Business Case Evidence Pack, Implementation Roadmap, Readiness Assessment,

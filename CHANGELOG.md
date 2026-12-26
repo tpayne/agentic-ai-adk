@@ -59,7 +59,14 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
   * Guided interview: each question comes as ready-to-show text with the subcategories' own wording, a finished interview says that nothing is left to ask, and the completeness check stays within the interview's scope. An interview for another organization starts empty and keeps the saved assessment as a baseline.
   * The creation pipeline (Neuro SAN) reports the saved ratings with their official names and leaves unrated areas out of charts.
   * Remediation backlogs drop UK bank holidays that nothing in the backlog calls for.
+  * Fifth live run: a new assessment no longer saves a score for an area the client only asked to cover and said nothing about.
+  * Guided interview: answers that name subcategories or practices go to the question about them, so the question that was asked stays open. Areas that already have imported ratings are not asked about again, and completeness follows the interview's own scope.
+  * Ready-made chart blocks and a self-rating comparison table, so agents do not retype scores or show unrated areas as 0.
+  * Imported strengths that telemetry contradicts carry the observed value.
+  * Field names sent with quotation marks are understood.
 * **Project plan milestones** (every backlog): a milestone with no dependency of its own, or alone in a feature, was scheduled on day one and pulled its phase's start date back. It now falls at the end of the work before it.
+* **Project plans**: a milestone without a dependency falls at the end of its phase or week instead of on day one, which also stretched its phase over the whole plan.
+* **Assessment backlogs**: each role is at least as available as its busiest story needs, so the plan no longer shows a one-person team that is overbooked.
 * **Review loops**: an approved document no longer goes through another revision when the model wraps the approval condition.
 * **CI**: the Neuro SAN network check starts one process instead of one per network, which failed now and then with "Bad address", and now covers the FinOps, ITSM maturity, C2M2 and NIST CSF networks too.
 * **ITSM executive Q&A** credited a fixed share of savings to self-service and knowledge work whatever the assessment said. It now names the recommendations with the largest captured benefits.

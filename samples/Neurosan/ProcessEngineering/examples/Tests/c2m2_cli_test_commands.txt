@@ -126,6 +126,7 @@ Compare our C2M2 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our C2M2 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT C2M2_Update_Pipeline).
+# No milestone may fall on the first day, and the team must be larger than 1.0 FTE.
 # Every traces_to ID must exist in c2m2_data.json. Costs stay in USD, and the reported dates match the exported XML.
 # When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
 Turn our saved C2M2 assessment recommendations into a remediation backlog.
@@ -162,6 +163,7 @@ $ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
 sleep 1
 
 # D1. POSITIVE: create a fresh C2M2 assessment inline (fictional org)
+# A requested area with no supplied fact (such as supply chain) must be reported as unrated, without a score.
 Conduct a C2M2 v2.1 cybersecurity maturity assessment for Cascade Transmission Corp with $7.2M annual \
 security spend, 64% critical vulnerability 14-day patch SLA, 78% MFA coverage, 65% PAM coverage, \
 82% EDR coverage, 22 hour MTTD, 14 hour MTTR, and 79% verified backup restore success. Focus on \
@@ -219,6 +221,7 @@ Start a guided C2M2 self-assessment for Cascade Transit Authority covering only 
 Please cover the full C2M2 framework instead.
 
 # F3. Practice-by-practice answers inside the interview
+# The spend question was not answered, so it must be asked again next.
 Let's go practice by practice for ASSET. ASSET-1a is fully implemented, ASSET-1b is partially implemented, and I don't know the rest.
 
 clear

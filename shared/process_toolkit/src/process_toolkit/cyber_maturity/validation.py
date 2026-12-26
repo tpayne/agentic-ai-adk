@@ -1368,6 +1368,22 @@ def suggest_rating(
     if saved_overall is None:
         saved_overall = self_note_score
     heroics = detect_fragile_heroics(spec, working)
+    if overall_suggested is not None and not any(a["domain_key"] == "overall" for a in area_ratings):
+        shown = [{"area": "Overall", "suggested_score": overall_suggested, "self_score": saved_overall}, *area_ratings]
+    else:
+        shown = area_ratings
+
+    def _cell(score: Any) -> str:
+        return f"{float(score):.2f} ({spec.score_to_level_fn(float(score))})" if isinstance(score, (int, float)) else "Not rated"
+
+    def _gap(row: Dict[str, Any]) -> str:
+        both = isinstance(row.get("self_score"), (int, float)) and isinstance(row.get("suggested_score"), (int, float))
+        return f"{row['suggested_score'] - row['self_score']:+.2f}" if both else "n/a"
+
+    comparison = "\n".join([
+        "| Area | Self-rating | Evidence suggests | Gap |", "| :--- | :--- | :--- | :--- |",
+        *(f"| {r['area']} | {_cell(r.get('self_score'))} | {_cell(r.get('suggested_score'))} | {_gap(r)} |" for r in shown),
+    ])
 
     return {
         "status": "SUCCESS",
@@ -1382,7 +1398,13 @@ def suggest_rating(
             else None
         ),
         "area_ratings": area_ratings,
+        "comparison_table": comparison,
         "fragile_heroics_alerts": heroics,
+        "fragile_heroics_summary": (
+            f"{len(heroics)} alert(s), listed in fragile_heroics_alerts." if heroics else
+            "No Fragile Heroics or Paper Compliance pattern was found: that check needs dimension scores. "
+            "Claimed values that differ from telemetry are reporting gaps and can be named as such."
+        ),
         "uncovered_domains": [
             d.display_name for d in spec.domains if d.key not in set(all_domain_keys)
         ],

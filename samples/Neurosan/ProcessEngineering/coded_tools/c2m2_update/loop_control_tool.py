@@ -1,1 +1,9 @@
-from coded_tools.c2m2.loop_control_tool import *  # noqa: F401,F403
+from coded_tools.common.loop_control import LoopControlCodedTool as _LoopControlCodedTool
+
+
+class LoopControlCodedTool(_LoopControlCodedTool):
+    # Models have sent an empty condition, which no approval can meet.
+    default_required = {"c2m2_review_status": "APPROVED"}
+
+
+__all__ = ["LoopControlCodedTool"]

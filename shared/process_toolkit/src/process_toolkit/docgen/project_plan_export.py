@@ -444,7 +444,7 @@ def _schedule_task_tree(
     def _anchor_milestones(parent: "_Task"):
         for i, child in enumerate(parent.children):
             _anchor_milestones(child)
-            if child.children or not child.is_milestone or child.predecessor_uids or child.dependencies or (child.start_week or 0) > 1:
+            if child.children or not child.is_milestone or child.predecessor_uids or child.dependencies:
                 continue
             for earlier in parent.children[:i]:
                 child.predecessor_uids.extend(_terminal_leaf_uids(earlier))
@@ -548,6 +548,8 @@ def _schedule_task_tree(
                 if preds:
                     max_pred_finish = max(task_by_uid[p].finish for p in preds if task_by_uid[p].finish)
                     earliest = max_pred_finish if is_ms else _next_working_day(max_pred_finish, holidays)
+                elif is_ms and leaf.end_week and leaf.end_week > 1:
+                    earliest = _first_working_day_on_or_after(anchor_start + _dt.timedelta(days=leaf.end_week * 7 - 3), holidays)
                 else:
                     earliest = anchor_start
 

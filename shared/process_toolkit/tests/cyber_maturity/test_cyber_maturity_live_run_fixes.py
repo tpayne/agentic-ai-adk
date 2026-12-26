@@ -1,5 +1,6 @@
 """Regressions found by running the NIST CSF 2.0 functional script against the live agents."""
 
+import copy
 import json
 
 import pytest
@@ -474,3 +475,118 @@ def test_an_approved_review_stops_the_loop(required):
 
     assert verdict({"nist_csf_review_status": "APPROVED"}) == "STOP"
     assert verdict({}) == verdict({"nist_csf_review_status": "REVISION REQUIRED"}) == "CONTINUE"
+
+
+# --- fifth live run ---------------------------------------------------------
+
+def _intake(facts, **meta):
+    return {"status": "REVISION REQUIRED", "issues": [{"instruction": "intake completed", "metadata": {"extracted_requirements": facts, **meta}}]}
+
+
+SUMMIT = {
+    "organization_name": "Summit Cloud Payments", "annual_security_spend_estimate": "$10.5M", "third_party_tier1_assessed_percentage": None,
+    "operational_kpis": {"mfa_coverage_percentage": "88%", "edr_siem_asset_coverage_percentage": "90%", "backup_recovery_test_success_percentage": "84%"},
+}
+
+
+@BOTH
+@pytest.mark.parametrize("extra, kept", [
+    ({}, False), ({"notes": "A third of vendors have no annual review."}, True),
+])
+def test_a_new_assessment_does_not_score_an_area_nobody_described(spec, extra, kept):
+    from process_toolkit.cyber_maturity.json_store import persist_authored_json
+    from process_toolkit.feedback.iteration_feedback import load_iteration_feedback, reset_feedback_channels, save_iteration_feedback
+
+    vendor, identity = ("GV.SC", "PR.AA") if spec is NIST_CSF_SPEC else ("THIRD-PARTIES-1", "ACCESS-1")
+    item = spec.practice_by_id[vendor]
+    channel = f"{spec.schema_type}_analysis"
+    save_iteration_feedback(_intake({**SUMMIT, **extra, "assessment_scope": [f"{item.name} ({vendor})", "vendor management"]}), channel=channel)
+    load_iteration_feedback(channel=channel)  # reading the mailbox empties it
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Summit Cloud Payments"
+    data[spec.items_key] = [{"id": i, "assessed": True, "current_score": 1.2, "current_situation": "No vendor data."} for i in (vendor, identity)]
+    for _ in range(2):  # a revision that adds the score again is refused again
+        message = persist_authored_json(spec, data)
+        assert message.startswith("SUCCESS") and ("NOT SAVED" in message) is not kept
+        assert {r["id"] for r in json_store.diagnose_missing_fields(spec)["rated_items"]} == ({vendor, identity} if kept else {identity})
+    reset_feedback_channels()
+    assert "NOT SAVED" not in persist_authored_json(spec, data)
+
+
+@BOTH
+def test_updates_and_imports_are_not_checked_against_intake_facts(spec):
+    from process_toolkit.cyber_maturity.json_store import persist_authored_json
+    from process_toolkit.feedback.iteration_feedback import save_iteration_feedback
+
+    data = {"document_metadata": {"organization_name": "Acme"}, spec.items_key: [{"id": spec.practices[0].id, "assessed": True, "current_score": 2.0}]}
+    save_iteration_feedback(_intake({"organization_name": "Acme"}, workbook_imported=True), channel=f"{spec.schema_type}_analysis")
+    assert "NOT SAVED" not in persist_authored_json(spec, copy.deepcopy(data))
+    save_iteration_feedback(_intake({"organization_name": "Acme"}), channel=f"{spec.schema_type}_analysis")
+    assert "NOT SAVED" not in persist_authored_json(spec, copy.deepcopy(data))
+
+
+@BOTH
+def test_named_subcategories_answer_their_own_question(spec):
+    record_interview_response(spec, response_status="start", organization_name="Cascade Transit", scope_areas=["full framework"])
+    sub = spec.sub_practices[0]
+    asked = next_assessment_question(spec)["next_question"]["step_id"]
+    assert asked == "spend_and_exposure"
+    for given in ({"answer_text": f"{sub.id} is fully implemented and I don't know the rest."},
+                  {"field_updates": {f"{spec.responses_key}.{sub.id}": "Fully Implemented"}}):
+        res = record_interview_response(spec, **given)
+        assert res["recorded_step_id"] != "spend_and_exposure" and res["next_question"]["step_id"] == "spend_and_exposure"
+
+
+@BOTH
+def test_a_request_to_start_is_not_recorded_as_an_answer(spec):
+    res = record_interview_response(spec, answer_text="Start a guided self-assessment for Cascade Transit Authority covering only TVM.")
+    assert res["status"] == "ERROR" and res["saved"] is False
+    res = record_interview_response(spec, response_status="start", organization_name="Cascade Transit Authority", scope_areas=["Zebra"])
+    assert res["question_text"].startswith("Zebra is not the name of") and spec.domains[0].display_name in res["question_text"]
+
+
+@BOTH
+def test_rated_areas_are_not_asked_about_again(spec):
+    _save(spec, **{spec.items_key: [{"id": p.id, "assessed": True, "current_score": 2.0} for p in spec.practices]})
+    open_steps = next_assessment_question(spec)["remaining_areas"]
+    topics = [st["area_label"] for st in spec.interview_steps if st.get("area_key") in spec.domain_by_key]
+    assert not set(open_steps) & set(topics)
+
+
+@BOTH
+def test_unrated_areas_are_not_compared_as_zero(spec):
+    _save(spec, operational_kpis={"mfa_coverage_percentage": "80%"})
+    res = suggest_rating(spec)
+    row = next(line for line in res["comparison_table"].splitlines() if line.startswith("| Overall"))
+    assert "Not rated" in row and row.endswith("| n/a |")
+    assert res["fragile_heroics_summary"].startswith("No Fragile Heroics")
+
+
+@BOTH
+def test_quoted_field_names_are_understood(spec):
+    item, sub = spec.practices[0].id, spec.sub_practices[-1].id
+    _save(spec, executive_summary={"executive_takeaway": "Baseline."})
+    res = update_assessment(spec, field_updates={f'"{spec.responses_key}.{sub}"': "Fully Implemented", f'"made_up.{item}"': 2.0}, **QUIET)
+    assert res["status"] == "SUCCESS"
+    data = json_store.load_master_json(spec)
+    assert [r["id"] for r in data[spec.responses_key]] == [sub]
+    assert next(r for r in data[spec.items_key] if r["id"] == item)["current_score"] == 2.0
+
+
+@BOTH
+def test_claims_that_telemetry_contradicts_are_marked(spec):
+    chunk = {
+        "document_metadata": {"organization_name": "Acme"},
+        "executive_summary": {"key_strengths": ["96% MFA coverage across accounts", "Named CISO"]},
+        "operational_kpis": {"mfa_coverage_percentage": "96 (Claimed) vs 80% (Observed in t.csv)"},
+    }
+    strengths = etl_merge_extractions(spec, [chunk])["data"]["executive_summary"]["key_strengths"]
+    assert strengths == ["96% MFA coverage across accounts (claimed; telemetry shows 80%)", "Named CISO"]
+
+
+@BOTH
+def test_chart_blocks_draw_the_saved_assessment(spec):
+    _answered(spec)
+    blocks = json_store.diagnose_missing_fields(spec)["chart_blocks"]
+    assert set(blocks) == {"gauge", "heatmap"}
+    assert json.loads(blocks["gauge"].split("\n")[1])["artifact"] == spec.schema_type

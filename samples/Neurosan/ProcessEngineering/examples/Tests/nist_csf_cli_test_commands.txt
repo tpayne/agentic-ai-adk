@@ -113,6 +113,7 @@ Compare our NIST CSF 2.0 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our NIST CSF 2.0 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT NIST_CSF_Update_Pipeline).
+# No milestone may fall on the first day, and the team must be larger than 1.0 FTE.
 # Every traces_to ID must exist in nist_csf_data.json. Costs stay in USD, and the reported dates match the exported XML.
 # When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
 Turn our saved NIST CSF 2.0 assessment recommendations into a remediation backlog.
@@ -149,6 +150,7 @@ $ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
 sleep 1
 
 # D1. POSITIVE: create a fresh NIST CSF 2.0 assessment inline (fictional org)
+# A requested area with no supplied fact (such as supply chain) must be reported as unrated, without a score.
 Conduct a NIST CSF 2.0 assessment for Summit Cloud Payments with $10.5M annual security spend, \
 68% critical vulnerability 14-day patch SLA, 88% MFA coverage, 76% PAM coverage, 90% EDR coverage, \
 78% SIEM log coverage, 12 hour MTTD, 8 hour MTTR, and 84% verified backup restore success. Focus on \
@@ -205,6 +207,7 @@ Walk me through a full NIST CSF 2.0 self-assessment one question at a time -- do
 Cascade Transit Authority, running Microsoft Sentinel and Defender, please assess the full framework.
 
 # F3. Subcategory-by-subcategory answers inside the interview -- GV.OC must stay unrated from these two alone
+# The spend question was not answered, so it must be asked again next.
 Let's go subcategory by subcategory for Govern. GV.OC-01 is fully implemented, GV.OC-02 is partially implemented, and I don't know the rest.
 
 # F4. UNRECOGNIZED SCOPE: "TVM" is not a NIST CSF 2.0 function or category -- must say so and ask,

@@ -498,6 +498,25 @@ def _apply_csv_hints(
             set_kpi_value(spec, merged, kpi_field, f"{obs_str} (Observed in {fname})")
 
 
+def _mark_disproved_strengths(merged: Dict[str, Any]) -> None:
+    """Adds the observed value to a listed strength that telemetry contradicts, e.g. "96% MFA coverage"."""
+    strengths = (merged.get("executive_summary") or {}).get("key_strengths")
+    if not isinstance(strengths, list):
+        return
+    generic = {"percentage", "coverage", "critical", "test", "success", "rate", "hours", "asset", "assessed", "access", "completeness", "inventory"}
+    for kpi, value in (merged.get("operational_kpis") or {}).items():
+        both = re.match(r"\s*(\d+(?:\.\d+)?)\s*%?\s*\(Claimed\) vs (\d+(?:\.\d+)?\s*%?)", str(value))
+        words = [w for w in str(kpi).split("_") if w not in generic and len(w) > 2]
+        if not both or not words:
+            continue
+        for i, text in enumerate(strengths):
+            if (
+                isinstance(text, str) and "telemetry shows" not in text and re.search(rf"(?<![\d.]){re.escape(both.group(1))}\s*%", text)
+                and any(re.search(rf"\b{w}", text, re.IGNORECASE) for w in words)
+            ):
+                strengths[i] = f"{text} (claimed; telemetry shows {both.group(2).strip()})"
+
+
 def etl_merge_extractions(
     spec: CyberFrameworkSpec,
     extractions: List[Dict[str, Any]],
@@ -561,6 +580,7 @@ def etl_merge_extractions(
         section, _, field = path.rpartition(".")
         if section == "executive_summary" and not has_captured_value(summary.get(field)):
             summary[field] = value
+    _mark_disproved_strengths(merged)
     sync_typed_executive_fields(merged)
 
     if collected_files or source_directory:

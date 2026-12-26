@@ -245,6 +245,28 @@ def resolve_backlog_currency(backlog: Dict[str, Any]) -> tuple[str, str]:
     return ("USD", "$")
 
 
+def _raise_availability(backlog: Dict[str, Any]) -> None:
+    """Makes each role at least as available as its busiest story needs.
+
+    Models have filled the team list with each role's share of the total work (15% each), which then
+    reads as a one-person team that is overbooked by the very stories it is assigned to."""
+    needed: Dict[str, float] = {}
+    for epic in backlog.get("epics") or []:
+        for feature in (epic.get("features") if isinstance(epic, dict) else None) or []:
+            for story in (feature.get("stories") if isinstance(feature, dict) else None) or []:
+                if not isinstance(story, dict) or story.get("is_milestone") or story.get("job_size") == 0:
+                    continue
+                for res in story.get("resources") or []:
+                    if isinstance(res, dict) and isinstance(res.get("allocation_percent"), (int, float)):
+                        name = str(res.get("name") or res.get("role") or "").strip()
+                        needed[name] = max(needed.get(name, 0.0), float(res["allocation_percent"]))
+    for field in ("roles", "resources"):
+        for entry in backlog.get(field) if isinstance(backlog.get(field), list) else []:
+            if isinstance(entry, dict) and isinstance(entry.get("allocation_percent"), (int, float)):
+                name = str(entry.get("name") or entry.get("role") or "").strip()
+                entry["allocation_percent"] = min(100.0, max(float(entry["allocation_percent"]), needed.get(name, 0.0)))
+
+
 def _mentions_uk(backlog: Dict[str, Any]) -> bool:
     text = json.dumps({k: v for k, v in backlog.items() if k != "holiday_calendar"}, ensure_ascii=False)
     return bool(re.search(r"£|\bGBP\b|\bUK\b|\bbank holiday|united kingdom|\bbritish\b|\bengland\b|\bscotland\b|\bwales\b", text, re.IGNORECASE))
@@ -1602,6 +1624,8 @@ def save_portfolio_backlog(
         else:
             backlog["source_artifact"] = "requirements_summary"
 
+        if backlog["source_artifact"] in ("c2m2_assessment", "nist_csf_assessment", "finops_assessment", "itsm_maturity_assessment"):
+            _raise_availability(backlog)
         work_items = _flatten_backlog(backlog)
         logger.info(
             "save_portfolio_backlog: flattened backlog into %d work items across %d epics",

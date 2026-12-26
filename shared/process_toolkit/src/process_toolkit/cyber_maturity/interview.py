@@ -97,6 +97,10 @@ def _scope_not_recognized(spec: CyberFrameworkSpec, scope_areas: Optional[List[s
             f"No {spec.short_name} area is called {', '.join(unknown)}, so no question was asked and no scope was saved. "
             "Tell the user, and ask which of the available areas they mean. Do not choose areas for them."
         ),
+        "question_text": (
+            f"{', '.join(unknown)} is not the name of a {spec.short_name} area, so nothing has been started or saved yet. "
+            f"Which of these do you mean?\n" + "\n".join(f"- {d.display_name} ({d.code})" for d in spec.domains)
+        ),
         "next_question": None,
     }
 
@@ -111,6 +115,15 @@ def _step_has_captured_data(spec: CyberFrameworkSpec, step: Dict[str, Any], data
         return bool(get_captured_organization_name(data))
     if sid == "culture_interviews":
         return bool(data.get("stakeholder_interviews"))
+    # Imported ratings answer the question about those categories; asking it again looks like the import was lost.
+    covered = set(step_item_ids(spec, step)) or {p.id for p in spec.practices if p.domain_key == step.get("area_key")}
+    rated = {
+        item.id for row in data.get(spec.items_key) or []
+        if isinstance(row, dict) and row.get("assessed") is not False and isinstance(row.get("current_score"), (int, float))
+        for item in [find_item(spec, row.get("id") or row.get(spec.item_name_field))] if item
+    }
+    if covered and covered <= rated:
+        return True
     for tf in step.get("target_fields") or ():
         val = get_nested_val(data, tf)
         if has_captured_value(val):
@@ -180,6 +193,7 @@ def interview_overview(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Option
     return {
         "scope": state.get("scope_areas") or ["full framework"],
         "complete": nxt["status"] == "COMPLETE",
+        "total_topics": nxt.get("total_steps") or 0,
         "remaining_areas": nxt.get("remaining_areas") or [],
         "answered": _step_labels(spec, state.get("answered_steps")),
         "not_known": _step_labels(spec, state.get("not_known_steps")),
@@ -377,6 +391,14 @@ def _step_the_answer_is_about(
 ) -> Dict[str, Any]:
     """The open step an answer belongs to when it plainly skips the question asked and answers another one."""
     sid = step["step_id"]
+    # Named subcategories say exactly which question an answer belongs to, also when that one was not asked yet.
+    named = {p.item_id for p in spec.sub_practices if p.id in responses_from_text(spec, text)} | set(item_scores_from_text(spec, text))
+    if named and status == "answered":
+        about = [
+            st for st in _resolve_active_steps(spec, state.get("scope_areas") or None)
+            if named & (set(step_item_ids(spec, st)) or {p.id for p in spec.practices if p.domain_key == st.get("area_key")})
+        ]
+        return step if step in about or not about else about[0]
     if not text or sid == "culture_interviews" or (sid != "org_and_scope" and _topic_hits(spec, step, text)):
         return step
     setup = sid in ("org_and_scope", "spend_and_exposure")
@@ -481,8 +503,25 @@ def record_interview_response(
         "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     })
 
+    logger.info(
+        "%s interview call: response_status=%s, organization=%r, scope=%s, answer=%r, structured=%s", spec.short_name, response_status, organization_name,
+        scope_areas or [], answer_text[:200], bool(field_updates or item_updates or dimension_updates),
+    )
     if refused:
+        logger.info("%s interview: scope not recognized, nothing saved", spec.short_name)
         return {**refused, "saved": False}
+    if (
+        status_norm == "answered" and not (organization_name or scope_areas or step_id or field_updates or item_updates)
+        and _REQUEST_RE.match(answer_text) and re.search(r"\b(?:interview|self-assessment)\b", answer_text, re.IGNORECASE)
+    ):
+        return {
+            "status": "ERROR",
+            "error": (
+                "This is a request to start or resume an interview, not an answer, so nothing was recorded. Call again with response_status='start' and "
+                "the organization_name and scope_areas from the user's message, in the user's own words."
+            ),
+            "saved": False,
+        }
     if scope_areas:
         state["scope_areas"] = list(scope_areas)
     if organization_name and organization_name.strip():
@@ -576,6 +615,10 @@ def record_interview_response(
             "regenerated_artifacts": upd_res.get("regenerated_artifacts") or {},
             "maturity_score": upd_res.get("maturity_score"),
             "overall_maturity": upd_res.get("overall_maturity"),
+            **({"rating_note": (
+                "The suggested rating comes from the interview wording alone. The report, deck and workbook quote the answers and show no overall "
+                "score. Tell the user both, and which figures would make it a rating."
+            )} if upd_res.get("maturity_score") is None and suggested.get("overall_suggested_score") is not None else {}),
         }
 
     # Resolve current step_id if omitted
@@ -604,6 +647,11 @@ def record_interview_response(
         return {"status": "ERROR", "error": " ".join(unknown), "recorded_step_id": None, "saved": False}
 
     routed: Dict[str, Any] = {}
+    if step and structured and (sent := [p.id for p in spec.sub_practices if f"{spec.responses_key}.{p.id}" in field_updates]):
+        about = _step_the_answer_is_about(spec, step, " ".join(f"{i} is fully implemented." for i in sent), data, state, status_norm)
+        if about is not step:
+            routed = {"routing_note": f"The answer was about {about['area_label']}, so it was recorded there. {step['area_label']} is still open."}
+            step, step_id = about, about["step_id"]
     if step and not structured:
         about = _step_the_answer_is_about(spec, step, answer_text, data, state, status_norm)
         if about is not step:

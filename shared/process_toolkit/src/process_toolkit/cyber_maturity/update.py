@@ -270,10 +270,12 @@ def sort_field_updates(spec: CyberFrameworkSpec, data: Dict[str, Any], field_upd
         rows.setdefault("item_updates", []).append({**row, "id": item_id})
 
     for raw, value in (field_updates or {}).items():
-        path = re.sub(r"^\$?\.", "", str(raw).strip())
+        path = re.sub(r"^\$?\.", "", str(raw).strip().strip("\"'`").strip())
         root, _, rest = path.partition(".")
         sub_id, sub_rest = _leading_id(sub_ids, rest if root == spec.responses_key else path)
-        item_id, item_rest = _leading_id(item_ids, rest if root == spec.items_key else path)
+        item_id, item_rest = _leading_id(item_ids, rest if root == spec.items_key or (root not in known and rest) else path)
+        if not item_id:
+            item_id, item_rest = _leading_id(item_ids, path)
         if isinstance(value, str) and (
             path in _PRESET_FIELDS or path == spec.weights_key or (root == spec.weights_key and rest in _PRESET_FIELDS)
         ):

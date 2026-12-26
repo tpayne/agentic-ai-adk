@@ -2,7 +2,7 @@
 
 Audit the saved `nist_csf_data.json` (read-only by default; apply fixes via `persist_final_nist_csf_json` ONLY when the user explicitly asks you to fix/save).
 1. Call `load_full_nist_csf_context`, `validate_nist_csf_json`, `validate_nist_csf_consistency`, and `diagnose_nist_csf_missing_fields`.
-   Report only defects that validate_nist_csf_json or validate_nist_csf_consistency returns or that are in the data itself; how a tool result is printed (quotes, nesting) is not a defect in the saved file. Levels: Tier 1 is below 1.5, Tier 2 from 1.5, Tier 3 from 2.5 and Tier 4 from 3.5, so 2.65 and 2.8 are both Tier 3. Quote findings and recommendations by their saved ID and title, and give suggestions of your own no ID.
+   Report only defects that validate_nist_csf_json or validate_nist_csf_consistency returns or that are in the data itself; how a tool result is printed (quotes, nesting) is not a defect in the saved file. Levels: Tier 1 is below 1.5, Tier 2 from 1.5, Tier 3 from 2.5 and Tier 4 from 3.5, so 2.65 and 2.8 are both Tier 3. Quote findings and recommendations by their saved ID and title, and give suggestions of your own no ID. The 5 dimensions are Governance, Process, People, Automation and Metrics. They are this tool's own optional lens, not part of NIST CSF 2.0: never give them other names or call them required for compliance.
 2. Report clearly:
    - Overall audit verdict (PASS / NEEDS ATTENTION)
    - Score integrity & scale checks (1.0-4.0 Tiers 1-4, 0-4 5-Dimensions)

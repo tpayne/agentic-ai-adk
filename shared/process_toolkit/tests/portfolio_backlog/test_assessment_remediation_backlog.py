@@ -590,3 +590,29 @@ def test_uk_holidays_need_a_reason(tmp_path, monkeypatch, summary, kept):
     result = save_portfolio_backlog(backlog)
     assert result.startswith("SUCCESS") and ("UK bank holidays were left out" in result) is not kept
     assert (load_portfolio_backlog().get("holiday_calendar") == "uk") is kept
+
+
+def test_milestones_end_the_work_and_roles_cover_their_stories(tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
+
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("nist_csf_assessment", "Northstar", ["GV.OC", "PR.AA"], ["PR.AT", "RC.RP"], ["Security Architect", "SOC Analyst"])
+    backlog["resources"] = [{"name": "Security Architect", "allocation_percent": 15}, {"name": "SOC Analyst", "allocation_percent": 15}]
+    base = {"description": "d", "job_size": 0, "is_milestone": True, "acceptance_criteria": ["Signed."],
+            "priority_components": {"user_business_value": 1, "time_criticality": 1, "risk_reduction": 1}}
+    for epic, week in zip(backlog["epics"], (4, 12)):
+        epic["features"][0]["stories"].append({**base, "id": f"STORY-M{week}", "title": f"Sign-off {week}", "timing": f"Week {week}", "traces_to": epic["traces_to"][:1]})
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    saved = load_portfolio_backlog()
+    assert min(r["allocation_percent"] for r in saved["resources"]) >= 60 and saved["team_fte"] > 1
+
+    build_portfolio_backlog_project_plan(start_date="2027-01-11")
+    ns = {"p": "http://schemas.microsoft.com/project"}
+    tasks = {t.findtext("p:Name", namespaces=ns): t for t in ET.parse(next(tmp_path.rglob("*project_plan.xml"))).iterfind(".//p:Task", ns)}
+    for week in (4, 12):
+        start = tasks[f"Sign-off {week}"].findtext("p:Start", namespaces=ns)
+        assert start > "2027-01-12"
+    phase2 = next(t for n, t in tasks.items() if n and n.startswith("Phase 2"))
+    assert phase2.findtext("p:Start", namespaces=ns) > "2027-01-12"
