@@ -68,3 +68,12 @@ def test_a_gemini_call_that_gets_no_reply_is_given_up(monkeypatch):
         with pytest.raises(Exception, match="(?i)time"):
             llm.invoke("hello")
         assert time.monotonic() - started < 20
+
+
+def test_note_carries_the_table_the_charts_and_the_real_file_names(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    from coded_tools.common.saved_ratings import saved_ratings_note
+
+    (tmp_path / "Acme_C2M2_Executive_Deck.pptx").write_text("x")
+    note = saved_ratings_note({"rated_items": [], "domain_ratings_table": "| Domain | Score |", "chart_blocks": {"gauge": "```diagram\n{}\n```"}}, "objectives")
+    assert "exactly like this: Acme_C2M2_Executive_Deck.pptx." in note and "| Domain | Score |" in note and "```diagram" in note

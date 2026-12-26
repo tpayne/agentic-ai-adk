@@ -806,6 +806,30 @@ def _fill_parent_traces_from_children(epics: list[Any]) -> None:
         fill(epic, features, "epic")
 
 
+def _decode_json_text(value: Any) -> Any:
+    """An object or list that a model sent as JSON text, decoded at every level."""
+    if isinstance(value, str) and value.strip()[:1] in ("{", "["):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return value
+    if isinstance(value, list):
+        value[:] = [_decode_json_text(v) for v in value]
+    elif isinstance(value, dict):
+        for key in ("features", "stories", "priority_components"):
+            if key in value:
+                value[key] = _decode_json_text(value[key])
+    return value
+
+
+def _not_objects(items: list[Any], location: str) -> Optional[str]:
+    """One message for a list of the wrong kind, instead of one for each entry."""
+    wrong = [i for i in items if not isinstance(i, dict)]
+    if len(wrong) < 2:
+        return None  # a single one is reported by its position
+    return f"{location} holds {len(wrong)} entries that are not objects, such as {str(wrong[0])[:60]!r}; write each one out in full as an object."
+
+
 def _fill_parent_sizes_from_children(epics: list[Any]) -> None:
     """Gives a feature or epic with no job_size the total of the items beneath it, on the backlog's own scale."""
     def fill(parent: dict, children: Any) -> None:
@@ -828,9 +852,10 @@ def _fill_parent_sizes_from_children(epics: list[Any]) -> None:
 
 
 def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
-    epics = backlog.get("epics")
+    epics = _decode_json_text(backlog.get("epics"))
     if not isinstance(epics, list) or not epics:
         raise ValueError("epics must be a non-empty list.")
+    backlog["epics"] = epics
 
     # Normalize roles and resources up-front so FTE and capacity calculations have clean percentages
     if "roles" in backlog and isinstance(backlog["roles"], list):
@@ -895,7 +920,11 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(features, list) or not features:
             errors.append(f"{epic_location}.features must be a non-empty list of feature objects.")
             continue
+        if wrong := _not_objects(features, f"{epic_location}.features"):
+            errors.append(wrong)
         for feature_index, feature in enumerate(features, start=1):
+            if wrong and not isinstance(feature, dict):
+                continue
             feature_location = f"{epic_location}.features[{feature_index - 1}]"
             errors.extend(_validate_work_item(feature, "Feature", seen_ids, feature_location))
             if not isinstance(feature, dict):
@@ -907,7 +936,11 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
             if not isinstance(stories, list) or not stories:
                 errors.append(f"{feature_location}.stories must be a non-empty list of story objects.")
                 continue
+            if wrong := _not_objects(stories, f"{feature_location}.stories"):
+                errors.append(wrong)
             for story_index, story in enumerate(stories, start=1):
+                if wrong and not isinstance(story, dict):
+                    continue
                 story_location = f"{feature_location}.stories[{story_index - 1}]"
                 errors.extend(_validate_work_item(story, "Story", seen_ids, story_location))
                 if not isinstance(story, dict):

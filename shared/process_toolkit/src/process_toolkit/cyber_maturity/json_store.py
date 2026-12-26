@@ -297,9 +297,11 @@ def _get_nested(data: Dict[str, Any], dotted_path: str) -> Any:
 def _domain_ratings_table(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str:
     """Score and level of every domain, ready to show. Agents that work them out themselves have quoted one objective's score."""
     from .charts import resolve_profile
+    from .validation import normalize_captured_domains
 
+    evidence = normalize_captured_domains(spec, data)
     rows = [
-        f"| {d['display_name']} | {d['current_score']:.2f} | {spec.level_title(d['current_maturity'])} |" if d.get("assessed") else f"| {d['display_name']} | Not rated | - |"
+        f"| {d['display_name']} | {d['current_score']:.2f} | {spec.level_title(d['current_maturity'])} |" if d.get("assessed") else f"| {d['display_name']} | Not rated | {'Evidence only' if d['key'] in evidence else '-'} |"
         for d in resolve_profile(spec, data)["domains"]
     ]
     return "\n".join([f"| {spec.group_label_singular} | Score | Level |", "| :--- | :--- | :--- |", *rows])

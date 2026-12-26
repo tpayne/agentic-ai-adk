@@ -40,7 +40,7 @@ Evaluate the loaded backlog against the following strict quality criteria:
      FinOps/ITSM maturity/C2M2/NIST CSF 2.0 assessments) corresponding strictly to real items in the loaded canonical source.
    - Forbid orphaned IDs: flag any referenced ID in `traces_to` that does not exist in the loaded authoritative source (`requirements_summary`, `design`, `finops_assessment`, `itsm_maturity_assessment`, `c2m2_assessment`, or `nist_csf_assessment`).
    - Verify that `requirements_reference` lookup dictionary is embedded in `portfolio_backlog.json` mapping all referenced source IDs using consistent canonical format (e.g. `FR-001A`, `CON-001`, `INF-001` for design/requirements; or `REC-01`, `FIND-01`, `R1`, capability/practice IDs for assessments). Reject any ID format mismatches with underscores.
-   - For an assessment-sourced backlog (FinOps, ITSM maturity, C2M2, NIST CSF 2.0), require only deliverables the user or the assessment names, and never ask to renumber or reformat its IDs: REC-001 and REC-03 are both correct when saved that way.
+   - For an assessment-sourced backlog (FinOps, ITSM maturity, C2M2, NIST CSF 2.0), require only deliverables the user or the assessment names, treat any other added one as a defect, and never ask to renumber or reformat its IDs: REC-001 and REC-03 are both correct when saved that way.
    - Verify that scope boundaries, assumptions, and open questions are concretely resolved rather than left as placeholders.
 
 2. WORK BREAKDOWN STRUCTURE (WBS) INTEGRITY (CRITICAL - NO LAZY DUPLICATION)

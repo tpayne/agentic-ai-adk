@@ -641,3 +641,62 @@ def test_unrated_items_do_not_inherit_the_average_of_the_rated_ones(spec):
     data[spec.domains_key][domain.key]["maturity"] = spec.maturity_levels[-1]
     row = next(d for d in resolve_profile(spec, data)["domains"] if d["key"] == domain.key)
     assert row["current_score"] > 1.5
+
+
+# --- second live C2M2 run ---------------------------------------------------
+
+@BOTH
+def test_a_suggested_rating_is_saved_with_its_own_score(spec):
+    scope = ["THREAT"] if spec is C2M2_SPEC else ["Identify"]
+    record_interview_response(spec, response_status="start", organization_name="Valley Water", scope_areas=scope)
+    record_interview_response(spec, answer_text="Critical vulnerabilities are patched within 14 days about 60% of the time.")
+    res = record_interview_response(spec, response_status="finalize")
+    suggested = res["suggested_rating"]["overall_suggested_score"]
+    assert suggested not in spec.maturity_score_map.values()
+    assert res["maturity_score"] == suggested
+    assert json_store.load_master_json(spec)["executive_summary"]["maturity_score"] == suggested
+    table = json_store.diagnose_missing_fields(spec)["domain_ratings_table"]
+    assert f"| {suggested:.2f} |" in table
+
+
+@BOTH
+def test_a_level_changed_later_drops_the_suggested_score(spec):
+    top = spec.maturity_levels[-1]
+    low = spec.maturity_levels[0]
+    assert spec.domain_rating_score({"maturity": low, "suggested_score": spec.maturity_score_map[low] + 0.33}) == spec.maturity_score_map[low] + 0.33
+    assert spec.domain_rating_score({"maturity": top, "suggested_score": spec.maturity_score_map[low] + 0.33}) == spec.maturity_score_map[top]
+    assert spec.domain_rating_score({"maturity": ""}) is None
+
+
+@BOTH
+@pytest.mark.parametrize("finding, kept", [("OT DMZ log forwarding covers only 35% of firewalls", False), ("EDR covers 35% of endpoints", True)])
+def test_firewall_log_forwarding_is_not_edr_coverage(spec, finding, kept):
+    chunk = {
+        "document_metadata": {"organization_name": "Acme"}, "operational_kpis": {"edr_siem_asset_coverage_percentage": 35},
+        "observations_and_findings": [{"id": "F-1", "title": "Coverage", "description": finding}],
+        "executive_summary": {"key_strengths": ["Management self-assessed overall maturity as strong", "24/7 SOC"]},
+    }
+    res = etl_merge_extractions(spec, [chunk], csv_telemetry_hints={"t.csv": {"observed_edr_siem_coverage_pct": 75.0}})
+    value = res["data"]["operational_kpis"]["edr_siem_asset_coverage_percentage"]
+    assert ("Claimed" in value) is kept and "75.0% (Observed in t.csv)" in value
+    assert res["data"]["executive_summary"]["key_strengths"] == ["24/7 SOC"]
+
+
+@BOTH
+def test_update_returns_what_the_agent_should_show(spec):
+    _save(spec, **{spec.items_key: [{"id": spec.practices[0].id, "assessed": True, "current_score": 1.5}]})
+    res = update_assessment(spec, field_updates={"operational_kpis.mfa_coverage_percentage": "91%"}, **QUIET)
+    assert res["status"] == "SUCCESS" and "gauge" in res["chart_blocks"] and "| 1.50 |" in res["domain_ratings_table"]
+    assert "| Not rated | Evidence only |" in res["domain_ratings_table"]
+
+
+@pytest.mark.parametrize("answer, inventory, patching", [
+    ("Critical vulnerabilities are patched within 14 days about 60% of the time.", "", "60%"),
+    ("Our CMDB is 82% complete, and we patch critical issues on time in 55% of cases", "82%", "55%"),
+    ("About 75%", "75%", ""),
+])
+def test_an_answer_is_saved_under_the_measure_it_is_about(answer, inventory, patching):
+    record_interview_response(NIST_CSF_SPEC, response_status="start", organization_name="Acme", scope_areas=["Identify"])
+    record_interview_response(NIST_CSF_SPEC, answer_text=answer)
+    kpis = json_store.load_master_json(NIST_CSF_SPEC)["operational_kpis"]
+    assert (kpis.get("asset_inventory_completeness_percentage") or "", kpis.get("critical_vuln_patch_sla_percentage") or "") == (inventory, patching)

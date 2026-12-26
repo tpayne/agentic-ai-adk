@@ -67,10 +67,15 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
   * First live C2M2 run: a folder import reads telemetry and workbooks from the folder itself, so claimed values can no longer be saved as fact when an agent passes the telemetry on in another shape.
   * A percentage answer takes the number with the percent sign ("within 14 days about 60% of the time" is 60%, not 14%).
   * Unrated objectives and categories no longer inherit a domain level that is only the average of the rated ones, which raised domain and overall scores.
+  * Second live C2M2 run: a rating suggested from an interview is saved with its own score, so the reply, saved file and report agree (0.33 was saved as 0.00).
+  * An interview answer about one measure is no longer saved as the other measure in the same question (patching as asset inventory).
+  * An import no longer files firewall log forwarding as EDR/SIEM coverage, or a management self-rating as a strength.
+  * Update and report results include the ratings table, chart blocks and names of the files written.
   * `domain_ratings_table` gives agents every domain's score and level ready to show. Review findings sent without a channel reach the right mailbox.
 * **Project plan milestones** (every backlog): a milestone with no dependency of its own, or alone in a feature, was scheduled on day one and pulled its phase's start date back. It now falls at the end of the work before it.
 * **Project plans**: a milestone without a dependency falls at the end of its phase or week instead of on day one, which also stretched its phase over the whole plan.
 * **Neuro SAN model calls**: a Gemini request that gets no reply is given up after 420 seconds and retried, instead of freezing the run. Set `MODEL_TIMEOUT_SECONDS` to change it.
+* **Project plan export**: the result states the scheduled hours, says when tasks were shortened to fit the target, and says when a re-export changed nothing.
 * **Portfolio backlog**: a title sent under another field name, or a missing epic or feature size, no longer costs a full rewrite. Project plan tasks name their source IDs, and plan reviewers see rates, availability and milestones.
 * **Assessment backlogs**: each role is at least as available as its busiest story needs, so the plan no longer shows a one-person team that is overbooked.
 * **Review loops**: an approved document no longer goes through another revision when the model wraps the approval condition.

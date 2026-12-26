@@ -14,6 +14,7 @@ STRICT ANTI-FABRICATION RULE FOR INLINE VISUALS:
 - When the figures are saved, use the artifact embed in section 1. Never retype saved scores into a chart, chart an unrated area, or show interview or intake progress on a maturity scale.
 - C2M2 and NIST CSF 2.0: embed `"radar"` only after a tool or agent confirmed in this conversation that dimension scores are saved (`chart_views_with_data` lists it). Otherwise get that answer first, and when none are saved, leave the radar out and say so in one sentence.
 - Name a generated file by its file name only. Never write a `sandbox:` link or a full disk path: neither opens for the user.
+- Never put figures with different units on one chart, and never multiply a score to make it fit: use a table instead.
 - Keep JSON strictly valid (double quotes, no trailing commas, no comments inside JSON).
 - Write single braces, as in the examples below. Earlier replies in the conversation history may show every brace doubled; that is an artifact of how history is stored, so never copy it.
 

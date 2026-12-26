@@ -498,11 +498,30 @@ def _apply_csv_hints(
             set_kpi_value(spec, merged, kpi_field, f"{obs_str} (Observed in {fname})")
 
 
+def _drop_misfiled_log_coverage(spec: CyberFrameworkSpec, merged: Dict[str, Any]) -> None:
+    """Clears an EDR/SIEM claim that is really the share of firewalls sending logs, which an extractor has filed there."""
+    kpi = "edr_siem_asset_coverage_percentage"
+    claimed = parse_kpi_value(kpi, (merged.get("operational_kpis") or {}).get(kpi))
+    if claimed is None:
+        return
+    texts = [str(v) for f in merged.get("observations_and_findings") or [] if isinstance(f, dict) for v in (f.get("title"), f.get("description")) if v]
+    gaps = (merged.get("executive_summary") or {}).get("critical_gaps")
+    texts += [str(g) for g in gaps] if isinstance(gaps, list) else []
+    stating = [t for t in texts if re.search(rf"(?<![\d.]){claimed:g}\s*(?:%|per\s?cent)", t, re.IGNORECASE)]
+    if stating and all(re.search(r"firewall|log[\s-]+forward", t, re.IGNORECASE) and not re.search(r"\bedr\b|endpoint", t, re.IGNORECASE) for t in stating):
+        merged["operational_kpis"].pop(kpi)
+        domain = (merged.get(spec.domains_key) or {}).get(spec.kpi_domain_map.get(kpi, ("", ""))[0])
+        if isinstance(domain, dict):
+            domain.pop(kpi, None)
+
+
 def _mark_disproved_strengths(merged: Dict[str, Any]) -> None:
     """Adds the observed value to a listed strength that telemetry contradicts, e.g. "96% MFA coverage"."""
     strengths = (merged.get("executive_summary") or {}).get("key_strengths")
     if not isinstance(strengths, list):
         return
+    # "Management rates itself as strong" is a claim, not a strength.
+    strengths[:] = [s for s in strengths if not re.search(r"\bself[\s-]*(?:assess|rat|scor)", str(s), re.IGNORECASE)]
     generic = {"percentage", "coverage", "critical", "test", "success", "rate", "hours", "asset", "assessed", "access", "completeness", "inventory"}
     for kpi, value in (merged.get("operational_kpis") or {}).items():
         both = re.match(r"\s*(\d+(?:\.\d+)?)\s*%?\s*\(Claimed\) vs (\d+(?:\.\d+)?\s*%?)", str(value))
@@ -581,6 +600,7 @@ def etl_merge_extractions(
         for fn in csv_telemetry_hints:
             if fn not in collected_files:
                 collected_files.append(fn)
+        _drop_misfiled_log_coverage(spec, merged)
         _apply_csv_hints(spec, merged, csv_telemetry_hints, conflicts)
 
     for key, prefix in (("observations_and_findings", "FIND"), ("actionable_recommendations", "REC")):

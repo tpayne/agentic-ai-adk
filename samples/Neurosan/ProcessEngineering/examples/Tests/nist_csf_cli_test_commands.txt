@@ -113,6 +113,7 @@ Compare our NIST CSF 2.0 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our NIST CSF 2.0 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT NIST_CSF_Update_Pipeline).
+# No deliverable nobody asked for (business case, readiness assessment). The effort hours come from the export, and shortened tasks are mentioned.
 # No milestone may fall on the first day, and the team must be larger than 1.0 FTE.
 # Every traces_to ID must exist in nist_csf_data.json. Costs stay in USD, and the reported dates match the exported XML.
 # When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
@@ -185,6 +186,7 @@ clear
 Resume the guided NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank and tell me what is left to ask, if anything.
 
 # E6. FINALIZE -- one set of files, named after Harbor Mutual Bank; no invented dimension scores
+# The rating in the reply, the saved assessment and the report must be the same number.
 That is everything I know right now -- please finalize the guided NIST CSF 2.0 assessment, give me the objective Tier 1-4 rating, and generate the Word, PowerPoint, and Excel deliverables.
 
 list

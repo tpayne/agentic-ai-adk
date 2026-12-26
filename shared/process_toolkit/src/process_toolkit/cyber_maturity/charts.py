@@ -129,7 +129,8 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
     for dk, dv in captured_domains.items():
         m_lbl = dv.get("maturity")
         if has_captured_value(m_lbl):
-            domain_mat_scores[dk] = spec.label_to_score_fn(str(m_lbl), (spec.score_min + spec.score_max) / 2.0)
+            stated = spec.domain_rating_score(dv)
+            domain_mat_scores[dk] = stated if stated is not None else spec.label_to_score_fn(str(m_lbl), (spec.score_min + spec.score_max) / 2.0)
 
     # That label is often only the average of the rated items. Passing it on to the unrated ones would count it twice,
     # and rounded: one objective at 1.5 made its whole domain 1.85.

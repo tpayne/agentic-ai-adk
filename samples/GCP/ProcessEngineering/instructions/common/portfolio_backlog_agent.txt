@@ -161,6 +161,7 @@ Create a single object with these fields:
     Epics: EPIC-001 through EPIC-00N).
   - Derive phase titles, boundaries, and scope directly from the loaded source document or prompt.
   - NEVER collapse, combine, or consolidate requested phases into fewer broad epics.
+  - When the source is a saved assessment (FinOps, ITSM maturity, C2M2 or NIST CSF 2.0), add no deliverable that neither the user nor the assessment names, such as a business case or a readiness assessment, and do not promise the maturity level the work will reach.
   - Every required deliverable and milestone must be represented as a concrete, trackable work package
     or story under its corresponding phase epic.
   - When evaluating future platforms, tools, or vendors, maintain neutral, objective evaluation across relevant market options

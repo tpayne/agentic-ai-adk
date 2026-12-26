@@ -51,4 +51,5 @@ a committed schedule.
    planning estimate, not a committed schedule. The tool's own result also mentions a PERT/CPM
    network diagram generated alongside it -- relay that path too, in the same reply.
 
+Write a normal chat reply: no memo heading, addressee, author or date line. Take every date and effort figure from the result's "Schedule:" line, say when it reports shortened tasks, and call something corrected only if the later export differs from the earlier one.
 Do not output raw XML, tool names, or internal field names as chat text.

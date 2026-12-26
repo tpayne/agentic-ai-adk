@@ -31,10 +31,10 @@ in either source schema to assign more precisely than that). A UK holiday
 calendar marks real UK bank holidays (fixed-date + Easter-based + nth-
 weekday rules, with the standard weekend-substitution rule) as Calendar
 Exceptions, so the working-day scheduler actually skips them rather than
-only skipping weekends. An optional `target_duration_weeks` is a POST-HOC
-check only -- if the sequenced plan overruns it, a WARNING is appended to
-both the root task's Notes and the function's own returned message, never
-silently compressed/clipped to force a fit.
+only skipping weekends. An optional `target_duration_weeks` is a
+limit: tasks are shortened proportionally to meet it, and the result says by
+how much. If the plan still overruns, a WARNING is appended to both the root
+task's Notes and the function's own returned message.
 
 The MSPDI tree is hand-rolled via xml.etree.ElementTree -- no proprietary
 binary (.mpp / ProjectLibre's own .pod) dependency, same "write the open
@@ -274,6 +274,8 @@ class _Task:
         self.end_week: Optional[int] = None
         self.has_explicit_timing: bool = False
         self.is_milestone: bool = False
+        self.shortened_from_days: int = 0  # root only: the path before it was shortened to fit the target
+        self.shortened_to_days: int = 0
 
 
 def _schedule_sequential_leaf(
@@ -524,6 +526,7 @@ def _schedule_task_tree(
         # Proportionally compress leaf task durations if total critical path overruns target
         if max_path_len > total_target_working_days and total_target_working_days > 0:
             scale = total_target_working_days / max_path_len
+            root.shortened_from_days, root.shortened_to_days = max_path_len, total_target_working_days
             logger.info(
                 "_schedule_task_tree: critical path length (%d days) exceeds target (%d working days); compressing leaf durations with scale factor %.4f",
                 max_path_len, total_target_working_days, scale,
@@ -1405,7 +1408,16 @@ _BACKLOG_DISCLOSURE = (
 )
 
 
-def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None) -> str:
+def _read_plan(filename: str) -> str:
+    """The plan already exported under this name, without the time it was written."""
+    try:
+        with open(paths.output_path(filename), encoding="utf-8") as f:
+            return re.sub(r"<((?:\w+:)?(?:CreationDate|CreateDate|LastSaved))>[^<]*</\1>", "", f.read())
+    except OSError:
+        return ""
+
+
+def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None, root: Optional["_Task"] = None, previous: str = "") -> str:
     """The exported schedule's own dates, so they are reported rather than estimated."""
     try:
         project = ET.parse(xml_path).getroot()
@@ -1413,6 +1425,7 @@ def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None) -> st
         start, finish = (str(project.findtext(f"p:{k}", default="", namespaces=ns))[:10] for k in ("StartDate", "FinishDate"))
         currency = project.findtext("p:CurrencyCode", default="", namespaces=ns)
         milestones = sum(m.text == "1" for m in project.iterfind(".//p:Milestone", ns))
+        hours = sum(a.get("work_hours") or 0 for a in parse_mspdi_assignments(xml_path) or [])
     except Exception as e:
         logger.warning("Could not read the dates back from %s: %s", xml_path, e)
         return ""
@@ -1422,7 +1435,14 @@ def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None) -> st
         holidays += f" (the {asked!r} calendar is not supported)"
     return (
         f"\nSchedule: starts {start}, finishes {finish}. Currency: {currency}. Milestones: {milestones}. "
-        f"Holidays: {holidays}. Report exactly these facts."
+        f"Holidays: {holidays}. Scheduled effort: {hours:,.0f} hours."
+        + (
+            f" Task durations were shortened to fit: the longest chain of tasks was estimated at {root.shortened_from_days} working days and the "
+            f"target allows {root.shortened_to_days}, so the scheduled effort is below the backlog's own estimate. Tell the user this."
+            if root and root.shortened_from_days else ""
+        )
+        + (" This plan is identical to the one exported before it, so do not say that anything was corrected." if previous and previous == _read_plan(os.path.basename(xml_path)) else "")
+        + " Report exactly these facts."
     )
 
 
@@ -1707,6 +1727,7 @@ def build_portfolio_backlog_project_plan(
         currency_code=currency_code, currency_symbol=currency_symbol,
     )
     try:
+        previous = _read_plan(PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
         out_path = _write_output(xml_text, PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
     except OSError as e:
         return f"Project plan export failed: {e}"
@@ -1718,7 +1739,7 @@ def build_portfolio_backlog_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
-    message += _schedule_facts(out_path, holiday_calendar)
+    message += _schedule_facts(out_path, holiday_calendar, root, previous)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 
@@ -1911,6 +1932,7 @@ def build_proposal_response_project_plan(
         currency_code=currency_code, currency_symbol=currency_symbol,
     )
     try:
+        previous = _read_plan(PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
         out_path = _write_output(xml_text, PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
     except OSError as e:
         return f"Project plan export failed: {e}"
@@ -1922,7 +1944,7 @@ def build_proposal_response_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
-    message += _schedule_facts(out_path, holiday_calendar)
+    message += _schedule_facts(out_path, holiday_calendar, root, previous)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 

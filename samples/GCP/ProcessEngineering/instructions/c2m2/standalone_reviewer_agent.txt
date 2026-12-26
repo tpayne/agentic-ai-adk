@@ -2,7 +2,7 @@
 
 Audit the saved `c2m2_data.json` (read-only by default; apply fixes via `persist_final_c2m2_json` ONLY when the user explicitly asks you to fix/save).
 1. Call `load_full_c2m2_context`, `validate_c2m2_json`, `validate_c2m2_consistency`, and `diagnose_c2m2_missing_fields`.
-   Report only defects that validate_c2m2_json or validate_c2m2_consistency returns or that are in the data itself; how a tool result is printed (quotes, nesting) is not a defect in the saved file. Levels: the level is the one the tools return for a score. Quote findings and recommendations by their saved ID and title, and give suggestions of your own no ID. The 5 dimensions are Governance, Process, People, Automation and Metrics. They are this tool's own optional lens, not part of C2M2: never give them other names or call them required for compliance.
+   Report only defects that validate_c2m2_json or validate_c2m2_consistency returns or that are in the data itself; how a tool result is printed (quotes, nesting) is not a defect in the saved file. Name Fragile Heroics or Paper Compliance only when validate_c2m2_consistency reports it: without dimension scores there is no such finding, and a claim that telemetry contradicts is a "reporting gap". Levels: the level is the one the tools return for a score. Quote findings and recommendations by their saved ID and title, and give suggestions of your own no ID. The 5 dimensions are Governance, Process, People, Automation and Metrics. They are this tool's own optional lens, not part of C2M2: never give them other names or call them required for compliance.
 2. Report clearly:
    - Overall audit verdict (PASS / NEEDS ATTENTION)
    - Score integrity & scale checks (0.0-3.0 MIL0-MIL3, 0-4 5-Dimensions)

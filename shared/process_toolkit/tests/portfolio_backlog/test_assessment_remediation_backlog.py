@@ -2,6 +2,7 @@
 MS Project / PERT-CPM plans from saved FinOps, ITSM Maturity, C2M2 and NIST CSF 2.0 assessments."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -633,3 +634,39 @@ def test_titles_under_another_name_and_missing_parent_sizes_are_filled(tmp_path,
     broken = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
     broken["epics"][0]["features"][0]["stories"][0].pop("title")
     assert "fields sent:" in save_portfolio_backlog(broken)
+
+
+def test_items_sent_as_json_text_are_read_and_bare_names_get_one_message(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+
+    def sample():
+        return _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+
+    backlog = sample()
+    epic = backlog["epics"][0]
+    epic["features"] = [json.dumps(f) for f in epic["features"]]
+    epic["priority_components"] = json.dumps(epic["priority_components"])
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    names = sample()
+    names["epics"][0]["features"] = ["FEAT-001", "FEAT-002", "FEAT-003"]
+    result = save_portfolio_backlog(names)
+    assert "epics[0].features holds 3 entries that are not objects, such as 'FEAT-001'" in result and "1 problem(s)" in result
+
+
+def test_plan_says_when_it_shortened_tasks_and_when_nothing_changed(tmp_path, monkeypatch):
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
+
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    for epic in backlog["epics"]:
+        for feature in epic["features"]:
+            for story in feature["stories"]:
+                story["duration_days"] = 40
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    first = build_portfolio_backlog_project_plan(start_date="2027-01-04", target_duration_weeks=2)
+    assert "shortened to fit" in first and "Scheduled effort:" in first and "identical" not in first
+    plan = tmp_path / "portfolio_backlog_project_plan.xml"
+    plan.write_text(re.sub(r"(<(?:CreationDate|CreateDate|LastSaved)>)\d{4}", r"\g<1>2020", plan.read_text()))  # exported at another time
+    assert "identical to the one exported before" in build_portfolio_backlog_project_plan(start_date="2027-01-04", target_duration_weeks=2)
+    changed = build_portfolio_backlog_project_plan(start_date="2027-02-01", target_duration_weeks=400)
+    assert "identical" not in changed and "shortened" not in changed

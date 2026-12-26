@@ -23,7 +23,7 @@ from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate
 from process_toolkit.assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
 
 from .areas import find_domain, find_item, norm
-from .json_store import load_master_json, load_template, persist_final_json
+from .json_store import diagnose_missing_fields, load_master_json, load_template, persist_final_json
 from .parsing import TIME_UNIT, kpi_range_issue, parse_incident_count, parse_money_to_usd, parse_numeric_kpi, to_hours
 from .practice_evaluation import (
     apply_practice_ratings,
@@ -127,9 +127,9 @@ def recalculate_maturities_and_score(
             if d_key in continuous:
                 weighted_pairs.append((continuous[d_key], spec.domain_effective_weight(d_key, sc_weights)))
             else:
-                mat = d_val.get("maturity")
-                if mat in spec.maturity_score_map:
-                    weighted_pairs.append((spec.maturity_score_map[mat], spec.domain_effective_weight(d_key, sc_weights)))
+                stated = spec.domain_rating_score(d_val)
+                if stated is not None:
+                    weighted_pairs.append((stated, spec.domain_effective_weight(d_key, sc_weights)))
 
     exec_sum = data.setdefault("executive_summary", {})
     avg_score: Optional[float] = None
@@ -804,6 +804,7 @@ def update_assessment(
                 if dk and dk != "overall":
                     dom = domains_block.setdefault(dk, {})
                     dom["maturity"] = ar["suggested_level"]
+                    dom["suggested_score"] = ar["suggested_score"]
                     updated_fields.append(f"{spec.domains_key}.{dk}.maturity")
 
     # 8. Scope filtering
@@ -907,6 +908,7 @@ def update_assessment(
     item_ratings = _rating_rows(spec, data, touched)
 
     resolved_w = resolve_weights(spec, data)
+    diagnosis = diagnose_missing_fields(spec, data)
     return {
         "status": "SUCCESS",
         "saved": True,
@@ -919,4 +921,6 @@ def update_assessment(
         "pruned": pruned,
         "warnings": warnings,
         "regenerated_artifacts": regenerated,
+        "chart_blocks": diagnosis["chart_blocks"],
+        "domain_ratings_table": diagnosis["domain_ratings_table"],
     }

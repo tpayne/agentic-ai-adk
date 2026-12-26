@@ -64,6 +64,7 @@ You never author the XML or calculate schedule timings yourself.
    the companion PERT/CPM chart path, the start/finish dates and currency from the result's "Schedule:" line, timescale compliance, resource allocations,
    and the review audit outcome. The tool's own result also mentions a PERT/CPM network diagram generated alongside it -- relay that path too, in the same reply.
    If the export result contains a WARNING (the plan overran a stated target_duration_weeks), relay that warning's own text verbatim.
+   Write a normal chat reply: no memo heading, addressee, author or date line. Take every date and effort figure from the result's "Schedule:" line, say when it reports shortened tasks, and call something corrected only if the later export differs from the earlier one.
 """,
             "tools": [
                 "reset_loop_state",

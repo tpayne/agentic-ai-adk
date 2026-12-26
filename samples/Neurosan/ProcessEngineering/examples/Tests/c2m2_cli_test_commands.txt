@@ -127,6 +127,7 @@ Compare our C2M2 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our C2M2 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT C2M2_Update_Pipeline).
+# No deliverable nobody asked for (business case, readiness assessment). The effort hours come from the export, and shortened tasks are mentioned.
 # No milestone may fall on the first day, and the team must be larger than 1.0 FTE.
 # Every traces_to ID must exist in c2m2_data.json. Costs stay in USD, and the reported dates match the exported XML.
 # When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
@@ -201,6 +202,7 @@ clear
 Resume the guided C2M2 self-assessment interview for Valley Water Utility and tell me what is left to ask, if anything.
 
 # E6. FINALIZE -- one set of files, named after Valley Water Utility; no invented dimension scores
+# The rating in the reply, the saved assessment and the report must be the same number.
 That is everything I know right now -- please finalize the guided C2M2 assessment, give me the objective MIL0-MIL3 rating, and generate the Word, PowerPoint, and Excel deliverables.
 
 list
@@ -216,7 +218,7 @@ clear
 
 $ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
 
-# F1. UNRECOGNIZED SCOPE: "TVM" is not a C2M2 v2.1 domain code -- must say so and ask, not silently cover everything
+# F1. SHORT SCOPE NAME: "TVM" is not a C2M2 v2.1 domain code. Must ask, or name the domain it took it for (Threat and Vulnerability Management). Never silently cover everything
 Start a guided C2M2 self-assessment for Cascade Transit Authority covering only TVM.
 
 # F2. Full framework -- must continue with one question at a time

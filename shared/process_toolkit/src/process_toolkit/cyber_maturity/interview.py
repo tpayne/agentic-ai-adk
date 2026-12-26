@@ -451,6 +451,36 @@ def _stated_observations(spec: CyberFrameworkSpec, data: Dict[str, Any], state: 
     ]
 
 
+_KPI_WORDS = {
+    "critical_vuln_patch_sla_percentage": r"patch|vulnerabilit|\bkev\b|\bcves?\b",
+    "asset_inventory_completeness_percentage": r"inventor|\bcmdb\b",
+    "mfa_coverage_percentage": r"\bmfa\b|multi-?factor",
+    "privileged_access_pam_percentage": r"\bpam\b|privileged|vault",
+    "phishing_simulation_click_rate_percentage": r"phish|click",
+    "edr_siem_asset_coverage_percentage": r"\bedr\b|\bsiem\b|endpoint|telemetry",
+    "mttd_hours": r"\bmttd\b|detect",
+    "mttr_containment_hours": r"\bmttr\b|contain",
+    "backup_recovery_test_success_percentage": r"backup|restor|recover",
+    "third_party_tier1_assessed_percentage": r"vendor|supplier|third[\s-]part",
+}
+
+
+def _kpi_statements(target_fields: List[str], text: str) -> List[tuple]:
+    """(field, words) for each KPI of this question that the answer gives, so a patching figure is not saved as inventory coverage."""
+    paths = [tf for tf in target_fields if tf.split(".")[-1] in CYBER_OPERATIONAL_KPI_BENCHMARKS]
+
+    def about(path: str, words: str) -> bool:
+        return bool(re.search(_KPI_WORDS.get(path.split(".")[-1], r"(?!)"), words, re.IGNORECASE))
+
+    named = [p for p in paths if about(p, text)]
+    if not named:
+        return [(target_fields[0], text)]
+    if len(named) == 1:
+        return [(named[0], text)]
+    clauses = re.split(r"[;,]\s|\.\s|\band\b", text)
+    return [(p, c) for p in named for c in clauses if about(p, c)]
+
+
 def record_interview_response(
     spec: CyberFrameworkSpec,
     *,
@@ -750,10 +780,13 @@ def record_interview_response(
                         set_nested_val(data, primary_tf, _organization_from_answer(answer_text) or answer_text.strip())
                     elif kpi in CYBER_OPERATIONAL_KPI_BENCHMARKS:
                         # A KPI holds a measurement; an answer without one stays in the notes only.
-                        num = parse_kpi_value(kpi, answer_text)
-                        if num is not None and not kpi_range_issue(kpi, answer_text):
-                            unit = CYBER_OPERATIONAL_KPI_BENCHMARKS[kpi]["unit"]
-                            set_field(spec, data, primary_tf, f"{num:g}%" if unit == "%" else f"{num:g} {unit}")
+                        for path, said in _kpi_statements(step["target_fields"], answer_text):
+                            name = path.split(".")[-1]
+                            num = parse_kpi_value(name, said)
+                            if num is not None and not kpi_range_issue(name, said) and not has_captured_value(get_nested_val(data, path)):
+                                unit = CYBER_OPERATIONAL_KPI_BENCHMARKS[name]["unit"]
+                                set_field(spec, data, path, f"{num:g}%" if unit == "%" else f"{num:g} {unit}")
+                                updated_fields.append(path)
                     else:
                         set_nested_val(data, primary_tf, answer_text.strip())
                     updated_fields.append(primary_tf)
