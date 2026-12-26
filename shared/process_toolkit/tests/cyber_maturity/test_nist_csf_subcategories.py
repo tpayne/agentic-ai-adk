@@ -161,8 +161,8 @@ def test_text_that_cannot_be_used_is_reported(spec, known, unknown, tmp_path):
     assert res["status"] == "SUCCESS" and res["warnings"] == []
     assert json_store.load_master_json(spec)[spec.responses_key] == [{"id": known, "response": FULL}]
     res = update_assessment(spec, update_request=f"Record {unknown} as fully implemented.", **QUIET)
-    assert any(unknown in w and "is not a" in w for w in res["warnings"]) and any("changed nothing" in w for w in res["warnings"])
+    assert res["status"] == "ERROR" and unknown in res["error"] and res["saved"] is False
     assert len(json_store.load_master_json(spec)[spec.responses_key]) == 1
     res = record_interview_response(spec, answer_text=f"{unknown} is fully implemented")
-    assert unknown in res["warnings"][0]
+    assert res["status"] == "ERROR" and unknown in res["error"] and res["saved"] is False
     assert update_assessment(spec, update_request="Update MFA coverage to 91%", **QUIET)["warnings"] == []

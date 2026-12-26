@@ -71,13 +71,14 @@ Derive evaluation criteria dynamically from the loaded authoritative source (req
   -> Feature: Phase A -> Story: Phase A Task").
 - Proper Hierarchy: Each Epic (phase) MUST be decomposed into 2-3 distinct, logically sequenced
   functional Features. Each Feature MUST be decomposed into 2-4 concrete, granular Stories/Tasks.
+  In an assessment-sourced backlog, a single story is acceptable when it is not a repeat of the feature.
 - Granularity: Stories must represent real engineering, consulting, or delivery work packages (e.g.
   requirements workshops, architecture blueprints, data schemas, API implementations, gap analysis,
   vendor scoring, TCO modeling).
 
 ## 2. ACCEPTANCE CRITERIA RIGOR
 - Every story must specify a non-empty acceptance_criteria array with 3-5 specific, observable,
-  verifiable pass/fail outcomes.
+  verifiable pass/fail outcomes. A sign-off milestone (is_milestone: true) needs only one or two.
 - Flag vague criteria such as "Task completed", "Done", or "Delivered".
 
 ## 3. RESOURCING REALISM & ALLOCATION AUDIT

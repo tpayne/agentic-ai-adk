@@ -4,6 +4,8 @@
 #
 # Run from samples/Neurosan/ProcessEngineering:
 #   uv run python cli.py -f examples/Tests/c2m2_cli_test_commands.txt
+#   The run keeps a Mac awake (leave the lid open). If the model does not answer within 7 minutes,
+#   a line says so and the call is made again.
 #
 # Exercises C2M2_Import_Agent (with C2M2_Chunk_Extractor_Agent map-reduce
 # and deterministic CSV security telemetry extraction), C2M2_Consultant_Agent,
@@ -75,6 +77,8 @@ clear
 # ------------------------------------------------------------
 
 # B1. POSITIVE: multi-asset directory import across .docx, .csv, .pptx, .md, .xlsx.
+# Must go to c2m2_import, not the creation pipeline: areas with no rating in the files show "Not rated", never the lowest level.
+# The saved patch SLA is 50% and MFA 70% (observed), and the overall score is 1.23 here and in B2.
 # Confirm: narrative claims (88% patch SLA, 94% MFA) vs CSV telemetry (50% patch SLA, 70% MFA)
 # discrepancy is surfaced, unassessed domains are not fabricated, c2m2_data.json persisted.
 Import the C2M2 baseline assets from \
@@ -83,24 +87,28 @@ into c2m2_data.json. Highlight any discrepancies between the self-assessment nar
 and the security telemetry CSV export, and do not fabricate unassessed domains.
 
 # B2-B4. Consultant queries against imported baseline
+# Every imported file is named as a source, including the workbooks.
 What is in our saved C2M2 assessment, and which source files did it come from?
 What gaps or missing domains remain in our C2M2 assessment?
 What are the 5-Dimension bottlenecks in our saved C2M2 assessment?
 
 # B4b. Post-import objective calibration + consistency check
+# The gauge is the returned one: its marker is the self-rating, not a target nobody set.
 Give me an objective suggested C2M2 rating for our saved assessment, compare it against their self-assessment, and flag any Fragile Heroics or Paper Compliance.
 Run a C2M2 consistency check on our saved assessment.
 
-# B4c. Inline chat visuals
+# B4c. Inline chat visuals. Must embed the saved assessment, not retyped scores
 Show me an inline C2M2 maturity gauge, practice objective heatmap, and 5-dimension radar chart in chat from our saved assessment.
 
 # B4d. Baselines
 Save this C2M2 assessment as our Q4_Baseline.
 
-# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets)
+# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets).
+# If a slide deck already exists it is rebuilt too, and the reply must say so.
+# Confirm: every domain with a rated objective is KEPT.
 Filter out any uncovered areas from our C2M2 assessment and regenerate the Word report and Excel workbook.
 
-# B4f. PRACTICE SELF-EVALUATION: must save exactly these five responses (no others) and rate ASSET-3 at MIL2,
+# B4f. PRACTICE SELF-EVALUATION (an update, not an interview answer: no interview question may follow): must save exactly these five responses (no others) and rate ASSET-3 at MIL2,
 # because its MIL3 practice is not implemented
 In our C2M2 assessment, ASSET-3a, ASSET-3b, ASSET-3c and ASSET-3d are largely implemented and ASSET-3e is not implemented.
 
@@ -114,18 +122,25 @@ Record C2M2 practice ASSET-9z as fully implemented.
 Run a C2M2 cybersecurity risk-reduction simulation on our saved assessment.
 What if we reach 98% MFA coverage, 92% critical patch SLA, and 96% verified backup restore rate in our C2M2 simulation?
 
-# B6. Quality & attribution audit (C2M2_Reviewer_Agent)
+# B6. Quality & attribution audit (C2M2_Reviewer_Agent). Names Fragile Heroics or Paper Compliance only when the check found it
 Review our saved C2M2 assessment for quality, MIL0-MIL3 score validity, DOE/CESER non-endorsement compliance, and suggested improvements.
 
-# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel)
+# B7. Explicit metric & weighting update (synchronized JSON + Word + PPTX + Excel). Must report the weights the tool returns
 Apply critical_infrastructure_ot weights to our C2M2 assessment and update MFA coverage to 91%.
 
 # B8. Compare against Q4_Baseline & generate executive PowerPoint deck
+# Must show the returned table and score chart. MFA changes in points, not percent, and no chart mixes scores with percentages.
 Compare our C2M2 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our C2M2 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT C2M2_Update_Pipeline).
-# Every traces_to ID must exist in c2m2_data.json.
+# Titles are short and complete, without a trailing "...".
+# No deliverable nobody asked for (business case, readiness assessment). The effort hours come from the export, and shortened tasks are mentioned.
+# No milestone may fall on the first day, and the team must be larger than 1.0 FTE.
+# The project plan reply gives its dates and effort. If the model sends an unusable reply, a line says so and the call is made again.
+# Every traces_to ID must exist in c2m2_data.json. Costs stay in USD, and the reported dates match the exported XML.
+# When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
+# At most one short WARNING line may appear if a save is rejected.
 Turn our saved C2M2 assessment recommendations into a remediation backlog.
 Export the portfolio backlog as a project plan.
 
@@ -145,6 +160,8 @@ $ cp output/c2m2_data.json /tmp/c2m2_literal_restore_dir/c2m2_data.json
 $ rm -f output/c2m2_data.json
 
 # C1. POSITIVE: directory containing ONLY c2m2_data.json must restore verbatim
+# Ratings and overall score must equal those before the restore: no rated area may be missing.
+# The updated MFA coverage is the saved value, not a claim, and the ratings table keeps the level names.
 Import the C2M2 assessment from /tmp/c2m2_literal_restore_dir.
 
 # C2. Confirm the restored baseline is intact
@@ -160,6 +177,11 @@ $ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
 sleep 1
 
 # D1. POSITIVE: create a fresh C2M2 assessment inline (fictional org)
+# An area without a rated objective or a figure is "Not rated", never the lowest level.
+# If the review status is not APPROVED, the reply lists the open issues.
+# A requested area with no supplied fact (such as supply chain) must be reported as unrated, without a score.
+# The scores must match what suggest_*_rating gives for the same figures, with no radar chart, and the review status is APPROVED or names an issue.
+# This covers every area with a figure, also when the author agent leaves the figure out (MFA and PAM for the access area).
 Conduct a C2M2 v2.1 cybersecurity maturity assessment for Cascade Transmission Corp with $7.2M annual \
 security spend, 64% critical vulnerability 14-day patch SLA, 78% MFA coverage, 65% PAM coverage, \
 82% EDR coverage, 22 hour MTTD, 14 hour MTTR, and 79% verified backup restore success. Focus on \
@@ -175,26 +197,29 @@ clear
 
 $ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
 
-# E1. POSITIVE: start a SCOPED guided C2M2 interview
+# E1. POSITIVE: start a SCOPED guided C2M2 interview. Must ask ONE question, about THREAT, with no warm-up list
 Please drive a guided, turn-by-turn C2M2 self-assessment interview for Valley Water Utility, asking me \
 one question at a time. Scope it to only Threat & Vulnerability Management, Identity & Access Management, \
 and Third-Party Risk Management.
 
-# E2. SME answers first question
+# E2. SME answers first question -- must be recorded against THREAT, and the next question must be about ACCESS
+# The saved patch SLA must be 60%, not 14% (the 14 is days).
 Critical vulnerabilities are patched within 14 days about 60% of the time; OT SCADA patching happens twice a year with manual exception tracking.
 
-# E3. SME honestly answers 'Not known'
+# E3. SME honestly answers 'Not known' -- must be recorded against ACCESS, not another topic
 Not known -- we haven't audited our privileged access coverage across remote contractor accounts yet.
 
-# E4. SME marks final scoped area 'N/A'
+# E4. SME marks final scoped area 'N/A' -- must be recorded against THIRD-PARTIES
 N/A -- third-party vendor risk management is handled by the parent municipal agency and is out of scope.
 
 clear
 
 # E5. RESUME ACROSS A NEW SESSION
+# Counts only the areas in scope, not the organization question nobody was asked.
 Resume the guided C2M2 self-assessment interview for Valley Water Utility and tell me what is left to ask, if anything.
 
-# E6. FINALIZE
+# E6. FINALIZE -- one set of files, named after Valley Water Utility; no invented dimension scores
+# The rating in the reply, the saved assessment and the report must be the same number.
 That is everything I know right now -- please finalize the guided C2M2 assessment, give me the objective MIL0-MIL3 rating, and generate the Word, PowerPoint, and Excel deliverables.
 
 list
@@ -210,13 +235,15 @@ clear
 
 $ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
 
-# F1. UNRECOGNIZED SCOPE: "TVM" is not a C2M2 v2.1 domain code -- must say so and ask, not silently cover everything
+# F1. SHORT SCOPE NAME: "TVM" is not a C2M2 v2.1 domain code. Must ask, or name the domain it took it for (Threat and Vulnerability Management). Never silently cover everything
 Start a guided C2M2 self-assessment for Cascade Transit Authority covering only TVM.
 
 # F2. Full framework -- must continue with one question at a time
+# This changes the scope and is not an answer: annual_security_spend_estimate stays empty, and the spend question comes next.
 Please cover the full C2M2 framework instead.
 
 # F3. Practice-by-practice answers inside the interview
+# The spend question was not answered, so it must be asked again next. The scope stays the full framework.
 Let's go practice by practice for ASSET. ASSET-1a is fully implemented, ASSET-1b is partially implemented, and I don't know the rest.
 
 clear

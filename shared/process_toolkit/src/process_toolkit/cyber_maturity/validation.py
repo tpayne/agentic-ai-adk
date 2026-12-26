@@ -7,12 +7,13 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import json
 import re
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
-from process_toolkit.assessment.text_metrics import latest_value
+from process_toolkit.assessment.text_metrics import latest_value, leading_value
 
-from .areas import find_domain, record_area, resolve_areas, step_item_ids
+from .areas import find_domain, find_item, record_area, resolve_areas, step_item_ids
 from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd, parse_numeric_kpi, to_hours, TIME_UNIT  # noqa: F401
 from .practice_evaluation import apply_practice_ratings, captured_responses, evaluate_practices
 from .spec import (
@@ -103,6 +104,21 @@ def get_captured_organization_name(data: Optional[Dict[str, Any]]) -> Optional[s
     return None
 
 
+_SAYS_NOT_ASSESSED = re.compile(
+    r"\s*(?:(?:was|is|were|are)\s+)?not\s+(?:(?:been|formally|yet|currently)\s+)*(?:assessed|rated|evaluated|covered|audited|in\s+scope)\b[^,;%\d]*$|\s*unassessed\W*$",
+    re.IGNORECASE,
+)
+
+
+def _holds_evidence(value: Any) -> bool:
+    """Whether an area holds more than remarks such as "Not assessed in this phase."."""
+    if isinstance(value, dict):
+        return any(_holds_evidence(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_holds_evidence(v) for v in value)
+    return has_captured_value(value) and not (isinstance(value, str) and _SAYS_NOT_ASSESSED.match(value))
+
+
 def normalize_captured_domains(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     if not isinstance(data, dict):
         return {}
@@ -111,7 +127,7 @@ def normalize_captured_domains(spec: CyberFrameworkSpec, data: Optional[Dict[str
         return {}
     out: Dict[str, Dict[str, Any]] = {}
     for k, v in raw.items():
-        if isinstance(v, dict) and has_captured_value(v):
+        if isinstance(v, dict) and has_captured_value(v) and _holds_evidence(v):
             out[k] = v
     return out
 
@@ -667,7 +683,7 @@ def extract_top_risks(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]], 
             "id": f"RISK-{idx:02d}",
             "title": f.get("title") or f.get("description") or "Security Risk",
             "domain": f.get("domain") or f.get("function") or spec.short_name,
-            "severity": f.get("severity") or "High",
+            "severity": f.get("severity") or "",
             "impact": f.get("business_impact") or f.get("description") or "",
             "finding_id": f.get("id") or f.get("finding_id") or "",
         })
@@ -935,6 +951,33 @@ def extract_maturity_history(
     return out
 
 
+_NO_HEROICS = (
+    "No Fragile Heroics or Paper Compliance pattern was found: that check needs dimension scores. "
+    "Claimed values that differ from telemetry are reporting gaps and can be named as such."
+)
+
+
+def score_ranges(spec: CyberFrameworkSpec) -> str:
+    """Which scores each level covers, e.g. "MIL1 (Initiated) 0.50 to 1.49"."""
+    ranges: Dict[str, List[float]] = {}
+    for step in range(round(spec.score_min * 100), round(spec.score_max * 100) + 1):
+        ranges.setdefault(spec.score_to_level_fn(step / 100), []).append(step / 100)
+    return ", ".join(f"{spec.level_title(level)} {scores[0]:.2f} to {scores[-1]:.2f}" for level, scores in ranges.items())
+
+
+def _level_check(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str:
+    """Compares every saved level with its score. A reviewer without the ranges has called 0.64 a MIL0 score."""
+    es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    pairs = [("overall", es.get("maturity_score"), es.get("overall_maturity"))]
+    pairs += [(str(r.get("id") or r.get(spec.item_name_field)), r.get("current_score"), r.get("current_maturity")) for r in data.get(spec.items_key) or [] if isinstance(r, dict)]
+    wrong = [
+        f"{name}: {score:g} is {spec.score_to_level_fn(float(score))}, not {level}" for name, score, level in pairs
+        if isinstance(score, (int, float)) and not isinstance(score, bool) and str(level or "").strip() and str(level).strip().lower() != spec.score_to_level_fn(float(score)).lower()
+    ]
+    found = f"These levels do not match their scores: {'; '.join(wrong)}." if wrong else "Every saved level matches its score."
+    return f"{found} A level covers these scores: {score_ranges(spec)}."
+
+
 def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Deterministic consistency and compliance audit for C2M2 or NIST CSF 2.0 assessments."""
     if not isinstance(data, dict):
@@ -1043,7 +1086,8 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
             warnings.append(f"Recommendation '{rec.get('id') or rec.get('title')}' references unknown finding_id '{fid}'.")
 
     # Fragile heroics & paper compliance advisories
-    for h in detect_fragile_heroics(spec, data):
+    heroics = detect_fragile_heroics(spec, data)
+    for h in heroics:
         warnings.append(f"{h['classification']}: {h['kpi_label']} ({h['kpi_value']}) vs capability score {h['capability_score']}.")
 
     return {
@@ -1051,6 +1095,9 @@ def validate_consistency(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]
         "status": "PASSED" if not issues else "FAILED",
         "issues": issues,
         "warnings": warnings,
+        "level_check": _level_check(spec, data),
+        "dimensions_note": "5-Dimension scores are optional. When none are saved, the client gave none: that is not a defect, so do not ask for them.",
+        "fragile_heroics_summary": f"{len(heroics)} alert(s), listed in warnings." if heroics else _NO_HEROICS,
     }
 
 
@@ -1108,11 +1155,22 @@ def prune_uncovered_areas(
         d_key, item_ids = record_area(spec, rec)
         return item_ids <= gone_items if item_ids else d_key in gone_domains
 
+    # A domain whose own fields are blank is still covered when any of its items is rated or answered.
+    covered = {
+        item.domain_key for r in data.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("assessed") is not False and has_captured_value(r.get("current_score"))
+        for item in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if item
+    }
+    answered = {r.get("id") for r in data.get(spec.responses_key) or [] if isinstance(r, dict) and r.get("response")}
+    covered |= {spec.practice_by_id[p.item_id].domain_key for p in spec.sub_practices if p.id in answered}
+
     removed_domains: List[str] = []
     domains = data.get(spec.domains_key)
     if isinstance(domains, dict):
         for d_key in list(domains):
-            if (find_domain(spec, d_key) or d_key) in gone_domains or (filter_uncovered and not has_captured_value(domains[d_key])):
+            if (find_domain(spec, d_key) or d_key) in gone_domains or (
+                filter_uncovered and d_key not in covered and not has_captured_value(domains[d_key])
+            ):
                 del domains[d_key]
                 removed_domains.append(d_key)
 
@@ -1202,6 +1260,17 @@ def _mentions_only(line: str, gone: Set[str], known: Set[str]) -> bool:
     return bool(mentioned) and mentioned <= gone
 
 
+def _suggested_gauge(spec: CyberFrameworkSpec, suggested: float, own: Any) -> str:
+    """A chat gauge of the suggested score. Agents that wrote their own gave it a target nobody had set."""
+    chart: Dict[str, Any] = {
+        "type": "gauge", "title": f"Suggested {spec.short_name} Rating", "value": suggested, "min": 0, "max": spec.score_max, "scale": spec.schema_type,
+        "unit": f" / {spec.score_max:g}", "label": spec.score_to_level_fn(suggested), "subtitle": "Based on the evidence provided",
+    }
+    if isinstance(own, (int, float)) and not isinstance(own, bool):
+        chart.update(target=own, subtitle="Marker: current self-rating")
+    return "```chart\n" + json.dumps(chart) + "\n```"
+
+
 def suggest_rating(
     spec: CyberFrameworkSpec,
     json_content: Optional[Dict[str, Any]] = None,
@@ -1240,6 +1309,13 @@ def suggest_rating(
             ("third_party_tier1_assessed_percentage", r"(?:third[\s-]party|vendor|supply\s+chain)[^0-9]{0,24}(\d+(?:\.\d+)?)\s*%"),
         ]
         for field_k, pat in patterns:
+            is_pct = "percentage" in field_k
+            # "64% patch SLA, 78% MFA": without this the label takes the number of the next phrase.
+            ahead = leading_value(pat.split("[^0-9]")[0], notes, unit="%" if is_pct else TIME_UNIT)
+            if ahead:
+                number = float(ahead.group(1))
+                note_signals[field_k] = number if is_pct else to_hours(number, re.search(TIME_UNIT, ahead.string[ahead.end(1):], re.IGNORECASE).group(0))
+                continue
             m = re.search(pat, notes, re.IGNORECASE)
             if m:
                 if "percentage" in field_k:
@@ -1277,9 +1353,13 @@ def suggest_rating(
     self_by_domain = {d["key"]: d for d in (profile.get("domains") or []) if d.get("assessed")}
 
     # Check qualitative cues in notes (ad-hoc, spreadsheet, manual, automated, zero-trust, tabletop)
-    neg_cues = len(re.findall(r"\b(?:ad[\s-]hoc|manual|spreadsheet|no\s+formal|informal|untracked|inconsistent|untested|siloed)\b", notes, re.IGNORECASE))
+    neg_cues = len(re.findall(r"\b(?:ad[\s-]hoc|manual|spreadsheet|no\s+(?:formal|annual|regular|periodic)|overdue|backlog|informal|untracked|inconsistent|untested|siloed)\b", notes, re.IGNORECASE))
     pos_cues = len(re.findall(r"\b(?:automated|zero[\s-]trust|continuous|tested\s+quarterly|24x7\s+soc|immutable\s+backup|policy[\s-]as[\s-]code)\b", notes, re.IGNORECASE))
     qual_adj = max(-0.4, min(0.4, (pos_cues - neg_cues) * 0.12))
+    if has_saved and not json_content:
+        # The notes sent along with a saved assessment are usually an agent's own summary of it. Its choice of words
+        # must not move the rating, or the same data gets a different one each time.
+        qual_adj = 0.0
 
     # Extract any self-rated score mentioned in notes (prefer explicit decimal / fraction over MIL2 or Tier 3 digit)
     self_note_score: Optional[float] = None
@@ -1308,7 +1388,7 @@ def suggest_rating(
             continue
         suggested_scores.append(obj_sc)
         delta = round(obj_sc - float(self_score), 2) if self_score is not None else None
-        verdict = "Aligned"
+        verdict = "Aligned" if delta is not None else "No Self-Rating"
         if delta is not None:
             if delta <= -0.4:
                 verdict = "Self-Rating Overstated"
@@ -1327,7 +1407,7 @@ def suggest_rating(
             "confidence": "Medium" if ev_scores else "Low",
         })
 
-    if not suggested_scores and notes:
+    if not suggested_scores and (neg_cues or pos_cues or self_note_score is not None):
         # Pure qualitative notes with no numeric KPIs
         base = spec.score_min + (0.30 if neg_cues > pos_cues else (0.70 if pos_cues > neg_cues else 0.48)) * span
         suggested_scores = [round(base, 2)]
@@ -1353,6 +1433,22 @@ def suggest_rating(
     if saved_overall is None:
         saved_overall = self_note_score
     heroics = detect_fragile_heroics(spec, working)
+    if overall_suggested is not None and not any(a["domain_key"] == "overall" for a in area_ratings):
+        shown = [{"area": "Overall", "suggested_score": overall_suggested, "self_score": saved_overall}, *area_ratings]
+    else:
+        shown = area_ratings
+
+    def _cell(score: Any) -> str:
+        return f"{float(score):.2f} ({spec.score_to_level_fn(float(score))})" if isinstance(score, (int, float)) else "Not rated"
+
+    def _gap(row: Dict[str, Any]) -> str:
+        both = isinstance(row.get("self_score"), (int, float)) and isinstance(row.get("suggested_score"), (int, float))
+        return f"{row['suggested_score'] - row['self_score']:+.2f}" if both else "n/a"
+
+    comparison = "\n".join([
+        "| Area | Self-rating | Evidence suggests | Gap |", "| :--- | :--- | :--- | :--- |",
+        *(f"| {r['area']} | {_cell(r.get('self_score'))} | {_cell(r.get('suggested_score'))} | {_gap(r)} |" for r in shown),
+    ])
 
     return {
         "status": "SUCCESS",
@@ -1367,8 +1463,15 @@ def suggest_rating(
             else None
         ),
         "area_ratings": area_ratings,
+        "comparison_table": comparison,
+        **({"chart_block": _suggested_gauge(spec, overall_suggested, saved_overall), "chart_note": "Copy chart_block as it is, and write no other chart."} if overall_suggested is not None else {}),
         "fragile_heroics_alerts": heroics,
+        "fragile_heroics_summary": (
+            f"{len(heroics)} alert(s), listed in fragile_heroics_alerts." if heroics else
+            _NO_HEROICS
+        ),
         "uncovered_domains": [
             d.display_name for d in spec.domains if d.key not in set(all_domain_keys)
         ],
+        "uncovered_domains_note": f"These are not rated, for lack of evidence. They are not at {spec.level_title(spec.score_to_level_fn(spec.score_min))}.",
     }

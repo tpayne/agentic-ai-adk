@@ -7624,7 +7624,9 @@
       // Structured JSON artifacts (process, design, itsm, finops, itsm_maturity, ea)
       const specs = buildChartSpecsFromJsonArtifact(artifactName, payload.data, view);
       if (!specs.length) {
-        throw new Error(`No visualizable metrics or steps found in ${artifactName}.`);
+        throw new Error(String(view || "").trim().toLowerCase() === "radar"
+          ? "No dimension scores are saved yet, so there is no radar to show."
+          : `No visualizable metrics or steps found in ${artifactName}.`);
       }
       if (specs.length === 1) {
         const tmp = document.createElement("div");

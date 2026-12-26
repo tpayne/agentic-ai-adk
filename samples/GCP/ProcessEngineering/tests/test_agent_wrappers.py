@@ -41,6 +41,29 @@ class RetryHelperTests(unittest.TestCase):
         self.assertFalse(agent_wrappers._is_cache_eviction_error(auth_error))
         self.assertFalse(agent_wrappers._is_retryable_error(auth_error))
 
+    def test_malformed_reply_is_asked_for_again_and_then_passed_on(self):
+        import asyncio
+        from types import SimpleNamespace
+
+        for bad, calls, error in ((1, 2, None), (9, 3, "MALFORMED_RESPONSE")):
+            made = []
+
+            class Model:
+                model = "fake"
+
+                async def generate_content_async(self, llm_request, stream=False):
+                    made.append(1)
+                    failed = len(made) <= bad
+                    yield SimpleNamespace(error_code="MALFORMED_RESPONSE" if failed else None, content=None if failed else "ok")
+
+            async def run():
+                model = agent_wrappers._wrap_with_retry(Model(), model_name="fake")
+                return [r async for r in model.generate_content_async({})]
+
+            with patch.object(agent_wrappers, "_backoff_delay", return_value=0):
+                replies = asyncio.run(run())
+            self.assertEqual((len(made), len(replies), replies[0].error_code), (calls, 1, error))
+
     def test_backoff_honors_server_retry_delay_over_blind_exponential(self):
         # Gemini's 429 RESOURCE_EXHAUSTED names an exact quota refill delay
         # (google.rpc.RetryInfo.retryDelay). Blind exponential backoff can

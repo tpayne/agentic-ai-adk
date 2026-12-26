@@ -31,10 +31,10 @@ in either source schema to assign more precisely than that). A UK holiday
 calendar marks real UK bank holidays (fixed-date + Easter-based + nth-
 weekday rules, with the standard weekend-substitution rule) as Calendar
 Exceptions, so the working-day scheduler actually skips them rather than
-only skipping weekends. An optional `target_duration_weeks` is a POST-HOC
-check only -- if the sequenced plan overruns it, a WARNING is appended to
-both the root task's Notes and the function's own returned message, never
-silently compressed/clipped to force a fit.
+only skipping weekends. An optional `target_duration_weeks` is a
+limit: tasks are shortened proportionally to meet it, and the result says by
+how much. If the plan still overruns, a WARNING is appended to both the root
+task's Notes and the function's own returned message.
 
 The MSPDI tree is hand-rolled via xml.etree.ElementTree -- no proprietary
 binary (.mpp / ProjectLibre's own .pod) dependency, same "write the open
@@ -274,6 +274,9 @@ class _Task:
         self.end_week: Optional[int] = None
         self.has_explicit_timing: bool = False
         self.is_milestone: bool = False
+        self.side_by_side: bool = False  # root only: independent features overlap to fit the target
+        self.shortened_from_days: int = 0  # root only: the path before it was shortened to fit the target
+        self.shortened_to_days: int = 0
 
 
 def _schedule_sequential_leaf(
@@ -315,8 +318,13 @@ def _schedule_task_tree(
     anchor_start: _dt.date,
     holidays: FrozenSet[_dt.date] = _NO_HOLIDAYS,
     target_duration_weeks: Optional[float] = None,
+    features_side_by_side: bool = False,
 ) -> _dt.date:
+    """Dates every task. Features that depend on nothing follow each other, unless the work then does not fit the target:
+    those of one epic that need no role twice then run side by side, before any task is shortened."""
     all_tasks = _flatten([root])
+    given_predecessors = {t.uid: list(t.predecessor_uids) for t in all_tasks}
+    could_overlap = False
     has_parallel_explicit_siblings = any(
         any(
             i > 0
@@ -387,7 +395,8 @@ def _schedule_task_tree(
             if not l.children and not getattr(l, "is_milestone", False)
         ]
         if not leaves:
-            return [task] if not task.children else []
+            # A feature that holds only a milestone still has to wait for what it depends on.
+            return [task] if not task.children else [l for l in _flatten([task]) if not l.children]
         leaf_uids = {l.uid for l in leaves}
         entries = [
             l for l in leaves
@@ -406,7 +415,21 @@ def _schedule_task_tree(
 
     # 2. Link intra-branch siblings without explicit dependencies (bottom-up so
     #    summary terminal/entry leaves reflect parallel vs sequential structure)
+    def _peak_load(task: "_Task") -> Dict[str, float]:
+        load: Dict[str, float] = {}
+        for leaf in _flatten([task]):
+            for name, share in (leaf.resources or []) if not leaf.children else []:
+                load[name] = max(load.get(name, 0.0), share)
+        return load
+
+    def _can_run_beside(earlier: List["_Task"], child: "_Task") -> bool:
+        if not child.is_summary or not all(e.is_summary for e in earlier):
+            return False
+        loads = [_peak_load(t) for t in (*earlier, child)]
+        return all(sum(load.get(name, 0.0) for load in loads) <= 1.0 for name in loads[-1])
+
     def _link_internal_siblings(parent: "_Task"):
+        nonlocal could_overlap
         for child in parent.children:
             if child.children:
                 _link_internal_siblings(child)
@@ -419,6 +442,11 @@ def _schedule_task_tree(
                 has_explicit_leaf_pred = any(
                     leaf.dependencies or leaf.predecessor_uids for leaf in init_leaves
                 )
+                if parent is not root and not has_explicit_leaf_pred and _can_run_beside(parent.children[:i], child):
+                    could_overlap = True
+                    if features_side_by_side:
+                        root.side_by_side = True
+                        continue
                 if not has_explicit_leaf_pred and not _siblings_overlap(prev_sibling, child):
                     prev_leaves = _terminal_leaf_uids(prev_sibling)
                     for init_leaf in init_leaves:
@@ -438,6 +466,17 @@ def _schedule_task_tree(
                     for p in non_gate_terminals:
                         if p != gate.uid and p not in gate.predecessor_uids:
                             gate.predecessor_uids.append(p)
+
+    # 3b. A milestone with no dependency of its own marks the end of the work listed before it, not day one
+    def _anchor_milestones(parent: "_Task"):
+        for i, child in enumerate(parent.children):
+            _anchor_milestones(child)
+            if child.children or not child.is_milestone or child.predecessor_uids or child.dependencies:
+                continue
+            for earlier in parent.children[:i]:
+                child.predecessor_uids.extend(_terminal_leaf_uids(earlier))
+
+    _anchor_milestones(root)
 
     # 4. Resolve explicit summary dependencies (using all terminal leaves of target)
     for t in all_tasks:
@@ -510,8 +549,13 @@ def _schedule_task_tree(
         max_path_len = max(longest_path.values(), default=0)
 
         # Proportionally compress leaf task durations if total critical path overruns target
+        if max_path_len > total_target_working_days and could_overlap and not features_side_by_side:
+            for t in all_tasks:
+                t.predecessor_uids = given_predecessors[t.uid]
+            return _schedule_task_tree(root, anchor_start, holidays, target_duration_weeks, features_side_by_side=True)
         if max_path_len > total_target_working_days and total_target_working_days > 0:
             scale = total_target_working_days / max_path_len
+            root.shortened_from_days, root.shortened_to_days = max_path_len, total_target_working_days
             logger.info(
                 "_schedule_task_tree: critical path length (%d days) exceeds target (%d working days); compressing leaf durations with scale factor %.4f",
                 max_path_len, total_target_working_days, scale,
@@ -536,6 +580,8 @@ def _schedule_task_tree(
                 if preds:
                     max_pred_finish = max(task_by_uid[p].finish for p in preds if task_by_uid[p].finish)
                     earliest = max_pred_finish if is_ms else _next_working_day(max_pred_finish, holidays)
+                elif is_ms and leaf.end_week and leaf.end_week > 1:
+                    earliest = _first_working_day_on_or_after(anchor_start + _dt.timedelta(days=leaf.end_week * 7 - 3), holidays)
                 else:
                     earliest = anchor_start
 
@@ -646,6 +692,19 @@ def _flatten(tasks: List["_Task"]) -> List["_Task"]:
 # ---------------------------------------------------------------------------
 # MSPDI XML rendering
 # ---------------------------------------------------------------------------
+
+def _marks_a_moment(task: "_Task") -> bool:
+    """True for a milestone, and for a summary with nothing but milestones on a single day."""
+    if task.children:
+        return task.start == task.finish and all(_marks_a_moment(c) for c in task.children)
+    return task.is_milestone or (task.duration_days == 0 and not task.is_summary)
+
+
+def _starts_at_day_end(task: "_Task") -> bool:
+    if task.children:
+        return all(_starts_at_day_end(c) for c in task.children if c.start == task.start)
+    return _marks_a_moment(task)
+
 
 def _wbs_numbers(tasks: List["_Task"], prefix: str = "") -> Dict[int, str]:
     numbers: Dict[int, str] = {}
@@ -972,7 +1031,7 @@ def _render_mspdi(
         ET.SubElement(task_el, "Priority").text = "500"
         is_milestone = getattr(task, "is_milestone", False) or (task.duration_days == 0 and not task.children and not task.is_summary)
         if task.start:
-            s_hour = _WORK_END_HOUR if is_milestone else _WORK_START_HOUR
+            s_hour = _WORK_END_HOUR if is_milestone or _starts_at_day_end(task) else _WORK_START_HOUR
             ET.SubElement(task_el, "Start").text = _date_xml(task.start, s_hour)
         if task.finish:
             ET.SubElement(task_el, "Finish").text = _date_xml(task.finish, _WORK_END_HOUR)
@@ -982,7 +1041,7 @@ def _render_mspdi(
             else _count_working_days(task.start, task.finish, holidays) if task.start and task.finish
             else 1
         )
-        if is_milestone:
+        if is_milestone or _marks_a_moment(task):
             ET.SubElement(task_el, "Duration").text = "PT0H0M0S"
         else:
             ET.SubElement(task_el, "Duration").text = _duration_xml(duration_days)
@@ -1378,6 +1437,53 @@ _BACKLOG_DISCLOSURE = (
 )
 
 
+def _read_plan(filename: str) -> str:
+    """The plan already exported under this name, without the time it was written."""
+    try:
+        with open(paths.output_path(filename), encoding="utf-8") as f:
+            return re.sub(r"<((?:\w+:)?(?:CreationDate|CreateDate|LastSaved))>[^<]*</\1>", "", f.read())
+    except OSError:
+        return ""
+
+
+def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None, root: Optional["_Task"] = None, previous: str = "") -> str:
+    """The exported schedule's own dates, so they are reported rather than estimated."""
+    try:
+        project = ET.parse(xml_path).getroot()
+        ns = {"p": _MSPDI_NS}
+        start, finish = (str(project.findtext(f"p:{k}", default="", namespaces=ns))[:10] for k in ("StartDate", "FinishDate"))
+        currency = project.findtext("p:CurrencyCode", default="", namespaces=ns)
+        milestones = sum(m.text == "1" for m in project.iterfind(".//p:Milestone", ns))
+        hours = sum(a.get("work_hours") or 0 for a in parse_mspdi_assignments(xml_path) or [])
+    except Exception as e:
+        logger.warning("Could not read the dates back from %s: %s", xml_path, e)
+        return ""
+    asked = str(holiday_calendar or "").strip()
+    holidays = "UK bank holidays are non-working" if asked.lower() == "uk" else "none, only weekends are non-working"
+    if asked and asked.lower() != "uk":
+        holidays += f" (the {asked!r} calendar is not supported)"
+    return (
+        f"\nSchedule: starts {start}, finishes {finish}. Currency: {currency}. Milestones: {milestones}. "
+        f"Holidays: {holidays}. Scheduled effort: {hours:,.0f} hours."
+        + (" Features that do not depend on each other run side by side to fit the target." if root and root.side_by_side else "")
+        + (
+            f" Task durations were shortened to fit: the longest chain of tasks was estimated at {root.shortened_from_days} working days and the "
+            f"target allows {root.shortened_to_days}, so the scheduled effort is below the backlog's own estimate. Tell the user this."
+            if root and root.shortened_from_days else ""
+        )
+        + (" This plan is identical to the one exported before it, so do not say that anything was corrected." if previous and previous == _read_plan(os.path.basename(xml_path)) else "")
+        + " Report exactly these facts."
+    )
+
+
+def _epics_are_phases(epics: List[Dict[str, Any]]) -> bool:
+    """Epics named "Phase 1: ...", or with week ranges that follow each other ("Weeks 1-4", "Weeks 5-8")."""
+    if all(re.match(r"\s*phase\s+\d", str(e.get("title") or ""), re.IGNORECASE) for e in epics):
+        return True
+    windows = [_parse_timing_window(e.get("timing") or "")[:2] for e in epics]
+    return len(windows) > 1 and all(a and b for a, b in windows) and all(prev[1] < cur[0] for prev, cur in zip(windows, windows[1:]))
+
+
 def build_portfolio_backlog_project_plan(
     start_date: Optional[str] = None,
     resources: Optional[List[Dict[str, Any]]] = None,
@@ -1401,6 +1507,7 @@ def build_portfolio_backlog_project_plan(
         logger.debug("build_portfolio_backlog_project_plan: no saved portfolio backlog found (status=%s)", backlog.get("status"))
         return "ERROR: No saved portfolio backlog found. Create one first."
 
+    gates_by_default = False
     if include_phase_gates is None:
         if backlog.get("include_phase_gates") is not None:
             include_phase_gates = bool(backlog.get("include_phase_gates"))
@@ -1416,6 +1523,11 @@ def build_portfolio_backlog_project_plan(
                 "phase gate" in corpus or "phase gates" in corpus
                 or "phase sign-off" in corpus or "phase sign off" in corpus
                 or "sign-off milestone" in corpus or "sign off milestone" in corpus
+            )
+            gates_by_default = not include_phase_gates and (
+                # In a C2M2 or NIST CSF remediation, epics that are themselves the phases ("Phase 1: Quick Wins") each end in a gate.
+                re.match(r"c2m2|nist_csf", str(backlog.get("source_artifact") or ""), re.IGNORECASE) is not None
+                and _epics_are_phases([e for e in backlog["epics"] if isinstance(e, dict)])
             )
 
     if not target_duration_weeks and backlog.get("timescale_weeks"):
@@ -1524,7 +1636,8 @@ def build_portfolio_backlog_project_plan(
                 story_task = _Task(
                     uid=next_uid(), name=story.get("title") or story.get("id") or "Story",
                     outline_level=4, is_summary=False,
-                    notes=f"job_size={job_size!r}; illustrative duration only." if not is_story_ms else "Phase milestone.",
+                    notes=(f"job_size={job_size!r}; illustrative duration only." if not is_story_ms else "Phase milestone.")
+                    + (f" Traces to: {', '.join(map(str, story['traces_to']))}." if isinstance(story.get("traces_to"), list) and story["traces_to"] else ""),
                 )
                 story_task.is_milestone = is_story_ms
                 story_task.duration_days = 0 if is_story_ms else duration_days
@@ -1561,8 +1674,10 @@ def build_portfolio_backlog_project_plan(
                 _Task(uid=next_uid(), name="(no stories)", outline_level=4, is_summary=False)
             )
             epic_task.children[-1].children[-1].duration_days = 1
-        if include_phase_gates or epic.get("include_phase_gate") or epic.get("gate"):
-            epic_leaves = [t for t in _flatten(epic_task.children) if not t.children]
+        epic_leaves = [t for t in _flatten(epic_task.children) if not t.children]
+        # A phase that already ends in its own milestone does not need a second one that nobody asked for.
+        wants_gate = gates_by_default and not epic_leaves[-1].is_milestone
+        if include_phase_gates or wants_gate or epic.get("include_phase_gate") or epic.get("gate"):
             epic_title = epic.get("title") or epic.get("id") or "Phase"
             gate_task = _Task(
                 uid=next_uid(),
@@ -1650,6 +1765,7 @@ def build_portfolio_backlog_project_plan(
         currency_code=currency_code, currency_symbol=currency_symbol,
     )
     try:
+        previous = _read_plan(PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
         out_path = _write_output(xml_text, PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME)
     except OSError as e:
         return f"Project plan export failed: {e}"
@@ -1661,6 +1777,7 @@ def build_portfolio_backlog_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
+    message += _schedule_facts(out_path, holiday_calendar, root, previous)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 
@@ -1853,6 +1970,7 @@ def build_proposal_response_project_plan(
         currency_code=currency_code, currency_symbol=currency_symbol,
     )
     try:
+        previous = _read_plan(PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
         out_path = _write_output(xml_text, PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME)
     except OSError as e:
         return f"Project plan export failed: {e}"
@@ -1864,6 +1982,7 @@ def build_proposal_response_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
+    message += _schedule_facts(out_path, holiday_calendar, root, previous)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 

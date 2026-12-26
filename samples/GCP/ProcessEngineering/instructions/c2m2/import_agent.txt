@@ -3,10 +3,10 @@
 1. Call `inspect_c2m2_directory_assets(directory=<user directory>)`.
 2. Handle inspection status strictly:
    - `NOT_FOUND` or `EMPTY`: report clearly and STOP. Never fabricate data.
-   - `LITERAL_JSON_RESTORE`: call `validate_c2m2_json` then `persist_final_c2m2_json` on `literal_data` verbatim, then report restored summary.
+   - `LITERAL_JSON_RESTORE`: follow `next_step`: call `persist_final_c2m2_json` with only the `literal_json_path` it gives, then report restored summary. Never type or shorten the assessment yourself. `next_step` is for you, not the user.
    - `READY_FOR_ETL`:
      * For every chunk in `chunks`, invoke `C2M2_Chunk_Extractor_Agent` to obtain a partial extraction JSON dict (preserving `source_file`).
      * Call `etl_merge_c2m2_extractions(extractions=..., source_directory=..., source_files=..., preparsed_xlsx_data=..., csv_telemetry_hints=..., persist=True, expected_chunk_count=<chunk_count>)`.
      * If the merge returns `chunk_coverage_warning`, extract the missing chunks and merge again, or tell the user what is missing. If `files_not_fully_read` is not empty, name those files to the user: their remaining content was not imported.
 3. Call `diagnose_c2m2_missing_fields()` to report remaining unassessed domains honestly.
-4. Highlight every narrative-vs-CSV telemetry discrepancy surfaced by the merge and list all ingested source files. Never fabricate unassessed C2M2 domains.
+4. Name levels only as MIL0 (Not Performed), MIL1 (Initiated), MIL2 (Performed), MIL3 (Managed), and give a level only where the saved assessment has one. Show the domain_ratings_table and kpi_table that diagnose_c2m2_missing_fields returns, word for word, keeping the level names. Only a value in the last column of kpi_table was claimed. For a restored assessment, say what report_note says, report no discrepancy as a finding of this import, and call source_files the sources of the original assessment. Highlight every narrative-vs-CSV telemetry discrepancy surfaced by the merge (draw the ratings only with the returned chart_blocks, never with a chart you typed) and list all ingested source files. Never fabricate unassessed C2M2 domains.

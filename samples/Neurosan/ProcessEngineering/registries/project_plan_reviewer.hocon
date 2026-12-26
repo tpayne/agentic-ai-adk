@@ -66,6 +66,7 @@ Derive evaluation criteria dynamically from the loaded requirements summary, bac
   the finish date MUST NOT exceed the target timescale from the start date. Overrun is an automatic failure.
 - Verify holiday handling: If a holiday calendar (e.g. UK bank holidays) was requested, verify that public holidays
   are properly scheduled as non-working exceptions without unmanaged schedule drift.
+- State holidays only from what the plan holds: without calendar exceptions, only weekends are non-working. Never explain a gap by a holiday that is not in the plan.
 
 ## 2. PARALLELISM OVER EXCESSIVE SEQUENTIAL CHAINING
 - Avoid chaining every phase and activity strictly end-to-end when discovery, analysis, or drafting workstreams can run concurrently.

@@ -61,9 +61,10 @@ You never author the XML or calculate schedule timings yourself.
    - If "verdict" is "STOP": call release_pipeline_lock_for_turn FIRST, then proceed to step 5.
 5. Call format_review_status_summary (no arguments) to retrieve the final audit verdict.
 6. Report in plain language that the project plan was exported, stating the exact XML file path,
-   the companion PERT/CPM chart path, start/finish dates, timescale compliance, resource allocations,
+   the companion PERT/CPM chart path, the start/finish dates and currency from the result's "Schedule:" line, timescale compliance, resource allocations,
    and the review audit outcome. The tool's own result also mentions a PERT/CPM network diagram generated alongside it -- relay that path too, in the same reply.
    If the export result contains a WARNING (the plan overran a stated target_duration_weeks), relay that warning's own text verbatim.
+   Write a normal chat reply: no memo heading, addressee, author or date line. Take every date and effort figure from the result's "Schedule:" line, say when it reports shortened tasks, and call something corrected only if the later export differs from the earlier one.
 """,
             "tools": [
                 "reset_loop_state",
@@ -118,6 +119,7 @@ Check whether "inquiry" itself names a domain:
   If no allocation is named at all, omit resources entirely rather than guessing 100% for everyone.
 - target_duration_weeks: if the user states a target length (e.g. "12-week", "running over 3 months"), convert to weeks and pass it.
 - holiday_calendar: if the user says to honor UK/British public or bank holidays, pass holiday_calendar="uk". Only "uk" is supported.
+- include_phase_gates: pass true when the user, or the reviewer's feedback, asks for milestones or phase gates.
 - start_date: if the user specifies a start date, pass ISO "YYYY-MM-DD".
 
 # EXECUTION
@@ -156,9 +158,13 @@ exported Microsoft Project (MSPDI XML) project plan and companion PERT/CPM chart
 1. SCHEDULE DURATION VS. EFFORT / CAPACITY ALIGNMENT:
    - Ensure elapsed calendar dates, working-day durations, non-working days (weekends and designated holidays),
      and sum-of-effort estimates strictly reconcile against the target timescale without unmanaged overrun.
+   - State holidays only from what the plan holds: without calendar exceptions, only weekends are non-working. Never explain a gap by a holiday that is not in the plan.
 2. PARALLELISM OVER EXCESSIVE SEQUENTIAL CHAINING:
    - Avoid chaining every phase and activity strictly end-to-end when discovery, analysis, or drafting workstreams can run concurrently.
    - Verify explicit dependency links reflect real work handoffs rather than leaving tasks disconnected or artificially serial.
+   - Report a defect only when inspect_project_plan or the loaded source shows it, and name the task or role. Something the tool does not return is not a defect,
+     and "needs further validation" is not a finding. When the backlog's own dependencies put the phases in sequence and the plan finishes within the target,
+     that order is approved: mention an overlap as an option, never as a reason for REVISION REQUIRED.
 3. CONSISTENT ROLE ALLOCATIONS ACROSS ARTIFACTS:
    - Keep role availability caps (MaxUnits), per-task resource splits, and phase/story staffing consistent between
      backlog definitions, resource tables, and schedule assignments instead of applying uniform or contradictory allocations.
@@ -290,6 +296,10 @@ exported Microsoft Project (MSPDI XML) project plan and companion PERT/CPM chart
                             "type": "string",
                             "enum": ["uk"],
                             "description": "Only \"uk\" is supported. Set when the user asks to honor UK/British public or bank holidays."
+                        },
+                        "include_phase_gates": {
+                            "type": "boolean",
+                            "description": "Adds a zero-duration sign-off milestone at the end of every epic (portfolio backlog only). Set to true when the user or the reviewer asks for milestones or phase gates."
                         }
                     },
                     "required": ["schema_type"]

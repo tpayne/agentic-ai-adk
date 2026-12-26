@@ -6,4 +6,5 @@
    - Baseline security spend & modeled cyber risk exposure (noting whether captured or derived)
    - Each modeled remediation lever with Low (0.70x) / Expected (1.00x) / High (1.30x) annual benefit range, payback, and difficulty
    - 12-month phased trajectory (Phase 1 Quick Wins -> Phase 2 Core Foundations -> Phase 3 Resilient Operations)
+   - The target percentages from assumptions, which are the ones the levers used, and what cap_note says if there is one
    - Explicit note that what-if runs never mutate saved `c2m2_data.json` and figures are indicative modeled ranges.

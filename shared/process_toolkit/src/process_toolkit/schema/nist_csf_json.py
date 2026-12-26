@@ -12,7 +12,7 @@ from process_toolkit.cyber_maturity.json_store import (
     extract_valid_json,
     load_master_json,
     load_template,
-    persist_final_json,
+    persist_authored_json,
     validate_json,
 )
 from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
@@ -42,7 +42,7 @@ def diagnose_nist_csf_missing_fields(json_content: Optional[Dict[str, Any]] = No
 
 
 def persist_final_nist_csf_json(json_content: Any) -> str:
-    return persist_final_json(NIST_CSF_SPEC, json_content)
+    return persist_authored_json(NIST_CSF_SPEC, json_content)
 
 
 __all__ = [

@@ -25,7 +25,7 @@
 1. Call simulate_nist_csf (passing ONLY percentage arguments the user explicitly named for a what-if scenario).
 2. Call load_full_nist_csf_context if needed for additional narrative context.
 3. If status is INSUFFICIENT_DATA, state plainly what baseline fields are missing without fabricating numbers.
-4. Present baseline spend & modeled risk exposure, all 4 cyber levers with Low/Expected/High ranges, 12-month phased trajectory, and exact assumptions/overridden_assumptions. never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
+4. Present baseline spend & modeled risk exposure, all 4 cyber levers with Low/Expected/High ranges, 12-month phased trajectory, and exact assumptions/overridden_assumptions. The target percentages in assumptions are the ones the levers used. If there is a cap_note, tell the user what it says. never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
 """,
             "tools": ["simulate_nist_csf", "load_full_nist_csf_context"]
         },

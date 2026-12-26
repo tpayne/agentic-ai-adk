@@ -1708,6 +1708,12 @@ whichever pipeline it routes to has a *separate* 300s budget of its own. A full 
 top-level step) can genuinely exceed 5 minutes. `config/llm_config.hocon` sets
 `"max_execution_seconds": 3600`, which every network inherits.
 
+**Model calls that are never answered.** `config/llm_config.hocon` gives each call 420 seconds (`MODEL_TIMEOUT_SECONDS`).
+neuro-san does not retry a timeout, and the clock behind it stands still while a Mac sleeps, so
+`coded_tools/common/model_call_limit.py` counts real time and asks again, up to three attempts, with a line on screen each
+time. `cli.py -f` and `-i` also keep a Mac from going to sleep on its own while they run (`KEEP_AWAKE=0` turns that off).
+Closing the lid still puts it to sleep.
+
 **A "class" reference resolves per-network, not project-wide -- `ns validate` does not catch a wrong
 one.** When a new standalone network reuses an existing CodedTool class (e.g.
 `process_subprocess_regenerate.hocon` reusing `process.hocon`'s own `subprocess_tool.py`, or

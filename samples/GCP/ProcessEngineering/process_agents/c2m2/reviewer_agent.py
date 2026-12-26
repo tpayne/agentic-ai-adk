@@ -6,7 +6,7 @@ from ..common.utils import (
     persist_final_c2m2_json,
     save_iteration_feedback,
     validate_c2m2_consistency,
-    validate_c2m2_json,
+    validate_saved_c2m2_json,
 )
 from ..common.agent_wrappers import ProcessLlmAgent
 
@@ -20,7 +20,7 @@ c2m2_reviewer_agent = ProcessLlmAgent(
     instruction_file="c2m2/standalone_reviewer_agent.txt",
     tools=[
         load_full_c2m2_context,
-        validate_c2m2_json,
+        validate_saved_c2m2_json,
         validate_c2m2_consistency,
         diagnose_c2m2_missing_fields,
         persist_final_c2m2_json,

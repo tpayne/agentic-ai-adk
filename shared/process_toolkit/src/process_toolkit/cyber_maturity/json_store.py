@@ -12,10 +12,10 @@ from typing import Any, Dict, List, Optional
 from process_toolkit import paths
 from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
-from .areas import convert_former_items
+from .areas import convert_former_items, find_item
 from .field_names import unused_content, use_standard_field_names
 from .practice_evaluation import response_issues
-from .spec import CyberFrameworkSpec
+from .spec import CYBER_DIMENSION_KEYS, CyberFrameworkSpec
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityJson")
 
@@ -179,6 +179,10 @@ def validate_json(spec: CyberFrameworkSpec, json_content: Any) -> Dict[str, Any]
         has_any_captured_assessment_data,
     )
 
+    try:
+        json_content = literal_restore_content(spec, json_content)
+    except ValueError as exc:
+        return {"valid": False, "issues": [str(exc)]}
     if isinstance(json_content, str):
         try:
             json_content = json.loads(json_content)
@@ -294,12 +298,68 @@ def _get_nested(data: Dict[str, Any], dotted_path: str) -> Any:
     return cur
 
 
+def _domain_ratings_table(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str:
+    """Score and level of every domain, ready to show. Agents that work them out themselves have quoted one objective's score."""
+    from .charts import resolve_profile
+    from .validation import normalize_captured_domains
+
+    evidence = normalize_captured_domains(spec, data)
+    state = data.get("guided_interview_state") if isinstance(data.get("guided_interview_state"), dict) else {}
+    declined = {st["step_id"]: label for label, key in (("Not known", "not_known_steps"), ("N/A", "not_applicable_steps")) for st in spec.interview_steps if st["step_id"] in (state.get(key) or [])}
+
+    def _why_unrated(key: str) -> str:
+        if key in evidence:
+            return "Evidence only"
+        # Several questions can be about one area; it is not known or N/A only when all of them are.
+        labels = {declined.get(st["step_id"]) for st in spec.interview_steps if st.get("area_key") == key}
+        return labels.pop() or "-" if len(labels) == 1 else "-"
+
+    profile = resolve_profile(spec, data)
+    rows = [
+        f"| {d['display_name']} | {d['current_score']:.2f} | {spec.level_title(d['current_maturity'])} |" if d.get("assessed") else f"| {d['display_name']} | Not rated | {_why_unrated(d['key'])} |"
+        for d in profile["domains"]
+    ]
+    overall = profile.get("overall_current")
+    if overall is not None and any(d.get("assessed") for d in profile["domains"]):
+        rows.insert(0, f"| **Overall** | **{overall:.2f}** | **{spec.level_title(profile['overall_current_maturity'])}** |")
+    return "\n".join([f"| {spec.group_label_singular} | Score | Level |", "| :--- | :--- | :--- |", *rows])
+
+
+def _kpi_table(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str:
+    """The saved measurements, with a claimed value only where one is saved. Agents have called an updated value "claimed"."""
+    kpis = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else {}
+    rows = []
+    for field, meta in spec.operational_kpis().items():
+        value = str(kpis.get(field) if kpis.get(field) is not None else "").strip()
+        if not value:
+            continue
+        both = re.match(r"(.+?)\s*\(Claimed\)\s*vs\s*(.+?)\s*\((Observed[^)]*)\)", value)
+        saved, claimed = (f"{both.group(2)} ({both.group(3)})", both.group(1)) if both else (value, "-")
+        if meta.get("unit") == "%":
+            saved, claimed = (f"{v}%" if re.fullmatch(r"\d+(?:\.\d+)?", v) else v for v in (saved, claimed))
+        rows.append(f"| {meta['label']} | {saved} | {claimed} |")
+    return "\n".join(["| Measurement | Saved value | Claimed instead |", "| :--- | :--- | :--- |", *rows]) if rows else ""
+
+
+def chart_blocks(spec: CyberFrameworkSpec, has_ratings: bool, has_dimensions: bool, has_score: bool = False) -> Dict[str, str]:
+    """Chat blocks that draw the saved assessment, ready to paste. Agents that write their own have retyped and rounded scores."""
+    views = [*(["gauge", "heatmap"] if has_ratings else ["gauge"] if has_score else []), *(["radar"] if has_dimensions else [])]
+    titles = {"gauge": "Overall Maturity", "heatmap": "Maturity Heatmap", "radar": "5-Dimension Radar"}
+    return {
+        view: "```diagram\n" + json.dumps({"type": "artifact", "artifact": spec.schema_type, "title": f"{spec.short_name} {titles[view]}", "view": view}) + "\n```"
+        for view in views
+    }
+
+
 def diagnose_missing_fields(
     spec: CyberFrameworkSpec,
     json_content: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Inspects current cybersecurity assessment JSON and returns completion %,
     missing areas, and guided discovery interview questions."""
+    from .areas import resolve_areas
+    from .interview import interview_overview
+    from .practice_evaluation import captured_responses
     from .validation import has_captured_value
 
     if not json_content:
@@ -307,12 +367,34 @@ def diagnose_missing_fields(
     if not isinstance(json_content, dict):
         json_content = load_template(spec)
 
+    # A domain is covered when any of its items is rated or answered, even if its own fields are blank.
+    covered = {
+        item.domain_key for r in json_content.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("assessed") is not False and has_captured_value(r.get("current_score"))
+        for item in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if item
+    }
+    covered |= {spec.practice_by_id[p.item_id].domain_key for p in spec.sub_practices if p.id in captured_responses(spec, json_content)}
+
+    # A guided interview about three categories is not incomplete because nobody asked about the others.
+    interview = interview_overview(spec, json_content)
+    in_scope: Optional[set] = None
+    if interview and interview["scope"] != ["full framework"]:
+        domains, items, _ = resolve_areas(spec, interview["scope"])
+        in_scope = (domains | {spec.practice_by_id[i].domain_key for i in items}) or None
+
     missing_areas: List[str] = []
     guided_questions: List[Dict[str, Any]] = []
-    completed = 0
+    completed = total = 0
 
     for area_name, q_text, target_fields in spec.diagnostic_checks:
-        is_done = any(has_captured_value(_get_nested(json_content, tf)) for tf in target_fields)
+        about = {tf.split(".")[1] for tf in target_fields if tf.startswith(f"{spec.domains_key}.")}
+        if in_scope is not None and about and not about & in_scope:
+            continue
+        total += 1
+        is_done = any(
+            has_captured_value(_get_nested(json_content, tf)) or (tf.startswith(f"{spec.domains_key}.") and tf.split(".")[1] in covered)
+            for tf in target_fields
+        )
         if is_done:
             completed += 1
         else:
@@ -323,7 +405,26 @@ def diagnose_missing_fields(
                 "target_fields": list(target_fields),
             })
 
-    total = len(spec.diagnostic_checks)
+    if interview and interview["complete"]:
+        guided_questions = []  # nothing is left to ask in the agreed scope
+    rated_items = [
+        {"id": item.id, "name": item.name, "score": r["current_score"], "level": spec.level_title(spec.score_to_level_fn(float(r["current_score"])))}
+        for r in json_content.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("assessed") is not False and isinstance(r.get("current_score"), (int, float))
+        for item in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if item
+    ]
+    has_dimensions = any(
+        isinstance(r, dict) and any(
+            has_captured_value((r.get("current_dimensions") or {}).get(k)) or has_captured_value(r.get(f"{k}_current")) for k in CYBER_DIMENSION_KEYS
+        ) for r in json_content.get("dimension_assessments") or []
+    )
+    if in_scope is not None:
+        # In an interview about chosen areas, an area is dealt with once it is answered, not known or N/A.
+        missing_areas = [*interview["not_known"], *interview["remaining_areas"]]
+        total, completed = interview["total_topics"], interview["total_topics"] - len(interview["remaining_areas"])
+    # An interview can rate a domain without rating any of its items: there is a score to show, but no heatmap.
+    has_score = isinstance((json_content.get("executive_summary") or {}).get("maturity_score"), (int, float))
+    kpi_table = _kpi_table(spec, json_content)
     completion_pct = round((completed / total) * 100.0, 1) if total else 0.0
     return {
         "completion_percentage": completion_pct,
@@ -331,7 +432,80 @@ def diagnose_missing_fields(
         "total_areas": total,
         "missing_areas": missing_areas,
         "guided_questions": guided_questions,
+        "rated_items": rated_items,
+        "domain_ratings_table": _domain_ratings_table(spec, json_content),
+        **({
+            "kpi_table": kpi_table,
+            "kpi_note": "Show kpi_table as it is. Only a value in its last column was claimed; never call a saved value claimed. A claimed value is a reporting gap, not Paper Compliance.",
+        } if kpi_table else {}),
+        "chart_views_with_data": [*(["gauge", "heatmap"] if rated_items else ["gauge"] if has_score else []), *(["radar"] if has_dimensions else [])],
+        "chart_blocks": chart_blocks(spec, bool(rated_items), has_dimensions, has_score),
+        **({"guided_interview": interview} if interview else {}),
     }
+
+
+def literal_restore_content(spec: CyberFrameworkSpec, json_content: Any) -> Any:
+    """The saved assessment in the file that {"literal_json_path": ...} names, or json_content itself when it names none."""
+    content = extract_valid_json(json_content) if isinstance(json_content, str) and "literal_json_path" in json_content else json_content
+    path = content.get("literal_json_path") if isinstance(content, dict) else None
+    if not path:
+        return json_content
+    try:
+        with open(str(path), "r", encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"could not read {path}: {exc}") from exc
+    if not isinstance(saved, dict) or not (saved.get("assessment_type") == spec.schema_type or spec.domains_key in saved):
+        raise ValueError(f"{path} is not a saved {spec.display_name} assessment")
+    return saved
+
+
+def persist_authored_json(spec: CyberFrameworkSpec, json_content: Any) -> str:
+    """persist_final_json for JSON an agent wrote: scores that the intake facts of a new assessment do not support are left out."""
+    from .source_facts import (
+        add_client_measurements, align_scores_with_evidence, clear_levels_of_unassessed_areas, drop_invented_dimensions, drop_invented_responses,
+        drop_unsupported_scores, restore_workbook_ratings,
+    )
+
+    try:
+        restored = literal_restore_content(spec, json_content)
+    except ValueError as exc:
+        return f"ERROR: Nothing was saved: {exc}"
+    if restored is not json_content:
+        return persist_final_json(spec, restored)
+    data = extract_valid_json(json_content) if isinstance(json_content, str) else json_content
+    if not isinstance(data, dict):
+        return persist_final_json(spec, json_content)
+    data = use_standard_field_names(spec, copy.deepcopy(data))
+    from_workbook = restore_workbook_ratings(spec, data)
+    unassessed = clear_levels_of_unassessed_areas(spec, data)
+    no_responses = drop_invented_responses(spec, data)
+    data, dropped = drop_unsupported_scores(spec, data)
+    no_dimensions = drop_invented_dimensions(spec, data)
+    added = add_client_measurements(spec, data)
+    lowered = align_scores_with_evidence(spec, data)
+    message = persist_final_json(spec, data)
+    if from_workbook and message.startswith("SUCCESS"):
+        message += (
+            ". KEPT the ratings and measurements of the imported workbooks and telemetry instead of the ones you sent. "
+            "Do not send others, and word the findings to match the saved ones"
+        )
+    if no_responses and message.startswith("SUCCESS"):
+        message += f". NOT SAVED: the answers for {', '.join(no_responses)}, because the client did not give them. Never work out an answer from a measurement"
+    if unassessed and message.startswith("SUCCESS"):
+        message += f". LEFT UNRATED, because the findings say they were not assessed: {', '.join(unassessed)}"
+    if added and message.startswith("SUCCESS"):
+        message += f". ADDED the client's own figures that you left out: {', '.join(added)}. Keep them"
+    if no_dimensions and message.startswith("SUCCESS"):
+        message += ". NOT SAVED: the 5-Dimension scores, because the client stated none. Do not add them again, and show no radar chart"
+    if lowered and message.startswith("SUCCESS"):
+        message += f". LOWERED to what the client's own measurements suggest: {', '.join(lowered)}. Keep these scores, and word the findings to match"
+    if dropped and message.startswith("SUCCESS"):
+        message += (
+            f". NOT SAVED: the scores for {', '.join(dropped)}, because the client gave no fact about them. "
+            "They stay unrated: do not add them again, and report them as unrated for lack of evidence"
+        )
+    return message
 
 
 def persist_final_json(spec: CyberFrameworkSpec, json_content: Any) -> str:

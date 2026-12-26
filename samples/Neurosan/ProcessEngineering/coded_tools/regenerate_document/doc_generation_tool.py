@@ -24,10 +24,12 @@ design document).
 """
 
 import asyncio
+import os
 from typing import Any, Dict, Union
 
 from neuro_san.interfaces.coded_tool import CodedTool
 
+from process_interface import paths
 from process_interface.docgen.generation import create_standard_doc_from_file
 from process_interface.run_lock import release_pipeline_lock, stop_pipeline_lock_heartbeat
 from coded_tools.common.pipeline_lock import PIPELINE_LOCK_TOKEN_KEY
@@ -64,10 +66,14 @@ class RegenerateDocumentCodedTool(CodedTool):
         token = sly_data.get(PIPELINE_LOCK_TOKEN_KEY)
         try:
             name = args.get("process_name") or "Process"
-            return create_standard_doc_from_file(
+            result = create_standard_doc_from_file(
                 name, schema_type=args.get("schema_type"), design_variant=args.get("design_variant"),
                 ea_variant=args.get("ea_variant") or args.get("togaf_variant"),
             )
+            if args.get("schema_type") in ("c2m2", "nist_csf") and isinstance(result, str) and not result.startswith("ERROR"):
+                # The agent repeats what it is given, and a full disk path means nothing to the user.
+                result = result.replace(os.path.join(os.path.abspath(paths.output_path("")), ""), "").replace(paths.output_path(""), "")
+            return result
         finally:
             stop_pipeline_lock_heartbeat(token)
             release_pipeline_lock(token)

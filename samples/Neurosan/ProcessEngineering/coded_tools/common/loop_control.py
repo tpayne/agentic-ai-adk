@@ -35,8 +35,10 @@ class LoopControlCodedTool(CodedTool):
     stop. Hard-stops via LOOP_HARD_STOP=true env var; otherwise stops on
     either full approval or hitting max_iterations, else says continue."""
 
+    default_required: Dict[str, str] = {}
+
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
-        required: Dict[str, str] = args.get("required") or {}
+        required: Dict[str, str] = args.get("required") or dict(self.default_required)
         max_iterations = int(args.get("max_iterations") or 2)  # models may send null
 
         loop_count = load_counter() + 1

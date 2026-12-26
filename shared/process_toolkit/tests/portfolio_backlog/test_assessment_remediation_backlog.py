@@ -2,6 +2,7 @@
 MS Project / PERT-CPM plans from saved FinOps, ITSM Maturity, C2M2 and NIST CSF 2.0 assessments."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -534,3 +535,199 @@ def test_assessment_role_benchmarks_resolve_cleanly_without_breaking_existing_ro
     assert finops_rate == 1300.0
     assert itsm_rate == 1400.0
     assert swe_rate == 1275.0
+
+
+@pytest.mark.parametrize("source, own_feature", [("nist_csf_assessment", True), ("c2m2_assessment", False), ("itsm_maturity_assessment", True)])
+def test_milestones_fall_at_the_end_of_their_phase(tmp_path, monkeypatch, source, own_feature):
+    """A milestone the author wrote used to land on the first day and pull the phase's start back to it."""
+    import xml.etree.ElementTree as ET
+
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan, validate_mspdi_xml
+
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    rank = {"priority_components": {"user_business_value": 13, "time_criticality": 8, "risk_reduction": 8}, "job_size": 8}
+
+    def story(sid, title, **extra):
+        return {"id": sid, "title": title, "description": "d", "strategic_theme": "Scale", "traces_to": ["REC-001"], "dependencies": [],
+                "duration_days": 10, "acceptance_criteria": ["done"], **rank, **extra}
+
+    def feature(fid, title, stories, **extra):
+        return {"id": fid, "title": title, "description": "d", "strategic_theme": "Scale", "traces_to": ["REC-001"], "dependencies": [], "stories": stories, **rank, **extra}
+
+    epics = []
+    for n in (1, 2):
+        work = feature(f"FEAT-{n}1", f"Work {n}", [story(f"STORY-{n}1", f"Build {n}")])
+        done = story(f"STORY-{n}2", f"Phase {n} complete", is_milestone=True, duration_days=0)
+        if own_feature:
+            features = [work, feature(f"FEAT-{n}2", f"Governance {n}", [done], dependencies=[f"FEAT-{n}1"])]
+        else:
+            work["stories"].append(done)
+            features = [work]
+        epics.append({"id": f"EPIC-{n}", "title": f"Phase {n}: Step", "description": "d", "strategic_theme": "Scale", "traces_to": ["REC-001"],
+                      "dependencies": [f"EPIC-{n - 1}"] if n > 1 else [], "features": features, **rank})
+    assert save_portfolio_backlog({"name": "Plan", "source_artifact": source, "epics": epics}).startswith("SUCCESS")
+    result = build_portfolio_backlog_project_plan(start_date="2027-01-04")
+    assert "Milestones: 2." in result
+
+    xml_path = tmp_path / "portfolio_backlog_project_plan.xml"
+    assert validate_mspdi_xml(str(xml_path)) == []
+    ns = {"p": "http://schemas.microsoft.com/project"}
+    tasks = {t.find("p:Name", ns).text: t for t in ET.parse(xml_path).getroot().findall(".//p:Task", ns)}
+
+    def at(name, field):
+        return tasks[name].find(f"p:{field}", ns).text
+
+    for n in (1, 2):
+        assert at(f"Phase {n} complete", "Finish") == at(f"Build {n}", "Finish") == at(f"Phase {n}: Step", "Finish")
+        assert at(f"Phase {n}: Step", "Start") == at(f"Build {n}", "Start")
+    assert at("Phase 2: Step", "Start") > at("Phase 1 complete", "Finish")
+
+
+@pytest.mark.parametrize("summary, kept", [("Remediation plan.", False), ("Remediation plan for our UK offices.", True)])
+def test_uk_holidays_need_a_reason(tmp_path, monkeypatch, summary, kept):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("nist_csf_assessment", "Northstar", ["GV.OC", "PR.AA"], ["PR.AT", "RC.RP"], ["Security Architect", "SOC Analyst"])
+    backlog.update(summary=summary, holiday_calendar="uk", currency="USD")
+    result = save_portfolio_backlog(backlog)
+    assert result.startswith("SUCCESS") and ("UK bank holidays were left out" in result) is not kept
+    assert (load_portfolio_backlog().get("holiday_calendar") == "uk") is kept
+
+
+def test_milestones_end_the_work_and_roles_cover_their_stories(tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
+
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("nist_csf_assessment", "Northstar", ["GV.OC", "PR.AA"], ["PR.AT", "RC.RP"], ["Security Architect", "SOC Analyst"])
+    backlog["resources"] = [{"name": "Security Architect", "allocation_percent": 15}, {"name": "SOC Analyst", "allocation_percent": 15}]
+    base = {"description": "d", "job_size": 0, "is_milestone": True, "acceptance_criteria": ["Signed."],
+            "priority_components": {"user_business_value": 1, "time_criticality": 1, "risk_reduction": 1}}
+    for epic, week in zip(backlog["epics"], (4, 12)):
+        epic["features"][0]["stories"].append({**base, "id": f"STORY-M{week}", "title": f"Sign-off {week}", "timing": f"Week {week}", "traces_to": epic["traces_to"][:1]})
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    saved = load_portfolio_backlog()
+    assert min(r["allocation_percent"] for r in saved["resources"]) >= 60 and saved["team_fte"] > 1
+
+    build_portfolio_backlog_project_plan(start_date="2027-01-11")
+    ns = {"p": "http://schemas.microsoft.com/project"}
+    tasks = {t.findtext("p:Name", namespaces=ns): t for t in ET.parse(next(tmp_path.rglob("*project_plan.xml"))).iterfind(".//p:Task", ns)}
+    for week in (4, 12):
+        start = tasks[f"Sign-off {week}"].findtext("p:Start", namespaces=ns)
+        assert start > "2027-01-12"
+    phase2 = next(t for n, t in tasks.items() if n and n.startswith("Phase 2"))
+    assert phase2.findtext("p:Start", namespaces=ns) > "2027-01-12"
+
+
+def test_titles_under_another_name_and_missing_parent_sizes_are_filled(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    epic = backlog["epics"][0]
+    title = epic.pop("title")
+    epic["name"] = title
+    del epic["job_size"]
+    story = epic["features"][0]["stories"][0]
+    story["story_title"] = story.pop("title")
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    saved = load_portfolio_backlog()["epics"][0]
+    assert saved["title"] == title and saved["job_size"] > 0 and saved["features"][0]["stories"][0]["title"] == story["story_title"]
+    broken = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    broken["name"] = "Another backlog"
+    broken["epics"][0]["features"][0]["stories"][0].update(title="", description="")
+    assert "fields sent:" in save_portfolio_backlog(broken)
+
+
+def _stories(backlog):
+    return [s for e in backlog["epics"] for f in e["features"] for s in f["stories"]]
+
+
+def test_titles_left_out_of_a_revision_come_from_the_saved_backlog(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+
+    def sample(**over):
+        backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+        backlog.update(over)
+        return backlog
+
+    assert save_portfolio_backlog(sample()).startswith("SUCCESS")
+    titles = [s["title"] for s in _stories(load_portfolio_backlog())]
+    revised = sample()
+    for story in _stories(revised):
+        del story["title"]
+        story["description"] = "Reworded. More detail."
+    assert save_portfolio_backlog(revised).startswith("SUCCESS")
+    assert [s["title"] for s in _stories(load_portfolio_backlog())] == titles
+    other = sample(name="A different backlog")
+    for story in _stories(other):
+        del story["title"]
+        story["description"] = "Deploy PAM on jump hosts. More detail."
+    assert save_portfolio_backlog(other).startswith("SUCCESS")
+    assert {s["title"] for s in _stories(load_portfolio_backlog())} == {"Deploy PAM on jump hosts"}
+
+
+def test_a_problem_in_many_items_is_one_message_and_one_short_log_line(tmp_path, monkeypatch, caplog):
+    from process_toolkit.portfolio_backlog.portfolio_backlog import _group_problems
+
+    many = [f"epics[0].features[0].stories[{i}].title must be a non-empty string (fields sent: id, f{i})." for i in range(5)]
+    assert _group_problems(many + ["Duplicate work item id: X."]) == [
+        "title must be a non-empty string in 5 items: " + ", ".join(f"epics[0].features[0].stories[{i}]" for i in range(5)) + ".", "Duplicate work item id: X."]
+    assert _group_problems(many[:3]) == many[:3]
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    broken = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    for story in _stories(broken):
+        story.update(title="", description="")
+    with caplog.at_level("WARNING"):
+        assert save_portfolio_backlog(broken).startswith("ERROR")
+    assert caplog.records and all(len(r.getMessage()) < 240 for r in caplog.records)
+
+
+def test_source_references_the_assessment_does_not_have_are_replaced(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+    from process_toolkit.cyber_maturity.json_store import load_template
+
+    (tmp_path / "c2m2_data.json").write_text(json.dumps(load_template(C2M2_SPEC)), encoding="utf-8")
+    backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    feature = backlog["epics"][0]["features"][0]
+    feature["traces_to"] = ["ACCESS-1"]
+    feature["stories"][0]["traces_to"] = ["SIT-LOG"]
+    result = save_portfolio_backlog(backlog)
+    saved = load_portfolio_backlog()
+    assert saved["epics"][0]["features"][0]["stories"][0]["traces_to"] == ["ACCESS-1"] and "SIT-LOG -> ACCESS-1" in result
+    assert "unresolved_traces" not in saved
+
+
+def test_items_sent_as_json_text_are_read_and_bare_names_get_one_message(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+
+    def sample():
+        return _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+
+    backlog = sample()
+    epic = backlog["epics"][0]
+    epic["features"] = [json.dumps(f) for f in epic["features"]]
+    epic["priority_components"] = json.dumps(epic["priority_components"])
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    names = sample()
+    names["epics"][0]["features"] = ["FEAT-001", "FEAT-002", "FEAT-003"]
+    result = save_portfolio_backlog(names)
+    assert "epics[0].features holds 3 entries that are not objects, such as 'FEAT-001'" in result and "1 problem(s)" in result
+
+
+def test_plan_says_when_it_shortened_tasks_and_when_nothing_changed(tmp_path, monkeypatch):
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
+
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    for epic in backlog["epics"]:
+        for feature in epic["features"]:
+            for story in feature["stories"]:
+                story["duration_days"] = 40
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    first = build_portfolio_backlog_project_plan(start_date="2027-01-04", target_duration_weeks=2)
+    assert "shortened to fit" in first and "Scheduled effort:" in first and "identical" not in first
+    plan = tmp_path / "portfolio_backlog_project_plan.xml"
+    plan.write_text(re.sub(r"(<(?:CreationDate|CreateDate|LastSaved)>)\d{4}", r"\g<1>2020", plan.read_text()))  # exported at another time
+    assert "identical to the one exported before" in build_portfolio_backlog_project_plan(start_date="2027-01-04", target_duration_weeks=2)
+    changed = build_portfolio_backlog_project_plan(start_date="2027-02-01", target_duration_weeks=400)
+    assert "identical" not in changed and "shortened" not in changed

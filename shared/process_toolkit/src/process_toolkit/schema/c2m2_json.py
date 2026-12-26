@@ -13,7 +13,7 @@ from process_toolkit.cyber_maturity.json_store import (
     extract_valid_json,
     load_master_json,
     load_template,
-    persist_final_json,
+    persist_authored_json,
     validate_json,
 )
 
@@ -42,7 +42,7 @@ def diagnose_c2m2_missing_fields(json_content: Optional[Dict[str, Any]] = None) 
 
 
 def persist_final_c2m2_json(json_content: Any) -> str:
-    return persist_final_json(C2M2_SPEC, json_content)
+    return persist_authored_json(C2M2_SPEC, json_content)
 
 
 __all__ = [

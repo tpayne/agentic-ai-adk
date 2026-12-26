@@ -22,6 +22,7 @@ import docx
 from docx.shared import Inches, Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 
+from process_toolkit.cyber_maturity.source_facts import forget_source_facts
 from process_toolkit import paths
 from process_toolkit.filenames import safe_filename_component
 from process_toolkit.schema.process_json import PROCESS_JSON_FILENAME, detect_schema_type_from_disk
@@ -388,10 +389,12 @@ def create_standard_doc_from_file(
             out_path = paths.output_path(f"{safe_filename_component(org_name)}_ITSM_Maturity_Assessment.docx")
             out_path = build_itsm_maturity_document(doc, data, process_name, output_path=out_path)
         elif resolved_type == "c2m2":
+            forget_source_facts()
             org_name = get_captured_cyber_org_name(data) or process_name
             out_path = paths.output_path(f"{safe_filename_component(org_name)}_C2M2_Maturity_Assessment.docx")
             out_path = build_c2m2_document(doc, data, process_name, output_path=out_path)
         elif resolved_type == "nist_csf":
+            forget_source_facts()
             org_name = get_captured_cyber_org_name(data) or process_name
             out_path = paths.output_path(f"{safe_filename_component(org_name)}_NIST_CSF_2_0_Assessment.docx")
             out_path = build_nist_csf_document(doc, data, process_name, output_path=out_path)

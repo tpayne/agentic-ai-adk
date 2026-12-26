@@ -2158,6 +2158,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         merge_fn = etl_merge_c2m2_extractions if args.schema_type == "c2m2" else etl_merge_nist_csf_extractions
         merge_result = merge_fn(
             extractions, source_directory=args.input_dir, base_data=base_data, persist=False,
+            read_source_directory=False,  # this script reports only what its own topics matched
         )
         if isinstance(merge_result.get("data"), dict):
             _assign_missing_itsm_ids(merge_result["data"].get("observations_and_findings"), "FIND")

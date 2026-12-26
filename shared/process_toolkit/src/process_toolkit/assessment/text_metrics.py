@@ -58,6 +58,18 @@ def find_metric(label: str, text: str, unit: str = "%", not_after: Optional[str]
     return _search_value(label, _NUM, unit, r"[\s\w]*?", text, not_after)
 
 
+def leading_value(label: str, text: str, unit: str = "%") -> Optional["re.Match[str]"]:
+    """A value written in front of its own label: "78% MFA coverage" in "64% patch SLA, 78% MFA coverage and 65% PAM".
+
+    Group 1 is the number. Only a phrase that starts with the number counts, so that a label never takes the value of the phrase before it."""
+    pattern = re.compile(rf"\W*(?:(?:about|around|roughly|approximately|only|just|now|currently|we|our|a|an|the|with|have|has)\s+)*({_NUM})\s*-?\s*(?:{unit})(?![a-z])[^%]*?\b(?:{label})(?P<rest>[^%]*)$", re.IGNORECASE)
+    for clause in _CLAUSE_SPLIT_RE.split(re.sub(r"(\d),(\d)", r"\1\2", text or "")):
+        m = pattern.match(clause or "")
+        if m and not re.search(r"\b(?:target|goal|benchmark|of\s+the\s+time)\b", clause, re.IGNORECASE):
+            return m
+    return None
+
+
 def find_money(label: str, text: str) -> Optional[str]:
     """Finds the current dollar amount stated for `label`, keeping its magnitude suffix."""
     found = _search_value(label, _MONEY, "", r"[\s\w:]*?", text, None)

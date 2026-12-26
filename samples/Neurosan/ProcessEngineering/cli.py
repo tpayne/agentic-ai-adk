@@ -164,12 +164,15 @@ from neuro_san.client.agent_session_factory import AgentSessionFactory  # noqa: 
 from neuro_san.client.streaming_input_processor import StreamingInputProcessor  # noqa: E402
 from neuro_san.internals.graph.persistence.agent_network_restorer import AgentNetworkRestorer  # noqa: E402
 from neuro_san.internals.journals.origination import Origination  # noqa: E402
+from neuro_san.internals.run_context.langchain.util.api_key_error_check import ApiKeyErrorCheck  # noqa: E402
 from neuro_san.message.processors.message_processor import MessageProcessor  # noqa: E402
 from neuro_san.message.types.chat_message_type import ChatMessageType  # noqa: E402
 from neuro_san.message.types.chat_message_type_util import ChatMessageTypeUtil  # noqa: E402
 
 from process_interface import paths  # noqa: E402
 from process_interface.ingestion.extractors import stage_attachments_to_directory  # noqa: E402
+from process_interface.llm_errors import credit_exhausted_message, is_credit_exhausted_message  # noqa: E402
+from process_interface.long_calls import keep_awake  # noqa: E402
 from process_interface.run_lock import (  # noqa: E402
     force_clear_pipeline_lock,
     peek_pipeline_lock,
@@ -193,6 +196,7 @@ from coded_tools.common.artifact_downloads import (  # noqa: E402
 )
 from process_interface.iac.generation import IAC_ZIP_FILENAME, iac_zip_exists  # noqa: E402
 from process_interface.docgen.derived_artifacts import ensure_derived_artifact  # noqa: E402
+from coded_tools.common import model_call_limit  # noqa: E402
 from coded_tools.common.long_running_jobs import JobTracker  # noqa: E402
 from coded_tools.common.pipeline_lock import PIPELINE_LOCK_TOKEN_KEY  # noqa: E402
 from process_interface.agentic_web import (  # noqa: E402
@@ -551,46 +555,49 @@ def _dedupe_doubled_answer(text: Optional[str]) -> Optional[str]:
     return text
 
 
-# Confirmed directly against a real run: neuro-san's own run_context_
-# runnable.py catches a model-provider exception and returns it as a
-# normal chat response string shaped "Error from <agent>: Agent stopped
-# due to exception Error calling model '<model>' (RESOURCE_EXHAUSTED):
-# 402 RESOURCE_EXHAUSTED. {'error': {... 'message': 'Your prepayment
-# credits are depleted...'}}" -- a raw, nested, nearly-unreadable
-# exception repr/JSON blob, not a raised Python exception, so neither
-# this file's own `except Exception` turn-handlers nor the web routes'
-# 500-error paths ever see it; it looks exactly like a normal answer to
-# every caller downstream. The failure itself is real and the fix is
-# always the same (go top up credits) -- there is nothing conversational
-# an agent could usefully add on retry, so this is worth recognizing and
-# replacing with one clear, actionable sentence instead of relaying the
-# raw blob as if it were the agent's own reply.
-_LLM_CREDITS_EXHAUSTED_MARKERS = ("prepayment credits are depleted",)
+# neuro-san catches a model provider's exception itself and returns text that
+# looks like a normal answer, so no `except` in this file ever sees it. For an
+# account without credit that text is either the raw nested error or, for the
+# wordings neuro-san knows, generic advice to check GOOGLE_API_KEY, which hides
+# the real cause (confirmed in a live run: Gemini answered "402 ... Your
+# prepayment credits are depleted"). The provider's own words exist only where
+# neuro-san classifies the exception, so the clear message is made there.
+def _report_exhausted_credit_clearly() -> None:
+    """Makes neuro-san's API key check answer with our message when the real cause is an empty balance."""
+    original = ApiKeyErrorCheck.check_for_api_key_exception
+    if getattr(original, "_reports_credit", False):
+        return
+
+    def check(exception: Exception) -> Optional[str]:
+        return credit_exhausted_message(exception) or original(exception)
+
+    check._reports_credit = True
+    ApiKeyErrorCheck.check_for_api_key_exception = staticmethod(check)
+
+
+_report_exhausted_credit_clearly()
+model_call_limit.install(notify=lambda message: display_text(f"[Action]: {message}"))
 
 
 def _friendly_llm_failure_message(text: Optional[str]) -> Optional[str]:
-    """Returns a clean, actionable message in place of a known,
-    not-recoverable-by-retrying LLM-provider failure (billing/prepaid
-    credits exhausted) buried inside one of neuro-san's own "Agent
-    stopped due to exception ..." response strings. Returns None for
-    anything else (a genuine answer, or a different kind of failure) so
-    the caller falls back to displaying the original text unchanged --
-    deliberately narrow (one confirmed, specific failure signature),
-    not a general "this looks like an error" heuristic, which would risk
-    mangling a legitimate answer that happens to mention one of these
-    words in passing (e.g. a question about cloud resource exhaustion as
-    an NFR topic)."""
-    if not text or "Agent stopped due to exception" not in text:
+    """The clear out-of-credit message for a turn that ended in that failure,
+    or None for anything else. An agent may have put words around either
+    form. Only text that carries neuro-san's own error wording or our own
+    headline counts, so an answer that merely discusses quotas or
+    RESOURCE_EXHAUSTED is left alone."""
+    if not text:
         return None
-    if any(marker in text for marker in _LLM_CREDITS_EXHAUSTED_MARKERS) or (
-        "RESOURCE_EXHAUSTED" in text and "402" in text
-    ):
-        return (
-            "The LLM provider account has run out of prepaid credits, so this turn could not "
-            "complete. Top up credits at https://ai.studio/projects, then try again -- see "
-            "https://ai.google.dev/gemini-api/docs/billing#prepay for details."
-        )
-    return None
+    if is_credit_exhausted_message(text):
+        return text
+    if "Agent stopped due to exception" not in text:
+        return None
+    return credit_exhausted_message(text)
+
+
+_SCRIPT_STOPPED_FOR_CREDIT = (
+    "[Action]: Stopped the script here, because every later request would fail for the same reason. "
+    "The remaining lines, including shell commands, were not run."
+)
 
 
 class ChatSession:
@@ -1083,6 +1090,12 @@ async def handle_logical_line(
         display_text(f"[user-file]: {line}")
     try:
         response = await asyncio.to_thread(session_holder[0].send, line)
+        if is_credit_exhausted_message(response):
+            display_text(f"[ArchitectBot]: {response}", kind="error")
+            if echo_input:  # a script: later lines can delete files that the failed requests should have put back
+                display_text(_SCRIPT_STOPPED_FOR_CREDIT, kind="error")
+                sys.exit(1)
+            return False
         display_text(f"[ArchitectBot]: {response or '[No final response]'}")
     except Exception as e:
         display_text(f"An error occurred: {e}", kind="error")
@@ -1157,8 +1170,9 @@ async def process_file(file_path: str, agent_name: str) -> None:
     each logical line (honoring "\\" continuation) to the agent in turn,
     recognizing the same control lines as the interactive REPL."""
     try:
-        with open(file_path, "r", encoding="utf-8-sig"):
-            pass
+        # Read in full before the first line runs: a script edited during a long run must not change it halfway.
+        with open(file_path, "r", encoding="utf-8-sig") as f:
+            raw_lines = f.readlines()
     except Exception as e:
         display_text(f"Error opening file '{file_path}': {e}", kind="error")
         sys.exit(1)
@@ -1166,9 +1180,9 @@ async def process_file(file_path: str, agent_name: str) -> None:
     session_holder: List[ChatSession] = [ChatSession(agent_name)]
 
     try:
-        with open(file_path, "r", encoding="utf-8-sig") as f:
+        if raw_lines:
             continuation_parts: List[str] = []
-            for raw_line in f:
+            for raw_line in raw_lines:
                 bare = raw_line.rstrip("\n").rstrip("\r")
                 if bare.rstrip().endswith("\\"):
                     continuation_parts.append(bare.rstrip()[:-1].strip())
@@ -1192,6 +1206,9 @@ async def process_single_prompt(prompt: str, agent_name: str) -> None:
     session = ChatSession(agent_name)
     try:
         response = await asyncio.to_thread(session.send, prompt)
+        if is_credit_exhausted_message(response):
+            display_text(f"[ArchitectBot]: {response}", kind="error")
+            sys.exit(1)
         display_text(f"[ArchitectBot]: {response or '[No final response]'}")
     except Exception as e:
         display_text(f"An error occurred: {e}", kind="error")
@@ -3573,10 +3590,12 @@ async def run_cli() -> None:
     )
 
     if args.file:
+        keep_awake()
         await process_file(args.file, args.agent)
         return
 
     if args.input:
+        keep_awake()
         await process_single_prompt(args.input, args.agent)
         return
 

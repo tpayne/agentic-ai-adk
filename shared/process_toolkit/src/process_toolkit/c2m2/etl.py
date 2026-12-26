@@ -37,6 +37,7 @@ def etl_merge_c2m2_extractions(
     base_data: Optional[Dict[str, Any]] = None,
     persist: bool = True,
     expected_chunk_count: Optional[int] = None,
+    read_source_directory: bool = True,
 ) -> Dict[str, Any]:
     return _merge(
         C2M2_SPEC,
@@ -48,4 +49,5 @@ def etl_merge_c2m2_extractions(
         base_data=base_data,
         persist=persist,
         expected_chunk_count=expected_chunk_count,
+        read_source_directory=read_source_directory,
     )

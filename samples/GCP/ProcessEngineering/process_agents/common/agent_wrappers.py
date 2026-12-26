@@ -15,6 +15,8 @@ from google.adk.agents import LlmAgent, Agent
 from google.adk.models.lite_llm import LiteLlm
 from google.genai import types
 
+from process_interface.long_calls import wall_clock_limit
+
 from .utils import (
     getProperty,
     load_instruction,
@@ -136,11 +138,20 @@ def _is_cache_eviction_error(exc: BaseException) -> bool:
     return any(marker in text for marker in _CACHE_EVICTED_MARKERS)
 
 
+class _MalformedReply(Exception):
+    """Gemini reported its own reply as malformed and sent nothing else."""
+
+
+def _is_malformed(response) -> bool:
+    code = getattr(response, "error_code", None)
+    return str(getattr(code, "name", code) or "").startswith("MALFORMED") and not getattr(response, "content", None)
+
+
 def _is_retryable_error(exc: BaseException) -> bool:
     """True if `exc` looks transient and worth a backoff-retry: a known
     cache-eviction 403, a status code in _RETRYABLE_STATUS_CODES, or -- when
     no status code is available -- a message matching _RETRYABLE_MESSAGE_MARKERS."""
-    if _is_cache_eviction_error(exc):
+    if isinstance(exc, _MalformedReply) or _is_cache_eviction_error(exc):
         return True
     code = _status_code_of(exc)
     if code is not None:
@@ -265,16 +276,17 @@ def _wrap_with_retry(model_obj: Any, *, model_name: str) -> Any:
             # budget without ever tripping it. Enforce a real wall-clock
             # deadline for the whole call here instead, so a stalled-but-not-
             # dead stream still gets cut off and retried like any other
-            # transient error.
+            # transient error. It counts real time: time.monotonic() stands
+            # still while a Mac sleeps, so a call it slept through never ended.
             deadline = (
-                time.monotonic() + _model_timeout_s
+                time.time() + _model_timeout_s
                 if MODEL_TIMEOUT_MS is not None else None
             )
             agen = original_fn(current_request, stream=stream)
             try:
                 while True:
                     if deadline is not None:
-                        remaining = deadline - time.monotonic()
+                        remaining = deadline - time.time()
                         if remaining <= 0:
                             raise TimeoutError(
                                 f"Model call for '{model_name}' timed out after "
@@ -282,7 +294,8 @@ def _wrap_with_retry(model_obj: Any, *, model_name: str) -> Any:
                                 "total-call budget)."
                             )
                         try:
-                            response = await asyncio.wait_for(agen.__anext__(), timeout=remaining)
+                            async with wall_clock_limit(remaining):
+                                response = await agen.__anext__()
                         except asyncio.TimeoutError:
                             raise TimeoutError(
                                 f"Model call for '{model_name}' timed out after "
@@ -291,6 +304,9 @@ def _wrap_with_retry(model_obj: Any, *, model_name: str) -> Any:
                             ) from None
                     else:
                         response = await agen.__anext__()
+                    # Such a reply is empty, so the agent's answer would be lost. Two more tries, then it is passed on.
+                    if not yielded_any and attempt < min(2, RETRY_MAX_ATTEMPTS) and _is_malformed(response):
+                        raise _MalformedReply(f"The model sent an unusable reply ({response.error_code}).")
                     yielded_any = True
                     yield response
             except StopAsyncIteration:

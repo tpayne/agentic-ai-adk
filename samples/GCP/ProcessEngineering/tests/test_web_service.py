@@ -753,6 +753,39 @@ class WebServiceChatStreamTest(unittest.TestCase):
         self.assertEqual(events[0]["status"], "progress")
         self.assertEqual(events[-1]["status"], "error")
 
+    CREDIT_ERROR = "402 RESOURCE_EXHAUSTED. {'error': {'code': 402, 'message': 'Your prepayment credits are depleted.'}}"
+
+    def test_an_empty_model_account_is_named_instead_of_an_internal_error(self):
+        with patch.object(self.agent, "_run_chat_turn", AsyncMock(side_effect=RuntimeError(self.CREDIT_ERROR))):
+            response = self.client.post("/chat", json={"query": "hello"}, headers=self._authorized_headers())
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("OUT OF CREDIT", response.get_json()["error"])
+
+        with patch.object(self.agent, "_run_chat_turn", AsyncMock(side_effect=RuntimeError("secret detail"))):
+            response = self.client.post("/chat", json={"query": "hello"}, headers=self._authorized_headers())
+        self.assertEqual((response.status_code, response.get_json()["error"]), (500, "An internal error has occurred."))
+
+    def test_a_script_stops_before_its_later_lines_when_the_account_is_empty(self):
+        class _Runner:
+            def run_async(self, **kwargs):
+                async def fail():
+                    raise RuntimeError(WebServiceChatStreamTest.CREDIT_ERROR)
+                    yield  # noqa: unreachable -- makes this an async generator
+
+                return fail()
+
+        with tempfile.TemporaryDirectory() as folder:
+            script = os.path.join(folder, "script.txt")
+            with open(script, "w", encoding="utf-8") as f:
+                f.write("Import it.\n$ rm -f output/c2m2_data.json\n")
+            with patch.object(self.agent, "init_session_and_runner", AsyncMock(return_value=(_Runner(), "u", "s"))), patch.object(
+                self.agent, "run_shell_command", AsyncMock()
+            ) as shell, patch.object(self.agent, "display_text") as shown, self.assertRaises(SystemExit) as stopped:
+                asyncio.run(self.agent.process_file(script))
+        self.assertEqual(stopped.exception.code, 1)
+        shell.assert_not_called()
+        self.assertTrue(any("OUT OF CREDIT" in str(c) for c in shown.call_args_list))
+
     def test_stream_recovers_with_an_error_event_if_the_turn_never_starts_at_all(self):
         # Regression test: unlike the test above (a failure INSIDE
         # _stream_chat_turn's own body, after its coroutine has already

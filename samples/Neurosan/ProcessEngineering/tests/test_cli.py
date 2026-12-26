@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -485,8 +486,8 @@ class TestFriendlyLlmFailureMessage:
         friendly = cli._friendly_llm_failure_message(self.REAL_FAILURE_TEXT)
         assert friendly is not None
         assert "RESOURCE_EXHAUSTED" not in friendly
-        assert "ai.studio/projects" in friendly
-        assert "credits" in friendly.lower()
+        assert "https://aistudio.google.com/billing" in friendly
+        assert "no credit left" in friendly
 
     def test_a_different_agent_exception_is_left_unreplaced(self):
         other_failure = (
@@ -515,7 +516,42 @@ class TestFriendlyLlmFailureMessage:
 
         result = session.send("anything")
         assert "RESOURCE_EXHAUSTED" not in result
-        assert "ai.studio/projects" in result
+        assert "https://aistudio.google.com/billing" in result
+
+    PROVIDER_ERROR = (
+        "Error calling model 'gemini-3-flash-preview' (RESOURCE_EXHAUSTED): 402 RESOURCE_EXHAUSTED. "
+        "{'error': {'code': 402, 'message': 'Your prepayment credits are depleted.'}}"
+    )
+
+    def test_neuro_san_no_longer_blames_the_api_key_for_an_empty_account(self):
+        # neuro-san lists this wording under GOOGLE_API_KEY, so a live run was told to check its key.
+        message = cli.ApiKeyErrorCheck.check_for_api_key_exception(RuntimeError(self.PROVIDER_ERROR))
+        assert message.startswith("OUT OF CREDIT") and "must be correctly set" not in message
+        assert cli._friendly_llm_failure_message(message) == message
+        assert "GOOGLE_API_KEY" in cli.ApiKeyErrorCheck.check_for_api_key_exception(RuntimeError("Gemini: 400 API key not valid"))
+        assert cli.ApiKeyErrorCheck.check_for_api_key_exception(RuntimeError("429 RESOURCE_EXHAUSTED, retry in 4s")) is None
+
+    def test_a_script_stops_before_its_later_lines_and_a_chat_goes_on(self, monkeypatch, tmp_path, capsys):
+        message = cli.credit_exhausted_message(self.PROVIDER_ERROR)
+
+        class _Session:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def send(self, line):
+                return message
+
+        monkeypatch.setattr(cli, "ChatSession", _Session)
+        ran = []
+        monkeypatch.setattr(cli, "run_shell_command", ran.append)
+        script = tmp_path / "script.txt"
+        script.write_text("Import it.\n$ rm -f output/c2m2_data.json\n", encoding="utf-8")
+        with pytest.raises(SystemExit) as stopped:
+            asyncio.run(cli.process_file(str(script), "process_architect"))
+        assert stopped.value.code == 1 and ran == []
+        shown = capsys.readouterr().out
+        assert "OUT OF CREDIT" in shown and "Stopped the script" in shown
+        assert asyncio.run(cli.handle_logical_line("hello", [_Session()], "process_architect")) is False
 
 
 class TestParseAttachments:
@@ -2579,3 +2615,16 @@ def test_saved_chat_history_is_replayed_with_its_original_braces(tmp_path, monke
     session_id = _write_saved_chat(cli, version, saved)
     state = cli._load_persisted_web_chat_state(session_id, "process_architect")
     assert state["chat_context"]["chat_histories"][0]["messages"][0]["text"] == expected
+
+
+def test_script_edited_while_it_runs_is_run_as_it_was(tmp_path, capsys):
+    script = tmp_path / "run.txt"
+    script.write_text("# first\n$ edit it\n# last\n", encoding="utf-8")
+
+    def edit(_line):
+        script.write_text("# a longer new first line\n$ edit it\n# last\n# added\n", encoding="utf-8")
+
+    with patch.object(cli, "run_shell_command", side_effect=edit):
+        asyncio.run(cli.process_file(str(script), "process_architect"))
+    out = capsys.readouterr().out
+    assert out.count("[Comment]") == 2 and "# last" in out and "added" not in out
