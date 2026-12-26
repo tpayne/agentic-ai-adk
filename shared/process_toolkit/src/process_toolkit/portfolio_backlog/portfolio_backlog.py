@@ -245,6 +245,11 @@ def resolve_backlog_currency(backlog: Dict[str, Any]) -> tuple[str, str]:
     return ("USD", "$")
 
 
+def _mentions_uk(backlog: Dict[str, Any]) -> bool:
+    text = json.dumps({k: v for k, v in backlog.items() if k != "holiday_calendar"}, ensure_ascii=False)
+    return bool(re.search(r"£|\bGBP\b|\bUK\b|\bbank holiday|united kingdom|\bbritish\b|\bengland\b|\bscotland\b|\bwales\b", text, re.IGNORECASE))
+
+
 def _assessment_currency(assessment: Dict[str, Any]) -> str:
     """The one currency an assessment states its money in, or "" when it states none or several."""
     named = str((assessment.get("executive_summary") or {}).get("currency") or "").strip().upper()
@@ -1919,6 +1924,20 @@ def save_portfolio_backlog(
                     or (isinstance(entry, str) and entry in all_referenced_traces)
                 ]
 
+        holiday_note = ""
+        # Reviewers have added UK bank holidays to a US dollar remediation plan that nobody asked them for.
+        if (
+            re.match(r"c2m2|nist_csf|finops|itsm_maturity", str(backlog.get("source_artifact") or ""), re.IGNORECASE)
+            and str(backlog.get("holiday_calendar") or "").lower() == "uk" and not _mentions_uk(backlog)
+            and not (isinstance(req_summary, dict) and req_summary.get("holiday_calendar"))
+        ):
+            logger.info("save_portfolio_backlog: dropped holiday_calendar=uk, which nothing in this backlog calls for")
+            backlog.pop("holiday_calendar")
+            holiday_note = (
+                " UK bank holidays were left out, because nothing in this backlog mentions the UK. "
+                "If the user asked for them, pass holiday_calendar=\"uk\" to the project plan export."
+            )
+
         # Capture holiday_calendar if in requirements summary or implied by currency / UK terms
         if not backlog.get("holiday_calendar"):
             if isinstance(req_summary, dict) and req_summary.get("holiday_calendar"):
@@ -1975,7 +1994,7 @@ def save_portfolio_backlog(
             f"workbook generated at {workbook_path} "
             f"({len(work_items)} work items, {len(backlog['epics'])} epics, "
             f"{counts['Feature']} features, {counts['Story']} stories). "
-            f"Epics by WSJF: {ranked_epics}."
+            f"Epics by WSJF: {ranked_epics}.{holiday_note}"
         )
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         # WARNING, not DEBUG: every rejection costs the caller a full regeneration,

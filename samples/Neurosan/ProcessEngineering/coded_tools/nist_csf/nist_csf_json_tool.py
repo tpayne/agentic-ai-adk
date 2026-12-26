@@ -67,7 +67,8 @@ class DiagnoseNistCsfMissingFieldsCodedTool(CodedTool):
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         payload = args.get("json_content")
         persisted = load_master_nist_csf_json()
-        if not isinstance(payload, dict) or not payload:
+        # A copy the model typed itself is usually incomplete, so a saved assessment wins.
+        if not isinstance(payload, dict) or not payload or ((persisted or {}).get("document_metadata") or {}).get("organization_name"):
             payload = persisted
         return diagnose_nist_csf_missing_fields(payload)
 

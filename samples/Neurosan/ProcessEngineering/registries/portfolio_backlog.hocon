@@ -323,7 +323,7 @@ resourcing realism, and goal satisfaction.
    - Delivery roles and allocations must match project requirements using exact full role titles (e.g. "Programme Delivery Manager", "Lead Business Analyst", "Business Analyst", "Solution Architect"), avoiding shorthand acronyms.
    - Verify effort_mix values on rate_card are clean and symmetric (e.g. 0.1667, 0.3333, 0.3333, 0.1667), summing strictly to 1.0 without precision rounding skew.
    - Story-specific resource allocations must reflect realistic activity splits, and rate_card rates must align with role daily rates.
-   - Capture `holiday_calendar="uk"` when UK public or bank holidays are requested.
+   - Capture `holiday_calendar="uk"` when UK public or bank holidays are requested by the user. Never ask for a holiday calendar the user did not request.
    - Objective, vendor-neutral evaluation when comparing external platforms or tools.
 
 # AUDIT OUTCOME & FEEDBACK CONTRACT

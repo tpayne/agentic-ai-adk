@@ -580,3 +580,13 @@ def test_milestones_fall_at_the_end_of_their_phase(tmp_path, monkeypatch, source
         assert at(f"Phase {n} complete", "Finish") == at(f"Build {n}", "Finish") == at(f"Phase {n}: Step", "Finish")
         assert at(f"Phase {n}: Step", "Start") == at(f"Build {n}", "Start")
     assert at("Phase 2: Step", "Start") > at("Phase 1 complete", "Finish")
+
+
+@pytest.mark.parametrize("summary, kept", [("Remediation plan.", False), ("Remediation plan for our UK offices.", True)])
+def test_uk_holidays_need_a_reason(tmp_path, monkeypatch, summary, kept):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("nist_csf_assessment", "Northstar", ["GV.OC", "PR.AA"], ["PR.AT", "RC.RP"], ["Security Architect", "SOC Analyst"])
+    backlog.update(summary=summary, holiday_calendar="uk", currency="USD")
+    result = save_portfolio_backlog(backlog)
+    assert result.startswith("SUCCESS") and ("UK bank holidays were left out" in result) is not kept
+    assert (load_portfolio_backlog().get("holiday_calendar") == "uk") is kept

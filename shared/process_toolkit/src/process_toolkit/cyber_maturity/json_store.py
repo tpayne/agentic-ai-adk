@@ -15,7 +15,7 @@ from process_toolkit.schema.template_loader import load_template_file, validate_
 from .areas import convert_former_items, find_item
 from .field_names import unused_content, use_standard_field_names
 from .practice_evaluation import response_issues
-from .spec import CyberFrameworkSpec
+from .spec import CYBER_DIMENSION_KEYS, CyberFrameworkSpec
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityJson")
 
@@ -300,6 +300,8 @@ def diagnose_missing_fields(
 ) -> Dict[str, Any]:
     """Inspects current cybersecurity assessment JSON and returns completion %,
     missing areas, and guided discovery interview questions."""
+    from .areas import resolve_areas
+    from .interview import interview_overview
     from .practice_evaluation import captured_responses
     from .validation import has_captured_value
 
@@ -316,11 +318,22 @@ def diagnose_missing_fields(
     }
     covered |= {spec.practice_by_id[p.item_id].domain_key for p in spec.sub_practices if p.id in captured_responses(spec, json_content)}
 
+    # A guided interview about three categories is not incomplete because nobody asked about the others.
+    interview = interview_overview(spec, json_content)
+    in_scope: Optional[set] = None
+    if interview and interview["scope"] != ["full framework"]:
+        domains, items, _ = resolve_areas(spec, interview["scope"])
+        in_scope = (domains | {spec.practice_by_id[i].domain_key for i in items}) or None
+
     missing_areas: List[str] = []
     guided_questions: List[Dict[str, Any]] = []
-    completed = 0
+    completed = total = 0
 
     for area_name, q_text, target_fields in spec.diagnostic_checks:
+        about = {tf.split(".")[1] for tf in target_fields if tf.startswith(f"{spec.domains_key}.")}
+        if in_scope is not None and about and not about & in_scope:
+            continue
+        total += 1
         is_done = any(
             has_captured_value(_get_nested(json_content, tf)) or (tf.startswith(f"{spec.domains_key}.") and tf.split(".")[1] in covered)
             for tf in target_fields
@@ -335,7 +348,19 @@ def diagnose_missing_fields(
                 "target_fields": list(target_fields),
             })
 
-    total = len(spec.diagnostic_checks)
+    if interview and interview["complete"]:
+        guided_questions = []  # nothing is left to ask in the agreed scope
+    rated_items = [
+        {"id": item.id, "name": item.name, "score": r["current_score"], "level": spec.level_title(spec.score_to_level_fn(float(r["current_score"])))}
+        for r in json_content.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("assessed") is not False and isinstance(r.get("current_score"), (int, float))
+        for item in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if item
+    ]
+    has_dimensions = any(
+        isinstance(r, dict) and any(
+            has_captured_value((r.get("current_dimensions") or {}).get(k)) or has_captured_value(r.get(f"{k}_current")) for k in CYBER_DIMENSION_KEYS
+        ) for r in json_content.get("dimension_assessments") or []
+    )
     completion_pct = round((completed / total) * 100.0, 1) if total else 0.0
     return {
         "completion_percentage": completion_pct,
@@ -343,6 +368,9 @@ def diagnose_missing_fields(
         "total_areas": total,
         "missing_areas": missing_areas,
         "guided_questions": guided_questions,
+        "rated_items": rated_items,
+        "chart_views_with_data": [*(["gauge", "heatmap"] if rated_items else []), *(["radar"] if has_dimensions else [])],
+        **({"guided_interview": interview} if interview else {}),
     }
 
 

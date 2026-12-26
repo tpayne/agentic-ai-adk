@@ -258,15 +258,28 @@ def unknown_ids_in_text(spec: CyberFrameworkSpec, text: str) -> List[str]:
 
 
 def item_scores_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, float]:
-    """Current scores stated for whole items, such as "set PR.AT to a score of 2.0" or "ASSET-3 is MIL2"."""
+    """Current scores stated for whole items, such as "set PR.AT to a score of 2.0", "PR.AT category score 2.0" or "ASSET-3 is MIL2"."""
     ids = "|".join(re.escape(p.id) for p in sorted(spec.practices, key=lambda p: -len(p.id)))
-    pattern = re.compile(
-        rf"(?<![A-Za-z0-9.-])({ids})(?![A-Za-z0-9]|-\d)(?:\s*\([^)]*\))?(?:\s+(?:current\s+)?(?:score|rating))?\s*(?:to|at|is|as|=|:)\s*"
-        rf"(?:an?\s+)?(?:(?:score|rating)(?:\s+of)?\s+)?(?:tier|mil)?[\s-]*(\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|(?!(?:and|but|with|for|in|on|because|since|based)\b)[A-Za-z]))",
-        re.IGNORECASE,
+    item = rf"(?<![A-Za-z0-9.-])(?P<id>{ids})(?![A-Za-z0-9]|-\d|\.\d)(?:\s*\([^)]*\))?"
+    noun = r"(?:(?:csf|practice|current|maturity)[\s_]+)*(?:category|objective|practice)"
+    scale = r"(?:(?:current|maturity)[\s_]+)*(?:score|rating|maturity|tier|mil|level)"
+    # A bare number is a score only at the end of its phrase: not "92%", "3 years" or "2.0.1".
+    number = r"(?P<score>\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|(?!(?:and|but|with|for|in|on|because|since|based)\b)[A-Za-z]))"
+    link = r"(?:to|at|is|as|of|=|:)"
+    value = rf"(?:an?\s+)?(?:{scale}\s*(?:of\s+)?)?[\s-]*{number}"
+    patterns = (
+        rf"{item}(?:\s+{noun})?(?:\s+{scale})?(?:\s+from\s+(?:{scale}\s*)?\d+(?:\.\d+)?)?\s*{link}\s*{value}",
+        rf"{item}(?:\s+{noun})?\s+{scale}\s*{number}",
+        rf"\b(?:rate|score)\s+(?:{noun}\s+)?{item}\s+{number}",
+        rf"\bgive\s+(?:{noun}\s+)?{item}\s+{value}",
+        rf"\b{scale}\s+(?:of\s+)?{number}\s+(?:for|to|on)\s+(?:{noun}\s+)?{item}",
     )
     known = {p.id.lower(): p.id for p in spec.practices}
-    return {known[m.group(1).lower()]: float(m.group(2)) for m in pattern.finditer(text or "")}
+    out: Dict[str, float] = {}
+    for pattern in patterns:
+        for m in re.finditer(pattern, text or "", re.IGNORECASE):
+            out.setdefault(known[m.group("id").lower()], float(m.group("score")))
+    return out
 
 
 def practices_for_items(spec: CyberFrameworkSpec, data: Dict[str, Any], item_ids: Iterable[str]) -> List[Dict[str, Any]]:

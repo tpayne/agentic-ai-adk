@@ -111,7 +111,7 @@ def test_a_typed_score_is_applied_or_explained():
     assert res["item_ratings"][0]["score"] == 3.5
     assert len(res["warnings"]) == 1 and "was not used" in res["warnings"][0]
     assert update_assessment(NIST_CSF_SPEC, "Set PR.AT to 5", **QUIET)["status"] == "ERROR"
-    assert "do not report it as done" in update_assessment(NIST_CSF_SPEC, "Make it better", **QUIET)["warnings"][0]
+    assert update_assessment(NIST_CSF_SPEC, "Make it better", **QUIET)["status"] == "NOT_APPLIED"
 
 
 @BOTH
@@ -149,7 +149,8 @@ def test_backlog_keeps_currency_and_traces_answered_subcategories(tmp_path, mone
     from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
     message = build_portfolio_backlog_project_plan(start_date="2027-01-11")
     assert "starts 2027-01-11, finishes 2027-" in message and f"Currency: {expected}" in message
-    assert "Milestones: 0." in message and "UK bank holidays are non-working" in message
+    # UK holidays belong in a sterling plan; in a dollar one that never mentions the UK, nobody asked for them.
+    assert "Milestones: 0." in message and ("UK bank holidays are non-working" in message) is (expected == "GBP")
 
 
 def test_plan_for_phased_epics_has_gates_and_official_ids_resolve(tmp_path):
@@ -370,3 +371,106 @@ def test_a_kpi_kept_in_one_place_covers_its_domain(spec):
     update_assessment(spec, exclude_areas=[domain], **QUIET)
     data = json_store.load_master_json(spec)
     assert domain not in data[spec.domains_key] and field not in data["operational_kpis"]
+
+
+# --- fourth live run --------------------------------------------------------
+
+@BOTH
+@pytest.mark.parametrize("text", [
+    "Set category {i} to a score of 2.0.", "Update {i} category to score of 2.0", "Set {i} category score to 2.0.", "Set {i} current_score to 2.0",
+    "{i} category to {level} 2", "Change {i} score from 3.5 to 2.0", "Give {i} a score of 2.0", "Rate {i} 2.0", "Record a score of 2.0 for {i}", "{i} score 2.0",
+])
+def test_a_score_is_recognized_however_it_is_worded(spec, text):
+    item = spec.practices[4].id
+    level = "Tier" if spec is NIST_CSF_SPEC else "MIL"
+    assert item_scores_from_text(spec, text.format(i=item, level=level)) == {item: 2.0}
+
+
+@BOTH
+@pytest.mark.parametrize("text", ["{i} is 92% complete", "{i} is 2 years old", "{s} is fully implemented", "{i} has 3 gaps", "We reviewed {i} on 2.0.1 systems"])
+def test_other_numbers_are_not_scores(spec, text):
+    assert item_scores_from_text(spec, text.format(i=spec.practices[4].id, s=spec.sub_practices[0].id)) == {}
+
+
+@BOTH
+def test_unusual_rows_rate_the_item_and_an_empty_update_is_not_a_success(spec):
+    _, others = _answered(spec)
+    for row in ({spec.item_name_field: others[0], "score": 3.0}, {"category_id": others[0], "tier": 3}, {others[0]: 3.0}):
+        update_assessment(spec, item_updates=[{"id": others[0], "current_score": 1.0}], **QUIET)
+        assert update_assessment(spec, item_updates=[row], **QUIET)["item_ratings"][0]["score"] == 3.0
+    before = json_store.load_master_json(spec)
+    res = update_assessment(spec, "Make it better please", **QUIET)
+    assert res["status"] == "NOT_APPLIED" and res["saved"] is False and "structured update" in res["message"]
+    assert json_store.load_master_json(spec) == before
+    res = update_assessment(spec, "Regenerate the report from the saved assessment", **QUIET)
+    assert res["status"] == "SUCCESS" and "rebuilt from the saved assessment" in res["warnings"][0]
+
+
+@BOTH
+def test_the_wording_of_notes_does_not_move_a_saved_assessments_rating(spec):
+    _save(spec, operational_kpis={"mfa_coverage_percentage": "80%", "mttd_hours": "14 hrs"})
+    plain = suggest_rating(spec)["overall_suggested_score"]
+    assert suggest_rating(spec, interview_notes="Manual, ad-hoc and overdue backlog, inconsistent spreadsheets")["overall_suggested_score"] == plain
+
+
+@BOTH
+def test_the_question_comes_ready_to_show(spec):
+    vendor, identity, recovery = STEPS[spec.schema_type]
+    scope = ["GV.SC", "PR.AA", "RC.RP"] if spec is NIST_CSF_SPEC else ["THIRD-PARTIES", "ACCESS", "RESPONSE"]
+    res = record_interview_response(spec, response_status="start", organization_name="Harbor Mutual Bank", scope_areas=scope)
+    question = res["next_question"]
+    assert question["question"] in res["question_text"] and question["area_label"] in res["question_text"]
+    if spec is NIST_CSF_SPEC:
+        assert all(f"{p['id']}: {p['practice']}" in res["question_text"] for p in question["practices"])
+    record_interview_response(spec, answer_text=VENDORS)
+    record_interview_response(spec, response_status="not_known", answer_text=PAM)
+    record_interview_response(spec, response_status="not_applicable", answer_text=RECOVERY)
+
+    # Resumed in a new session: nothing is left, and nothing outside the scope is offered.
+    done = next_assessment_question(spec)
+    assert done["status"] == "COMPLETE" and "Nothing is left to ask" in done["message"]
+    labels = {st["step_id"]: st["area_label"] for st in spec.interview_steps}
+    assert done["not_known_areas"] == [labels[identity]] and done["not_applicable_areas"] == [labels[recovery]]
+    gaps = json_store.diagnose_missing_fields(spec)
+    assert gaps["guided_interview"]["complete"] and gaps["guided_questions"] == []
+    assert gaps["total_areas"] < len(spec.diagnostic_checks)
+
+
+@BOTH
+def test_an_interview_for_another_organization_starts_empty(spec):
+    from process_toolkit.assessment.baselines import list_assessment_baselines
+
+    _answered(spec)
+    res = record_interview_response(spec, response_status="start", organization_name="Harbor Mutual Bank")
+    assert res["previous_assessment_kept"]["organization"] == "Acme"
+    data = json_store.load_master_json(spec)
+    assert data["document_metadata"]["organization_name"] == "Harbor Mutual Bank" and not data[spec.responses_key]
+    assert "Acme" in str(list_assessment_baselines(spec.schema_type))
+    # The same organization keeps its assessment.
+    _answered(spec)
+    assert "previous_assessment_kept" not in record_interview_response(spec, response_status="start", organization_name="ACME Inc")
+    assert json_store.load_master_json(spec)[spec.responses_key]
+
+
+@BOTH
+def test_the_diagnosis_lists_ratings_by_official_name_and_charts_with_data(spec):
+    item, others = _answered(spec)
+    gaps = json_store.diagnose_missing_fields(spec)
+    assert {r["id"]: r["name"] for r in gaps["rated_items"]} == {i: spec.practice_by_id[i].name for i in (item, *others)}
+    assert gaps["chart_views_with_data"] == ["gauge", "heatmap"]
+    update_assessment(spec, dimension_updates=[{"domain": spec.domains[0].display_name, "governance": 2.0}], **QUIET)
+    assert json_store.diagnose_missing_fields(spec)["chart_views_with_data"] == ["gauge", "heatmap", "radar"]
+
+
+@pytest.mark.parametrize("required", [
+    {"nist_csf_review_status": "APPROVED"}, {"target": "nist_csf_review_status: APPROVED"},
+    {"required": {"nist_csf_review_status": "APPROVED"}}, {"condition": "nist_csf_review_status=APPROVED"},
+])
+def test_an_approved_review_stops_the_loop(required):
+    from process_toolkit.loop_control import evaluate_loop_stop
+
+    def verdict(state):
+        return evaluate_loop_stop(loop_count=1, max_iterations=2, hard_stop=False, approval_state=state, required_approvals=required).verdict
+
+    assert verdict({"nist_csf_review_status": "APPROVED"}) == "STOP"
+    assert verdict({}) == verdict({"nist_csf_review_status": "REVISION REQUIRED"}) == "CONTINUE"

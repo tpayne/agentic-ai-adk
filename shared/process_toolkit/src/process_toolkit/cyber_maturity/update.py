@@ -223,6 +223,27 @@ _LIST_INPUTS = {
 }
 
 
+def _plain_item_row(spec: CyberFrameworkSpec, row: Any) -> Any:
+    """An item row under its usual names: {"category": "PR.AT", "score": 2} and {"PR.AT": 2} both rate PR.AT."""
+    if not isinstance(row, dict):
+        return row
+    if len(row) == 1:
+        (key, value), = row.items()
+        if find_item(spec, key) and not isinstance(value, (dict, list)):
+            return {"id": find_item(spec, key).id, "current_score": value}
+    out = dict(row)
+    for alias in ("category_id", "practice_id", "objective_id", "item_id", "objective", "category", "practice"):
+        item = find_item(spec, out.get(alias)) if isinstance(out.get(alias), str) else None
+        if item and not find_item(spec, out.get("id")):
+            out["id"] = item.id
+    for alias in ("score", "rating", "tier", "mil", "maturity_score"):
+        if out.get("current_score") in (None, "") and isinstance(out.get(alias), (int, float, str)):
+            number = re.fullmatch(r"\s*(?:tier|mil)?\s*(\d+(?:\.\d+)?)\s*", str(out[alias]), re.IGNORECASE)
+            if number:
+                out["current_score"] = float(number.group(1))
+    return out
+
+
 def _leading_id(ids: Iterable[str], path: str) -> tuple:
     """The ID a path starts with, and what follows it. IDs contain dots themselves, e.g. "PR.AT.current_score"."""
     for i in sorted(ids, key=len, reverse=True):
@@ -551,13 +572,14 @@ def update_assessment(
     given_fields, given_rows, field_problems = sort_field_updates(spec, data, field_updates)
     field_updates = given_fields if isinstance(field_updates, dict) else None
     item_updates = [*(item_updates or []), *given_rows.get("item_updates", [])]
+    item_updates = [_plain_item_row(spec, row) for row in item_updates]
     dimension_updates = [*(dimension_updates or []), *given_rows.get("dimension_updates", [])]
     findings_to_add = [*(findings_to_add or []), *given_rows.get("findings_to_add", [])]
     recommendations_to_add = [*(recommendations_to_add or []), *given_rows.get("recommendations_to_add", [])]
     interview_updates = [*(interview_updates or []), *given_rows.get("interview_updates", [])]
     logger.info(
-        "%s update: request=%d chars, fields=%s, items=%s, dimensions=%d, exclude=%s, include=%s, filter_uncovered=%s",
-        spec.short_name, len(update_request or ""), sorted(field_updates or {}),
+        "%s update: request=%r, fields=%s, items=%s, dimensions=%d, exclude=%s, include=%s, filter_uncovered=%s",
+        spec.short_name, (update_request or "")[:200], sorted(field_updates or {}),
         [_row_name(spec, u) or u.get("id") for u in item_updates if isinstance(u, dict)], len(dimension_updates),
         exclude_areas or [], include_areas or [], filter_uncovered,
     )
@@ -614,6 +636,7 @@ def update_assessment(
                             validation_errors.append(err)
 
     if validation_errors:
+        logger.info("%s update refused: %s", spec.short_name, "; ".join(validation_errors))
         return {
             "status": "ERROR",
             "error": "; ".join(validation_errors),
@@ -810,10 +833,24 @@ def update_assessment(
             return {"status": "ERROR", "error": " ".join(unknown), "validation_errors": unknown, "saved": False}
         warnings += unknown
         if data == original and not warnings:
+            files_only = bool(re.search(r"\b(?:re-?generat|re-?build|re-?creat|re-?export|refresh)", update_request, re.IGNORECASE))
+            if not (updated_fields or filter_uncovered or exclude_areas or include_areas or files_only):
+                first = spec.practices[0].id
+                logger.info("%s update: no value recognized", spec.short_name)
+                return {
+                    "status": "NOT_APPLIED",
+                    "saved": False,
+                    "message": (
+                        "No value was recognized in this request, so nothing changed. Call this tool again now with the value as a structured update, "
+                        f"for example field_updates={{\"{spec.items_key}.{first}.current_score\": 2.0}}. Do not ask the user to rephrase it."
+                    ),
+                    "pruned": pruned,
+                    "warnings": ["Nothing changed: no value was recognized in this request."],
+                }
             warnings.append(
                 "Nothing changed: the saved assessment already has these values." if updated_fields else
-                "Nothing was removed: no area matched this scope filter." if filter_uncovered or exclude_areas or include_areas else
-                "Nothing changed: no value was recognized in this request, so do not report it as done. Send it again as structured updates."
+                "No rating or value changed; the files were rebuilt from the saved assessment." if files_only else
+                "Nothing was removed: no area matched this scope filter."
             )
 
     # 9. Sync typed executive numbers
@@ -822,6 +859,7 @@ def update_assessment(
     # 10. Recalculate & persist
     recalculate_maturities_and_score(spec, data, before=before, updated_fields=updated_fields)
     if not_used and _ratings(spec, data) == _ratings(spec, original) and all(f.startswith(f"{spec.items_key}.") for f in updated_fields):
+        logger.info("%s update not applied: %s", spec.short_name, " ".join(warnings))
         # Called a success, this gets reported to the user as "the score is now 2.0".
         return {
             "status": "NOT_APPLIED",

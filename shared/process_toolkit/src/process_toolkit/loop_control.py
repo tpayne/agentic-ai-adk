@@ -17,6 +17,7 @@ approved, not exhausted.
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, Literal
 
@@ -39,6 +40,20 @@ class LoopDecision:
     max_iterations: int
 
 
+def _plain_approvals(required: Any) -> Dict[str, str]:
+    """{"x_review_status": "APPROVED"}, also when a model wrapped it, e.g. {"target": "x_review_status: APPROVED"}.
+
+    Read literally, a wrapped condition never matches and an approved document goes through another revision."""
+    out: Dict[str, str] = {}
+    for key, value in (required or {}).items():
+        if isinstance(value, dict):
+            out.update(_plain_approvals(value))
+            continue
+        pair = re.fullmatch(r"\W*(\w+_status)\W+([A-Z][A-Z _]*[A-Z])\W*", value) if isinstance(value, str) and not str(key).endswith("_status") else None
+        out.update({pair.group(1): pair.group(2)} if pair else {key: value})
+    return out
+
+
 def evaluate_loop_stop(
     *,
     loop_count: int,
@@ -47,6 +62,7 @@ def evaluate_loop_stop(
     approval_state: Dict[str, Any],
     required_approvals: Dict[str, str],
 ) -> LoopDecision:
+    required_approvals = _plain_approvals(required_approvals)
     decision = _evaluate_loop_stop(
         loop_count=loop_count, max_iterations=max_iterations, hard_stop=hard_stop,
         approval_state=approval_state, required_approvals=required_approvals,

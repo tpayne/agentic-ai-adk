@@ -1291,6 +1291,10 @@ def suggest_rating(
     neg_cues = len(re.findall(r"\b(?:ad[\s-]hoc|manual|spreadsheet|no\s+(?:formal|annual|regular|periodic)|overdue|backlog|informal|untracked|inconsistent|untested|siloed)\b", notes, re.IGNORECASE))
     pos_cues = len(re.findall(r"\b(?:automated|zero[\s-]trust|continuous|tested\s+quarterly|24x7\s+soc|immutable\s+backup|policy[\s-]as[\s-]code)\b", notes, re.IGNORECASE))
     qual_adj = max(-0.4, min(0.4, (pos_cues - neg_cues) * 0.12))
+    if has_saved and not json_content:
+        # The notes sent along with a saved assessment are usually an agent's own summary of it. Its choice of words
+        # must not move the rating, or the same data gets a different one each time.
+        qual_adj = 0.0
 
     # Extract any self-rated score mentioned in notes (prefer explicit decimal / fraction over MIL2 or Tier 3 digit)
     self_note_score: Optional[float] = None

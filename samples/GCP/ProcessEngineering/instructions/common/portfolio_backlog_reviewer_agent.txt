@@ -76,7 +76,7 @@ Evaluate the loaded backlog against the following strict quality criteria:
    - Story-specific resource allocations must reflect realistic activity splits, and rate_card rates must align with role daily rates.
    - Align unit/daily rates, effort calculations, and cost rollups in `rate_card` so financial figures do not
      contradict the rest of the backlog or downstream workbook exports.
-   - Capture `holiday_calendar="uk"` when UK public or bank holidays are requested.
+   - Capture `holiday_calendar="uk"` when UK public or bank holidays are requested by the user. Never ask for a holiday calendar the user did not request.
 
 # AUDIT OUTCOME & FEEDBACK CONTRACT
 1. IF ANY CRITERIA FAIL (lazy 1-to-1 duplication, missing goal traceability, vague acceptance criteria,

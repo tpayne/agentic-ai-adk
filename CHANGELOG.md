@@ -54,7 +54,13 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
   * A typed score that practice or subcategory responses override returns `NOT_APPLIED` with the rating that stands.
   * Practice or subcategory responses sent with no interview in progress are saved as an update and return the new rating.
   * A KPI captured in only one of its two places counts as covering its domain, so a scope filter no longer drops that domain.
+  * Fourth live run: scores are recognized in more wordings and row shapes, and an update with no recognizable value returns `NOT_APPLIED` instead of a success. Each update and its outcome is logged.
+  * The suggested rating of a saved assessment no longer depends on how an agent words its notes.
+  * Guided interview: each question comes as ready-to-show text with the subcategories' own wording, a finished interview says that nothing is left to ask, and the completeness check stays within the interview's scope. An interview for another organization starts empty and keeps the saved assessment as a baseline.
+  * The creation pipeline (Neuro SAN) reports the saved ratings with their official names and leaves unrated areas out of charts.
+  * Remediation backlogs drop UK bank holidays that nothing in the backlog calls for.
 * **Project plan milestones** (every backlog): a milestone with no dependency of its own, or alone in a feature, was scheduled on day one and pulled its phase's start date back. It now falls at the end of the work before it.
+* **Review loops**: an approved document no longer goes through another revision when the model wraps the approval condition.
 * **CI**: the Neuro SAN network check starts one process instead of one per network, which failed now and then with "Bad address", and now covers the FinOps, ITSM maturity, C2M2 and NIST CSF networks too.
 * **ITSM executive Q&A** credited a fixed share of savings to self-service and knowledge work whatever the assessment said. It now names the recommendations with the largest captured benefits.
 * **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.

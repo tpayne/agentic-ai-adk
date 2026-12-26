@@ -146,6 +146,63 @@ def _step_practices(
     return {"response_options": list(RESPONSE_OPTIONS), "practices": practices} if practices else {}
 
 
+_MAX_LISTED_PRACTICES = 12
+
+
+def _question_text(spec: CyberFrameworkSpec, question: Dict[str, Any], number: int, total: int) -> str:
+    """The question ready to show. Agents that rewrite it have left it out, or made up what the subcategories say."""
+    lines = [f"**Question {number} of {total}: {question['area_label']}**", "", question["question"]]
+    if question.get("why_it_matters"):
+        lines += ["", f"*Why it matters:* {question['why_it_matters']}"]
+    if question.get("answer_examples"):
+        lines += ["", f"*Example answers:* {question['answer_examples']}"]
+    practices = question.get("practices") or []
+    label = f"{spec.sub_practice_label.lower()} by {spec.sub_practice_label.lower()}"
+    if 0 < len(practices) <= _MAX_LISTED_PRACTICES:
+        lines += ["", f"You can also answer {label} ({', '.join(RESPONSE_OPTIONS)}):"]
+        lines += [f"- {p['id']}: {p['practice']}" + (f" (recorded: {p['response']})" if p.get("response") else "") for p in practices]
+    elif practices:
+        lines += ["", f"You can also answer {label} ({practices[0]['id']} to {practices[-1]['id']})."]
+    return "\n".join(lines)
+
+
+def _step_labels(spec: CyberFrameworkSpec, step_ids: Any) -> List[str]:
+    labels = {st["step_id"]: st["area_label"] for st in spec.interview_steps}
+    return [labels.get(s, s) for s in step_ids or []]
+
+
+def interview_overview(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Where a guided interview stands within its own scope, or None when none was started."""
+    state = data.get("guided_interview_state")
+    if not isinstance(state, dict) or not state.get("started_at"):
+        return None
+    nxt = next_assessment_question(spec, data=data)
+    return {
+        "scope": state.get("scope_areas") or ["full framework"],
+        "complete": nxt["status"] == "COMPLETE",
+        "remaining_areas": nxt.get("remaining_areas") or [],
+        "answered": _step_labels(spec, state.get("answered_steps")),
+        "not_known": _step_labels(spec, state.get("not_known_steps")),
+        "not_applicable": _step_labels(spec, state.get("not_applicable_steps")),
+    }
+
+
+def _set_other_assessment_aside(spec: CyberFrameworkSpec, data: Dict[str, Any], organization_name: str) -> Optional[Dict[str, Any]]:
+    """Starts from an empty assessment when the saved one belongs to another organization, and keeps that one as a baseline.
+
+    Otherwise the new organization would inherit the other one's KPIs, ratings and findings."""
+    saved = get_captured_organization_name(data)
+    old, new = _normalize_scope_text(saved), _normalize_scope_text(organization_name)
+    if not old or not new or old in new or new in old or not has_any_captured_assessment_data(spec, data):
+        return None
+    from process_toolkit.assessment.baselines import save_assessment_baseline
+
+    kept = save_assessment_baseline(spec.schema_type, f"{saved} before {organization_name.strip()} interview")
+    if kept.get("status") != "SUCCESS":
+        return None
+    return {"organization": saved, "baseline_id": kept.get("baseline_id"), "label": kept.get("label")}
+
+
 def next_assessment_question(
     spec: CyberFrameworkSpec,
     scope_areas: Optional[List[str]] = None,
@@ -203,13 +260,30 @@ def next_assessment_question(
             "progress_pct": 100.0,
             "not_known_steps": sorted(not_known_ids),
             "not_applicable_steps": sorted(na_ids),
-            "message": f"All {total} scoped {spec.short_name} interview topics have been addressed. Ready to finalize.",
+            "not_known_areas": _step_labels(spec, sorted(not_known_ids)),
+            "not_applicable_areas": _step_labels(spec, sorted(na_ids)),
+            "message": (
+                f"Nothing is left to ask: all {total} topics in this interview's scope ({', '.join(map(str, effective_scope or [])) or 'full framework'}) "
+                "are answered, not known or N/A. Tell the user that, list the not known and N/A areas, and offer to finalize. "
+                "Do not ask about areas outside the scope."
+            ),
             "next_question": None,
             **scope_note,
         }
 
+    question = {
+        "step_id": next_step["step_id"],
+        "area_key": next_step["area_key"],
+        "area_label": next_step["area_label"],
+        "question": next_step["question"],
+        "why_it_matters": next_step.get("why_it_matters", ""),
+        "target_fields": list(next_step.get("target_fields") or ()),
+        "answer_examples": next_step.get("answer_examples", ""),
+        **_step_practices(spec, next_step, data, scoped_domains=scoped_domains, scoped_items=scoped_items),
+    }
     return {
         "status": "QUESTION_READY",
+        "question_text": _question_text(spec, question, resolved_count + 1, total),
         "framework": spec.display_name,
         "completed_steps": resolved_count,
         "total_steps": total,
@@ -218,16 +292,7 @@ def next_assessment_question(
         "remaining_areas": remaining,
         "not_known_steps": sorted(not_known_ids),
         "not_applicable_steps": sorted(na_ids),
-        "next_question": {
-            "step_id": next_step["step_id"],
-            "area_key": next_step["area_key"],
-            "area_label": next_step["area_label"],
-            "question": next_step["question"],
-            "why_it_matters": next_step.get("why_it_matters", ""),
-            "target_fields": list(next_step.get("target_fields") or ()),
-            "answer_examples": next_step.get("answer_examples", ""),
-            **_step_practices(spec, next_step, data, scoped_domains=scoped_domains, scoped_items=scoped_items),
-        },
+        "next_question": question,
         **scope_note,
     }
 
@@ -401,6 +466,10 @@ def record_interview_response(
             findings_to_add=findings_to_add, interview_updates=interview_updates,
         )
         return {**res, "message": " ".join(filter(None, [res.get("message"), "No guided interview is in progress: report item_ratings and any warnings, and do not ask an interview question."]))}
+    refused = _scope_not_recognized(spec, scope_areas)
+    set_aside = _set_other_assessment_aside(spec, data, organization_name) if status_norm == "start" and organization_name and not refused else None
+    if set_aside:
+        data = load_template(spec)
     under_way = bool((data.get("guided_interview_state") or {}).get("started_at"))
     saved_org = get_captured_organization_name(data)
     state = data.setdefault("guided_interview_state", {
@@ -412,7 +481,6 @@ def record_interview_response(
         "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     })
 
-    refused = _scope_not_recognized(spec, scope_areas)
     if refused:
         return {**refused, "saved": False}
     if scope_areas:
@@ -444,6 +512,7 @@ def record_interview_response(
         _save_raw_interview_state(spec, data)
         nxt = _question_after(spec, state)
         return {**nxt, "action_status": "STARTED", "organization_name": get_captured_organization_name(data),
+                **({"previous_assessment_kept": {**set_aside, "message": f"The saved assessment of {set_aside['organization']} was kept as a baseline. Tell the user."}} if set_aside else {}),
                 **({"reminder": _NOTHING_RECORDED} if under_way else {})}
 
     # 2. Finalize mode
@@ -502,6 +571,8 @@ def record_interview_response(
             "suggested_rating": suggested,
             "not_known_steps": state.get("not_known_steps") or [],
             "not_applicable_steps": state.get("not_applicable_steps") or [],
+            "not_known_areas": _step_labels(spec, state.get("not_known_steps")),
+            "not_applicable_areas": _step_labels(spec, state.get("not_applicable_steps")),
             "regenerated_artifacts": upd_res.get("regenerated_artifacts") or {},
             "maturity_score": upd_res.get("maturity_score"),
             "overall_maturity": upd_res.get("overall_maturity"),
