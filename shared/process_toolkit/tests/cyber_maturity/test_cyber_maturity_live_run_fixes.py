@@ -149,6 +149,25 @@ def test_backlog_keeps_currency_and_traces_answered_subcategories(tmp_path, mone
     from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
     message = build_portfolio_backlog_project_plan(start_date="2027-01-11")
     assert "starts 2027-01-11, finishes 2027-" in message and f"Currency: {expected}" in message
+    assert "Milestones: 0." in message and "UK bank holidays are non-working" in message
+
+
+def test_plan_for_phased_epics_has_gates_and_official_ids_resolve(tmp_path):
+    _save(NIST_CSF_SPEC, executive_summary={"executive_takeaway": "Annual budget is $1M."})
+    item = {"description": "d", "traces_to": ["PR.AA"], "job_size": 3, "priority_components": {"user_business_value": 5, "time_criticality": 3, "risk_reduction": 5}}
+    epics = [
+        {**item, "id": f"EPIC-00{n}", "title": f"Phase {n}: Work", "features": [{**item, "id": f"FEAT-00{n}", "title": f"Feature {n}", "stories": [
+            {**item, "id": f"STORY-00{n}", "title": f"Story {n}", "acceptance_criteria": ["Done."]}]}]}
+        for n in (1, 2)
+    ]
+    save_portfolio_backlog({"name": "Remediation", "summary": "s", "source_artifact": "nist_csf_assessment", "holiday_calendar": "us", "epics": epics})
+    saved = json.loads(next(tmp_path.rglob("portfolio_backlog.json")).read_text())
+    assert "unresolved_traces" not in saved
+    assert saved["requirements_reference"]["PR.AA"]["statement"] == "Not rated in the assessment."
+
+    from process_toolkit.docgen.project_plan_export import build_portfolio_backlog_project_plan
+    message = build_portfolio_backlog_project_plan(start_date="2027-01-11")
+    assert "Milestones: 2." in message and "only weekends are non-working (the 'us' calendar is not supported)" in message
 
 
 @BOTH
@@ -169,3 +188,85 @@ def test_an_interview_of_words_alone_can_be_finalized(spec, tmp_path):
     assert len(list(tmp_path.glob("*.docx"))) == 1
     record_interview_response(spec, response_status="finalize")
     assert len(json_store.load_master_json(spec)["observations_and_findings"]) == len(data["observations_and_findings"])
+
+
+RELAY = "Reply in the guided interview in progress: "
+
+
+@BOTH
+@pytest.mark.parametrize("relay", ["", RELAY])
+def test_answers_sent_as_another_start_are_recorded(spec, relay):
+    vendor, identity, recovery = STEPS[spec.schema_type]
+    scope = [next(s for s in spec.interview_steps if s["step_id"] == i)["area_label"].split(" — ")[0] for i in STEPS[spec.schema_type]]
+    begin = {"response_status": "start", "organization_name": "Harbor Mutual Bank", "scope_areas": scope}
+    first = record_interview_response(spec, answer_text="Please drive a guided self-assessment interview for Harbor Mutual Bank.", **begin)
+    assert first["action_status"] == "STARTED" and "reminder" not in first
+    for text, step, status in ((VENDORS, vendor, "RECORDED_ANSWER"), (PAM, identity, "RECORDED_NOT_KNOWN"), (RECOVERY, recovery, "RECORDED_NOT_APPLICABLE")):
+        res = record_interview_response(spec, answer_text=relay + text, **begin)
+        assert (res["action_status"], res["recorded_step_id"]) == (status, step) and "reminder" not in res
+    assert res["status"] == "COMPLETE"
+    notes = json_store.load_master_json(spec)["guided_interview_state"]["notes_log"]
+    assert [n["text"] for n in notes] == [VENDORS, PAM, RECOVERY]
+    assert record_interview_response(spec, response_status="finalize")["status"] == "FINALIZED"
+
+
+@BOTH
+def test_calls_that_record_nothing_say_so(spec):
+    begin = {"response_status": "start", "organization_name": "Acme"}
+    record_interview_response(spec, **begin)
+    assert "recorded nothing" in record_interview_response(spec, **begin)["reminder"]
+    assert "recorded nothing" in next_assessment_question(spec)["reminder"]
+    again = record_interview_response(spec, answer_text="Resume the guided self-assessment interview for Acme", **begin)
+    assert again["action_status"] == "STARTED" and "reminder" in again
+    assert not json_store.load_master_json(spec)["guided_interview_state"]["notes_log"]
+
+
+@BOTH
+def test_not_known_goes_to_the_area_it_names_even_when_another_was_asked(spec):
+    vendor, identity, _ = STEPS[spec.schema_type]
+    record_interview_response(spec, response_status="start", organization_name="Acme")
+    res = record_interview_response(spec, response_status="not_known", answer_text=PAM, step_id=vendor)
+    assert res["recorded_step_id"] == identity
+
+
+@BOTH
+def test_finalizing_without_answers_gives_the_next_question(spec):
+    _, identity, _ = STEPS[spec.schema_type]
+    record_interview_response(spec, response_status="start", organization_name="Acme")
+    record_interview_response(spec, response_status="not_known", answer_text=PAM)
+    res = record_interview_response(spec, response_status="finalize")
+    assert res["status"] == "INSUFFICIENT_DATA" and "no rating or files" in res["message"]
+    assert res["not_known_steps"] == [identity] and res["next_question"]
+
+
+@BOTH
+def test_completeness_counts_rated_and_answered_items(spec):
+    rated, answered = (next(p for p in spec.practices if p.domain_key == d.key) for d in spec.domains[:2])
+    sub = next(p for p in spec.sub_practices if p.item_id == answered.id)
+    empty = json_store.diagnose_missing_fields(spec, {"document_metadata": {"organization_name": "Acme"}})
+    res = json_store.diagnose_missing_fields(spec, {
+        "document_metadata": {"organization_name": "Acme"},
+        spec.items_key: [{"id": rated.id, "assessed": True, "current_score": 2.0}, {"id": spec.practices[-1].id, "assessed": False}],
+        spec.responses_key: [{"id": sub.id, "response": "Largely Implemented"}],
+    })
+    assert res["completed_areas"] == empty["completed_areas"] + 2
+
+
+@BOTH
+def test_unknown_id_error_lists_the_valid_ones(spec):
+    _save(spec, executive_summary={"executive_takeaway": "Baseline."})
+    bad, real = ("ID.AM-06", "ID.AM-08") if spec is NIST_CSF_SPEC else ("ASSET-1z", "ASSET-1a")
+    error = update_assessment(spec, f"Record {bad} as fully implemented.", **QUIET)["error"]
+    assert error.startswith(f"{bad} is not a") and f"{real} (" in error
+
+
+@BOTH
+def test_responses_nested_in_a_domain_are_used_or_reported(spec):
+    sub, domain = spec.sub_practices[0], spec.domains[0].key
+    row = {"id": sub.id, "response": "Largely Implemented"}
+    res = etl_merge_extractions(spec, [{
+        "document_metadata": {"organization_name": "Acme"},
+        spec.domains_key: {domain: {spec.responses_key: [row, {"id": sub.item_id, "response": "Partially Implemented"}]}},
+    }])
+    assert [r["id"] for r in res["data"][spec.responses_key]] == [sub.id]
+    assert any(sub.item_id in w and "not used" in w for w in json_store.validate_json(spec, res["data"])["warnings"])

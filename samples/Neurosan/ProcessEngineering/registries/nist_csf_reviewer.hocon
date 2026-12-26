@@ -31,8 +31,8 @@
         },
         {"name": "load_nist_csf_data", "function": {"description": "Loads saved NIST CSF 2.0 JSON."}, "class": "nist_csf_json_tool.LoadMasterNistCsfJsonCodedTool"},
         {"name": "validate_nist_csf_json", "function": {"description": "Validates NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.ValidateNistCsfJsonCodedTool"},
-        {"name": "validate_nist_csf_consistency", "function": {"description": "Runs deterministic NIST CSF 2.0 consistency check.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.ValidateNistCsfConsistencyCodedTool"},
+        {"name": "validate_nist_csf_consistency", "function": {"description": "Runs deterministic NIST CSF 2.0 consistency check."}, "class": "nist_csf_json_tool.ValidateNistCsfConsistencyCodedTool"},
         {"name": "persist_final_nist_csf_json", "function": {"description": "Saves final NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "nist_csf_json_tool.PersistFinalNistCsfJsonCodedTool"},
-        {"name": "diagnose_nist_csf_missing_fields", "function": {"description": "Diagnoses missing fields in NIST CSF 2.0 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "nist_csf_json_tool.DiagnoseNistCsfMissingFieldsCodedTool"}
+        {"name": "diagnose_nist_csf_missing_fields", "function": {"description": "Diagnoses missing fields in NIST CSF 2.0 JSON."}, "class": "nist_csf_json_tool.DiagnoseNistCsfMissingFieldsCodedTool"}
     ]
 }

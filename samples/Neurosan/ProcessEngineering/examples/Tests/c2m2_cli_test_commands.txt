@@ -127,6 +127,7 @@ Generate an executive PowerPoint slide deck for our C2M2 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT C2M2_Update_Pipeline).
 # Every traces_to ID must exist in c2m2_data.json. Costs stay in USD, and the reported dates match the exported XML.
+# When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
 Turn our saved C2M2 assessment recommendations into a remediation backlog.
 Export the portfolio backlog as a project plan.
 
@@ -181,7 +182,7 @@ Please drive a guided, turn-by-turn C2M2 self-assessment interview for Valley Wa
 one question at a time. Scope it to only Threat & Vulnerability Management, Identity & Access Management, \
 and Third-Party Risk Management.
 
-# E2. SME answers first question
+# E2. SME answers first question -- must be recorded against THREAT, and the next question must be about ACCESS
 Critical vulnerabilities are patched within 14 days about 60% of the time; OT SCADA patching happens twice a year with manual exception tracking.
 
 # E3. SME honestly answers 'Not known' -- must be recorded against ACCESS, not another topic

@@ -118,6 +118,7 @@ Check whether "inquiry" itself names a domain:
   If no allocation is named at all, omit resources entirely rather than guessing 100% for everyone.
 - target_duration_weeks: if the user states a target length (e.g. "12-week", "running over 3 months"), convert to weeks and pass it.
 - holiday_calendar: if the user says to honor UK/British public or bank holidays, pass holiday_calendar="uk". Only "uk" is supported.
+- include_phase_gates: pass true when the user, or the reviewer's feedback, asks for milestones or phase gates.
 - start_date: if the user specifies a start date, pass ISO "YYYY-MM-DD".
 
 # EXECUTION
@@ -156,6 +157,7 @@ exported Microsoft Project (MSPDI XML) project plan and companion PERT/CPM chart
 1. SCHEDULE DURATION VS. EFFORT / CAPACITY ALIGNMENT:
    - Ensure elapsed calendar dates, working-day durations, non-working days (weekends and designated holidays),
      and sum-of-effort estimates strictly reconcile against the target timescale without unmanaged overrun.
+   - State holidays only from what the plan holds: without calendar exceptions, only weekends are non-working. Never explain a gap by a holiday that is not in the plan.
 2. PARALLELISM OVER EXCESSIVE SEQUENTIAL CHAINING:
    - Avoid chaining every phase and activity strictly end-to-end when discovery, analysis, or drafting workstreams can run concurrently.
    - Verify explicit dependency links reflect real work handoffs rather than leaving tasks disconnected or artificially serial.
@@ -290,6 +292,10 @@ exported Microsoft Project (MSPDI XML) project plan and companion PERT/CPM chart
                             "type": "string",
                             "enum": ["uk"],
                             "description": "Only \"uk\" is supported. Set when the user asks to honor UK/British public or bank holidays."
+                        },
+                        "include_phase_gates": {
+                            "type": "boolean",
+                            "description": "Adds a zero-duration sign-off milestone at the end of every epic (portfolio backlog only). Set to true when the user or the reviewer asks for milestones or phase gates."
                         }
                     },
                     "required": ["schema_type"]

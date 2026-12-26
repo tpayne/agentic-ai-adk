@@ -1583,6 +1583,8 @@ self-assessment, objective/suggested MIL0-MIL3 ratings (0.0-3.0) from partial as
 field diagnosis, exporting/importing the Excel questionnaire, applying weighting presets or quick telemetry updates via
 update_c2m2_assessment, generating the executive deck (.pptx), explaining 5-Dimension bottlenecks, or saving/listing/
 comparing named C2M2 baselines.
+While a guided C2M2 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
+agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
 -> Call: /c2m2_consultant
 
 ### 4u. C2M2 CYBERSECURITY ASSESSMENT QUALITY AUDIT & REVIEW
@@ -1596,6 +1598,8 @@ self-assessment, objective/suggested Tier 1-4 ratings (1.0-4.0) from partial ass
 field diagnosis, exporting/importing the Excel questionnaire, applying weighting presets or quick telemetry updates via
 update_nist_csf_assessment, generating the executive deck (.pptx), explaining 5-Dimension bottlenecks, or saving/listing/
 comparing named NIST CSF 2.0 baselines.
+While a guided NIST CSF 2.0 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
+agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
 -> Call: /nist_csf_consultant
 
 ### 4w. NIST CSF 2.0 ASSESSMENT QUALITY AUDIT & REVIEW

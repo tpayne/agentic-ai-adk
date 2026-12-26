@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from process_toolkit import paths
 from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
-from .areas import convert_former_items
+from .areas import convert_former_items, find_item
 from .field_names import unused_content, use_standard_field_names
 from .practice_evaluation import response_issues
 from .spec import CyberFrameworkSpec
@@ -300,6 +300,7 @@ def diagnose_missing_fields(
 ) -> Dict[str, Any]:
     """Inspects current cybersecurity assessment JSON and returns completion %,
     missing areas, and guided discovery interview questions."""
+    from .practice_evaluation import captured_responses
     from .validation import has_captured_value
 
     if not json_content:
@@ -307,12 +308,23 @@ def diagnose_missing_fields(
     if not isinstance(json_content, dict):
         json_content = load_template(spec)
 
+    # A domain is covered when any of its items is rated or answered, even if its own fields are blank.
+    covered = {
+        item.domain_key for r in json_content.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("assessed") is not False and has_captured_value(r.get("current_score"))
+        for item in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if item
+    }
+    covered |= {spec.practice_by_id[p.item_id].domain_key for p in spec.sub_practices if p.id in captured_responses(spec, json_content)}
+
     missing_areas: List[str] = []
     guided_questions: List[Dict[str, Any]] = []
     completed = 0
 
     for area_name, q_text, target_fields in spec.diagnostic_checks:
-        is_done = any(has_captured_value(_get_nested(json_content, tf)) for tf in target_fields)
+        is_done = any(
+            has_captured_value(_get_nested(json_content, tf)) or (tf.startswith(f"{spec.domains_key}.") and tf.split(".")[1] in covered)
+            for tf in target_fields
+        )
         if is_done:
             completed += 1
         else:

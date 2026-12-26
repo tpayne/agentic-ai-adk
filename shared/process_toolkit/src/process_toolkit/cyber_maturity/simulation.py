@@ -259,6 +259,7 @@ def simulate_cyber_impact(
             **model,
             "benefit_range_factors": "Low 0.70x | Expected 1.00x | High 1.30x",
             "risk_reduction_cap_pct": 40.0,
+            "default_target_limit": "A default target counts for at most 25 points above today's level in 12 months; a target the user sets counts in full.",
             "security_spend_basis": spend_basis,
             "risk_exposure_basis": exposure_basis,
         },

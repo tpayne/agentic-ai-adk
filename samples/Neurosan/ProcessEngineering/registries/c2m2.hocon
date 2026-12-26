@@ -38,7 +38,7 @@ Call ONE tool per turn:
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_c2m2_document with process_name=<organization name>.
 7. Call format_review_status_summary with channels=["c2m2_review"].
-8. Report the outcome in plain language grounded in step 7's returned text (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified"; no raw JSON).
+8. Report the outcome in plain language grounded in step 7's returned text. Name levels and IDs only as returned; never match a KPI to a practice objective or practice ID yourself (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified"; no raw JSON).
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "C2M2_Analysis_Agent",

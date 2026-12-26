@@ -1378,17 +1378,25 @@ _BACKLOG_DISCLOSURE = (
 )
 
 
-def _schedule_facts(xml_path: str) -> str:
+def _schedule_facts(xml_path: str, holiday_calendar: Optional[str] = None) -> str:
     """The exported schedule's own dates, so they are reported rather than estimated."""
     try:
         project = ET.parse(xml_path).getroot()
         ns = {"p": _MSPDI_NS}
         start, finish = (str(project.findtext(f"p:{k}", default="", namespaces=ns))[:10] for k in ("StartDate", "FinishDate"))
         currency = project.findtext("p:CurrencyCode", default="", namespaces=ns)
+        milestones = sum(m.text == "1" for m in project.iterfind(".//p:Milestone", ns))
     except Exception as e:
         logger.warning("Could not read the dates back from %s: %s", xml_path, e)
         return ""
-    return f"\nSchedule: starts {start}, finishes {finish}. Currency: {currency}. Report exactly these dates."
+    asked = str(holiday_calendar or "").strip()
+    holidays = "UK bank holidays are non-working" if asked.lower() == "uk" else "none, only weekends are non-working"
+    if asked and asked.lower() != "uk":
+        holidays += f" (the {asked!r} calendar is not supported)"
+    return (
+        f"\nSchedule: starts {start}, finishes {finish}. Currency: {currency}. Milestones: {milestones}. "
+        f"Holidays: {holidays}. Report exactly these facts."
+    )
 
 
 def build_portfolio_backlog_project_plan(
@@ -1429,6 +1437,11 @@ def build_portfolio_backlog_project_plan(
                 "phase gate" in corpus or "phase gates" in corpus
                 or "phase sign-off" in corpus or "phase sign off" in corpus
                 or "sign-off milestone" in corpus or "sign off milestone" in corpus
+                # In a C2M2 or NIST CSF remediation, epics that are themselves the phases ("Phase 1: Quick Wins") each end in a gate.
+                or (
+                    re.match(r"c2m2|nist_csf", str(backlog.get("source_artifact") or ""), re.IGNORECASE) is not None
+                    and all(re.match(r"\s*phase\s+\d", str(e.get("title") or ""), re.IGNORECASE) for e in backlog["epics"] if isinstance(e, dict))
+                )
             )
 
     if not target_duration_weeks and backlog.get("timescale_weeks"):
@@ -1674,7 +1687,7 @@ def build_portfolio_backlog_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
-    message += _schedule_facts(out_path)
+    message += _schedule_facts(out_path, holiday_calendar)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 
@@ -1878,7 +1891,7 @@ def build_proposal_response_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
-    message += _schedule_facts(out_path)
+    message += _schedule_facts(out_path, holiday_calendar)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 

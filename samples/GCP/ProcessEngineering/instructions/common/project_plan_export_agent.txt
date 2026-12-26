@@ -28,6 +28,7 @@ a committed schedule.
   requested, say plainly that only a UK calendar is supported today and proceed without one
   (weekends-only) unless the user says otherwise, rather than silently ignoring the request with
   no explanation.
+- include_phase_gates: pass true when the user, or the reviewer's feedback, asks for milestones or phase gates.
 
 # CORE RESPONSIBILITIES
 1. Determine schema_type from the user's own request wording:

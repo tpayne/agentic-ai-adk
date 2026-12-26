@@ -45,6 +45,11 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
   * Updates: scores written in plain words are applied, an unknown practice or subcategory ID returns an error, and results name the rating each item ended up with.
   * Imports: an annual security budget stated only in a report's text now reaches the simulation.
   * Backlogs trace to answered practices and subcategories and keep the assessment's currency. The project plan export reports its own start and finish dates.
+  * Guided interview, second live run: an answer sent as another `start` is recorded instead of dropped, "Not known" and "N/A" are recognized from the words and go to the area they name, and finalizing with nothing to rate says so and gives the next question instead of a warm-up.
+  * The completeness check counts a domain whose categories or objectives are rated, and always reads the whole saved assessment.
+  * An unknown practice or subcategory ID is refused with the valid IDs next to it, and the agents carry the official category and objective names.
+  * Backlogs resolve official category and objective IDs that the assessment did not rate. Project plans add a sign-off milestone to each phase when the epics of a C2M2 or NIST CSF backlog are phases (or with `include_phase_gates`, now also in Neuro SAN), and state their milestones and holidays.
+  * Saved baselines show their organization.
 * **ITSM executive Q&A** credited a fixed share of savings to self-service and knowledge work whatever the assessment said. It now names the recommendations with the largest captured benefits.
 * **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.
 * **Assessment updates from free text**: "from 60% to 75%" stored the old value, "$18.5M" was stored as "$18", and lookalike words (e.g. "unallocated", "CPU utilization") were recorded as a different metric.

@@ -10,6 +10,7 @@ ranges, supporting cross-session resume, and regenerating Word/PowerPoint/Excel 
 from __future__ import annotations
 
 import datetime
+import logging
 import json
 import os
 import re
@@ -211,6 +212,7 @@ def next_assessment_question(
         "completed_steps": resolved_count,
         "total_steps": total,
         "progress_pct": round((resolved_count / total) * 100.0, 1) if total else 0.0,
+        **({"reminder": _NOTHING_RECORDED} if state.get("started_at") else {}),
         "remaining_areas": remaining,
         "not_known_steps": sorted(not_known_ids),
         "not_applicable_steps": sorted(na_ids),
@@ -226,6 +228,41 @@ def next_assessment_question(
         },
         **scope_note,
     }
+
+
+logger = logging.getLogger("ProcessArchitect.CyberMaturityInterview")
+
+_NOTHING_RECORDED = (
+    "This call recorded nothing. If the user's message answered a question, call the record tool now with their words in "
+    "answer_text and response_status answered, not_known or not_applicable, before you reply."
+)
+
+# How an answer opens when it declines the question, whatever response_status came with it.
+_NOT_KNOWN_RE = re.compile(r"\s*(?:not\s+known|unknown|not\s+sure|no\s+idea|(?:i|we)\s+(?:do\s+not|don['’]?t)\s+know)\b", re.IGNORECASE)
+_NOT_APPLICABLE_RE = re.compile(r"\s*(?:n\s*/\s*a|not\s+applicable|out\s+of\s+scope)\b", re.IGNORECASE)
+# A request about the interview itself, which is not an answer to one of its questions.
+_REQUEST_RE = re.compile(
+    r"\s*(?:please\s+)?(?:start|begin|resume|continue|restart|drive|conduct|run|walk\s+me|guide\s+me|let['’]?s\s+(?:start|begin|go|continue))\b"
+    r"|\bguided\s+(?:\S+\s+){0,5}(?:interview|self-assessment)\b|\bself-assessment\s+interview\b",
+    re.IGNORECASE,
+)
+
+
+# The line an orchestrating agent puts in front of a relayed reply; it is not part of the answer.
+_RELAY_RE = re.compile(r"\s*(?:reply\s+in\s+the\s+guided\s+interview\s+in\s+progress|(?:the\s+)?user\s+(?:replied|answered|said))\s*:\s*", re.IGNORECASE)
+
+
+def _status_in_words(text: str) -> str:
+    if _NOT_KNOWN_RE.match(text):
+        return "not_known"
+    return "not_applicable" if _NOT_APPLICABLE_RE.match(text) else "answered"
+
+
+def _question_after(spec: CyberFrameworkSpec, state: Dict[str, Any]) -> Dict[str, Any]:
+    """The next question, to go with a result that says itself what was recorded."""
+    nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
+    nxt.pop("reminder", None)
+    return nxt
 
 
 _STATUS_SYNONYMS = {
@@ -285,7 +322,8 @@ def _step_the_answer_is_about(
     }
     best = max(scores.values(), default=0)
     leaders = [s for s, n in scores.items() if n == best]
-    if len(leaders) != 1 or best < (1 if setup else 2):
+    # Declining a question takes one clear mention of another topic; moving a real answer takes two.
+    if len(leaders) != 1 or best < (1 if setup or status != "answered" else 2):
         return step
     return next(st for st in spec.interview_steps if st["step_id"] == leaders[0])
 
@@ -350,6 +388,9 @@ def record_interview_response(
     if not isinstance(data, dict):
         data = load_template(spec)
 
+    answer_text = _RELAY_RE.sub("", answer_text or "", count=1) if _RELAY_RE.match(answer_text or "") else (answer_text or "")
+    under_way = bool((data.get("guided_interview_state") or {}).get("started_at"))
+    saved_org = get_captured_organization_name(data)
     state = data.setdefault("guided_interview_state", {
         "scope_areas": [],
         "answered_steps": [],
@@ -367,6 +408,14 @@ def record_interview_response(
     if organization_name and organization_name.strip():
         set_nested_val(data, "document_metadata.organization_name", organization_name.strip())
 
+    # An agent that cannot see earlier turns may send an answer as another "start". Losing it would be silent.
+    same_org = not organization_name or not saved_org or organization_name.strip().lower() == saved_org.strip().lower()
+    if status_norm == "start" and under_way and same_org and answer_text.strip() and not _REQUEST_RE.search(answer_text):
+        status_norm = "answered"
+    if status_norm == "answered" and answer_text and not (item_updates or dimension_updates or field_updates) and not parse_metrics_from_text(spec, answer_text):
+        status_norm = _status_in_words(answer_text)
+    logger.info("%s interview: response_status=%s taken as %s, step_id=%s", spec.short_name, response_status, status_norm, step_id or "(next open)")
+
     # 1. Start mode
     if status_norm == "start":
         if answer_text:
@@ -381,8 +430,9 @@ def record_interview_response(
                 set_field(spec, data, p, v)
         sync_typed_executive_fields(data, field_updates or ())
         _save_raw_interview_state(spec, data)
-        nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
-        return {**nxt, "action_status": "STARTED", "organization_name": get_captured_organization_name(data)}
+        nxt = _question_after(spec, state)
+        return {**nxt, "action_status": "STARTED", "organization_name": get_captured_organization_name(data),
+                **({"reminder": _NOTHING_RECORDED} if under_way else {})}
 
     # 2. Finalize mode
     if status_norm == "finalize" or finalize_and_generate:
@@ -391,6 +441,11 @@ def record_interview_response(
             return {
                 "status": "INSUFFICIENT_DATA",
                 "error": f"Cannot finalize {spec.display_name} guided interview: no assessment answers have been captured yet.",
+                "message": (
+                    "Tell the user that no rating or files were produced, because every area so far is open, not known or N/A. "
+                    "Report the lists below, then ask only the next_question, if there is one. Do not start a warm-up."
+                ),
+                **{k: v for k, v in _question_after(spec, state).items() if k not in ("status", "message", "framework")},
             }
         all_notes = "\n".join(str(x.get("text") or "") for x in (state.get("notes_log") or []) if isinstance(x, dict) and x.get("status") == "answered")
         if answer_text:
@@ -481,7 +536,7 @@ def record_interview_response(
         if answer_text:
             state["notes_log"].append({"step_id": step_id, "status": "not_known", "text": answer_text})
         _save_raw_interview_state(spec, data)
-        nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
+        nxt = _question_after(spec, state)
         return {
             **nxt,
             "action_status": "RECORDED_NOT_KNOWN",
@@ -496,7 +551,7 @@ def record_interview_response(
         if answer_text:
             state["notes_log"].append({"step_id": step_id, "status": "not_applicable", "text": answer_text})
         _save_raw_interview_state(spec, data)
-        nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
+        nxt = _question_after(spec, state)
         return {
             **nxt,
             "action_status": "RECORDED_NOT_APPLICABLE",
@@ -602,7 +657,7 @@ def record_interview_response(
     else:
         _save_raw_interview_state(spec, data)
 
-    nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
+    nxt = _question_after(spec, state)
     return {
         **nxt,
         "action_status": "RECORDED_ANSWER",

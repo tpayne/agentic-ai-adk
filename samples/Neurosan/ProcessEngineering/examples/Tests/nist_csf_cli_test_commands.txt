@@ -40,7 +40,8 @@ Run a NIST CSF 2.0 cybersecurity risk-reduction simulation on our saved baseline
 # A5. NEGATIVE: regenerate before anything is saved
 Regenerate the NIST CSF 2.0 assessment report.
 
-# A6. ADVISORY ROUTING + NIST NON-ENDORSEMENT ATTRIBUTION:
+# A6. ADVISORY ROUTING + NIST NON-ENDORSEMENT ATTRIBUTION. Must list exactly the 22 CSF 2.0 categories:
+# ID has three (AM, RA, IM; no "Business Environment") and RC has two (RP, CO)
 I want to run a NIST CSF 2.0 assessment across all 6 functions (Govern, Identify, Protect, Detect, Respond, Recover) — what do I need to do, how do Implementation Tiers 1 to 4 work, and what are the 22 official categories?
 
 # A7. ANTI-BIAS BLANK STATE:
@@ -112,6 +113,7 @@ Generate an executive PowerPoint slide deck for our NIST CSF 2.0 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT NIST_CSF_Update_Pipeline).
 # Every traces_to ID must exist in nist_csf_data.json. Costs stay in USD, and the reported dates match the exported XML.
+# When the epics are phases, the plan has one sign-off milestone per phase. No holidays may be claimed, because none were requested.
 Turn our saved NIST CSF 2.0 assessment recommendations into a remediation backlog.
 Export the portfolio backlog as a project plan.
 
@@ -165,7 +167,7 @@ $ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
 Please drive a guided, turn-by-turn NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank, \
 asking me one question at a time. Scope it to only Govern (GV.SC), Protect (PR.AA), and Recover (RC.RP).
 
-# E2. SME answers first question
+# E2. SME answers first question -- must be recorded against GV.SC, and the next question must be about PR.AA
 Third-party FinTech risk reviews happen at onboarding via SIG Lite questionnaires, but about a third of active vendors have no annual reassessment.
 
 # E3. SME honestly answers 'Not known' -- must be recorded against PR.AA, not another topic

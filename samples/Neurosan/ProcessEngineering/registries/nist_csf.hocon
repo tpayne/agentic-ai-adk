@@ -38,7 +38,7 @@ Call ONE tool per turn:
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_nist_csf_document with process_name=<organization name>.
 7. Call format_review_status_summary with channels=["nist_csf_review"].
-8. Report the outcome in plain language grounded in step 7's returned text (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited"; no raw JSON).
+8. Report the outcome in plain language grounded in step 7's returned text. Name levels and IDs only as returned; never match a KPI to a CSF category or subcategory ID yourself (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited"; no raw JSON).
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "NIST_CSF_Analysis_Agent",

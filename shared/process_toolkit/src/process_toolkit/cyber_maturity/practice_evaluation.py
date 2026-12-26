@@ -245,8 +245,14 @@ def unknown_ids_in_text(spec: CyberFrameworkSpec, text: str) -> List[str]:
         return []
     codes = "|".join(re.escape(d.code) for d in spec.domains)
     found = re.findall(rf"(?<![A-Za-z0-9.-])((?:{codes})(?:\.[A-Z]{{2}}-\d{{2}}|-\d+[a-z]))(?![A-Za-z0-9])", text, re.IGNORECASE)
+
+    def options(raw: str) -> str:
+        item_id = raw.rsplit("-", 1)[0].upper() if "." in raw else re.sub(r"[a-z]$", "", raw, flags=re.IGNORECASE).upper()
+        valid = [f"{p.id} ({p.summary.rstrip('.')})" for p in spec.sub_practices if p.item_id == item_id]
+        return f" The IDs in {item_id} are: {'; '.join(valid)}." if valid else ""
+
     return [
-        f"{raw} is not a {spec.short_name} {spec.sub_practice_label.lower()} ID, so nothing was recorded for it."
+        f"{raw} is not a {spec.short_name} {spec.sub_practice_label.lower()} ID, so nothing was recorded for it.{options(raw)}"
         for raw in dict.fromkeys(found) if find_practice(spec, raw) is None
     ]
 

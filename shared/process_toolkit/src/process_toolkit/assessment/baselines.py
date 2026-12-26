@@ -165,6 +165,7 @@ def _describe(record: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "baseline_id": record["baseline_id"],
         "label": record.get("label"),
+        "organization_name": _dict(record["data"].get("document_metadata")).get("organization_name") or None,
         "saved_at": record.get("saved_at"),
         "maturity_score": summary.get("maturity_score"),
         "overall_maturity": summary.get("overall_maturity"),

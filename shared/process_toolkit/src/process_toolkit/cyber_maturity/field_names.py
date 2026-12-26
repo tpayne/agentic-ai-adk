@@ -152,6 +152,26 @@ def _rename_kpis(spec: CyberFrameworkSpec, kpis: Dict[str, Any]) -> None:
             kpis[field] = kpis.pop(keys[0])
 
 
+def _lift_nested_responses(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> None:
+    """Moves individual responses written inside a domain to the top-level list; other rows stay and are reported as unused."""
+    domains = data.get(spec.domains_key)
+    known = {p.id.lower() for p in spec.sub_practices}
+    for block in domains.values() if isinstance(domains, dict) else ():
+        rows = block.get(spec.responses_key) if isinstance(block, dict) else None
+        if not isinstance(rows, list):
+            continue
+        usable = [r for r in rows if isinstance(r, dict) and str(r.get("id") or "").strip().lower() in known]
+        if usable and isinstance(data.get(spec.responses_key) or [], list):
+            top = data[spec.responses_key] = list(data.get(spec.responses_key) or [])
+            have = {str(r.get("id") or "").strip().lower() for r in top if isinstance(r, dict)}
+            top.extend(r for r in usable if str(r["id"]).strip().lower() not in have)
+        rest = [r for r in rows if r not in usable]
+        if rest:
+            block[spec.responses_key] = rest
+        else:
+            block.pop(spec.responses_key)
+
+
 def use_standard_field_names(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
     """Moves values saved under other field names to the names everything else reads, in-place."""
     for section, fields in _SECTIONS.items():
@@ -172,6 +192,8 @@ def use_standard_field_names(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> 
         for row in rows if isinstance(rows, list) else ():
             if isinstance(row, dict):
                 _rename(row, _RESPONSE_FIELDS)
+
+        _lift_nested_responses(spec, data)
 
     risks = data.get("top_risks")
     for row in risks if isinstance(risks, list) else ():
@@ -240,6 +262,16 @@ def unused_content(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> List[str]:
         label = row.get("id") or row.get(spec.item_name_field)
         if not (find_item(spec, row.get("id")) or find_item(spec, row.get(spec.item_name_field)) or former_item(spec, row.get(spec.item_name_field))):
             out.append(f"{spec.items_key}: {_shown(label)} is not one of the {len(spec.practices)} {spec.items_text}, so it is not used")
+    domains = data.get(spec.domains_key)
+    nested = [
+        str(r.get("id") or "a row without an ID") for b in (domains.values() if isinstance(domains, dict) else ()) if isinstance(b, dict)
+        for r in (b.get(spec.responses_key) if isinstance(b.get(spec.responses_key), list) else ()) if isinstance(r, dict)
+    ]
+    if nested and spec.sub_practices:
+        out.append(
+            f"{spec.domains_key}: responses for {', '.join(dict.fromkeys(nested))} are not used, because a response needs a "
+            f"{spec.sub_practice_label.lower()} ID such as {spec.sub_practices[0].id}; rate a whole {spec.item_text} in {spec.items_key}"
+        )
     rows = data.get("dimension_assessments")
     unusable = 0
     for row in rows if isinstance(rows, list) else ():

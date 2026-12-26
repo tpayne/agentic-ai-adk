@@ -255,6 +255,14 @@ def _assessment_currency(assessment: Dict[str, Any]) -> str:
     return found[0] if len(found) == 1 else ""
 
 
+def _framework_items(assessment: Dict[str, Any]) -> Dict[str, str]:
+    """ID and name of every official C2M2 objective or NIST CSF category of the framework this assessment uses."""
+    from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+    from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
+
+    return {p.id: p.name for spec in (C2M2_SPEC, NIST_CSF_SPEC) if spec.items_key in assessment and spec.domains_key in assessment for p in spec.practices}
+
+
 def _practice_summary(practice_id: str) -> str:
     from process_toolkit.c2m2.taxonomy import C2M2_SPEC
     from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
@@ -1793,6 +1801,11 @@ def save_portfolio_backlog(
                                         "statement": ". ".join(str(row[k]).strip().rstrip(".") for k in ("response", "notes") if row.get(k)),
                                         "category": responses_key,
                                     })
+
+                        for pid, title in _framework_items(assessment_data).items():
+                            assessment_catalog.setdefault(pid, {
+                                "id": pid, "title": title, "statement": "Not rated in the assessment.", "category": "framework",
+                            })
 
                         if not backlog.get("currency") and not backlog.get("currency_code"):
                             stated = _assessment_currency(assessment_data)
