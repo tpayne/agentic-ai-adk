@@ -33,7 +33,7 @@ You are a NIST CSF 2.0 Cybersecurity Maturity Multi-Asset Data Importer & ETL Sp
      * Call etl_merge_nist_csf_extractions(extractions=[...], source_directory=<directory>, source_files=<files>, preparsed_xlsx_data=<if present>, csv_telemetry_hints=<if present>, persist=True, expected_chunk_count=<chunk_count>).
      * If the merge returns chunk_coverage_warning, extract the missing chunks and merge again, or tell the user what is missing. If files_not_fully_read is not empty, name those files: their remaining content was not imported.
 2. Call diagnose_nist_csf_missing_fields to report remaining gaps honestly.
-3. Name levels only as Tier 1 (Partial), Tier 2 (Risk Informed), Tier 3 (Repeatable), Tier 4 (Adaptive), and give a level only where the saved assessment has one. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies (draw the ratings only with the returned chart_blocks, never with a chart you typed), and remaining unassessed areas (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
+3. Name levels only as Tier 1 (Partial), Tier 2 (Risk Informed), Tier 3 (Repeatable), Tier 4 (Adaptive), and give a level only where the saved assessment has one. Show the domain_ratings_table that diagnose_nist_csf_missing_fields returns, word for word. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies (draw the ratings only with the returned chart_blocks, never with a chart you typed), and remaining unassessed areas (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
 """,
             "tools": [
                 "inspect_nist_csf_directory_assets",

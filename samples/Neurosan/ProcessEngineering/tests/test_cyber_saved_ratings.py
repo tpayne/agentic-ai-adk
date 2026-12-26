@@ -77,3 +77,22 @@ def test_note_carries_the_table_the_charts_and_the_real_file_names(tmp_path, mon
     (tmp_path / "Acme_C2M2_Executive_Deck.pptx").write_text("x")
     note = saved_ratings_note({"rated_items": [], "domain_ratings_table": "| Domain | Score |", "chart_blocks": {"gauge": "```diagram\n{}\n```"}}, "objectives")
     assert "exactly like this: Acme_C2M2_Executive_Deck.pptx." in note and "| Domain | Score |" in note and "```diagram" in note
+
+
+def test_reviewer_validates_the_saved_file_and_not_a_typed_copy(monkeypatch):
+    from coded_tools.c2m2 import c2m2_json_tool
+    from coded_tools.nist_csf import nist_csf_json_tool
+
+    for module, fw, cls in ((c2m2_json_tool, "c2m2", "ValidateSavedC2m2JsonCodedTool"), (nist_csf_json_tool, "nist_csf", "ValidateSavedNistCsfJsonCodedTool")):
+        monkeypatch.setattr(module, f"load_master_{fw}_json", lambda: {"saved": True})
+        monkeypatch.setattr(module, f"validate_{fw}_json", lambda data: data)
+        assert getattr(module, cls)().invoke({"json_content": {f"{fw}_domains": 1}}, {}) == {"saved": True}
+
+
+def test_regenerate_names_the_cyber_report_without_its_disk_path(monkeypatch, tmp_path):
+    from coded_tools.regenerate_document import doc_generation_tool as tool
+
+    monkeypatch.setattr(tool.paths, "output_path", lambda name="": str(tmp_path / name) if name else f"{tmp_path}/")
+    monkeypatch.setattr(tool, "create_standard_doc_from_file", lambda *a, **k: f"SUCCESS: saved at {tmp_path}/Acme.docx")
+    assert tool.RegenerateDocumentCodedTool().invoke({"schema_type": "c2m2"}, {}) == "SUCCESS: saved at Acme.docx"
+    assert str(tmp_path) in tool.RegenerateDocumentCodedTool().invoke({"schema_type": "finops"}, {})

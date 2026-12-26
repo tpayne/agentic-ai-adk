@@ -10,7 +10,7 @@ import math
 import re
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
-from process_toolkit.assessment.text_metrics import latest_value
+from process_toolkit.assessment.text_metrics import latest_value, leading_value
 
 from .areas import find_domain, find_item, record_area, resolve_areas, step_item_ids
 from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd, parse_numeric_kpi, to_hours, TIME_UNIT  # noqa: F401
@@ -1251,6 +1251,13 @@ def suggest_rating(
             ("third_party_tier1_assessed_percentage", r"(?:third[\s-]party|vendor|supply\s+chain)[^0-9]{0,24}(\d+(?:\.\d+)?)\s*%"),
         ]
         for field_k, pat in patterns:
+            is_pct = "percentage" in field_k
+            # "64% patch SLA, 78% MFA": without this the label takes the number of the next phrase.
+            ahead = leading_value(pat.split("[^0-9]")[0], notes, unit="%" if is_pct else TIME_UNIT)
+            if ahead:
+                number = float(ahead.group(1))
+                note_signals[field_k] = number if is_pct else to_hours(number, re.search(TIME_UNIT, ahead.string[ahead.end(1):], re.IGNORECASE).group(0))
+                continue
             m = re.search(pat, notes, re.IGNORECASE)
             if m:
                 if "percentage" in field_k:
@@ -1408,4 +1415,5 @@ def suggest_rating(
         "uncovered_domains": [
             d.display_name for d in spec.domains if d.key not in set(all_domain_keys)
         ],
+        "uncovered_domains_note": f"These are not rated, for lack of evidence. They are not at {spec.level_title(spec.score_to_level_fn(spec.score_min))}.",
     }

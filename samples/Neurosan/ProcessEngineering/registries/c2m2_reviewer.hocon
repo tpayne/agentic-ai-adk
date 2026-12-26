@@ -30,7 +30,7 @@
             "tools": ["load_c2m2_data", "validate_c2m2_json", "validate_c2m2_consistency", "persist_final_c2m2_json", "diagnose_c2m2_missing_fields"]
         },
         {"name": "load_c2m2_data", "function": {"description": "Loads saved C2M2 JSON."}, "class": "c2m2_json_tool.LoadMasterC2m2JsonCodedTool"},
-        {"name": "validate_c2m2_json", "function": {"description": "Validates C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "c2m2_json_tool.ValidateC2m2JsonCodedTool"},
+        {"name": "validate_c2m2_json", "function": {"description": "Validates the saved assessment file. Takes no input."}, "class": "c2m2_json_tool.ValidateSavedC2m2JsonCodedTool"},
         {"name": "validate_c2m2_consistency", "function": {"description": "Runs deterministic C2M2 consistency check."}, "class": "c2m2_json_tool.ValidateC2m2ConsistencyCodedTool"},
         {"name": "persist_final_c2m2_json", "function": {"description": "Saves final C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "c2m2_json_tool.PersistFinalC2m2JsonCodedTool"},
         {"name": "diagnose_c2m2_missing_fields", "function": {"description": "Diagnoses missing fields in C2M2 JSON."}, "class": "c2m2_json_tool.DiagnoseC2m2MissingFieldsCodedTool"}

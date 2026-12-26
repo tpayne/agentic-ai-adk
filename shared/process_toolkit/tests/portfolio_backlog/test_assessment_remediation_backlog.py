@@ -632,8 +632,69 @@ def test_titles_under_another_name_and_missing_parent_sizes_are_filled(tmp_path,
     saved = load_portfolio_backlog()["epics"][0]
     assert saved["title"] == title and saved["job_size"] > 0 and saved["features"][0]["stories"][0]["title"] == story["story_title"]
     broken = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
-    broken["epics"][0]["features"][0]["stories"][0].pop("title")
+    broken["name"] = "Another backlog"
+    broken["epics"][0]["features"][0]["stories"][0].update(title="", description="")
     assert "fields sent:" in save_portfolio_backlog(broken)
+
+
+def _stories(backlog):
+    return [s for e in backlog["epics"] for f in e["features"] for s in f["stories"]]
+
+
+def test_titles_left_out_of_a_revision_come_from_the_saved_backlog(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+
+    def sample(**over):
+        backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+        backlog.update(over)
+        return backlog
+
+    assert save_portfolio_backlog(sample()).startswith("SUCCESS")
+    titles = [s["title"] for s in _stories(load_portfolio_backlog())]
+    revised = sample()
+    for story in _stories(revised):
+        del story["title"]
+        story["description"] = "Reworded. More detail."
+    assert save_portfolio_backlog(revised).startswith("SUCCESS")
+    assert [s["title"] for s in _stories(load_portfolio_backlog())] == titles
+    other = sample(name="A different backlog")
+    for story in _stories(other):
+        del story["title"]
+        story["description"] = "Deploy PAM on jump hosts. More detail."
+    assert save_portfolio_backlog(other).startswith("SUCCESS")
+    assert {s["title"] for s in _stories(load_portfolio_backlog())} == {"Deploy PAM on jump hosts"}
+
+
+def test_a_problem_in_many_items_is_one_message_and_one_short_log_line(tmp_path, monkeypatch, caplog):
+    from process_toolkit.portfolio_backlog.portfolio_backlog import _group_problems
+
+    many = [f"epics[0].features[0].stories[{i}].title must be a non-empty string (fields sent: id, f{i})." for i in range(5)]
+    assert _group_problems(many + ["Duplicate work item id: X."]) == [
+        "title must be a non-empty string in 5 items: " + ", ".join(f"epics[0].features[0].stories[{i}]" for i in range(5)) + ".", "Duplicate work item id: X."]
+    assert _group_problems(many[:3]) == many[:3]
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    broken = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    for story in _stories(broken):
+        story.update(title="", description="")
+    with caplog.at_level("WARNING"):
+        assert save_portfolio_backlog(broken).startswith("ERROR")
+    assert caplog.records and all(len(r.getMessage()) < 240 for r in caplog.records)
+
+
+def test_source_references_the_assessment_does_not_have_are_replaced(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+    from process_toolkit.cyber_maturity.json_store import load_template
+
+    (tmp_path / "c2m2_data.json").write_text(json.dumps(load_template(C2M2_SPEC)), encoding="utf-8")
+    backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    feature = backlog["epics"][0]["features"][0]
+    feature["traces_to"] = ["ACCESS-1"]
+    feature["stories"][0]["traces_to"] = ["SIT-LOG"]
+    result = save_portfolio_backlog(backlog)
+    saved = load_portfolio_backlog()
+    assert saved["epics"][0]["features"][0]["stories"][0]["traces_to"] == ["ACCESS-1"] and "SIT-LOG -> ACCESS-1" in result
+    assert "unresolved_traces" not in saved
 
 
 def test_items_sent_as_json_text_are_read_and_bare_names_get_one_message(tmp_path, monkeypatch):

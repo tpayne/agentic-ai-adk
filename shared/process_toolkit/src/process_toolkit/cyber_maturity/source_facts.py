@@ -99,16 +99,87 @@ def _supported_items(spec: CyberFrameworkSpec, facts: Dict[str, Any]) -> set:
     return supported
 
 
-def drop_unsupported_scores(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
-    """The assessment without scores for items the intake facts say nothing about, and the IDs of those items."""
+def _facts_for(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The intake facts kept for this new assessment, or None when there are none to check against."""
     try:
         with open(paths.output_path(FACTS_FILENAME), encoding="utf-8") as f:
             kept: Optional[Dict[str, Any]] = json.load(f)
     except (OSError, ValueError):
-        return data, []
+        return None
     if not isinstance(kept, dict) or kept.get("schema_type") != spec.schema_type or kept.get("organization") != _organization(data):
+        return None
+    return kept.get("facts") or {}
+
+
+_DIMENSION_FACT = re.compile(r"dimension|\b(?:governance|process|people|automation|metrics)\b\W{0,3}(?:(?:score|rating|is|at|of)\W+)*[0-4](?:\.\d+)?\b(?!\s*%)", re.IGNORECASE)
+
+
+def drop_invented_dimensions(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> bool:
+    """Leaves out five-dimension scores when the intake facts state none. They also set the score that unrated items of the area inherit."""
+    facts = _facts_for(spec, data)
+    if facts is None or _DIMENSION_FACT.search(json.dumps(facts, ensure_ascii=False)):
+        return False
+    found = bool(data.get("dimension_assessments"))
+    data["dimension_assessments"] = []
+    for row in data.get(spec.items_key) or []:
+        if isinstance(row, dict):
+            for field in ("current_dimensions", "target_dimensions"):
+                found = bool(row.pop(field, None)) or found
+    return found
+
+
+def align_scores_with_evidence(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> List[str]:
+    """Lowers an author's score to what the client's measurements suggest, where it is clearly above that.
+
+    The client gave measurements and no rating, so the score is this tool's own. It must not be MIL2 in the report and MIL0
+    when the user then asks for an objective rating of the same figures. A rating the client stated is never changed."""
+    from .validation import evaluate_operational_kpis, suggest_rating
+
+    facts = _facts_for(spec, data)
+    if facts is None:
+        return []
+    words: List[str] = []
+    stated: set = set()
+    _flatten(spec, facts, "", words, stated)
+    raw = "\n".join(words)
+    if re.search(r"self[\s_-]*(?:rat|assess|scor|report)", raw, re.IGNORECASE):
+        return []
+    stated |= set(item_scores_from_text(spec, raw)) | set(evaluate_practices(spec, data)["items"])
+    # Only the measurements, each in its own domain, so that no score of the author's takes part.
+    measured: Dict[str, Dict[str, Any]] = {}
+    for row in evaluate_operational_kpis(spec, data):
+        if row.get("domain_data_key"):
+            measured.setdefault(row["domain_data_key"], {})[row["field"]] = row["raw_value"]
+    if not measured:
+        return []
+    only_kpis = {"document_metadata": data.get("document_metadata") or {}, spec.domains_key: measured}
+    suggested = {r["domain_key"]: r["suggested_score"] for r in suggest_rating(spec, json_content=only_kpis)["area_ratings"] if r["confidence"] == "Medium"}
+    lowered: List[str] = []
+    for row in data.get(spec.items_key) or []:
+        item = find_item(spec, row.get("id") or row.get(spec.item_name_field)) if isinstance(row, dict) else None
+        score = row.get("current_score") if item else None
+        if not item or item.id in stated or not isinstance(score, (int, float)) or isinstance(score, bool):
+            continue
+        limit = suggested.get(item.domain_key)
+        if limit is not None and score - limit >= 0.4:
+            row.update(current_score=limit, current_maturity=spec.score_to_level_fn(limit))
+            lowered.append(f"{item.id} {score:g} -> {limit:g}")
+    if lowered:
+        for domain_key in {spec.practice_by_id[i.split(" ")[0]].domain_key for i in lowered}:
+            block = (data.get(spec.domains_key) or {}).get(domain_key)
+            if isinstance(block, dict):
+                block["maturity"] = ""  # worked out again from the items
+                block.pop("suggested_score", None)
+        logger.info("%s: scores lowered to what the measurements suggest: %s", spec.short_name, ", ".join(lowered))
+    return lowered
+
+
+def drop_unsupported_scores(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
+    """The assessment without scores for items the intake facts say nothing about, and the IDs of those items."""
+    facts = _facts_for(spec, data)
+    if facts is None:
         return data, []
-    supported = _supported_items(spec, kept.get("facts") or {})
+    supported = _supported_items(spec, facts)
     supported |= set(evaluate_practices(spec, data)["items"])  # answered subcategory by subcategory
     dropped: List[str] = []
     for row in data.get(spec.items_key) or []:

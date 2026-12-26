@@ -123,6 +123,7 @@ def simulate_cyber_impact(
     exposure_basis = "captured" if annual_ale > 0 else "derived (1.4x annual security spend; illustrative ALE)"
 
     simulated_levers: List[Dict[str, Any]] = []
+    targets_used: Dict[str, float] = {}  # what each lever counts, which can be less than the default target
     total_annual_benefit = 0.0
 
     def _append_lever(category: str, action: str, exp_usd: float, payback: str, difficulty: str) -> None:
@@ -150,6 +151,7 @@ def simulate_cyber_impact(
         gap = tgt_vuln - cur_vuln
         if "target_critical_vuln_patch_sla_pct" not in overridden:
             gap = min(25.0, gap)
+        targets_used["target_critical_vuln_patch_sla_pct"] = round(cur_vuln + gap, 2)
         val = effective_exposure * min(0.14, (gap / 100.0) * 0.42)
         _append_lever(
             "Vulnerability & Patch Automation",
@@ -166,6 +168,7 @@ def simulate_cyber_impact(
         gap = tgt_mfa - cur_mfa
         if "target_mfa_coverage_pct" not in overridden:
             gap = min(25.0, gap)
+        targets_used["target_mfa_coverage_pct"] = round(cur_mfa + gap, 2)
         val = effective_exposure * min(0.16, (gap / 100.0) * 0.50)
         _append_lever(
             "Identity, MFA & Privileged Access Hardening",
@@ -182,6 +185,7 @@ def simulate_cyber_impact(
         gap = tgt_edr - cur_edr
         if "target_edr_siem_coverage_pct" not in overridden:
             gap = min(25.0, gap)
+        targets_used["target_edr_siem_coverage_pct"] = round(cur_edr + gap, 2)
         val = (effective_exposure * 0.6 + effective_spend * 0.4) * min(0.14, (gap / 100.0) * 0.40)
         _append_lever(
             "Detection, EDR/SIEM & SOAR Containment",
@@ -198,6 +202,7 @@ def simulate_cyber_impact(
         gap = tgt_bkp - cur_bkp
         if "target_backup_recovery_pass_pct" not in overridden:
             gap = min(25.0, gap)
+        targets_used["target_backup_recovery_pass_pct"] = round(cur_bkp + gap, 2)
         val = effective_exposure * min(0.12, (gap / 100.0) * 0.38)
         _append_lever(
             "Cyber Recovery & Immutable Backup Assurance",
@@ -257,6 +262,7 @@ def simulate_cyber_impact(
         "framework": spec.display_name,
         "assumptions": {
             **model,
+            **targets_used,
             "benefit_range_factors": "Low 0.70x | Expected 1.00x | High 1.30x",
             "risk_reduction_cap_pct": 40.0,
             "default_target_limit": "A default target counts for at most 25 points above today's level in 12 months; a target the user sets counts in full.",
@@ -265,6 +271,10 @@ def simulate_cyber_impact(
         },
         "overridden_assumptions": overridden,
         "cap_applied": cap_applied,
+        **({"cap_note": (
+            f"The levers together came to more than 40% of the exposure, so the expected total was held at that cap, ${max_cap:,.0f}. "
+            "Say so: higher targets would not raise this result. The high end of the range may go up to 50%."
+        )} if cap_applied else {}),
         "organization_name": org_name,
         "baseline_annual_security_spend": round(effective_spend, 2),
         "baseline_annual_cyber_risk_exposure": round(effective_exposure, 2),

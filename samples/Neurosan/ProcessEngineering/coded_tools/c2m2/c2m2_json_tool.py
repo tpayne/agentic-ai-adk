@@ -47,6 +47,16 @@ class LoadC2m2TemplateCodedTool(CodedTool):
         return await asyncio.to_thread(self.invoke, args, sly_data)
 
 
+class ValidateSavedC2m2JsonCodedTool(CodedTool):
+    """Validates the saved file. A reviewer that had to send a copy typed a shortened one, and reported its gaps as defects."""
+
+    def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return validate_c2m2_json(load_master_c2m2_json())
+
+    async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        return await asyncio.to_thread(self.invoke, args, sly_data)
+
+
 class ValidateC2m2JsonCodedTool(CodedTool):
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return validate_c2m2_json(args.get("json_content"))

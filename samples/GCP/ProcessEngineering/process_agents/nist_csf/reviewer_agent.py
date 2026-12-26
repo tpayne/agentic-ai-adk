@@ -6,7 +6,7 @@ from ..common.utils import (
     persist_final_nist_csf_json,
     save_iteration_feedback,
     validate_nist_csf_consistency,
-    validate_nist_csf_json,
+    validate_saved_nist_csf_json,
 )
 from ..common.agent_wrappers import ProcessLlmAgent
 
@@ -20,7 +20,7 @@ nist_csf_reviewer_agent = ProcessLlmAgent(
     instruction_file="nist_csf/standalone_reviewer_agent.txt",
     tools=[
         load_full_nist_csf_context,
-        validate_nist_csf_json,
+        validate_saved_nist_csf_json,
         validate_nist_csf_consistency,
         diagnose_nist_csf_missing_fields,
         persist_final_nist_csf_json,

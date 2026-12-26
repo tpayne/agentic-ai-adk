@@ -3386,6 +3386,11 @@ def export_c2m2_spreadsheet(
         return {"status": "ERROR", "error": str(e)}
 
 
+def validate_saved_c2m2_json() -> dict:
+    """Validates the saved assessment file itself. Takes no input, so no shortened copy can be checked instead."""
+    return validate_c2m2_json(load_master_c2m2_json())
+
+
 def save_c2m2_baseline(label: str = "") -> dict:
     """Saves a copy of the current C2M2 assessment as a named baseline to compare against later."""
     return save_assessment_baseline("c2m2", label)
@@ -3454,6 +3459,11 @@ def export_nist_csf_spreadsheet(
         return _shared_export_nist_csf_spreadsheet(output_path=output_path, data=data, blank_template=blank_template)
     except NistCsfMissingCriticalDataError as e:
         return {"status": "ERROR", "error": str(e)}
+
+
+def validate_saved_nist_csf_json() -> dict:
+    """Validates the saved assessment file itself. Takes no input, so no shortened copy can be checked instead."""
+    return validate_nist_csf_json(load_master_nist_csf_json())
 
 
 def save_nist_csf_baseline(label: str = "") -> dict:

@@ -20,7 +20,7 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
-from process_toolkit.assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
+from process_toolkit.assessment.text_metrics import find_metric, find_money, leading_value, metric_clauses, next_record_id
 
 from .areas import find_domain, find_item, norm
 from .json_store import diagnose_missing_fields, load_master_json, load_template, persist_final_json
@@ -399,6 +399,9 @@ def upsert_record(rows: List[Any], rec: Dict[str, Any], prefix: str) -> Dict[str
 
 def _stated_hours(label_re: str, text: str) -> Optional[str]:
     """The current duration stated for a metric, as "N hrs" whatever unit it was given in."""
+    ahead = leading_value(label_re, text, unit=TIME_UNIT)
+    if ahead:
+        return f"{to_hours(float(ahead.group(1)), re.search(TIME_UNIT, ahead.group(0)[ahead.end(1) - ahead.start():], re.IGNORECASE).group(0)):g} hrs"
     val = find_metric(label_re, text, unit=TIME_UNIT)
     if val is None:
         return None
@@ -414,7 +417,11 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
     mt = metric_clauses(text)
 
     def _set_kpi(kpi_field: str, label_re: str, unit: str = "%") -> None:
-        val = find_metric(label_re, mt) if unit == "%" else _stated_hours(label_re, mt)
+        if unit == "%":
+            ahead = leading_value(label_re, mt)
+            val = ahead.group(1) if ahead else find_metric(label_re, mt)
+        else:
+            val = _stated_hours(label_re, mt)
         if val is not None:
             formatted = f"{val}%" if unit == "%" else val
             inferred[f"operational_kpis.{kpi_field}"] = formatted
@@ -422,7 +429,7 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
             if d_key:
                 inferred[f"{spec.domains_key}.{d_key}.{kpi_field}"] = formatted
 
-    _set_kpi("critical_vuln_patch_sla_percentage", r"critical\s+vuln(?:erability)?\s+(?:patch|remediation)?\s*sla|patch\s+sla")
+    _set_kpi("critical_vuln_patch_sla_percentage", r"critical\s+vuln(?:erability)?\s+(?:\d+[\s-]?days?\s+)?(?:patch|remediation)?\s*sla|patch\s+sla")
     _set_kpi("mfa_coverage_percentage", r"mfa\s+coverage|phishing[\s-]resistant\s+mfa|\bmfa\b")
     _set_kpi("edr_siem_asset_coverage_percentage", r"edr\s*/?\s*siem\s+(?:asset\s+)?coverage|edr\s+coverage|siem\s+(?:log(?:\s+source)?\s+)?coverage|log\s+source\s+coverage|endpoint\s+telemetry")
     _set_kpi("privileged_access_pam_percentage", r"pam\s+coverage|privileged\s+access\s+(?:pam|vaulted)")

@@ -216,7 +216,9 @@ def save_iteration_feedback(feedback_data: Any, channel: str = "") -> str:
         # reviewer signed off) worth seeing without raising LOGLEVEL.
         logger.info("Channel=%r matched approval marker(s) %s -> approval_state now %s.", channel, matched, approval_state)
 
-    status = inner_status if inner_status in APPROVED_STATUSES else "REVISION REQUIRED"
+    # A reviewer may put its approval next to its notes instead of in "status". The loop stops on that marker, so the
+    # mailbox must not go on saying that a revision is required.
+    status = next((s for s in (inner_status, *matched) if s in APPROVED_STATUSES), "REVISION REQUIRED")
 
     if isinstance(processed_data, dict):
         if "issues" in processed_data:

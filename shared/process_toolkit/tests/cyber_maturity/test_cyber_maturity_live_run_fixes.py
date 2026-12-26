@@ -700,3 +700,114 @@ def test_an_answer_is_saved_under_the_measure_it_is_about(answer, inventory, pat
     record_interview_response(NIST_CSF_SPEC, answer_text=answer)
     kpis = json_store.load_master_json(NIST_CSF_SPEC)["operational_kpis"]
     assert (kpis.get("asset_inventory_completeness_percentage") or "", kpis.get("critical_vuln_patch_sla_percentage") or "") == (inventory, patching)
+
+
+# --- third live C2M2 run ----------------------------------------------------
+
+NUMBER_FIRST = (
+    "$7.2M annual security spend, 64% critical vulnerability 14-day patch SLA, 78% MFA coverage, 65% PAM coverage, 82% EDR coverage, "
+    "22 hour MTTD, 14 hour MTTR, and 79% verified backup restore success"
+)
+
+
+@BOTH
+def test_numbers_in_front_of_their_labels_go_to_the_right_measure(spec):
+    from process_toolkit.cyber_maturity.update import parse_metrics_from_text
+
+    expected = {
+        "critical_vuln_patch_sla_percentage": "64%", "mfa_coverage_percentage": "78%", "privileged_access_pam_percentage": "65%",
+        "edr_siem_asset_coverage_percentage": "82%", "mttd_hours": "22 hrs", "mttr_containment_hours": "14 hrs", "backup_recovery_test_success_percentage": "79%",
+    }
+    found = parse_metrics_from_text(spec, NUMBER_FIRST)
+    assert {k.split(".")[1]: v for k, v in found.items() if k.startswith("operational_kpis.")} == expected
+    evidence = " ".join(e for r in suggest_rating(spec, json_content=json_store.load_template(spec), interview_notes=NUMBER_FIRST)["area_ratings"] for e in r["evidence"])
+    assert "Remediation Within SLA (%): 64.0%" in evidence and "Auth Coverage (%): 78.0%" in evidence and "in PAM (%): 65.0%" in evidence
+    after = parse_metrics_from_text(spec, "MFA coverage is 70% and PAM coverage is 55%; MFA target 95%")
+    assert (after["operational_kpis.mfa_coverage_percentage"], after["operational_kpis.privileged_access_pam_percentage"]) == ("70%", "55%")
+    assert "operational_kpis.mfa_coverage_percentage" not in parse_metrics_from_text(spec, "95% MFA coverage target")
+
+
+@BOTH
+@pytest.mark.parametrize("status, scope", [("answered", ["full framework"]), ("answered", None), ("start", ["full framework"])])
+def test_a_wish_to_change_the_scope_is_not_an_answer(spec, status, scope):
+    first = "THREAT" if spec is C2M2_SPEC else "Protect"
+    res = record_interview_response(spec, response_status="start", organization_name="Cascade Transit", scope_areas=[first])
+    assert res["question_text"].startswith("**Question 1 of ")
+    res = record_interview_response(spec, response_status=status, scope_areas=scope, answer_text="Please cover the full framework instead.")
+    data = json_store.load_master_json(spec)
+    assert not data["executive_summary"]["annual_security_spend_estimate"] and not data["guided_interview_state"]["answered_steps"]
+    assert res["next_question"]["step_id"] == "spend_and_exposure" and "scope is now" in res["message"]
+
+
+@BOTH
+def test_an_answer_that_mentions_coverage_is_still_an_answer(spec):
+    record_interview_response(spec, response_status="start", organization_name="Acme", scope_areas=["Identity"] if spec is C2M2_SPEC else ["Protect"])
+    res = record_interview_response(spec, answer_text="We use Okta for all workforce users and MFA coverage is 78%")
+    assert res["action_status"] == "RECORDED_ANSWER"
+
+
+@BOTH
+def test_finalize_returns_the_table_and_chart_to_show(spec):
+    record_interview_response(spec, response_status="start", organization_name="Valley Water", scope_areas=["THREAT", "ACCESS"] if spec is C2M2_SPEC else ["Identify", "Protect"])
+    record_interview_response(spec, answer_text="Critical vulnerabilities are patched within 14 days about 60% of the time.")
+    record_interview_response(spec, response_status="not_known", answer_text="Not known -- we have not audited MFA yet.")
+    res = record_interview_response(spec, response_status="finalize")
+    assert "gauge" in res["chart_blocks"] and f"| **Overall** | **{res['maturity_score']:.2f}** |" in res["domain_ratings_table"]
+    assert json_store.diagnose_missing_fields(spec)["guided_interview"]["finalized"] is True
+    if spec is C2M2_SPEC:
+        assert "| Identity and Access Management | Not rated | Not known |" in res["domain_ratings_table"]
+    record_interview_response(spec, step_id="spend_and_exposure", answer_text="About $2M a year")
+    assert json_store.diagnose_missing_fields(spec)["guided_interview"]["finalized"] is False
+
+
+def test_an_approval_next_to_the_notes_is_reported_as_approved():
+    from process_toolkit.feedback.iteration_feedback import format_review_status_summary, save_iteration_feedback
+
+    save_iteration_feedback({"status": "PASSED", "data": {"details": "Fine.", "audit_status": "C2M2_REVIEW_APPROVED"}}, "c2m2_review")
+    assert format_review_status_summary(["c2m2_review"]) == "C2M2 Review: APPROVED."
+
+
+@BOTH
+@pytest.mark.parametrize("extra, own_score", [({}, False), ({"self_assessment": "Management rates itself highly"}, True)])
+def test_new_scores_match_what_the_measurements_suggest(spec, extra, own_score):
+    from process_toolkit.cyber_maturity.source_facts import remember_source_facts
+
+    facts = {"organization_name": "Cascade", "security_kpis": {"mfa_coverage": "68%"}, **extra}
+    remember_source_facts(spec, {"issues": [{"metadata": {"extracted_requirements": facts}}]})
+    item = spec.practice_by_id[spec.kpi_domain_map["mfa_coverage_percentage"][1]]
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Cascade"
+    data["operational_kpis"] = {"mfa_coverage_percentage": "68%"}
+    data[spec.items_key] = [{"id": item.id, "assessed": True, "current_score": 2.9}]
+    data["dimension_assessments"] = [{"domain": spec.domain_display_names[item.domain_key], "current_dimensions": dict.fromkeys(("governance", "process", "people", "automation", "metrics"), 2)}]
+    message = json_store.persist_authored_json(spec, data)
+    assert message.startswith("SUCCESS") and "5-Dimension scores" in message and ("LOWERED" in message) is not own_score
+    saved = json_store.load_master_json(spec)
+    suggested = next(r for r in suggest_rating(spec)["area_ratings"] if r["domain_key"] == item.domain_key)["suggested_score"]
+    assert saved["dimension_assessments"] == [] and saved[spec.items_key][0]["current_score"] == (2.9 if own_score else suggested)
+
+
+@BOTH
+def test_simulation_states_the_targets_it_used_and_when_it_hit_the_cap(spec):
+    from process_toolkit.cyber_maturity.simulation import simulate_cyber_impact
+
+    data = json_store.load_template(spec)
+    data["document_metadata"]["organization_name"] = "Acme"
+    data["executive_summary"]["annual_security_spend_usd"] = 9_400_000
+    data["operational_kpis"] = {"critical_vuln_patch_sla_percentage": "50%", "mfa_coverage_percentage": "70%", "edr_siem_asset_coverage_percentage": "75%", "backup_recovery_test_success_percentage": "70%"}
+    default = simulate_cyber_impact(spec, data=data)
+    assert default["assumptions"]["target_critical_vuln_patch_sla_pct"] == 75.0 and "cap_note" not in default
+    assert "40%" in simulate_cyber_impact(spec, data=data, assumptions={"target_critical_vuln_patch_sla_pct": 92, "target_mfa_coverage_pct": 98})["cap_note"]
+
+
+@BOTH
+def test_baseline_comparison_is_ready_to_show(spec):
+    from process_toolkit.assessment.baselines import compare_assessment_to_baseline, save_assessment_baseline
+
+    _save(spec, operational_kpis={"mfa_coverage_percentage": "70%"}, **{spec.items_key: [{"id": spec.practices[0].id, "assessed": True, "current_score": 1.5}]})
+    save_assessment_baseline(spec.schema_type, "Q4")
+    update_assessment(spec, field_updates={"operational_kpis.mfa_coverage_percentage": "91%", f"{spec.practices[0].id}.current_score": 2.0}, **QUIET)
+    res = compare_assessment_to_baseline(spec.schema_type, "Q4")
+    assert "| 70% | 91% | +21 points |" in res["comparison_table"] and "| 1.50 | 2.00 | +0.50 |" in res["comparison_table"]
+    chart = json.loads(res["comparison_chart"].strip("`").removeprefix("chart"))
+    assert chart["max"] == spec.score_max and "MFA" not in json.dumps(chart)

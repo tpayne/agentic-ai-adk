@@ -193,6 +193,7 @@ def interview_overview(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Option
     return {
         "scope": state.get("scope_areas") or ["full framework"],
         "complete": nxt["status"] == "COMPLETE",
+        "finalized": bool(state.get("finalized_at")),
         "total_topics": nxt.get("total_steps") or 0,
         "remaining_areas": nxt.get("remaining_areas") or [],
         "answered": _step_labels(spec, state.get("answered_steps")),
@@ -285,6 +286,9 @@ def next_assessment_question(
             **scope_note,
         }
 
+    # The organization is usually named in the request, so nobody was asked: the first question shown is number 1.
+    unasked = int(any(st["step_id"] == "org_and_scope" for st in active_steps) and next_step["step_id"] != "org_and_scope"
+                  and "org_and_scope" not in answered_ids | not_known_ids | na_ids)
     question = {
         "step_id": next_step["step_id"],
         "area_key": next_step["area_key"],
@@ -297,7 +301,7 @@ def next_assessment_question(
     }
     return {
         "status": "QUESTION_READY",
-        "question_text": _question_text(spec, question, resolved_count + 1, total),
+        "question_text": _question_text(spec, question, resolved_count + 1 - unasked, total - unasked),
         "framework": spec.display_name,
         "completed_steps": resolved_count,
         "total_steps": total,
@@ -329,6 +333,22 @@ _REQUEST_RE = re.compile(
 )
 
 
+# A wish about what the interview covers. Recorded as an answer, it became the annual security spend.
+_SCOPE_CHANGE_RE = re.compile(
+    r"\s*(?:(?:please|actually|instead|ok(?:ay)?|no|yes)[\s,]+)*(?:(?:can|could)\s+(?:you|we)\s+|let['’]?s\s+|i(?:['’]d|\s+would)?\s+(?:want|like)\s+(?:you\s+)?to\s+)?"
+    r"(?:also\s+)?(?:cover|include|add|switch|change|extend|expand|widen|broaden|narrow|limit|assess|do|use)\b",
+    re.IGNORECASE,
+)
+
+
+def _changes_scope(text: str, scope_areas: Optional[List[str]]) -> bool:
+    if not _SCOPE_CHANGE_RE.match(text) or re.search(r"\d\s*%|[$£€]", text):
+        return False
+    return bool(scope_areas) or bool(re.search(
+        r"\b(?:full|entire|whole|complete|all)\b[^.]*\b(?:framework|scope|assessment|domains|functions|areas|c2m2|csf)\b|\b(?:cover|assess|include)\s+everything\b", text, re.IGNORECASE,
+    ))
+
+
 # The line an orchestrating agent puts in front of a relayed reply; it is not part of the answer.
 _RELAY_RE = re.compile(r"\s*(?:reply\s+in\s+the\s+guided\s+interview\s+in\s+progress|(?:the\s+)?user\s+(?:replied|answered|said))\s*:\s*", re.IGNORECASE)
 
@@ -357,6 +377,7 @@ _STEP_LISTS = ("answered_steps", "not_known_steps", "not_applicable_steps")
 
 def _mark_step(state: Dict[str, Any], step_id: str, list_name: str) -> None:
     """Records the step's latest status; a step answered later is no longer unknown or out of scope."""
+    state.pop("finalized_at", None)
     for name in _STEP_LISTS:
         steps = [s for s in state.get(name) or [] if s != step_id]
         state[name] = [*steps, step_id] if name == list_name and step_id else steps
@@ -552,6 +573,9 @@ def record_interview_response(
             ),
             "saved": False,
         }
+    rescoped = status_norm in ("answered", "start") and under_way and not (field_updates or item_updates or dimension_updates) and _changes_scope(answer_text, scope_areas)
+    if rescoped:
+        scope_areas, status_norm, answer_text = scope_areas or ["full framework"], "start", ""
     if scope_areas:
         state["scope_areas"] = list(scope_areas)
     if organization_name and organization_name.strip():
@@ -582,7 +606,8 @@ def record_interview_response(
         nxt = _question_after(spec, state)
         return {**nxt, "action_status": "STARTED", "organization_name": get_captured_organization_name(data),
                 **({"previous_assessment_kept": {**set_aside, "message": f"The saved assessment of {set_aside['organization']} was kept as a baseline. Tell the user."}} if set_aside else {}),
-                **({"reminder": _NOTHING_RECORDED} if under_way else {})}
+                **({"message": f"The scope is now: {', '.join(map(str, state['scope_areas']))}. Earlier answers are kept, and this was not an answer to a question."} if rescoped
+                   else {"reminder": _NOTHING_RECORDED} if under_way else {})}
 
     # 2. Finalize mode
     if status_norm == "finalize" or finalize_and_generate:
@@ -614,6 +639,7 @@ def record_interview_response(
             data["observations_and_findings"] = [
                 f for f in data.get("observations_and_findings") or [] if not (isinstance(f, dict) and f.get("id") == "FIND-UNKNOWN-GAPS")
             ]
+        state["finalized_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         _save_raw_interview_state(spec, data)
         upd_res = update_assessment(
             spec,
@@ -632,6 +658,9 @@ def record_interview_response(
             regenerate_spreadsheet=True,
         )
         if upd_res.get("status") != "SUCCESS":
+            unsaved = load_master_json(spec)
+            if isinstance(unsaved.get("guided_interview_state"), dict) and unsaved["guided_interview_state"].pop("finalized_at", None):
+                _save_raw_interview_state(spec, unsaved)
             return {"status": "ERROR", "error": upd_res.get("error", "Finalize save failed.")}
         return {
             "status": "FINALIZED",
@@ -645,6 +674,9 @@ def record_interview_response(
             "regenerated_artifacts": upd_res.get("regenerated_artifacts") or {},
             "maturity_score": upd_res.get("maturity_score"),
             "overall_maturity": upd_res.get("overall_maturity"),
+            "domain_ratings_table": upd_res.get("domain_ratings_table"),
+            "chart_blocks": upd_res.get("chart_blocks") or {},
+            "chart_note": "Copy the chart_blocks as they are, and write no other chart.",
             **({"rating_note": (
                 "The suggested rating comes from the interview wording alone. The report, deck and workbook quote the answers and show no overall "
                 "score. Tell the user both, and which figures would make it a rating."
@@ -787,7 +819,8 @@ def record_interview_response(
                                 unit = CYBER_OPERATIONAL_KPI_BENCHMARKS[name]["unit"]
                                 set_field(spec, data, path, f"{num:g}%" if unit == "%" else f"{num:g} {unit}")
                                 updated_fields.append(path)
-                    else:
+                    elif step_id != "spend_and_exposure" or re.search(r"\d|\b(?:hundred|thousand|million|billion)\b", answer_text, re.IGNORECASE):
+                        # An amount has to be in the answer; without one it stays in the notes only.
                         set_nested_val(data, primary_tf, answer_text.strip())
                     updated_fields.append(primary_tf)
         if field_updates:

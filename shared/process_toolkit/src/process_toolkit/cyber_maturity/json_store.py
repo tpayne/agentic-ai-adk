@@ -300,16 +300,30 @@ def _domain_ratings_table(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str
     from .validation import normalize_captured_domains
 
     evidence = normalize_captured_domains(spec, data)
+    state = data.get("guided_interview_state") if isinstance(data.get("guided_interview_state"), dict) else {}
+    declined = {st["step_id"]: label for label, key in (("Not known", "not_known_steps"), ("N/A", "not_applicable_steps")) for st in spec.interview_steps if st["step_id"] in (state.get(key) or [])}
+
+    def _why_unrated(key: str) -> str:
+        if key in evidence:
+            return "Evidence only"
+        # Several questions can be about one area; it is not known or N/A only when all of them are.
+        labels = {declined.get(st["step_id"]) for st in spec.interview_steps if st.get("area_key") == key}
+        return labels.pop() or "-" if len(labels) == 1 else "-"
+
+    profile = resolve_profile(spec, data)
     rows = [
-        f"| {d['display_name']} | {d['current_score']:.2f} | {spec.level_title(d['current_maturity'])} |" if d.get("assessed") else f"| {d['display_name']} | Not rated | {'Evidence only' if d['key'] in evidence else '-'} |"
-        for d in resolve_profile(spec, data)["domains"]
+        f"| {d['display_name']} | {d['current_score']:.2f} | {spec.level_title(d['current_maturity'])} |" if d.get("assessed") else f"| {d['display_name']} | Not rated | {_why_unrated(d['key'])} |"
+        for d in profile["domains"]
     ]
+    overall = profile.get("overall_current")
+    if overall is not None and any(d.get("assessed") for d in profile["domains"]):
+        rows.insert(0, f"| **Overall** | **{overall:.2f}** | **{spec.level_title(profile['overall_current_maturity'])}** |")
     return "\n".join([f"| {spec.group_label_singular} | Score | Level |", "| :--- | :--- | :--- |", *rows])
 
 
-def chart_blocks(spec: CyberFrameworkSpec, has_ratings: bool, has_dimensions: bool) -> Dict[str, str]:
+def chart_blocks(spec: CyberFrameworkSpec, has_ratings: bool, has_dimensions: bool, has_score: bool = False) -> Dict[str, str]:
     """Chat blocks that draw the saved assessment, ready to paste. Agents that write their own have retyped and rounded scores."""
-    views = [*(["gauge", "heatmap"] if has_ratings else []), *(["radar"] if has_dimensions else [])]
+    views = [*(["gauge", "heatmap"] if has_ratings else ["gauge"] if has_score else []), *(["radar"] if has_dimensions else [])]
     titles = {"gauge": "Overall Maturity", "heatmap": "Maturity Heatmap", "radar": "5-Dimension Radar"}
     return {
         view: "```diagram\n" + json.dumps({"type": "artifact", "artifact": spec.schema_type, "title": f"{spec.short_name} {titles[view]}", "view": view}) + "\n```"
@@ -388,6 +402,8 @@ def diagnose_missing_fields(
         # In an interview about chosen areas, an area is dealt with once it is answered, not known or N/A.
         missing_areas = [*interview["not_known"], *interview["remaining_areas"]]
         total, completed = interview["total_topics"], interview["total_topics"] - len(interview["remaining_areas"])
+    # An interview can rate a domain without rating any of its items: there is a score to show, but no heatmap.
+    has_score = isinstance((json_content.get("executive_summary") or {}).get("maturity_score"), (int, float))
     completion_pct = round((completed / total) * 100.0, 1) if total else 0.0
     return {
         "completion_percentage": completion_pct,
@@ -397,21 +413,27 @@ def diagnose_missing_fields(
         "guided_questions": guided_questions,
         "rated_items": rated_items,
         "domain_ratings_table": _domain_ratings_table(spec, json_content),
-        "chart_views_with_data": [*(["gauge", "heatmap"] if rated_items else []), *(["radar"] if has_dimensions else [])],
-        "chart_blocks": chart_blocks(spec, bool(rated_items), has_dimensions),
+        "chart_views_with_data": [*(["gauge", "heatmap"] if rated_items else ["gauge"] if has_score else []), *(["radar"] if has_dimensions else [])],
+        "chart_blocks": chart_blocks(spec, bool(rated_items), has_dimensions, has_score),
         **({"guided_interview": interview} if interview else {}),
     }
 
 
 def persist_authored_json(spec: CyberFrameworkSpec, json_content: Any) -> str:
     """persist_final_json for JSON an agent wrote: scores that the intake facts of a new assessment do not support are left out."""
-    from .source_facts import drop_unsupported_scores
+    from .source_facts import align_scores_with_evidence, drop_invented_dimensions, drop_unsupported_scores
 
     data = extract_valid_json(json_content) if isinstance(json_content, str) else json_content
     if not isinstance(data, dict):
         return persist_final_json(spec, json_content)
     data, dropped = drop_unsupported_scores(spec, use_standard_field_names(spec, copy.deepcopy(data)))
+    no_dimensions = drop_invented_dimensions(spec, data)
+    lowered = align_scores_with_evidence(spec, data)
     message = persist_final_json(spec, data)
+    if no_dimensions and message.startswith("SUCCESS"):
+        message += ". NOT SAVED: the 5-Dimension scores, because the client stated none. Do not add them again, and show no radar chart"
+    if lowered and message.startswith("SUCCESS"):
+        message += f". LOWERED to what the client's own measurements suggest: {', '.join(lowered)}. Keep these scores, and word the findings to match"
     if dropped and message.startswith("SUCCESS"):
         message += (
             f". NOT SAVED: the scores for {', '.join(dropped)}, because the client gave no fact about them. "
