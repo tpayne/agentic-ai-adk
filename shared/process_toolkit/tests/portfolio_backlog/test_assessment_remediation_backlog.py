@@ -616,3 +616,20 @@ def test_milestones_end_the_work_and_roles_cover_their_stories(tmp_path, monkeyp
         assert start > "2027-01-12"
     phase2 = next(t for n, t in tasks.items() if n and n.startswith("Phase 2"))
     assert phase2.findtext("p:Start", namespaces=ns) > "2027-01-12"
+
+
+def test_titles_under_another_name_and_missing_parent_sizes_are_filled(tmp_path, monkeypatch):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    backlog = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    epic = backlog["epics"][0]
+    title = epic.pop("title")
+    epic["name"] = title
+    del epic["job_size"]
+    story = epic["features"][0]["stories"][0]
+    story["story_title"] = story.pop("title")
+    assert save_portfolio_backlog(backlog).startswith("SUCCESS")
+    saved = load_portfolio_backlog()["epics"][0]
+    assert saved["title"] == title and saved["job_size"] > 0 and saved["features"][0]["stories"][0]["title"] == story["story_title"]
+    broken = _sample_assessment_backlog("c2m2_assessment", "GridCore", ["ACCESS-1"], ["ASSET-1"], ["Security Architect", "SOC Analyst"])
+    broken["epics"][0]["features"][0]["stories"][0].pop("title")
+    assert "fields sent:" in save_portfolio_backlog(broken)

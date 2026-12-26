@@ -528,9 +528,13 @@ def etl_merge_extractions(
     base_data: Optional[Dict[str, Any]] = None,
     persist: bool = True,
     expected_chunk_count: Optional[int] = None,
+    read_source_directory: bool = True,
 ) -> Dict[str, Any]:
     """Deterministically merges partial chunk extractions, pre-parsed Excel, and empirical CSV
-    telemetry hints into a single validated cybersecurity assessment JSON."""
+    telemetry hints into a single validated cybersecurity assessment JSON.
+
+    With read_source_directory, workbooks and telemetry are read from source_directory itself;
+    without it, the directory is only recorded as the source."""
     merged = copy.deepcopy(base_data) if isinstance(base_data, dict) else load_template(spec)
     fill_empty_sections(spec, merged)
     merged["assessment_type"] = spec.schema_type
@@ -539,6 +543,17 @@ def etl_merge_extractions(
 
     conflicts: List[str] = []
     collected_files: List[str] = list(source_files or [])
+    # An agent has passed these values on incomplete or in another shape, so read them from the folder again when it is there.
+    if read_source_directory and source_directory and os.path.isdir(source_directory):
+        found = inspect_directory_assets(spec, source_directory)
+        preparsed_xlsx_data = found.get("preparsed_xlsx_data") or preparsed_xlsx_data
+        csv_telemetry_hints = found.get("csv_telemetry_hints") or csv_telemetry_hints
+    if isinstance(csv_telemetry_hints, dict) and any(str(k).startswith("observed_") for k in csv_telemetry_hints):
+        exports = [f for f in collected_files if str(f).lower().endswith(".csv")]
+        flat = {k: v for k, v in csv_telemetry_hints.items() if not isinstance(v, dict)}
+        csv_telemetry_hints = {k: v for k, v in csv_telemetry_hints.items() if isinstance(v, dict)}
+        csv_telemetry_hints.setdefault(exports[0] if len(exports) == 1 else "telemetry export", flat)
+
     if isinstance(preparsed_xlsx_data, dict):
         workbook = convert_former_items(spec, copy.deepcopy(preparsed_xlsx_data))
         conflicts.extend(_merge_practice_responses(spec, merged, workbook))

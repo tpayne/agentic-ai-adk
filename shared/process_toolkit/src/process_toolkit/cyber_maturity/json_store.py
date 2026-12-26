@@ -294,6 +294,17 @@ def _get_nested(data: Dict[str, Any], dotted_path: str) -> Any:
     return cur
 
 
+def _domain_ratings_table(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> str:
+    """Score and level of every domain, ready to show. Agents that work them out themselves have quoted one objective's score."""
+    from .charts import resolve_profile
+
+    rows = [
+        f"| {d['display_name']} | {d['current_score']:.2f} | {spec.level_title(d['current_maturity'])} |" if d.get("assessed") else f"| {d['display_name']} | Not rated | - |"
+        for d in resolve_profile(spec, data)["domains"]
+    ]
+    return "\n".join([f"| {spec.group_label_singular} | Score | Level |", "| :--- | :--- | :--- |", *rows])
+
+
 def chart_blocks(spec: CyberFrameworkSpec, has_ratings: bool, has_dimensions: bool) -> Dict[str, str]:
     """Chat blocks that draw the saved assessment, ready to paste. Agents that write their own have retyped and rounded scores."""
     views = [*(["gauge", "heatmap"] if has_ratings else []), *(["radar"] if has_dimensions else [])]
@@ -383,6 +394,7 @@ def diagnose_missing_fields(
         "missing_areas": missing_areas,
         "guided_questions": guided_questions,
         "rated_items": rated_items,
+        "domain_ratings_table": _domain_ratings_table(spec, json_content),
         "chart_views_with_data": [*(["gauge", "heatmap"] if rated_items else []), *(["radar"] if has_dimensions else [])],
         "chart_blocks": chart_blocks(spec, bool(rated_items), has_dimensions),
         **({"guided_interview": interview} if interview else {}),

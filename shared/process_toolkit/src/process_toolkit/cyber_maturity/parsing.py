@@ -43,6 +43,11 @@ def parse_numeric_kpi(val: Any, unit: str = "") -> Optional[float]:
         m = re.search(
             rf"({_NUMBER})\s*(?:%|({TIME_UNIT}))?\s*\(\s*{_EVIDENCE_WORDS}", s, re.IGNORECASE
         ) or re.search(rf"\b{_EVIDENCE_WORDS}[^0-9]{{0,24}}({_NUMBER})\s*(?:%|({TIME_UNIT}))?", s, re.IGNORECASE)
+    if m is None and unit == "%" and not re.search(rf"\bfrom\s+{_NUMBER}\s*%?\s*(?:to|->|→)", s, re.IGNORECASE):
+        # "Patched within 14 days about 60% of the time" is 60. A length of time or "7 of 10" is not a percentage.
+        m = re.search(rf"((?<!\d)-?{_NUMBER})\s*(?:%|per\s?cent\b)()", s, re.IGNORECASE)
+        if m is None:
+            s = re.sub(rf"{_NUMBER}[\s-]*{TIME_UNIT}|{_NUMBER}\s*(?:times\s+)?(?:out\s+)?of\s+(?:the\s+)?{_NUMBER}", " ", s, flags=re.IGNORECASE)
     if m is None:
         m = re.search(
             rf"\bfrom\s+{_NUMBER}\s*(?:%|{TIME_UNIT})?\s*(?:to|->|→)\s*({_NUMBER})\s*(?:%|({TIME_UNIT}))?", s, re.IGNORECASE

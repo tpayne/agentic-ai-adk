@@ -131,6 +131,21 @@ def resolve_profile(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str,
         if has_captured_value(m_lbl):
             domain_mat_scores[dk] = spec.label_to_score_fn(str(m_lbl), (spec.score_min + spec.score_max) / 2.0)
 
+    # That label is often only the average of the rated items. Passing it on to the unrated ones would count it twice,
+    # and rounded: one objective at 1.5 made its whole domain 1.85.
+    for d in spec.domains:
+        rated = [
+            (float(ex["current_score"]), float(pw_map.get(p.name, p.default_weight)))
+            for p in spec.practices if p.domain_key == d.key
+            for ex in [explicit.get(p.id)]
+            if ex and ex.get("assessed") is not False and isinstance(ex.get("current_score"), (int, float)) and not isinstance(ex.get("current_score"), bool)
+        ]
+        label = (captured_domains.get(d.key) or {}).get("maturity")
+        if rated and has_captured_value(label):
+            mean = compute_weighted_average(rated)
+            if mean is not None and spec.label_to_score_fn(str(label), -1.0) == spec.label_to_score_fn(spec.score_to_level_fn(mean), -2.0):
+                domain_mat_scores.pop(d.key, None)
+
     for dk, scores in dims_by_domain.items():
         domain_mat_scores.setdefault(dk, round(sum(scores) / len(scores), 2))
 

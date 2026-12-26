@@ -4015,7 +4015,12 @@ def inspect_project_plan(schema_type: str = "portfolio_backlog") -> dict:
         "summary_tasks": len(summary_tasks),
         "leaf_tasks": len(leaf_tasks),
         "total_resources": len(parsed.get("resources", [])),
-        "resources": [r["name"] for r in parsed.get("resources", [])],
+        "resources": [
+            {"name": r["name"], "max_units": r.get("max_units"), "standard_rate_per_hour": r.get("standard_rate")}
+            for r in parsed.get("resources", [])
+        ],
+        "milestones": [{"name": t["name"], "date": t["start"]} for t in leaf_tasks if t.get("duration_hours") == 0],
+        "tasks_without_source_trace": [t["name"] for t in leaf_tasks if schema_type == "portfolio_backlog" and "Traces to:" not in str(t.get("notes") or "")],
         "total_assignments": len(parsed.get("assignments", [])),
         "total_cost": parsed.get("total_cost"),
         "phases": phases,

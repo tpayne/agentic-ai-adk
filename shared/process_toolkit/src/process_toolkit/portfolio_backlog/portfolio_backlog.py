@@ -663,10 +663,17 @@ def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location:
         return [f"{location} must be a JSON object."]
 
     errors: List[str] = []
+    if not str(item.get("title") or "").strip():
+        # The text is there under another name often enough, and a rejection costs minutes of rewriting.
+        kind = item_type.lower()
+        for alias in ("name", f"{kind}_title", f"{kind}_name", "summary", kind, "heading"):
+            if isinstance(item.get(alias), str) and item[alias].strip():
+                item["title"] = item[alias].strip()
+                break
     for field in ("id", "title", "description"):
         val = item.get(field)
         if not isinstance(val, str) or not val.strip():
-            errors.append(f"{location}.{field} must be a non-empty string.")
+            errors.append(f"{location}.{field} must be a non-empty string (fields sent: {', '.join(map(str, item)) or 'none'}).")
 
     item_id = item.get("id")
     if isinstance(item_id, str) and item_id.strip():
@@ -799,6 +806,27 @@ def _fill_parent_traces_from_children(epics: list[Any]) -> None:
         fill(epic, features, "epic")
 
 
+def _fill_parent_sizes_from_children(epics: list[Any]) -> None:
+    """Gives a feature or epic with no job_size the total of the items beneath it, on the backlog's own scale."""
+    def fill(parent: dict, children: Any) -> None:
+        if parent.get("job_size") is not None or not isinstance(children, list):
+            return
+        try:
+            total = sum(float(c["job_size"]) for c in children)
+        except (KeyError, TypeError, ValueError):
+            return
+        if total > 0:
+            parent["job_size"] = min(FIBONACCI_SIZES, key=lambda x: abs(x - total))
+
+    for epic in epics:
+        if isinstance(epic, dict):
+            features = epic.get("features")
+            for feature in features if isinstance(features, list) else []:
+                if isinstance(feature, dict):
+                    fill(feature, feature.get("stories"))
+            fill(epic, features)
+
+
 def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
     epics = backlog.get("epics")
     if not isinstance(epics, list) or not epics:
@@ -844,6 +872,7 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                     available_roles.append(r.strip())
 
     _fill_parent_traces_from_children(epics)
+    _fill_parent_sizes_from_children(epics)
 
     seen_ids: set[str] = set()
     errors: List[str] = []

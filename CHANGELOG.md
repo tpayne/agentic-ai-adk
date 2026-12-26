@@ -64,8 +64,14 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
   * Ready-made chart blocks and a self-rating comparison table, so agents do not retype scores or show unrated areas as 0.
   * Imported strengths that telemetry contradicts carry the observed value.
   * Field names sent with quotation marks are understood.
+  * First live C2M2 run: a folder import reads telemetry and workbooks from the folder itself, so claimed values can no longer be saved as fact when an agent passes the telemetry on in another shape.
+  * A percentage answer takes the number with the percent sign ("within 14 days about 60% of the time" is 60%, not 14%).
+  * Unrated objectives and categories no longer inherit a domain level that is only the average of the rated ones, which raised domain and overall scores.
+  * `domain_ratings_table` gives agents every domain's score and level ready to show. Review findings sent without a channel reach the right mailbox.
 * **Project plan milestones** (every backlog): a milestone with no dependency of its own, or alone in a feature, was scheduled on day one and pulled its phase's start date back. It now falls at the end of the work before it.
 * **Project plans**: a milestone without a dependency falls at the end of its phase or week instead of on day one, which also stretched its phase over the whole plan.
+* **Neuro SAN model calls**: a Gemini request that gets no reply is given up after 420 seconds and retried, instead of freezing the run. Set `MODEL_TIMEOUT_SECONDS` to change it.
+* **Portfolio backlog**: a title sent under another field name, or a missing epic or feature size, no longer costs a full rewrite. Project plan tasks name their source IDs, and plan reviewers see rates, availability and milestones.
 * **Assessment backlogs**: each role is at least as available as its busiest story needs, so the plan no longer shows a one-person team that is overbooked.
 * **Review loops**: an approved document no longer goes through another revision when the model wraps the approval condition.
 * **CI**: the Neuro SAN network check starts one process instead of one per network, which failed now and then with "Bad address", and now covers the FinOps, ITSM maturity, C2M2 and NIST CSF networks too.

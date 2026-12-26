@@ -590,3 +590,54 @@ def test_chart_blocks_draw_the_saved_assessment(spec):
     blocks = json_store.diagnose_missing_fields(spec)["chart_blocks"]
     assert set(blocks) == {"gauge", "heatmap"}
     assert json.loads(blocks["gauge"].split("\n")[1])["artifact"] == spec.schema_type
+
+
+# --- first live C2M2 run ----------------------------------------------------
+
+@pytest.mark.parametrize("text, expected", [
+    ("Critical vulnerabilities are patched within 14 days about 60% of the time; OT patching happens twice a year.", 60.0),
+    ("Within 30 days, 75 percent", 75.0), ("Restores work 7 times out of 10", None), ("We patch every 14 days", None),
+    ("68", 68.0), ("about 68 on average", 68.0), ("from 40% to 60%", 60.0), ("88 (Claimed) vs 50% (Observed in t.csv)", 50.0), ("target 95%, current 80%", 80.0),
+])
+def test_a_percentage_is_not_read_from_a_length_of_time(text, expected):
+    from process_toolkit.cyber_maturity.parsing import parse_kpi_value
+
+    assert parse_kpi_value("critical_vuln_patch_sla_percentage", text) == expected
+
+
+def test_interview_saves_the_stated_patch_rate():
+    record_interview_response(C2M2_SPEC, response_status="start", organization_name="Valley Water", scope_areas=["THREAT"])
+    record_interview_response(C2M2_SPEC, answer_text="Critical vulnerabilities are patched within 14 days about 60% of the time.")
+    assert json_store.load_master_json(C2M2_SPEC)["operational_kpis"]["critical_vuln_patch_sla_percentage"] == "60%"
+
+
+@BOTH
+@pytest.mark.parametrize("in_folder", [True, False])
+def test_flat_telemetry_still_corrects_the_claims(spec, tmp_path, in_folder):
+    from process_toolkit.cyber_maturity.etl import inspect_directory_assets
+
+    (tmp_path / "t.csv").write_text("incident_id,severity,mfa_enabled\n" + "".join(f"I{i},High,{'Yes' if i < 7 else 'No'}\n" for i in range(10)))
+    hints = inspect_directory_assets(spec, str(tmp_path))["csv_telemetry_hints"]["t.csv"]
+    chunk = {"document_metadata": {"organization_name": "Acme"}, "operational_kpis": {"mfa_coverage_percentage": 94}}
+    res = etl_merge_extractions(spec, [chunk], source_directory=str(tmp_path) if in_folder else "", source_files=["t.csv"], csv_telemetry_hints=hints)
+    assert res["data"]["operational_kpis"]["mfa_coverage_percentage"] == "94 (Claimed) vs 70.0% (Observed in t.csv)"
+    assert res["discrepancies"] and res["source_files"] == ["t.csv"]
+
+
+@BOTH
+def test_unrated_items_do_not_inherit_the_average_of_the_rated_ones(spec):
+    from process_toolkit.cyber_maturity.charts import resolve_profile
+
+    first = spec.practices[0]
+    domain = spec.domain_by_key[first.domain_key]
+    level = spec.score_to_level_fn(1.5)
+    rows = [{"id": first.id, "assessed": True, "current_score": 1.5}]
+    _save(spec, **{spec.items_key: rows, spec.domains_key: {domain.key: {"maturity": level}}})
+    data = json_store.load_master_json(spec)
+    row = next(d for d in resolve_profile(spec, data)["domains"] if d["key"] == domain.key)
+    assert row["current_score"] == 1.5 and data["executive_summary"]["maturity_score"] == 1.5
+    assert f"| {domain.display_name} | 1.50 |" in json_store.diagnose_missing_fields(spec)["domain_ratings_table"]
+    # A level the assessor set apart from the rated items still stands for the others.
+    data[spec.domains_key][domain.key]["maturity"] = spec.maturity_levels[-1]
+    row = next(d for d in resolve_profile(spec, data)["domains"] if d["key"] == domain.key)
+    assert row["current_score"] > 1.5

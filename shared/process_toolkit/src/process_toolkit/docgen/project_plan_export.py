@@ -1578,7 +1578,8 @@ def build_portfolio_backlog_project_plan(
                 story_task = _Task(
                     uid=next_uid(), name=story.get("title") or story.get("id") or "Story",
                     outline_level=4, is_summary=False,
-                    notes=f"job_size={job_size!r}; illustrative duration only." if not is_story_ms else "Phase milestone.",
+                    notes=(f"job_size={job_size!r}; illustrative duration only." if not is_story_ms else "Phase milestone.")
+                    + (f" Traces to: {', '.join(map(str, story['traces_to']))}." if isinstance(story.get("traces_to"), list) and story["traces_to"] else ""),
                 )
                 story_task.is_milestone = is_story_ms
                 story_task.duration_days = 0 if is_story_ms else duration_days

@@ -161,6 +161,9 @@ exported Microsoft Project (MSPDI XML) project plan and companion PERT/CPM chart
 2. PARALLELISM OVER EXCESSIVE SEQUENTIAL CHAINING:
    - Avoid chaining every phase and activity strictly end-to-end when discovery, analysis, or drafting workstreams can run concurrently.
    - Verify explicit dependency links reflect real work handoffs rather than leaving tasks disconnected or artificially serial.
+   - Report a defect only when inspect_project_plan or the loaded source shows it, and name the task or role. Something the tool does not return is not a defect,
+     and "needs further validation" is not a finding. When the backlog's own dependencies put the phases in sequence and the plan finishes within the target,
+     that order is approved: mention an overlap as an option, never as a reason for REVISION REQUIRED.
 3. CONSISTENT ROLE ALLOCATIONS ACROSS ARTIFACTS:
    - Keep role availability caps (MaxUnits), per-task resource splits, and phase/story staffing consistent between
      backlog definitions, resource tables, and schedule assignments instead of applying uniform or contradictory allocations.

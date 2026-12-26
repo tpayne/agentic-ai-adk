@@ -34,3 +34,37 @@ def test_loop_control_knows_its_approval_when_the_model_sends_none(tmp_path, mon
     assert tool.invoke({"required": {}}, {})["verdict"] == "CONTINUE"
     save_iteration_feedback({"status": f"{framework.upper()}_REVIEW_APPROVED"}, channel=f"{framework}_review")
     assert tool.invoke({"required": {}}, {}) == {"verdict": "STOP", "reason": "APPROVED"}
+
+
+@pytest.mark.parametrize("package", ["nist_csf", "nist_csf_update", "c2m2", "c2m2_update"])
+def test_feedback_without_a_channel_reaches_the_right_mailbox(tmp_path, monkeypatch, package):
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    framework = package.removesuffix("_update")
+    tool = importlib.import_module(f"coded_tools.{package}.save_iteration_feedback_tool").SaveIterationFeedbackCodedTool()
+    tool.invoke({"feedback": {"status": "REVISION REQUIRED", "issues": [{"instruction": "Fix it"}]}}, {})
+    assert "Fix it" in (tmp_path / f"iteration_feedback_{framework}_review.json").read_text()
+    tool.invoke({"feedback": {"issues": [{"metadata": {"extracted_requirements": {"organization_name": "Acme"}}}]}}, {})
+    assert "Acme" in (tmp_path / f"iteration_feedback_{framework}_analysis.json").read_text()
+
+
+def test_a_gemini_call_that_gets_no_reply_is_given_up(monkeypatch):
+    """A live run froze for good on a request that was accepted and never answered."""
+    import socket
+    import time
+    from pathlib import Path
+
+    from langchain_google_genai import ChatGoogleGenerativeAI
+    from pyhocon import ConfigFactory
+
+    monkeypatch.delenv("MODEL_TIMEOUT_SECONDS", raising=False)
+    config = Path(__file__).resolve().parents[1] / "config" / "llm_config.hocon"
+    assert ConfigFactory.parse_file(str(config))["llm_config"]["timeout"] == 420
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        llm = ChatGoogleGenerativeAI(
+            model="gemini-3-flash-preview", google_api_key="unused", timeout=1, max_retries=1, base_url=f"http://127.0.0.1:{silent.getsockname()[1]}",
+        )
+        started = time.monotonic()
+        with pytest.raises(Exception, match="(?i)time"):
+            llm.invoke("hello")
+        assert time.monotonic() - started < 20

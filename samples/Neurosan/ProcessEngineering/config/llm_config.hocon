@@ -18,6 +18,14 @@
         # ..." unless "class" is set explicitly, which routes around that per-model_name lookup
         # entirely. See neuro-san's own registries/music_nerd_pro_llm_openrouter.hocon example.
         "class": ${?LLM_CLASS}
+
+        # Seconds to wait for one Gemini reply before giving up on it and asking again.
+        # CONFIRMED AS A REAL PRODUCTION BUG: without it, a request that Google accepted but never
+        # answered froze a run for good, with no error. Long backlog replies have taken over four
+        # minutes, so keep this well above that. OpenAI and Anthropic clients have their own limit.
+        "timeout": 420
+        "timeout": ${?MODEL_TIMEOUT_SECONDS}
+
         #"model_name": "gpt-6-luna"
         # OpenAI reasoning models such as gpt-6-luna reject function tools on
         # Chat Completions while reasoning is enabled. Use Responses API so

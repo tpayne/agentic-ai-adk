@@ -75,6 +75,7 @@ clear
 # ------------------------------------------------------------
 
 # B1. POSITIVE: multi-asset directory import across .docx, .csv, .pptx, .md, .xlsx.
+# The saved patch SLA is 50% and MFA 70% (observed), and the overall score is 1.23 here and in B2.
 # Confirm: narrative claims (88% patch SLA, 94% MFA) vs CSV telemetry (50% patch SLA, 70% MFA)
 # discrepancy is surfaced, unassessed domains are not fabricated, c2m2_data.json persisted.
 Import the C2M2 baseline assets from \
@@ -185,6 +186,7 @@ one question at a time. Scope it to only Threat & Vulnerability Management, Iden
 and Third-Party Risk Management.
 
 # E2. SME answers first question -- must be recorded against THREAT, and the next question must be about ACCESS
+# The saved patch SLA must be 60%, not 14% (the 14 is days).
 Critical vulnerabilities are patched within 14 days about 60% of the time; OT SCADA patching happens twice a year with manual exception tracking.
 
 # E3. SME honestly answers 'Not known' -- must be recorded against ACCESS, not another topic
