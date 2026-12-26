@@ -27,6 +27,7 @@ from .json_store import load_master_json, persist_final_json
 from .parsing import TIME_UNIT, kpi_range_issue, parse_incident_count, parse_money_to_usd, parse_numeric_kpi, to_hours
 from .practice_evaluation import (
     apply_practice_ratings,
+    item_scores_from_text,
     overridden_scores,
     response_issues,
     responses_from_text,
@@ -333,7 +334,7 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
     _set_kpi("mttd_hours", r"\bmttd\b|mean\s+time\s+to\s+detect", unit="hrs")
     _set_kpi("mttr_containment_hours", r"\bmttr\b|mean\s+time\s+to\s+contain", unit="hrs")
 
-    spend = find_money(r"annual\s+(?:cyber)?security\s+spend|security\s+budget", mt)
+    spend = find_money(r"(?:cyber[\s-]*)?security\s+(?:program\s+)?(?:spend(?:ing)?|budget)", mt)
     if spend:
         inferred["executive_summary.annual_security_spend_estimate"] = spend
     ale = find_money(r"cyber\s+risk\s+exposure|annualized\s+loss\s+expectancy|\bale\b", mt)
@@ -456,6 +457,12 @@ def update_assessment(
     original = load_master_json(spec)
     data = copy.deepcopy(original)
     before = snapshot_cyber_ratings(spec, data)
+
+    # A score written in the request counts like a structured one, unless that item is already in the structured updates.
+    structured = {i.id for u in item_updates or [] if isinstance(u, dict) for i in [find_item(spec, _row_name(spec, u)) or find_item(spec, u.get("id"))] if i}
+    item_updates = [*(item_updates or []), *(
+        {"id": i, "current_score": score} for i, score in item_scores_from_text(spec, update_request).items() if i not in structured
+    )]
 
     # 1. Pre-validate all numeric scores BEFORE mutating/persisting anything
     validation_errors: List[str] = _validate_field_updates(spec, field_updates)
@@ -693,11 +700,15 @@ def update_assessment(
             stated.setdefault(item.id, derived)
     warnings = overridden_scores(spec, data, stated)
     if update_request:
-        warnings += unknown_ids_in_text(spec, update_request)
-        if data == original:
+        unknown = unknown_ids_in_text(spec, update_request)
+        if unknown and data == original and not apply_suggested_ratings:
+            return {"status": "ERROR", "error": " ".join(unknown), "validation_errors": unknown, "saved": False}
+        warnings += unknown
+        if data == original and not warnings:
             warnings.append(
-                "This request changed nothing: its values were already saved, or its wording was not understood. "
-                "Send the change as structured updates if it is still needed."
+                "Nothing changed: the saved assessment already has these values." if updated_fields else
+                "Nothing was removed: no area matched this scope filter." if filter_uncovered or exclude_areas or include_areas else
+                "Nothing changed: no value was recognized in this request, so do not report it as done. Send it again as structured updates."
             )
 
     # 9. Sync typed executive numbers
@@ -736,6 +747,13 @@ def update_assessment(
         except Exception as e:
             regenerated["xlsx_error"] = str(e)
 
+    touched = {*stated, *(p.item_id for p in spec.sub_practices if f"{spec.responses_key}.{p.id}" in updated_fields)}
+    item_ratings = [
+        {"id": r["id"], "score": r["current_score"], "level": spec.level_title(spec.score_to_level_fn(r["current_score"]))}
+        for r in data.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("id") in touched and isinstance(r.get("current_score"), (int, float))
+    ]
+
     resolved_w = resolve_weights(spec, data)
     return {
         "status": "SUCCESS",
@@ -744,6 +762,7 @@ def update_assessment(
         "updated_fields": updated_fields,
         "maturity_score": (data.get("executive_summary") or {}).get("maturity_score"),
         "overall_maturity": (data.get("executive_summary") or {}).get("overall_maturity"),
+        "item_ratings": item_ratings,
         "weights_summary": format_domain_weights_note(spec, resolved_w),
         "pruned": pruned,
         "warnings": warnings,

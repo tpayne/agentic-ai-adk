@@ -1378,6 +1378,19 @@ _BACKLOG_DISCLOSURE = (
 )
 
 
+def _schedule_facts(xml_path: str) -> str:
+    """The exported schedule's own dates, so they are reported rather than estimated."""
+    try:
+        project = ET.parse(xml_path).getroot()
+        ns = {"p": _MSPDI_NS}
+        start, finish = (str(project.findtext(f"p:{k}", default="", namespaces=ns))[:10] for k in ("StartDate", "FinishDate"))
+        currency = project.findtext("p:CurrencyCode", default="", namespaces=ns)
+    except Exception as e:
+        logger.warning("Could not read the dates back from %s: %s", xml_path, e)
+        return ""
+    return f"\nSchedule: starts {start}, finishes {finish}. Currency: {currency}. Report exactly these dates."
+
+
 def build_portfolio_backlog_project_plan(
     start_date: Optional[str] = None,
     resources: Optional[List[Dict[str, Any]]] = None,
@@ -1661,6 +1674,7 @@ def build_portfolio_backlog_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
+    message += _schedule_facts(out_path)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 
@@ -1864,6 +1878,7 @@ def build_proposal_response_project_plan(
         message += f"\nA PERT/CPM network diagram was also generated at {pert_cpm_path}."
     elif pert_cpm_warning:
         message += f"\n{pert_cpm_warning}"
+    message += _schedule_facts(out_path)
     return f"{message}\n\n{overrun_warning}" if overrun_warning else message
 
 

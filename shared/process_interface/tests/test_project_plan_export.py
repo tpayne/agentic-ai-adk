@@ -140,7 +140,8 @@ class TestBuildPortfolioBacklogProjectPlanLocalMode:
         assert os.path.isfile(out_path)
         # The companion PERT/CPM diagram is always generated alongside it.
         assert "A PERT/CPM network diagram was also generated at " in rest
-        pert_cpm_path = rest.removeprefix("A PERT/CPM network diagram was also generated at ").rstrip(".")
+        pert_cpm_path = rest.splitlines()[0].removeprefix("A PERT/CPM network diagram was also generated at ").rstrip(".")
+        assert "\nSchedule: starts " in rest
         assert os.path.isfile(pert_cpm_path)
 
     def test_resources_and_holiday_calendar_and_target_duration_weeks_pass_through(self):
@@ -173,7 +174,8 @@ class TestBuildProposalResponseProjectPlanLocalMode:
         out_path = first_line.removeprefix("Project plan successfully exported to ")
         assert os.path.isfile(out_path)
         assert "A PERT/CPM network diagram was also generated at " in rest
-        pert_cpm_path = rest.removeprefix("A PERT/CPM network diagram was also generated at ").rstrip(".")
+        pert_cpm_path = rest.splitlines()[0].removeprefix("A PERT/CPM network diagram was also generated at ").rstrip(".")
+        assert "\nSchedule: starts " in rest
         assert os.path.isfile(pert_cpm_path)
 
 

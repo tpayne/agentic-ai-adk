@@ -251,6 +251,18 @@ def unknown_ids_in_text(spec: CyberFrameworkSpec, text: str) -> List[str]:
     ]
 
 
+def item_scores_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, float]:
+    """Current scores stated for whole items, such as "set PR.AT to a score of 2.0" or "ASSET-3 is MIL2"."""
+    ids = "|".join(re.escape(p.id) for p in sorted(spec.practices, key=lambda p: -len(p.id)))
+    pattern = re.compile(
+        rf"(?<![A-Za-z0-9.-])({ids})(?![A-Za-z0-9]|-\d)(?:\s*\([^)]*\))?(?:\s+(?:current\s+)?(?:score|rating))?\s*(?:to|at|is|as|=|:)\s*"
+        rf"(?:an?\s+)?(?:(?:score|rating)(?:\s+of)?\s+)?(?:tier|mil)?[\s-]*(\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|(?!(?:and|but|with|for|in|on|because|since|based)\b)[A-Za-z]))",
+        re.IGNORECASE,
+    )
+    known = {p.id.lower(): p.id for p in spec.practices}
+    return {known[m.group(1).lower()]: float(m.group(2)) for m in pattern.finditer(text or "")}
+
+
 def practices_for_items(spec: CyberFrameworkSpec, data: Dict[str, Any], item_ids: Iterable[str]) -> List[Dict[str, Any]]:
     """The practices to ask about for these items, with any response already given."""
     wanted, responses = set(item_ids), captured_responses(spec, data)

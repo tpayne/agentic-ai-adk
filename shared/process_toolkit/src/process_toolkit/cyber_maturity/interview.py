@@ -17,10 +17,10 @@ from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
 
-from .areas import resolve_areas, step_item_ids
+from .areas import item_ids_in, record_area, resolve_areas, step_item_ids
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
-from .parsing import kpi_range_issue, parse_kpi_value
-from .practice_evaluation import RESPONSE_OPTIONS, practices_for_items, unknown_ids_in_text
+from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd
+from .practice_evaluation import RESPONSE_OPTIONS, practices_for_items, responses_from_text, unknown_ids_in_text
 from .spec import CYBER_OPERATIONAL_KPI_BENCHMARKS, CyberFrameworkSpec
 from .spreadsheet import get_nested_val, set_nested_val
 from .update import (
@@ -81,6 +81,23 @@ def _unrecognized_scope(spec: CyberFrameworkSpec, scope_areas: Optional[List[str
     ]
 
 
+def _scope_not_recognized(spec: CyberFrameworkSpec, scope_areas: Optional[List[str]]) -> Optional[Dict[str, Any]]:
+    """The answer to a scope of which no name is known: the interview waits instead of guessing what was meant."""
+    unknown = _unrecognized_scope(spec, scope_areas)
+    if not unknown or len(unknown) < len([n for n in scope_areas or [] if _normalize_scope_text(n)]):
+        return None
+    return {
+        "status": "SCOPE_NOT_RECOGNIZED",
+        "unrecognized_scope_areas": unknown,
+        "available_areas": [f"{d.display_name} ({d.code})" for d in spec.domains],
+        "message": (
+            f"No {spec.short_name} area is called {', '.join(unknown)}, so no question was asked and no scope was saved. "
+            "Tell the user, and ask which of the available areas they mean. Do not choose areas for them."
+        ),
+        "next_question": None,
+    }
+
+
 def _is_full_scope(name: Any) -> bool:
     return bool(re.search(r"\b(?:full|all|entire|whole|complete|everything)\b", _normalize_scope_text(name)))
 
@@ -135,6 +152,10 @@ def next_assessment_question(
     data = data if isinstance(data, dict) and data else load_master_json(spec)
     state = data.get("guided_interview_state") if isinstance(data.get("guided_interview_state"), dict) else {}
     effective_scope = scope_areas if scope_areas else state.get("scope_areas")
+    if scope_areas and list(scope_areas) != list(state.get("scope_areas") or []):
+        refused = _scope_not_recognized(spec, scope_areas)
+        if refused:
+            return refused
     scoped_domains, scoped_items, _ = resolve_areas(spec, effective_scope) if effective_scope else (set(), set(), [])
     active_steps = _resolve_active_steps(spec, effective_scope)
     unrecognized = _unrecognized_scope(spec, effective_scope)
@@ -230,6 +251,45 @@ def _organization_from_answer(text: str) -> str:
     return re.sub(lead, "", first, flags=re.IGNORECASE).strip()
 
 
+def _names_an_organization(text: str) -> bool:
+    """False for a sentence about something else, such as "Vendor reviews happen at onboarding via questionnaires"."""
+    words = re.findall(r"[A-Za-z][\w'’-]*", _organization_from_answer(text))
+    return bool(words) and (len(words) <= 6 or sum(w[0].isupper() for w in words) * 2 >= len(words))
+
+
+def _topic_hits(spec: CyberFrameworkSpec, step: Dict[str, Any], text: str) -> int:
+    """How many of the step's keywords, or IDs of the items it covers, the text mentions."""
+    words = f" {_normalize_scope_text(text)} "
+    hits = 0
+    for keyword in step.get("keywords") or ():
+        kw = _normalize_scope_text(keyword)
+        # "patch" also stands for "patched"; short codes such as "ot" must match exactly.
+        hits += bool(re.search(rf" {re.escape(kw.rstrip('y') if len(kw) > 4 else kw)}{'[a-z]*' if len(kw) > 3 else ''} ", words))
+    return hits + 3 * len(set(item_ids_in(spec, text)) & set(step_item_ids(spec, step)))
+
+
+def _step_the_answer_is_about(
+    spec: CyberFrameworkSpec, step: Dict[str, Any], text: str, data: Dict[str, Any], state: Dict[str, Any], status: str,
+) -> Dict[str, Any]:
+    """The open step an answer belongs to when it plainly skips the question asked and answers another one."""
+    sid = step["step_id"]
+    if not text or sid == "culture_interviews" or (sid != "org_and_scope" and _topic_hits(spec, step, text)):
+        return step
+    setup = sid in ("org_and_scope", "spend_and_exposure")
+    if (sid == "org_and_scope" and status == "answered" and _names_an_organization(text)) or (sid == "spend_and_exposure" and parse_money_to_usd(text)):
+        return step
+    done = {s for name in _STEP_LISTS for s in state.get(name) or []}
+    scores = {
+        st["step_id"]: _topic_hits(spec, st, text) for st in _resolve_active_steps(spec, state.get("scope_areas") or None)
+        if st["step_id"] not in done | {sid, "org_and_scope", "culture_interviews"} and not _step_has_captured_data(spec, st, data)
+    }
+    best = max(scores.values(), default=0)
+    leaders = [s for s, n in scores.items() if n == best]
+    if len(leaders) != 1 or best < (1 if setup else 2):
+        return step
+    return next(st for st in spec.interview_steps if st["step_id"] == leaders[0])
+
+
 def _unknown_areas_finding(spec: CyberFrameworkSpec, state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     unknown = set(state.get("not_known_steps") or [])
     labels = [st["area_label"] for st in spec.interview_steps if st["step_id"] in unknown]
@@ -242,6 +302,26 @@ def _unknown_areas_finding(spec: CyberFrameworkSpec, state: Dict[str, Any]) -> O
         "title": "Areas the interviewees could not answer",
         "description": "No answer was available during the guided interview for: " + "; ".join(labels) + ". These areas are not rated from it.",
     }
+
+
+def _stated_observations(spec: CyberFrameworkSpec, data: Dict[str, Any], state: Dict[str, Any], given: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """What interviewees said about an area that has no value or finding yet, quoted and unrated, so it reaches the report."""
+    covered = {record_area(spec, f)[0] for f in [*(data.get("observations_and_findings") or []), *(given or [])] if isinstance(f, dict)}
+    said: Dict[str, List[str]] = {}
+    for note in state.get("notes_log") or []:
+        if isinstance(note, dict) and note.get("status") == "answered" and note.get("text"):
+            said.setdefault(note.get("step_id"), []).append(str(note["text"]).strip())
+    return [
+        {
+            "domain": spec.domain_display_names[st["area_key"]],
+            "title": f"Stated in the interview: {st['area_label'].split(' — ')[-1]}",
+            "description": " ".join(said[st["step_id"]]),
+            "evidence_sources": ["Guided interview answer, not verified"],
+        }
+        for st in spec.interview_steps
+        if st["step_id"] in said and st["step_id"] in (state.get("answered_steps") or []) and st["area_key"] in spec.domain_by_key
+        and st["area_key"] not in covered and not _step_has_captured_data(spec, st, data)
+    ]
 
 
 def record_interview_response(
@@ -279,6 +359,9 @@ def record_interview_response(
         "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     })
 
+    refused = _scope_not_recognized(spec, scope_areas)
+    if refused:
+        return {**refused, "saved": False}
     if scope_areas:
         state["scope_areas"] = list(scope_areas)
     if organization_name and organization_name.strip():
@@ -303,12 +386,13 @@ def record_interview_response(
 
     # 2. Finalize mode
     if status_norm == "finalize" or finalize_and_generate:
-        if not has_any_captured_assessment_data(spec, data) and not (field_updates or item_updates or dimension_updates):
+        findings_to_add = [*(findings_to_add or []), *_stated_observations(spec, data, state, findings_to_add)]
+        if not has_any_captured_assessment_data(spec, data) and not (field_updates or item_updates or dimension_updates or findings_to_add):
             return {
                 "status": "INSUFFICIENT_DATA",
                 "error": f"Cannot finalize {spec.display_name} guided interview: no assessment answers have been captured yet.",
             }
-        all_notes = "\n".join(str(x.get("text") or "") for x in (state.get("notes_log") or []) if isinstance(x, dict))
+        all_notes = "\n".join(str(x.get("text") or "") for x in (state.get("notes_log") or []) if isinstance(x, dict) and x.get("status") == "answered")
         if answer_text:
             all_notes = (all_notes + "\n" + answer_text).strip()
         suggested = suggest_rating(spec, json_content=data, interview_notes=all_notes)
@@ -367,6 +451,30 @@ def record_interview_response(
     if step_id and step is None:
         return {"status": "ERROR", "error": f"Unknown step_id '{step_id}'. Use one of: {', '.join(step_by_id)}.", "saved": False}
 
+    unknown = unknown_ids_in_text(spec, answer_text)
+    structured = field_updates or item_updates or dimension_updates or findings_to_add or interview_updates
+    if unknown and not structured and not responses_from_text(spec, answer_text):
+        return {"status": "ERROR", "error": " ".join(unknown), "recorded_step_id": None, "saved": False}
+
+    routed: Dict[str, Any] = {}
+    if step and not structured:
+        about = _step_the_answer_is_about(spec, step, answer_text, data, state, status_norm)
+        if about is not step:
+            routed = {"routing_note": f"The answer was about {about['area_label']}, so it was recorded there. {step['area_label']} is still open."}
+            step, step_id = about, about["step_id"]
+        elif step_id == "org_and_scope" and status_norm == "answered" and answer_text and not get_captured_organization_name(data) and not _names_an_organization(answer_text):
+            return {
+                "status": "ORGANIZATION_NEEDED",
+                "message": "This answer does not name the organization, so nothing was recorded. Ask for its name, or send it as organization_name with this answer.",
+                "recorded_step_id": None,
+                "saved": False,
+            }
+    if not get_captured_organization_name(data) and step_id != "org_and_scope":
+        routed["setup_note"] = (
+            "No organization is recorded. If the user already named it, or a scope, call again now with response_status='start', "
+            "organization_name and scope_areas; earlier answers are kept."
+        )
+
     # 3. Not known — honestly record gap, never fabricate
     if status_norm == "not_known":
         _mark_step(state, step_id, "not_known_steps")
@@ -379,6 +487,7 @@ def record_interview_response(
             "action_status": "RECORDED_NOT_KNOWN",
             "recorded_step_id": step_id,
             "message": f"Recorded '{step['area_label'] if step else step_id}' as Not Known (gap flagged, zero fabrication).",
+            **routed,
         }
 
     # 4. Not applicable — exclude from scope
@@ -393,6 +502,7 @@ def record_interview_response(
             "action_status": "RECORDED_NOT_APPLICABLE",
             "recorded_step_id": step_id,
             "message": f"Marked '{step['area_label'] if step else step_id}' as N/A (excluded from scoring).",
+            **routed,
         }
 
     # 5. Answered — validate & save via update_assessment if scores/structured updates present
@@ -492,12 +602,12 @@ def record_interview_response(
     else:
         _save_raw_interview_state(spec, data)
 
-    unknown = unknown_ids_in_text(spec, answer_text)
     nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
     return {
         **nxt,
         "action_status": "RECORDED_ANSWER",
         "recorded_step_id": step_id,
         "saved": True,
+        **routed,
         **({"warnings": unknown} if unknown else {}),
     }

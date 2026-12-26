@@ -449,6 +449,11 @@ class CyberFrameworkSpec:
     def default_scorecard_area_weights(self) -> Dict[str, float]:
         return {a.id: a.default_weight for a in self.scorecard_areas}
 
+    def level_title(self, level: str) -> str:
+        """The level with its name, e.g. "Tier 4 (Adaptive)"."""
+        name = str((self.observable_evidence.get(level) or {}).get("summary") or "").partition(" — ")
+        return f"{level} ({name[0]})" if name[1] else level
+
     @property
     def self_evaluation_title(self) -> str:
         return f"{self.sub_practice_label} Self-Evaluation"

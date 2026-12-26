@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from process_toolkit.assessment.text_metrics import latest_value
 
-from .areas import find_domain, record_area, resolve_areas, step_item_ids
+from .areas import find_domain, find_item, record_area, resolve_areas, step_item_ids
 from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd, parse_numeric_kpi, to_hours, TIME_UNIT  # noqa: F401
 from .practice_evaluation import apply_practice_ratings, captured_responses, evaluate_practices
 from .spec import (
@@ -667,7 +667,7 @@ def extract_top_risks(spec: CyberFrameworkSpec, data: Optional[Dict[str, Any]], 
             "id": f"RISK-{idx:02d}",
             "title": f.get("title") or f.get("description") or "Security Risk",
             "domain": f.get("domain") or f.get("function") or spec.short_name,
-            "severity": f.get("severity") or "High",
+            "severity": f.get("severity") or "",
             "impact": f.get("business_impact") or f.get("description") or "",
             "finding_id": f.get("id") or f.get("finding_id") or "",
         })
@@ -1108,11 +1108,22 @@ def prune_uncovered_areas(
         d_key, item_ids = record_area(spec, rec)
         return item_ids <= gone_items if item_ids else d_key in gone_domains
 
+    # A domain whose own fields are blank is still covered when any of its items is rated or answered.
+    covered = {
+        item.domain_key for r in data.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("assessed") is not False and has_captured_value(r.get("current_score"))
+        for item in [find_item(spec, r.get("id") or r.get(spec.item_name_field))] if item
+    }
+    answered = {r.get("id") for r in data.get(spec.responses_key) or [] if isinstance(r, dict) and r.get("response")}
+    covered |= {spec.practice_by_id[p.item_id].domain_key for p in spec.sub_practices if p.id in answered}
+
     removed_domains: List[str] = []
     domains = data.get(spec.domains_key)
     if isinstance(domains, dict):
         for d_key in list(domains):
-            if (find_domain(spec, d_key) or d_key) in gone_domains or (filter_uncovered and not has_captured_value(domains[d_key])):
+            if (find_domain(spec, d_key) or d_key) in gone_domains or (
+                filter_uncovered and d_key not in covered and not has_captured_value(domains[d_key])
+            ):
                 del domains[d_key]
                 removed_domains.append(d_key)
 
@@ -1277,7 +1288,7 @@ def suggest_rating(
     self_by_domain = {d["key"]: d for d in (profile.get("domains") or []) if d.get("assessed")}
 
     # Check qualitative cues in notes (ad-hoc, spreadsheet, manual, automated, zero-trust, tabletop)
-    neg_cues = len(re.findall(r"\b(?:ad[\s-]hoc|manual|spreadsheet|no\s+formal|informal|untracked|inconsistent|untested|siloed)\b", notes, re.IGNORECASE))
+    neg_cues = len(re.findall(r"\b(?:ad[\s-]hoc|manual|spreadsheet|no\s+(?:formal|annual|regular|periodic)|overdue|backlog|informal|untracked|inconsistent|untested|siloed)\b", notes, re.IGNORECASE))
     pos_cues = len(re.findall(r"\b(?:automated|zero[\s-]trust|continuous|tested\s+quarterly|24x7\s+soc|immutable\s+backup|policy[\s-]as[\s-]code)\b", notes, re.IGNORECASE))
     qual_adj = max(-0.4, min(0.4, (pos_cues - neg_cues) * 0.12))
 
@@ -1308,7 +1319,7 @@ def suggest_rating(
             continue
         suggested_scores.append(obj_sc)
         delta = round(obj_sc - float(self_score), 2) if self_score is not None else None
-        verdict = "Aligned"
+        verdict = "Aligned" if delta is not None else "No Self-Rating"
         if delta is not None:
             if delta <= -0.4:
                 verdict = "Self-Rating Overstated"
@@ -1327,7 +1338,7 @@ def suggest_rating(
             "confidence": "Medium" if ev_scores else "Low",
         })
 
-    if not suggested_scores and notes:
+    if not suggested_scores and (neg_cues or pos_cues or self_note_score is not None):
         # Pure qualitative notes with no numeric KPIs
         base = spec.score_min + (0.30 if neg_cues > pos_cues else (0.70 if pos_cues > neg_cues else 0.48)) * span
         suggested_scores = [round(base, 2)]

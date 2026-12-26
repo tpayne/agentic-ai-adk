@@ -97,7 +97,8 @@ Show me an inline C2M2 maturity gauge, practice objective heatmap, and 5-dimensi
 # B4d. Baselines
 Save this C2M2 assessment as our Q4_Baseline.
 
-# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets)
+# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets).
+# Confirm: every domain with a rated objective is KEPT.
 Filter out any uncovered areas from our C2M2 assessment and regenerate the Word report and Excel workbook.
 
 # B4f. PRACTICE SELF-EVALUATION: must save exactly these five responses (no others) and rate ASSET-3 at MIL2,
@@ -125,7 +126,7 @@ Compare our C2M2 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our C2M2 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT C2M2_Update_Pipeline).
-# Every traces_to ID must exist in c2m2_data.json.
+# Every traces_to ID must exist in c2m2_data.json. Costs stay in USD, and the reported dates match the exported XML.
 Turn our saved C2M2 assessment recommendations into a remediation backlog.
 Export the portfolio backlog as a project plan.
 
@@ -175,7 +176,7 @@ clear
 
 $ rm -f output/c2m2_data.json output/*.docx output/*.xlsx output/*.pptx
 
-# E1. POSITIVE: start a SCOPED guided C2M2 interview
+# E1. POSITIVE: start a SCOPED guided C2M2 interview. Must ask ONE question, about THREAT, with no warm-up list
 Please drive a guided, turn-by-turn C2M2 self-assessment interview for Valley Water Utility, asking me \
 one question at a time. Scope it to only Threat & Vulnerability Management, Identity & Access Management, \
 and Third-Party Risk Management.
@@ -183,10 +184,10 @@ and Third-Party Risk Management.
 # E2. SME answers first question
 Critical vulnerabilities are patched within 14 days about 60% of the time; OT SCADA patching happens twice a year with manual exception tracking.
 
-# E3. SME honestly answers 'Not known'
+# E3. SME honestly answers 'Not known' -- must be recorded against ACCESS, not another topic
 Not known -- we haven't audited our privileged access coverage across remote contractor accounts yet.
 
-# E4. SME marks final scoped area 'N/A'
+# E4. SME marks final scoped area 'N/A' -- must be recorded against THIRD-PARTIES
 N/A -- third-party vendor risk management is handled by the parent municipal agency and is out of scope.
 
 clear
@@ -194,7 +195,7 @@ clear
 # E5. RESUME ACROSS A NEW SESSION
 Resume the guided C2M2 self-assessment interview for Valley Water Utility and tell me what is left to ask, if anything.
 
-# E6. FINALIZE
+# E6. FINALIZE -- one set of files, named after Valley Water Utility; no invented dimension scores
 That is everything I know right now -- please finalize the guided C2M2 assessment, give me the objective MIL0-MIL3 rating, and generate the Word, PowerPoint, and Excel deliverables.
 
 list

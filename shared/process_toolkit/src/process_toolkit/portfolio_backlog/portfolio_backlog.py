@@ -245,6 +245,23 @@ def resolve_backlog_currency(backlog: Dict[str, Any]) -> tuple[str, str]:
     return ("USD", "$")
 
 
+def _assessment_currency(assessment: Dict[str, Any]) -> str:
+    """The one currency an assessment states its money in, or "" when it states none or several."""
+    named = str((assessment.get("executive_summary") or {}).get("currency") or "").strip().upper()
+    if named in ("GBP", "USD", "EUR"):
+        return named
+    text = json.dumps(assessment, ensure_ascii=False)
+    found = [code for code, pattern in (("USD", r"\$\s?\d"), ("GBP", r"£\s?\d"), ("EUR", r"€\s?\d")) if re.search(pattern, text)]
+    return found[0] if len(found) == 1 else ""
+
+
+def _practice_summary(practice_id: str) -> str:
+    from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+    from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
+
+    return next((p.summary for spec in (C2M2_SPEC, NIST_CSF_SPEC) for p in spec.sub_practices if p.id.lower() == practice_id.lower()), "")
+
+
 def build_rate_card(
     backlog: Dict[str, Any],
     work_items: Optional[list[tuple[dict[str, Any], str, str]]] = None,
@@ -1764,6 +1781,23 @@ def save_portfolio_backlog(
                                             "statement": cap.get("recommendation") or cap.get("current_situation") or "",
                                             "category": item_list_key,
                                         }
+
+                        # C2M2 practices and NIST CSF subcategories the client answered one by one.
+                        for responses_key in ("practice_responses", "subcategory_responses"):
+                            for row in assessment_data.get(responses_key) or []:
+                                if isinstance(row, dict) and row.get("id"):
+                                    pid = _normalize_id_format(str(row["id"]).strip())
+                                    assessment_catalog.setdefault(pid, {
+                                        "id": pid,
+                                        "title": _practice_summary(str(row["id"]).strip()) or pid,
+                                        "statement": ". ".join(str(row[k]).strip().rstrip(".") for k in ("response", "notes") if row.get(k)),
+                                        "category": responses_key,
+                                    })
+
+                        if not backlog.get("currency") and not backlog.get("currency_code"):
+                            stated = _assessment_currency(assessment_data)
+                            if stated:
+                                backlog["currency"] = stated
 
                         if assessment_catalog:
                             cited_traces = set()

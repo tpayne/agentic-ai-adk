@@ -42,7 +42,7 @@ from .practice_evaluation import (
 )
 from .spec import CyberFrameworkSpec
 from .spreadsheet import import_spreadsheet
-from .update import recalculate_maturities_and_score, set_kpi_value, sync_typed_executive_fields
+from .update import parse_metrics_from_text, recalculate_maturities_and_score, set_kpi_value, sync_typed_executive_fields
 from .validation import has_captured_value
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityETL")
@@ -555,6 +555,12 @@ def etl_merge_extractions(
             if isinstance(row, dict) and not row.get("id"):
                 row["id"] = next_record_id(rows, prefix)
 
+    # A spend or exposure the sources state only in the summary text still belongs in its own field.
+    summary = merged.setdefault("executive_summary", {})
+    for path, value in parse_metrics_from_text(spec, str(summary.get("executive_takeaway") or "")).items():
+        section, _, field = path.rpartition(".")
+        if section == "executive_summary" and not has_captured_value(summary.get(field)):
+            summary[field] = value
     sync_typed_executive_fields(merged)
 
     if collected_files or source_directory:

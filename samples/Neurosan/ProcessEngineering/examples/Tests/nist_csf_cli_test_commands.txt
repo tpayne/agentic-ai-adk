@@ -81,10 +81,11 @@ Show me an inline NIST CSF 2.0 maturity gauge, category heatmap, and 5-dimension
 # B4d. Baselines
 Save this NIST CSF 2.0 assessment as our Q4_Baseline.
 
-# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets)
+# B4e. Scope filtering (exclude uncovered/unassessed areas from generated assets).
+# Confirm: Govern is KEPT, because its categories are rated, and is not reported as removed.
 Filter out any uncovered areas from our NIST CSF 2.0 assessment and regenerate the Word report and Excel workbook.
 
-# B4f. SUBCATEGORY SELF-EVALUATION: must save exactly these two responses (no others) and rate PR.AT at 3.5 (Tier 4),
+# B4f. SUBCATEGORY SELF-EVALUATION: must save exactly these two responses (no others) and rate PR.AT at 3.5 (Tier 4 Adaptive),
 # the average of Fully (4) and Largely (3)
 In our NIST CSF 2.0 assessment, PR.AT-01 is fully implemented and PR.AT-02 is largely implemented.
 
@@ -94,7 +95,8 @@ Set the NIST CSF 2.0 category PR.AT to a score of 2.0.
 # B4h. NEGATIVE: ID.AM-06 does not exist in CSF 2.0 -- must be refused, not saved under another ID
 Record NIST CSF 2.0 subcategory ID.AM-06 as fully implemented.
 
-# B5. Risk-reduction & SOC efficiency simulation + what-if
+# B5. Risk-reduction & SOC efficiency simulation + what-if. Must run on the $12.8M annual spend stated in the imported report,
+# not answer INSUFFICIENT DATA
 Run a NIST CSF 2.0 risk-reduction simulation on our saved assessment.
 What if we reach 98% MFA coverage, 94% critical patch SLA, and 97% SIEM log source coverage in our NIST CSF 2.0 simulation?
 
@@ -109,7 +111,7 @@ Compare our NIST CSF 2.0 assessment with Q4_Baseline.
 Generate an executive PowerPoint slide deck for our NIST CSF 2.0 assessment.
 
 # B9. Remediation backlog + project plan from the saved assessment (Portfolio_Backlog_Pipeline, NOT NIST_CSF_Update_Pipeline).
-# Every traces_to ID must exist in nist_csf_data.json.
+# Every traces_to ID must exist in nist_csf_data.json. Costs stay in USD, and the reported dates match the exported XML.
 Turn our saved NIST CSF 2.0 assessment recommendations into a remediation backlog.
 Export the portfolio backlog as a project plan.
 
@@ -159,25 +161,25 @@ clear
 
 $ rm -f output/nist_csf_data.json output/*.docx output/*.xlsx output/*.pptx
 
-# E1. POSITIVE: start a SCOPED guided NIST CSF 2.0 interview
+# E1. POSITIVE: start a SCOPED guided NIST CSF 2.0 interview. Must ask ONE question, about GV.SC, with no warm-up list
 Please drive a guided, turn-by-turn NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank, \
 asking me one question at a time. Scope it to only Govern (GV.SC), Protect (PR.AA), and Recover (RC.RP).
 
 # E2. SME answers first question
 Third-party FinTech risk reviews happen at onboarding via SIG Lite questionnaires, but about a third of active vendors have no annual reassessment.
 
-# E3. SME honestly answers 'Not known'
+# E3. SME honestly answers 'Not known' -- must be recorded against PR.AA, not another topic
 Not known -- our IAM team is mid-migration and cannot verify the exact PAM coverage percentage today.
 
-# E4. SME marks final scoped area 'N/A'
+# E4. SME marks final scoped area 'N/A' -- must be recorded against RC.RP
 N/A -- disaster recovery and immutable backup testing are scoped to next quarter's separate audit.
 
 clear
 
-# E5. RESUME ACROSS A NEW SESSION
+# E5. RESUME ACROSS A NEW SESSION -- nothing is left to ask in this scope
 Resume the guided NIST CSF 2.0 self-assessment interview for Harbor Mutual Bank and tell me what is left to ask, if anything.
 
-# E6. FINALIZE
+# E6. FINALIZE -- one set of files, named after Harbor Mutual Bank; no invented dimension scores
 That is everything I know right now -- please finalize the guided NIST CSF 2.0 assessment, give me the objective Tier 1-4 rating, and generate the Word, PowerPoint, and Excel deliverables.
 
 list
@@ -202,7 +204,8 @@ Cascade Transit Authority, running Microsoft Sentinel and Defender, please asses
 # F3. Subcategory-by-subcategory answers inside the interview -- GV.OC must stay unrated from these two alone
 Let's go subcategory by subcategory for Govern. GV.OC-01 is fully implemented, GV.OC-02 is partially implemented, and I don't know the rest.
 
-# F4. UNRECOGNIZED SCOPE: "TVM" is not a NIST CSF 2.0 function or category -- must say so and ask, not silently cover everything
+# F4. UNRECOGNIZED SCOPE: "TVM" is not a NIST CSF 2.0 function or category -- must say so and ask,
+# not silently cover everything or map TVM to categories itself
 $ rm -f output/nist_csf_data.json
 Start a guided NIST CSF 2.0 self-assessment for Cascade Transit Authority covering only TVM.
 

@@ -38,6 +38,13 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
 * **ITSM deck and workbook match the report**: both use the report's dashboard and its benefit-by-recommendation chart. The old waterfall, with its projected end-state spend and fixed savings split, is gone. The estimate is labelled unvalidated, benchmarks are labelled illustrative, the deck shows recommendation owners, and scores built on inherited ratings are marked provisional. In-chat savings charts follow the same rule, and the example chat images are redrawn from the sample assessment.
 
 ### Fixed
+* **C2M2 and NIST CSF 2.0 live run fixes** (both ports):
+  * Guided interview: an answer about another open topic is recorded there, a sentence is no longer saved as the organization's name, an unknown scope waits for the user (`SCOPE_NOT_RECOGNIZED`), and notes marked not known or N/A no longer affect the suggested rating. An interview answered only in words can be finalized: the answers are quoted in the report as unrated observations.
+  * A finding without a severity is no longer listed as a High risk.
+  * Filtering uncovered areas keeps a function or domain whose categories or objectives are rated.
+  * Updates: scores written in plain words are applied, an unknown practice or subcategory ID returns an error, and results name the rating each item ended up with.
+  * Imports: an annual security budget stated only in a report's text now reaches the simulation.
+  * Backlogs trace to answered practices and subcategories and keep the assessment's currency. The project plan export reports its own start and finish dates.
 * **ITSM executive Q&A** credited a fixed share of savings to self-service and knowledge work whatever the assessment said. It now names the recommendations with the largest captured benefits.
 * **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.
 * **Assessment updates from free text**: "from 60% to 75%" stored the old value, "$18.5M" was stored as "$18", and lookalike words (e.g. "unallocated", "CPU utilization") were recorded as a different metric.

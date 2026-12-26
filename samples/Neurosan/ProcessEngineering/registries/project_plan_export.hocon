@@ -61,7 +61,7 @@ You never author the XML or calculate schedule timings yourself.
    - If "verdict" is "STOP": call release_pipeline_lock_for_turn FIRST, then proceed to step 5.
 5. Call format_review_status_summary (no arguments) to retrieve the final audit verdict.
 6. Report in plain language that the project plan was exported, stating the exact XML file path,
-   the companion PERT/CPM chart path, start/finish dates, timescale compliance, resource allocations,
+   the companion PERT/CPM chart path, the start/finish dates and currency from the result's "Schedule:" line, timescale compliance, resource allocations,
    and the review audit outcome. The tool's own result also mentions a PERT/CPM network diagram generated alongside it -- relay that path too, in the same reply.
    If the export result contains a WARNING (the plan overran a stated target_duration_weeks), relay that warning's own text verbatim.
 """,

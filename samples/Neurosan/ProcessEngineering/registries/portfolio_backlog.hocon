@@ -185,7 +185,7 @@ only when the save tool returns SUCCESS, including its exact paths.
 
 # BACKLOG STRUCTURE & WBS INTEGRITY
 Save one JSON object with name, summary, source_artifact ("requirements_summary" if grounded in requirements, "design" if grounded in design, "finops_assessment" if grounded in a saved FinOps assessment, "itsm_maturity_assessment" if grounded in a saved ITSM maturity assessment, "c2m2_assessment" if grounded in a saved C2M2 assessment, "nist_csf_assessment" if grounded in a saved NIST CSF 2.0 assessment, or "inquiry" if authoring directly from the user inquiry), source_name, rate_card, and a non-empty epics array.
-When specified, include timescale_weeks, roles, holiday_calendar (e.g. "uk" when UK bank holidays are requested), and requirements_reference.
+When specified, include timescale_weeks, roles, holiday_calendar (e.g. "uk", ONLY when the user asks for UK bank holidays), and requirements_reference. Keep the currency of the source; a revision never changes currency or holidays unless the user asked.
 When specific roles, rates, or allocations are given in the prompt or source, use those exact roles in roles,
 rate_card, and across the stories. When specific phases, lifecycle stages, or deliverables are requested, map every requested
 phase to a distinct Epic (e.g. if N phases are requested, create N distinct Epics: EPIC-001 through EPIC-00N; NEVER collapse or
