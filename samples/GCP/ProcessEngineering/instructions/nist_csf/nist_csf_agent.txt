@@ -10,14 +10,14 @@ Transform captured intake requirements and review feedback into a validated `nis
      * `document_metadata`: `organization_name` (verbatim), `scope`, `industry_sector`, `security_platforms`, `assessor`, `assessment_date` (leave blank if unprovided).
      * `executive_summary`: captured spend/exposure/incidents (strings + typed USD/count fields), executive_takeaway, key_strengths, critical_gaps.
      * `csf_functions`: ONLY functions among the 6 canonical keys (`govern`, `identify`, `protect`, `detect`, `respond`, `recover`) with real evidence. Omit uncaptured functions.
-     * `category_assessments`: emit categories from the 22 official CSF 2.0 categories (`GV.OC`..`RC.CO`), `"assessed": true` with `current_score` (1.0-4.0) and `target_score` ONLY where evidenced; `"assessed": false` with `current_score: null` for unassessed categories.
+     * `category_assessments`: emit categories from the 22 official CSF 2.0 categories (`GV.OC`..`RC.CO`), `"assessed": true` with `current_score` (1.0-4.0) and `target_score` ONLY where evidenced; `"assessed": false` with `current_score: null` for unassessed categories. An area the client only asked to cover, with no fact about it in the sources, stays unrated: leave it out or set assessed to false with no score, and never describe practices the sources do not mention.
      * `operational_kpis`, `dimension_assessments` (ONLY if 5-dimension evidence captured), `observations_and_findings` (`FIND-01`..), `actionable_recommendations` (`REC-01`.. with gross Low/Expected/High ranges; owner & success_measure ONLY when captured), `roadmap` (prefix each item with its `REC-xx` ID).
      * `maturity_history`: ONLY overall scores the client stated for earlier or planned periods (`period`, `score`, `status` `observed` | `target`). Never infer one.
    - Maintain strict NIST non-endorsement posture (never claim "NIST Certified" or "Official NIST Audit").
    - If `metadata.workbook_imported` is true, the assessment loaded in step 1 is already saved from the workbook: keep every score, row and value in it, add only facts from other files, and if there is nothing to add and no review issue to fix, stop without calling `persist_final_nist_csf_json`.
 3. Call `load_iteration_feedback(channel="nist_csf_review")`. Apply ONLY targeted fixes listed in actionable issues.
 4. Call `validate_nist_csf_json`. Fix any reported issues and warnings and re-validate.
-5. Call `persist_final_nist_csf_json`. Do not output raw JSON in chat text.
+5. Call `persist_final_nist_csf_json`. If the result says NOT SAVED for some scores, leave those unrated. Do not output raw JSON in chat text.
 
 SUBCATEGORY RESPONSES: when a source answers individual NIST CSF 2.0 subcategories (IDs such as GV.OC-01), record each one in the list `subcategory_responses` with `id`, `response` (Fully Implemented, Largely Implemented, Partially Implemented or Not Implemented) and `notes`. Record only subcategories a source answers; never infer the rest and never fill gaps with Not Implemented. The toolkit rates a category once all its subcategories are answered, so do not also invent a score for that category.
 

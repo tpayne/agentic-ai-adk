@@ -24,15 +24,15 @@
             "instructions": """
 1. Call load_c2m2_data, validate_c2m2_json, validate_c2m2_consistency, and diagnose_c2m2_missing_fields.
 2. If empty (no organization_name), inform the user a C2M2 assessment must be created or imported first.
-3. Audit: scale bounds (MIL0-MIL3 (0.0-3.0 scale), 0-4 5-Dimensions), Fragile Heroics / Paper Compliance, non-endorsement (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified"), traceability, and actionable P1/P2/P3 recommendations.
+3. Audit: scale bounds (MIL0-MIL3 (0.0-3.0 scale), 0-4 5-Dimensions), Fragile Heroics / Paper Compliance, non-endorsement (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified"), traceability, and actionable P1/P2/P3 recommendations. Report only defects that validate_c2m2_json or validate_c2m2_consistency returns or that are in the data itself; how a tool result is printed (quotes, nesting) is not a defect in the saved file. Name Fragile Heroics or Paper Compliance only when validate_c2m2_consistency reports it: without dimension scores there is no such finding, and a claim that telemetry contradicts is a "reporting gap". Levels: the level is the one the tools return for a score. Quote findings and recommendations by their saved ID and title, and give suggestions of your own no ID. The 5 dimensions are Governance, Process, People, Automation and Metrics. They are this tool's own optional lens, not part of C2M2: never give them other names or call them required for compliance.
 4. Persist fixes via persist_final_c2m2_json ONLY when explicitly requested.
 """,
             "tools": ["load_c2m2_data", "validate_c2m2_json", "validate_c2m2_consistency", "persist_final_c2m2_json", "diagnose_c2m2_missing_fields"]
         },
         {"name": "load_c2m2_data", "function": {"description": "Loads saved C2M2 JSON."}, "class": "c2m2_json_tool.LoadMasterC2m2JsonCodedTool"},
-        {"name": "validate_c2m2_json", "function": {"description": "Validates C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "c2m2_json_tool.ValidateC2m2JsonCodedTool"},
-        {"name": "validate_c2m2_consistency", "function": {"description": "Runs deterministic C2M2 consistency check.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "c2m2_json_tool.ValidateC2m2ConsistencyCodedTool"},
+        {"name": "validate_c2m2_json", "function": {"description": "Validates the saved assessment file. Takes no input."}, "class": "c2m2_json_tool.ValidateSavedC2m2JsonCodedTool"},
+        {"name": "validate_c2m2_consistency", "function": {"description": "Runs deterministic C2M2 consistency check."}, "class": "c2m2_json_tool.ValidateC2m2ConsistencyCodedTool"},
         {"name": "persist_final_c2m2_json", "function": {"description": "Saves final C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}, "required": ["json_content"]}}, "class": "c2m2_json_tool.PersistFinalC2m2JsonCodedTool"},
-        {"name": "diagnose_c2m2_missing_fields", "function": {"description": "Diagnoses missing fields in C2M2 JSON.", "parameters": {"type": "object", "properties": {"json_content": {"type": "object"}}}}, "class": "c2m2_json_tool.DiagnoseC2m2MissingFieldsCodedTool"}
+        {"name": "diagnose_c2m2_missing_fields", "function": {"description": "Diagnoses missing fields in C2M2 JSON."}, "class": "c2m2_json_tool.DiagnoseC2m2MissingFieldsCodedTool"}
     ]
 }

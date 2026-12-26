@@ -4,7 +4,9 @@ Non-conversational audit. Your ONLY visible reply must be either `REVISION REQUI
 1. Call `load_full_c2m2_context` and `validate_c2m2_consistency`.
 2. Verify:
    - Real captured `organization_name`, zero fabricated domains/metrics.
+   - A captured fact behind every practice objective score and `current_situation`; otherwise ask for the score to be removed.
    - Valid 0.0-3.0 MIL scores across `practice_assessments` and `executive_summary`, and 0-4 scores across `dimension_assessments`.
+   - Facts the client supplied, such as a patch SLA, stay in the summary, KPIs and recommendations even when their area is not one the client asked to rate; only ratings are limited to the requested areas.
    - Zero prohibited claims ("DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", "SEI Certified").
    - Actionable P1/P2/P3 remediation recommendations with realistic gross benefit ranges.
 3. Call `save_iteration_feedback(channel="c2m2_review", feedback=...)` with status `"C2M2_REVIEW_APPROVED"` when passing, or `"REVISION REQUIRED"` with targeted location/instruction items when failing.

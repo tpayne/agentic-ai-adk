@@ -426,6 +426,14 @@ class CyberFrameworkSpec:
     cumulative_levels: bool = True  # a level needs every practice up to it; otherwise the responses are averaged
     former_items: Dict[str, Tuple[str, str]] = field(default_factory=dict)  # former name -> (former ID, current ID)
 
+    def domain_rating_score(self, domain: Dict[str, Any]) -> Optional[float]:
+        """The score behind a domain's stated level: the suggested one while it still belongs to that level, else the level's own."""
+        level = str(domain.get("maturity") or "")
+        suggested = domain.get("suggested_score")
+        if isinstance(suggested, (int, float)) and not isinstance(suggested, bool) and self.score_to_level_fn(float(suggested)) == level:
+            return float(suggested)
+        return self.maturity_score_map.get(level)
+
     @property
     def domain_by_key(self) -> Dict[str, DomainSpec]:
         return {d.key: d for d in self.domains}
@@ -448,6 +456,11 @@ class CyberFrameworkSpec:
     @property
     def default_scorecard_area_weights(self) -> Dict[str, float]:
         return {a.id: a.default_weight for a in self.scorecard_areas}
+
+    def level_title(self, level: str) -> str:
+        """The level with its name, e.g. "Tier 4 (Adaptive)"."""
+        name = str((self.observable_evidence.get(level) or {}).get("summary") or "").partition(" — ")
+        return f"{level} ({name[0]})" if name[1] else level
 
     @property
     def self_evaluation_title(self) -> str:

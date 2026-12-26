@@ -20,13 +20,14 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
-from process_toolkit.assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
+from process_toolkit.assessment.text_metrics import find_metric, find_money, leading_value, metric_clauses, next_record_id
 
 from .areas import find_domain, find_item, norm
-from .json_store import load_master_json, persist_final_json
+from .json_store import diagnose_missing_fields, load_master_json, load_template, persist_final_json
 from .parsing import TIME_UNIT, kpi_range_issue, parse_incident_count, parse_money_to_usd, parse_numeric_kpi, to_hours
 from .practice_evaluation import (
     apply_practice_ratings,
+    item_scores_from_text,
     overridden_scores,
     response_issues,
     responses_from_text,
@@ -126,9 +127,9 @@ def recalculate_maturities_and_score(
             if d_key in continuous:
                 weighted_pairs.append((continuous[d_key], spec.domain_effective_weight(d_key, sc_weights)))
             else:
-                mat = d_val.get("maturity")
-                if mat in spec.maturity_score_map:
-                    weighted_pairs.append((spec.maturity_score_map[mat], spec.domain_effective_weight(d_key, sc_weights)))
+                stated = spec.domain_rating_score(d_val)
+                if stated is not None:
+                    weighted_pairs.append((stated, spec.domain_effective_weight(d_key, sc_weights)))
 
     exec_sum = data.setdefault("executive_summary", {})
     avg_score: Optional[float] = None
@@ -210,6 +211,105 @@ def set_field(spec: CyberFrameworkSpec, data: Dict[str, Any], path: str, value: 
         if (leaf == "maturity" or leaf.endswith("_maturity")) and isinstance(value, str):
             value = next((lvl for lvl in spec.maturity_levels if lvl.lower() == value.strip().lower()), value)
         set_nested_val(data, path, value)
+
+
+_PRESET_FIELDS = {"preset", "weights", "weighting", "weight_preset", "weights_preset", "weighting_preset", "weighting_profile", "weight_profile"}
+_SCORE_FIELDS = {"": "current_score", "score": "current_score", "rating": "current_score", "tier": "current_score", "mil": "current_score"}
+_LIST_INPUTS = {
+    "dimension_assessments": "dimension_updates",
+    "observations_and_findings": "findings_to_add",
+    "actionable_recommendations": "recommendations_to_add",
+    "stakeholder_interviews": "interview_updates",
+}
+
+
+def _plain_item_row(spec: CyberFrameworkSpec, row: Any) -> Any:
+    """An item row under its usual names: {"category": "PR.AT", "score": 2} and {"PR.AT": 2} both rate PR.AT."""
+    if not isinstance(row, dict):
+        return row
+    if len(row) == 1:
+        (key, value), = row.items()
+        if find_item(spec, key) and not isinstance(value, (dict, list)):
+            return {"id": find_item(spec, key).id, "current_score": value}
+    out = dict(row)
+    for alias in ("category_id", "practice_id", "objective_id", "item_id", "objective", "category", "practice"):
+        item = find_item(spec, out.get(alias)) if isinstance(out.get(alias), str) else None
+        if item and not find_item(spec, out.get("id")):
+            out["id"] = item.id
+    for alias in ("score", "rating", "tier", "mil", "maturity_score"):
+        if out.get("current_score") in (None, "") and isinstance(out.get(alias), (int, float, str)):
+            number = re.fullmatch(r"\s*(?:tier|mil)?\s*(\d+(?:\.\d+)?)\s*", str(out[alias]), re.IGNORECASE)
+            if number:
+                out["current_score"] = float(number.group(1))
+    return out
+
+
+def _leading_id(ids: Iterable[str], path: str) -> tuple:
+    """The ID a path starts with, and what follows it. IDs contain dots themselves, e.g. "PR.AT.current_score"."""
+    for i in sorted(ids, key=len, reverse=True):
+        if path.lower() == i.lower() or path.lower().startswith(f"{i.lower()}."):
+            return i, path[len(i) + 1:]
+    return "", path
+
+
+def sort_field_updates(spec: CyberFrameworkSpec, data: Dict[str, Any], field_updates: Optional[Dict[str, Any]]) -> tuple:
+    """Splits field updates into (fields, rows by input name, problems).
+
+    A path into a list becomes a row for that list, so setting one rating can never replace the others. A path that
+    nothing reads is a problem, because saving it would look like success and change nothing.
+    """
+    fields: Dict[str, Any] = {}
+    rows: Dict[str, List[Dict[str, Any]]] = {}
+    problems: List[str] = []
+    item_ids = [p.id for p in spec.practices]
+    sub_ids = [p.id for p in spec.sub_practices]
+    known = {*load_template(spec), *(data or {})}
+
+    def _item_row(item_id: str, field: str, value: Any) -> None:
+        row = dict(value) if isinstance(value, dict) else {_SCORE_FIELDS.get(field, field): value}
+        rows.setdefault("item_updates", []).append({**row, "id": item_id})
+
+    for raw, value in (field_updates or {}).items():
+        path = re.sub(r"^\$?\.", "", str(raw).strip().strip("\"'`").strip())
+        root, _, rest = path.partition(".")
+        sub_id, sub_rest = _leading_id(sub_ids, rest if root == spec.responses_key else path)
+        item_id, item_rest = _leading_id(item_ids, rest if root == spec.items_key or (root not in known and rest) else path)
+        if not item_id:
+            item_id, item_rest = _leading_id(item_ids, path)
+        if isinstance(value, str) and (
+            path in _PRESET_FIELDS or path == spec.weights_key or (root == spec.weights_key and rest in _PRESET_FIELDS)
+        ):
+            fields[f"{spec.weights_key}.preset"] = value
+        elif root == spec.responses_key and not rest and isinstance(value, (list, dict)):
+            given = value.items() if isinstance(value, dict) else ((r.get("id"), r) for r in value if isinstance(r, dict))
+            fields.update({f"{spec.responses_key}.{i}": r for i, r in given})
+        elif sub_id and sub_rest in ("", "response"):
+            fields[f"{spec.responses_key}.{sub_id}"] = value
+        elif root == spec.items_key and not rest and isinstance(value, (list, dict)):
+            if isinstance(value, dict):
+                for ref, row in value.items():
+                    _item_row(str(ref), "", row)
+            else:
+                rows.setdefault("item_updates", []).extend(r for r in value if isinstance(r, dict))
+        elif item_id and "." not in item_rest:
+            _item_row(item_id, item_rest, value)
+        elif root == spec.items_key:
+            named = find_item(spec, rest.rpartition(".")[0]) or find_item(spec, rest)
+            if named:
+                _item_row(named.id, "" if find_item(spec, rest) else rest.rpartition(".")[2], value)
+            else:
+                problems.append(f"{path}: name the {spec.item_text} by its ID, e.g. {spec.items_key}.{item_ids[0]}.current_score.")
+        elif path in _LIST_INPUTS and isinstance(value, list):
+            rows.setdefault(_LIST_INPUTS[path], []).extend(r for r in value if isinstance(r, dict))
+        elif path in CYBER_OPERATIONAL_KPI_BENCHMARKS:
+            fields[f"operational_kpis.{path}"] = value
+        elif root not in known:
+            problems.append(f"{path}: the assessment has no field with this name, so nothing would use it.")
+        elif rest and isinstance((data or {}).get(root), list) and root != spec.responses_key:
+            problems.append(f"{path}: {root} is a list. Send the whole row, with its ID, as a structured update instead.")
+        else:
+            fields[path] = value
+    return fields, rows, problems
 
 
 def rate_answered_items(spec: CyberFrameworkSpec, data: Dict[str, Any], field_updates: Dict[str, Any]) -> None:
@@ -299,6 +399,9 @@ def upsert_record(rows: List[Any], rec: Dict[str, Any], prefix: str) -> Dict[str
 
 def _stated_hours(label_re: str, text: str) -> Optional[str]:
     """The current duration stated for a metric, as "N hrs" whatever unit it was given in."""
+    ahead = leading_value(label_re, text, unit=TIME_UNIT)
+    if ahead:
+        return f"{to_hours(float(ahead.group(1)), re.search(TIME_UNIT, ahead.group(0)[ahead.end(1) - ahead.start():], re.IGNORECASE).group(0)):g} hrs"
     val = find_metric(label_re, text, unit=TIME_UNIT)
     if val is None:
         return None
@@ -314,7 +417,11 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
     mt = metric_clauses(text)
 
     def _set_kpi(kpi_field: str, label_re: str, unit: str = "%") -> None:
-        val = find_metric(label_re, mt) if unit == "%" else _stated_hours(label_re, mt)
+        if unit == "%":
+            ahead = leading_value(label_re, mt)
+            val = ahead.group(1) if ahead else find_metric(label_re, mt)
+        else:
+            val = _stated_hours(label_re, mt)
         if val is not None:
             formatted = f"{val}%" if unit == "%" else val
             inferred[f"operational_kpis.{kpi_field}"] = formatted
@@ -322,7 +429,7 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
             if d_key:
                 inferred[f"{spec.domains_key}.{d_key}.{kpi_field}"] = formatted
 
-    _set_kpi("critical_vuln_patch_sla_percentage", r"critical\s+vuln(?:erability)?\s+(?:patch|remediation)?\s*sla|patch\s+sla")
+    _set_kpi("critical_vuln_patch_sla_percentage", r"critical\s+vuln(?:erability)?\s+(?:\d+[\s-]?days?\s+)?(?:patch|remediation)?\s*sla|patch\s+sla")
     _set_kpi("mfa_coverage_percentage", r"mfa\s+coverage|phishing[\s-]resistant\s+mfa|\bmfa\b")
     _set_kpi("edr_siem_asset_coverage_percentage", r"edr\s*/?\s*siem\s+(?:asset\s+)?coverage|edr\s+coverage|siem\s+(?:log(?:\s+source)?\s+)?coverage|log\s+source\s+coverage|endpoint\s+telemetry")
     _set_kpi("privileged_access_pam_percentage", r"pam\s+coverage|privileged\s+access\s+(?:pam|vaulted)")
@@ -333,7 +440,7 @@ def parse_metrics_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, An
     _set_kpi("mttd_hours", r"\bmttd\b|mean\s+time\s+to\s+detect", unit="hrs")
     _set_kpi("mttr_containment_hours", r"\bmttr\b|mean\s+time\s+to\s+contain", unit="hrs")
 
-    spend = find_money(r"annual\s+(?:cyber)?security\s+spend|security\s+budget", mt)
+    spend = find_money(r"(?:cyber[\s-]*)?security\s+(?:program\s+)?(?:spend(?:ing)?|budget)", mt)
     if spend:
         inferred["executive_summary.annual_security_spend_estimate"] = spend
     ale = find_money(r"cyber\s+risk\s+exposure|annualized\s+loss\s+expectancy|\bale\b", mt)
@@ -429,6 +536,20 @@ def _row_name(spec: CyberFrameworkSpec, row: Dict[str, Any]) -> str:
     return next((str(row[k]).strip() for k in keys if row.get(k)), "")
 
 
+def _rating_rows(spec: CyberFrameworkSpec, data: Dict[str, Any], ids: Iterable[str]) -> List[Dict[str, Any]]:
+    ids = set(ids)
+    return [
+        {"id": r["id"], "score": r["current_score"], "level": spec.level_title(spec.score_to_level_fn(r["current_score"]))}
+        for r in data.get(spec.items_key) or []
+        if isinstance(r, dict) and r.get("id") in ids and isinstance(r.get("current_score"), (int, float))
+    ]
+
+
+def _ratings(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Dict[str, Any]:
+    return {str(r.get("id")): (r.get("current_score"), r.get("target_score"), r.get("notes"), r.get("current_situation"), r.get("evidence"))
+            for r in data.get(spec.items_key) or [] if isinstance(r, dict)}
+
+
 def update_assessment(
     spec: CyberFrameworkSpec,
     update_request: str = "",
@@ -457,8 +578,29 @@ def update_assessment(
     data = copy.deepcopy(original)
     before = snapshot_cyber_ratings(spec, data)
 
+    given_fields, given_rows, field_problems = sort_field_updates(spec, data, field_updates)
+    field_updates = given_fields if isinstance(field_updates, dict) else None
+    item_updates = [*(item_updates or []), *given_rows.get("item_updates", [])]
+    item_updates = [_plain_item_row(spec, row) for row in item_updates]
+    dimension_updates = [*(dimension_updates or []), *given_rows.get("dimension_updates", [])]
+    findings_to_add = [*(findings_to_add or []), *given_rows.get("findings_to_add", [])]
+    recommendations_to_add = [*(recommendations_to_add or []), *given_rows.get("recommendations_to_add", [])]
+    interview_updates = [*(interview_updates or []), *given_rows.get("interview_updates", [])]
+    logger.info(
+        "%s update: request=%r, fields=%s, items=%s, dimensions=%d, exclude=%s, include=%s, filter_uncovered=%s",
+        spec.short_name, (update_request or "")[:200], sorted(field_updates or {}),
+        [_row_name(spec, u) or u.get("id") for u in item_updates if isinstance(u, dict)], len(dimension_updates),
+        exclude_areas or [], include_areas or [], filter_uncovered,
+    )
+
+    # A score written in the request counts like a structured one, unless that item is already in the structured updates.
+    structured = {i.id for u in item_updates or [] if isinstance(u, dict) for i in [find_item(spec, _row_name(spec, u)) or find_item(spec, u.get("id"))] if i}
+    item_updates = [*(item_updates or []), *(
+        {"id": i, "current_score": score} for i, score in item_scores_from_text(spec, update_request).items() if i not in structured
+    )]
+
     # 1. Pre-validate all numeric scores BEFORE mutating/persisting anything
-    validation_errors: List[str] = _validate_field_updates(spec, field_updates)
+    validation_errors: List[str] = [*field_problems, *_validate_field_updates(spec, field_updates)]
     for row in (item_updates or []):
         if not isinstance(row, dict):
             continue
@@ -503,6 +645,7 @@ def update_assessment(
                             validation_errors.append(err)
 
     if validation_errors:
+        logger.info("%s update refused: %s", spec.short_name, "; ".join(validation_errors))
         return {
             "status": "ERROR",
             "error": "; ".join(validation_errors),
@@ -668,6 +811,7 @@ def update_assessment(
                 if dk and dk != "overall":
                     dom = domains_block.setdefault(dk, {})
                     dom["maturity"] = ar["suggested_level"]
+                    dom["suggested_score"] = ar["suggested_score"]
                     updated_fields.append(f"{spec.domains_key}.{dk}.maturity")
 
     # 8. Scope filtering
@@ -692,12 +836,31 @@ def update_assessment(
         if item and derived is not None:
             stated.setdefault(item.id, derived)
     warnings = overridden_scores(spec, data, stated)
+    not_used = bool(warnings)
     if update_request:
-        warnings += unknown_ids_in_text(spec, update_request)
-        if data == original:
+        unknown = unknown_ids_in_text(spec, update_request)
+        if unknown and data == original and not apply_suggested_ratings:
+            return {"status": "ERROR", "error": " ".join(unknown), "validation_errors": unknown, "saved": False}
+        warnings += unknown
+        if data == original and not warnings:
+            files_only = bool(re.search(r"\b(?:re-?generat|re-?build|re-?creat|re-?export|refresh)", update_request, re.IGNORECASE))
+            if not (updated_fields or filter_uncovered or exclude_areas or include_areas or files_only):
+                first = spec.practices[0].id
+                logger.info("%s update: no value recognized", spec.short_name)
+                return {
+                    "status": "NOT_APPLIED",
+                    "saved": False,
+                    "message": (
+                        "No value was recognized in this request, so nothing changed. Call this tool again now with the value as a structured update, "
+                        f"for example field_updates={{\"{spec.items_key}.{first}.current_score\": 2.0}}. Do not ask the user to rephrase it."
+                    ),
+                    "pruned": pruned,
+                    "warnings": ["Nothing changed: no value was recognized in this request."],
+                }
             warnings.append(
-                "This request changed nothing: its values were already saved, or its wording was not understood. "
-                "Send the change as structured updates if it is still needed."
+                "Nothing changed: the saved assessment already has these values." if updated_fields else
+                "No rating or value changed; the files were rebuilt from the saved assessment." if files_only else
+                "Nothing was removed: no area matched this scope filter."
             )
 
     # 9. Sync typed executive numbers
@@ -705,6 +868,18 @@ def update_assessment(
 
     # 10. Recalculate & persist
     recalculate_maturities_and_score(spec, data, before=before, updated_fields=updated_fields)
+    if not_used and _ratings(spec, data) == _ratings(spec, original) and all(f.startswith(f"{spec.items_key}.") for f in updated_fields):
+        logger.info("%s update not applied: %s", spec.short_name, " ".join(warnings))
+        # Called a success, this gets reported to the user as "the score is now 2.0".
+        return {
+            "status": "NOT_APPLIED",
+            "saved": False,
+            "message": "The score was not applied and the rating has not changed. " + " ".join(warnings),
+            "item_ratings": _rating_rows(spec, data, set(stated)),
+            "maturity_score": (data.get("executive_summary") or {}).get("maturity_score"),
+            "overall_maturity": (data.get("executive_summary") or {}).get("overall_maturity"),
+            "warnings": warnings,
+        }
     persist_msg = persist_final_json(spec, data)
     if not persist_msg.startswith("SUCCESS"):
         return {
@@ -736,7 +911,11 @@ def update_assessment(
         except Exception as e:
             regenerated["xlsx_error"] = str(e)
 
+    touched = {*stated, *(p.item_id for p in spec.sub_practices if f"{spec.responses_key}.{p.id}" in updated_fields)}
+    item_ratings = _rating_rows(spec, data, touched)
+
     resolved_w = resolve_weights(spec, data)
+    diagnosis = diagnose_missing_fields(spec, data)
     return {
         "status": "SUCCESS",
         "saved": True,
@@ -744,8 +923,11 @@ def update_assessment(
         "updated_fields": updated_fields,
         "maturity_score": (data.get("executive_summary") or {}).get("maturity_score"),
         "overall_maturity": (data.get("executive_summary") or {}).get("overall_maturity"),
+        "item_ratings": item_ratings,
         "weights_summary": format_domain_weights_note(spec, resolved_w),
         "pruned": pruned,
         "warnings": warnings,
         "regenerated_artifacts": regenerated,
+        "chart_blocks": diagnosis["chart_blocks"],
+        "domain_ratings_table": diagnosis["domain_ratings_table"],
     }

@@ -138,7 +138,7 @@ Create a single object with these fields:
 - `source_artifact`: `"requirements_summary"` (or `"design"` if grounded in design, `"finops_assessment"` if grounded in a saved FinOps assessment, `"itsm_maturity_assessment"` if grounded in a saved ITSM maturity assessment, `"c2m2_assessment"` if grounded in a saved C2M2 assessment via `load_full_c2m2_context`, `"nist_csf_assessment"` if grounded in a saved NIST CSF 2.0 assessment via `load_full_nist_csf_context`, or `"inquiry"` if authoring directly from the user inquiry).
 - `source_name`: the chosen source's own name/title, or a concise source-grounded identifier.
 - `timescale_weeks`: integer target weeks when specified in the source (e.g. 12).
-- `holiday_calendar`: string specifying holiday calendar when requested (e.g. "uk" for UK bank holidays).
+- `holiday_calendar`: string specifying holiday calendar, ONLY when the user asks for one (e.g. "uk" for UK bank holidays). Keep the currency of the source; a revision never changes currency or holidays unless the user asked.
 - `requirements_reference`: an embedded dictionary defining every requirement ID cited in `traces_to` across all stories using consistent hyphenated format (e.g. `FR-001A`, `CON-001`, `INF-001`), matching the `traces_to` arrays throughout epics, features, and stories.
   Every ID cited in any `traces_to` must have an entry here to prevent orphaned traceability links.
 - `roles`: when specific project team roles and allocation percentages are specified in the prompt or
@@ -161,6 +161,7 @@ Create a single object with these fields:
     Epics: EPIC-001 through EPIC-00N).
   - Derive phase titles, boundaries, and scope directly from the loaded source document or prompt.
   - NEVER collapse, combine, or consolidate requested phases into fewer broad epics.
+  - When the source is a saved assessment (FinOps, ITSM maturity, C2M2 or NIST CSF 2.0), add no deliverable that neither the user nor the assessment names, such as a business case or a readiness assessment, and do not promise the maturity level the work will reach.
   - Every required deliverable and milestone must be represented as a concrete, trackable work package
     or story under its corresponding phase epic.
   - When evaluating future platforms, tools, or vendors, maintain neutral, objective evaluation across relevant market options

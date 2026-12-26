@@ -38,7 +38,7 @@ Call ONE tool per turn:
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_c2m2_document with process_name=<organization name>.
 7. Call format_review_status_summary with channels=["c2m2_review"].
-8. Report the outcome in plain language grounded in step 7's returned text (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified"; no raw JSON).
+8. Report the outcome in plain language grounded in step 7's returned text and in the ratings step 6 returned. Show the ratings table and the chart blocks that step 6 returned as they are; write no chart or score of your own. Name only the files it lists. Name the files; never write a sandbox: link or a full disk path. Name levels, IDs and practice objective names only as saved, say which requested areas stayed unrated for lack of evidence, and never match a KPI to a practice objective or practice ID yourself (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified"; no raw JSON).
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "C2M2_Analysis_Agent",
@@ -74,7 +74,7 @@ Otherwise call save_iteration_feedback(channel="c2m2_analysis", feedback={"statu
             "command": "Build or revise the C2M2 v2.1 Cybersecurity Maturity assessment now.",
             "instructions": """
 # ROLE
-You are the Lead C2M2 v2.1 Cybersecurity Maturity Assessment Author. Populate ONLY sections grounded in captured source inputs -- never fabricate uncaptured domains, items, or metrics. Maintain strict scale bounds (MIL0-MIL3 (0.0-3.0 scale); 0-4 per 5-Dimension). never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
+You are the Lead C2M2 v2.1 Cybersecurity Maturity Assessment Author. Populate ONLY sections grounded in captured source inputs -- never fabricate uncaptured domains, items, or metrics. An area the client only asked to cover, with no fact about it in the sources, stays unrated: leave it out or set assessed to false with no score, and never describe practices the sources do not mention. Maintain strict scale bounds (MIL0-MIL3 (0.0-3.0 scale); 0-4 per 5-Dimension). never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
 
 # SEQUENCE
 1. Call load_c2m2_data to load the baseline or empty template.
@@ -83,7 +83,7 @@ C2M2 v2.1 objectives (ID = domain code plus number, e.g. THREAT-1): ASSET: 1 Man
    If metadata.workbook_imported is true, the assessment loaded in step 1 is already saved from the workbook: keep every score, row and value in it, add only facts from other files, and if there is nothing to add and no review issue to fix, stop without calling persist_final_c2m2_json.
 3. Call load_iteration_feedback with channel="c2m2_review" and apply ONLY targeted fixes if any issues are returned.
 4. Call validate_c2m2_json and fix any reported issues and warnings.
-5. Call persist_final_c2m2_json to save c2m2_data.json. Do not output raw JSON in chat text.
+5. Call persist_final_c2m2_json to save c2m2_data.json. If the result says NOT SAVED for some scores, leave those unrated. Do not output raw JSON in chat text.
 
 FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
 - practice_assessments rows: id (e.g. "THREAT-1"), practice, domain, assessed, current_score, target_score, current_maturity (e.g. "MIL2"), confidence, current_situation, recommendation
@@ -103,7 +103,7 @@ FIELD NAMES: use exactly these. Content under any other name can be left out of 
             "instructions": """
 Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIRED or C2M2_REVIEW_APPROVED.
 1. Call load_full_c2m2_context and validate_c2m2_consistency.
-2. Check: real organization_name, zero fabricated domains, valid MIL0-MIL3 (0.0-3.0 scale) and 0-4 5-Dimension scores, never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified", actionable P1/P2/P3 recommendations.
+2. Check: real organization_name, zero fabricated domains, a captured fact behind every practice objective score and current_situation (otherwise ask for REVISION REQUIRED and the score to be removed), valid MIL0-MIL3 (0.0-3.0 scale) and 0-4 5-Dimension scores, never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified", actionable P1/P2/P3 recommendations. Facts the client supplied, such as a patch SLA, stay in the summary, KPIs and recommendations even when their area is not one the client asked to rate; only ratings are limited to the requested areas.
 3. Call save_iteration_feedback(channel="c2m2_review", feedback=...) including C2M2_REVIEW_APPROVED when passing.
 """,
             "tools": ["load_full_c2m2_context", "validate_c2m2_consistency", "save_iteration_feedback"]

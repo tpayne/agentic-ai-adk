@@ -245,6 +245,58 @@ def resolve_backlog_currency(backlog: Dict[str, Any]) -> tuple[str, str]:
     return ("USD", "$")
 
 
+def _raise_availability(backlog: Dict[str, Any]) -> None:
+    """Makes each role at least as available as its busiest story needs.
+
+    Models have filled the team list with each role's share of the total work (15% each), which then
+    reads as a one-person team that is overbooked by the very stories it is assigned to."""
+    needed: Dict[str, float] = {}
+    for epic in backlog.get("epics") or []:
+        for feature in (epic.get("features") if isinstance(epic, dict) else None) or []:
+            for story in (feature.get("stories") if isinstance(feature, dict) else None) or []:
+                if not isinstance(story, dict) or story.get("is_milestone") or story.get("job_size") == 0:
+                    continue
+                for res in story.get("resources") or []:
+                    if isinstance(res, dict) and isinstance(res.get("allocation_percent"), (int, float)):
+                        name = str(res.get("name") or res.get("role") or "").strip()
+                        needed[name] = max(needed.get(name, 0.0), float(res["allocation_percent"]))
+    for field in ("roles", "resources"):
+        for entry in backlog.get(field) if isinstance(backlog.get(field), list) else []:
+            if isinstance(entry, dict) and isinstance(entry.get("allocation_percent"), (int, float)):
+                name = str(entry.get("name") or entry.get("role") or "").strip()
+                entry["allocation_percent"] = min(100.0, max(float(entry["allocation_percent"]), needed.get(name, 0.0)))
+
+
+def _mentions_uk(backlog: Dict[str, Any]) -> bool:
+    text = json.dumps({k: v for k, v in backlog.items() if k != "holiday_calendar"}, ensure_ascii=False)
+    return bool(re.search(r"£|\bGBP\b|\bUK\b|\bbank holiday|united kingdom|\bbritish\b|\bengland\b|\bscotland\b|\bwales\b", text, re.IGNORECASE))
+
+
+def _assessment_currency(assessment: Dict[str, Any]) -> str:
+    """The one currency an assessment states its money in, or "" when it states none or several."""
+    named = str((assessment.get("executive_summary") or {}).get("currency") or "").strip().upper()
+    if named in ("GBP", "USD", "EUR"):
+        return named
+    text = json.dumps(assessment, ensure_ascii=False)
+    found = [code for code, pattern in (("USD", r"\$\s?\d"), ("GBP", r"£\s?\d"), ("EUR", r"€\s?\d")) if re.search(pattern, text)]
+    return found[0] if len(found) == 1 else ""
+
+
+def _framework_items(assessment: Dict[str, Any]) -> Dict[str, str]:
+    """ID and name of every official C2M2 objective or NIST CSF category of the framework this assessment uses."""
+    from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+    from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
+
+    return {p.id: p.name for spec in (C2M2_SPEC, NIST_CSF_SPEC) if spec.items_key in assessment and spec.domains_key in assessment for p in spec.practices}
+
+
+def _practice_summary(practice_id: str) -> str:
+    from process_toolkit.c2m2.taxonomy import C2M2_SPEC
+    from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC
+
+    return next((p.summary for spec in (C2M2_SPEC, NIST_CSF_SPEC) for p in spec.sub_practices if p.id.lower() == practice_id.lower()), "")
+
+
 def build_rate_card(
     backlog: Dict[str, Any],
     work_items: Optional[list[tuple[dict[str, Any], str, str]]] = None,
@@ -600,6 +652,14 @@ _HEADERS = [
 ]
 
 
+def _use_title_alias(item: dict) -> None:
+    # The text is there under another name often enough, and a rejection costs minutes of rewriting.
+    for alias in ("name", *(f"{k}_{n}" for k in ("epic", "feature", "story") for n in ("title", "name")), "summary", "epic", "feature", "story", "heading"):
+        if isinstance(item.get(alias), str) and item[alias].strip():
+            item["title"] = item[alias].strip()
+            return
+
+
 def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location: str) -> List[str]:
     """Normalizes one work item in place and returns EVERY problem found.
 
@@ -611,10 +671,12 @@ def _validate_work_item(item: Any, item_type: str, seen_ids: set[str], location:
         return [f"{location} must be a JSON object."]
 
     errors: List[str] = []
+    if not str(item.get("title") or "").strip():
+        _use_title_alias(item)
     for field in ("id", "title", "description"):
         val = item.get(field)
         if not isinstance(val, str) or not val.strip():
-            errors.append(f"{location}.{field} must be a non-empty string.")
+            errors.append(f"{location}.{field} must be a non-empty string (fields sent: {', '.join(map(str, item)) or 'none'}).")
 
     item_id = item.get("id")
     if isinstance(item_id, str) and item_id.strip():
@@ -747,10 +809,141 @@ def _fill_parent_traces_from_children(epics: list[Any]) -> None:
         fill(epic, features, "epic")
 
 
+def _work_items(epics: Any) -> list[dict]:
+    """Every epic, feature and story that is an object, parents first."""
+    found: list[dict] = []
+    level = epics
+    for children in ("features", "stories", None):
+        level = [i for i in level if isinstance(i, dict)] if isinstance(level, list) else []
+        found += level
+        level = [c for i in level if children and isinstance(i.get(children), list) for c in i[children]]
+    return found
+
+
+def _title_from_description(text: Any) -> str:
+    """The opening clause of a description, short enough for a title."""
+    first = re.split(r"[.;:\n](?:\s|$)", str(text or "").strip(), maxsplit=1)[0].strip()
+    return first if len(first) <= 90 else first[:90].rsplit(" ", 1)[0].rstrip(" ,-") + "..."
+
+
+def _restore_missing_titles(backlog: Dict[str, Any]) -> List[str]:
+    """Gives items without a title the one they had in the saved version of this backlog, or else the start of their description.
+
+    A generator that revises a saved backlog has sent every story again without its title, and rejecting
+    that costs a full rewrite. Returns the IDs that were filled in."""
+    items = _work_items(backlog.get("epics"))
+    for item in items:
+        if not str(item.get("title") or "").strip():
+            _use_title_alias(item)
+    missing = [i for i in items if not str(i.get("title") or "").strip()]
+    if not missing:
+        return []
+    saved = load_portfolio_backlog()
+    same = isinstance(saved, dict) and str(saved.get("name") or "").strip().lower() == str(backlog.get("name") or "").strip().lower()
+    titles = {str(i.get("id")): i.get("title") for i in _work_items(saved.get("epics"))} if same else {}
+    filled = []
+    for item in missing:
+        item_id = _normalize_id_format(str(item.get("id") or ""))
+        title = titles.get(item_id) or _title_from_description(item.get("description"))
+        if title:
+            item["title"] = title
+            filled.append(item_id or "(no id)")
+    if filled:
+        logger.info("save_portfolio_backlog: restored the missing titles of %s", ", ".join(filled))
+    return filled
+
+
+def _group_problems(errors: List[str]) -> List[str]:
+    """The same problem in four or more items as one line that lists the items; the rest as they are."""
+    groups: Dict[str, List[tuple]] = {}
+    for error in errors:
+        m = re.match(r"(epics\[\d+\](?:\.(?:features|stories)\[\d+\])*)\.(\S+ .*)$", error, re.DOTALL)
+        key, where = (re.sub(r" \(fields sent: [^)]*\)", "", m.group(2)), m.group(1)) if m else (error, "")
+        groups.setdefault(key, []).append((error, where))
+    out = []
+    for problem, found in groups.items():
+        if len(found) < 4:
+            out += [error for error, _ in found]
+        else:
+            out.append(f"{problem.rstrip('.')} in {len(found)} items: {', '.join(where for _, where in found)}.")
+    return out
+
+
+def _use_known_traces(work_items: list, known: Any) -> List[str]:
+    """Replaces source references that are not in the assessment. An item left with none takes those of its parent.
+
+    Returns what was changed, in words. An item is left alone when neither it nor its parents cite anything real."""
+    by_id = {item["id"]: (item, parent) for item, _, parent in work_items}
+
+    def real(item: dict) -> list[str]:
+        return [t for t in (_normalize_id_format(r) for r in _trace_refs(item)) if t in known]
+
+    changed = []
+    for item, _, parent in work_items:
+        refs = _trace_refs(item)
+        kept = real(item)
+        if len(kept) == len(refs):
+            continue
+        above = parent
+        while not kept and above in by_id:
+            kept, above = real(by_id[above][0]), by_id[above][1]
+        if kept:
+            unknown = [r for r in refs if _normalize_id_format(r) not in known]
+            changed.append(f"{item['id']}: {', '.join(unknown)} -> {', '.join(kept)}")
+            item["traces_to"] = kept
+    return changed
+
+
+def _decode_json_text(value: Any) -> Any:
+    """An object or list that a model sent as JSON text, decoded at every level."""
+    if isinstance(value, str) and value.strip()[:1] in ("{", "["):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return value
+    if isinstance(value, list):
+        value[:] = [_decode_json_text(v) for v in value]
+    elif isinstance(value, dict):
+        for key in ("features", "stories", "priority_components"):
+            if key in value:
+                value[key] = _decode_json_text(value[key])
+    return value
+
+
+def _not_objects(items: list[Any], location: str) -> Optional[str]:
+    """One message for a list of the wrong kind, instead of one for each entry."""
+    wrong = [i for i in items if not isinstance(i, dict)]
+    if len(wrong) < 2:
+        return None  # a single one is reported by its position
+    return f"{location} holds {len(wrong)} entries that are not objects, such as {str(wrong[0])[:60]!r}; write each one out in full as an object."
+
+
+def _fill_parent_sizes_from_children(epics: list[Any]) -> None:
+    """Gives a feature or epic with no job_size the total of the items beneath it, on the backlog's own scale."""
+    def fill(parent: dict, children: Any) -> None:
+        if parent.get("job_size") is not None or not isinstance(children, list):
+            return
+        try:
+            total = sum(float(c["job_size"]) for c in children)
+        except (KeyError, TypeError, ValueError):
+            return
+        if total > 0:
+            parent["job_size"] = min(FIBONACCI_SIZES, key=lambda x: abs(x - total))
+
+    for epic in epics:
+        if isinstance(epic, dict):
+            features = epic.get("features")
+            for feature in features if isinstance(features, list) else []:
+                if isinstance(feature, dict):
+                    fill(feature, feature.get("stories"))
+            fill(epic, features)
+
+
 def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
-    epics = backlog.get("epics")
+    epics = _decode_json_text(backlog.get("epics"))
     if not isinstance(epics, list) or not epics:
         raise ValueError("epics must be a non-empty list.")
+    backlog["epics"] = epics
 
     # Normalize roles and resources up-front so FTE and capacity calculations have clean percentages
     if "roles" in backlog and isinstance(backlog["roles"], list):
@@ -791,7 +984,9 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
                 elif isinstance(r, str) and r.strip() and r.strip() not in available_roles:
                     available_roles.append(r.strip())
 
+    _restore_missing_titles(backlog)
     _fill_parent_traces_from_children(epics)
+    _fill_parent_sizes_from_children(epics)
 
     seen_ids: set[str] = set()
     errors: List[str] = []
@@ -814,7 +1009,11 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(features, list) or not features:
             errors.append(f"{epic_location}.features must be a non-empty list of feature objects.")
             continue
+        if wrong := _not_objects(features, f"{epic_location}.features"):
+            errors.append(wrong)
         for feature_index, feature in enumerate(features, start=1):
+            if wrong and not isinstance(feature, dict):
+                continue
             feature_location = f"{epic_location}.features[{feature_index - 1}]"
             errors.extend(_validate_work_item(feature, "Feature", seen_ids, feature_location))
             if not isinstance(feature, dict):
@@ -826,7 +1025,11 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
             if not isinstance(stories, list) or not stories:
                 errors.append(f"{feature_location}.stories must be a non-empty list of story objects.")
                 continue
+            if wrong := _not_objects(stories, f"{feature_location}.stories"):
+                errors.append(wrong)
             for story_index, story in enumerate(stories, start=1):
+                if wrong and not isinstance(story, dict):
+                    continue
                 story_location = f"{feature_location}.stories[{story_index - 1}]"
                 errors.extend(_validate_work_item(story, "Story", seen_ids, story_location))
                 if not isinstance(story, dict):
@@ -837,7 +1040,7 @@ def _flatten_backlog(backlog: Dict[str, Any]) -> list[dict[str, Any]]:
 
     if errors:
         raise ValueError(
-            f"{len(errors)} problem(s) found; fix ALL of them before saving again: " + " | ".join(errors)
+            f"{len(errors)} problem(s) found; fix ALL of them before saving again: " + " | ".join(_group_problems(errors))
         )
 
     # Same formula as the workbook's WSJF column at its default weights of 1, so
@@ -1572,6 +1775,8 @@ def save_portfolio_backlog(
         else:
             backlog["source_artifact"] = "requirements_summary"
 
+        if backlog["source_artifact"] in ("c2m2_assessment", "nist_csf_assessment", "finops_assessment", "itsm_maturity_assessment"):
+            _raise_availability(backlog)
         work_items = _flatten_backlog(backlog)
         logger.info(
             "save_portfolio_backlog: flattened backlog into %d work items across %d epics",
@@ -1656,6 +1861,7 @@ def save_portfolio_backlog(
 
         # Embed canonical requirements lookup and validate traces_to if source is requirements_summary
         req_summary = None
+        replaced_traces: List[str] = []
         if backlog.get("source_artifact") == "requirements_summary":
             try:
                 from process_toolkit.requirements_summary import load_requirements_summary
@@ -1765,7 +1971,31 @@ def save_portfolio_backlog(
                                             "category": item_list_key,
                                         }
 
+                        # C2M2 practices and NIST CSF subcategories the client answered one by one.
+                        for responses_key in ("practice_responses", "subcategory_responses"):
+                            for row in assessment_data.get(responses_key) or []:
+                                if isinstance(row, dict) and row.get("id"):
+                                    pid = _normalize_id_format(str(row["id"]).strip())
+                                    assessment_catalog.setdefault(pid, {
+                                        "id": pid,
+                                        "title": _practice_summary(str(row["id"]).strip()) or pid,
+                                        "statement": ". ".join(str(row[k]).strip().rstrip(".") for k in ("response", "notes") if row.get(k)),
+                                        "category": responses_key,
+                                    })
+
+                        for pid, title in _framework_items(assessment_data).items():
+                            assessment_catalog.setdefault(pid, {
+                                "id": pid, "title": title, "statement": "Not rated in the assessment.", "category": "framework",
+                            })
+
+                        if not backlog.get("currency") and not backlog.get("currency_code"):
+                            stated = _assessment_currency(assessment_data)
+                            if stated:
+                                backlog["currency"] = stated
+
                         if assessment_catalog:
+                            if backlog["source_artifact"] in ("c2m2_assessment", "nist_csf_assessment"):
+                                replaced_traces = _use_known_traces(work_items, assessment_catalog)
                             cited_traces = set()
                             invalid_traces = []
                             for item, item_type, _ in work_items:
@@ -1872,6 +2102,20 @@ def save_portfolio_backlog(
                     or (isinstance(entry, str) and entry in all_referenced_traces)
                 ]
 
+        holiday_note = ""
+        # Reviewers have added UK bank holidays to a US dollar remediation plan that nobody asked them for.
+        if (
+            re.match(r"c2m2|nist_csf|finops|itsm_maturity", str(backlog.get("source_artifact") or ""), re.IGNORECASE)
+            and str(backlog.get("holiday_calendar") or "").lower() == "uk" and not _mentions_uk(backlog)
+            and not (isinstance(req_summary, dict) and req_summary.get("holiday_calendar"))
+        ):
+            logger.info("save_portfolio_backlog: dropped holiday_calendar=uk, which nothing in this backlog calls for")
+            backlog.pop("holiday_calendar")
+            holiday_note = (
+                " UK bank holidays were left out, because nothing in this backlog mentions the UK. "
+                "If the user asked for them, pass holiday_calendar=\"uk\" to the project plan export."
+            )
+
         # Capture holiday_calendar if in requirements summary or implied by currency / UK terms
         if not backlog.get("holiday_calendar"):
             if isinstance(req_summary, dict) and req_summary.get("holiday_calendar"):
@@ -1928,12 +2172,17 @@ def save_portfolio_backlog(
             f"workbook generated at {workbook_path} "
             f"({len(work_items)} work items, {len(backlog['epics'])} epics, "
             f"{counts['Feature']} features, {counts['Story']} stories). "
-            f"Epics by WSJF: {ranked_epics}."
+            f"Epics by WSJF: {ranked_epics}.{holiday_note}"
+            + (f" Source references that are not in the assessment were replaced: {'; '.join(replaced_traces)}. Do not quote the old ones." if replaced_traces else "")
         )
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         # WARNING, not DEBUG: every rejection costs the caller a full regeneration,
-        # so a run of them has to be visible in a default-level session log.
-        logger.warning("save_portfolio_backlog: rejected, nothing saved: %s", error)
+        # so a run of them has to be visible in a default-level session log. The console gets
+        # one line; the caller receives the details, and the log file keeps them.
+        text = str(error)
+        logger.warning("save_portfolio_backlog: rejected, nothing saved: %s", text if len(text) <= 160 else f"{text[:160].rsplit(' ', 1)[0]} ...")
+        if len(text) > 160:
+            logger.info("save_portfolio_backlog: rejection in full: %s", text)
         return f"ERROR: Could not save Enterprise Agile Portfolio Backlog: {error}"
     except (OSError, Exception) as error:
         logger.error("save_portfolio_backlog failed: %s", error, exc_info=True)

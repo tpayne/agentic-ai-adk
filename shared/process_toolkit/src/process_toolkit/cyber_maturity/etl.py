@@ -42,7 +42,7 @@ from .practice_evaluation import (
 )
 from .spec import CyberFrameworkSpec
 from .spreadsheet import import_spreadsheet
-from .update import recalculate_maturities_and_score, set_kpi_value, sync_typed_executive_fields
+from .update import parse_metrics_from_text, recalculate_maturities_and_score, set_kpi_value, sync_typed_executive_fields
 from .validation import has_captured_value
 
 logger = logging.getLogger("ProcessArchitect.CyberMaturityETL")
@@ -498,6 +498,44 @@ def _apply_csv_hints(
             set_kpi_value(spec, merged, kpi_field, f"{obs_str} (Observed in {fname})")
 
 
+def _drop_misfiled_log_coverage(spec: CyberFrameworkSpec, merged: Dict[str, Any]) -> None:
+    """Clears an EDR/SIEM claim that is really the share of firewalls sending logs, which an extractor has filed there."""
+    kpi = "edr_siem_asset_coverage_percentage"
+    claimed = parse_kpi_value(kpi, (merged.get("operational_kpis") or {}).get(kpi))
+    if claimed is None:
+        return
+    texts = [str(v) for f in merged.get("observations_and_findings") or [] if isinstance(f, dict) for v in (f.get("title"), f.get("description")) if v]
+    gaps = (merged.get("executive_summary") or {}).get("critical_gaps")
+    texts += [str(g) for g in gaps] if isinstance(gaps, list) else []
+    stating = [t for t in texts if re.search(rf"(?<![\d.]){claimed:g}\s*(?:%|per\s?cent)", t, re.IGNORECASE)]
+    if stating and all(re.search(r"firewall|log[\s-]+forward", t, re.IGNORECASE) and not re.search(r"\bedr\b|endpoint", t, re.IGNORECASE) for t in stating):
+        merged["operational_kpis"].pop(kpi)
+        domain = (merged.get(spec.domains_key) or {}).get(spec.kpi_domain_map.get(kpi, ("", ""))[0])
+        if isinstance(domain, dict):
+            domain.pop(kpi, None)
+
+
+def _mark_disproved_strengths(merged: Dict[str, Any]) -> None:
+    """Adds the observed value to a listed strength that telemetry contradicts, e.g. "96% MFA coverage"."""
+    strengths = (merged.get("executive_summary") or {}).get("key_strengths")
+    if not isinstance(strengths, list):
+        return
+    # "Management rates itself as strong" is a claim, not a strength.
+    strengths[:] = [s for s in strengths if not re.search(r"\bself[\s-]*(?:assess|rat|scor)", str(s), re.IGNORECASE)]
+    generic = {"percentage", "coverage", "critical", "test", "success", "rate", "hours", "asset", "assessed", "access", "completeness", "inventory"}
+    for kpi, value in (merged.get("operational_kpis") or {}).items():
+        both = re.match(r"\s*(\d+(?:\.\d+)?)\s*%?\s*\(Claimed\) vs (\d+(?:\.\d+)?\s*%?)", str(value))
+        words = [w for w in str(kpi).split("_") if w not in generic and len(w) > 2]
+        if not both or not words:
+            continue
+        for i, text in enumerate(strengths):
+            if (
+                isinstance(text, str) and "telemetry shows" not in text and re.search(rf"(?<![\d.]){re.escape(both.group(1))}\s*%", text)
+                and any(re.search(rf"\b{w}", text, re.IGNORECASE) for w in words)
+            ):
+                strengths[i] = f"{text} (claimed; telemetry shows {both.group(2).strip()})"
+
+
 def etl_merge_extractions(
     spec: CyberFrameworkSpec,
     extractions: List[Dict[str, Any]],
@@ -509,9 +547,13 @@ def etl_merge_extractions(
     base_data: Optional[Dict[str, Any]] = None,
     persist: bool = True,
     expected_chunk_count: Optional[int] = None,
+    read_source_directory: bool = True,
 ) -> Dict[str, Any]:
     """Deterministically merges partial chunk extractions, pre-parsed Excel, and empirical CSV
-    telemetry hints into a single validated cybersecurity assessment JSON."""
+    telemetry hints into a single validated cybersecurity assessment JSON.
+
+    With read_source_directory, workbooks and telemetry are read from source_directory itself;
+    without it, the directory is only recorded as the source."""
     merged = copy.deepcopy(base_data) if isinstance(base_data, dict) else load_template(spec)
     fill_empty_sections(spec, merged)
     merged["assessment_type"] = spec.schema_type
@@ -520,6 +562,17 @@ def etl_merge_extractions(
 
     conflicts: List[str] = []
     collected_files: List[str] = list(source_files or [])
+    # An agent has passed these values on incomplete or in another shape, so read them from the folder again when it is there.
+    if read_source_directory and source_directory and os.path.isdir(source_directory):
+        found = inspect_directory_assets(spec, source_directory)
+        preparsed_xlsx_data = found.get("preparsed_xlsx_data") or preparsed_xlsx_data
+        csv_telemetry_hints = found.get("csv_telemetry_hints") or csv_telemetry_hints
+    if isinstance(csv_telemetry_hints, dict) and any(str(k).startswith("observed_") for k in csv_telemetry_hints):
+        exports = [f for f in collected_files if str(f).lower().endswith(".csv")]
+        flat = {k: v for k, v in csv_telemetry_hints.items() if not isinstance(v, dict)}
+        csv_telemetry_hints = {k: v for k, v in csv_telemetry_hints.items() if isinstance(v, dict)}
+        csv_telemetry_hints.setdefault(exports[0] if len(exports) == 1 else "telemetry export", flat)
+
     if isinstance(preparsed_xlsx_data, dict):
         workbook = convert_former_items(spec, copy.deepcopy(preparsed_xlsx_data))
         conflicts.extend(_merge_practice_responses(spec, merged, workbook))
@@ -547,6 +600,7 @@ def etl_merge_extractions(
         for fn in csv_telemetry_hints:
             if fn not in collected_files:
                 collected_files.append(fn)
+        _drop_misfiled_log_coverage(spec, merged)
         _apply_csv_hints(spec, merged, csv_telemetry_hints, conflicts)
 
     for key, prefix in (("observations_and_findings", "FIND"), ("actionable_recommendations", "REC")):
@@ -555,6 +609,13 @@ def etl_merge_extractions(
             if isinstance(row, dict) and not row.get("id"):
                 row["id"] = next_record_id(rows, prefix)
 
+    # A spend or exposure the sources state only in the summary text still belongs in its own field.
+    summary = merged.setdefault("executive_summary", {})
+    for path, value in parse_metrics_from_text(spec, str(summary.get("executive_takeaway") or "")).items():
+        section, _, field = path.rpartition(".")
+        if section == "executive_summary" and not has_captured_value(summary.get(field)):
+            summary[field] = value
+    _mark_disproved_strengths(merged)
     sync_typed_executive_fields(merged)
 
     if collected_files or source_directory:

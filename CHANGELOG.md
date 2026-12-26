@@ -15,6 +15,8 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
   * **Completed C2M2 and NIST CSF 2.0 workbooks** attached to a new assessment request are imported exactly, not re-read by the model.
   * **Remediation backlogs**: the router, backlog and project plan agents in both ports now handle C2M2 and NIST CSF 2.0 assessments like FinOps and ITSM ones, with example backlogs for each.
   * **Guided interview**: a scope name that matches no C2M2 or NIST CSF 2.0 area is reported instead of silently covering the whole framework.
+  * **Third live C2M2 run** (C2M2 and NIST CSF 2.0, both ports): figures written before their labels ("78% MFA coverage, 65% PAM") go to the right measure; a request to change the interview's scope is no longer saved as the security spend; a new assessment's scores follow the client's own measurements and invent no dimension scores; an approved review is no longer reported as "REVISION REQUIRED"; baseline comparisons, finalized interviews and simulations return ready-made tables, charts and the targets used.
+  * **Backlog saves**: story titles left out of a revision come from the saved backlog, source references missing from a C2M2 or NIST CSF assessment are replaced by the parent item's, and a rejected save prints one short line instead of every problem.
   * **CI**: the shared toolkit, process interface, web client and `scripts` test suites now run on every push.
   * **C2M2 objectives**: without practice responses, each is rated as a whole by its own questionnaire question. Assessments, baselines, extractions and workbooks made with the earlier 23-objective list are converted by name; objectives that list did not cover stay unrated.
   * **NIST CSF 2.0** (`nist_csf`, 6 Core Functions, all 22 official Categories `GV.OC`–`RC.CO`, Implementation Tiers 1–4 on 1.0–4.0 scale, NIST non-endorsement posture).
@@ -38,6 +40,48 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
 * **ITSM deck and workbook match the report**: both use the report's dashboard and its benefit-by-recommendation chart. The old waterfall, with its projected end-state spend and fixed savings split, is gone. The estimate is labelled unvalidated, benchmarks are labelled illustrative, the deck shows recommendation owners, and scores built on inherited ratings are marked provisional. In-chat savings charts follow the same rule, and the example chat images are redrawn from the sample assessment.
 
 ### Fixed
+* **C2M2 and NIST CSF 2.0 live run fixes** (both ports):
+  * Guided interview: an answer about another open topic is recorded there, a sentence is no longer saved as the organization's name, an unknown scope waits for the user (`SCOPE_NOT_RECOGNIZED`), and notes marked not known or N/A no longer affect the suggested rating. An interview answered only in words can be finalized: the answers are quoted in the report as unrated observations.
+  * A finding without a severity is no longer listed as a High risk.
+  * Filtering uncovered areas keeps a function or domain whose categories or objectives are rated.
+  * Updates: scores written in plain words are applied, an unknown practice or subcategory ID returns an error, and results name the rating each item ended up with.
+  * Imports: an annual security budget stated only in a report's text now reaches the simulation.
+  * Backlogs trace to answered practices and subcategories and keep the assessment's currency. The project plan export reports its own start and finish dates.
+  * Guided interview, second live run: an answer sent as another `start` is recorded instead of dropped, "Not known" and "N/A" are recognized from the words and go to the area they name, and finalizing with nothing to rate says so and gives the next question instead of a warm-up.
+  * The completeness check counts a domain whose categories or objectives are rated, and always reads the whole saved assessment.
+  * An unknown practice or subcategory ID is refused with the valid IDs next to it, and the agents carry the official category and objective names.
+  * Backlogs resolve official category and objective IDs that the assessment did not rate. Project plans add a sign-off milestone to each phase when the epics of a C2M2 or NIST CSF backlog are phases (or with `include_phase_gates`, now also in Neuro SAN), and state their milestones and holidays.
+  * Saved baselines show their organization.
+  * Structured updates, third live run: setting one rating by its path (such as `category_assessments.PR.AT.current_score`) replaced the whole list and deleted every other rating. It now changes only that rating. A weighting preset is accepted under its common names, and a field name that nothing reads returns an error instead of a success.
+  * A typed score that practice or subcategory responses override returns `NOT_APPLIED` with the rating that stands.
+  * Practice or subcategory responses sent with no interview in progress are saved as an update and return the new rating.
+  * A KPI captured in only one of its two places counts as covering its domain, so a scope filter no longer drops that domain.
+  * Fourth live run: scores are recognized in more wordings and row shapes, and an update with no recognizable value returns `NOT_APPLIED` instead of a success. Each update and its outcome is logged.
+  * The suggested rating of a saved assessment no longer depends on how an agent words its notes.
+  * Guided interview: each question comes as ready-to-show text with the subcategories' own wording, a finished interview says that nothing is left to ask, and the completeness check stays within the interview's scope. An interview for another organization starts empty and keeps the saved assessment as a baseline.
+  * The creation pipeline (Neuro SAN) reports the saved ratings with their official names and leaves unrated areas out of charts.
+  * Remediation backlogs drop UK bank holidays that nothing in the backlog calls for.
+  * Fifth live run: a new assessment no longer saves a score for an area the client only asked to cover and said nothing about.
+  * Guided interview: answers that name subcategories or practices go to the question about them, so the question that was asked stays open. Areas that already have imported ratings are not asked about again, and completeness follows the interview's own scope.
+  * Ready-made chart blocks and a self-rating comparison table, so agents do not retype scores or show unrated areas as 0.
+  * Imported strengths that telemetry contradicts carry the observed value.
+  * Field names sent with quotation marks are understood.
+  * First live C2M2 run: a folder import reads telemetry and workbooks from the folder itself, so claimed values can no longer be saved as fact when an agent passes the telemetry on in another shape.
+  * A percentage answer takes the number with the percent sign ("within 14 days about 60% of the time" is 60%, not 14%).
+  * Unrated objectives and categories no longer inherit a domain level that is only the average of the rated ones, which raised domain and overall scores.
+  * Second live C2M2 run: a rating suggested from an interview is saved with its own score, so the reply, saved file and report agree (0.33 was saved as 0.00).
+  * An interview answer about one measure is no longer saved as the other measure in the same question (patching as asset inventory).
+  * An import no longer files firewall log forwarding as EDR/SIEM coverage, or a management self-rating as a strength.
+  * Update and report results include the ratings table, chart blocks and names of the files written.
+  * `domain_ratings_table` gives agents every domain's score and level ready to show. Review findings sent without a channel reach the right mailbox.
+* **Project plan milestones** (every backlog): a milestone with no dependency of its own, or alone in a feature, was scheduled on day one and pulled its phase's start date back. It now falls at the end of the work before it.
+* **Project plans**: a milestone without a dependency falls at the end of its phase or week instead of on day one, which also stretched its phase over the whole plan.
+* **Neuro SAN model calls**: a Gemini request that gets no reply is given up after 420 seconds and retried, instead of freezing the run. Set `MODEL_TIMEOUT_SECONDS` to change it.
+* **Project plan export**: the result states the scheduled hours, says when tasks were shortened to fit the target, and says when a re-export changed nothing.
+* **Portfolio backlog**: a title sent under another field name, or a missing epic or feature size, no longer costs a full rewrite. Project plan tasks name their source IDs, and plan reviewers see rates, availability and milestones.
+* **Assessment backlogs**: each role is at least as available as its busiest story needs, so the plan no longer shows a one-person team that is overbooked.
+* **Review loops**: an approved document no longer goes through another revision when the model wraps the approval condition.
+* **CI**: the Neuro SAN network check starts one process instead of one per network, which failed now and then with "Bad address", and now covers the FinOps, ITSM maturity, C2M2 and NIST CSF networks too.
 * **ITSM executive Q&A** credited a fixed share of savings to self-service and knowledge work whatever the assessment said. It now names the recommendations with the largest captured benefits.
 * **Assessment updates overwriting assessor ratings**: updates and guided-interview answers recalculated every domain rating. They now re-rate only domains whose scored answers changed, and a rating stated in the update is kept. Imports still rate every domain.
 * **Assessment updates from free text**: "from 60% to 75%" stored the old value, "$18.5M" was stored as "$18", and lookalike words (e.g. "unallocated", "CPU utilization") were recorded as a different metric.

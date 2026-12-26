@@ -245,10 +245,41 @@ def unknown_ids_in_text(spec: CyberFrameworkSpec, text: str) -> List[str]:
         return []
     codes = "|".join(re.escape(d.code) for d in spec.domains)
     found = re.findall(rf"(?<![A-Za-z0-9.-])((?:{codes})(?:\.[A-Z]{{2}}-\d{{2}}|-\d+[a-z]))(?![A-Za-z0-9])", text, re.IGNORECASE)
+
+    def options(raw: str) -> str:
+        item_id = raw.rsplit("-", 1)[0].upper() if "." in raw else re.sub(r"[a-z]$", "", raw, flags=re.IGNORECASE).upper()
+        valid = [f"{p.id} ({p.summary.rstrip('.')})" for p in spec.sub_practices if p.item_id == item_id]
+        return f" The IDs in {item_id} are: {'; '.join(valid)}." if valid else ""
+
     return [
-        f"{raw} is not a {spec.short_name} {spec.sub_practice_label.lower()} ID, so nothing was recorded for it."
+        f"{raw} is not a {spec.short_name} {spec.sub_practice_label.lower()} ID, so nothing was recorded for it.{options(raw)}"
         for raw in dict.fromkeys(found) if find_practice(spec, raw) is None
     ]
+
+
+def item_scores_from_text(spec: CyberFrameworkSpec, text: str) -> Dict[str, float]:
+    """Current scores stated for whole items, such as "set PR.AT to a score of 2.0", "PR.AT category score 2.0" or "ASSET-3 is MIL2"."""
+    ids = "|".join(re.escape(p.id) for p in sorted(spec.practices, key=lambda p: -len(p.id)))
+    item = rf"(?<![A-Za-z0-9.-])(?P<id>{ids})(?![A-Za-z0-9]|-\d|\.\d)(?:\s*\([^)]*\))?"
+    noun = r"(?:(?:csf|practice|current|maturity)[\s_]+)*(?:category|objective|practice)"
+    scale = r"(?:(?:current|maturity)[\s_]+)*(?:score|rating|maturity|tier|mil|level)"
+    # A bare number is a score only at the end of its phrase: not "92%", "3 years" or "2.0.1".
+    number = r"(?P<score>\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|(?!(?:and|but|with|for|in|on|because|since|based)\b)[A-Za-z]))"
+    link = r"(?:to|at|is|as|of|=|:)"
+    value = rf"(?:an?\s+)?(?:{scale}\s*(?:of\s+)?)?[\s-]*{number}"
+    patterns = (
+        rf"{item}(?:\s+{noun})?(?:\s+{scale})?(?:\s+from\s+(?:{scale}\s*)?\d+(?:\.\d+)?)?\s*{link}\s*{value}",
+        rf"{item}(?:\s+{noun})?\s+{scale}\s*{number}",
+        rf"\b(?:rate|score)\s+(?:{noun}\s+)?{item}\s+{number}",
+        rf"\bgive\s+(?:{noun}\s+)?{item}\s+{value}",
+        rf"\b{scale}\s+(?:of\s+)?{number}\s+(?:for|to|on)\s+(?:{noun}\s+)?{item}",
+    )
+    known = {p.id.lower(): p.id for p in spec.practices}
+    out: Dict[str, float] = {}
+    for pattern in patterns:
+        for m in re.finditer(pattern, text or "", re.IGNORECASE):
+            out.setdefault(known[m.group("id").lower()], float(m.group("score")))
+    return out
 
 
 def practices_for_items(spec: CyberFrameworkSpec, data: Dict[str, Any], item_ids: Iterable[str]) -> List[Dict[str, Any]]:

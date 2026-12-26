@@ -1526,6 +1526,11 @@ trademark compliance, realistic maturity scores, or suggested modernization impr
 Trigger for C2M2 v2.1 planning, interview prep, guided turn-by-turn self-assessment, objective MIL0-MIL3
 ratings, 5-Dimension bottlenecks, Excel export/import, weighting presets, scope filters, lockstep updates,
 baseline save/compare, or executive deck generation.
+While a guided C2M2 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
+agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
+Its reply holds the next question: show that question and its options in full, unchanged. Never say "answer the question above" without the question.
+Never add that prefix to a message about the assessment itself, such as "In our C2M2 assessment, ASSET-3a is fully implemented"
+or "Set ASSET-3 to ...": pass that on as an update to the saved assessment.
 → Call: C2M2_Consultant_Agent
 
 ### 4u. C2M2 v2.1 ASSESSMENT QUALITY AUDIT & SIMULATION
@@ -1536,6 +1541,11 @@ baseline save/compare, or executive deck generation.
 Trigger for NIST CSF 2.0 planning, interview prep, guided turn-by-turn self-assessment, objective Tier 1-4
 ratings, 5-Dimension bottlenecks, Excel export/import, weighting presets, scope filters, lockstep updates,
 baseline save/compare, or executive deck generation.
+While a guided NIST CSF 2.0 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
+agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
+Its reply holds the next question: show that question and its options in full, unchanged. Never say "answer the question above" without the question.
+Never add that prefix to a message about the assessment itself, such as "In our NIST CSF 2.0 assessment, PR.AT-01 is fully implemented"
+or "Set PR.AT to ...": pass that on as an update to the saved assessment.
 → Call: NIST_CSF_Consultant_Agent
 
 ### 4w. NIST CSF 2.0 ASSESSMENT QUALITY AUDIT & SIMULATION

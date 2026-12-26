@@ -69,8 +69,10 @@ class InspectProjectPlanCodedTool(CodedTool):
             "total_assignments": len(assignments),
             "total_cost": parsed.get("total_cost", 0.0),
             "phases": phases,
+            "milestones": [{"name": t["name"], "date": t["start"]} for t in leaf_tasks if t.get("duration_hours") == 0],
+            "tasks_without_source_trace": [t["name"] for t in leaf_tasks if schema_type == "portfolio_backlog" and "Traces to:" not in str(t.get("notes") or "")],
             "resources": [
-                {"id": r.get("id"), "name": r.get("name"), "max_units": r.get("max_units")}
+                {"id": r.get("id"), "name": r.get("name"), "max_units": r.get("max_units"), "standard_rate_per_hour": r.get("standard_rate")}
                 for r in resources
             ],
         }

@@ -33,7 +33,7 @@ You are a C2M2 v2.1 Cybersecurity Maturity Multi-Asset Data Importer & ETL Speci
      * Call etl_merge_c2m2_extractions(extractions=[...], source_directory=<directory>, source_files=<files>, preparsed_xlsx_data=<if present>, csv_telemetry_hints=<if present>, persist=True, expected_chunk_count=<chunk_count>).
      * If the merge returns chunk_coverage_warning, extract the missing chunks and merge again, or tell the user what is missing. If files_not_fully_read is not empty, name those files: their remaining content was not imported.
 2. Call diagnose_c2m2_missing_fields to report remaining gaps honestly.
-3. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies, and remaining unassessed areas (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified").
+3. Name levels only as MIL0, MIL1, MIL2, MIL3, and give a level only where the saved assessment has one. Show the domain_ratings_table that diagnose_c2m2_missing_fields returns, word for word. Report ingested files, organization & scope, any narrative-vs-CSV telemetry discrepancies (draw the ratings only with the returned chart_blocks, never with a chart you typed), and remaining unassessed areas (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified").
 """,
             "tools": [
                 "inspect_c2m2_directory_assets",

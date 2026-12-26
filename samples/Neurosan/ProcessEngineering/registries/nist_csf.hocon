@@ -38,7 +38,7 @@ Call ONE tool per turn:
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_nist_csf_document with process_name=<organization name>.
 7. Call format_review_status_summary with channels=["nist_csf_review"].
-8. Report the outcome in plain language grounded in step 7's returned text (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited"; no raw JSON).
+8. Report the outcome in plain language grounded in step 7's returned text and in the ratings step 6 returned. Show the ratings table and the chart blocks that step 6 returned as they are; write no chart or score of your own. Name only the files it lists. Name the files; never write a sandbox: link or a full disk path. Name levels, IDs and category names only as saved, say which requested areas stayed unrated for lack of evidence, and never match a KPI to a CSF category or subcategory ID yourself (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited"; no raw JSON).
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "NIST_CSF_Analysis_Agent",
@@ -74,7 +74,7 @@ Otherwise call save_iteration_feedback(channel="nist_csf_analysis", feedback={"s
             "command": "Build or revise the NIST CSF 2.0 Cybersecurity Maturity assessment now.",
             "instructions": """
 # ROLE
-You are the Lead NIST CSF 2.0 Cybersecurity Maturity Assessment Author. Populate ONLY sections grounded in captured source inputs -- never fabricate uncaptured domains, items, or metrics. Maintain strict scale bounds (Implementation Tiers 1-4 (1.0-4.0 scale); 0-4 per 5-Dimension). never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
+You are the Lead NIST CSF 2.0 Cybersecurity Maturity Assessment Author. Populate ONLY sections grounded in captured source inputs -- never fabricate uncaptured domains, items, or metrics. An area the client only asked to cover, with no fact about it in the sources, stays unrated: leave it out or set assessed to false with no score, and never describe practices the sources do not mention. Maintain strict scale bounds (Implementation Tiers 1-4 (1.0-4.0 scale); 0-4 per 5-Dimension). never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
 
 # SEQUENCE
 1. Call load_nist_csf_data to load the baseline or empty template.
@@ -82,7 +82,7 @@ You are the Lead NIST CSF 2.0 Cybersecurity Maturity Assessment Author. Populate
    If metadata.workbook_imported is true, the assessment loaded in step 1 is already saved from the workbook: keep every score, row and value in it, add only facts from other files, and if there is nothing to add and no review issue to fix, stop without calling persist_final_nist_csf_json.
 3. Call load_iteration_feedback with channel="nist_csf_review" and apply ONLY targeted fixes if any issues are returned.
 4. Call validate_nist_csf_json and fix any reported issues and warnings.
-5. Call persist_final_nist_csf_json to save nist_csf_data.json. Do not output raw JSON in chat text.
+5. Call persist_final_nist_csf_json to save nist_csf_data.json. If the result says NOT SAVED for some scores, leave those unrated. Do not output raw JSON in chat text.
 
 SUBCATEGORY RESPONSES: when a source answers individual NIST CSF 2.0 subcategories (IDs such as GV.OC-01), record each one in the list `subcategory_responses` with `id`, `response` (Fully Implemented, Largely Implemented, Partially Implemented or Not Implemented) and `notes`. Record only subcategories a source answers; never infer the rest and never fill gaps with Not Implemented. The toolkit rates a category once all its subcategories are answered, so do not also invent a score for that category.
 FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
@@ -103,7 +103,7 @@ FIELD NAMES: use exactly these. Content under any other name can be left out of 
             "instructions": """
 Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIRED or NIST_CSF_REVIEW_APPROVED.
 1. Call load_full_nist_csf_context and validate_nist_csf_consistency.
-2. Check: real organization_name, zero fabricated domains, valid Implementation Tiers 1-4 (1.0-4.0 scale) and 0-4 5-Dimension scores, never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited", actionable P1/P2/P3 recommendations.
+2. Check: real organization_name, zero fabricated domains, a captured fact behind every category score and current_situation (otherwise ask for REVISION REQUIRED and the score to be removed), valid Implementation Tiers 1-4 (1.0-4.0 scale) and 0-4 5-Dimension scores, never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited", actionable P1/P2/P3 recommendations. Facts the client supplied, such as a patch SLA, stay in the summary, KPIs and recommendations even when their area is not one the client asked to rate; only ratings are limited to the requested areas.
 3. Call save_iteration_feedback(channel="nist_csf_review", feedback=...) including NIST_CSF_REVIEW_APPROVED when passing.
 """,
             "tools": ["load_full_nist_csf_context", "validate_nist_csf_consistency", "save_iteration_feedback"]

@@ -181,6 +181,17 @@ def save_iteration_feedback(feedback_data: Any, channel: str = "") -> str:
         except Exception:
             processed_data = feedback_data
 
+    if channel in ("c2m2_analysis", "nist_csf_analysis"):
+        from process_toolkit.cyber_maturity.source_facts import remember_source_facts
+        if channel == "c2m2_analysis":
+            from process_toolkit.c2m2.taxonomy import C2M2_SPEC as cyber_spec
+        else:
+            from process_toolkit.nist_csf.taxonomy import NIST_CSF_SPEC as cyber_spec
+        try:
+            remember_source_facts(cyber_spec, processed_data)
+        except Exception:
+            logger.warning("Could not keep the intake facts (channel=%r).", channel, exc_info=True)
+
     inner_status = processed_data.get("status") if isinstance(processed_data, dict) else None
 
     feedback_str = json.dumps(processed_data) if not isinstance(processed_data, str) else processed_data
@@ -205,7 +216,9 @@ def save_iteration_feedback(feedback_data: Any, channel: str = "") -> str:
         # reviewer signed off) worth seeing without raising LOGLEVEL.
         logger.info("Channel=%r matched approval marker(s) %s -> approval_state now %s.", channel, matched, approval_state)
 
-    status = inner_status if inner_status in APPROVED_STATUSES else "REVISION REQUIRED"
+    # A reviewer may put its approval next to its notes instead of in "status". The loop stops on that marker, so the
+    # mailbox must not go on saying that a revision is required.
+    status = next((s for s in (inner_status, *matched) if s in APPROVED_STATUSES), "REVISION REQUIRED")
 
     if isinstance(processed_data, dict):
         if "issues" in processed_data:
@@ -245,6 +258,11 @@ def reset_feedback_channels() -> None:
     from an earlier, unrelated pipeline run -- same timing as
     reset_approval_state's sibling above (call once, as the very first
     action, at the start of a NEW generate-or-refine request)."""
+    from process_toolkit.cyber_maturity.source_facts import forget_source_facts
+    try:
+        forget_source_facts()
+    except OSError:
+        pass
     for channel in KNOWN_CHANNELS:
         path = output_path(_feedback_filename(channel))
         try:

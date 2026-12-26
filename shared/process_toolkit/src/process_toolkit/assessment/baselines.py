@@ -165,6 +165,7 @@ def _describe(record: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "baseline_id": record["baseline_id"],
         "label": record.get("label"),
+        "organization_name": _dict(record["data"].get("document_metadata")).get("organization_name") or None,
         "saved_at": record.get("saved_at"),
         "maturity_score": summary.get("maturity_score"),
         "overall_maturity": summary.get("overall_maturity"),
@@ -316,6 +317,37 @@ def _compare_recommendations(before: Dict[str, Any], after: Dict[str, Any]) -> D
     }
 
 
+def _comparison_views(cyber: Any, overall: Dict[str, Any], items: List[Dict[str, Any]], kpis: List[Dict[str, Any]], label: str) -> Dict[str, str]:
+    """A table and a chart of a cyber comparison, ready to show.
+
+    Agents that drew their own put scores times ten next to percentages, and called 70% to 91% "an improvement of 21%"."""
+    def _cell(value: Optional[float], unit: str = "", places: int = 2) -> str:
+        return "Not rated" if value is None and not unit else "Not captured" if value is None else f"{value:.{places}f}" if not unit else f"{value:g}{unit if unit == '%' else ' ' + unit}"
+
+    rows = [f"| **Overall score** | {_cell(overall['before_score'])} | {_cell(overall['after_score'])} | {_change(overall['delta'])} |"]
+    rows += [f"| {i['name']} | {_cell(i['before'])} | {_cell(i['after'])} | {_change(i['delta'])} |" for i in items]
+    for k in kpis:
+        unit = CYBER_OPERATIONAL_KPI_BENCHMARKS[k["field"]]["unit"]
+        name = re.sub(r"\s*\((?:%|[^()]*,\s*hours)\)$", "", k["label"])
+        rows.append(f"| {name} | {_cell(k['before'], unit)} | {_cell(k['after'], unit)} | {_change(k['delta'], ' points' if unit == '%' else ' ' + unit)} |")
+    views = {"comparison_table": "\n".join([f"| Measure | {label} | Current | Change |", "| :--- | :--- | :--- | :--- |", *rows])}
+    charted = [("Overall", overall["before_score"], overall["after_score"])] + [(i["name"], i["before"], i["after"]) for i in items]
+    charted = [c for c in charted if c[1] is not None and c[2] is not None][:8]
+    if charted:
+        views["comparison_chart"] = "```chart\n" + json.dumps({
+            "type": "bar", "title": f"{cyber.short_name} Scores: {label} vs Current", "horizontal": True, "min": cyber.score_min, "max": cyber.score_max,
+            "categories": [c[0] for c in charted],
+            "series": [{"name": label, "values": [c[1] for c in charted]}, {"name": "Current", "values": [c[2] for c in charted]}],
+        }) + "\n```"
+    return views
+
+
+def _change(delta: Optional[float], unit: str = "") -> str:
+    if delta is None:
+        return "n/a"
+    return "Unchanged" if delta == 0 else f"{delta:+g}{unit}" if unit else f"{delta:+.2f}"
+
+
 def compare_assessment_to_baseline(schema_type: str, baseline_id: str = "") -> Dict[str, Any]:
     """Compares the current assessment with a saved baseline (by id or label; the newest if omitted).
 
@@ -375,18 +407,22 @@ def compare_assessment_to_baseline(schema_type: str, baseline_id: str = "") -> D
             + ", ".join(rescored) + "."
         )
 
+    overall = {
+        "before_score": b_score, "after_score": a_score, "delta": overall_delta,
+        "direction": _direction(overall_delta),
+        "before_maturity": b_sum.get("overall_maturity") or None,
+        "after_maturity": a_sum.get("overall_maturity") or None,
+    }
+    score_changes, kpis = _compare_items(spec, before, after), _compare_kpis(spec, before, after)
+    cyber = {"c2m2": C2M2_SPEC, "nist_csf": NIST_CSF_SPEC}.get(schema_type)
     return {
         "status": "SUCCESS",
         "baseline": _describe(record),
-        "overall": {
-            "before_score": b_score, "after_score": a_score, "delta": overall_delta,
-            "direction": _direction(overall_delta),
-            "before_maturity": b_sum.get("overall_maturity") or None,
-            "after_maturity": a_sum.get("overall_maturity") or None,
-        },
+        "overall": overall,
         "domains": domains,
-        "score_changes": _compare_items(spec, before, after),
-        "kpis": _compare_kpis(spec, before, after),
+        "score_changes": score_changes,
+        "kpis": kpis,
+        **(_comparison_views(cyber, overall, score_changes, kpis, str(record.get("label") or "Baseline").replace("|", "/")) if cyber else {}),
         "recommendations": _compare_recommendations(before, after),
         "caveats": caveats,
     }
