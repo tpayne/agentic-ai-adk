@@ -26,6 +26,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
+from process_toolkit.assessment.guards import restored_content
 from process_toolkit import paths
 from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
@@ -254,6 +255,14 @@ def load_full_finops_context() -> Dict[str, Any]:
     return load_master_finops_json()
 
 
+def _restored(json_content: Any) -> Any:
+    return restored_content(
+        json_content,
+        lambda saved: isinstance(saved.get("document_metadata"), dict) and bool({"domains", "executive_summary", "lens_assessments", "maturity_matrix"} & set(saved)),
+        "FinOps",
+    )
+
+
 def validate_finops_json(json_content: Any) -> Dict[str, Any]:
     """Validates structural essentials of a FinOps assessment JSON document.
 
@@ -268,6 +277,10 @@ def validate_finops_json(json_content: Any) -> Dict[str, Any]:
     )
 
     issues = []
+    try:
+        json_content = _restored(json_content)
+    except ValueError as exc:
+        return {"valid": False, "issues": [str(exc)]}
     if not isinstance(json_content, dict):
         return {"valid": False, "issues": ["Root must be a JSON object"]}
 
@@ -694,6 +707,11 @@ def persist_final_finops_json(json_content: Any) -> str:
     if not json_content or (isinstance(json_content, dict) and len(json_content) == 0):
         logger.debug("persist_final_finops_json called with no content -- nothing to do.")
         return "INFO: No JSON content provided, so nothing has been done."
+
+    try:
+        json_content = _restored(json_content)
+    except ValueError as exc:
+        return f"ERROR: Nothing was saved: {exc}"
 
     if isinstance(json_content, str):
         try:

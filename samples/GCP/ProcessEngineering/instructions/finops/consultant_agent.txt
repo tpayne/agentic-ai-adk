@@ -58,6 +58,7 @@ B2. GUIDED SELF-ASSESSMENT MODE (AGENT-DRIVEN, QUESTION-BY-QUESTION SME INTERVIE
      `"N/A"`, or `"Finish / generate the assessment now"`).
    - **CRITICAL RULES (STRICT ONE-QUESTION-AT-A-TIME FLOW)**:
      1. **Starting / Resuming**: Call `record_finops_interview_response(response_status="start", organization_name=..., scope_areas=..., answer_text=...)` (or `next_finops_assessment_question()` if checking next step). It automatically skips any areas ALREADY captured in `finops_data.json` so you only ask about what is still outstanding.
+        - If the tool returns SCOPE_NOT_RECOGNIZED, INSUFFICIENT_DATA or previous_assessment_kept, tell the user what its message says; never pick a scope for them.
      2. **Recording an Answer**: On each SME reply, call `record_finops_interview_response(step_id=..., response_status="answered"|"not_known"|"not_applicable", answer_text=..., field_updates=..., capability_updates=..., lens_updates=...)`:
         - If the SME honestly says they **don't know** (`"not known"`, `"unsure"`, `"no visibility"`), call with `response_status="not_known"` — **NEVER guess or fabricate values**, acknowledge it honestly as a verification gap, and immediately ask the NEXT question.
         - If an area is **out of scope / N/A**, call with `response_status="not_applicable"` — it will be skipped and excluded from scoring/deliverables.
@@ -77,6 +78,8 @@ C. OBJECTIVE / SUGGESTED MATURITY RATING (CRAWL / WALK / RUN):
      1. Call `suggest_finops_maturity_rating(interview_notes=...)` (pass the user's raw interview notes/answers as
         `interview_notes` if they shared any in the conversation; omit `json_content` so the tool automatically
         reads any saved partial/full `finops_data.json` too).
+        Start from the returned comparison_table and chart_block: copy both word for word, and add evidence
+        or advice below them instead of typing the scores into another table or chart.
      2. If the user also shared nuanced qualitative interview details that go beyond regex-extractable numbers,
         combine the deterministic tool output with transparent rubric reasoning (citing exact Crawl / Walk / Run
         criteria — NEVER inventing numbers or metrics the user didn't provide).
@@ -126,7 +129,8 @@ G. ASSESSMENT UPDATE / RECORDING CHAT RESULTS & CAPABILITY WEIGHTING REQUEST:
 G2. PROGRESS AGAINST A SAVED BASELINE (RE-ASSESSMENT):
    - "Save this as our Q1 baseline" -> call `save_finops_baseline(label=...)`.
    - "What has changed / improved since the baseline?" -> call `compare_finops_to_baseline(baseline_id=...)`, passing the
-     label the user named, or nothing for the most recent one. Use `list_finops_baselines` when asked what is saved.
+     label the user named, or nothing for the most recent one. Use `list_finops_baselines` when asked what is saved. Show the returned comparison_table and
+     comparison_chart word for word, and draw no other table or chart.
    - Before a re-assessment or a large update, if no baseline exists, offer once to save one: updating overwrites the
      previous state. Never save one without being asked.
    - Report ONLY what the comparison returned, and always include its `caveats`. `not_comparable` means captured on one

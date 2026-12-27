@@ -60,6 +60,23 @@ def _first_step(rec: Dict[str, Any]) -> str:
     return str(step).strip().lstrip("0123456789. ")
 
 
+# The small label above each title, as on the FinOps and ITSM slides.
+_SECTION_LABELS = (
+    ("Executive Summary", "SECURITY OVERVIEW"), ("Executive Briefing", "EXECUTIVE Q&A"), ("Maturity Overview", "BENCHMARKING"), ("Heatmap", "HEATMAP"),
+    ("Self-Evaluation", "SELF-EVALUATION"), ("Maturity Journey", "MATURITY JOURNEY"), ("Maturity Trend", "MATURITY TREND"), ("Weighting Model", "WEIGHTING MODEL"),
+    ("Maturity Dashboard", "MATURITY DASHBOARD"), ("Indicative Value", "VALUE MODEL"), ("Modeled Scenario", "MODELED SCENARIO"), ("Evidence Confidence", "CONFIDENCE"),
+    ("Security KPIs", "KPI CORRELATION"), ("5-Dimension Scores", "5-DIMENSION ASSESSMENT"), ("5-Dimension Radar", "5-DIMENSION RADAR"), ("Cybersecurity Risk", "TOP RISKS"),
+    ("Critical Security Gaps", "GAP ANALYSIS"), ("Implementation Effort", "PRIORITIZATION MATRIX"), ("Recommendations", "ACTION PLAN"), ("Roadmap", "ROADMAP"),
+    ("Adoption Playbook", "ADOPTION PLAYBOOK"), ("Next Steps", "CALL TO ACTION"),
+)
+
+
+def _section_label(title: str, group: str) -> str:
+    if title == f"{group} Evaluations":
+        return f"{group.upper()} EVALUATIONS"
+    return next((label for part, label in _SECTION_LABELS if part in title), "")
+
+
 class _Deck:
     """One deck being built: the shared slide helpers plus what every slide needs to know."""
 
@@ -84,7 +101,7 @@ class _Deck:
         return path if isinstance(path, str) and os.path.isfile(path) else None
 
     def slide(self, title: str, number: int) -> Tuple[Any, int, int, int, int]:
-        return self.ui._add_content_slide(self.prs, title, self.tag, number)
+        return self.ui._add_content_slide(self.prs, title, _section_label(title, self.group) or self.tag, number)
 
     def card(self, slide: Any, x: int, y: int, w: int, h: int, head: str, lines: List[str], color: RGBColor,
              fill: Optional[RGBColor] = None, bullet: str = "•  ") -> Any:

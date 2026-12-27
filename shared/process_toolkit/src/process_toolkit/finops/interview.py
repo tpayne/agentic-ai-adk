@@ -18,6 +18,8 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
+from process_toolkit.assessment.guards import set_other_assessment_aside
+from process_toolkit.assessment.interview_rules import STATUSES, Scope, normalize_status, read_scope, read_turn, scope_not_recognized
 from process_toolkit.schema.finops_json import (
     FINOPS_JSON_FILENAME,
     load_finops_template,
@@ -30,6 +32,7 @@ from .update import (
     _parse_metrics_from_text,
     _recalculate_maturities_and_score,
     _snapshot_ratings,
+    unused_fields,
     update_finops_assessment,
 )
 from .validation import (
@@ -265,6 +268,15 @@ def _matches_scope(step: Dict[str, Any], scope_terms: List[str]) -> bool:
     return False
 
 
+def _read_scope(scope_areas: Optional[List[str]]) -> Scope:
+    topics = [s for s in FINOPS_INTERVIEW_STEPS if not s.get("always_include")]
+    return read_scope(scope_areas, lambda name: any(_matches_scope(s, [name]) for s in topics))
+
+
+def _available_areas() -> List[str]:
+    return [s["area_label"] for s in FINOPS_INTERVIEW_STEPS if not s.get("always_include")]
+
+
 def _save_interview_json_safe(data: Dict[str, Any]) -> str:
     """Persists full validated JSON once assessment data exists, or saves a clean
     interview draft JSON while only organization/interview state has been captured."""
@@ -290,7 +302,10 @@ def next_finops_assessment_question(
         data = load_finops_template()
 
     state = data.get("assessment_interview_state") or {}
-    active_scope = list(scope_areas) if scope_areas is not None else list(state.get("scope_areas") or [])
+    scope = _read_scope(scope_areas)
+    if scope.unknown and not scope.areas:
+        return scope_not_recognized("FinOps", scope.unknown, _available_areas())
+    active_scope = list(scope.areas if scope.areas is not None else state.get("scope_areas") or [])
     unknown_steps = state.get("unknown_steps") or {}
     na_steps = set(state.get("not_applicable_steps") or [])
     notes_by_step = state.get("notes_by_step") or {}
@@ -342,6 +357,7 @@ def next_finops_assessment_question(
         "organization_name": get_captured_organization_name(data) or "",
         "mode": "partial" if active_scope else "full",
         "scope_areas": active_scope,
+        **({"unrecognized_scope_areas": scope.unknown} if scope.unknown else {}),
         "progress": {
             "answered_count": len(answered),
             "unknown_count": len(unknown),
@@ -395,6 +411,32 @@ def record_finops_interview_response(
     if not isinstance(data, dict) or not data:
         data = load_finops_template()
 
+    status_norm = normalize_status(response_status)
+    if status_norm not in STATUSES:
+        return {"status": "ERROR", "message": f"ERROR: Nothing was saved. Unsupported response_status '{response_status}'."}
+    scope = _read_scope(scope_areas)
+    set_aside = None
+    if status_norm == "start" and organization_name and has_any_captured_assessment_data(data) and not (scope.unknown and not scope.areas):
+        set_aside = set_other_assessment_aside("finops", get_captured_organization_name(data), organization_name, "interview")
+        if set_aside:
+            data = load_finops_template()
+
+    open_step = (next_finops_assessment_question(data=data).get("next_question") or {}).get("step_id")
+    turn = read_turn(
+        status_norm, answer_text, scope_areas if not scope_areas or scope.unknown else scope.areas,
+        under_way=bool((data.get("assessment_interview_state") or {}).get("started_at")),
+        asking_organization=open_step == "org_and_scope",
+        structured=bool(field_updates or capability_updates or lens_updates),
+        has_metrics=bool(_parse_metrics_from_text(answer_text)) if answer_text else False,
+    )
+    status_norm, answer_text = turn.status, turn.answer
+    scope = _read_scope(turn.scope_areas)
+    if scope.unknown and not scope.areas:
+        return {**scope_not_recognized("FinOps", scope.unknown, _available_areas()), "saved": False}
+    problems = unused_fields(field_updates, data)
+    if problems:
+        return {"status": "ERROR", "message": "ERROR: Nothing was saved. " + "; ".join(problems), "recorded_fields": []}
+
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
     state = data.setdefault("assessment_interview_state", {})
     state.setdefault("started_at", now_iso)
@@ -403,23 +445,15 @@ def record_finops_interview_response(
     state.setdefault("not_applicable_steps", [])
     state.setdefault("not_applicable_areas", [])
     state.setdefault("notes_by_step", {})
-    if scope_areas is not None:
-        state["scope_areas"] = list(scope_areas)
-        state["mode"] = "partial" if scope_areas else "full"
+    if scope.areas is not None:
+        state["scope_areas"] = list(scope.areas)
+        state["mode"] = "partial" if scope.areas else "full"
     else:
         state.setdefault("scope_areas", [])
         state.setdefault("mode", "partial" if state["scope_areas"] else "full")
 
     if organization_name and str(organization_name).strip():
         _set_nested_val(data, "document_metadata.organization_name", str(organization_name).strip())
-
-    status_norm = (response_status or "answered").strip().lower()
-    if status_norm in ("unknown", "dont_know", "don't know", "not known", "skip"):
-        status_norm = "not_known"
-    elif status_norm in ("na", "n/a", "exclude", "not applicable"):
-        status_norm = "not_applicable"
-    elif status_norm in ("finish", "done", "complete"):
-        status_norm = "finalize"
 
     step = _FINOPS_STEP_BY_ID.get(step_id) if step_id else None
     recorded_fields: List[str] = []
@@ -441,6 +475,9 @@ def record_finops_interview_response(
             "action": "STARTED",
             "recorded_step": "start",
             "recorded_fields": recorded_fields,
+            **({"unrecognized_scope_areas": scope.unknown} if scope.unknown else {}),
+            **({"previous_assessment_kept": set_aside} if set_aside else {}),
+            **({"message": "The interview's scope was changed. Earlier answers are kept, and this was not an answer to a question."} if turn.rescoped else {}),
         }
 
     if status_norm == "not_known":
@@ -526,6 +563,15 @@ def record_finops_interview_response(
                 "status": "ERROR",
                 "message": "Cannot finalize FinOps assessment without an organization name. Ask the SME for document_metadata.organization_name first.",
                 **next_finops_assessment_question(data=data),
+            }
+        if not has_any_captured_assessment_data(data) and not (state["notes_by_step"] or findings_to_add):
+            return {
+                **next_finops_assessment_question(data=data),
+                "status": "INSUFFICIENT_DATA",
+                "message": (
+                    "No rating or files were produced, because every area so far is open, not known or N/A. "
+                    "Tell the user that, then ask only the next_question."
+                ),
             }
         state["status"] = "completed"
         state["completed_at"] = now_iso

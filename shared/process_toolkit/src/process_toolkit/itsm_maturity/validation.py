@@ -17,6 +17,7 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from process_toolkit.assessment.views import suggested_rating_views
 from process_toolkit.assessment.text_metrics import latest_value
 
 from .taxonomy import (
@@ -2261,7 +2262,7 @@ def suggest_itsm_maturity_rating(
         else ("Medium" if any(d["confidence"] != "Low" for d in domain_ratings) else "Low")
     )
 
-    return {
+    result = {
         "has_data": True,
         "organization_name": get_captured_organization_name(data) or "Unassigned / Interview Notes",
         "framework": "Vendor-Neutral ITSM Maturity Model v2.0 (Initial / Developing / Defined / Managed / Optimizing)",
@@ -2284,3 +2285,4 @@ def suggest_itsm_maturity_rating(
         "low_confidence_practices": low_pracs[:5],
         "trademark_notice": TRADEMARK_NOTICE_SHORT,
     }
+    return {**result, **suggested_rating_views("ITSM", "itsm", 5, score_to_maturity_level, result)}

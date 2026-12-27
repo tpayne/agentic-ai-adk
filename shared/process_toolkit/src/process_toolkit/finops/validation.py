@@ -14,6 +14,7 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from process_toolkit.assessment.views import suggested_rating_views
 from process_toolkit.assessment.text_metrics import latest_value
 
 # Single-source-of-truth maturity thresholds (1.0–5.0 scale) & framework metadata
@@ -719,7 +720,7 @@ def suggest_finops_maturity_rating(
     overall_conf = "High" if high_cnt >= max(1, len(domain_ratings) * 0.6) else ("Medium" if (high_cnt + med_cnt) >= max(1, len(domain_ratings) * 0.5) else "Low")
     cov_pct = round((len(domain_ratings) / len(_FINOPS_DOMAIN_LABELS)) * 100.0, 1)
 
-    return {
+    result = {
         "has_data": True,
         "organization_name": get_captured_organization_name(data) or "Unassigned / Interview Notes",
         "framework": "FinOps Foundation (Crawl / Walk / Run)",
@@ -738,6 +739,7 @@ def suggest_finops_maturity_rating(
         "unassessed_domains": unassessed_domains,
         "lens_summary": lens_summary,
     }
+    return {**result, **suggested_rating_views("FinOps", "finops", 5, lambda v: "Run" if v >= 3.8 else "Walk" if v >= 2.3 else "Crawl", result)}
 
 
 # ==============================================================================

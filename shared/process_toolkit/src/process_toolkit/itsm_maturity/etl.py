@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from process_toolkit.assessment.guards import restore_next_step
 from process_toolkit.schema.itsm_maturity_json import (
     load_itsm_maturity_template,
     persist_final_itsm_maturity_json,
@@ -256,9 +257,9 @@ def inspect_itsm_maturity_directory_assets(
                     "directory": os.path.abspath(directory),
                     "files": supported,
                     "literal_json_path": os.path.abspath(sole_path),
-                    "literal_data": obj,
                     "chunks": [],
                     "message": f"Detected sole canonical ITSM maturity JSON '{supported[0]}' suitable for literal restore.",
+                    "next_step": restore_next_step(os.path.abspath(sole_path), "persist_final_itsm_maturity_json"),
                 }
         except Exception:
             pass

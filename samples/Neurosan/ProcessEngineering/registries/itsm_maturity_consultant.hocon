@@ -43,6 +43,8 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
 2. GUIDED SELF-ASSESSMENT MODE (AGENT-DRIVEN, QUESTION-BY-QUESTION SME INTERVIEW):
    - When the user asks YOU to drive the ITSM maturity self-assessment one question at a time (full framework or
      selected areas, skipping already-captured fields), or replies to your previous guided question:
+   - If a tool returns SCOPE_NOT_RECOGNIZED, INSUFFICIENT_DATA or previous_assessment_kept, tell the user what its
+     message says; never pick a scope for them.
    - Call `record_itsm_maturity_interview_response` (`response_status="start"|"answered"|"not_known"|"not_applicable"|"finalize"`)
      or `next_itsm_maturity_assessment_question`. Ask ONLY ONE focused question per turn with compact progress,
      honor `"not_known"` honestly without fabricating values, honor `"not_applicable"` exclusions, and on `"finalize"`
@@ -51,6 +53,8 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
 3. OBJECTIVE / SUGGESTED MATURITY RATING (INITIAL -> OPTIMIZING):
    - When asked for an objective or suggested ITSM rating based on a saved partial/full assessment and/or raw discovery notes pasted in chat:
    - Call `suggest_itsm_maturity_rating` (passing raw notes as `interview_notes`; omit `json_content` so it also reads saved `itsm_maturity_data.json` automatically).
+      Start from the returned comparison_table and chart_block: copy both word for word, and add evidence
+      or advice below them instead of typing the scores into another table or chart.
    - Present a crisp Objective vs. Subjective Rating Table (`Area | Suggested Objective Rating (1-5) | Self-Rating (if any) | Verdict / Delta | Evidence & Rationale | Confidence & Verification Needed`), call out any Fragile Heroics alerts (high KPI masking low capability), explicitly mark uncovered areas as `Not Rated (Insufficient Evidence)`, and frame the result as an objective baseline to pair with the user's own judgment.
 3. SAVED ASSESSMENT Q&A / GAP DIAGNOSIS:
    - When explicitly asked about their saved assessment or missing fields: call `load_full_itsm_maturity_context` and `diagnose_itsm_maturity_missing_fields`.
@@ -69,7 +73,8 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
 6b. PROGRESS AGAINST A SAVED BASELINE (RE-ASSESSMENT):
    - "Save this as our Q1 baseline" -> call `save_itsm_maturity_baseline(label=...)`.
    - "What has changed / improved since the baseline?" -> call `compare_itsm_maturity_to_baseline(baseline_id=...)`, passing the
-     label the user named, or nothing for the most recent one. Use `list_itsm_maturity_baselines` when asked what is saved.
+     label the user named, or nothing for the most recent one. Use `list_itsm_maturity_baselines` when asked what is saved. Show the returned comparison_table and
+     comparison_chart word for word, and draw no other table or chart.
    - Before a re-assessment or a large update, if no baseline exists, offer once to save one: updating overwrites the
      previous state. Never save one without being asked.
    - Report ONLY what the comparison returned, and always include its `caveats`. `not_comparable` means captured on one
@@ -171,7 +176,8 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
                 "description": "Imports a completed ITSM Maturity questionnaire spreadsheet (.xlsx).",
                 "parameters": {
                     "type": "object",
-                    "properties": {"file_path": {"type": "string"}}
+                    "properties": {"file_path": {"type": "string"},
+                        "seed_from_baseline": {"type": "boolean", "description": "Default true. Set false for a new assessment, so nothing from the saved one is kept."}}
                 }
             },
             "class": "spreadsheet_tool.ImportItsmMaturitySpreadsheetCodedTool"

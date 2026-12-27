@@ -12,6 +12,7 @@ Framework (CC BY 4.0):
 
 from __future__ import annotations
 
+import atexit
 import functools
 import hashlib
 import json
@@ -107,6 +108,9 @@ def clear_finops_chart_cache() -> None:
     """Test/diagnostic hook: evicts and cleans up every cached chart bundle."""
     while _CHART_BUNDLE_CACHE:
         _evict_oldest_chart_bundle_cache_entry()
+
+
+atexit.register(clear_finops_chart_cache)
 
 # Executive color palette (aligned with Word & PowerPoint themes)
 HEX_NAVY = "#0F172A"

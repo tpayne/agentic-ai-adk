@@ -33,7 +33,8 @@ class ImportFinopsSpreadsheetCodedTool(CodedTool):
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
         file_path: Optional[str] = args.get("file_path") if isinstance(args, dict) else None
         persist: bool = bool(args.get("persist", True)) if isinstance(args, dict) else True
-        return import_finops_assessment_spreadsheet(file_path=file_path, persist=persist)
+        seed_from_baseline: bool = not (isinstance(args, dict) and args.get("seed_from_baseline") is False)
+        return import_finops_assessment_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

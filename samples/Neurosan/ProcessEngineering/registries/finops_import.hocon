@@ -50,8 +50,9 @@ user did NOT ask to overwrite/merge, warn them before persisting. If blank, proc
 
 # STEP 1C: LITERAL RESTORE CHECK
 If "is_sole_literal_restore" is true (only a single previously exported finops_data.json is in the
-directory), restore it verbatim via validate_finops_json and persist_final_finops_json, then report
-that finops_data.json was restored verbatim. Skip Steps 1D and 2.
+directory), follow next_step: call persist_final_finops_json with only the literal_json_path it gives,
+then report that finops_data.json was restored verbatim. Never type or shorten the assessment
+yourself. next_step is for you, not the user. Skip Steps 1D and 2.
 
 # STEP 1D: MULTI-CHUNK MAP-REDUCE EXTRACTION (ONLY WHEN chunk_count > 1)
 - If chunk_count == 1, skip this step and proceed directly to Step 2.
@@ -221,7 +222,8 @@ Present a clear plain-language summary (no raw JSON dump) covering:
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "file_path": {"type": "string", "description": "Path to the completed .xlsx spreadsheet."}
+                        "file_path": {"type": "string", "description": "Path to the completed .xlsx spreadsheet."},
+                        "seed_from_baseline": {"type": "boolean", "description": "Default true. Set false for a new assessment, so nothing from the saved one is kept."}
                     }
                 }
             },

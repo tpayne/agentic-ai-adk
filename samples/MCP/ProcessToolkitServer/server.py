@@ -948,12 +948,19 @@ def export_finops_spreadsheet(
 def import_finops_spreadsheet(
     file_path: Optional[str] = None,
     persist: bool = True,
+    seed_from_baseline: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
     """Imports a completed FinOps question/answer spreadsheet (.xlsx) and updates
-    or populates the session's FinOps assessment JSON state."""
+    or populates the session's FinOps assessment JSON state.
+
+    Set `seed_from_baseline` to false for a new assessment, so nothing from the saved one is kept."""
     with _session(session_id):
-        return _import_finops_assessment_spreadsheet(file_path, persist=persist)
+        return _import_finops_assessment_spreadsheet(
+            file_path,
+            persist=persist,
+            seed_from_baseline=True if seed_from_baseline is None else bool(seed_from_baseline),
+        )
 
 
 @mcp.tool
@@ -1185,6 +1192,8 @@ def export_itsm_maturity_spreadsheet(
     data: Optional[dict] = None,
     session_id: Optional[str] = None,
     blank_template: bool = False,
+    exclude_areas: Optional[list[str]] = None,
+    include_areas: Optional[list[str]] = None,
 ) -> str:
     """Exports a bidirectional 13-tab Vendor-Neutral ITSM Maturity Questionnaire
     spreadsheet (.xlsx). Emits the blank template when `blank_template=True`
@@ -1192,7 +1201,11 @@ def export_itsm_maturity_spreadsheet(
     captured sections."""
     with _session(session_id):
         return _export_itsm_maturity_spreadsheet(
-            output_path, data or None, blank_template=blank_template
+            output_path,
+            data or None,
+            blank_template=blank_template,
+            exclude_areas=exclude_areas,
+            include_areas=include_areas,
         )
 
 
@@ -1200,12 +1213,19 @@ def export_itsm_maturity_spreadsheet(
 def import_itsm_maturity_spreadsheet(
     file_path: Optional[str] = None,
     persist: bool = True,
+    seed_from_baseline: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
     """Imports a completed Vendor-Neutral ITSM Maturity Questionnaire workbook (.xlsx)
-    and updates or populates the session's itsm_maturity_data.json state."""
+    and updates or populates the session's itsm_maturity_data.json state.
+
+    Set `seed_from_baseline` to false for a new assessment, so nothing from the saved one is kept."""
     with _session(session_id):
-        return _import_itsm_maturity_spreadsheet(file_path, persist=persist)
+        return _import_itsm_maturity_spreadsheet(
+            file_path,
+            persist=persist,
+            seed_from_baseline=True if seed_from_baseline is None else bool(seed_from_baseline),
+        )
 
 
 @mcp.tool

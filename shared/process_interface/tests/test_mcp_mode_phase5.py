@@ -364,7 +364,7 @@ class TestAssessmentBaselinesAndWhatIf:
                 assert "supported_assumptions" in simulate(assumptions={"unknown": 1})
 
 
-@pytest.mark.parametrize("name", ["c2m2", "nist_csf"])
+@pytest.mark.parametrize("name", ["finops", "itsm_maturity", "c2m2", "nist_csf"])
 def test_mcp_mode_restores_a_saved_assessment_from_its_file(mcp_mode, tmp_path, name):
     """The agent sends only the file's path, so the local copy must hold the assessment, not the path."""
     import importlib
@@ -376,14 +376,38 @@ def test_mcp_mode_restores_a_saved_assessment_from_its_file(mcp_mode, tmp_path, 
     filename = getattr(schema, f"{name.upper()}_JSON_FILENAME")
     saved = getattr(schema, f"load_{name}_template")()
     saved["document_metadata"]["organization_name"] = "Acme"
-    saved["executive_summary"]["annual_security_spend_estimate"] = "$2M"
+    spend = {"finops": "annual_cloud_spend_estimate", "itsm_maturity": "annual_it_ops_spend_estimate"}.get(name, "annual_security_spend_estimate")
+    saved["executive_summary"][spend] = "$2M"
     folder = tmp_path / "restore"
     folder.mkdir()
     (folder / filename).write_text(json.dumps(saved))
 
     found = inspect(str(folder))
-    assert found["status"] == "LITERAL_JSON_RESTORE"
+    assert found["status"] == "LITERAL_JSON_RESTORE" or found["is_sole_literal_restore"]
     message = persist({"literal_json_path": found["literal_json_path"]})
     assert message.startswith("SUCCESS"), message
     with open(paths.output_path(filename), encoding="utf-8") as f:
         assert json.load(f)["document_metadata"]["organization_name"] == "Acme"
+
+
+@pytest.mark.parametrize("name", ["finops", "itsm_maturity", "c2m2", "nist_csf"])
+def test_mcp_mode_passes_the_workbook_options_on(monkeypatch, name):
+    """An option the wrapper or the server leaves out would be ignored without an error."""
+    import importlib
+    import re
+
+    module = importlib.import_module(f"process_interface.{name}.spreadsheet")
+    sent = {}
+    monkeypatch.setattr(module.config, "is_mcp_mode", lambda: True)
+    monkeypatch.setattr(module._transport, "call", lambda tool, args: sent.update({tool: args}))
+    prefix = "finops_assessment" if name == "finops" else name
+    getattr(module, f"import_{prefix}_spreadsheet")(file_path="a.xlsx", seed_from_baseline=False)
+    assert sent[f"import_{name}_spreadsheet"]["seed_from_baseline"] is False
+    if name == "itsm_maturity":
+        module.export_itsm_maturity_spreadsheet(exclude_areas=["Change"])
+        assert sent["export_itsm_maturity_spreadsheet"]["exclude_areas"] == ["Change"]
+    with open(os.path.join(SERVER_DIR, "server.py"), encoding="utf-8") as f:
+        server = f.read()
+    for tool, args in sent.items():
+        signature = re.search(rf"def {tool}\((.*?)\) ->", server, re.DOTALL).group(1)
+        assert not [a for a in args if f"{a}:" not in signature], tool

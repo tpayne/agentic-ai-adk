@@ -78,6 +78,7 @@ from process_toolkit.itsm_maturity.weights import (
     compute_weighted_average,
     resolve_weights,
 )
+from process_toolkit.assessment.guards import other_organization_in_workbook, set_other_assessment_aside
 from process_toolkit.schema.itsm_maturity_json import (
     load_itsm_maturity_template,
     load_master_itsm_maturity_json,
@@ -3638,6 +3639,13 @@ def import_itsm_maturity_spreadsheet(
         return {"status": "ERROR", "message": f"Failed to open spreadsheet {file_path}: {e}", "extracted_fields_count": 0}
 
     current_data = load_master_itsm_maturity_json() if seed_from_baseline else load_itsm_maturity_template()
+    set_aside: Optional[Dict[str, Any]] = None
+    if seed_from_baseline:
+        saved_org = (current_data.get("document_metadata") or {}).get("organization_name")
+        other = other_organization_in_workbook(wb, saved_org)
+        if other:
+            set_aside = set_other_assessment_aside("itsm_maturity", saved_org, other, "import") if persist else None
+            current_data = load_itsm_maturity_template()
     current_data["schema_version"] = "2.0.0"
     current_data["assessment_type"] = "itsm_maturity"
     current_data["framework_version"] = ITSM_MATURITY_FRAMEWORK_VERSION
@@ -3970,16 +3978,23 @@ def import_itsm_maturity_spreadsheet(
 
     current_data["schema_version"] = "2.0.0"
     val_res = validate_itsm_maturity_json(current_data)
-    if persist and val_res.get("valid"):
-        persist_final_itsm_maturity_json(current_data)
+    persist_error = None
+    if persist:
+        persist_res = persist_final_itsm_maturity_json(current_data)
+        if persist_res.startswith("ERROR:"):
+            persist_error = persist_res
+            logger.error("Failed to persist imported ITSM maturity spreadsheet data: %s", persist_res)
 
     return {
-        "status": "SUCCESS",
-        "message": f"Successfully extracted {extracted_count} fields across {len(tabs_scanned)} tabs from {file_path}.",
+        "status": "ERROR" if persist_error else "SUCCESS",
+        "persisted": persist and not persist_error,
+        "persist_error": persist_error,
+        "message": f"Extracted {extracted_count} fields, but persistence failed: {persist_error}" if persist_error else f"Successfully extracted {extracted_count} fields across {len(tabs_scanned)} tabs from {file_path}.",
         "extracted_fields_count": extracted_count,
         "tabs_scanned": tabs_scanned,
         "is_valid": val_res.get("valid", False),
         "validation_issues": val_res.get("issues", []),
         "file_path": os.path.abspath(file_path),
         "data": current_data,
+        **({"previous_assessment_kept": set_aside} if set_aside else {}),
     }

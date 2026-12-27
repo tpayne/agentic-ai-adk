@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import openpyxl
 
+from process_toolkit.assessment.guards import restore_next_step
 from ..schema.finops_json import (
     diagnose_finops_missing_fields,
     load_finops_template,
@@ -412,6 +413,12 @@ def inspect_finops_directory_assets(
         "asset_inventory": asset_inventory,
         "literal_finops_json_files": literal_finops_json_files,
         "is_sole_literal_restore": is_sole_literal_restore,
+        **({
+            "literal_json_path": os.path.abspath(os.path.join(base_dir, literal_finops_json_files[0])),
+            "combined_text": "",
+            "chunks": [],
+            "next_step": restore_next_step(os.path.abspath(os.path.join(base_dir, literal_finops_json_files[0])), "persist_final_finops_json"),
+        } if is_sole_literal_restore else {}),
         "finops_questionnaire_files": questionnaire_files,
         "structured_spreadsheet_extractions": structured_spreadsheet_extractions,
         "deterministic_etl_hints": deterministic_etl_hints,

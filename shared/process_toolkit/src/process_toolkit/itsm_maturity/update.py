@@ -17,9 +17,11 @@ import logging
 import re
 from typing import Any, Dict, Iterable, List, Optional
 
+from process_toolkit.assessment.guards import is_preset_field, unused_field_problems
 from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
 from process_toolkit.assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
 from process_toolkit.schema.itsm_maturity_json import (
+    load_itsm_maturity_template,
     load_master_itsm_maturity_json,
     persist_final_itsm_maturity_json,
 )
@@ -48,9 +50,11 @@ from .validation import get_captured_organization_name, prune_uncovered_itsm_mat
 from .weights import (
     DEFAULT_PRACTICE_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
+    WEIGHTING_PRESETS,
     apply_weight_updates,
     compute_weighted_average,
     format_domain_weights_note,
+    resolve_preset_name,
     resolve_weights,
 )
 
@@ -579,6 +583,20 @@ def _upsert_itsm_list_records(
     return applied
 
 
+def _resolve_preset(name: str) -> str:
+    key = str(name).strip().lower().replace("-", "_").replace(" ", "_")
+    canonical = resolve_preset_name(key)
+    if not canonical:
+        raise ValueError(f"Unknown weighting preset {name!r}. Choose one of: {', '.join(WEIGHTING_PRESETS)}.")
+    return canonical
+
+
+def unused_fields(field_updates: Optional[Dict[str, Any]], data: Dict[str, Any]) -> List[str]:
+    """Problems with field updates that nothing in the assessment reads."""
+    paths_ = [ID_TO_TARGET_FIELD.get(p, p) for p in field_updates or {} if not is_preset_field(str(p), "practice_weights")]
+    return unused_field_problems(paths_, load_itsm_maturity_template(), data, "service_management_domains", ID_TO_TARGET_FIELD.values())
+
+
 def update_itsm_maturity_assessment(
     update_request: str,
     field_updates: Optional[Dict[str, Any]] = None,
@@ -613,7 +631,7 @@ def update_itsm_maturity_assessment(
 
     if field_updates and isinstance(field_updates, dict):
         for k, v in field_updates.items():
-            if k == "practice_weights.preset":
+            if isinstance(v, str) and is_preset_field(k, "practice_weights"):
                 weight_preset = str(v)
             elif k == "practice_weights.rationale":
                 weight_rationale = str(v)
@@ -676,6 +694,20 @@ def update_itsm_maturity_assessment(
         return {
             "status": "ERROR",
             "message": f"ERROR: Nothing was saved. {'; '.join(score_issues)}",
+            "updated_fields": [],
+            "json_updated": False,
+        }
+
+    problems = unused_fields(field_updates, data)
+    if weight_preset:
+        try:
+            weight_preset = _resolve_preset(weight_preset)
+        except ValueError as e:
+            problems.append(str(e))
+    if problems:
+        return {
+            "status": "ERROR",
+            "message": "ERROR: Nothing was saved. " + "; ".join(problems),
             "updated_fields": [],
             "json_updated": False,
         }

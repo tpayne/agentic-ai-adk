@@ -77,6 +77,7 @@ from process_toolkit.finops.weights import (
     compute_weighted_average,
     resolve_weights,
 )
+from process_toolkit.assessment.guards import other_organization_in_workbook, set_other_assessment_aside
 from process_toolkit.schema.finops_json import (
     load_finops_template,
     load_master_finops_json,
@@ -4864,6 +4865,13 @@ def import_finops_assessment_spreadsheet(
         return {"status": "ERROR", "message": err_msg, "extracted_fields_count": 0}
 
     current_data = load_master_finops_json() if seed_from_baseline else load_finops_template()
+    set_aside: Optional[Dict[str, Any]] = None
+    if seed_from_baseline:
+        saved_org = (current_data.get("document_metadata") or {}).get("organization_name")
+        other = other_organization_in_workbook(wb, saved_org)
+        if other:
+            set_aside = set_other_assessment_aside("finops", saved_org, other, "import") if persist else None
+            current_data = load_finops_template()
     extracted_count = 0
     tabs_scanned: List[str] = []
 
@@ -5433,4 +5441,5 @@ def import_finops_assessment_spreadsheet(
         "consistency": consistency,
         "file_path": os.path.abspath(file_path),
         "data": current_data,
+        **({"previous_assessment_kept": set_aside} if set_aside else {}),
     }

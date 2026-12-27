@@ -2133,10 +2133,11 @@
                   { from: 3.5, to: maximum, color: "#0f766e", label: "Tier 4" },
                 ]
               : [
-                  { from: minimum, to: 2.3, color: "#ef4444", label: "Initial / Dev" },
-                  { from: 2.3, to: 3.2, color: "#f59e0b", label: "Defined" },
-                  { from: 3.2, to: 4.2, color: "#22c55e", label: "Managed" },
-                  { from: 4.2, to: maximum, color: "#0f766e", label: "Optimizing" },
+                  { from: minimum, to: 1.6, color: "#ef4444", label: "Initial" },
+                  { from: 1.6, to: 2.6, color: "#f97316", label: "Developing" },
+                  { from: 2.6, to: 3.6, color: "#f59e0b", label: "Defined" },
+                  { from: 3.6, to: 4.4, color: "#22c55e", label: "Managed" },
+                  { from: 4.4, to: maximum, color: "#0f766e", label: "Optimizing" },
                 ];
       }
 

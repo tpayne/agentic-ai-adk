@@ -54,6 +54,16 @@ All notable changes to the **Agentic AI ADK** project will be documented in this
 * **ITSM deck and workbook match the report**: both use the report's dashboard and its benefit-by-recommendation chart. The old waterfall, with its projected end-state spend and fixed savings split, is gone. The estimate is labelled unvalidated, benchmarks are labelled illustrative, the deck shows recommendation owners, and scores built on inherited ratings are marked provisional. In-chat savings charts follow the same rule, and the example chat images are redrawn from the sample assessment.
 
 ### Fixed
+* **FinOps, ITSM, C2M2 and NIST CSF 2.0 assessments now protect a client's data alike** (both ports and MCP):
+  * **Another organization**: importing its workbook (all four) or starting its guided interview (FinOps and ITSM) no longer inherits the saved client's recommendations and findings. The saved assessment is kept as a baseline.
+  * **Restore** (FinOps and ITSM): a saved assessment is copied from its file. The agent no longer types it again, which could lose ratings.
+  * **Guided interview** (FinOps and ITSM): "Not known" and "N/A" are no longer saved as answers, "full framework" covers everything, an unknown scope name is reported instead of ending the interview, and an answer about one area no longer narrows the scope.
+  * **Updates** (FinOps and ITSM): a field that nothing reads, or an unknown weighting preset, is refused instead of reported as saved, and presets are accepted under their usual names. An invalid ITSM assessment is refused with its problems instead of crashing, and an ITSM workbook that could not be saved is reported as an error.
+  * **Ready-made tables and charts** (FinOps and ITSM): suggested ratings and baseline comparisons return them, so agents no longer type the scores.
+  * **Workbook options** (FinOps and ITSM): Neuro SAN and MCP callers can import a workbook as a new assessment (`seed_from_baseline=false`), and the MCP ITSM export can leave areas out, as the shared code already allowed.
+* **Report generation**: ITSM, C2M2 and NIST CSF 2.0 reports reuse the charts drawn for the workbook and deck. ITSM charts no longer share a temporary folder between processes, which could make a report fail, and temporary chart folders are deleted.
+* **Web client**: the ITSM gauge shows the model's five levels. A score of 2.43 (Developing) was drawn in the Defined band.
+* **C2M2 and NIST CSF 2.0 decks**: each slide names its section above the title, as in the FinOps and ITSM decks.
 * **C2M2 and NIST CSF 2.0 live run fixes** (both ports):
   * Guided interview: an answer about another open topic is recorded there, a sentence is no longer saved as the organization's name, an unknown scope waits for the user (`SCOPE_NOT_RECOGNIZED`), and notes marked not known or N/A no longer affect the suggested rating. An interview answered only in words can be finalized: the answers are quoted in the report as unrated observations.
   * A finding without a severity is no longer listed as a High risk.

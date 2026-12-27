@@ -18,6 +18,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
+from process_toolkit.assessment.guards import issue_text, restored_content
 from process_toolkit import paths
 from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_MATURITY_FRAMEWORK_VERSION,
@@ -205,6 +206,12 @@ def load_full_itsm_maturity_context() -> Dict[str, Any]:
     return load_master_itsm_maturity_json()
 
 
+def _restored(json_content: Any) -> Any:
+    return restored_content(
+        json_content, lambda saved: saved.get("assessment_type") == "itsm_maturity" or "service_management_domains" in saved, "ITSM maturity",
+    )
+
+
 def validate_itsm_maturity_json(json_content: Any) -> Dict[str, Any]:
     """Validates structural essentials of an ITSM Maturity Assessment JSON document."""
     from process_toolkit.itsm_maturity.validation import (
@@ -212,6 +219,10 @@ def validate_itsm_maturity_json(json_content: Any) -> Dict[str, Any]:
         has_any_captured_assessment_data,
     )
 
+    try:
+        json_content = _restored(json_content)
+    except ValueError as exc:
+        return {"valid": False, "issues": [str(exc)]}
     if isinstance(json_content, str):
         try:
             json_content = json.loads(json_content)
@@ -391,6 +402,10 @@ def extract_valid_json(text: str) -> Optional[Dict[str, Any]]:
 
 def persist_final_itsm_maturity_json(json_content: Any) -> str:
     """Validates and persists `itsm_maturity_data.json` into the active output directory."""
+    try:
+        json_content = _restored(json_content)
+    except ValueError as exc:
+        return f"ERROR: Nothing was saved: {exc}"
     if isinstance(json_content, str):
         parsed = extract_valid_json(json_content)
         if parsed is None:
@@ -407,7 +422,7 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
 
     val = validate_itsm_maturity_json(json_content)
     if not val["valid"]:
-        return f"ERROR: ITSM maturity JSON validation failed: {'; '.join(val['issues'])}"
+        return f"ERROR: ITSM maturity JSON validation failed: {'; '.join(map(issue_text, val['issues']))}"
 
     # Release Hardening #1 & #2: Enforce consistency gate & pure 5-dimension derived practice scores on persist
     from process_toolkit.itsm_maturity.validation import (

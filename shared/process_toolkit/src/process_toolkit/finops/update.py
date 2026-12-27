@@ -12,6 +12,7 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from process_toolkit import paths
+from ..assessment.guards import is_preset_field, unused_field_problems
 from ..assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
 from ..assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
 from ..schema.finops_json import (
@@ -45,6 +46,7 @@ from .weights import (
     DEFAULT_SCORECARD_AREA_WEIGHTS,
     DOMAIN_DISPLAY_NAMES,
     LEGACY_CAPABILITY_ALIASES,
+    WEIGHTING_PRESETS,
     apply_weight_updates,
     compute_weighted_average,
     format_domain_weights_note,
@@ -562,6 +564,20 @@ def _apply_finops_scope_filter(
     return {"removed_domains": removed_domains, "removed_capabilities": removed_caps}
 
 
+def _resolve_preset(name: str) -> str:
+    key = str(name).strip().lower().replace("-", "_").replace(" ", "_")
+    canonical = key if key in WEIGHTING_PRESETS else None
+    if not canonical:
+        raise ValueError(f"Unknown weighting preset {name!r}. Choose one of: {', '.join(WEIGHTING_PRESETS)}.")
+    return canonical
+
+
+def unused_fields(field_updates: Optional[Dict[str, Any]], data: Dict[str, Any]) -> List[str]:
+    """Problems with field updates that nothing in the assessment reads."""
+    paths_ = [ID_TO_TARGET_FIELD.get(p, p) for p in field_updates or {} if not is_preset_field(str(p), "capability_weights")]
+    return unused_field_problems(paths_, load_finops_template(), data, "domains", ID_TO_TARGET_FIELD.values())
+
+
 def update_finops_assessment(
     update_request: str,
     field_updates: Optional[Dict[str, Any]] = None,
@@ -629,7 +645,7 @@ def update_finops_assessment(
 
     if field_updates:
         for k, v in field_updates.items():
-            if k == "capability_weights.preset":
+            if isinstance(v, str) and is_preset_field(k, "capability_weights"):
                 weight_preset = str(v)
             elif k == "capability_weights.rationale":
                 weight_rationale = str(v)
@@ -689,6 +705,20 @@ def update_finops_assessment(
         }
 
     # 3. Apply updates to the JSON structure
+    problems = unused_fields(field_updates, data)
+    if weight_preset:
+        try:
+            weight_preset = _resolve_preset(weight_preset)
+        except ValueError as e:
+            problems.append(str(e))
+    if problems:
+        return {
+            "status": "ERROR",
+            "message": "ERROR: Nothing was saved. " + "; ".join(problems),
+            "updated_fields": [],
+            "json_updated": False,
+        }
+
     applied_keys: List[str] = []
     for field_path, val in all_updates.items():
         # Check if field_path is a question ID (e.g. UUC-01, OPT-RATE-01)

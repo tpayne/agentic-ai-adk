@@ -4,6 +4,7 @@ Cybersecurity Maturity Assessments (C2M2 v2.1 & NIST CSF 2.0).
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import logging
@@ -20,6 +21,7 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
 
+from process_toolkit.assessment.guards import delete_chart_folder
 from .areas import find_domain, find_item
 from .practice_evaluation import evaluate_practices
 from .spec import (
@@ -55,8 +57,16 @@ _CHART_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 _CHART_CACHE_MAX = 8
 
 
+def _evict_oldest_bundle() -> None:
+    delete_chart_folder(_CHART_CACHE.popitem(last=False)[1].get("chart_dir"))
+
+
 def clear_cyber_chart_cache() -> None:
-    _CHART_CACHE.clear()
+    while _CHART_CACHE:
+        _evict_oldest_bundle()
+
+
+atexit.register(clear_cyber_chart_cache)
 
 
 def _safe_render(name: str, fn: Callable[..., Optional[str]], *args: Any, **kwargs: Any) -> Optional[str]:
@@ -578,7 +588,7 @@ def _chart_paths(bundle: Dict[str, Any]) -> List[str]:
     return paths_
 
 
-_BUNDLE_FACTS = ("profile", "confidence", "benefit_position")
+_BUNDLE_FACTS = ("profile", "confidence", "benefit_position", "chart_dir")
 
 
 def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_dir: Optional[str] = None) -> Dict[str, Any]:
@@ -626,7 +636,8 @@ def generate_chart_bundle(spec: CyberFrameworkSpec, data: Dict[str, Any], out_di
     }
 
     if out_dir is None:
+        bundle["chart_dir"] = work_dir
         _CHART_CACHE[sig] = bundle
         while len(_CHART_CACHE) > _CHART_CACHE_MAX:
-            _CHART_CACHE.popitem(last=False)
+            _evict_oldest_bundle()
     return bundle

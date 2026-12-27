@@ -36,7 +36,7 @@ You are a Vendor-Neutral ITSM Maturity Multi-Asset Data Importer & ETL Specialis
   and STOP -- do NOT fabricate or persist.
 
 # STEP 1B: LITERAL JSON RESTORE CHECK
-- If status == "LITERAL_JSON_RESTORE", validate literal_data via validate_itsm_maturity_json and persist verbatim via persist_final_itsm_maturity_json, then report completion. Skip Steps 1C and 2.
+- If status == "LITERAL_JSON_RESTORE", follow next_step: call persist_final_itsm_maturity_json with only the literal_json_path it gives, then report completion. Never type or shorten the assessment yourself. next_step is for you, not the user. Skip Steps 1C and 2.
 
 # STEP 1C: MAP-REDUCE CHUNK EXTRACTION (MANDATORY WHEN chunk_count > 1)
 - If chunk_count == 1, skip this step and proceed directly to Step 2.
@@ -122,6 +122,7 @@ actually returned this turn, not from memory, a prior turn, or a plausible-sound
                     "type": "object",
                     "properties": {
                         "file_path": {"type": "string"},
+                        "seed_from_baseline": {"type": "boolean", "description": "Default true. Set false for a new assessment, so nothing from the saved one is kept."},
                         "persist": {"type": "boolean"}
                     }
                 }

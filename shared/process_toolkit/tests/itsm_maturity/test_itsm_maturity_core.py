@@ -394,7 +394,7 @@ class TestSimulationEtlAndUpdate:
         )
         insp = inspect_itsm_maturity_directory_assets(str(restore_dir))
         assert insp["status"] == "LITERAL_JSON_RESTORE"
-        assert insp["literal_data"]["document_metadata"]["organization_name"].startswith("Meridian Global Services Ltd")
+        assert "literal_data" not in insp and insp["literal_json_path"] in insp["next_step"]
 
     def test_update_itsm_maturity_assessment_lockstep(self, tmp_path):
         old_out = paths.OUTPUT_DIR

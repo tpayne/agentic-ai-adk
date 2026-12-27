@@ -28,9 +28,9 @@ persisting. (If `organization_name` is empty, it is a fresh session -- proceed i
 
 # STEP 1C: LITERAL RESTORE CHECK
 If `inspect_finops_directory_assets` returned `"is_sole_literal_restore": true` (the directory
-contains ONLY a single previously exported `finops_data.json` file), parse that JSON verbatim from
-`combined_text`, validate via `validate_finops_json`, persist via `persist_final_finops_json`,
-and report plainly that `finops_data.json` was restored verbatim. Skip Steps 1D and 2.
+contains ONLY a single previously exported `finops_data.json` file), follow `next_step`: call `persist_final_finops_json`
+with only the `literal_json_path` it gives. Never type or shorten the assessment yourself. `next_step`
+is for you, not the user. Then report plainly that `finops_data.json` was restored verbatim. Skip Steps 1D and 2.
 
 # STEP 1D: MULTI-CHUNK MAP-REDUCE EXTRACTION (ONLY WHEN `chunk_count > 1`)
 - If `chunk_count == 1`, SKIP this step and go straight to Step 2 using `combined_text`,
