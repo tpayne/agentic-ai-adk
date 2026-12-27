@@ -42,6 +42,8 @@ def test_the_gauge_marker_has_the_label_it_is_given():
     html = _render(_fence({**GAUGE, "targetLabel": "Self-rating"}))
     assert "Self-rating 3.5" in html and "Target 3.5" not in html
     assert "<img" not in _render(_fence({**GAUGE, "targetLabel": "<img src=x>"}))
+    alias_html = _render(_fence({**GAUGE, "scale": "itsm_maturity", "max": 4.8}))
+    assert "#f97316" in alias_html and "#0f766e" in alias_html
 
 
 def test_an_unrated_cell_has_no_levels_color():

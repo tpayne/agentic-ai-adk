@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import openpyxl
 
-from process_toolkit.assessment.guards import drop_unknown_levels, drop_unsupported_levels, record_self_assessment, restore_next_step
+from process_toolkit.assessment.guards import MERGE_AGAIN, drop_unknown_levels, drop_unsupported_levels, record_self_assessment, restore_next_step
 from ..schema.finops_json import (
     diagnose_finops_missing_fields,
     load_finops_template,
@@ -1144,6 +1144,7 @@ def etl_merge_finops_extractions(
         base_message += " Capability ratings left out: " + "; ".join(r["reason"] for r in rejected_capabilities) + "."
     return {
         "status": status,
+        **({"next_step": MERGE_AGAIN} if persist and not persisted else {}),
         "message": f"{chunk_coverage_warning} {base_message}" if chunk_coverage_warning else base_message,
         "rejected_capabilities": rejected_capabilities,
         "merged_extractions_count": valid_extractions_count,

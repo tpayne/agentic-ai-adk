@@ -2113,7 +2113,7 @@
       if (Array.isArray(chart.bands) && !bands.length) {
         return fallback("Gauge bands need objects with finite numeric 'from' < 'to'");
       }
-      if (!bands && (scaleMode === "finops" || scaleMode === "itsm" || scaleMode === "c2m2" || scaleMode === "nist_csf" || scaleMode === "maturity" || (minimum <= 1 && maximum === 5))) {
+      if (!bands && (scaleMode === "finops" || scaleMode === "itsm" || scaleMode === "itsm_maturity" || scaleMode === "c2m2" || scaleMode === "nist_csf" || scaleMode === "maturity" || (minimum <= 1 && maximum === 5))) {
         bands = scaleMode === "finops"
           ? [
               { from: minimum, to: 2.3, color: "#ef4444", label: "Crawl" },
@@ -4434,30 +4434,37 @@
       const found = {};
       const rows = data[itemsKey];
       for (const row of Array.isArray(rows) ? rows : []) {
-        const name = assessmentValue(row?.[itemNameKey]) || assessmentValue(row?.name);
+        const label = assessmentValue(row?.[itemNameKey]) || assessmentValue(row?.name) || assessmentValue(row?.id);
         const value = assessedItemScore(row, "current", artifact);
-        if (name && value !== null) found[name] = value;
+        if (label && value !== null) found[label.toLowerCase()] = { label, value };
       }
       return found;
     };
     const oldScores = scores(before);
     const newScores = scores(after);
     const items = union(oldScores, newScores)
-      .map((name) => ({
-        name, before: oldScores[name], after: newScores[name],
-        change: change(score(oldScores[name]), score(newScores[name])),
+      .map((key) => ({
+        name: (newScores[key] || oldScores[key]).label,
+        before: oldScores[key]?.value,
+        after: newScores[key]?.value,
+        change: change(score(oldScores[key]?.value), score(newScores[key]?.value)),
       }))
       .filter((entry) => entry.change !== "unchanged");
 
     // Shown as plain before/after: whether a higher value is better differs per KPI.
     const kpiValues = (data) => {
       const found = {};
-      const blocks = isFinOps ? Object.values(object(data.domains)) : [object(data.operational_kpis)];
-      for (const block of blocks) {
-        for (const [key, value] of Object.entries(object(block))) {
-          if (isFinOps && !/_(percentage|count)$/.test(key)) continue;
+      if (!isFinOps) {
+        for (const [key, value] of Object.entries(object(data.operational_kpis))) {
           const text = assessmentValue(value);
           if (text) found[key] = text;
+        }
+      }
+      for (const block of Object.values(object(data[domainsKey]))) {
+        for (const [key, value] of Object.entries(object(block))) {
+          if (isFinOps ? !/_(percentage|count)$/.test(key) : !/_(percentage|pct|minutes|hours|days|count|ratio|rate)$/.test(key)) continue;
+          const text = assessmentValue(value);
+          if (text && !found[key]) found[key] = text;
         }
       }
       return found;

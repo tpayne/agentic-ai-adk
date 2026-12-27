@@ -167,3 +167,19 @@ def test_actions_csv_includes_who_and_how_much():
     table = list(csv.DictReader(io.StringIO(_run("assessmentActionsCsv(input.data)", data={"actionable_recommendations": [row]}))))
     assert table[0]["ID"] == "REC-1" and table[0]["Owner"] == "CFO" and table[0]["Success measure"] == "90% tagged"
     assert (table[0]["Lowest benefit (USD)"], table[0]["Highest benefit (USD)"]) == ("1", "3")
+
+
+def test_compare_matches_items_case_insensitively_and_reads_domain_kpis():
+    before = {
+        "document_metadata": {"organization_name": "Acme"},
+        "practice_assessments": [{"id": "2.1", "practice": "incident management", "current_score": 2.0}],
+        "service_management_domains": {"change_and_release": {"change_failure_rate_percentage": "20%"}},
+    }
+    after = {
+        "document_metadata": {"organization_name": "Acme"},
+        "practice_assessments": [{"id": "2.1", "practice": "Incident Management", "current_score": 3.5}],
+        "operational_kpis": {"change_failure_rate_percentage": "8%"},
+    }
+    diff = _run('compareAssessments(input.a, input.b, "itsm_maturity")', a=before, b=after)
+    assert [(i["name"], i["before"], i["after"], i["change"]) for i in diff["items"]] == [("Incident Management", 2, 3.5, "improved")]
+    assert [(k["before"], k["after"]) for k in diff["kpis"]] == [("20%", "8%")]

@@ -82,6 +82,8 @@ def test_finops_presets_have_short_names(name, preset):
 
 @pytest.mark.parametrize("text, claimed", [
     ("ITIL v4 certified and no formal CAB", True),
+    ("We have no formal CAB and are ITIL v4 certified.", True),
+    ("We have no formal CAB, but we are ITIL v4 certified.", True),
     ("The desk is not staffed at night. The process is ITIL certified.", True),
     ("This is not ITIL certified, PeopleCert endorsed or ISO 20000 certified.", False),
     ("ITIL is a trademark of its owner and ITIL v4 is named for reference.", False),
@@ -93,6 +95,20 @@ def test_a_denial_of_something_else_does_not_hide_a_claim(text, claimed):
 def test_an_authored_finops_area_follows_its_score():
     persist_authored_finops_json({"document_metadata": {"organization_name": "Acme"}, "domains": {AREA: {"maturity": "Run", "score": 1.8, "findings": "Tags are rare."}}})
     assert load_master_finops_json()["domains"][AREA]["maturity"] == "Crawl"
+
+
+def test_an_authored_finops_area_follows_its_capability_scores():
+    persist_authored_finops_json({
+        "document_metadata": {"organization_name": "Acme"},
+        "domains": {"rate_optimization": {"maturity": "Run", "findings": "On-demand only."}},
+        "capabilities": [{"capability": "Rate Optimization", "current_score": 1.8}],
+    })
+    assert load_master_finops_json()["domains"]["rate_optimization"]["maturity"] == "Crawl"
+
+
+def test_a_refused_finops_import_tells_the_agent_to_merge_again():
+    res = etl_merge_finops_extractions([{"domains": {AREA: {"findings": "No organization."}}}], persist=True)
+    assert res["status"] == "ERROR" and "next_step" in res and "persist=True" in res["next_step"]
 
 
 def test_an_itsm_restore_saves_the_file_as_it_is(tmp_path):

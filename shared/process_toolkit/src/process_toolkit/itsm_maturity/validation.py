@@ -1727,14 +1727,20 @@ _CLAIM_RE = re.compile(
 
 
 _DENIAL_RE = re.compile(r"\b(?:not|no|never|without|independent)\b", re.IGNORECASE)
+_BEFORE_CLAUSE_RE = re.compile(
+    r";|\b(?:but|although|while|however|yet)\b|\band\s+(?:is|are|was|were|have|has|we|they|it|our|the)\b",
+    re.IGNORECASE,
+)
 
 
 def _is_denied(sentence: str, claim: "re.Match[str]") -> bool:
-    """Whether the sentence denies the claim. In "ITIL v4 certified and no formal CAB" the denial is of something else."""
+    """Whether the sentence denies the claim. In "ITIL v4 certified and no formal CAB" or
+    "We have no formal CAB and are ITIL v4 certified", the denial belongs to another clause."""
     if re.search(r"trademark", sentence, re.IGNORECASE):
         return True
+    before = _BEFORE_CLAUSE_RE.split(sentence[:claim.start()])[-1]
     after = re.split(r",|\b(?:and|but|with|although|while)\b", sentence[claim.end():], maxsplit=1, flags=re.IGNORECASE)[0]
-    return bool(_DENIAL_RE.search(sentence[:claim.start()]) or _DENIAL_RE.search(after))
+    return bool(_DENIAL_RE.search(before) or _DENIAL_RE.search(after))
 
 
 def _claims(value: Any, where: str = "") -> List[str]:

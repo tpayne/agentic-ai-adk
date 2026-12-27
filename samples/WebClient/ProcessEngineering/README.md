@@ -38,6 +38,7 @@ GET    /artifacts/<name>        "process", "design", "requirements", "proposal_r
                                  "cloudarch" -> same envelope, but "data" is the raw
                                  output/cloudarch_drawio.xml TEXT instead of parsed JSON; 404 if
                                  that pipeline hasn't produced an artifact yet
+GET    /artifacts/<name>/download  Downloads the artifact file (JSON, XML, Visio .vsdx, MSPDI, PERT PNG, or IaC ZIP)
 GET    /artifacts/documents     Every generated Word, PowerPoint and Excel file of the session
 GET    /artifacts/documents/<filename>/download  One of those files
 GET    /agents/<name>/instructions  An agent's prompt, read-only (used by the Agent Network tab)
@@ -63,7 +64,7 @@ know or care which one it's talking to — it just needs a Base URL.
 
 ## Running it
 
-Pick any of these — all serve the same three static files:
+Both backends already serve this web client directly at `GET /` (so opening the backend's own URL in a browser works out of the box). You can also open or serve the three static files directly:
 
 ```bash
 # From this directory:
@@ -109,9 +110,11 @@ The message box is a rich-text editor, not a plain text field, with a small tool
 | **B** | Bold the selection (or what you type next) — `Ctrl`/`Cmd`+`B` also works. |
 | *I* | Italicize the selection — `Ctrl`/`Cmd`+`I` also works. |
 | List icon | Toggle a bullet list. Enter adds a new item while inside one; Shift+Enter still works too. |
+| Paperclip icon | **Attach file(s)** — attach up to 4 files (8 MB each, e.g. completed workbooks, CSVs, briefs, or JSON backups) to the chat turn. |
 | Mic icon | **Voice input** — see below. |
 | Bookmark+ icon (`Alt+Shift+M`) | **Add marker note** — drops a timestamped timeline marker & annotation at the current point in the chat (you can also click the bookmark icon, **Mark with a note**, on any individual message). |
 | Bookmark icon (with badge) | **Marker Notes timeline** — opens the collapsible timeline drawer to search, filter by category, edit/delete, and click any marker to jump directly back to that point in the conversation. |
+| Grid/layout icon | **Auto-arrange chat** — tidies resized assistant reply bubbles back into a clean layout. |
 | Download icon | **Save chat** — exports the transcript (including a Timeline Markers index and inline marker callouts) as Markdown. |
 
 The box expands automatically as you type (up to a max height, then scrolls) and supports full
@@ -329,10 +332,11 @@ generated yet" apart from "here's an empty template".
 
 ## Diagrams tab
 
-The **Diagrams** tab (next to **Artefact Browser**) renders the connected backend's
-current `output/cloudarch_drawio.xml` — fetched via the same `GET /artifacts/<name>` endpoint as
-the Artefact Browser tab (`name=cloudarch`), which returns the raw XML text instead of parsed JSON
-for this one name.
+The **Diagrams** tab (next to **Artefact Browser**) renders the connected backend's generated
+diagrams — Cloud Architecture Draw.io (`output/cloudarch_drawio.xml`), Visio `.vsdx` diagrams
+(Process, Design, ITSM), MSPDI Gantt project plans, and PERT/CPM schedule charts (plus IaC ZIP
+download) — fetched via `GET /artifacts/<name>`. For Cloud Architecture (`name=cloudarch`), the
+endpoint returns the raw XML text instead of parsed JSON.
 
 **This is a summary rendering, not a full drawio client.** It's built from scratch, by this page,
 specifically for this project's own generated diagrams — it does not aim to (and will not)

@@ -43,6 +43,7 @@ def ask_for_assessment_once(required: Any, count: int) -> str:
     name = _toolkit.ask_for_assessment_once(required, count)
     if name and config.is_mcp_mode():
         facts = _load_local(reset_data=False, channel=f"{name}_analysis")
+        iteration_feedback.reset_approval_state()
         iteration_feedback.save_iteration_feedback({"issues": facts.get("data") or []}, channel=f"{name}_analysis")
         iteration_feedback.load_iteration_feedback(channel=f"{name}_review")
     return name

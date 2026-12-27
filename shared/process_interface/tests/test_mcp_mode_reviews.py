@@ -46,8 +46,21 @@ def test_an_author_that_saved_nothing_gets_the_facts_back_from_the_server(mcp_mo
     save_iteration_feedback({"status": f"{name.upper()}_REVIEW_APPROVED"}, channel=f"{name}_review")
     assert loop_control.ask_for_assessment_once(_required(name), 0) == name
     assert _reason(name) == "CONTINUE"
+    assert not os.path.exists(os.path.join(mcp_mode, loop_control.APPROVAL_FILENAME))
     assert "58% cost allocation" in str(load_iteration_feedback(channel=f"{name}_analysis"))
     assert loop_control.ask_for_assessment_once(_required(name), 0) == ""
+
+
+def test_ask_for_assessment_once_clears_server_approval_in_mcp_mode(monkeypatch):
+    calls = []
+    monkeypatch.setattr(loop_control.config, "is_mcp_mode", lambda: True)
+    monkeypatch.setattr(loop_control._toolkit, "ask_for_assessment_once", lambda req, cnt: "finops")
+    monkeypatch.setattr(loop_control, "_load_local", lambda **k: {"data": [{"metadata": {"extracted_requirements": {"organization_name": "Acme"}}}]})
+    monkeypatch.setattr(loop_control.iteration_feedback, "reset_approval_state", lambda: calls.append("reset_approval"))
+    monkeypatch.setattr(loop_control.iteration_feedback, "save_iteration_feedback", lambda data, channel="": calls.append(("save", channel)))
+    monkeypatch.setattr(loop_control.iteration_feedback, "load_iteration_feedback", lambda channel="": calls.append(("drain", channel)))
+    assert loop_control.ask_for_assessment_once({"finops_review_status": "APPROVED"}, 0) == "finops"
+    assert calls == ["reset_approval", ("save", "finops_analysis"), ("drain", "finops_review")]
 
 
 def test_the_local_copy_is_what_the_server_saved(mcp_mode):
