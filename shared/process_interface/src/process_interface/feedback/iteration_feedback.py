@@ -10,10 +10,12 @@ actually holds the document it's signing off on.
 from typing import Any, Dict, Optional, Sequence
 
 from process_toolkit.feedback import iteration_feedback as _toolkit
+from process_toolkit.feedback.iteration_feedback import assessment_channel
 
 from process_interface import config, paths, _transport
 
 __all__ = [
+    "assessment_channel",
     "load_iteration_feedback",
     "save_iteration_feedback",
     "reset_approval_state",

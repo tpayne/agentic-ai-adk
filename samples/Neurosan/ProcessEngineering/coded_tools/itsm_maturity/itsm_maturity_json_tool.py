@@ -3,6 +3,7 @@ from typing import Any, Dict, Union
 
 from neuro_san.interfaces.coded_tool import CodedTool
 
+from process_interface.assessment.agent_tools import saved_first
 from process_interface.schema.itsm_maturity_json import (
     diagnose_itsm_maturity_missing_fields,
     load_full_itsm_maturity_context,
@@ -137,11 +138,7 @@ class ValidateItsmMaturityConsistencyCodedTool(CodedTool):
     against the provided or persisted itsm_maturity_data.json."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
-        payload = args.get("json_content")
-        persisted = load_master_itsm_maturity_json()
-        if not isinstance(payload, dict) or not payload:
-            payload = persisted
-        return validate_itsm_maturity_consistency(payload or {})
+        return saved_first(validate_itsm_maturity_consistency, load_master_itsm_maturity_json)(args.get("json_content"))
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

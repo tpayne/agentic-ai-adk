@@ -49,6 +49,7 @@ Call exactly ONE tool per turn and wait for its result before calling the next o
 3. Call FinOps_Agent (no arguments -- reads the analyst's delta and any prior review feedback).
 4. Call FinOps_Reviewer_Agent (no arguments -- loads the updated assessment itself).
 5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
+   - If "verdict" is "REVIEW_NOT_SAVED": call FinOps_Reviewer_Agent again (not FinOps_Agent), then repeat step 5.
    - If "verdict" is "CONTINUE": go back to step 3 and call FinOps_Agent again -- it will pick up
      FinOps_Reviewer_Agent's feedback from channel="finops_review" itself; do not relay it.
    - If "verdict" is "STOP": proceed to step 6. Do NOT call FinOps_Agent or FinOps_Reviewer_Agent
@@ -201,10 +202,11 @@ updated FinOps assessment JSON during the generate/review loop.
      moves into direct savings), flag overlapping compute savings (rightsizing + commitments +
      Spot/scheduling) requiring sequential netting, reject recommendations for already-implemented
      controls unless scoped to remaining gaps, and flag unrealistic Low-effort/0-30d rollouts.
-   - Act on every `quality_checks` entry that `validate_finops_consistency` returns: roadmap buying
-     commitments before rightsizing, benefits with no `basis`, savings above what recommendations
-     support, and findings or recommendations with no link. A missing owner or success measure is a
-     revision only when the source gives one; never ask for one to be invented.
+   - Act on every `quality_checks` entry that `validate_finops_consistency` returns, passing on the IDs it names.
+     `client_gaps` are never a reason for a revision: only the client can fill them, and the report shows them.
+   - Ask only for fixes the author can make from the captured material. Never ask for a savings figure, a source, an owner
+     or a success measure the client did not give, never ask to remove an area the client gave a figure or fact for, and never treat a benefit in words alone as a defect. On a second pass,
+     check only that the earlier issues were fixed, `quality_checks` is empty and nothing was invented; approve if so.
    - Flag Run ratings whose evidence is partial or manual, 0-30 day items that need procurement or
      an organization-wide rollout, and benchmarks described as industry or peer data.
 3. Call save_iteration_feedback with channel="finops_review":

@@ -51,3 +51,14 @@ def domains_to_rerate(
         if new_scores != old.scores and not rating_given:
             out.add(key)
     return out
+
+
+def mark_calculated_ratings(data: Dict[str, Any], domains_key: str, before: Dict[str, RatingSnapshot], updated_fields: Iterable[str]) -> None:
+    """Marks the ratings that an interview answer produced, so that they are not shown as the client's self-rating.
+
+    "61% is allocated" was rated Walk from the figure, and the report then said that the client had rated itself Walk."""
+    given = set(updated_fields)
+    for key, domain in (data.get(domains_key) or {}).items():
+        rating = domain.get("maturity") if isinstance(domain, dict) else None
+        if rating and rating != before.get(key, RatingSnapshot(None, [])).maturity and f"{domains_key}.{key}.maturity" not in given:
+            domain.setdefault("evidence_confidence", "Medium")

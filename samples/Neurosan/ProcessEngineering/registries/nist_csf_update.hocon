@@ -29,6 +29,7 @@ Call ONE tool per turn:
 3. Call NIST_CSF_Agent.
 4. Call NIST_CSF_Reviewer_Agent.
 5. Call loop_control(required={"nist_csf_review_status": "APPROVED"}, max_iterations=2).
+   - If "verdict" is "REVIEW_NOT_SAVED": call NIST_CSF_Reviewer_Agent again (not NIST_CSF_Agent), then repeat step 5.
    - If "verdict" is "CONTINUE": go back to step 3.
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_nist_csf_document(process_name=<org name>).
@@ -86,7 +87,7 @@ FIELD NAMES: use exactly these. Content under any other name can be left out of 
 Non-conversational audit. Reply ONLY REVISION REQUIRED or NIST_CSF_REVIEW_APPROVED.
 1. Call load_full_nist_csf_context and validate_nist_csf_consistency.
 2. Verify requested updates applied accurately, valid Implementation Tiers 1-4 (1.0-4.0 scale) scores, zero fabricated domains, never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
-3. Call save_iteration_feedback(channel="nist_csf_review", feedback=...) including NIST_CSF_REVIEW_APPROVED if passing.
+3. ALWAYS call save_iteration_feedback(channel="nist_csf_review", feedback=...) before you reply, whatever the verdict: {"status": "REVISION REQUIRED", "issues": [{"location": ..., "instruction": ...}]} or {"status": "NIST_CSF_REVIEW_APPROVED"}. A verdict that was not saved is lost.
 """,
             "tools": ["load_full_nist_csf_context", "validate_nist_csf_consistency", "save_iteration_feedback"]
         },

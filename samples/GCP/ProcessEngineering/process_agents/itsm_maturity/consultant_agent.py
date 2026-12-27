@@ -1,6 +1,9 @@
 # process_agents/itsm_maturity/consultant_agent.py
 
+from process_interface.assessment.agent_tools import saved_first
+
 from ..common.utils import (
+    load_master_itsm_maturity_json,
     load_full_itsm_maturity_context,
     diagnose_itsm_maturity_missing_fields,
     summarize_itsm_dimension_bottlenecks,
@@ -36,7 +39,7 @@ itsm_maturity_consultant_agent = ProcessLlmAgent(
         diagnose_itsm_maturity_missing_fields,
         summarize_itsm_dimension_bottlenecks,
         suggest_itsm_maturity_rating,
-        validate_itsm_maturity_consistency,
+        saved_first(validate_itsm_maturity_consistency, load_master_itsm_maturity_json),
         export_itsm_maturity_spreadsheet,
         import_itsm_maturity_spreadsheet,
         next_itsm_maturity_assessment_question,

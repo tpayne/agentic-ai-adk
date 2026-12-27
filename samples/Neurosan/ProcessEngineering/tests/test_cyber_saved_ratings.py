@@ -31,9 +31,23 @@ def test_loop_control_knows_its_approval_when_the_model_sends_none(tmp_path, mon
 
     framework = package.removesuffix("_update")
     tool = importlib.import_module(f"coded_tools.{package}.loop_control_tool").LoopControlCodedTool()
+    save_iteration_feedback({"status": "REVISION REQUIRED", "issues": [{"instruction": "Fix it"}]}, channel=f"{framework}_review")
     assert tool.invoke({"required": {}}, {})["verdict"] == "CONTINUE"
     save_iteration_feedback({"status": f"{framework.upper()}_REVIEW_APPROVED"}, channel=f"{framework}_review")
     assert tool.invoke({"required": {}}, {}) == {"verdict": "STOP", "reason": "APPROVED"}
+
+
+@pytest.mark.parametrize("framework", ["finops", "itsm_maturity", "c2m2", "nist_csf"])
+def test_a_review_that_was_not_saved_is_asked_for_once(tmp_path, monkeypatch, framework):
+    """A live ITSM run ended with "no review has run yet", because the reviewer never saved its verdict."""
+    monkeypatch.setattr("process_toolkit.paths.OUTPUT_DIR", str(tmp_path))
+    tool = importlib.import_module(f"coded_tools.{framework}.loop_control_tool").LoopControlCodedTool()
+    args = {"required": {f"{framework}_review_status": "APPROVED"}, "max_iterations": 2}
+    first = tool.invoke(args, {})
+    assert first["verdict"] == "REVIEW_NOT_SAVED" and f"{framework}_review" in first["next_step"]
+    assert tool.invoke(args, {}) == {"verdict": "CONTINUE", "iteration": 1, "max_iterations": 2}  # asked once, and not counted
+    assert tool.invoke(args, {})["verdict"] == "REVIEW_NOT_SAVED"
+    assert tool.invoke(args, {}) == {"verdict": "STOP", "reason": "MAX_ITERATIONS"}
 
 
 @pytest.mark.parametrize("package", ["nist_csf", "nist_csf_update", "c2m2", "c2m2_update"])

@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from process_toolkit.assessment.text_metrics import latest_value
+from process_toolkit.assessment.views import suggested_rating_views
+from process_toolkit.assessment.guards import self_assessment
+from process_toolkit.assessment.text_metrics import affirmed, latest_value
 
 from .taxonomy import (
     CONFIDENCE_WEIGHTS,
@@ -335,6 +337,44 @@ def _grade_kpi_performance(value: float, spec: Dict[str, Any]) -> Tuple[str, flo
         if value <= warn:
             return ("Below Target", 2.4)
         return ("Critical Gap", 1.4)
+
+
+def mirror_operational_kpis(data: Dict[str, Any]) -> None:
+    """Copies a figure saved in only one of `operational_kpis` and its domain to the other one.
+
+    An import saved FCR and deflection as KPIs only, so the simulation, which reads the domains, found no savings."""
+    kpis = data.get("operational_kpis") if isinstance(data.get("operational_kpis"), dict) else {}
+    domains = data.get("service_management_domains") if isinstance(data.get("service_management_domains"), dict) else {}
+    for field, spec in OPERATIONAL_KPI_BENCHMARKS.items():
+        domain = domains.get(spec["domain_data_key"])
+        saved = domain.get(field) if isinstance(domain, dict) else None
+        if has_captured_value(kpis.get(field)) and not has_captured_value(saved):
+            domain = domains.setdefault(spec["domain_data_key"], {}) if not isinstance(domain, dict) else domain
+            if isinstance(domains.get(spec["domain_data_key"]), dict):
+                domain[field] = kpis[field]
+                data["service_management_domains"] = domains
+        elif has_captured_value(saved) and not has_captured_value(kpis.get(field)):
+            kpis[field] = saved
+            data["operational_kpis"] = kpis
+
+
+# How the saved figures are worded for the rules that rate discovery notes.
+_KPI_WORDS: Dict[str, str] = {
+    "first_contact_resolution_percentage": "FCR {:g}%",
+    "p1_mttr_minutes": "P1 MTTR {:g} min",
+    "repeat_incident_rate_percentage": "Repeat incident {:g}%",
+    "change_failure_rate_percentage": "Change failure rate {:g}%",
+    "cmdb_accuracy_percentage": "CMDB accuracy {:g}%",
+}
+
+
+def saved_kpi_signals(data: Dict[str, Any], stated: Optional[Callable[[float], bool]] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """What the saved figures say about each area, by the same rules as figures in discovery notes."""
+    text = "; ".join(
+        _KPI_WORDS[k["field"]].format(k["observed_value"]) for k in evaluate_operational_kpis(data)
+        if k["field"] in _KPI_WORDS and (stated is None or stated(k["observed_value"]))
+    )
+    return _extract_itsm_signals_from_notes(text)
 
 
 def evaluate_operational_kpis(data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1678,6 +1718,57 @@ def summarize_itsm_dimension_bottlenecks(data: Optional[Dict[str, Any]]) -> Dict
     }
 
 
+_CLAIM_RE = re.compile(
+    r"\bofficial\s+ITIL\b|\bITIL\W{0,3}\s*(?:v?4\s+)?(?:compliant|certified|endorsed|accredited)\b"
+    r"|\b(?:PeopleCert|AXELOS|ISO(?:/IEC)?\s*20000(?:-1)?)\s+(?:certified|endorsed|accredited)\b"
+    r"|\bservice value (?:system|chain)\b|\bfour dimensions of service management\b|\b7 guiding principles\b|\bITIL\W{0,3}\s*v?4\b",
+    re.IGNORECASE,
+)
+
+
+def _claims(value: Any, where: str = "") -> List[str]:
+    if isinstance(value, dict):
+        return [c for k, v in value.items() for c in _claims(v, f"{where}.{k}" if where else str(k))]
+    if isinstance(value, list):
+        return [c for i, v in enumerate(value) for c in _claims(v, f"{where}[{i}]")]
+    # A statement that nothing is certified or endorsed is what neutrality asks for.
+    if not isinstance(value, str) or re.search(r"trademark|disclaimer|limitation", where) or re.search(r"\b(?:not|no|never|without|independent)\b", value, re.IGNORECASE):
+        return []
+    return [f"{where}: \"{m.group(0)}\"" for m in _CLAIM_RE.finditer(value)]
+
+
+def _audit_facts(data: Dict[str, Any]) -> Dict[str, Any]:
+    """What a reviewer needs to grade an assessment. Agents called gaps that only the client can fill critical, and guessed at the rest."""
+    recs = [r for r in data.get("actionable_recommendations") or [] if isinstance(r, dict)]
+    gaps = []
+    for field, label in (("owner", "an owner"), ("success_measure", "a success measure")):
+        ids = [str(r.get("id") or r.get("title")) for r in recs if not has_captured_value(r.get(field))]
+        if ids:
+            gaps.append(f"Recommendations without {label}: {', '.join(ids)}")
+    if recs and not data.get("roadmap"):
+        gaps.append("No roadmap phases are agreed yet")
+    confidence = compute_assessment_confidence(data)
+    scored = data.get("dimension_assessments") or any(isinstance(p, dict) and p.get("current_dimensions") for p in data.get("practice_assessments") or [])
+    if not confidence.get("has_data"):
+        gaps.append("No evidence confidence is recorded. That means unknown, not 0%")
+    summary = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    own = self_assessment(data)
+    return {
+        "trademark_claims": _claims({k: v for k, v in data.items() if k not in ("framework_version", "standard_reference")}),
+        "client_gaps": gaps,
+        "rating": f"{summary.get('maturity_score')} out of 5 ({summary.get('overall_maturity')}), calculated from the rated practices" if summary.get("maturity_score") else "not rated",
+        "confidence": f"{confidence['overall_confidence_pct']:g}% ({confidence['overall_confidence_label']})" if confidence.get("has_data") else "not recorded",
+        "self_rating": own.get("overall_maturity") or own.get("maturity_score") or "none given",
+        "dimension_scores": "saved" if scored else "none saved, so there are no dimension totals to check",
+        "audit_note": (
+            "Only issues and trademark_claims may be graded Critical. client_gaps are for the client to fill: list them as gaps, never as defects. "
+            "Use rating, confidence and self_rating as they are and calculate no other score. A practice name that ITIL also uses, such as Change Enablement, "
+            "is not a certification or endorsement claim: at most suggest a more neutral name, as Low. "
+            "An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal."
+        ),
+    }
+
+
 def validate_itsm_maturity_consistency(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """V2.1 Must-Fix #1, #2 & #3: Single-source consistency validator across
     5-Dimension practice scores, executive_summary scores, operational_kpis,
@@ -1770,6 +1861,8 @@ def validate_itsm_maturity_consistency(data: Optional[Dict[str, Any]]) -> Dict[s
         if k_num is None:
             continue
         for loc, blob in narrative_blobs:
+            if re.search(rf"(?<![\d.]){re.escape(f'{k_num:g}')}(?:\.0+)?\s*%", blob):
+                continue  # it names the saved value too, so the other one is a claim it is compared with
             for m in re.finditer(pat, blob, flags=re.IGNORECASE):
                 matched_str = next((g for g in m.groups() if g is not None), None)
                 if matched_str is None:
@@ -1834,7 +1927,7 @@ def validate_itsm_maturity_consistency(data: Optional[Dict[str, Any]]) -> Dict[s
                         f"differs from executive_summary.{es_key} (${es_num:,.0f})."
                     )
 
-    return {"consistent": len(issues) == 0, "issues": issues}
+    return {"consistent": len(issues) == 0, "issues": issues, **_audit_facts(data)}
 
 
 def _has_full_dimension_coverage(dims: Any) -> bool:
@@ -2004,7 +2097,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
     # Change & ORR
     if re.search(r"manual\s+(?:weekly\s+)?cab|spreadsheet\s+cab|no\s+(?:formal\s+)?orr|missing\s+orr", low):
         _add("change_and_release", 2.0, "Manual CAB / missing Operational Readiness Reviews (ORR) indicates Developing capability (2.0)", "Low")
-    elif re.search(r"ci/?cd\s+change\s+(?:gate|auto)|policy[-\s]?as[-\s]?code\s+change|automated\s+orr", low):
+    elif affirmed(r"ci/?cd\s+change\s+(?:gate|auto)|policy[-\s]?as[-\s]?code\s+change|automated\s+orr", low):
         _add("change_and_release", 4.1, "Automated CI/CD change gates / enforced ORR indicates Managed capability (4.1)", "Medium")
     m_cfr = re.search(r"(?:cfr|change\s+failure\s+rate)[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
     if m_cfr:
@@ -2028,7 +2121,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
             _add("cmdb_and_asset_mgmt", 1.9, f"CMDB accuracy reported at {acc:g}% (<75% Developing/Initial)")
     if re.search(r"manual\s+(?:ci|cmdb)|flat\s+ci\s+list|no\s+dependency\s+map|spreadsheet\s+asset", low):
         _add("cmdb_and_asset_mgmt", 1.8, "Manual CI maintenance / missing service dependency mapping (Developing)", "Low")
-    elif re.search(r"auto(?:mated)?\s+discovery.*service\s+map|dynamic\s+service\s+map", low):
+    elif affirmed(r"auto(?:mated)?\s+discovery.*service\s+map|dynamic\s+service\s+map", low):
         _add("cmdb_and_asset_mgmt", 4.0, "Automated discovery with service dependency mapping (Managed)", "Medium")
 
     # Service Desk / Requests / Knowledge
@@ -2043,7 +2136,7 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
             _add("service_desk_and_experience", 2.0, f"FCR reported at {fcr:g}% (<62% Developing)")
     if re.search(r"fragmented\s+wiki|no\s+kcs|siloed\s+knowledge|manual\s+request\s+approval", low):
         _add("service_desk_and_experience", 2.0, "Fragmented wikis / manual request approvals (Developing)", "Low")
-    elif re.search(r"kcs\s+solve[-\s]?loop|automated\s+request\s+fulfill|virtual\s+agent\s+deflect", low):
+    elif affirmed(r"kcs\s+solve[-\s]?loop|automated\s+request\s+fulfill|virtual\s+agent\s+deflect", low):
         _add("service_desk_and_experience", 4.0, "Embedded KCS / automated request fulfillment (Managed)", "Medium")
 
     # Incident & Event Ops
@@ -2056,9 +2149,11 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
             _add("incident_and_event_ops", 3.0, f"P1 MTTR reported at {mins:g} min (46–90 min Defined)")
         else:
             _add("incident_and_event_ops", 2.0, f"P1 MTTR reported at {mins:g} min (>90 min Developing)")
+    if re.search(r"no\s+(?:\w+\s+){0,2}(?:incident\s+)?commander|(?:informal|ad[-\s]?hoc)\s+(?:\w+\s+){0,2}(?:bridge|war\s+room)|pirs?\b[^.\n]{0,40}(?:inconsistent|only\s+happen|half\s+the\s+time|rarely)", low):
+        _add("incident_and_event_ops", 2.0, "Informal major incident bridge / no fixed commander / irregular reviews (Developing)", "Low")
     if re.search(r"alert\s+storm|noisy\s+alert|email\s+alert", low):
         _add("incident_and_event_ops", 2.0, "Uncorrelated alert noise / email alerting (Developing)", "Low")
-    elif re.search(r"aiops\s+correlat|24x7\s+major\s+incident|automated\s+triage", low):
+    elif affirmed(r"aiops\s+correlat|24x7\s+major\s+incident|automated\s+triage", low):
         _add("incident_and_event_ops", 3.8, "Structured MIM / AIOps correlation (Defined/Managed)", "Medium")
 
     # Problem & CSI
@@ -2077,13 +2172,13 @@ def _extract_itsm_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any
     # Assurance / SRE / Data Reporting
     if re.search(r"manual\s+spreadsheet\s+report|conflicting\s+kpi|no\s+sre\s+error\s+budget|no\s+xla|watermelon\s+sla", low):
         _add("service_levels_and_resilience", 2.1, "Manual KPI spreadsheets / no SRE error budgets or XLA telemetry (Developing)", "Low")
-    elif re.search(r"slo\s+error\s+budget|live\s+xla|dex\s+telemetry|single[-\s]?source\s+bi", low):
+    elif affirmed(r"slo\s+error\s+budget|live\s+xla|dex\s+telemetry|single[-\s]?source\s+bi", low):
         _add("service_levels_and_resilience", 4.0, "SRE error budgets / live XLA-DEX & governed BI reporting (Managed)", "Medium")
 
     # Strategy & Ownership
     if re.search(r"no\s+(?:named\s+)?service\s+owner|owners?\s+on\s+paper|manual\s+pre[-\s]?audit", low):
         _add("service_strategy_and_portfolio", 2.1, "Unempowered Service Owners / manual audit evidence (Developing)", "Low")
-    elif re.search(r"empowered\s+service\s+owner|automated\s+grc\s+control", low):
+    elif affirmed(r"empowered\s+service\s+owner|automated\s+grc\s+control", low):
         _add("service_strategy_and_portfolio", 4.0, "Empowered Service Owners & automated GRC evidence (Managed)", "Medium")
 
     return signals
@@ -2131,13 +2226,22 @@ def suggest_itsm_maturity_rating(
                 if spec:
                     practice_scores_by_dk.setdefault(spec.domain_data_key, []).append(p)
 
+    own_ratings = self_assessment(data)
+    # What the client answered in the guided interview counts next to the figures taken from it.
+    answers = ((data.get("assessment_interview_state") or {}).get("notes_by_step") or {}) if has_saved else {}
+    kpi_signals = saved_kpi_signals(data) if has_saved else {}
+    for dk, found in _extract_itsm_signals_from_notes("\n".join(str(v) for v in answers.values())).items():
+        known = {s["reason"] for s in kpi_signals.get(dk, [])}
+        kpi_signals.setdefault(dk, []).extend(s for s in found if s["reason"] not in known)
+    used_kpis = False
+    calculated_levels = False
     domain_ratings: List[Dict[str, Any]] = []
     unassessed_areas: List[str] = []
     weighted_pairs: List[tuple] = []
 
     for dk, dk_label in _ITSM_DOMAIN_KEY_LABELS.items():
         dom_dict = doms_blk.get(dk) if isinstance(doms_blk.get(dk), dict) else {}
-        subj_label = dom_dict.get("maturity") or dom_dict.get("maturity_level")
+        subj_label = own_ratings["domains"].get(dk) or dom_dict.get("maturity") or dom_dict.get("maturity_level")
         subj_clean = str(subj_label).strip() if has_captured_value(subj_label) else None
         subj_score = maturity_label_to_score(subj_clean, default=-1.0) if subj_clean else None
         if subj_score is not None and subj_score < 0:
@@ -2147,8 +2251,18 @@ def suggest_itsm_maturity_rating(
         evidence_signals: List[str] = []
         confs: List[str] = []
 
+        # A practice that only carries the area's saved level says nothing new about it.
+        practices = practice_scores_by_dk.get(dk, [])
+        own = [p for p in practices if p.get("scoring_basis") != "Wider service area"]
+        has_signals = bool(note_signals.get(dk) or kpi_signals.get(dk))
+        if dk not in own_ratings["domains"] and (dom_dict.get("evidence_confidence") or (practices and not own and not has_signals)):
+            subj_clean = subj_score = None  # our own rating, not a claim of the client's
+            calculated_levels = True
+        if has_signals:
+            practices = own
+
         # 1. Authoritative 5-Dimension derived practice scores in this area
-        for p in practice_scores_by_dk.get(dk, []):
+        for p in practices:
             sc = float(p["current_score"])
             scores.append(sc)
             c_lbl = str(p.get("confidence") or "Medium")
@@ -2157,7 +2271,15 @@ def suggest_itsm_maturity_rating(
                 f"{p['id']} {p['short_name']}: {p.get('score_display') or f'{sc:.1f}'} ({p['current_maturity']}, {p.get('scoring_basis') or 'Assessed'})"
             )
 
-        # 2. Interview notes signals
+        # 2. The saved figures, for an area that nobody has rated yet
+        if not scores and not note_signals.get(dk):
+            for ks in kpi_signals.get(dk, []):
+                scores.append(float(ks["score"]))
+                confs.append("Low")
+                evidence_signals.append(f"Saved figure: {ks['reason']}")
+                used_kpis = True
+
+        # 3. Interview notes signals
         for ns in note_signals.get(dk, []):
             scores.append(float(ns["score"]))
             confs.append(str(ns.get("confidence") or "Low"))
@@ -2225,13 +2347,17 @@ def suggest_itsm_maturity_rating(
         }
 
     # Prefer exact 24-practice weighted profile score when full/partial saved practices exist and no extra note overrides
-    if profile.get("overall_current") is not None and not note_signals:
+    if profile.get("overall_current") is not None and not note_signals and not used_kpis:
         overall_score = round(float(profile["overall_current"]), 2)
     else:
         overall_score = compute_weighted_average(weighted_pairs)
     overall_rating = score_to_maturity_level(overall_score) if overall_score is not None else "Developing"
 
     es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    if own_ratings.get("overall_maturity") or own_ratings.get("maturity_score"):
+        es = own_ratings
+    elif used_kpis or calculated_levels:
+        es = {}  # the saved overall rating was calculated without these areas; it is no claim of the client's
     subj_ov_label = str(es["overall_maturity"]).strip() if has_captured_value(es.get("overall_maturity")) else None
     subj_ov_score: Optional[float] = None
     if isinstance(es.get("maturity_score"), (int, float)) and not isinstance(es.get("maturity_score"), bool):
@@ -2261,7 +2387,7 @@ def suggest_itsm_maturity_rating(
         else ("Medium" if any(d["confidence"] != "Low" for d in domain_ratings) else "Low")
     )
 
-    return {
+    result = {
         "has_data": True,
         "organization_name": get_captured_organization_name(data) or "Unassigned / Interview Notes",
         "framework": "Vendor-Neutral ITSM Maturity Model v2.0 (Initial / Developing / Defined / Managed / Optimizing)",
@@ -2284,3 +2410,10 @@ def suggest_itsm_maturity_rating(
         "low_confidence_practices": low_pracs[:5],
         "trademark_notice": TRADEMARK_NOTICE_SHORT,
     }
+    saved_score = (data.get("executive_summary") or {}).get("maturity_score") if isinstance(data.get("executive_summary"), dict) else None
+    if used_kpis and calculated_levels and isinstance(saved_score, (int, float)) and overall_score is not None and abs(saved_score - overall_score) > 0.005:
+        result["score_note"] = (
+            f"The report shows {saved_score:g}, which weighs the level of every practice. {overall_score:g} also counts the client's figures "
+            "directly. Tell the user this in one sentence when you show both."
+        )
+    return {**result, **suggested_rating_views("ITSM", "itsm", 5, score_to_maturity_level, result)}

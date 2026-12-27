@@ -17,7 +17,7 @@ from ..common.utils import (
     load_directory_context,
     load_requirements_summary,
     load_master_itsm_maturity_json,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     getProperty,
 )
 from ..common.utils_agent import acquire_pipeline_lock_for_turn
@@ -109,6 +109,6 @@ itsm_maturity_analysis_agent = ProcessLlmAgent(
         load_directory_context,
         load_requirements_summary,
         load_master_itsm_maturity_json,
-        save_iteration_feedback,
+        assessment_feedback_tool("itsm_maturity"),
     ],
 )

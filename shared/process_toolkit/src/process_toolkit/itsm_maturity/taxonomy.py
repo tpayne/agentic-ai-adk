@@ -19,6 +19,7 @@ area definitions, observable evidence anchors, KPI performance benchmarks,
 and legacy domain routings from this module.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -1039,6 +1040,70 @@ def canonical_practice_lookup() -> Dict[str, str]:
     for alias, canon in PRACTICE_ALIASES.items():
         lookup.setdefault(alias.lower(), canon)
     return lookup
+
+
+_FILLER_WORDS = frozenset(("management", "service", "services", "it", "itsm", "and", "the", "of"))
+
+
+def _name_words(name: Any) -> frozenset:
+    return frozenset(re.findall(r"[a-z0-9]+", str(name or "").lower())) - _FILLER_WORDS
+
+
+def practice_named(name: Any) -> Optional[PracticeSpec]:
+    """The practice that a name stands for, or None. "IT Service Continuity Management" is Service Continuity & Disaster Recovery."""
+    text = str(name or "").strip().lower()
+    if not text:
+        return None
+    if text == "change enablement":
+        text = "change management"
+    canonical = canonical_practice_lookup().get(text)
+    if canonical:
+        return PRACTICE_BY_NAME[canonical]
+    words = _name_words(name)
+    best = {
+        p.id: max((len(words & w) / len(words | w) for w in map(_name_words, (p.name, *p.aliases)) if words | w), default=0.0) for p in ITSM_PRACTICES
+    }
+    top = max(best.values())
+    leaders = [i for i, score in best.items() if score == top]
+    return PRACTICE_BY_ID[leaders[0]] if top >= 0.5 and len(leaders) == 1 else None
+
+
+def align_practice_ids(data: Dict[str, Any]) -> List[str]:
+    """Gives each practice row the id that its name has in this framework. Returns what changed.
+
+    CONFIRMED AS A REAL PRODUCTION BUG: an author numbered Change Management 4.1, which is Service Levels here, so the evidence check removed
+    its rating, and the Service Desk and Incident scores were swapped in the report."""
+    rows = data.get("practice_assessments")
+    if not isinstance(rows, list):
+        return []
+    named = [(row, practice_named(row.get("practice") or row.get("name")) if isinstance(row, dict) else None) for row in rows]
+    changes = []
+    for row, spec in named:
+        old = str(row.get("id") or "").strip() if spec else ""
+        if spec and old and old != spec.id:
+            changes.append(f"{row.get('practice') or row.get('name')}: {old} is {spec.id}")
+            row["id"] = spec.id
+    if not changes:
+        return []
+    kept: List[Any] = []
+    seen: Dict[str, Dict[str, Any]] = {}
+    for row, spec in named:
+        if not isinstance(row, dict):
+            continue
+        if not spec:
+            if not (row.get("practice") or row.get("name")):
+                kept.append(row)
+            elif row.get("assessed") is not False:
+                changes.append(f"{row.get('practice') or row.get('name')}: left out, no practice of this framework")
+            continue  # the numbering is not this framework's, so the id of an unknown name says nothing
+        first = seen.get(spec.id)
+        if first is None:
+            seen[spec.id] = row
+            kept.append(row)
+        elif first.get("assessed") is False and row.get("assessed") is not False:
+            kept[next(i for i, r in enumerate(kept) if r is first)] = seen[spec.id] = row
+    data["practice_assessments"] = kept
+    return changes
 
 
 def build_rubric_practices_table() -> List[Dict[str, str]]:

@@ -3,6 +3,8 @@
 from google.adk.tools import AgentTool
 from google.genai import types
 
+from process_interface.assessment.agent_tools import restore_only
+
 from ..common.utils import (
     inspect_itsm_maturity_directory_assets,
     load_directory_context,
@@ -33,7 +35,7 @@ itsm_maturity_import_agent = ProcessLlmAgent(
         import_itsm_maturity_spreadsheet,
         etl_merge_itsm_maturity_extractions,
         validate_itsm_maturity_json,
-        persist_final_itsm_maturity_json,
+        restore_only(persist_final_itsm_maturity_json),
         diagnose_itsm_maturity_missing_fields,
         AgentTool(itsm_maturity_chunk_extractor_agent),
     ],

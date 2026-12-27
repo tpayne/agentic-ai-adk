@@ -29,6 +29,7 @@ Call ONE tool per turn:
 3. Call ITSM_Maturity_Agent.
 4. Call ITSM_Maturity_Reviewer_Agent.
 5. Call loop_control(required={"itsm_maturity_review_status": "APPROVED"}, max_iterations=2).
+   - If "verdict" is "REVIEW_NOT_SAVED": call ITSM_Maturity_Reviewer_Agent again (not ITSM_Maturity_Agent), then repeat step 5.
    - If "verdict" is "CONTINUE": go back to step 3 and call ITSM_Maturity_Agent again -- it will
      pick up ITSM_Maturity_Reviewer_Agent's feedback from channel="itsm_maturity_review" itself;
      do not relay it.
@@ -106,7 +107,7 @@ Do not output the raw JSON as chat text -- it belongs only inside tool calls.
 Non-conversational audit. Reply ONLY REVISION REQUIRED or ITSM_MATURITY_REVIEW_APPROVED.
 1. Call load_full_itsm_maturity_context.
 2. Verify requested updates applied accurately, zero fabricated domains, zero ITIL v4/AXELOS endorsement claims.
-3. Call save_iteration_feedback(channel="itsm_maturity_review", feedback=...) including ITSM_MATURITY_REVIEW_APPROVED if passing.
+3. ALWAYS call save_iteration_feedback(channel="itsm_maturity_review", feedback=...) before you reply, whatever the verdict: {"status": "REVISION REQUIRED", "issues": [{"location": ..., "instruction": ...}]} or {"status": "ITSM_MATURITY_REVIEW_APPROVED"}. A verdict that was not saved is lost.
 """,
             "tools": ["load_full_itsm_maturity_context", "save_iteration_feedback"]
         },

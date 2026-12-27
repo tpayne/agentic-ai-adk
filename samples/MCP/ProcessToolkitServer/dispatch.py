@@ -63,13 +63,13 @@ from process_toolkit.schema.itsm_json import (
 from process_toolkit.schema.finops_json import (
     load_finops_template,
     load_full_finops_context,
-    persist_final_finops_json,
+    persist_authored_finops_json,
     validate_finops_json,
 )
 from process_toolkit.schema.itsm_maturity_json import (
     load_itsm_maturity_template,
     load_full_itsm_maturity_context,
-    persist_final_itsm_maturity_json,
+    persist_authored_itsm_maturity_json,
     validate_itsm_maturity_json,
 )
 from process_toolkit.schema.c2m2_json import (
@@ -133,7 +133,7 @@ DOMAINS: dict[str, DomainOps] = {
         load_template=load_finops_template,
         load_context=load_full_finops_context,
         validate=validate_finops_json,
-        persist=persist_final_finops_json,
+        persist=persist_authored_finops_json,
         persist_is_native=True,
         doc_variant_kwarg=None,
         has_diagram=False,  # FinOps report has structured data tables, matrix, roadmap
@@ -142,7 +142,7 @@ DOMAINS: dict[str, DomainOps] = {
         load_template=load_itsm_maturity_template,
         load_context=load_full_itsm_maturity_context,
         validate=validate_itsm_maturity_json,
-        persist=persist_final_itsm_maturity_json,
+        persist=persist_authored_itsm_maturity_json,
         persist_is_native=True,
         doc_variant_kwarg=None,
         has_diagram=False,  # ITSM maturity report renders maturity charts and dashboards inline

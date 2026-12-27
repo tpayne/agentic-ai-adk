@@ -139,6 +139,7 @@ def test_all_12_inline_chart_and_diagram_types_render_valid_svg_in_node():
         ("artifact_itsm_maturity", {"type": "artifact", "artifact": "itsm_maturity", "title": "Live ITSM Dashboard", "view": "dashboard"}),
         ("artifact_c2m2", {"type": "artifact", "artifact": "c2m2", "title": "Live C2M2", "view": "dashboard"}),
         ("artifact_nist_csf", {"type": "artifact", "artifact": "nist_csf", "title": "Live NIST CSF 2.0", "view": "heatmap"}),
+        ("gauge_itsm", {"type": "gauge", "title": "ITSM", "value": 2.43, "min": 1, "max": 5, "scale": "itsm", "unit": " / 5"}),
         ("gauge_c2m2", {"type": "gauge", "title": "C2M2", "value": 1.09, "min": 0, "max": 3, "scale": "c2m2", "target": 2.71, "unit": " / 3"}),
         ("gauge_nist_csf", {"type": "gauge", "title": "NIST CSF 2.0", "value": 2.6, "min": 1, "max": 4, "scale": "nist_csf", "target": 3.54, "unit": " / 4"}),
     ]
@@ -171,6 +172,10 @@ for (const [name, spec] of cases) {{
   }}
 }}
 
+const itsmGauge = renderChartBlock(JSON.stringify(cases.find(([name]) => name === "gauge_itsm")[1]));
+for (const color of ["#ef4444", "#f97316", "#f59e0b", "#22c55e", "#0f766e"]) {{
+  if (!itsmGauge.includes(color)) throw new Error(`ITSM gauge has no ${{color}} band, one for each of its five levels`);
+}}
 const ganttHtml = renderChartBlock(JSON.stringify(cases.find(([name]) => name === "gantt")[1]));
 if (!ganttHtml.includes('fill="#1e3a8a"') || !ganttHtml.includes('fill="#2563eb"') || !ganttHtml.includes('fill="#d97706"')) {{
   throw new Error("Gantt roadmap omitted a task bar or milestone");

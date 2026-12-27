@@ -55,6 +55,11 @@ against the current itsm_maturity_data.json during the iterative generate/review
    - Every finding leads to a recommendation, and every recommendation is named in the roadmap.
    - Typed numeric metrics in `executive_summary` align with formatted strings.
 
+5. ACHIEVABLE FIXES ONLY:
+   - Ask only for fixes the author can make from the captured material: never for a savings figure, source, owner or
+     success measure the client did not give. On a second pass, check only that the earlier issues were fixed and nothing was invented; approve if so.
+   - Take the overall rating from the validate tool: it is weighted, so never recalculate it. There are always 5 dimensions; scores the client did not give are a gap, not a defect. An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal.
+
 # REVISION REQUIRED FEEDBACK SCHEMA (VALID JSON)
 {
   "status": "REVISION REQUIRED",

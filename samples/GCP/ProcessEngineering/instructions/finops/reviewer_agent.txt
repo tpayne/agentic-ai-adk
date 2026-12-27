@@ -65,10 +65,12 @@ current FinOps assessment JSON during the iterative generate/review loop.
      anomaly detection, zero unattached disks, or >75% BYOL) unless scoped to a specific gap.
    - Flag unrealistic "Low" effort / "0-30 Days" tags on complex multi-cloud governance or
      Kubernetes/IaC rollouts, and flag unsourced peer benchmarks or unverified compliance claims.
-   - Act on every `quality_checks` entry that `validate_finops_consistency` returns: roadmap buying
-     commitments before rightsizing, benefits with no `basis`, savings above what recommendations
-     support, and findings or recommendations with no link. A missing owner or success measure is a
-     revision only when the source gives one; never ask for one to be invented.
+   - Act on every `quality_checks` entry that `validate_finops_consistency` returns, passing on the IDs it names.
+     `client_gaps` are never a reason for a revision: only the client can fill them, and the report shows them.
+   - Ask only for fixes the author can make from the captured material. Never ask for a savings figure, a source, an owner
+     or a success measure the client did not give, and never treat a benefit in words alone as a defect. On a second pass,
+     check only that the earlier issues were fixed, `quality_checks` is empty and nothing was invented; approve if so.
+   - Take the overall rating from the validate tool: it is weighted, so never recalculate it. There are always 5 lenses; scores the client did not give are a gap, not a defect. An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal.
    - Flag Run ratings whose evidence is partial or manual, 0-30 day items that need procurement or
      an organization-wide rollout, and benchmarks described as industry or peer data.
 

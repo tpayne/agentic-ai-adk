@@ -14,7 +14,6 @@ from __future__ import annotations
 import math
 import os
 import re
-import tempfile
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -1053,34 +1052,33 @@ def build_itsm_maturity_document(
     doc.add_heading("Table of Contents", level=1)
     _add_table_of_contents(doc)
 
-    with tempfile.TemporaryDirectory(prefix="itsm_mat_doc_charts_") as chart_dir:
-        bundle = generate_itsm_maturity_chart_bundle(data, out_dir=chart_dir)
-        conf_info = bundle.get("confidence_info") or compute_assessment_confidence(data)
-        summary_shown = has_captured_executive_summary(data)
-        for section, args in (
-            (_add_executive_summary, (data, bundle, conf_info, gate["issues"])),
-            (_add_dashboard, (data, bundle)),
-            (_add_practice_details, (bundle,)),
-            (_add_metrics, (data,)),
-            (_add_kpi_correlation, (data,)),
-            (_add_dimensions, (data, bundle)),
-            (_add_confidence, (bundle, conf_info)),
-            (_add_interviews, (data,)),
-            (_add_findings, (data,)),
-            (_add_risks, (data,)),
-            (_add_recommendations, (data, bundle)),
-            (_add_roadmap, (data,)),
-            (_add_playbook, (data, bundle)),
-            (_add_methodology, (data, bundle, summary_shown)),
-            (_add_glossary, (data,)),
-            (_add_additional_data_section, (data, _CONSUMED_KEYS)),
-        ):
-            before = len(doc.element.body)
-            add_iso_page_break(doc)
-            if not section(doc, *args):
-                # Nothing captured for this section, so take its page break back out.
-                for element in list(doc.element.body)[before - 1:-1]:
-                    doc.element.body.remove(element)
+    bundle = generate_itsm_maturity_chart_bundle(data)
+    conf_info = bundle.get("confidence_info") or compute_assessment_confidence(data)
+    summary_shown = has_captured_executive_summary(data)
+    for section, args in (
+        (_add_executive_summary, (data, bundle, conf_info, gate["issues"])),
+        (_add_dashboard, (data, bundle)),
+        (_add_practice_details, (bundle,)),
+        (_add_metrics, (data,)),
+        (_add_kpi_correlation, (data,)),
+        (_add_dimensions, (data, bundle)),
+        (_add_confidence, (bundle, conf_info)),
+        (_add_interviews, (data,)),
+        (_add_findings, (data,)),
+        (_add_risks, (data,)),
+        (_add_recommendations, (data, bundle)),
+        (_add_roadmap, (data,)),
+        (_add_playbook, (data, bundle)),
+        (_add_methodology, (data, bundle, summary_shown)),
+        (_add_glossary, (data,)),
+        (_add_additional_data_section, (data, _CONSUMED_KEYS)),
+    ):
+        before = len(doc.element.body)
+        add_iso_page_break(doc)
+        if not section(doc, *args):
+            # Nothing captured for this section, so take its page break back out.
+            for element in list(doc.element.body)[before - 1:-1]:
+                doc.element.body.remove(element)
 
     tidy_finops_punctuation(doc)
     finalize_standard_document(doc, keep_tables_whole=True)

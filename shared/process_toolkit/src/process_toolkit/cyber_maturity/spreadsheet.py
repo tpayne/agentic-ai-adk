@@ -34,6 +34,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 
 from process_toolkit import paths
 
+from process_toolkit.assessment.guards import is_other_organization, merged_value, other_organization_in_workbook, set_other_assessment_aside
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .areas import find_domain, find_item, former_item
 from .parsing import kpi_range_issue, parse_kpi_value
@@ -146,7 +147,7 @@ def set_nested_val(data: Dict[str, Any], dotted_path: str, value: Any) -> None:
             nxt = {}
             cur[p] = nxt
         cur = nxt
-    cur[parts[-1]] = value
+    cur[parts[-1]] = merged_value(cur.get(parts[-1]), value)
 
 
 def extract_clean_number(val: Any) -> Optional[float]:
@@ -1173,34 +1174,44 @@ class _WorkbookImport:
             self.data["questionnaire_responses"] = [*earlier, *self.answers]
 
 
-def _merge_workbooks(spec: CyberFrameworkSpec, folder: str, *, persist: bool, seed_from_baseline: bool) -> Dict[str, Any]:
+def _merge_workbooks(spec: CyberFrameworkSpec, folder: str, *, persist: bool, seed_from_baseline: bool, other_organization: str = "") -> Dict[str, Any]:
     """Merges the folder's completed workbooks and CSV telemetry, exactly as the folder import does before a model reads the other files."""
     from .etl import etl_merge_extractions
     from .json_store import load_master_json
 
     base = load_master_json(spec) if seed_from_baseline else None
+    set_aside = None
+    saved_org = ((base or {}).get("document_metadata") or {}).get("organization_name")
+    if other_organization and saved_org:
+        set_aside = set_other_assessment_aside(spec.schema_type, saved_org, other_organization, "import") if persist else None
+        base = None
     merged = etl_merge_extractions(spec, [], source_directory=folder, base_data=base, persist=persist)
     kept = ("status", "data", "persisted", "persist_message", "error", "validation_issues", "discrepancies", "conflicts_detected")
-    return {k: merged[k] for k in kept if k in merged}
+    return {**{k: merged[k] for k in kept if k in merged}, **({"previous_assessment_kept": set_aside} if set_aside else {})}
 
 
 def _import_from_folder(spec: CyberFrameworkSpec, folder: str, *, persist: bool, seed_from_baseline: bool) -> Dict[str, Any]:
     names = sorted(f for f in os.listdir(folder) if not f.startswith((".", "~$")) and os.path.isfile(os.path.join(folder, f)))
     completed: List[str] = []
     problems: List[str] = []
+    saved_org = (load_master_json(spec).get("document_metadata") or {}).get("organization_name") if seed_from_baseline else None
+    other_org = ""
     for name in names:
         if not name.lower().endswith(".xlsx"):
             continue
         trial = import_spreadsheet(spec, os.path.join(folder, name), persist=False, seed_from_baseline=False)
         if trial["status"] == "SUCCESS" and trial["extracted_fields_count"]:
             completed.append(name)
+            named = ((trial.get("data") or {}).get("document_metadata") or {}).get("organization_name")
+            if saved_org and is_other_organization(saved_org, named):
+                other_org = other_org or str(named)
         elif trial["status"] != "SUCCESS":
             problems.append(f"{name}: {trial['error']}")
     if not completed:
         return {"status": "NO_WORKBOOK", "message": f"Found no completed {spec.short_name} workbook. Nothing was saved.", "other_files": names, "problems": problems}
 
     if len(completed) > 1:
-        result = _merge_workbooks(spec, folder, persist=persist, seed_from_baseline=seed_from_baseline)
+        result = _merge_workbooks(spec, folder, persist=persist, seed_from_baseline=seed_from_baseline, other_organization=other_org)
     else:
         result = import_spreadsheet(spec, os.path.join(folder, completed[0]), persist=persist, seed_from_baseline=seed_from_baseline)
     data = result.pop("data", None) or {}
@@ -1245,6 +1256,13 @@ def import_spreadsheet(
         return {"status": "ERROR", "error": f"Failed to open workbook '{file_path}': {e}"}
 
     data = load_master_json(spec) if seed_from_baseline else load_template(spec)
+    set_aside: Optional[Dict[str, Any]] = None
+    if seed_from_baseline:
+        saved_org = (data.get("document_metadata") or {}).get("organization_name")
+        other = other_organization_in_workbook(wb, saved_org)
+        if other:
+            set_aside = set_other_assessment_aside(spec.schema_type, saved_org, other, "import") if persist else None
+            data = load_template(spec)
     seed = copy.deepcopy(data)
     imp = _WorkbookImport(spec, data, seed)
     for ws in wb.worksheets:
@@ -1302,5 +1320,6 @@ def import_spreadsheet(
         "persisted": persist and persist_msg.startswith("SUCCESS"),
         "persist_message": persist_msg,
         "warnings": imp.warnings,
+        **({"previous_assessment_kept": set_aside} if set_aside else {}),
         "data": data,
     }

@@ -24,7 +24,7 @@ _TARGET_AFTER_RE = re.compile(r"\s+(?:target|goal|benchmark)\b", re.IGNORECASE)
 
 def metric_clauses(text: str) -> str:
     """Returns `text` as "; "-joined clauses, without those that set scoring weights."""
-    clauses = (c.strip() for c in _CLAUSE_SPLIT_RE.split(text or "") if c)
+    clauses = (c.strip() for c in _CLAUSE_SPLIT_RE.split(re.sub(r"[~≈]", " ", text or "")) if c)
     return "; ".join(c for c in clauses if c and not _WEIGHT_RE.search(c))
 
 
@@ -70,6 +70,25 @@ def leading_value(label: str, text: str, unit: str = "%") -> Optional["re.Match[
     return None
 
 
+_BETWEEN_RE = re.compile(
+    r"\s*(?:(?:of|our|the|all|total|annual|eligible|cloud|compute|spend|costs?|bill|is|are|now|currently|directly|being|covered|by|in|an?)\s+)*", re.IGNORECASE
+)
+
+
+def find_metric_either_way(label: str, text: str, unit: str = "%", not_after: Optional[str] = None) -> Optional[str]:
+    """find_metric, or the value in front of its label: "61% of our spend is allocated", "42% commitment coverage".
+
+    Only plain linking words may stand between the two, so that "30% of spend is not allocated" gives nothing."""
+    found = find_metric(label, text, unit, not_after)
+    if found is not None:
+        return found
+    m = leading_value(label, text, unit)
+    if not m:
+        return None
+    between = re.match(rf"\s*-?\s*(?:{unit})(.*?)(?=\b(?:{label}))", m.string[m.end(1):], re.IGNORECASE | re.DOTALL)
+    return m.group(1) if between and _BETWEEN_RE.fullmatch(between.group(1)) else None
+
+
 def find_money(label: str, text: str) -> Optional[str]:
     """Finds the current dollar amount stated for `label`, keeping its magnitude suffix."""
     found = _search_value(label, _MONEY, "", r"[\s\w:]*?", text, None)
@@ -93,3 +112,17 @@ def next_record_id(records: Iterable[Any], prefix: str) -> str:
         if m:
             numbers.append(int(m.group(1)))
     return f"{prefix}-{max(numbers) + 1:02d}"
+
+
+_DENIED_BEFORE = re.compile(r"\b(?:no|not|never|without|lacks?|lacking|missing|isn't|aren't|don't|doesn't)\b[^.;,:\n]{0,30}$")
+_DENIED_AFTER = re.compile(r"\s*(?:status\s*)?(?::|is|=|-)?\s*(?:none|no|not|missing|absent)\b")
+
+
+def affirmed(pattern: str, low: str) -> bool:
+    """True when the lower-case text says it has what the pattern names. "No formal FinOps CoE" does not.
+
+    CONFIRMED AS A REAL PRODUCTION BUG: that sentence rated the operating model Run, for having a CoE."""
+    return any(
+        not _DENIED_BEFORE.search(low[max(0, m.start() - 45):m.start()]) and not _DENIED_AFTER.match(low[m.end():m.end() + 25])
+        for m in re.finditer(pattern, low)
+    )

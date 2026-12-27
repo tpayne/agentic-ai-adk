@@ -3,6 +3,7 @@ from typing import Any, Dict, Union
 
 from neuro_san.interfaces.coded_tool import CodedTool
 
+from process_interface.assessment.agent_tools import saved_first
 from process_interface.schema.finops_json import (
     diagnose_finops_missing_fields,
     load_finops_template,
@@ -150,11 +151,7 @@ class ValidateFinopsConsistencyCodedTool(CodedTool):
     validation gate against the provided or persisted finops_data.json."""
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
-        payload = args.get("json_content")
-        persisted = load_master_finops_json()
-        if not isinstance(payload, dict) or not payload:
-            payload = persisted
-        return validate_finops_consistency(payload or {})
+        return saved_first(validate_finops_consistency, load_master_finops_json)(args.get("json_content"))
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

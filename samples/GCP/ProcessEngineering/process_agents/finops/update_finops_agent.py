@@ -13,7 +13,7 @@ from google.adk.agents import LoopAgent, SequentialAgent
 from ..common.utils import (
     load_master_finops_json,
     load_iteration_feedback,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     export_finops_assessment_spreadsheet,
     getProperty,
 )
@@ -52,7 +52,7 @@ finops_update_analyst = ProcessLlmAgent(
         load_master_finops_json,
         load_iteration_feedback,
         log_finops_analysis_metadata,
-        save_iteration_feedback,
+        assessment_feedback_tool("finops"),
     ],
 )
 

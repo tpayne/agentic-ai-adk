@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 import os
 import re
-import tempfile
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -891,32 +890,31 @@ def build_cyber_document(
     doc.add_heading("Table of Contents", level=1)
     _add_table_of_contents(doc)
 
-    with tempfile.TemporaryDirectory(prefix=f"{spec.schema_type}_doc_charts_") as chart_dir:
-        bundle = generate_chart_bundle(spec, data, out_dir=chart_dir)
-        for section, args in (
-            (_add_executive_summary, (spec, doc, data, bundle, gate["issues"])),
-            (_add_dashboard, (spec, doc, data, bundle)),
-            (_add_item_details, (spec, doc, bundle)),
-            (_add_area_evaluations, (spec, doc, data, bundle)),
-            (_add_kpi_correlation, (spec, doc, data, bundle)),
-            (_add_dimensions, (spec, doc, data, bundle)),
-            (_add_confidence, (spec, doc, bundle)),
-            (_add_interviews, (doc, data)),
-            (_add_findings, (spec, doc, data)),
-            (_add_risks, (spec, doc, data)),
-            (_add_recommendations, (spec, doc, data, bundle)),
-            (_add_roadmap, (doc, data, bundle)),
-            (_add_playbook, (spec, doc, data)),
-            (_add_methodology, (spec, doc, data, bundle)),
-            (_add_glossary, (doc, data)),
-            (_add_additional_data_section, (doc, {k: v for k, v in data.items() if has_captured_value(v)}, _CONSUMED_KEYS | {spec.domains_key, spec.items_key, spec.weights_key})),
-        ):
-            before = len(doc.element.body)
-            add_iso_page_break(doc)
-            if not section(*args):
-                # Nothing captured for this section, so take its page break back out.
-                for element in list(doc.element.body)[before - 1:-1]:
-                    doc.element.body.remove(element)
+    bundle = generate_chart_bundle(spec, data)
+    for section, args in (
+        (_add_executive_summary, (spec, doc, data, bundle, gate["issues"])),
+        (_add_dashboard, (spec, doc, data, bundle)),
+        (_add_item_details, (spec, doc, bundle)),
+        (_add_area_evaluations, (spec, doc, data, bundle)),
+        (_add_kpi_correlation, (spec, doc, data, bundle)),
+        (_add_dimensions, (spec, doc, data, bundle)),
+        (_add_confidence, (spec, doc, bundle)),
+        (_add_interviews, (doc, data)),
+        (_add_findings, (spec, doc, data)),
+        (_add_risks, (spec, doc, data)),
+        (_add_recommendations, (spec, doc, data, bundle)),
+        (_add_roadmap, (doc, data, bundle)),
+        (_add_playbook, (spec, doc, data)),
+        (_add_methodology, (spec, doc, data, bundle)),
+        (_add_glossary, (doc, data)),
+        (_add_additional_data_section, (doc, {k: v for k, v in data.items() if has_captured_value(v)}, _CONSUMED_KEYS | {spec.domains_key, spec.items_key, spec.weights_key})),
+    ):
+        before = len(doc.element.body)
+        add_iso_page_break(doc)
+        if not section(*args):
+            # Nothing captured for this section, so take its page break back out.
+            for element in list(doc.element.body)[before - 1:-1]:
+                doc.element.body.remove(element)
 
     tidy_finops_punctuation(doc)
     finalize_standard_document(doc, keep_tables_whole=True)

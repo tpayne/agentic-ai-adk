@@ -55,7 +55,7 @@ def load_full_itsm_maturity_context() -> Dict[str, Any]:
 
 def persist_final_itsm_maturity_json(json_content: Any) -> str:
     if not config.is_mcp_mode():
-        return _toolkit.persist_final_itsm_maturity_json(json_content)
+        return _toolkit.persist_authored_itsm_maturity_json(json_content)
 
     coerced, error_message = coerce_json_content(json_content)
     if error_message:
@@ -66,5 +66,6 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
     )
     message = result["message"]
     if message.startswith("SUCCESS"):
-        mirror_local_copy(ITSM_MATURITY_JSON_FILENAME, coerced)
+        # A restore sends only the path of the saved file, so what the server saved is mirrored.
+        mirror_local_copy(ITSM_MATURITY_JSON_FILENAME, load_master_itsm_maturity_json() if "literal_json_path" in coerced else coerced)
     return message

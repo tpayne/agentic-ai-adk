@@ -12,6 +12,7 @@ Framework (CC BY 4.0):
 
 from __future__ import annotations
 
+import atexit
 import functools
 import hashlib
 import json
@@ -32,6 +33,7 @@ import matplotlib.patches as patches
 from matplotlib.patches import FancyBboxPatch, Wedge
 
 from process_toolkit.finops.capability_fields import has_current_rating, with_standard_capability_fields
+from process_toolkit.assessment.guards import with_both_percent_signs
 from process_toolkit.finops.validation import (
     has_captured_adoption_playbook,
     has_captured_lens_assessments,
@@ -107,6 +109,9 @@ def clear_finops_chart_cache() -> None:
     """Test/diagnostic hook: evicts and cleans up every cached chart bundle."""
     while _CHART_BUNDLE_CACHE:
         _evict_oldest_chart_bundle_cache_entry()
+
+
+atexit.register(clear_finops_chart_cache)
 
 # Executive color palette (aligned with Word & PowerPoint themes)
 HEX_NAVY = "#0F172A"
@@ -2689,7 +2694,7 @@ def _parse_money_millions(raw: Any, default_m: float = 12.0) -> float:
 def _parse_savings_pct(raw: Any, default_pct: float = 22.0) -> float:
     """Parses a savings percentage string like '18% - 24%' or '25%' into midpoint %."""
     s = str(raw or "")
-    pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*%", s)]
+    pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*%", with_both_percent_signs(s))]
     if len(pcts) >= 2:
         return round((pcts[0] + pcts[1]) / 2.0, 1)
     if len(pcts) == 1:

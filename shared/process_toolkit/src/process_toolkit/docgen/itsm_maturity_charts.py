@@ -11,6 +11,7 @@ Framework & Trademark Notice:
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import logging
@@ -27,6 +28,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import numpy as np
 
+from process_toolkit.assessment.guards import delete_chart_folder
 from process_toolkit.itsm_maturity.spreadsheet import parse_money_to_usd, parse_pct_range
 from process_toolkit.itsm_maturity.taxonomy import (
     CONFIDENCE_SCORE_FACTORS,
@@ -87,8 +89,16 @@ _CHART_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 _CHART_CACHE_MAX = 8
 
 
+def _evict_oldest_bundle() -> None:
+    delete_chart_folder(_CHART_CACHE.popitem(last=False)[1].get("chart_dir"))
+
+
 def clear_itsm_maturity_chart_cache() -> None:
-    _CHART_CACHE.clear()
+    while _CHART_CACHE:
+        _evict_oldest_bundle()
+
+
+atexit.register(clear_itsm_maturity_chart_cache)
 
 
 def _safe_render(name: str, fn: Callable[..., Optional[str]], *args: Any, **kwargs: Any) -> Optional[str]:
@@ -1918,20 +1928,21 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
     import tempfile
 
     payload_hash = hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
-    if not out_dir:
-        out_dir = os.path.join(tempfile.gettempdir(), f"itsm_maturity_charts_{payload_hash}")
-    os.makedirs(out_dir, exist_ok=True)
-    cache_key = hashlib.sha256((os.path.abspath(out_dir) + "|" + payload_hash).encode("utf-8")).hexdigest()
-    cached = _CHART_CACHE.get(cache_key)
+    cached = None if out_dir else _CHART_CACHE.get(payload_hash)
     if cached:
         all_exist = all(
             (os.path.isfile(v) if isinstance(v, str) else True)
             for k, v in cached.items()
-            if k not in ("profile", "efficiency_bridge", "domain_charts", "report_domain_charts")
+            if k not in ("profile", "efficiency_bridge", "chart_dir", "domain_charts", "report_domain_charts")
         )
         if all_exist:
-            _CHART_CACHE.move_to_end(cache_key)
+            _CHART_CACHE.move_to_end(payload_hash)
             return cached
+
+    # A folder of its own: with one shared by name, another process could read a picture that was still being written.
+    own_dir = None if out_dir else tempfile.mkdtemp(prefix="itsm_maturity_charts_")
+    out_dir = out_dir or own_dir
+    os.makedirs(out_dir, exist_ok=True)
 
     from process_toolkit.itsm_maturity.validation import compute_assessment_confidence
 
@@ -2056,7 +2067,9 @@ def generate_itsm_maturity_chart_bundle(data: Dict[str, Any], out_dir: Optional[
         "report_domain_charts": report_domain_charts,
         "savings_by_recommendation": savings_by_recommendation,
     }
-    _CHART_CACHE[cache_key] = bundle
-    while len(_CHART_CACHE) > _CHART_CACHE_MAX:
-        _CHART_CACHE.popitem(last=False)
+    if own_dir:
+        bundle["chart_dir"] = own_dir
+        _CHART_CACHE[payload_hash] = bundle
+        while len(_CHART_CACHE) > _CHART_CACHE_MAX:
+            _evict_oldest_bundle()
     return bundle

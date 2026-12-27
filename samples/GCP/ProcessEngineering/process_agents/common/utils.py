@@ -9,6 +9,7 @@
 # drawio XML repair/shape-mapping pipeline used by the CloudArch agents.
 import base64
 import os
+import functools
 import json
 import glob
 import time
@@ -2981,9 +2982,22 @@ def load_full_process_context(schema_type: Optional[str] = None) -> dict:
 # added on the neuro-san side and backward-compatible with every existing
 # call here (new trailing optional parameter, same defaults otherwise).
 from process_interface.feedback.iteration_feedback import (  # noqa: E402,F401
+    assessment_channel,
     load_iteration_feedback,
     save_iteration_feedback,
 )
+
+
+@functools.lru_cache(maxsize=None)
+def assessment_feedback_tool(pipeline: str):
+    """save_iteration_feedback for one assessment pipeline, which knows the mailbox when a model leaves it out."""
+
+    @functools.wraps(save_iteration_feedback)
+    def save(feedback_data, channel=""):
+        return save_iteration_feedback(feedback_data, channel=assessment_channel(pipeline, feedback_data, channel))
+
+    return save
+
 
 # process_toolkit.iac (shared with the neuro-san port, see
 # coded_tools/cloudarch_iac/iac_tool.py's own equivalent CodedTool wrappers

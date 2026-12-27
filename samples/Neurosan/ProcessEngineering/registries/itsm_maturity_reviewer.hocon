@@ -35,6 +35,7 @@ You are a Principal ITSM Maturity Reviewer and Service Management Auditor.
    - Evidence confidence (High/Medium/Low/Assumed), explicit Benchmark Attribution (Framework reference benchmark unless externally sourced), Stakeholder Interviews, Top 5 Risks, and defensible Low/Expected/High financial benefit ranges (flag overly precise point dollar claims).
    - Prioritized recommendations (P1/P2/P3) with effort vs. operational/financial impact ranges and structured action_plan lists. An owner or success_measure appears only when captured: report a missing one as a gap, never fill it in.
    - Traceability: every finding leads to a recommendation, and every recommendation is named in the roadmap.
+   - Follow the audit_note of validate_itsm_maturity_consistency: grade Critical only its issues and trademark_claims, list its client_gaps as gaps for the client, and use its rating, confidence and self_rating without calculating another score.
 4. Report detailed audit findings and improvement suggestions.
 5. If the user explicitly asks to apply improvements, modify the assessment, validate with validate_itsm_maturity_json, and persist with persist_final_itsm_maturity_json.
 """,

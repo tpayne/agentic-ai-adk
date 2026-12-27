@@ -54,6 +54,8 @@ Call exactly ONE tool per turn and wait for its result before calling the next o
 3. Call FinOps_Agent (no arguments -- reads requirements and any prior review feedback itself).
 4. Call FinOps_Reviewer_Agent (no arguments -- loads the current assessment itself).
 5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
+   - If "verdict" is "ASSESSMENT_NOT_SAVED": go back to step 3 and call FinOps_Agent again, telling it to save the assessment.
+   - If "verdict" is "REVIEW_NOT_SAVED": call FinOps_Reviewer_Agent again (not FinOps_Agent), then repeat step 5.
    - If "verdict" is "CONTINUE": go back to step 3 and call FinOps_Agent again -- it will pick up
      FinOps_Reviewer_Agent's feedback from channel="finops_review" itself; do not relay it.
    - If "verdict" is "STOP": proceed to step 6. Do NOT call FinOps_Agent or FinOps_Reviewer_Agent
@@ -74,7 +76,7 @@ revision, not a reason to withhold the report for the assessment that exists RIG
    open review feedback after the maximum number of revision passes -- build the specifics of WHAT
    is still open entirely from step 7's returned text. Only say the Word report was produced if
    step 6's result started with "SUCCESS:" -- if it started with "ERROR:", state plainly why
-   generation failed. Plain prose only -- no raw JSON, tool names, or internal fields.
+   generation failed. Show the ratings table and chart block step 6 returned as they are, write no score or chart of your own, and name only the files it lists. Otherwise plain prose only -- no raw JSON, tool names, or internal fields.
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Analysis_Agent",
@@ -163,6 +165,9 @@ spend numbers, 5-Lens scores, or placeholder defaults.
   than the headline range, leave the rest unscoped. Never raise them to match. Call their sum gross;
   give a net figure only if the source nets the overlap. When a finding and its recommendation give
   different amounts, say how they relate (e.g. the target within the finding's range).
+- HEADLINE SAVINGS: fill estimated_savings_percentage only when the source gives a savings range. Never apply a typical
+  percentage to the spend.
+- NAMES: "Budgeting" and "Forecasting" are two capabilities; rate the one the evidence is about, or both.
 - TRACEABILITY: set `finding_id` on each recommendation that answers a finding. Use
   `{action, recommendation_id, owner}` for roadmap items that deliver a recommendation, or
   `capability_id` in its place for one that only advances a capability. Fill
@@ -199,6 +204,7 @@ spend numbers, 5-Lens scores, or placeholder defaults.
        formatted with `capability`, `target_group`, and `current_lenses: {knowledge, process,
        metrics, adoption, automation, total}` where `total` equals the exact sum 0-20 -- leave `[]`
        otherwise; NEVER invent `{lens, score}` stubs or fabricated 5-Lens rows)
+     * Every REC id in the roadmap must be an entry in actionable_recommendations with id, title, priority (P1, P2 or P3) and the finding_id it answers.
      * maturity_matrix, observations_and_findings, actionable_recommendations, roadmap,
        adoption_playbook, glossary_and_references (ONLY when grounded in captured data)
    - If finops_analysis is empty/drained (iteration 2+ revision pass), keep the existing baseline
@@ -208,7 +214,7 @@ spend numbers, 5-Lens scores, or placeholder defaults.
      fixes each issue's "instruction" describes at its "location" -- do not regenerate unrelated
      sections from scratch.
 4. Call validate_finops_json. If "valid" is false, fix every reported issue and re-validate.
-5. Call persist_final_finops_json to save output/finops_data.json (only if changed).
+5. Call persist_final_finops_json to save output/finops_data.json (only if changed). It removes ratings the client gave no facts for and rates areas from the client's figures: keep what its message says it changed.
 
 Do not output the raw JSON as chat text -- it belongs only inside tool calls.
 """,
@@ -253,13 +259,14 @@ current FinOps assessment JSON during the generate/review loop.
      Spot/scheduling) requiring sequential netting, reject recommendations for already-implemented
      controls (0 unattached disks, automated carbon, active Kubecost) unless scoped to remaining
      gaps, flag unrealistic Low-effort/0-30d enterprise rollouts, and flag unsourced peer benchmarks.
-   - Act on every `quality_checks` entry that `validate_finops_consistency` returns: roadmap buying
-     commitments before rightsizing, benefits with no `basis`, savings above what recommendations
-     support, and findings or recommendations with no link. A missing owner or success measure is a
-     revision only when the source gives one; never ask for one to be invented.
+   - Act on every `quality_checks` entry that `validate_finops_consistency` returns, passing on the IDs it names.
+     `client_gaps` are never a reason for a revision: only the client can fill them, and the report shows them.
+   - Ask only for fixes the author can make from the captured material. Never ask for a savings figure, a source, an owner
+     or a success measure the client did not give, and never treat a benefit in words alone as a defect. On a second pass,
+     check only that the earlier issues were fixed, `quality_checks` is empty and nothing was invented; approve if so. Take the overall rating from the validate tool: it is weighted, so never recalculate it. There are always 5 lenses; scores the client did not give are a gap, not a defect. An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal.
    - Flag Run ratings whose evidence is partial or manual, 0-30 day items that need procurement or
      an organization-wide rollout, and benchmarks described as industry or peer data.
-3. Call save_iteration_feedback with channel="finops_review":
+3. ALWAYS call save_iteration_feedback with channel="finops_review" before you reply, whatever the verdict; one that was not saved is lost:
    - If any defect exists, save {"status": "REVISION REQUIRED", "issues": [{"issue_type":
      "finops_review", "location": "<json_path>", "instruction": "<specific actionable fix>",
      "metadata": {"category": "Critical-Data|Anti-Fabrication|Maturity-Calibration|Rate-Optimization|Workload-Optimization|Allocation-Unit-Economics|Actionability"}}]}

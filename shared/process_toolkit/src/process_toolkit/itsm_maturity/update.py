@@ -12,14 +12,21 @@ Mirrors `finops/update.py`:
 
 from __future__ import annotations
 
+import copy
 import datetime
 import logging
+import os
 import re
 from typing import Any, Dict, Iterable, List, Optional
 
+from process_toolkit import paths
+from process_toolkit.assessment.guards import files_note, flatten_sections, is_preset_field, unused_field_problems
+from process_toolkit.assessment.quoted_figures import mark_replaced_figures
+from process_toolkit.assessment.views import saved_rating_views
 from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
-from process_toolkit.assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
+from process_toolkit.assessment.text_metrics import find_metric_either_way, find_money, metric_clauses, next_record_id
 from process_toolkit.schema.itsm_maturity_json import (
+    load_itsm_maturity_template,
     load_master_itsm_maturity_json,
     persist_final_itsm_maturity_json,
 )
@@ -48,9 +55,11 @@ from .validation import get_captured_organization_name, prune_uncovered_itsm_mat
 from .weights import (
     DEFAULT_PRACTICE_WEIGHTS,
     DEFAULT_SCORECARD_AREA_WEIGHTS,
+    WEIGHTING_PRESETS,
     apply_weight_updates,
     compute_weighted_average,
     format_domain_weights_note,
+    resolve_preset_name,
     resolve_weights,
 )
 
@@ -239,7 +248,7 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     metric_text = metric_clauses(text)
 
     def _set_metric(path: str, label: str, unit: str = "%") -> None:
-        value = find_metric(label, metric_text, unit=unit)
+        value = find_metric_either_way(label, metric_text, unit=unit)
         if value is not None:
             inferred[f"service_management_domains.{path}"] = f"{value}%" if unit == "%" else value
 
@@ -579,6 +588,35 @@ def _upsert_itsm_list_records(
     return applied
 
 
+def _saved_views(data: Dict[str, Any]) -> Dict[str, Any]:
+    from ..docgen.itsm_maturity_charts import resolve_itsm_maturity_profile
+
+    from .taxonomy import ITSM_PRACTICES
+    from .validation import _ITSM_DOMAIN_KEY_LABELS, summarize_itsm_dimension_bottlenecks
+
+    _AREA_BY_ID = {p.id: p.domain_data_key for p in ITSM_PRACTICES}
+
+    dimensions = summarize_itsm_dimension_bottlenecks(data).get("dimensions") or {}
+    return saved_rating_views(
+        "ITSM", "itsm", 5, resolve_itsm_maturity_profile(data), "practices", {name: d.get("current_avg") for name, d in dimensions.items()},
+        lambda p: f"{_ITSM_DOMAIN_KEY_LABELS[_AREA_BY_ID[p['id']]]} (area level)" if p.get("scoring_basis") == "Wider service area" else "",
+    )
+
+
+def _resolve_preset(name: str) -> str:
+    key = str(name).strip().lower().replace("-", "_").replace(" ", "_")
+    canonical = resolve_preset_name(key)
+    if not canonical:
+        raise ValueError(f"Unknown weighting preset {name!r}. Choose one of: {', '.join(WEIGHTING_PRESETS)}.")
+    return canonical
+
+
+def unused_fields(field_updates: Optional[Dict[str, Any]], data: Dict[str, Any]) -> List[str]:
+    """Problems with field updates that nothing in the assessment reads."""
+    paths_ = [ID_TO_TARGET_FIELD.get(p, p) for p in field_updates or {} if not is_preset_field(str(p), "practice_weights")]
+    return unused_field_problems(paths_, load_itsm_maturity_template(), data, "service_management_domains", ID_TO_TARGET_FIELD.values())
+
+
 def update_itsm_maturity_assessment(
     update_request: str,
     field_updates: Optional[Dict[str, Any]] = None,
@@ -603,7 +641,9 @@ def update_itsm_maturity_assessment(
     derived maturities, and regenerates Word report (.docx), PowerPoint deck (.pptx), and Excel
     workbook (.xlsx) in lockstep."""
     data = load_master_itsm_maturity_json()
+    before = copy.deepcopy(data)
     ratings_before = _snapshot_ratings(data)
+    field_updates = flatten_sections(field_updates, {k: v for k, v in data.items() if k != "practice_weights"})
     all_updates: Dict[str, Any] = {}
     weight_preset: Optional[str] = None
     weight_practice: Dict[str, float] = {}
@@ -613,7 +653,7 @@ def update_itsm_maturity_assessment(
 
     if field_updates and isinstance(field_updates, dict):
         for k, v in field_updates.items():
-            if k == "practice_weights.preset":
+            if isinstance(v, str) and is_preset_field(k, "practice_weights"):
                 weight_preset = str(v)
             elif k == "practice_weights.rationale":
                 weight_rationale = str(v)
@@ -676,6 +716,20 @@ def update_itsm_maturity_assessment(
         return {
             "status": "ERROR",
             "message": f"ERROR: Nothing was saved. {'; '.join(score_issues)}",
+            "updated_fields": [],
+            "json_updated": False,
+        }
+
+    problems = unused_fields(field_updates, data)
+    if weight_preset:
+        try:
+            weight_preset = _resolve_preset(weight_preset)
+        except ValueError as e:
+            problems.append(str(e))
+    if problems:
+        return {
+            "status": "ERROR",
+            "message": "ERROR: Nothing was saved. " + "; ".join(problems),
             "updated_fields": [],
             "json_updated": False,
         }
@@ -763,6 +817,8 @@ def update_itsm_maturity_assessment(
         if "executive_summary.estimated_efficiency_pct_max" not in applied_keys:
             es["estimated_efficiency_pct_max"] = p_max
 
+    text_note = mark_replaced_figures(before, data, ("operational_kpis", "service_management_domains", "executive_summary"))
+
     if has_weight_changes:
         apply_weight_updates(
             data,
@@ -832,4 +888,12 @@ def update_itsm_maturity_assessment(
         "report_result": report_msg,
         "deck_path": deck_path,
         "spreadsheet_path": xlsx_path,
+        "rating_scale": "1 to 5",
+        **({"text_note": text_note} if text_note else {}),
+        "files_note": files_note(
+            {"docx": regenerate_report, "pptx": effective_regenerate_deck, "xlsx": regenerate_spreadsheet},
+            {"docx": report_msg, "pptx": deck_path, "xlsx": xlsx_path},
+            lambda kind: any(f.lower().endswith(f".{kind}") and "itsm" in f.lower() for f in os.listdir(paths.output_path(""))),
+        ),
+        **_saved_views(data),
     }

@@ -1,6 +1,9 @@
 # process_agents/nist_csf/consultant_agent.py
 
+from process_interface.assessment.agent_tools import saved_first
+
 from ..common.utils import (
+    load_master_nist_csf_json,
     load_full_nist_csf_context,
     diagnose_nist_csf_missing_fields,
     summarize_nist_csf_dimension_bottlenecks,
@@ -34,7 +37,7 @@ nist_csf_consultant_agent = ProcessLlmAgent(
         diagnose_nist_csf_missing_fields,
         summarize_nist_csf_dimension_bottlenecks,
         suggest_nist_csf_rating,
-        validate_nist_csf_consistency,
+        saved_first(validate_nist_csf_consistency, load_master_nist_csf_json),
         export_nist_csf_spreadsheet,
         import_nist_csf_spreadsheet,
         next_nist_csf_assessment_question,

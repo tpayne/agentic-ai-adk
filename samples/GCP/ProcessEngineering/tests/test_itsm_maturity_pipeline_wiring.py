@@ -7,6 +7,11 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 GCP_ROOT = REPO_ROOT / "samples" / "GCP" / "ProcessEngineering"
 
 
+def _names(tools):
+    """Some tools are wrapped, so they are compared by the name an agent sees."""
+    return sorted(t.__name__ for t in tools)
+
+
 def test_gcp_itsm_maturity_files_and_instructions_exist():
     agent_files = [
         "__init__.py",
@@ -96,7 +101,7 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         next_itsm_maturity_assessment_question,
         persist_final_itsm_maturity_json,
         record_itsm_maturity_interview_response,
-        save_iteration_feedback,
+        assessment_feedback_tool,
         suggest_itsm_maturity_rating,
         summarize_itsm_dimension_bottlenecks,
         update_itsm_maturity_assessment,
@@ -104,7 +109,7 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         validate_itsm_maturity_json,
     )
 
-    assert set(itsm_maturity_consultant_agent.tools) == {
+    assert _names(itsm_maturity_consultant_agent.tools) == _names([
         load_full_itsm_maturity_context,
         diagnose_itsm_maturity_missing_fields,
         summarize_itsm_dimension_bottlenecks,
@@ -119,20 +124,20 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         save_itsm_maturity_baseline,
         list_itsm_maturity_baselines,
         compare_itsm_maturity_to_baseline,
-    }
-    assert set(itsm_maturity_reviewer_agent.tools) == {
+    ])
+    assert _names(itsm_maturity_reviewer_agent.tools) == _names([
         load_full_itsm_maturity_context,
         validate_itsm_maturity_json,
         validate_itsm_maturity_consistency,
         diagnose_itsm_maturity_missing_fields,
         persist_final_itsm_maturity_json,
-    }
+    ])
     assert "DO NOT chat" not in itsm_maturity_reviewer_agent.instruction
-    assert set(itsm_maturity_loop_reviewer_agent.tools) == {
+    assert _names(itsm_maturity_loop_reviewer_agent.tools) == _names([
         load_full_itsm_maturity_context,
         validate_itsm_maturity_consistency,
-        save_iteration_feedback,
-    }
+        assessment_feedback_tool("itsm_maturity"),
+    ])
 
 
 def test_itsm_maturity_what_if_and_baselines_are_wired(monkeypatch):

@@ -5,6 +5,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("GOOGLE_API_KEY", "test-key-unused")
 
 
+def _names(tools):
+    """Some tools are wrapped, so they are compared by the name an agent sees."""
+    return sorted(t.__name__ for t in tools)
+
+
 def test_finops_analysis_agent_registers_expected_tools():
     from process_agents.finops.analysis_agent import (
         finops_analysis_agent,
@@ -15,7 +20,7 @@ def test_finops_analysis_agent_registers_expected_tools():
         load_directory_context,
         load_requirements_summary,
         load_master_finops_json,
-        save_iteration_feedback,
+        assessment_feedback_tool,
     )
 
     assert set(finops_analysis_agent.tools) == {
@@ -24,7 +29,7 @@ def test_finops_analysis_agent_registers_expected_tools():
         load_directory_context,
         load_requirements_summary,
         load_master_finops_json,
-        save_iteration_feedback,
+        assessment_feedback_tool("finops"),
     }
 
 
@@ -64,7 +69,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         create_executive_deck,
     )
 
-    assert set(finops_consultant_agent.tools) == {
+    assert _names(finops_consultant_agent.tools) == _names([
         load_full_finops_context,
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
@@ -79,7 +84,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         save_finops_baseline,
         list_finops_baselines,
         compare_finops_to_baseline,
-    }
+    ])
 
 
 def test_finops_consultant_agent_instructions_ground_lens_bottleneck_answers_in_real_data():
@@ -109,10 +114,10 @@ def test_finops_import_agent_registers_directory_and_schema_tools():
         etl_merge_finops_extractions,
     )
 
-    fn_tools = {t for t in finops_import_agent.tools if not isinstance(t, AgentTool)}
+    fn_tools = [t for t in finops_import_agent.tools if not isinstance(t, AgentTool)]
     agent_tools = [t for t in finops_import_agent.tools if isinstance(t, AgentTool)]
 
-    assert fn_tools == {
+    assert _names(fn_tools) == _names([
         inspect_finops_directory_assets,
         load_directory_context,
         load_master_finops_json,
@@ -121,7 +126,7 @@ def test_finops_import_agent_registers_directory_and_schema_tools():
         diagnose_finops_missing_fields,
         import_finops_assessment_spreadsheet,
         etl_merge_finops_extractions,
-    }
+    ])
     assert any(t.agent is finops_chunk_extractor_agent for t in agent_tools)
 
 
@@ -134,27 +139,27 @@ def test_finops_reviewer_agent_registers_context_and_feedback_tools():
         diagnose_finops_missing_fields,
         load_full_finops_context,
         persist_final_finops_json,
-        save_iteration_feedback,
+        assessment_feedback_tool,
         validate_finops_consistency,
         validate_finops_json,
     )
 
     # Standalone interactive reviewer (child of root_agent)
-    assert set(finops_reviewer_agent.tools) == {
+    assert _names(finops_reviewer_agent.tools) == _names([
         load_full_finops_context,
         validate_finops_json,
         validate_finops_consistency,
         diagnose_finops_missing_fields,
         persist_final_finops_json,
-    }
+    ])
     assert "DO NOT chat" not in finops_reviewer_agent.instruction
 
     # Pipeline-internal silent loop reviewer
-    assert set(finops_loop_reviewer_agent.tools) == {
+    assert _names(finops_loop_reviewer_agent.tools) == _names([
         load_full_finops_context,
         validate_finops_consistency,
-        save_iteration_feedback,
-    }
+        assessment_feedback_tool("finops"),
+    ])
     assert "FINOPS_REVIEW_APPROVED" in finops_loop_reviewer_agent.instruction
 
 
@@ -217,7 +222,7 @@ def test_finops_update_analyst_and_pipeline_callbacks_match_other_pipelines():
     from process_agents.common.utils import (
         load_master_finops_json,
         load_iteration_feedback,
-        save_iteration_feedback,
+        assessment_feedback_tool,
     )
     from process_agents.common.utils_agent import release_pipeline_lock_after_run
 
@@ -225,7 +230,7 @@ def test_finops_update_analyst_and_pipeline_callbacks_match_other_pipelines():
         load_master_finops_json,
         load_iteration_feedback,
         log_finops_analysis_metadata,
-        save_iteration_feedback,
+        assessment_feedback_tool("finops"),
     }
     assert full_finops_pipeline.before_agent_callback is reset_finops_pipeline_state
     assert full_finops_pipeline.after_agent_callback is release_pipeline_lock_after_run
@@ -301,6 +306,10 @@ def test_finops_review_iteration_loop_reset_continue_and_approve(tmp_path, monke
         res_meta = log_finops_analysis_metadata("Finance", 2, tool_context=turn_ctx)
         assert not res_meta.startswith("ERROR:")
         assert load_iteration_feedback(reset_data=False, channel="finops_analysis").get("data")
+
+        # Stage 2: FinOps_Agent saves the assessment
+        with open(tk_paths.output_path("finops_data.json"), "w", encoding="utf-8") as f:
+            json.dump({"document_metadata": {"organization_name": "Acme"}}, f)
 
         # Iteration 1: reviewer requests revision -> stop controller continues
         save_iteration_feedback(

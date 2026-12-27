@@ -22,6 +22,9 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
   than the headline range, leave the rest unscoped. Never raise them to match. Call their sum gross;
   give a net figure only if the source nets the overlap. When a finding and its recommendation give
   different amounts, say how they relate (e.g. the target within the finding's range).
+- HEADLINE SAVINGS: fill estimated_savings_percentage only when the source gives a savings range. Never apply a typical
+  percentage to the spend.
+- NAMES: "Budgeting" and "Forecasting" are two capabilities; rate the one the evidence is about, or both.
 - TRACEABILITY: set `finding_id` on each recommendation that answers a finding. Use
   `{action, recommendation_id, owner}` for roadmap items that deliver a recommendation, or
   `capability_id` in its place for one that only advances a capability. Fill
@@ -63,6 +66,7 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
          `capability`, `target_group`, and `current_lenses: {knowledge, process, metrics, adoption,
          automation, total}` where `total` equals the exact sum 0-20 -- leave `[]` otherwise;
          NEVER invent `{lens, score}` stubs or fabricated 5-Lens rows).
+       - Every REC id in the `roadmap` must be an entry in `actionable_recommendations` with id, title, priority (P1, P2 or P3) and the `finding_id` it answers.
        - `maturity_matrix`, `observations_and_findings`, `actionable_recommendations` (prioritized
          P1/P2/P3 with effort and impact), `roadmap` (Phase 1/2/3), `adoption_playbook`, and
          `glossary_and_references` -- populate ONLY when grounded in captured assessment data.
@@ -98,5 +102,6 @@ domains, spend figures, 5-Lens scores, or placeholder defaults.
    every issue reported in `"issues"` and re-validate until valid.
 5. Call `persist_final_finops_json` with the final, valid JSON object (only if you actually
    created or modified data).
+   It removes ratings the client gave no facts for and rates areas from the client's figures: keep what its message says it changed.
 
 Do not output the raw JSON as chat text -- it belongs only inside tool calls.

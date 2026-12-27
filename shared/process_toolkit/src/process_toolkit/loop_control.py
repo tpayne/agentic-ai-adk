@@ -103,6 +103,78 @@ def _evaluate_loop_stop(
     return LoopDecision("CONTINUE", "CONTINUE", loop_count, max_iterations)
 
 
+def unsaved_review(required: Any) -> str:
+    """The reviewer's mailbox when it holds no verdict although a review should just have run, else "".
+
+    A reviewer that only answered "REVISION REQUIRED" left the author nothing to fix, and the client no open items."""
+    from process_toolkit.feedback.iteration_feedback import KNOWN_CHANNELS, load_iteration_feedback
+
+    for key in _plain_approvals(required):
+        channel = str(key).removesuffix("_status")
+        if channel.endswith("_review") and channel in KNOWN_CHANNELS:
+            if load_iteration_feedback(reset_data=False, channel=channel).get("status") in (None, "", "NONE"):
+                return channel
+    return ""
+
+
+def ask_for_review_once(count: int) -> bool:
+    """Whether to ask for the missing review now; each pass asks once. A pass that is asked again does not count."""
+    return _ask_once("review_asked", count)
+
+
+_ASSESSMENTS = ("finops", "itsm_maturity", "c2m2", "nist_csf")
+
+
+def ask_for_assessment_once(required: Any, count: int) -> str:
+    """The assessment that the author still has to save, once per pass, else "".
+
+    CONFIRMED AS A REAL PRODUCTION BUG: the author saved nothing, so both reviews read an empty assessment, and the second pass had
+    nothing to write from because the first had already read the intake facts. They are put back in its mailbox."""
+    from process_toolkit.cyber_maturity.source_facts import _kept, _organization
+    from process_toolkit.feedback.iteration_feedback import load_iteration_feedback, save_iteration_feedback
+
+    kept = _kept() or {}
+    name, facts, theirs = kept.get("schema_type"), kept.get("facts"), str(kept.get("organization") or "")
+    if name not in _ASSESSMENTS or not facts or not theirs or f"{name}_review_status" not in _plain_approvals(required):
+        return ""
+    try:
+        with open(paths.output_path(f"{name}_data.json"), "r", encoding="utf-8") as f:
+            ours = _organization(json.load(f))
+    except (OSError, ValueError):
+        ours = ""
+    if (ours and (f" {ours} " in f" {theirs} " or f" {theirs} " in f" {ours} ")) or not _ask_once("author_asked", count):
+        return ""
+    if isinstance(facts, dict) and not any(k in facts for k in ("organization_name", "organization", "company", "client", "document_metadata")):
+        facts = {"organization_name": theirs, **facts}
+    save_iteration_feedback({"issues": [{"metadata": {"extracted_requirements": facts}}]}, channel=f"{name}_analysis")
+    load_iteration_feedback(channel=f"{name}_review")  # drained: that review read an empty assessment
+    approvals = load_approval_state()
+    if approvals.pop(f"{name}_review_status", None) is not None:
+        with open(paths.output_path(APPROVAL_FILENAME), "w", encoding="utf-8") as f:
+            json.dump(approvals, f)
+    logger.warning("The author saved no %s assessment; the intake facts are back in its mailbox and it is asked once more", name)
+    return str(name)
+
+
+def _ask_once(flag: str, count: int) -> bool:
+    path = paths.output_path(STOP_COUNTER_FILENAME)
+    asked: Dict[str, Any] = {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            loaded = json.load(f)
+        asked = loaded if isinstance(loaded, dict) else {}
+    except (OSError, ValueError):
+        pass
+    if asked.get(flag):
+        return False
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({**asked, "count": count, flag: True}, f)
+    except OSError:
+        return False
+    return True
+
+
 def load_counter() -> int:
     path = paths.output_path(STOP_COUNTER_FILENAME)
     if not os.path.exists(path):

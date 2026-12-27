@@ -6,7 +6,7 @@ from google.adk.agents import LoopAgent, SequentialAgent
 from ..common.utils import (
     load_master_itsm_maturity_json,
     load_iteration_feedback,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     export_itsm_maturity_spreadsheet,
     getProperty,
 )
@@ -43,7 +43,7 @@ itsm_maturity_update_analyst = ProcessLlmAgent(
         load_master_itsm_maturity_json,
         load_iteration_feedback,
         log_itsm_maturity_analysis_metadata,
-        save_iteration_feedback,
+        assessment_feedback_tool("itsm_maturity"),
     ],
 )
 

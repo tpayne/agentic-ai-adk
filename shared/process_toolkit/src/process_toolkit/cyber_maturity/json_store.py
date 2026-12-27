@@ -446,18 +446,9 @@ def diagnose_missing_fields(
 
 def literal_restore_content(spec: CyberFrameworkSpec, json_content: Any) -> Any:
     """The saved assessment in the file that {"literal_json_path": ...} names, or json_content itself when it names none."""
-    content = extract_valid_json(json_content) if isinstance(json_content, str) and "literal_json_path" in json_content else json_content
-    path = content.get("literal_json_path") if isinstance(content, dict) else None
-    if not path:
-        return json_content
-    try:
-        with open(str(path), "r", encoding="utf-8") as f:
-            saved = json.load(f)
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"could not read {path}: {exc}") from exc
-    if not isinstance(saved, dict) or not (saved.get("assessment_type") == spec.schema_type or spec.domains_key in saved):
-        raise ValueError(f"{path} is not a saved {spec.display_name} assessment")
-    return saved
+    from process_toolkit.assessment.guards import restored_content
+
+    return restored_content(json_content, lambda saved: saved.get("assessment_type") == spec.schema_type or spec.domains_key in saved, spec.display_name)
 
 
 def persist_authored_json(spec: CyberFrameworkSpec, json_content: Any) -> str:

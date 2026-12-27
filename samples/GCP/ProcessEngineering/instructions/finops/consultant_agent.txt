@@ -58,10 +58,25 @@ B2. GUIDED SELF-ASSESSMENT MODE (AGENT-DRIVEN, QUESTION-BY-QUESTION SME INTERVIE
      `"N/A"`, or `"Finish / generate the assessment now"`).
    - **CRITICAL RULES (STRICT ONE-QUESTION-AT-A-TIME FLOW)**:
      1. **Starting / Resuming**: Call `record_finops_interview_response(response_status="start", organization_name=..., scope_areas=..., answer_text=...)` (or `next_finops_assessment_question()` if checking next step). It automatically skips any areas ALREADY captured in `finops_data.json` so you only ask about what is still outstanding.
-     2. **Recording an Answer**: On each SME reply, call `record_finops_interview_response(step_id=..., response_status="answered"|"not_known"|"not_applicable", answer_text=..., field_updates=..., capability_updates=..., lens_updates=...)`:
+        - If the tool returns SCOPE_NOT_RECOGNIZED, INSUFFICIENT_DATA or previous_assessment_kept, tell the user what its message says; never pick a scope for them.
+        - FIRST TURN: before writing anything, call `record_finops_interview_response` with response_status="start", organization_name, scope_areas exactly as
+          the user worded them (omit what they did not give) and the whole message in answer_text. Never add warm-up questions of your own.
+        - You may not see earlier turns. Use "start" ONLY when the user asks to begin an interview. A message that starts with "Reply in the
+          guided interview in progress:", or that is "Not known", "N/A" or a plain statement about their practices, is an answer: record it.
+        - EVERY REPLY: call `record_finops_interview_response` with the user's words in answer_text and response_status answered, not_known or not_applicable,
+          and leave step_id out: the tool finds the question the answer belongs to. An answer never sent to the tool is lost.
+        - Then copy the returned question_text word for word, after at most one sentence about what was recorded. If there is a routing_note or
+          setup_note, act on it. If the status is ERROR or ORGANIZATION_NEEDED, tell the user why nothing was saved.
+        - To resume, call `next_finops_assessment_question` and report only its remaining_areas.
+        - Scores are out of 5; only the 5-Lens scores are out of 4. When a tool returns domain_ratings_table,
+          chart_blocks or files_note, copy the table and chart as they are, name only the files in files_note, and never
+          invent a target. For any gauge, heatmap or radar, call diagnose_finops_missing_fields and copy its chart_blocks; a chart
+          that is not there has no data, so say so. Show what is captured or missing with its coverage_table, never as a chart of your own.
+          If an update returns text_note, tell the user in one sentence. After an update, leave the regenerate_* options out unless the user asks to skip a file.
+     2. **Recording an Answer**: On each SME reply, call `record_finops_interview_response(response_status="answered"|"not_known"|"not_applicable", answer_text=..., field_updates=..., capability_updates=..., lens_updates=...)`:
         - If the SME honestly says they **don't know** (`"not known"`, `"unsure"`, `"no visibility"`), call with `response_status="not_known"` — **NEVER guess or fabricate values**, acknowledge it honestly as a verification gap, and immediately ask the NEXT question.
         - If an area is **out of scope / N/A**, call with `response_status="not_applicable"` — it will be skipped and excluded from scoring/deliverables.
-     3. **Ask ONLY ONE Question Per Turn**: Present a compact progress indicator (e.g., `Question 3 of 11 • 18%`), briefly confirm what you recorded (1 line), and ask **only `next_question.question`** with one short line reminding them they can say *"Not known"*, *"N/A"*, or *"Finish"* anytime.
+     3. **Ask ONLY ONE Question Per Turn**: Present a compact progress indicator (e.g., `Question 3 of 11 • 18%`), briefly confirm what you recorded (1 line), and copy **only `question_text`** word for word with one short line reminding them they can say *"Not known"*, *"N/A"*, or *"Finish"* anytime.
      4. **Finalizing & Generating Material**: When `status == "COMPLETE"` OR whenever the SME says *"that's all I know — rate us and generate the deliverables"*, call `record_finops_interview_response(response_status="finalize", finalize_and_generate=True)`. Present the objective Crawl/Walk/Run rating summary (explicitly listing any `Not Known` verification gaps and `N/A` exclusions), confirm the generated Word (`.docx`), PowerPoint (`.pptx`), and Excel (`.xlsx`) paths, and optionally include an inline `gauge` visual if helpful.
 
 B3. SAVED ASSESSMENT INTAKE / MISSING-FIELD CHECK:
@@ -77,6 +92,8 @@ C. OBJECTIVE / SUGGESTED MATURITY RATING (CRAWL / WALK / RUN):
      1. Call `suggest_finops_maturity_rating(interview_notes=...)` (pass the user's raw interview notes/answers as
         `interview_notes` if they shared any in the conversation; omit `json_content` so the tool automatically
         reads any saved partial/full `finops_data.json` too).
+        Start from the returned comparison_table and chart_block: copy both word for word, and add evidence
+        or advice below them instead of typing the scores into another table or chart.
      2. If the user also shared nuanced qualitative interview details that go beyond regex-extractable numbers,
         combine the deterministic tool output with transparent rubric reasoning (citing exact Crawl / Walk / Run
         criteria — NEVER inventing numbers or metrics the user didn't provide).
@@ -126,7 +143,8 @@ G. ASSESSMENT UPDATE / RECORDING CHAT RESULTS & CAPABILITY WEIGHTING REQUEST:
 G2. PROGRESS AGAINST A SAVED BASELINE (RE-ASSESSMENT):
    - "Save this as our Q1 baseline" -> call `save_finops_baseline(label=...)`.
    - "What has changed / improved since the baseline?" -> call `compare_finops_to_baseline(baseline_id=...)`, passing the
-     label the user named, or nothing for the most recent one. Use `list_finops_baselines` when asked what is saved.
+     label the user named, or nothing for the most recent one. Use `list_finops_baselines` when asked what is saved. Show the returned comparison_table and
+     comparison_chart word for word, and draw no other table or chart.
    - Before a re-assessment or a large update, if no baseline exists, offer once to save one: updating overwrites the
      previous state. Never save one without being asked.
    - Report ONLY what the comparison returned, and always include its `caveats`. `not_comparable` means captured on one

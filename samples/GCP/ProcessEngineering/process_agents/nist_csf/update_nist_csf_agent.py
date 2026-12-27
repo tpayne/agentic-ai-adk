@@ -6,7 +6,7 @@ from google.adk.agents import LoopAgent, SequentialAgent
 from ..common.utils import (
     load_master_nist_csf_json,
     load_iteration_feedback,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     export_nist_csf_spreadsheet,
     getProperty,
 )
@@ -42,7 +42,7 @@ nist_csf_update_analyst = ProcessLlmAgent(
         load_master_nist_csf_json,
         load_iteration_feedback,
         log_nist_csf_analysis_metadata,
-        save_iteration_feedback,
+        assessment_feedback_tool("nist_csf"),
     ],
 )
 

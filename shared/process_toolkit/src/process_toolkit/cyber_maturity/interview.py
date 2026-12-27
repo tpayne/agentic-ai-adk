@@ -18,6 +18,22 @@ from typing import Any, Dict, List, Optional, Set
 
 from process_toolkit import paths
 
+from process_toolkit.assessment.guards import set_other_assessment_aside
+from process_toolkit.assessment.interview_rules import (
+    REQUEST_RE as _REQUEST_RE,
+    STATUSES,
+    changes_scope as _changes_scope,
+    is_full_scope as _is_full_scope,
+    keeps_scope,
+    names_an_organization,
+    normalize_status,
+    organization_from_answer,
+    repeats_introduction,
+    status_in_words as _status_in_words,
+    strip_relay,
+    topic_hits,
+)
+
 from .areas import find_item, item_ids_in, record_area, resolve_areas, step_item_ids
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .parsing import kpi_range_issue, parse_kpi_value, parse_money_to_usd
@@ -103,10 +119,6 @@ def _scope_not_recognized(spec: CyberFrameworkSpec, scope_areas: Optional[List[s
         ),
         "next_question": None,
     }
-
-
-def _is_full_scope(name: Any) -> bool:
-    return bool(re.search(r"\b(?:full|all|entire|whole|complete|everything)\b", _normalize_scope_text(name)))
 
 
 def _step_has_captured_data(spec: CyberFrameworkSpec, step: Dict[str, Any], data: Dict[str, Any]) -> bool:
@@ -202,20 +214,8 @@ def interview_overview(spec: CyberFrameworkSpec, data: Dict[str, Any]) -> Option
     }
 
 
-def _set_other_assessment_aside(spec: CyberFrameworkSpec, data: Dict[str, Any], organization_name: str) -> Optional[Dict[str, Any]]:
-    """Starts from an empty assessment when the saved one belongs to another organization, and keeps that one as a baseline.
-
-    Otherwise the new organization would inherit the other one's KPIs, ratings and findings."""
-    saved = get_captured_organization_name(data)
-    old, new = _normalize_scope_text(saved), _normalize_scope_text(organization_name)
-    if not old or not new or old in new or new in old or not has_any_captured_assessment_data(spec, data):
-        return None
-    from process_toolkit.assessment.baselines import save_assessment_baseline
-
-    kept = save_assessment_baseline(spec.schema_type, f"{saved} before {organization_name.strip()} interview")
-    if kept.get("status") != "SUCCESS":
-        return None
-    return {"organization": saved, "baseline_id": kept.get("baseline_id"), "label": kept.get("label")}
+def _only_full(scope_areas: List[str]) -> bool:
+    return all(_is_full_scope(name) for name in scope_areas)
 
 
 def next_assessment_question(
@@ -226,6 +226,8 @@ def next_assessment_question(
     """Returns the single next outstanding guided-interview question for `spec`."""
     data = data if isinstance(data, dict) and data else load_master_json(spec)
     state = data.get("guided_interview_state") if isinstance(data.get("guided_interview_state"), dict) else {}
+    if scope_areas and _only_full(scope_areas) and keeps_scope(state, []):
+        scope_areas = None  # "what is left to ask?" does not widen an interview about some areas
     effective_scope = scope_areas if scope_areas else state.get("scope_areas")
     if scope_areas and list(scope_areas) != list(state.get("scope_areas") or []):
         refused = _scope_not_recognized(spec, scope_areas)
@@ -323,43 +325,6 @@ _NOTHING_RECORDED = (
     "answer_text and response_status answered, not_known or not_applicable, before you reply."
 )
 
-# How an answer opens when it declines the question, whatever response_status came with it.
-_NOT_KNOWN_RE = re.compile(r"\s*(?:not\s+known|unknown|not\s+sure|no\s+idea|(?:i|we)\s+(?:do\s+not|don['’]?t)\s+know)\b", re.IGNORECASE)
-_NOT_APPLICABLE_RE = re.compile(r"\s*(?:n\s*/\s*a|not\s+applicable|out\s+of\s+scope)\b", re.IGNORECASE)
-# A request about the interview itself, which is not an answer to one of its questions.
-_REQUEST_RE = re.compile(
-    r"\s*(?:please\s+)?(?:start|begin|resume|continue|restart|drive|conduct|run|walk\s+me|guide\s+me|let['’]?s\s+(?:start|begin|go|continue))\b"
-    r"|\bguided\s+(?:\S+\s+){0,5}(?:interview|self-assessment)\b|\bself-assessment\s+interview\b",
-    re.IGNORECASE,
-)
-
-
-# A wish about what the interview covers. Recorded as an answer, it became the annual security spend.
-_SCOPE_CHANGE_RE = re.compile(
-    r"\s*(?:(?:please|actually|instead|ok(?:ay)?|no|yes)[\s,]+)*(?:(?:can|could)\s+(?:you|we)\s+|let['’]?s\s+|i(?:['’]d|\s+would)?\s+(?:want|like)\s+(?:you\s+)?to\s+)?"
-    r"(?:also\s+)?(?:cover|include|add|switch|change|extend|expand|widen|broaden|narrow|limit|assess|do|use)\b",
-    re.IGNORECASE,
-)
-
-
-def _changes_scope(text: str, scope_areas: Optional[List[str]]) -> bool:
-    if not _SCOPE_CHANGE_RE.match(text) or re.search(r"\d\s*%|[$£€]", text):
-        return False
-    return bool(scope_areas) or bool(re.search(
-        r"\b(?:full|entire|whole|complete|all)\b[^.]*\b(?:framework|scope|assessment|domains|functions|areas|c2m2|csf)\b|\b(?:cover|assess|include)\s+everything\b", text, re.IGNORECASE,
-    ))
-
-
-# The line an orchestrating agent puts in front of a relayed reply; it is not part of the answer.
-_RELAY_RE = re.compile(r"\s*(?:reply\s+in\s+the\s+guided\s+interview\s+in\s+progress|(?:the\s+)?user\s+(?:replied|answered|said))\s*:\s*", re.IGNORECASE)
-
-
-def _status_in_words(text: str) -> str:
-    if _NOT_KNOWN_RE.match(text):
-        return "not_known"
-    return "not_applicable" if _NOT_APPLICABLE_RE.match(text) else "answered"
-
-
 def _question_after(spec: CyberFrameworkSpec, state: Dict[str, Any]) -> Dict[str, Any]:
     """The next question, to go with a result that says itself what was recorded."""
     nxt = next_assessment_question(spec, scope_areas=state.get("scope_areas") or None)
@@ -367,12 +332,6 @@ def _question_after(spec: CyberFrameworkSpec, state: Dict[str, Any]) -> Dict[str
     return nxt
 
 
-_STATUS_SYNONYMS = {
-    "answer": "answered",
-    "unknown": "not_known", "dont_know": "not_known", "don_t_know": "not_known", "unsure": "not_known",
-    "na": "not_applicable", "n_a": "not_applicable", "out_of_scope": "not_applicable",
-    "begin": "start", "started": "start", "complete": "finalize", "finish": "finalize", "finalise": "finalize",
-}
 _STEP_LISTS = ("answered_steps", "not_known_steps", "not_applicable_steps")
 
 
@@ -384,27 +343,9 @@ def _mark_step(state: Dict[str, Any], step_id: str, list_name: str) -> None:
         state[name] = [*steps, step_id] if name == list_name and step_id else steps
 
 
-def _organization_from_answer(text: str) -> str:
-    """The organization's name out of an answer such as "We are Acme Power, covering IT and OT"."""
-    first = re.split(r"[,;\n]|\.(?:\s|$)|\s+[-–—]\s+", text.strip(), maxsplit=1)[0]
-    lead = r"^(?:we\s+are|we're|this\s+is|it\s+is|(?:the\s+|our\s+)?(?:organi[sz]ation|company|legal)(?:\s+name)?(?:\s+is|\s*:)|the\s+name\s+is)\s+"
-    return re.sub(lead, "", first, flags=re.IGNORECASE).strip()
-
-
-def _names_an_organization(text: str) -> bool:
-    """False for a sentence about something else, such as "Vendor reviews happen at onboarding via questionnaires"."""
-    words = re.findall(r"[A-Za-z][\w'’-]*", _organization_from_answer(text))
-    return bool(words) and (len(words) <= 6 or sum(w[0].isupper() for w in words) * 2 >= len(words))
-
-
 def _topic_hits(spec: CyberFrameworkSpec, step: Dict[str, Any], text: str) -> int:
     """How many of the step's keywords, or IDs of the items it covers, the text mentions."""
-    words = f" {_normalize_scope_text(text)} "
-    hits = 0
-    for keyword in step.get("keywords") or ():
-        kw = _normalize_scope_text(keyword)
-        # "patch" also stands for "patched"; short codes such as "ot" must match exactly.
-        hits += bool(re.search(rf" {re.escape(kw.rstrip('y') if len(kw) > 4 else kw)}{'[a-z]*' if len(kw) > 3 else ''} ", words))
+    hits = topic_hits(step.get("keywords") or (), text)
     return hits + 3 * len(set(item_ids_in(spec, text)) & set(step_item_ids(spec, step)))
 
 
@@ -425,7 +366,7 @@ def _step_the_answer_is_about(
     if not text or sid == "culture_interviews" or (sid != "org_and_scope" and _topic_hits(spec, step, text)):
         return step
     setup = sid in ("org_and_scope", "spend_and_exposure")
-    if (sid == "org_and_scope" and status == "answered" and _names_an_organization(text)) or (sid == "spend_and_exposure" and parse_money_to_usd(text)):
+    if (sid == "org_and_scope" and status == "answered" and names_an_organization(text)) or (sid == "spend_and_exposure" and parse_money_to_usd(text)):
         return step
     done = {s for name in _STEP_LISTS for s in state.get(name) or []}
     scores = {
@@ -521,16 +462,15 @@ def record_interview_response(
 ) -> Dict[str, Any]:
     """Records one guided interview turn and returns the next question — or finalizes
     objective ratings and regenerates Word/PowerPoint/Excel deliverables."""
-    status_norm = re.sub(r"[^a-z]+", "_", str(response_status or "answered").strip().lower()).strip("_")
-    status_norm = _STATUS_SYNONYMS.get(status_norm, status_norm)
-    if status_norm not in ("start", "answered", "not_known", "not_applicable", "finalize"):
+    status_norm = normalize_status(response_status)
+    if status_norm not in STATUSES:
         return {"status": "ERROR", "error": f"Unsupported response_status '{response_status}'."}
 
     data = load_master_json(spec)
     if not isinstance(data, dict):
         data = load_template(spec)
 
-    answer_text = _RELAY_RE.sub("", answer_text or "", count=1) if _RELAY_RE.match(answer_text or "") else (answer_text or "")
+    answer_text = strip_relay(answer_text)
     if (
         status_norm == "answered" and "guided_interview_state" not in data and not (scope_areas or organization_name or step_id or finalize_and_generate)
         and get_captured_organization_name(data) and (responses_from_text(spec, answer_text) or item_scores_from_text(spec, answer_text))
@@ -542,7 +482,10 @@ def record_interview_response(
         )
         return {**res, "message": " ".join(filter(None, [res.get("message"), "No guided interview is in progress: report item_ratings and any warnings, and do not ask an interview question."]))}
     refused = _scope_not_recognized(spec, scope_areas)
-    set_aside = _set_other_assessment_aside(spec, data, organization_name) if status_norm == "start" and organization_name and not refused else None
+    set_aside = (
+        set_other_assessment_aside(spec.schema_type, get_captured_organization_name(data), organization_name, "interview")
+        if status_norm == "start" and organization_name and not refused and has_any_captured_assessment_data(spec, data) else None
+    )
     if set_aside:
         data = load_template(spec)
     under_way = bool((data.get("guided_interview_state") or {}).get("started_at"))
@@ -587,6 +530,8 @@ def record_interview_response(
             scope_areas = None
     if scope_areas and {d.key for d in spec.domains} <= set(resolve_areas(spec, scope_areas)[0]):
         scope_areas = ["full framework"]  # every area by name is the full framework, with its questions about the organization
+    if scope_areas and status_norm == "start" and under_way and not is_answer and not rescoped and _only_full(scope_areas) and keeps_scope(state, []):
+        scope_areas = None  # resumed with a full scope that the user did not ask for
     if scope_areas:
         state["scope_areas"] = list(scope_areas)
     if organization_name and organization_name.strip():
@@ -599,6 +544,12 @@ def record_interview_response(
     if status_norm == "answered" and answer_text and not (item_updates or dimension_updates or field_updates) and not parse_metrics_from_text(spec, answer_text):
         status_norm = _status_in_words(answer_text)
     logger.info("%s interview: response_status=%s taken as %s, step_id=%s", spec.short_name, response_status, status_norm, step_id or "(next open)")
+
+    if status_norm == "answered" and under_way and not (step_id or field_updates or item_updates or dimension_updates) and repeats_introduction(answer_text, saved_org):
+        asked = _question_after(spec, state)
+        if (asked.get("next_question") or {}).get("step_id") == "spend_and_exposure":
+            _save_raw_interview_state(spec, data)
+            return {**asked, "recorded_step": "org_and_scope", "message": "The organization and scope were already saved. Now ask next_question; it has not been answered."}
 
     # 1. Start mode
     if status_norm == "start":
@@ -616,7 +567,7 @@ def record_interview_response(
         _save_raw_interview_state(spec, data)
         nxt = _question_after(spec, state)
         return {**nxt, "action_status": "STARTED", "organization_name": get_captured_organization_name(data),
-                **({"previous_assessment_kept": {**set_aside, "message": f"The saved assessment of {set_aside['organization']} was kept as a baseline. Tell the user."}} if set_aside else {}),
+                **({"previous_assessment_kept": set_aside} if set_aside else {}),
                 **({"message": f"The scope is now: {', '.join(map(str, state['scope_areas']))}. Earlier answers are kept, and this was not an answer to a question."} if rescoped
                    else {"reminder": _NOTHING_RECORDED} if under_way else {})}
 
@@ -736,7 +687,7 @@ def record_interview_response(
         if about is not step:
             routed = {"routing_note": f"The answer was about {about['area_label']}, so it was recorded there. {step['area_label']} is still open."}
             step, step_id = about, about["step_id"]
-        elif step_id == "org_and_scope" and status_norm == "answered" and answer_text and not get_captured_organization_name(data) and not _names_an_organization(answer_text):
+        elif step_id == "org_and_scope" and status_norm == "answered" and answer_text and not get_captured_organization_name(data) and not names_an_organization(answer_text):
             return {
                 "status": "ORGANIZATION_NEEDED",
                 "message": "This answer does not name the organization, so nothing was recorded. Ask for its name, or send it as organization_name with this answer.",
@@ -826,7 +777,7 @@ def record_interview_response(
                             "notes": answer_text.strip(),
                         })
                     elif primary_tf == "document_metadata.organization_name":
-                        set_nested_val(data, primary_tf, _organization_from_answer(answer_text) or answer_text.strip())
+                        set_nested_val(data, primary_tf, organization_from_answer(answer_text) or answer_text.strip())
                     elif kpi in CYBER_OPERATIONAL_KPI_BENCHMARKS:
                         # A KPI holds a measurement; an answer without one stays in the notes only.
                         for path, said in _kpi_statements(step["target_fields"], answer_text):

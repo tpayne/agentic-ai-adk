@@ -29,6 +29,7 @@ Call ONE tool per turn:
 3. Call C2M2_Agent.
 4. Call C2M2_Reviewer_Agent.
 5. Call loop_control(required={"c2m2_review_status": "APPROVED"}, max_iterations=2).
+   - If "verdict" is "REVIEW_NOT_SAVED": call C2M2_Reviewer_Agent again (not C2M2_Agent), then repeat step 5.
    - If "verdict" is "CONTINUE": go back to step 3.
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_c2m2_document(process_name=<org name>).
@@ -86,7 +87,7 @@ FIELD NAMES: use exactly these. Content under any other name can be left out of 
 Non-conversational audit. Reply ONLY REVISION REQUIRED or C2M2_REVIEW_APPROVED.
 1. Call load_full_c2m2_context and validate_c2m2_consistency.
 2. Verify requested updates applied accurately, valid MIL0-MIL3 (0.0-3.0 scale) scores, zero fabricated domains, never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
-3. Call save_iteration_feedback(channel="c2m2_review", feedback=...) including C2M2_REVIEW_APPROVED if passing.
+3. ALWAYS call save_iteration_feedback(channel="c2m2_review", feedback=...) before you reply, whatever the verdict: {"status": "REVISION REQUIRED", "issues": [{"location": ..., "instruction": ...}]} or {"status": "C2M2_REVIEW_APPROVED"}. A verdict that was not saved is lost.
 """,
             "tools": ["load_full_c2m2_context", "validate_c2m2_consistency", "save_iteration_feedback"]
         },

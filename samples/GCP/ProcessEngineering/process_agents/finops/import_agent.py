@@ -3,6 +3,8 @@
 from google.adk.tools import AgentTool
 from google.genai import types
 
+from process_interface.assessment.agent_tools import restore_only
+
 from ..common.utils import (
     inspect_finops_directory_assets,
     load_directory_context,
@@ -35,7 +37,7 @@ finops_import_agent = ProcessLlmAgent(
         import_finops_assessment_spreadsheet,
         etl_merge_finops_extractions,
         validate_finops_json,
-        persist_final_finops_json,
+        restore_only(persist_final_finops_json),
         diagnose_finops_missing_fields,
         AgentTool(finops_chunk_extractor_agent),
     ],

@@ -170,6 +170,11 @@ def load_iteration_feedback(reset_data: bool = True, channel: str = "") -> Dict[
     return feedback
 
 
+def assessment_channel(pipeline: str, feedback: Any, channel: str = "") -> str:
+    """The mailbox for an assessment pipeline's message. Agents have left it out, which put the client's facts or a review where nobody reads."""
+    return channel or f"{pipeline}_{'analysis' if 'extracted_requirements' in str(feedback or '') else 'review'}"
+
+
 def save_iteration_feedback(feedback_data: Any, channel: str = "") -> str:
     """Normalizes a reviewer's payload, updates the cumulative approval
     state for any approval marker found in it, and writes the mailbox."""
@@ -192,6 +197,29 @@ def save_iteration_feedback(feedback_data: Any, channel: str = "") -> str:
             remember_source_facts(cyber_spec, processed_data)
         except Exception:
             logger.warning("Could not keep the intake facts (channel=%r).", channel, exc_info=True)
+
+    if channel in ("itsm_maturity_analysis", "finops_analysis"):
+        from process_toolkit.assessment.intake_facts import remember_intake_facts
+        from process_toolkit.schema.finops_json import load_master_finops_json
+        from process_toolkit.schema.itsm_maturity_json import load_master_itsm_maturity_json
+        try:
+            saved = load_master_finops_json() if channel == "finops_analysis" else load_master_itsm_maturity_json()
+            remember_intake_facts(channel.removesuffix("_analysis"), processed_data, saved)
+        except Exception:
+            logger.warning("Could not keep the intake facts (channel=%r).", channel, exc_info=True)
+
+    if channel in ("itsm_maturity_review", "finops_review"):
+        from process_toolkit.assessment.intake_facts import settle_review
+        try:
+            if channel == "finops_review":
+                from process_toolkit.finops.source_facts import FINOPS as framework
+                from process_toolkit.schema.finops_json import load_master_finops_json as load_saved
+            else:
+                from process_toolkit.itsm_maturity.source_facts import ITSM as framework
+                from process_toolkit.schema.itsm_maturity_json import load_master_itsm_maturity_json as load_saved
+            processed_data = settle_review(framework, processed_data, f"{channel.upper()}_APPROVED", load_saved())
+        except Exception:
+            logger.warning("Could not check the review against the saved assessment (channel=%r).", channel, exc_info=True)
 
     inner_status = processed_data.get("status") if isinstance(processed_data, dict) else None
 
