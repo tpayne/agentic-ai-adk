@@ -20,6 +20,7 @@ Provides:
 - persist_final_finops_json: Output writer with validation
 """
 
+import copy
 import json
 import logging
 import os
@@ -27,6 +28,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit.assessment.guards import restored_content
+from process_toolkit.assessment.views import coverage_table, rating_in_words
 from process_toolkit import paths
 from process_toolkit.schema.template_loader import load_template_file, validate_against_schema
 
@@ -663,7 +665,22 @@ def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]]) -> Di
         "guided_questions": guided_questions,
         "total_questions_remaining": len(guided_questions),
         "regulated_playbook_questions": regulated_playbook_questions,
+        "coverage_table": coverage_table([(area, area not in missing_areas) for area in _CORE_AREAS]),
+        **_saved_views(json_content),
     }
+
+
+# In the order diagnose_finops_missing_fields asks about them.
+_CORE_AREAS = (
+    "Assessment Scope & Organization", "Spend Magnitude", "Cost Allocation & Tagging", "Budgeting & Forecasting",
+    "Rate Optimization & Commitments", "Workload Optimization & Waste", "Unit Economics & Business Value", "Organizational Governance & Culture",
+)
+
+
+def _saved_views(data: Dict[str, Any]) -> Dict[str, Any]:
+    from process_toolkit.finops.update import _saved_views as views
+
+    return views(data)
 
 
 def _normalize_lens_totals_inplace(data: Dict[str, Any]) -> None:
@@ -699,6 +716,35 @@ def _load_saved_finops_json() -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
+def _sync_headline_score(data: Dict[str, Any]) -> None:
+    """Gives a saved overall score the value the report calculates. An agent typed 1.0 where every output showed 1.5."""
+    summary = data.get("executive_summary")
+    if not isinstance(summary, dict) or summary.get("maturity_score") is None:
+        return
+    from process_toolkit.docgen.finops_charts import resolve_finops_framework_profile
+
+    profile = resolve_finops_framework_profile(data)
+    if profile.get("has_maturity_scores"):
+        summary.update(maturity_score=profile["overall_current"], overall_maturity=profile["overall_current_maturity"])
+
+
+def persist_authored_finops_json(json_content: Any) -> str:
+    """persist_final_finops_json for JSON an agent wrote: ratings of a new assessment are tied to its intake facts."""
+    from process_toolkit.assessment.intake_facts import authored_message, ground_new_assessment, recommendations_from_roadmap
+    from process_toolkit.finops.source_facts import FINOPS
+
+    data = extract_valid_json(json_content) if isinstance(json_content, str) else json_content
+    if not isinstance(data, dict) or not data or data.get("literal_json_path"):
+        return persist_final_finops_json(json_content)
+    data = copy.deepcopy(data)
+    changes = ground_new_assessment(FINOPS, data)
+    recommendations_from_roadmap(data)
+    message = persist_final_finops_json(data)
+    if not message.startswith("SUCCESS"):
+        logger.warning("An authored assessment was not saved: %s", message[:600])
+    return authored_message(message, changes)
+
+
 def persist_final_finops_json(json_content: Any) -> str:
     """Validates and persists the final finops_data.json to the output directory.
 
@@ -708,10 +754,12 @@ def persist_final_finops_json(json_content: Any) -> str:
         logger.debug("persist_final_finops_json called with no content -- nothing to do.")
         return "INFO: No JSON content provided, so nothing has been done."
 
+    sent = json_content
     try:
         json_content = _restored(json_content)
     except ValueError as exc:
         return f"ERROR: Nothing was saved: {exc}"
+    is_restore = json_content is not sent
 
     if isinstance(json_content, str):
         try:
@@ -738,13 +786,15 @@ def persist_final_finops_json(json_content: Any) -> str:
     if not validation["valid"]:
         logger.info("FinOps assessment JSON failed validation, nothing persisted: %s", validation["issues"])
         return f"ERROR: JSON failed validation: {validation['issues']}"
+    if not is_restore:
+        _sync_headline_score(json_content)
 
     path = paths.output_path(FINOPS_JSON_FILENAME)
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(json_content, f, indent=2, ensure_ascii=False)
         logger.info("Persisted FinOps assessment JSON to %s.", path)
-        return f"SUCCESS: The file {path} was saved successfully."
+        return f"SUCCESS: The file {path} was saved successfully.{rating_in_words(json_content, 5)}"
     except Exception as e:
         logger.exception("Failed to write FinOps assessment JSON to %s.", path)
         return f"ERROR: Could not save FinOps assessment JSON: {e}"

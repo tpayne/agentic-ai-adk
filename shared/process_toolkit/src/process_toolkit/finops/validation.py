@@ -15,7 +15,8 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from process_toolkit.assessment.views import suggested_rating_views
-from process_toolkit.assessment.text_metrics import latest_value
+from process_toolkit.assessment.guards import self_assessment
+from process_toolkit.assessment.text_metrics import affirmed, latest_value
 
 # Single-source-of-truth maturity thresholds (1.0–5.0 scale) & framework metadata
 FINOPS_WALK_THRESHOLD: float = 2.3
@@ -430,6 +431,17 @@ def _compare_finops_objective_vs_subjective(
     return delta, "Broadly Aligned (Minor Variance)"
 
 
+_ALWAYS_ON_RE = re.compile(
+    r"(?:non[-\s]?prod\w*|dev\s*/\s*test|dev\s+and\s+test|development|test\s+environments?)[^.;\n]{0,60}(?:24\s*/\s*7|around\s+the\s+clock)", re.IGNORECASE
+)
+_NOT_ANY_MORE_RE = re.compile(r"\b(?:no\s+longer|not|used\s+to|stopped)\b", re.IGNORECASE)
+
+
+def _runs_around_the_clock(text: str) -> bool:
+    m = _ALWAYS_ON_RE.search(text or "")
+    return bool(m) and not _NOT_ANY_MORE_RE.search(m.group(0))
+
+
 def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, Any]]]:
     """Extracts conservative, rubric-backed evidence signals from free-form interview notes
     so consultants can get an objective Crawl/Walk/Run rating even before persisting JSON."""
@@ -442,10 +454,19 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
     def _add(dom: str, score: float, reason: str, conf: str = "Medium") -> None:
         signals.setdefault(dom, []).append({"score": score, "reason": reason, "confidence": conf})
 
+    from .update import _parse_metrics_from_text
+
+    stated = _parse_metrics_from_text(text)
+
+    def _stated(path: str) -> Optional[float]:
+        """A figure in front of its label ("61% of our spend is allocated"), which the patterns below do not find."""
+        value = str(stated.get(f"domains.{path}") or "").rstrip("%")
+        return float(value) if value else None
+
     # 1. Cost Allocation & Tagging
     m_tag = re.search(r"\b(?:tag(?:ging|ged|s)?\b|allocat(?:ed|ion))[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
-    if m_tag:
-        pct = latest_value(m_tag)
+    pct = latest_value(m_tag) if m_tag else _stated("cost_allocation_and_metadata.allocation_percentage")
+    if pct is not None:
         if pct >= 85:
             _add("cost_allocation_and_metadata", 4.5, f"Tagging/allocation reported at {pct:g}% (>=85% Run threshold)")
         elif pct >= 60:
@@ -461,15 +482,15 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
             _add("cost_allocation_and_metadata", 3.0, f"Unallocated spend is {pct:g}% (11–25% Walk threshold)")
         else:
             _add("cost_allocation_and_metadata", 1.5, f"Unallocated spend is {pct:g}% (>25% Crawl threshold)")
-    if re.search(r"manual(?:ly)?\s+(?:in\s+)?excel|spreadsheet\s+split|export\s+to\s+csv|monthly\s+pdf", low):
-        _add("cost_allocation_and_metadata", 1.5, "Manual Excel/CSV/PDF cost reporting indicates Crawl-level automation", "Low")
-    elif re.search(r"azure\s+policy\s+(?:deny|enforce)|scp\s+deny|automated\s+showback|automated\s+chargeback|focus\s+export", low):
+    if re.search(r"manual(?:ly)?\s+(?:in\s+(?:an?\s+)?)?(?:excel|spreadsheets?)|spreadsheet\s+split|export\s+to\s+csv|monthly\s+pdf", low):
+        _add("cost_allocation_and_metadata", 1.5, "Costs are split or reported by hand, such as in a spreadsheet (Crawl)", "Low")
+    elif affirmed(r"azure\s+policy\s+(?:deny|enforce)|scp\s+deny|automated\s+showback|automated\s+chargeback|focus\s+export", low):
         _add("cost_allocation_and_metadata", 4.2, "Automated policy enforcement / automated showback-chargeback indicates Run capability", "Medium")
 
     # 2. Forecasting & Budgeting
     m_var = re.search(r"(?:forecast\s+)?variance[^0-9%\n]{0,25}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
-    if m_var:
-        pct = latest_value(m_var)
+    pct = latest_value(m_var) if m_var else _stated("budgeting_and_forecasting.historical_variance_percentage")
+    if pct is not None:
         if pct <= 10:
             _add("budgeting_and_forecasting", 4.5, f"Forecast variance at {pct:g}% (<=10% Run threshold)")
         elif pct <= 20:
@@ -478,13 +499,13 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
             _add("budgeting_and_forecasting", 1.5, f"Forecast variance at {pct:g}% (>20% Crawl threshold)")
     if re.search(r"no\s+anomal|manual\s+anomal|email\s+alert\s+only|soft\s+alert", low):
         _add("budgeting_and_forecasting", 1.8, "Reactive/manual anomaly or soft-alert-only budget tracking (Crawl)", "Low")
-    elif re.search(r"automated\s+anomal|real[-\s]?time\s+anomal|automated\s+quota|driver[-\s]?based\s+forecast", low):
+    elif affirmed(r"automated\s+anomal|real[-\s]?time\s+anomal|automated\s+quota|driver[-\s]?based\s+forecast", low):
         _add("budgeting_and_forecasting", 4.2, "Automated anomaly response / driver-based forecasting (Run)", "Medium")
 
     # 3. Rate Optimization
     m_ri = re.search(r"\b(?:commitments?|ris?|reservations?|savings\s+plans?|cuds?)\b[^0-9%\n]{0,35}(\d+(?:\.\d+)?)\s*%", text, re.IGNORECASE)
-    if m_ri:
-        pct = latest_value(m_ri)
+    pct = latest_value(m_ri) if m_ri else _stated("rate_optimization.commitment_coverage_percentage")
+    if pct is not None:
         if pct >= 75:
             _add("rate_optimization", 4.5, f"Commitment coverage/utilization reported at {pct:g}% (>=75% Run threshold)")
         elif pct >= 40:
@@ -495,22 +516,27 @@ def _extract_finops_signals_from_notes(notes: str) -> Dict[str, List[Dict[str, A
         _add("rate_optimization", 1.5, "Mostly On-Demand / no active commitment portfolio (Crawl)", "Low")
 
     # 4. Workload Optimization
-    if re.search(r"automated\s+rightsiz|auto[-\s]?scal|spot\s+(?:instance|vm)|scheduled\s+(?:stop|shutdown)", low):
+    if affirmed(r"automated\s+rightsiz|auto[-\s]?scal|spot\s+(?:instance|vm)|scheduled\s+(?:stop|shutdown)", low):
         _add("workload_optimization", 3.8, "Automated rightsizing, scheduling, or Spot adoption reported (Walk/Run)", "Medium")
     elif re.search(r"rarely\s+rightsiz|never\s+rightsiz|ignore\s+advisor|manual\s+rightsiz|idle\s+resource", low):
         _add("workload_optimization", 1.8, "Manual/infrequent rightsizing or persistent idle resources (Crawl)", "Low")
 
+    if _runs_around_the_clock(text):
+        _add("workload_optimization", 1.5, "Non-production environments run 24/7 without a schedule (Crawl)")
+
     # 5. Unit Economics
     if re.search(r"no\s+unit\s+(?:cost|econom)|don'?t\s+track\s+(?:unit|cogs)|not\s+tracking\s+cogs", low):
         _add("unit_economics_and_kpis", 1.5, "No unit cost / COGS per customer or transaction tracked (Crawl)", "Low")
-    elif re.search(r"cost\s+per\s+(?:user|customer|transaction|build|request)|unit\s+econom.*dashboard|automated\s+cogs", low):
+    elif affirmed(r"cost\s+per\s+(?:user|customer|transaction|build|request)|unit\s+econom.*dashboard|automated\s+cogs", low):
         _add("unit_economics_and_kpis", 4.0, "Operational unit economics / COGS metrics actively tracked (Walk/Run)", "Medium")
 
     # 6. Governance & Culture
     if re.search(r"finance\s+only|engineering\s+(?:doesn'?t|never)\s+look|siloed\s+finops|one[-\s]?person\s+finops", low):
         _add("organizational_governance_and_culture", 1.7, "Siloed FinOps / low engineering engagement (Crawl)", "Low")
-    elif re.search(r"cross[-\s]?functional\s+finops|engineering\s+reviews?\s+weekly|finops\s+coe|embedded\s+champion", low):
+    elif affirmed(r"cross[-\s]?functional\s+finops|engineering\s+reviews?\s+weekly|finops\s+(?:coe|center\s+of\s+excellence)|embedded\s+champion", low):
         _add("organizational_governance_and_culture", 3.8, "Cross-functional FinOps CoE with active engineering cadence (Walk/Run)", "Medium")
+    elif re.search(r"finops\s+(?:coe|center\s+of\s+excellence)", low):
+        _add("organizational_governance_and_culture", 1.5, "No FinOps CoE in place (Crawl)", "Low")
 
     return signals
 
@@ -551,6 +577,8 @@ def suggest_finops_maturity_rating(
     domains_blk = data.get("domains") if isinstance(data.get("domains"), dict) else {}
 
     maturity_map = {"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}
+    own_ratings = self_assessment(data)
+    calculated_levels = False
     domain_ratings: List[Dict[str, Any]] = []
     unassessed_domains: List[str] = []
     weighted_pairs: List[tuple] = []
@@ -562,9 +590,12 @@ def suggest_finops_maturity_rating(
             cand = domains_blk.get(ak)
             if isinstance(cand, dict) and cand:
                 dom_dict = {**dom_dict, **cand}
-        subj_label = dom_dict.get("maturity") or dom_dict.get("maturity_level")
+        subj_label = own_ratings["domains"].get(dom_key) or dom_dict.get("maturity") or dom_dict.get("maturity_level")
         subj_score = _parse_finops_subjective_score(subj_label)
         subj_clean = str(subj_label).strip() if has_captured_value(subj_label) else None
+        if dom_key not in own_ratings["domains"] and dom_dict.get("evidence_confidence"):
+            subj_clean = subj_score = None  # our own rating, not a claim of the client's
+            calculated_levels = True
 
         scores: List[float] = []
         evidence_signals: List[str] = []
@@ -616,6 +647,12 @@ def suggest_finops_maturity_rating(
         for ns in note_signals.get(dom_key, []):
             scores.append(float(ns["score"]))
             evidence_signals.append(f"Interview Note: {ns['reason']}")
+
+        if dom_key == "workload_optimization" and not any("24/7" in s for s in evidence_signals) and _runs_around_the_clock(
+            f"{dom_dict.get('findings') or ''} {dom_dict.get('sme_interview_notes') or ''}"
+        ):
+            scores.append(1.5)
+            evidence_signals.append("Saved finding: non-production environments run 24/7 without a schedule (Crawl)")
 
         if not scores:
             unassessed_domains.append(dom_label)
@@ -704,6 +741,10 @@ def suggest_finops_maturity_rating(
     overall_score = compute_weighted_average(weighted_pairs)
     overall_rating = _finops_score_to_rating(overall_score) if overall_score is not None else "Crawl"
     es = data.get("executive_summary") if isinstance(data.get("executive_summary"), dict) else {}
+    if own_ratings.get("overall_maturity") or own_ratings.get("maturity_score"):
+        es = own_ratings
+    elif calculated_levels:
+        es = {}
     subj_ov_label = str(es["overall_maturity"]).strip() if has_captured_value(es.get("overall_maturity")) else None
     subj_ov_score: Optional[float] = None
     if isinstance(es.get("maturity_score"), (int, float)) and not isinstance(es.get("maturity_score"), bool):
@@ -739,6 +780,12 @@ def suggest_finops_maturity_rating(
         "unassessed_domains": unassessed_domains,
         "lens_summary": lens_summary,
     }
+    saved_score = (data.get("executive_summary") or {}).get("maturity_score") if isinstance(data.get("executive_summary"), dict) else None
+    if calculated_levels and isinstance(saved_score, (int, float)) and overall_score is not None and abs(saved_score - overall_score) > 0.05:
+        result["score_note"] = (
+            f"The report shows {saved_score:g}, because it scores each area at its level's standard value (Crawl 1.5, Walk 3.0, Run 4.5). "
+            f"{overall_score:g} averages the single pieces of evidence. Tell the user this in one sentence when you show both."
+        )
     return {**result, **suggested_rating_views("FinOps", "finops", 5, lambda v: "Run" if v >= 3.8 else "Walk" if v >= 2.3 else "Crawl", result)}
 
 
@@ -1595,7 +1642,7 @@ def detect_unsupported_benefit_claims(data: Dict[str, Any]) -> List[Dict[str, An
                 out.append({
                     "capability": name,
                     "claim": text.strip(": "),
-                    "message": f"{name}: \"{text.strip(': ')}\" gives no source. Add a basis, or describe the benefit without the figure or absolute.",
+                    "message": f"{name}: \"{text.strip(': ')}\" gives no source. Describe the benefit without the figure or absolute, or add a basis if the client's own material states it.",
                 })
     return out
 
@@ -1892,6 +1939,35 @@ def detect_savings_range_mismatches(data: Dict[str, Any]) -> List[Dict[str, Any]
     return out
 
 
+def _split_traceability_gaps(data: Dict[str, Any], gaps: List[Dict[str, Any]]) -> tuple:
+    """Traceability gaps as (links the author can add, with the IDs to use; gaps only the client can fill)."""
+    def ids(key: str, *names: str) -> List[str]:
+        rows = [r for r in data.get(key) or [] if isinstance(r, dict)]
+        return [str(next(r[n] for n in names if r.get(n))) for r in rows if any(r.get(n) for n in names)]
+
+    finding_ids = ids("observations_and_findings", "id", "finding_id")
+    unlinked = [g["id"] for g in gaps if "finding" in g["missing"]]
+    has_roadmap = any(get_captured_roadmap_phases(data).values())
+    fixes: List[str] = []
+    open_gaps: List[str] = []
+    for gap in gaps:
+        name, missing = gap["id"], gap["missing"]
+        if "finding" in missing and finding_ids:
+            fixes.append(f"{name} has no finding. Set its finding_id to the finding it answers: {', '.join(finding_ids)}.")
+        if "roadmap activity" in missing and has_roadmap:
+            fixes.append(f"{name} is not in the roadmap. Add recommendation_id \"{name}\" to the roadmap item that delivers it.")
+        if "recommendation" in missing:
+            text = f"{name} has no recommendation."
+            if unlinked:
+                fixes.append(f"{text} If one of {', '.join(unlinked)} answers it, set that recommendation's finding_id to \"{name}\".")
+            else:
+                open_gaps.append(text)
+        unsupplied = [m for m in missing if m in ("owner", "success measure")]
+        if unsupplied:
+            open_gaps.append(f"{name} has no {' or '.join(unsupplied)}.")
+    return fixes, open_gaps
+
+
 def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
     """Unified deterministic pre-generation consistency & quality gate for FinOps
     assessments (analogous to ITSM Maturity's consistency gate)."""
@@ -1915,14 +1991,19 @@ def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
     savings = compute_savings_position(data)
     unsupported = detect_unsupported_benefit_claims(data)
     gaps = detect_traceability_gaps(data)
+    # A new assessment could never pass its review: some of these asked for an owner, a success measure or a
+    # savings figure that the client had not given, which the author may not invent. Those are client_gaps.
     quality_checks: List[str] = []
+    client_gaps: List[str] = []
     if savings and savings["unscoped_low_usd"] > 0:
-        quality_checks.append(
+        client_gaps.append(
             f"Recommendations quantify ${savings['quantified_usd']:,.0f}/yr of a ${savings['range_low_usd']:,.0f}-"
-            f"${savings['range_high_usd']:,.0f}/yr range. Scope the rest or present it as unvalidated."
+            f"${savings['range_high_usd']:,.0f}/yr range. The report shows the rest as unvalidated."
         )
     quality_checks.extend(u["message"] for u in unsupported)
-    quality_checks.extend(g["message"] for g in gaps)
+    fixes, open_gaps = _split_traceability_gaps(data, gaps)
+    quality_checks.extend(fixes)
+    client_gaps.extend(open_gaps)
     timing = detect_overambitious_timing(data)
     ungated = detect_ungated_commitments(data)
     quality_checks.extend(i["message"] for i in timing + ungated)
@@ -1944,4 +2025,6 @@ def validate_finops_consistency(data: Dict[str, Any]) -> Dict[str, Any]:
         "overambitious_timing": timing,
         "ungated_commitments": ungated,
         "quality_checks": quality_checks,
+        "client_gaps": client_gaps,
+        "client_gaps_note": "Only the client can fill client_gaps, and the report already shows them. They are never a reason for a revision.",
     }

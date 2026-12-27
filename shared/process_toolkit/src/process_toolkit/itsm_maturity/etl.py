@@ -24,7 +24,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from process_toolkit.assessment.guards import restore_next_step
+from process_toolkit.assessment.guards import MERGE_AGAIN, dimension_scores_in, drop_unknown_levels, drop_unsupported_levels, record_self_assessment, restore_next_step
+from process_toolkit.itsm_maturity.taxonomy import ITSM_DIMENSION_KEYS, ITSM_DIMENSIONS
 from process_toolkit.schema.itsm_maturity_json import (
     load_itsm_maturity_template,
     persist_final_itsm_maturity_json,
@@ -38,13 +39,14 @@ from .spreadsheet import (
     parse_ticket_count,
 )
 from .taxonomy import (
+    MATURITY_LEVELS,
     ITSM_MATURITY_FRAMEWORK_VERSION,
     ITSM_MATURITY_STANDARD_REF,
     MATURITY_SCORE_MAP,
     domain_effective_weight,
     score_to_maturity_level,
 )
-from .validation import has_captured_value
+from .validation import OPERATIONAL_KPI_BENCHMARKS, _parse_numeric_kpi, has_captured_value, mirror_operational_kpis, saved_kpi_signals
 from .weights import compute_weighted_average, resolve_weights
 
 logger = logging.getLogger("ProcessArchitect.ItsmMaturityETL")
@@ -340,6 +342,73 @@ def _deep_merge_non_empty(base: Dict[str, Any], patch: Dict[str, Any]) -> None:
                 base[k] = copy.deepcopy(v)
 
 
+_OBSERVED_KPIS = {
+    "observed_fcr_pct": "first_contact_resolution_percentage",
+    "observed_sla_attainment_pct": "sla_attainment_percentage",
+    "observed_repeat_incident_pct": "repeat_incident_rate_percentage",
+    "observed_p1_mttr_minutes": "p1_mttr_minutes",
+    "observed_change_failure_rate_pct": "change_failure_rate_percentage",
+}
+
+
+def _settle_kpis(merged: Dict[str, Any], source_directory: str, conflicts: List[Dict[str, Any]]) -> None:
+    """Saves one value per KPI: the one measured in the ticket and change export, else the one in the service area.
+
+    CONFIRMED AS A REAL PRODUCTION BUG: files that stated 8% and 20% for the same rate left two values, the save was refused, and the import
+    agent saved a version of its own, without any of the checks below."""
+    observed: Dict[str, Tuple[float, str]] = {}
+    for name in sorted(os.listdir(source_directory)) if os.path.isdir(source_directory or "") else []:
+        if name.lower().endswith(".csv"):
+            for hint, value in _extract_csv_itsm_telemetry_hints(os.path.join(source_directory, name)).items():
+                if hint in _OBSERVED_KPIS:
+                    observed.setdefault(_OBSERVED_KPIS[hint], (float(value), name))
+    for block in ("operational_kpis", "service_management_domains"):
+        if not isinstance(merged.get(block), dict):
+            merged[block] = {}
+    kpis, domains = merged["operational_kpis"], merged["service_management_domains"]
+    for field, spec in OPERATIONAL_KPI_BENCHMARKS.items():
+        area = domains.get(spec["domain_data_key"])
+        saved = [v for v in (area.get(field) if isinstance(area, dict) else None, kpis.get(field)) if has_captured_value(v)]
+        value, name = observed.get(field, (saved[0] if saved else None, ""))
+        if value is None:
+            continue
+        number = _parse_numeric_kpi(value)
+        others = [v for v in saved if _parse_numeric_kpi(v) is None or number is None or abs(_parse_numeric_kpi(v) - number) > 0.1]
+        if saved and not others:
+            continue
+        if name and float(value).is_integer():
+            value = int(value)
+        kpis[field] = value
+        if isinstance(area, dict):
+            area[field] = value
+        for other in others[:1]:
+            conflicts.append({"field": f"operational_kpis.{field}", "existing_value": value, "conflicting_value": other, **({"measured_in": name} if name else {})})
+
+
+def _fill_from_workbooks(merged: Dict[str, Any], directory: str) -> None:
+    """Adds the answers of completed questionnaires in the folder that the extractions left out.
+
+    CONFIRMED AS A REAL PRODUCTION BUG: an agent dropped the CMDB discovery answer from the workbook but kept the rating that rests on it, so
+    the same area was Developing in one place and Defined in another."""
+    if not directory or not os.path.isdir(directory):
+        return
+    domains = merged.get("service_management_domains")
+    if not isinstance(domains, dict):
+        domains = merged["service_management_domains"] = {}
+    for name in sorted(os.listdir(directory)):
+        if not name.lower().endswith(".xlsx") or name.startswith("~$"):
+            continue
+        found = import_itsm_maturity_spreadsheet(file_path=os.path.join(directory, name), persist=False, seed_from_baseline=False)
+        answers = (found.get("data") or {}).get("service_management_domains") if found.get("status") == "SUCCESS" else None
+        for area, fields in (answers if isinstance(answers, dict) else {}).items():
+            domain = domains.setdefault(area, {}) if isinstance(fields, dict) else None
+            if not isinstance(domain, dict):
+                continue
+            for field, value in fields.items():
+                if field not in ("maturity", "findings", "recommendations") and has_captured_value(value) and not has_captured_value(domain.get(field)):
+                    domain[field] = value
+
+
 def etl_merge_itsm_maturity_extractions(
     extractions: List[Dict[str, Any]],
     source_directory: str = "",
@@ -389,6 +458,8 @@ def etl_merge_itsm_maturity_extractions(
         _record_conflicts(merged, ext)
         _deep_merge_non_empty(merged, ext)
 
+    _fill_from_workbooks(merged, source_directory)
+
     chunk_coverage_warning: Optional[str] = None
     if expected_chunk_count is not None and len(valid_extractions) < int(expected_chunk_count):
         chunk_coverage_warning = (
@@ -418,6 +489,27 @@ def etl_merge_itsm_maturity_extractions(
     # Recalculate multi-question domain maturities and composite score
     from .update import _recalculate_maturities_and_score
 
+    drop_unknown_levels(merged, "service_management_domains", MATURITY_LEVELS)
+    record_self_assessment(merged, valid_extractions, "service_management_domains", MATURITY_LEVELS, source_directory)
+    _settle_kpis(merged, source_directory, conflicts_detected)
+    mirror_operational_kpis(merged)
+    figures = saved_kpi_signals(merged)
+    drop_unsupported_levels(merged, "service_management_domains", source_directory, figures)
+    stated = dimension_scores_in(source_directory, dict(zip(ITSM_DIMENSIONS, ITSM_DIMENSION_KEYS)))
+    if stated:
+        names = {row["practice"].lower() for row in stated}
+        others = [r for r in merged.get("dimension_assessments") or [] if isinstance(r, dict) and str(r.get("practice") or "").strip().lower() not in names]
+        merged["dimension_assessments"] = stated + [r for r in others if isinstance(r.get("current_dimensions"), dict)]
+    _recalculate_maturities_and_score(merged)
+    # An area with figures but no rating takes the level they suggest. Left unrated, one answered area decided the overall score.
+    domains = merged.get("service_management_domains") or {}
+    for area, found in figures.items():
+        domain = domains.get(area)
+        if isinstance(domain, dict) and not domain.get("maturity"):
+            domain.update(maturity=score_to_maturity_level(sum(s["score"] for s in found) / len(found)), evidence_confidence="Low")
+    for domain in domains.values():  # marks these levels as calculated, so that they are not shown as the client's own rating
+        if isinstance(domain, dict) and domain.get("maturity") and not domain.get("evidence_confidence"):
+            domain["evidence_confidence"] = "Medium"
     _recalculate_maturities_and_score(merged)
 
     val = validate_itsm_maturity_json(merged)
@@ -425,8 +517,12 @@ def etl_merge_itsm_maturity_extractions(
     if persist and val["valid"]:
         persisted_msg = persist_final_itsm_maturity_json(merged)
 
+    saved = persisted_msg.startswith("SUCCESS")
+    if persist and not saved:
+        logger.warning("An ITSM import was not saved: %s", (persisted_msg or "; ".join(map(str, val["issues"])))[:600])
     return {
-        "status": "SUCCESS" if val["valid"] else "VALIDATION_WARNING",
+        "status": "VALIDATION_WARNING" if not val["valid"] else "SUCCESS" if saved or not persist else "ERROR",
+        **({"next_step": MERGE_AGAIN} if persist and not saved else {}),
         "merged_chunks": len(valid_extractions),
         "expected_chunk_count": expected_chunk_count,
         "chunk_coverage_warning": chunk_coverage_warning,

@@ -189,3 +189,31 @@ def test_commitment_purchase_needs_baseline_and_exposure_checks():
 ])
 def test_printed_savings_add_up_by_hand(value, text):
     assert v.format_savings_usd(value) == text
+
+
+def test_review_only_asks_for_what_the_author_can_fix():
+    """A new assessment that gives no savings range, owners or measures must still be able to pass its review."""
+    data = {
+        "executive_summary": {"annual_cloud_spend_estimate": "$6,500,000", "annual_cloud_spend_usd": 6_500_000, "estimated_savings_percentage": "10-15%"},
+        "capabilities": [{"capability": "Rate Optimization", "benefits": [{"title": "Lower rates", "detail": "Lower unit cost for steady usage"}]}],
+        "observations_and_findings": [{"id": "F-1", "title": "Low coverage"}],
+        "actionable_recommendations": [{"id": "R-1", "title": "Rightsize compute", "action_plan": ["Review usage"]}],
+        "roadmap": {"phase_1": [{"action": "Review compute usage"}]},
+    }
+    result = v.validate_finops_consistency(data)
+    checks = " ".join(result["quality_checks"])
+    assert "Set its finding_id to the finding it answers: F-1" in checks and 'Add recommendation_id "R-1"' in checks
+    assert "owner" not in checks and "$650,000" not in checks
+    assert any("$650,000" in g for g in result["client_gaps"]) and any("owner" in g for g in result["client_gaps"])
+
+    data["actionable_recommendations"][0]["finding_id"] = "F-1"
+    data["roadmap"]["phase_1"][0]["recommendation_id"] = "R-1"
+    assert v.validate_finops_consistency(data)["quality_checks"] == []
+
+
+def test_savings_range_with_one_percent_sign():
+    from process_toolkit.finops.spreadsheet import parse_savings_pct_range
+
+    for text in ("10-15%", "10 – 15 %", "10 to 15%", "10% - 15%"):
+        assert parse_savings_pct_range(text) == (10.0, 15.0), text
+    assert parse_savings_pct_range("15% ($4.4M-$5.9M/yr)") == (15.0, 15.0)

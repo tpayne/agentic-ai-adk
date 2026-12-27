@@ -12,6 +12,7 @@ Framework & Trademark Notice:
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit.assessment.guards import issue_text, restored_content
+from process_toolkit.assessment.views import coverage_table, rating_in_words
 from process_toolkit import paths
 from process_toolkit.itsm_maturity.taxonomy import (
     ITSM_MATURITY_FRAMEWORK_VERSION,
@@ -277,6 +279,12 @@ def validate_itsm_maturity_json(json_content: Any) -> Dict[str, Any]:
     return {"valid": len(issues) == 0, "issues": issues}
 
 
+def _saved_views(data: Dict[str, Any]) -> Dict[str, Any]:
+    from process_toolkit.itsm_maturity.update import _saved_views as views
+
+    return views(data)
+
+
 def diagnose_itsm_maturity_missing_fields(
     json_content: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
@@ -374,6 +382,8 @@ def diagnose_itsm_maturity_missing_fields(
         "total_areas": len(checks),
         "missing_areas": missing_areas,
         "guided_questions": guided_questions,
+        "coverage_table": coverage_table([(name, done) for name, done, _, _ in checks]),
+        **_saved_views(json_content),
     }
 
 
@@ -400,8 +410,33 @@ def extract_valid_json(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def persist_authored_itsm_maturity_json(json_content: Any) -> str:
+    """persist_final_itsm_maturity_json for JSON an agent wrote: ratings of a new assessment are tied to its intake facts."""
+    from process_toolkit.assessment.intake_facts import areas_follow_rows, authored_message, ground_new_assessment, recommendations_from_roadmap, tidy_authored_areas
+    from process_toolkit.itsm_maturity.source_facts import ITSM
+    from process_toolkit.itsm_maturity.taxonomy import MATURITY_LEVELS, align_practice_ids
+    from process_toolkit.itsm_maturity.validation import _ITSM_DOMAIN_KEY_LABELS, score_to_maturity_level
+
+    data = extract_valid_json(json_content) if isinstance(json_content, str) else json_content
+    if not isinstance(data, dict) or data.get("literal_json_path"):
+        return persist_final_itsm_maturity_json(json_content)
+    data = copy.deepcopy(data)
+    align_practice_ids(data)
+    tidy_authored_areas(data, "service_management_domains", tuple(_ITSM_DOMAIN_KEY_LABELS), score_to_maturity_level, MATURITY_LEVELS)
+    changes = ground_new_assessment(ITSM, data)
+    areas_follow_rows(ITSM, data)
+    recommendations_from_roadmap(data)
+    message = persist_final_itsm_maturity_json(data)
+    if not message.startswith("SUCCESS"):
+        logger.warning("An authored assessment was not saved: %s", message[:600])
+    return authored_message(message, changes)
+
+
 def persist_final_itsm_maturity_json(json_content: Any) -> str:
     """Validates and persists `itsm_maturity_data.json` into the active output directory."""
+    from process_toolkit.itsm_maturity.taxonomy import align_practice_ids
+    from process_toolkit.itsm_maturity.validation import mirror_operational_kpis
+
     try:
         json_content = _restored(json_content)
     except ValueError as exc:
@@ -420,6 +455,10 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
     json_content.setdefault("framework_version", ITSM_MATURITY_FRAMEWORK_VERSION)
     json_content.setdefault("standard_reference", ITSM_MATURITY_STANDARD_REF)
 
+    renumbered = align_practice_ids(json_content)
+    if renumbered:
+        logger.info("ITSM practices renumbered by name: %s", "; ".join(renumbered))
+    mirror_operational_kpis(json_content)
     val = validate_itsm_maturity_json(json_content)
     if not val["valid"]:
         return f"ERROR: ITSM maturity JSON validation failed: {'; '.join(map(issue_text, val['issues']))}"
@@ -445,4 +484,5 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(json_content, f, indent=2, ensure_ascii=False)
     logger.info("Persisted validated ITSM maturity JSON to %s", out_path)
-    return f"SUCCESS: Persisted validated ITSM maturity assessment to {out_path}"
+    rating = rating_in_words(json_content, 5)
+    return f"SUCCESS: Persisted validated ITSM maturity assessment to {out_path}{'.' + rating if rating else ''}"

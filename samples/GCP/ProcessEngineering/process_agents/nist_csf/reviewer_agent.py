@@ -1,10 +1,13 @@
 # process_agents/nist_csf/reviewer_agent.py
 
+from process_interface.assessment.agent_tools import saved_first
+
 from ..common.utils import (
+    load_master_nist_csf_json,
     diagnose_nist_csf_missing_fields,
     load_full_nist_csf_context,
     persist_final_nist_csf_json,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     validate_nist_csf_consistency,
     validate_saved_nist_csf_json,
 )
@@ -21,7 +24,7 @@ nist_csf_reviewer_agent = ProcessLlmAgent(
     tools=[
         load_full_nist_csf_context,
         validate_saved_nist_csf_json,
-        validate_nist_csf_consistency,
+        saved_first(validate_nist_csf_consistency, load_master_nist_csf_json),
         diagnose_nist_csf_missing_fields,
         persist_final_nist_csf_json,
     ],
@@ -34,5 +37,6 @@ nist_csf_loop_reviewer_agent = ProcessLlmAgent(
         "compliance, and 1-4 Tier / 0-4 5-dimension scoring integrity."
     ),
     instruction_file="nist_csf/reviewer_agent.txt",
-    tools=[load_full_nist_csf_context, validate_nist_csf_consistency, save_iteration_feedback],
+    tools=[load_full_nist_csf_context, saved_first(validate_nist_csf_consistency, load_master_nist_csf_json), assessment_feedback_tool("nist_csf")],
+    output_key="nist_csf_review_verdict",  # read by the stop controller when the verdict was not saved
 )

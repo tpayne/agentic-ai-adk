@@ -99,6 +99,7 @@ Present a clear, plain-language summary (no raw JSON dump):
 2. **ETL Summary**: Organization, cloud scope, spend figures extracted, populated FinOps domains,
    and calculated weighted maturity score (strictly across captured domains).
 3. **Cross-Asset Conflicts / Discrepancies**: Explicitly call out any `conflicts_detected` (e.g.
+   If the merge returns coverage_note, report it as written; the figure it names is the one that counts.
    where a baseline self-assessment conflicts with billing CSV evidence or another document).
 4. **Remaining Assessment Gaps**: Report `completion_percentage` and `missing_areas` so the user
    knows what still needs validation or interview follow-up.

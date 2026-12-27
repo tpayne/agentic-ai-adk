@@ -18,7 +18,7 @@ from ..common.utils import (
     load_directory_context,
     load_requirements_summary,
     load_master_finops_json,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     getProperty,
 )
 from ..common.utils_agent import acquire_pipeline_lock_for_turn
@@ -123,6 +123,6 @@ finops_analysis_agent = ProcessLlmAgent(
         load_directory_context,
         load_requirements_summary,
         load_master_finops_json,
-        save_iteration_feedback,
+        assessment_feedback_tool("finops"),
     ],
 )

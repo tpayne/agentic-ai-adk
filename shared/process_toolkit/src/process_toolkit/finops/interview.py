@@ -18,8 +18,12 @@ import re
 from typing import Any, Dict, List, Optional
 
 from process_toolkit import paths
-from process_toolkit.assessment.guards import set_other_assessment_aside
-from process_toolkit.assessment.interview_rules import STATUSES, Scope, normalize_status, read_scope, read_turn, scope_not_recognized
+from process_toolkit.assessment.ratings import mark_calculated_ratings
+from process_toolkit.assessment.guards import flatten_sections, set_other_assessment_aside
+from process_toolkit.assessment.interview_rules import (
+    SCOPE_KEPT, keeps_scope, ORGANIZATION_NEEDED, STATUSES, Scope, baseline_answer, names_an_organization, normalize_status, organization_from_answer, question_text, read_scope,
+    read_turn, repeats_introduction, scope_not_recognized, setup_note, step_answered,
+)
 from process_toolkit.schema.finops_json import (
     FINOPS_JSON_FILENAME,
     load_finops_template,
@@ -223,6 +227,21 @@ FINOPS_INTERVIEW_STEPS: List[Dict[str, Any]] = [
 
 _FINOPS_STEP_BY_ID: Dict[str, Dict[str, Any]] = {s["step_id"]: s for s in FINOPS_INTERVIEW_STEPS}
 
+# Words that show which question an answer is about.
+_STEP_KEYWORDS: Dict[str, tuple] = {
+    "org_and_scope": (),
+    "spend_baseline": ("annual spend", "cloud spend", "monthly spend", "cloud bill", "savings goal"),
+    "cost_allocation": ("tag", "tagging", "allocation", "showback", "chargeback", "cost center", "unallocated"),
+    "budgeting_forecasting": ("budget", "forecast", "anomaly", "variance"),
+    "rate_optimization": ("commitment", "reserved instance", "ri", "ris", "savings plan", "cud", "cuds", "enterprise discount"),
+    "workload_optimization": ("rightsize", "rightsizing", "idle", "orphan", "non prod", "schedule", "spot", "autoscaling"),
+    "unit_economics": ("unit economics", "unit cost", "cost per", "business value"),
+    "network_and_transfer": ("network", "egress", "data transfer", "nat gateway", "cdn", "private endpoint"),
+    "governance_and_culture": ("governance", "culture", "operating model", "finops team", "accountability", "policy"),
+    "ai_and_data": ("ai", "gpu", "llm", "token", "databricks", "snowflake", "data platform", "machine learning"),
+    "sustainability": ("carbon", "sustainability", "emissions"),
+}
+
 
 def _step_has_captured_data(step: Dict[str, Any], data: Dict[str, Any]) -> bool:
     sid = step["step_id"]
@@ -305,7 +324,8 @@ def next_finops_assessment_question(
     scope = _read_scope(scope_areas)
     if scope.unknown and not scope.areas:
         return scope_not_recognized("FinOps", scope.unknown, _available_areas())
-    active_scope = list(scope.areas if scope.areas is not None else state.get("scope_areas") or [])
+    kept_scope = keeps_scope(state, scope.areas)
+    active_scope = list(scope.areas if scope.areas is not None and not kept_scope else state.get("scope_areas") or [])
     unknown_steps = state.get("unknown_steps") or {}
     na_steps = set(state.get("not_applicable_steps") or [])
     notes_by_step = state.get("notes_by_step") or {}
@@ -351,6 +371,7 @@ def next_finops_assessment_question(
             "step_number": handled + 1,
             "total_steps": total,
         }
+        next_q["question_text"] = question_text(next_q)
 
     return {
         "status": "ASK_NEXT" if next_q else "COMPLETE",
@@ -366,12 +387,15 @@ def next_finops_assessment_question(
             "total_scoped": total,
             "percent_done": pct,
         },
+        **({"question_text": next_q["question_text"]} if next_q else {}),
         "next_question": next_q,
         "answered_areas": answered,
         "unknown_areas": unknown,
         "not_applicable_areas": not_applicable,
         "remaining_areas": [s["area_label"] for s in remaining],
+        "open_step_ids": [s["step_id"] for s in remaining],
         "ready_to_finalize": ready,
+        **({"scope_note": SCOPE_KEPT} if kept_scope else {}),
         "guidance_hint": (
             "Ask ONLY this one focused question (or confirm scope if just starting). "
             "Remind the user lightly they can answer with what they know, say 'Not known' to flag "
@@ -421,7 +445,8 @@ def record_finops_interview_response(
         if set_aside:
             data = load_finops_template()
 
-    open_step = (next_finops_assessment_question(data=data).get("next_question") or {}).get("step_id")
+    outstanding = next_finops_assessment_question(data=data)
+    open_step = (outstanding.get("next_question") or {}).get("step_id")
     turn = read_turn(
         status_norm, answer_text, scope_areas if not scope_areas or scope.unknown else scope.areas,
         under_way=bool((data.get("assessment_interview_state") or {}).get("started_at")),
@@ -430,12 +455,35 @@ def record_finops_interview_response(
         has_metrics=bool(_parse_metrics_from_text(answer_text)) if answer_text else False,
     )
     status_norm, answer_text = turn.status, turn.answer
+    if status_norm == "answered" and open_step == "spend_baseline" and step_id in ("", open_step) and not turn.scope_areas and repeats_introduction(answer_text, get_captured_organization_name(data)):
+        return {
+            **next_finops_assessment_question(data=data), "action": "RECORDED", "recorded_step": "org_and_scope", "response_status": status_norm, "recorded_fields": [],
+            "message": "The organization and scope were already saved. Now ask next_question; it has not been answered.",
+        }
     scope = _read_scope(turn.scope_areas)
     if scope.unknown and not scope.areas:
         return {**scope_not_recognized("FinOps", scope.unknown, _available_areas()), "saved": False}
+    field_updates = flatten_sections(field_updates, data)
     problems = unused_fields(field_updates, data)
     if problems:
         return {"status": "ERROR", "message": "ERROR: Nothing was saved. " + "; ".join(problems), "recorded_fields": []}
+
+    notes: Dict[str, str] = {}
+    if status_norm in ("answered", "not_known", "not_applicable"):
+        asked = step_id or open_step
+        about = step_answered(asked, answer_text, status_norm, outstanding.get("open_step_ids") or [], _STEP_KEYWORDS, "spend_baseline")
+        if about != asked:
+            labels = {s["step_id"]: s["area_label"] for s in FINOPS_INTERVIEW_STEPS}
+            notes["routing_note"] = f"The answer was about {labels[about]}, so it was recorded there. {labels.get(asked, asked)} is still open."
+        step_id = about or ""
+        if step_id == "org_and_scope" and status_norm == "answered" and not (organization_name or get_captured_organization_name(data)):
+            named = organization_from_answer(answer_text) if names_an_organization(answer_text) else ""
+            if named:
+                organization_name = named
+            elif not (field_updates or {}).get("document_metadata.organization_name"):
+                return dict(ORGANIZATION_NEEDED)
+        started = bool((data.get("assessment_interview_state") or {}).get("started_at"))
+        notes.update(setup_note(str(organization_name or (field_updates or {}).get("document_metadata.organization_name") or get_captured_organization_name(data) or ""), started))
 
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
     state = data.setdefault("assessment_interview_state", {})
@@ -475,13 +523,18 @@ def record_finops_interview_response(
             "action": "STARTED",
             "recorded_step": "start",
             "recorded_fields": recorded_fields,
+            **({"annual_spend": (
+                "No annual spend is saved. If the user's message states one, save it before you ask the question: call this tool again "
+                "with response_status=start and only field_updates={\"executive_summary.annual_cloud_spend_estimate\": \"<amount>\"}."
+            )} if not (data.get("executive_summary") or {}).get("annual_cloud_spend_estimate") else {}),
             **({"unrecognized_scope_areas": scope.unknown} if scope.unknown else {}),
             **({"previous_assessment_kept": set_aside} if set_aside else {}),
+            **({"scope_note": SCOPE_KEPT} if turn.kept_scope else {}),
             **({"message": "The interview's scope was changed. Earlier answers are kept, and this was not an answer to a question."} if turn.rescoped else {}),
         }
 
     if status_norm == "not_known":
-        sid = step_id or (next_finops_assessment_question(data=data).get("next_question") or {}).get("step_id") or "unspecified"
+        sid = step_id or open_step or "unspecified"
         step = _FINOPS_STEP_BY_ID.get(sid)
         state["unknown_steps"][sid] = {
             "area_label": step["area_label"] if step else sid,
@@ -492,7 +545,7 @@ def record_finops_interview_response(
         _save_interview_json_safe(data)
 
     elif status_norm == "not_applicable":
-        sid = step_id or (next_finops_assessment_question(data=data).get("next_question") or {}).get("step_id") or ""
+        sid = step_id or open_step or ""
         step = _FINOPS_STEP_BY_ID.get(sid)
         if sid and sid not in state["not_applicable_steps"]:
             state["not_applicable_steps"].append(sid)
@@ -503,12 +556,18 @@ def record_finops_interview_response(
 
     elif status_norm == "answered":
         ratings_before = _snapshot_ratings(data)
-        sid = step_id or (next_finops_assessment_question(data=data).get("next_question") or {}).get("step_id") or ""
+        sid = step_id or open_step or ""
         step = _FINOPS_STEP_BY_ID.get(sid)
         if answer_text:
             for k, v in _parse_metrics_from_text(answer_text).items():
                 _set_nested_val(data, k, v)
                 recorded_fields.append(k)
+        if sid == "spend_baseline":
+            for k, v in baseline_answer(answer_text).items():
+                path = {"spend": "executive_summary.annual_cloud_spend_estimate"}.get(k)
+                if path and path not in recorded_fields and path not in (field_updates or {}):
+                    _set_nested_val(data, path, v)
+                    recorded_fields.append(path)
         if field_updates:
             for k, v in field_updates.items():
                 _set_nested_val(data, k, v)
@@ -547,6 +606,7 @@ def record_finops_interview_response(
                 recorded_fields.extend(_upsert_finops_list_records(data, "observations_and_findings", findings_to_add, "FIND"))
 
         _recalculate_maturities_and_score(data, ratings_before, recorded_fields)
+        mark_calculated_ratings(data, "domains", ratings_before, recorded_fields)
         state["status"] = "in_progress"
         save_message = _save_interview_json_safe(data)
         if save_message.startswith("ERROR:"):
@@ -626,6 +686,7 @@ def record_finops_interview_response(
     return {
         **nxt,
         "action": "RECORDED",
+        **notes,
         "recorded_step": step_id or (step["step_id"] if step else ""),
         "response_status": status_norm,
         "recorded_fields": recorded_fields,

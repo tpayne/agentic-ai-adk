@@ -17,12 +17,15 @@ from .utils import (
 )
 
 from process_interface.loop_control import (
+    ask_for_assessment_once,
     evaluate_loop_stop,
     load_counter,
     save_counter,
     reset_counter,
     load_approval_state,
+    unsaved_review,
 )
+from process_interface.feedback.iteration_feedback import save_iteration_feedback
 from process_interface.run_lock import (
     acquire_pipeline_lock,
     release_pipeline_lock,
@@ -376,6 +379,23 @@ def _default_required_approvals() -> dict:
     return required
 
 
+def _save_spoken_verdict(tool_context: ToolContext, required: dict) -> None:
+    """Saves the verdict of a reviewer that only answered it. Without this an approved assessment was revised again."""
+    channel = unsaved_review(required)
+    if not channel:
+        return
+    state = getattr(tool_context, "state", None)
+    spoken = state.get(f"{channel}_verdict") if hasattr(state, "get") else None
+    if not isinstance(spoken, str) or not spoken.strip():
+        logger.warning("The reviewer saved no verdict to channel %s", channel)
+        return
+    state[f"{channel}_verdict"] = ""  # it counts for this pass only
+    verdict = spoken.strip(" \n`*.")
+    if verdict in ("REVISION REQUIRED", f"{channel.upper()}_APPROVED"):
+        save_iteration_feedback({"status": verdict, "issues": []}, channel=channel)
+        logger.warning("The reviewer did not save its verdict; saved %r to channel %s", verdict, channel)
+
+
 _STOP_MESSAGES = {
     "HARD_STOP": "Hard stop condition met via loopHardStop property — exiting loop.",
     "APPROVED": "All approvals present — exiting loop.",
@@ -417,9 +437,14 @@ def _build_stop_if_ready(required_keys_fn):
         max_iterations = int(getProperty("loopIterations", default=2))
         hard_stop = str(getProperty("loopHardStop", default=False)).lower() in ("1", "true", "yes", "on")
 
+        if not hard_stop and ask_for_assessment_once(required_keys_fn(), load_counter()):
+            return "Continue with loop — the author saved no assessment, so there was nothing to review. Its facts are in its mailbox again."
+
         loop_count = load_counter() + 1
         save_counter(loop_count)
         logger.debug(f"Stop Controller loop count = {loop_count} / {max_iterations}")
+
+        _save_spoken_verdict(tool_context, required_keys_fn())
 
         # Approval-state stop is checked BEFORE the max-iteration stop: the
         # reviewer's own turn (which writes approval.json) always runs

@@ -77,7 +77,7 @@ from process_toolkit.finops.weights import (
     compute_weighted_average,
     resolve_weights,
 )
-from process_toolkit.assessment.guards import other_organization_in_workbook, set_other_assessment_aside
+from process_toolkit.assessment.guards import merged_value, other_organization_in_workbook, set_other_assessment_aside, with_both_percent_signs
 from process_toolkit.schema.finops_json import (
     load_finops_template,
     load_master_finops_json,
@@ -4079,7 +4079,7 @@ def _set_nested_val(data: Dict[str, Any], path: Optional[str], val: Any) -> None
         if part not in curr or not isinstance(curr[part], dict):
             curr[part] = {}
         curr = curr[part]
-    curr[parts[-1]] = val
+    curr[parts[-1]] = merged_value(curr.get(parts[-1]), val)
 
 
 _COVER_PAGE_FIELDS: List[Tuple[str, str]] = [
@@ -4680,6 +4680,7 @@ def parse_savings_pct_range(val: Any) -> Tuple[Optional[float], Optional[float]]
     text = str(val or "").strip()
     if not text:
         return (None, None)
+    text = with_both_percent_signs(text)
     pcts = [float(m) for m in re.findall(r"(\d+(?:\.\d+)?)\s*%", text)]
     pcts = [p for p in pcts if 0.0 <= p <= 100.0]
     if not pcts:
@@ -4781,6 +4782,8 @@ def _eval_numeric_maturity_formula(
     """
     if norm_num is None or not math.isfinite(norm_num):
         return None
+    if str(item.get("target_field") or "").endswith("average_cpu_utilization") and re.search(r"non[-\s]?prod", str(raw_value or ""), re.IGNORECASE):
+        return None  # the thresholds are for production
     formula = str(item.get("maturity_formula") or "").strip()
     is_pct_formula = "%" in str(item.get("metric_type") or "") or "I{row}*100" in formula or "H{row}*100" in formula
     if assume_decimal_pct is None:

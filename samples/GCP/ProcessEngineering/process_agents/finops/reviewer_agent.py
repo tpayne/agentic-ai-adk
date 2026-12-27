@@ -1,10 +1,13 @@
 # process_agents/finops/reviewer_agent.py
 
+from process_interface.assessment.agent_tools import saved_first
+
 from ..common.utils import (
+    load_master_finops_json,
     diagnose_finops_missing_fields,
     load_full_finops_context,
     persist_final_finops_json,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     validate_finops_consistency,
     validate_finops_json,
 )
@@ -24,7 +27,7 @@ finops_reviewer_agent = ProcessLlmAgent(
     tools=[
         load_full_finops_context,
         validate_finops_json,
-        validate_finops_consistency,
+        saved_first(validate_finops_consistency, load_master_finops_json),
         diagnose_finops_missing_fields,
         persist_final_finops_json,
     ],
@@ -39,5 +42,6 @@ finops_loop_reviewer_agent = ProcessLlmAgent(
         "standards, financial reconciliation, overlapping savings, and narrative consistency."
     ),
     instruction_file="finops/reviewer_agent.txt",
-    tools=[load_full_finops_context, validate_finops_consistency, save_iteration_feedback],
+    tools=[load_full_finops_context, saved_first(validate_finops_consistency, load_master_finops_json), assessment_feedback_tool("finops")],
+    output_key="finops_review_verdict",  # read by the stop controller when the verdict was not saved
 )

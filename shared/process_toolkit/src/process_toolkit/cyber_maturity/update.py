@@ -21,6 +21,8 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from process_toolkit import paths
+from process_toolkit.assessment.guards import flatten_sections
+from process_toolkit.assessment.quoted_figures import mark_replaced_figures
 from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
 from process_toolkit.assessment.text_metrics import find_metric, find_money, leading_value, metric_clauses, next_record_id
 from process_toolkit.filenames import safe_filename_component
@@ -272,7 +274,7 @@ def sort_field_updates(spec: CyberFrameworkSpec, data: Dict[str, Any], field_upd
         row = dict(value) if isinstance(value, dict) else {_SCORE_FIELDS.get(field, field): value}
         rows.setdefault("item_updates", []).append({**row, "id": item_id})
 
-    for raw, value in (field_updates or {}).items():
+    for raw, value in (flatten_sections(field_updates, {k: v for k, v in (data or {}).items() if k not in (spec.weights_key, spec.responses_key)}) or {}).items():
         path = re.sub(r"^\$?\.", "", str(raw).strip().strip("\"'`").strip())
         root, _, rest = path.partition(".")
         sub_id, sub_rest = _leading_id(sub_ids, rest if root == spec.responses_key else path)
@@ -896,6 +898,7 @@ def update_assessment(
 
     # 9. Sync typed executive numbers
     sync_typed_executive_fields(data, updated_fields)
+    text_note = mark_replaced_figures(original, data, ("operational_kpis", spec.domains_key, "executive_summary"))
 
     # 10. Recalculate & persist
     recalculate_maturities_and_score(spec, data, before=before, updated_fields=updated_fields)
@@ -971,6 +974,7 @@ def update_assessment(
         "weights_summary": format_domain_weights_note(spec, resolved_w),
         "pruned": pruned,
         "warnings": warnings,
+        **({"text_note": text_note} if text_note else {}),
         "regenerated_artifacts": regenerated,
         **({"files_note": (
             f"The user did not ask for the {' and '.join(_FILE_NAMES[k] for k in also)}. Say that it was rebuilt too, because the existing one would no longer match the saved assessment."

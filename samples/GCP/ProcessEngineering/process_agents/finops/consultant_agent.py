@@ -1,6 +1,9 @@
 # process_agents/finops/consultant_agent.py
 
+from process_interface.assessment.agent_tools import saved_first
+
 from ..common.utils import (
+    load_master_finops_json,
     load_full_finops_context,
     diagnose_finops_missing_fields,
     summarize_finops_lens_bottlenecks,
@@ -36,7 +39,7 @@ finops_consultant_agent = ProcessLlmAgent(
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
         suggest_finops_maturity_rating,
-        validate_finops_consistency,
+        saved_first(validate_finops_consistency, load_master_finops_json),
         export_finops_assessment_spreadsheet,
         import_finops_assessment_spreadsheet,
         next_finops_assessment_question,

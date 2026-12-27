@@ -3,6 +3,7 @@ from typing import Any, Dict, Union
 
 from neuro_san.interfaces.coded_tool import CodedTool
 
+from process_interface.assessment.agent_tools import saved_first
 from process_interface.schema.nist_csf_json import (
     diagnose_nist_csf_missing_fields,
     load_full_nist_csf_context,
@@ -113,11 +114,7 @@ class SuggestNistCsfRatingCodedTool(CodedTool):
 
 class ValidateNistCsfConsistencyCodedTool(CodedTool):
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
-        payload = args.get("json_content")
-        persisted = load_master_nist_csf_json()
-        if not isinstance(payload, dict) or not payload:
-            payload = persisted
-        return validate_nist_csf_consistency(payload or {})
+        return saved_first(validate_nist_csf_consistency, load_master_nist_csf_json)(args.get("json_content"))
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
         return await asyncio.to_thread(self.invoke, args, sly_data)

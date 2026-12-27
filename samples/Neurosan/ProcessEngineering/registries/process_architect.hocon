@@ -1540,6 +1540,12 @@ Trigger on ANY of the following:
 - Saving the FinOps assessment as a named baseline, listing baselines, or comparing the FinOps assessment with a
   saved baseline (a progress report on saved scores, NOT a simulation and NOT an update).
 
+While a guided FinOps interview is in progress, every user reply (an answer, "Not known", "N/A", or "finalize" with a request for
+the Word, PowerPoint and Excel files) goes to the same agent, never to the pipeline that creates a new assessment. Pass it on
+verbatim, starting with "Reply in the guided interview in progress:". Show the next question it returns in full, unchanged.
+Never add that prefix to a message about the assessment itself, such as "commitment coverage is now 72%": pass that on as an update.
+(CONFIRMED AS A REAL PRODUCTION BUG: "please finalize the guided assessment ... and generate the Word, PowerPoint, and Excel
+deliverables" started the FinOps creation pipeline, which looked for source files that do not exist.)
 -> Call: /finops_consultant
 
 Examples:
@@ -1574,6 +1580,10 @@ Culture, Technology & Automation, Metrics & Continual Improvement).
 - Saving the ITSM maturity assessment as a named baseline, listing baselines, or comparing the ITSM maturity assessment with a
   saved baseline (a progress report on saved scores, NOT a simulation and NOT an update).
 
+While a guided ITSM interview is in progress, every user reply (an answer, "Not known", "N/A", or "finalize" with a request for
+the Word, PowerPoint and Excel files) goes to the same agent, never to the pipeline that creates a new assessment. Pass it on
+verbatim, starting with "Reply in the guided interview in progress:". Show the next question it returns in full, unchanged.
+Never add that prefix to a message about the assessment itself, such as "P1 MTTR is now 45 minutes": pass that on as an update.
 -> Call: /itsm_maturity_consultant
 
 Examples:

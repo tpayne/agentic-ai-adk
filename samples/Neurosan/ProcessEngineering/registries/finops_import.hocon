@@ -107,6 +107,7 @@ Present a clear plain-language summary (no raw JSON dump) covering:
 1. Assets ingested (by type) and any skipped files with reasons.
 2. Organization, cloud scope, spend figures, populated domains, and weighted maturity score.
 3. Any conflicts_detected across assets (e.g., self-assessment vs. billing CSV discrepancies).
+   If the merge returns coverage_note, report it as written; the figure it names is the one that counts.
 4. Remaining gaps (completion_percentage and missing_areas).
 5. Confirmation that finops_data.json is persisted and ready for review, Q&A, updates, or
    Word/Excel/PPT generation.
@@ -194,7 +195,7 @@ Present a clear plain-language summary (no raw JSON dump) covering:
         {
             "name": "persist_final_finops_json",
             "function": {
-                "description": "Saves final FinOps assessment JSON.",
+                "description": "Restores a saved assessment file; json_content is only {\"literal_json_path\": \"<path>\"}, as next_step gives it. An import is saved by the merge, never here.",
                 "parameters": {
                     "type": "object",
                     "properties": {"json_content": {"type": "object"}},

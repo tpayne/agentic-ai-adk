@@ -34,7 +34,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 
 from process_toolkit import paths
 
-from process_toolkit.assessment.guards import is_other_organization, other_organization_in_workbook, set_other_assessment_aside
+from process_toolkit.assessment.guards import is_other_organization, merged_value, other_organization_in_workbook, set_other_assessment_aside
 from .json_store import load_master_json, load_template, persist_final_json, validate_json
 from .areas import find_domain, find_item, former_item
 from .parsing import kpi_range_issue, parse_kpi_value
@@ -147,7 +147,7 @@ def set_nested_val(data: Dict[str, Any], dotted_path: str, value: Any) -> None:
             nxt = {}
             cur[p] = nxt
         cur = nxt
-    cur[parts[-1]] = value
+    cur[parts[-1]] = merged_value(cur.get(parts[-1]), value)
 
 
 def extract_clean_number(val: Any) -> Optional[float]:

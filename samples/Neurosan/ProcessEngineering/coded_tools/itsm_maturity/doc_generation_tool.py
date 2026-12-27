@@ -5,7 +5,9 @@ from neuro_san.interfaces.coded_tool import CodedTool
 
 from process_interface.docgen.generation import create_standard_doc_from_file
 from process_interface.run_lock import release_pipeline_lock, stop_pipeline_lock_heartbeat
+from process_interface.schema.itsm_maturity_json import diagnose_itsm_maturity_missing_fields, load_master_itsm_maturity_json
 from coded_tools.common.pipeline_lock import PIPELINE_LOCK_TOKEN_KEY
+from coded_tools.common.saved_ratings import saved_ratings_note
 
 
 class GenerateItsmMaturityDocumentCodedTool(CodedTool):
@@ -16,7 +18,10 @@ class GenerateItsmMaturityDocumentCodedTool(CodedTool):
         token = sly_data.get(PIPELINE_LOCK_TOKEN_KEY)
         try:
             fallback_name = args.get("process_name") or "ITSM Maturity Assessment"
-            return create_standard_doc_from_file(fallback_name, schema_type="itsm_maturity")
+            result = create_standard_doc_from_file(fallback_name, schema_type="itsm_maturity")
+            if str(result).startswith("ERROR"):
+                return result
+            return f"{result}{saved_ratings_note(diagnose_itsm_maturity_missing_fields(load_master_itsm_maturity_json()), 'practice domains')}"
         finally:
             stop_pipeline_lock_heartbeat(token)
             release_pipeline_lock(token)

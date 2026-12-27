@@ -5,6 +5,7 @@ and automatically re-generating the Word document report and Excel questionnaire
 in lockstep.
 """
 
+import copy
 import datetime
 import logging
 import os
@@ -12,9 +13,11 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from process_toolkit import paths
-from ..assessment.guards import is_preset_field, unused_field_problems
+from ..assessment.guards import files_note, flatten_sections, is_preset_field, unused_field_problems
+from ..assessment.quoted_figures import mark_replaced_figures
+from ..assessment.views import saved_rating_views
 from ..assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
-from ..assessment.text_metrics import find_metric, find_money, metric_clauses, next_record_id
+from ..assessment.text_metrics import find_metric_either_way, find_money, metric_clauses, next_record_id
 from ..schema.finops_json import (
     load_master_finops_json,
     load_finops_template,
@@ -255,13 +258,13 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
     metric_text = metric_clauses(text)
 
     def _set_pct(path: str, label: str, not_after: Optional[str] = None) -> None:
-        value = find_metric(label, metric_text, not_after=not_after)
+        value = find_metric_either_way(label, metric_text, not_after=not_after)
         if value is not None:
             inferred[path] = f"{value}%"
 
     _set_pct(
         "domains.rate_optimization.commitment_coverage_percentage",
-        r"commitment coverage|coverage percentage|coverage",
+        r"commitment coverage|(?:reservations?|ri|savings plans?|cuds?) coverage|coverage percentage|coverage",
         not_after=r"tag|tags|tagging|label|labels|labell?ing|test|monitoring|policy|allocation",
     )
     _set_pct(
@@ -294,6 +297,36 @@ def _parse_metrics_from_text(text: str) -> Dict[str, Any]:
             inferred["document_metadata.organization_name"] = name_val
 
     return inferred
+
+
+def _refresh_question_rows(data: Dict[str, Any], updated_fields: Iterable[str]) -> None:
+    """Gives the workbook's question rows the values just updated. A row kept the old 75% coverage and its Run rating."""
+    updated = set(updated_fields)
+    for row in data.get("capabilities") or []:
+        if not isinstance(row, dict) or "metric_raw" not in row or row.get("target_field") not in updated:
+            continue
+        answer = _get_nested_val(data, row["target_field"])
+        item = ID_TO_ITEM.get(row.get("id"))
+        if answer in (None, "") or not item:
+            continue
+        number = _extract_observed_metric_number(answer)
+        level = _eval_choice_maturity_formula(item, str(answer)) if item.get("choices") else (
+            _eval_numeric_maturity_formula(item, number, raw_value=answer) if "{row}" in str(item.get("maturity_formula") or "") else None)
+        row.update(metric_raw=str(answer), metric_normalized=number)
+        if level:
+            row.update(maturity_level=level, score={"Crawl": 1.5, "Walk": 3.0, "Run": 4.5}.get(level))
+
+
+def _saved_views(data: Dict[str, Any]) -> Dict[str, Any]:
+    from ..docgen.finops_charts import resolve_finops_framework_profile
+
+    from .validation import summarize_finops_lens_bottlenecks
+
+    lenses = summarize_finops_lens_bottlenecks(data).get("lens_current_averages")
+    return saved_rating_views(
+        "FinOps", "finops", 5, resolve_finops_framework_profile(data), "capabilities", lenses,
+        lambda c: f"{c.get('domain_title')} (cloud domain level {c['current_score']:g})" if c.get("rating_inherited") else "",
+    )
 
 
 _FINOPS_LENS_KEYS = ("knowledge", "process", "metrics", "adoption", "automation")
@@ -629,11 +662,14 @@ def update_finops_assessment(
 
     # 1. Load existing assessment JSON or template fallback
     data = load_master_finops_json()
-    if not data or not isinstance(data, dict) or not data.get("domains"):
+    if not data or not isinstance(data, dict):
         logger.info("No master FinOps data found; loading template fallback.")
         data = load_finops_template()
+    before = copy.deepcopy(data)
     ratings_before = _snapshot_ratings(data)
     saved_data = {"capabilities": list(data.get("capabilities") or [])}
+
+    field_updates = flatten_sections(field_updates, {k: v for k, v in data.items() if k != "capability_weights"})
 
     # 2. Collect field updates and capability weight updates
     all_updates: Dict[str, Any] = {}
@@ -725,6 +761,7 @@ def update_finops_assessment(
         resolved_path = ID_TO_TARGET_FIELD.get(field_path, field_path)
         _set_nested_val(data, resolved_path, val)
         applied_keys.append(resolved_path)
+    _refresh_question_rows(data, applied_keys)
 
     # Checked before scoring, so a rating that cannot be used never changes the result.
     try:
@@ -794,6 +831,8 @@ def update_finops_assessment(
             es["estimated_savings_pct_min"] = p_min
         if "executive_summary.estimated_savings_pct_max" not in applied_keys:
             es["estimated_savings_pct_max"] = p_max
+
+    text_note = mark_replaced_figures(before, data, ("domains", "executive_summary"))
 
     if has_weight_changes:
         apply_weight_updates(
@@ -893,4 +932,12 @@ def update_finops_assessment(
         "scope_filter_summary": scope_filter_summary,
         "suggested_rating_summary": suggested_summary,
         "consistency": consistency,
+        "rating_scale": "1 to 5",
+        **({"text_note": text_note} if text_note else {}),
+        "files_note": files_note(
+            {"docx": regenerate_report, "pptx": effective_regenerate_deck, "xlsx": regenerate_spreadsheet},
+            {"docx": report_path, "pptx": deck_path, "xlsx": spreadsheet_path},
+            lambda kind: any(f.lower().endswith(f".{kind}") and "finops" in f.lower() for f in os.listdir(paths.output_path(""))),
+        ),
+        **_saved_views(data),
     }

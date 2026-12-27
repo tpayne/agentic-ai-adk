@@ -1,10 +1,13 @@
 # process_agents/itsm_maturity/reviewer_agent.py
 
+from process_interface.assessment.agent_tools import saved_first
+
 from ..common.utils import (
+    load_master_itsm_maturity_json,
     diagnose_itsm_maturity_missing_fields,
     load_full_itsm_maturity_context,
     persist_final_itsm_maturity_json,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     validate_itsm_maturity_consistency,
     validate_itsm_maturity_json,
 )
@@ -24,7 +27,7 @@ itsm_maturity_reviewer_agent = ProcessLlmAgent(
     tools=[
         load_full_itsm_maturity_context,
         validate_itsm_maturity_json,
-        validate_itsm_maturity_consistency,
+        saved_first(validate_itsm_maturity_consistency, load_master_itsm_maturity_json),
         diagnose_itsm_maturity_missing_fields,
         persist_final_itsm_maturity_json,
     ],
@@ -38,5 +41,6 @@ itsm_maturity_loop_reviewer_agent = ProcessLlmAgent(
         "trademark compliance, and 1-5 derived maturity consistency across 24 practices and 5 dimensions."
     ),
     instruction_file="itsm_maturity/reviewer_agent.txt",
-    tools=[load_full_itsm_maturity_context, validate_itsm_maturity_consistency, save_iteration_feedback],
+    tools=[load_full_itsm_maturity_context, saved_first(validate_itsm_maturity_consistency, load_master_itsm_maturity_json), assessment_feedback_tool("itsm_maturity")],
+    output_key="itsm_maturity_review_verdict",  # read by the stop controller when the verdict was not saved
 )

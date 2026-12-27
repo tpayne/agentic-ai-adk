@@ -47,6 +47,7 @@ implying affiliation, endorsement, or certification.
          benchmark"), `stakeholder_interviews`, `top_risks` (Top 5 ranked operational risks), and
          `dimension_assessments` (ONLY when 5-Dimension evidence -- governance/process/people/
          automation/metrics, 0-4 each -- is captured).
+       - Every REC id in the `roadmap` must be an entry in `actionable_recommendations` with id, title, priority (P1, P2 or P3) and the `finding_id` it answers.
        - `observations_and_findings`, `actionable_recommendations` (always Low/Expected/High
          benefit ranges, e.g. `"$400K - $800K/yr"`, never overly precise single-point savings,
          with `practice_id`, `finding_id`, and a structured list `action_plan`; add `owner` and
@@ -84,5 +85,6 @@ implying affiliation, endorsement, or certification.
    fix every issue reported in `"issues"` and re-validate until valid.
 5. Call `persist_final_itsm_maturity_json` with the final, valid JSON object (only if you actually
    created or modified data).
+   It removes ratings the client gave no facts for and rates areas from the client's figures: keep what its message says it changed.
 
 Do not output the raw JSON as chat text -- it belongs only inside tool calls.

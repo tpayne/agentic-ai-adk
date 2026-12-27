@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import openpyxl
 
-from process_toolkit.assessment.guards import restore_next_step
+from process_toolkit.assessment.guards import drop_unknown_levels, drop_unsupported_levels, record_self_assessment, restore_next_step
 from ..schema.finops_json import (
     diagnose_finops_missing_fields,
     load_finops_template,
@@ -542,6 +542,74 @@ def _merge_dict_scalars(
                 target[key] = merged_list
 
 
+_COVERAGE_FIELD = "domains.rate_optimization.commitment_coverage_percentage"
+
+
+def _check_claimed_coverage(merged: Dict[str, Any], source_directory: str, conflicts: List[Dict[str, Any]]) -> str:
+    """Compares the claimed commitment coverage with the billing export, and returns what to tell the user.
+
+    CONFIRMED AS A REAL PRODUCTION BUG: a claimed 75% was rated Run and used in the savings simulation although the billing
+    export and the interview notes both said 44%. The export's share counts all spend, not only what can be committed, so it
+    replaces the claim only when another document states the same figure."""
+    from .update import _refresh_question_rows
+
+    rates = (merged.get("domains") or {}).get("rate_optimization")
+    if not isinstance(rates, dict) or not os.path.isdir(source_directory or ""):
+        return ""
+    saved = str(rates.get("commitment_coverage_percentage") or "")
+    claimed = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*%?\s*", saved)
+    if not claimed:
+        return ""
+    for name in sorted(os.listdir(source_directory)):
+        hints = _extract_billing_csv_hints(os.path.join(source_directory, name), name) if name.lower().endswith(".csv") else None
+        measured = re.match(r"\d+(?:\.\d+)?", str((hints or {}).get("committed_spend_percentage") or ""))
+        if not measured or float(claimed.group(1)) - float(measured.group(0)) < 5:
+            continue
+        share = float(measured.group(0))
+        read = inspect_finops_directory_assets(source_directory)
+        text = f"{read.get('combined_text') or ''} {' '.join(map(str, read.get('chunks') or []))}"
+        stated = re.search(rf"coverage[^.\n%]{{0,60}}?\b{share:g}(?:\.0+)?\s*%|\b{share:g}(?:\.0+)?\s*%[^.\n%]{{0,40}}?coverage", text, re.IGNORECASE)
+        claim = f"{float(claimed.group(1)):g}%"
+        if stated:
+            rates["commitment_coverage_percentage"] = f"{claim} (Claimed) vs {share:g}% (Observed in FOCUS CSV)"
+            _refresh_question_rows(merged, [_COVERAGE_FIELD])
+            note = f"Commitment coverage was claimed as {claim}, but {name} and another source show {share:g}%. The rating and simulations use {share:g}%."
+        else:
+            note = f"Commitment coverage was claimed as {claim}, but only {share:g}% of all spend in {name} is committed. The claim is still used; check it against the coverage report."
+        conflicts.append({"field": _COVERAGE_FIELD, "kept_value": f"{share:g}%" if stated else claim, "alternate_value": claim if stated else f"{share:g}%", "description": note})
+        return note
+    return ""
+
+
+_ALLOCATION_FIELD = "domains.cost_allocation_and_metadata.allocation_percentage"
+
+
+def _check_claimed_allocation(merged: Dict[str, Any], source_directory: str, conflicts: List[Dict[str, Any]]) -> str:
+    """Compares the claimed allocation with the share of spend that carries owner tags in the billing export.
+
+    CONFIRMED AS A REAL PRODUCTION BUG: a claimed 85% was rated Run although the export shows 67.5% tagged spend."""
+    from .update import _refresh_question_rows
+
+    area = (merged.get("domains") or {}).get("cost_allocation_and_metadata")
+    if not isinstance(area, dict) or not os.path.isdir(source_directory or ""):
+        return ""
+    claimed = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*%?\s*", str(area.get("allocation_percentage") or ""))
+    if not claimed:
+        return ""
+    for name in sorted(os.listdir(source_directory)):
+        hints = _extract_billing_csv_hints(os.path.join(source_directory, name), name) if name.lower().endswith(".csv") else None
+        measured = re.match(r"\d+(?:\.\d+)?", str((hints or {}).get("tagged_spend_percentage") or ""))
+        if not measured or float(claimed.group(1)) - float(measured.group(0)) < 5:
+            continue
+        claim, share = f"{float(claimed.group(1)):g}%", f"{float(measured.group(0)):g}%"
+        area["allocation_percentage"] = f"{claim} (Claimed) vs {share} (Observed in FOCUS CSV)"
+        _refresh_question_rows(merged, [_ALLOCATION_FIELD])
+        note = f"Cost allocation was claimed as {claim}, but only {share} of spend in {name} carries owner tags. The rating uses {share}; if the rest is allocated by account, say so and correct it."
+        conflicts.append({"field": _ALLOCATION_FIELD, "kept_value": share, "alternate_value": claim, "description": note})
+        return note
+    return ""
+
+
 def etl_merge_finops_extractions(
     extractions: List[Dict[str, Any]],
     source_directory: str = "",
@@ -1035,6 +1103,13 @@ def etl_merge_finops_extractions(
     if doc_meta.get("assessor") and not assess_meta.get("assessor"):
         assess_meta["assessor"] = doc_meta["assessor"]
 
+    drop_unknown_levels(merged, "domains", ("Crawl", "Walk", "Run"))
+    record_self_assessment(merged, extractions, "domains", ("Crawl", "Walk", "Run"), source_directory)
+    drop_unsupported_levels(merged, "domains", source_directory)
+    coverage_note = " ".join(n for n in (
+        _check_claimed_coverage(merged, source_directory, conflicts), _check_claimed_allocation(merged, source_directory, conflicts),
+    ) if n)
+
     # Recalculate domain maturities and weighted composite strictly over captured domains
     _recalculate_maturities_and_score(merged)
 
@@ -1076,6 +1151,7 @@ def etl_merge_finops_extractions(
         "validation_issues": val_res.get("issues", []),
         "persisted": persisted,
         "conflicts_detected": conflicts,
+        **({"coverage_note": f"{coverage_note} Tell the user."} if coverage_note else {}),
         "completion_percentage": diag.get("completion_percentage", 0),
         "missing_areas": diag.get("missing_areas", []),
         "data": merged,

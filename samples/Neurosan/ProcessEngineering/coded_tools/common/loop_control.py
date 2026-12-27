@@ -20,6 +20,9 @@ from typing import Any, Dict, Union
 from neuro_san.interfaces.coded_tool import CodedTool
 
 from process_interface.loop_control import (
+    ask_for_assessment_once,
+    ask_for_review_once,
+    unsaved_review,
     evaluate_loop_stop,
     load_counter,
     save_counter,
@@ -42,9 +45,17 @@ class LoopControlCodedTool(CodedTool):
         max_iterations = int(args.get("max_iterations") or 2)  # models may send null
 
         loop_count = load_counter() + 1
-        save_counter(loop_count)
 
         hard_stop = os.getenv("LOOP_HARD_STOP", "").strip().lower() in ("1", "true", "yes", "on")
+        if not hard_stop and ask_for_assessment_once(required, loop_count - 1):
+            return {
+                "verdict": "ASSESSMENT_NOT_SAVED",
+                "next_step": (
+                    "The author agent saved no assessment, so there was nothing to review. Its facts are in its mailbox again. Call the author agent "
+                    "again now and tell it to save the assessment before it replies. Then call the reviewer agent, then loop_control with the same arguments."
+                ),
+            }
+
         approval_state = load_approval_state()
         decision = evaluate_loop_stop(
             loop_count=loop_count,
@@ -59,6 +70,18 @@ class LoopControlCodedTool(CodedTool):
             loop_count, max_iterations, decision.verdict, required, approval_state, decision.reason,
         )
 
+        channel = "" if decision.reason in ("APPROVED", "HARD_STOP") else unsaved_review(required)
+        if channel and ask_for_review_once(loop_count - 1):
+            logger.warning("LoopControl: no review was saved to channel=%s; asking for it once more", channel)
+            return {
+                "verdict": "REVIEW_NOT_SAVED",
+                "next_step": (
+                    f"The reviewer saved nothing to channel '{channel}'. Call the reviewer agent again now, not the author, and tell it to call "
+                    "save_iteration_feedback before it replies. Then call loop_control again with the same arguments."
+                ),
+            }
+
+        save_counter(loop_count)
         if decision.verdict == "STOP":
             reset_iteration_counter()
             return {"verdict": "STOP", "reason": decision.reason}

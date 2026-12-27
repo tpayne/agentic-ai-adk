@@ -1,6 +1,9 @@
 # process_agents/c2m2/consultant_agent.py
 
+from process_interface.assessment.agent_tools import saved_first
+
 from ..common.utils import (
+    load_master_c2m2_json,
     load_full_c2m2_context,
     diagnose_c2m2_missing_fields,
     summarize_c2m2_dimension_bottlenecks,
@@ -34,7 +37,7 @@ c2m2_consultant_agent = ProcessLlmAgent(
         diagnose_c2m2_missing_fields,
         summarize_c2m2_dimension_bottlenecks,
         suggest_c2m2_rating,
-        validate_c2m2_consistency,
+        saved_first(validate_c2m2_consistency, load_master_c2m2_json),
         export_c2m2_spreadsheet,
         import_c2m2_spreadsheet,
         next_c2m2_assessment_question,

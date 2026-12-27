@@ -163,7 +163,7 @@ actually returned this turn, not from memory, a prior turn, or a plausible-sound
         {
             "name": "persist_final_itsm_maturity_json",
             "function": {
-                "description": "Persists validated itsm_maturity_data.json.",
+                "description": "Restores a saved assessment file; json_content is only {\"literal_json_path\": \"<path>\"}, as next_step gives it. An import is saved by the merge, never here.",
                 "parameters": {
                     "type": "object",
                     "properties": {"json_content": {"type": "object"}},

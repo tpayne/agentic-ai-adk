@@ -385,6 +385,7 @@ def create_standard_doc_from_file(
         elif resolved_type == "itsm":
             out_path = _build_itsm_document(doc, data, process_name)
         elif resolved_type == "itsm_maturity":
+            forget_source_facts()
             org_name = get_captured_itsm_maturity_org_name(data) or process_name
             out_path = paths.output_path(f"{safe_filename_component(org_name)}_ITSM_Maturity_Assessment.docx")
             out_path = build_itsm_maturity_document(doc, data, process_name, output_path=out_path)
@@ -399,6 +400,7 @@ def create_standard_doc_from_file(
             out_path = paths.output_path(f"{safe_filename_component(org_name)}_NIST_CSF_2_0_Assessment.docx")
             out_path = build_nist_csf_document(doc, data, process_name, output_path=out_path)
         elif resolved_type == "finops":
+            forget_source_facts()
             out_path = _build_finops_document(doc, data, process_name)
         else:
             out_path = _build_process_document(doc, data, process_name)

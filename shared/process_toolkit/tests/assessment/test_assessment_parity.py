@@ -196,3 +196,83 @@ def test_cyber_slides_carry_their_section_label():
 
     assert _section_label("Phased Remediation Roadmap", "Domain") == "ROADMAP"
     assert _section_label("Function Evaluations", "Function") == "FUNCTION EVALUATIONS"
+
+
+DOMAINS = {"finops": "domains", "itsm_maturity": "service_management_domains", "c2m2": "c2m2_domains", "nist_csf": "csf_functions"}
+NORTHWIND = EXAMPLES / "TestSamples" / "FinOps" / "Northwind_Cloud_Baseline"
+
+
+def _northwind_claim():
+    return {
+        "document_metadata": {"organization_name": "Northwind"},
+        "executive_summary": {"overall_maturity": "Walk", "maturity_score": 3.0},
+        "domains": {"rate_optimization": {"commitment_coverage_percentage": "75%", "maturity": "Walk"}},
+    }
+
+
+def test_section_sent_with_one_field_keeps_the_rest(assessment):
+    assessment.save()
+    before = assessment.load()
+    for section in (DOMAINS[assessment.name], "executive_summary", "roadmap"):
+        key = next(iter(before[section]))
+        result = assessment.update("x", field_updates={section: {key: before[section][key]}}, **NO_FILES)
+        assert result["status"] == "SUCCESS", result
+        assert set(before[section]) <= set(assessment.load()[section]), section
+
+
+@pytest.mark.parametrize("call", [{}, {"organization_name": "Orion"}, {"organization_name": "Orion", "scope_areas": ["full framework"]}])
+def test_organization_answer_does_not_answer_the_spend_question(assessment, call):
+    assessment.record(response_status="start")
+    result = assessment.record(answer_text="Orion Freight, full framework please", response_status="answered", **call)
+    assert result["next_question"]["step_id"] in ("spend_baseline", "volume_and_cost", "spend_and_exposure"), result
+    assert "Orion" not in str({k: v for k, v in (assessment.load().get("executive_summary") or {}).items() if "spend" in k})
+
+
+@pytest.mark.parametrize("name", ["finops", "itsm_maturity"])
+def test_update_returns_real_files_table_and_scale(name, isolated_output_dir):
+    a = Assessment(name, isolated_output_dir)
+    a.save()
+    result = a.update("x", field_updates={"document_metadata": {"scope": "EU"}}, **{**NO_FILES, "regenerate_spreadsheet": True})
+    written = next(f for f in os.listdir(isolated_output_dir) if f.endswith(".xlsx"))
+    assert written in result["files_note"] and "Not requested, so not written: Word report, PowerPoint deck" in result["files_note"]
+    assert "Score (1-5)" in result["domain_ratings_table"] and '"max": 5' in result["chart_blocks"]["gauge"]
+    assert "out of 5" in a.persist(copy.deepcopy(a.example))
+
+
+def test_finops_update_without_domains_keeps_the_assessment(isolated_output_dir):
+    a = Assessment("finops", isolated_output_dir)
+    a.save({k: v for k, v in a.example.items() if k != "domains"})
+    assert a.update("x", field_updates={"document_metadata.scope": "EU"}, **NO_FILES)["status"] == "SUCCESS"
+    assert a.load()["actionable_recommendations"]
+
+
+def test_claimed_coverage_gives_way_to_a_corroborated_billing_figure(isolated_output_dir):
+    a = Assessment("finops", isolated_output_dir)
+    merge = _find(import_module("process_toolkit.finops.etl"), "etl_merge_")
+    result = merge([_northwind_claim()], source_directory=str(NORTHWIND))
+    saved = a.load()
+    assert "44%" in result["coverage_note"]
+    assert "Observed" in saved["domains"]["rate_optimization"]["commitment_coverage_percentage"]
+    assert "| 3.00 (Walk) | Likely Over-Rated" in next(r for r in a.suggest()["comparison_table"].splitlines() if "Rate Optimization" in r)
+    a.update("x", field_updates={"domains": {"rate_optimization": {"commitment_coverage_percentage": "72%"}}}, **NO_FILES)
+    row = next(r for r in a.load()["capabilities"] if r.get("target_field", "").endswith("commitment_coverage_percentage"))
+    assert (row["metric_raw"], row["score"]) == ("72%", 3.0)
+
+
+def test_claimed_coverage_stays_when_only_the_billing_export_differs(isolated_output_dir, tmp_path):
+    a = Assessment("finops", isolated_output_dir)
+    export = next(NORTHWIND.glob("*.csv"))
+    (tmp_path / export.name).write_bytes(export.read_bytes())
+    result = _find(import_module("process_toolkit.finops.etl"), "etl_merge_")([_northwind_claim()], source_directory=str(tmp_path))
+    assert "The claim is still used" in result["coverage_note"]
+    assert a.load()["domains"]["rate_optimization"]["commitment_coverage_percentage"] == "75%"
+
+
+def test_finops_saved_score_is_the_one_the_report_shows(isolated_output_dir):
+    a = Assessment("finops", isolated_output_dir)
+    message = a.persist({
+        "document_metadata": {"organization_name": "Zed", "title": "T", "scope": "all"},
+        "executive_summary": {"maturity_score": 1.0, "overall_maturity": "Crawl"},
+        "domains": {k: {"maturity": "Crawl", "findings": ["x"]} for k in ("cost_allocation_and_metadata", "rate_optimization")},
+    })
+    assert "1.5 out of 5 (Crawl)" in message and a.load()["executive_summary"]["maturity_score"] == 1.5

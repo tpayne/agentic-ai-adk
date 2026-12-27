@@ -1,3 +1,5 @@
-from coded_tools.cloudarch.save_iteration_feedback_tool import SaveIterationFeedbackCodedTool
+from coded_tools.common.assessment_feedback import AssessmentFeedbackCodedTool
 
-__all__ = ["SaveIterationFeedbackCodedTool"]
+
+class SaveIterationFeedbackCodedTool(AssessmentFeedbackCodedTool):
+    pipeline = "itsm_maturity"

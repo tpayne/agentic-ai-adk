@@ -6,7 +6,7 @@ from google.adk.agents import LoopAgent, SequentialAgent
 from ..common.utils import (
     load_master_c2m2_json,
     load_iteration_feedback,
-    save_iteration_feedback,
+    assessment_feedback_tool,
     export_c2m2_spreadsheet,
     getProperty,
 )
@@ -42,7 +42,7 @@ c2m2_update_analyst = ProcessLlmAgent(
         load_master_c2m2_json,
         load_iteration_feedback,
         log_c2m2_analysis_metadata,
-        save_iteration_feedback,
+        assessment_feedback_tool("c2m2"),
     ],
 )
 

@@ -78,7 +78,7 @@ from process_toolkit.itsm_maturity.weights import (
     compute_weighted_average,
     resolve_weights,
 )
-from process_toolkit.assessment.guards import other_organization_in_workbook, set_other_assessment_aside
+from process_toolkit.assessment.guards import merged_value, other_organization_in_workbook, set_other_assessment_aside, with_both_percent_signs
 from process_toolkit.schema.itsm_maturity_json import (
     load_itsm_maturity_template,
     load_master_itsm_maturity_json,
@@ -1772,7 +1772,7 @@ def _set_nested_val(data: Dict[str, Any], path: str, val: Any) -> None:
         if p not in cur or not isinstance(cur[p], dict):
             cur[p] = {}
         cur = cur[p]
-    cur[parts[-1]] = val
+    cur[parts[-1]] = merged_value(cur.get(parts[-1]), val)
 
 
 def _extract_clean_number(text: Any) -> Optional[float]:
@@ -1858,7 +1858,7 @@ def parse_pct_range(val: Any) -> Tuple[Optional[float], Optional[float]]:
     text = str(val or "").strip()
     if not text:
         return (None, None)
-    pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*%", text) if 0.0 <= float(x) <= 100.0]
+    pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*%", with_both_percent_signs(text)) if 0.0 <= float(x) <= 100.0]
     if not pcts:
         return (None, None)
     if len(pcts) >= 2:

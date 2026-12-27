@@ -45,7 +45,7 @@ def load_full_finops_context() -> Dict[str, Any]:
 
 def persist_final_finops_json(json_content: Any) -> str:
     if not config.is_mcp_mode():
-        return _toolkit.persist_final_finops_json(json_content)
+        return _toolkit.persist_authored_finops_json(json_content)
 
     coerced, error_message = coerce_json_content(json_content)
     if error_message:

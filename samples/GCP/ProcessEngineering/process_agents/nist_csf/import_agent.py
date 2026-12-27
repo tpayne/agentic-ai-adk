@@ -3,6 +3,8 @@
 from google.adk.tools import AgentTool
 from google.genai import types
 
+from process_interface.assessment.agent_tools import restore_only
+
 from ..common.utils import (
     inspect_nist_csf_directory_assets,
     load_directory_context,
@@ -32,7 +34,7 @@ nist_csf_import_agent = ProcessLlmAgent(
         import_nist_csf_spreadsheet,
         etl_merge_nist_csf_extractions,
         validate_nist_csf_json,
-        persist_final_nist_csf_json,
+        restore_only(persist_final_nist_csf_json),
         diagnose_nist_csf_missing_fields,
         AgentTool(nist_csf_chunk_extractor_agent),
     ],
