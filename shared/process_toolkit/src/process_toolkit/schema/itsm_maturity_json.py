@@ -437,10 +437,12 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
     from process_toolkit.itsm_maturity.taxonomy import align_practice_ids
     from process_toolkit.itsm_maturity.validation import mirror_operational_kpis
 
+    sent = json_content
     try:
         json_content = _restored(json_content)
     except ValueError as exc:
         return f"ERROR: Nothing was saved: {exc}"
+    restored = copy.deepcopy(json_content) if json_content is not sent else None
     if isinstance(json_content, str):
         parsed = extract_valid_json(json_content)
         if parsed is None:
@@ -475,7 +477,8 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
             strict=True,
             auto_sync=True,
         )
-        json_content = gate["data"]
+        # A restore passes the same checks, but the file is saved as it is.
+        json_content = gate["data"] if restored is None else restored
     except ItsmMaturityConsistencyError as exc:
         return f"ERROR: {exc}"
 

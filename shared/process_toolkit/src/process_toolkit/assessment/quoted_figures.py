@@ -106,6 +106,11 @@ def _pattern(change: _Change) -> str:
     return number + rf"[\s-]*{_TIME[change.unit]}\b"
 
 
+def _is_figure(text: str, change: _Change, value: float) -> bool:
+    found = re.fullmatch(_pattern(change._replace(old=value)), text, re.IGNORECASE)
+    return bool(found) and (change.unit != "money" or abs(_amount(found) - value) <= 0.005 * value)
+
+
 def _mark(sentence: str, change: _Change) -> str:
     def replace(match: "re.Match[str]") -> str:
         if change.unit == "money" and abs(_amount(match) - change.old) > 0.005 * change.old:
@@ -113,17 +118,18 @@ def _mark(sentence: str, change: _Change) -> str:
         return f"{match.group(0)} (now {change.shown})"
 
     pattern = _pattern(change)
-    marked = re.search(r"\(now ([^)]*)\)", sentence)
-    if marked:
+    marks = [m for m in re.finditer(r" \(now ([^)]*)\)", sentence) if _is_figure(m.group(1), change, change.old)]
+    if marks:
         # An earlier update marked it already: bring the mark up to date, or drop it when the text is right again.
-        if not re.fullmatch(pattern, marked.group(1), re.IGNORECASE):
-            return sentence
-        result = sentence[:marked.start()] + f"(now {change.shown})" + sentence[marked.end():]
-        back = _pattern(change._replace(old=change.new))
-        return re.sub(rf"({back}) \(now [^)]*\)", lambda m: m.group(1), result, flags=re.IGNORECASE)
+        for m in reversed(marks):
+            quoted = next((q.group(0) for q in re.finditer(rf"(?:{_pattern(change._replace(old=change.new))})", sentence[:m.start()], re.IGNORECASE) if q.end() == m.start()), "")
+            mark = "" if quoted and _is_figure(quoted, change, change.new) else f" (now {change.shown})"
+            sentence = sentence[:m.start()] + mark + sentence[m.end():]
+        return sentence
     if change.unit != "money" and re.search(_pattern(change._replace(old=change.new)), sentence, re.IGNORECASE):
         return sentence  # it tells of the change already
-    return re.sub(pattern, replace, sentence, flags=re.IGNORECASE)
+    # Figures with a mark, and those inside one, belong to another measure.
+    return re.sub(rf"(?<!\(now ){pattern}(?! \(now )", replace, sentence, flags=re.IGNORECASE)
 
 
 def mark_replaced_figures(before: Dict[str, Any], data: Dict[str, Any], sections: Iterable[str]) -> str:

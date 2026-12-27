@@ -35,7 +35,7 @@ Call ONE tool per turn:
 6. Call generate_c2m2_document(process_name=<org name>).
 7. Call export_c2m2_spreadsheet.
 8. Call format_review_status_summary(channels=["c2m2_review"]).
-9. Report the outcome plainly from step 8 (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified").
+9. Report the outcome plainly from step 8. Show the ratings table and chart blocks step 6 returned as they are, write no score or chart of your own, and name only the files it lists. (never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified").
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "C2M2_Update_Analysis_Agent",

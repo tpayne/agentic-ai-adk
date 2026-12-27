@@ -242,6 +242,7 @@ WEIGHTING_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 
 PRESET_ALIASES: Dict[str, str] = {
+    "default": "enterprise_default",
     "enterprise": "enterprise_default",
     "banking": "regulated_banking",
     "financial_services": "regulated_banking",

@@ -132,3 +132,38 @@ def test_dimension_scored_practices_reach_the_heatmap_and_comparison():
     after["practice_assessments"][0]["current_dimensions"].update(governance=4, automation=3)
     items = _run('compareAssessments(input.a, input.b, "itsm_maturity")', a=before, b=after)["items"]
     assert [(i["before"], i["change"]) for i in items] == [(2.9, "improved")]
+
+
+@pytest.mark.parametrize("framework, scores", [
+    ("finops", {"Crawl": 1.5, "Walk": 3, "Run": 4.5, "Not run": None}),
+    ("itsm", {"Initial": 1, "Managed": 4, "Optimizing": 4.8, "Q2 2026": None, "3.2 / 5": 3.2}),
+    ("c2m2", {"Not Performed": 0, "Initiated": 1, "Performed": 2, "Managed": 3}),
+    ("nist_csf", {"Risk-Informed": 2, "Tier 3": 3, "Adaptive": 4}),
+])
+def test_level_names_have_the_servers_scores(framework, scores):
+    assert _run("Object.fromEntries(input.names.map((n) => [n, maturityLabelToNum(n, input.framework)]))", names=list(scores), framework=framework) == scores
+
+
+def test_finops_heatmap_and_radar_come_from_the_saved_assessment():
+    charts = _run('["heatmap", "radar"].flatMap((view) => buildChartSpecsFromJsonArtifact("finops", input.data, view))', data=_example("finops"))
+    assert [c["type"] for c in charts] == ["heatmap", "radar"]
+    assert charts[0]["thresholds"] == {"low": 2.3, "high": 3.8} and len(charts[1]["series"]) == 2
+
+
+def test_itsm_radar_reads_dimensions_imported_from_a_workbook():
+    row = {f"{k}_current": 2 for k in ("governance", "process", "people", "automation", "metrics")}
+    charts = _run('buildChartSpecsFromJsonArtifact("itsm_maturity", input.data, "radar")', data={"dimension_assessments": [row]})
+    assert [s["name"] for s in charts[0]["series"]] == ["Current"] and charts[0]["series"][0]["values"] == [2] * 5
+
+
+def test_a_missing_target_is_not_scored():
+    rows = [{"practice": "A", "current_score": 2.0, "target_score": 3.0}, {"practice": "B", "current_score": 1.0}]
+    chart = _run('buildChartSpecsFromJsonArtifact("itsm_maturity", input.data, "heatmap")', data={"practice_assessments": rows})[0]
+    assert chart["values"] == [[2, 3], [1, None]] and chart["cellLabels"][1] == ["1.0", "—"]
+
+
+def test_actions_csv_includes_who_and_how_much():
+    row = {"recommendation_id": "REC-1", "title": "Tag", "owner": "CFO", "success_measure": "90% tagged", "benefit_low_usd": 1, "benefit_high_usd": 3}
+    table = list(csv.DictReader(io.StringIO(_run("assessmentActionsCsv(input.data)", data={"actionable_recommendations": [row]}))))
+    assert table[0]["ID"] == "REC-1" and table[0]["Owner"] == "CFO" and table[0]["Success measure"] == "90% tagged"
+    assert (table[0]["Lowest benefit (USD)"], table[0]["Highest benefit (USD)"]) == ("1", "3")

@@ -69,7 +69,7 @@ that exists RIGHT NOW.
 9. Report the outcome in plain language built from step 8's returned text: if "reason" was
    "APPROVED", confirm the FinOps assessment was updated and passed review; if "MAX_ITERATIONS",
    report what remains open verbatim from step 8. Only say the Word report was refreshed if
-   step 6 started with "SUCCESS:" -- otherwise report why step 6 failed. Plain prose only.
+   step 6 started with "SUCCESS:" -- otherwise report why step 6 failed. Show the ratings table and chart blocks step 6 returned as they are, write no score or chart of your own, and name only the files it lists. Otherwise plain prose only.
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "FinOps_Update_Analysis_Agent",
@@ -209,7 +209,7 @@ updated FinOps assessment JSON during the generate/review loop.
      check only that the earlier issues were fixed, `quality_checks` is empty and nothing was invented; approve if so.
    - Flag Run ratings whose evidence is partial or manual, 0-30 day items that need procurement or
      an organization-wide rollout, and benchmarks described as industry or peer data.
-3. Call save_iteration_feedback with channel="finops_review":
+3. ALWAYS call save_iteration_feedback with channel="finops_review" before you reply, whatever the verdict. A verdict that was not saved is lost:
    - If any defect exists, save {"status": "REVISION REQUIRED", "issues": [{"issue_type":
      "finops_review", "location": "<json_path>", "instruction": "<specific actionable fix>",
      "metadata": {"category": "Critical-Data|Anti-Fabrication|Maturity-Calibration|Rate-Optimization|Workload-Optimization|Allocation-Unit-Economics|Actionability"}}]}

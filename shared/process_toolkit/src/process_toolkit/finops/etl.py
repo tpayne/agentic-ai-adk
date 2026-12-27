@@ -1112,6 +1112,9 @@ def etl_merge_finops_extractions(
 
     # Recalculate domain maturities and weighted composite strictly over captured domains
     _recalculate_maturities_and_score(merged)
+    for domain in (merged.get("domains") or {}).values():  # marks these levels as calculated, so that they are not shown as the client's own rating
+        if isinstance(domain, dict) and domain.get("maturity") and not domain.get("evidence_confidence"):
+            domain["evidence_confidence"] = "Medium"
 
     val_res = validate_finops_json(merged)
     diag = diagnose_finops_missing_fields(merged)

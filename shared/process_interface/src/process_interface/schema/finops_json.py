@@ -9,7 +9,6 @@ from process_toolkit.schema.finops_json import (
     extract_valid_json,
     load_finops_template,
     validate_finops_json,
-    diagnose_finops_missing_fields,
 )
 from process_toolkit.schema import finops_json as _toolkit
 
@@ -29,6 +28,13 @@ __all__ = [
     "load_full_finops_context",
     "persist_final_finops_json",
 ]
+
+
+def diagnose_finops_missing_fields(json_content: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """What a FinOps assessment still lacks, with ready-made charts and tables. Without json_content it reads the saved assessment."""
+    if config.is_mcp_mode():
+        return _transport.call("diagnose_finops_missing_fields", {"data": json_content or None, "session_id": paths.current_session_id()})
+    return _toolkit.diagnose_finops_missing_fields(json_content or _toolkit.load_master_finops_json())
 
 
 def load_master_finops_json() -> Dict[str, Any]:
@@ -56,6 +62,6 @@ def persist_final_finops_json(json_content: Any) -> str:
     )
     message = result["message"]
     if message.startswith("SUCCESS"):
-        # A restore sends only the path of the saved file, so what the server saved is mirrored.
-        mirror_local_copy(FINOPS_JSON_FILENAME, load_master_finops_json() if "literal_json_path" in coerced else coerced)
+        # The server checks and corrects what it is sent, so what it saved is mirrored, not what was sent.
+        mirror_local_copy(FINOPS_JSON_FILENAME, load_master_finops_json())
     return message

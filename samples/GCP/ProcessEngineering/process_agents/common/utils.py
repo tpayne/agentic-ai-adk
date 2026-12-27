@@ -3314,10 +3314,19 @@ def export_itsm_maturity_spreadsheet(
     output_path: Optional[str] = None,
     data: Optional[dict] = None,
     blank_template: bool = False,
+    exclude_areas: Optional[list[str]] = None,
+    include_areas: Optional[list[str]] = None,
 ) -> str:
-    """Catches ItsmMaturityMissingCriticalDataError and returns a clean 'ERROR: ...' string."""
+    """Exports the ITSM maturity workbook (.xlsx), blank or filled from the saved assessment.
+
+    Args:
+        exclude_areas: Practices or areas to leave out of the workbook.
+        include_areas: The only practices or areas to put in the workbook.
+    """
     try:
-        return _shared_export_itsm_maturity_spreadsheet(output_path, data, blank_template=blank_template)
+        return _shared_export_itsm_maturity_spreadsheet(
+            output_path, data, blank_template=blank_template, exclude_areas=exclude_areas, include_areas=include_areas
+        )
     except ItsmMaturityMissingCriticalDataError as e:
         return f"ERROR: {e}"
 

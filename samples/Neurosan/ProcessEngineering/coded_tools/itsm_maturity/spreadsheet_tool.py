@@ -17,7 +17,11 @@ class ExportItsmMaturitySpreadsheetCodedTool(CodedTool):
         output_path: Optional[str] = args.get("output_path") if isinstance(args, dict) else None
         blank_template: bool = bool(args.get("blank_template", False)) if isinstance(args, dict) else False
         try:
-            return export_itsm_maturity_spreadsheet(output_path=output_path, blank_template=blank_template)
+            return export_itsm_maturity_spreadsheet(
+                output_path=output_path, blank_template=blank_template,
+                exclude_areas=args.get("exclude_areas") if isinstance(args, dict) else None,
+                include_areas=args.get("include_areas") if isinstance(args, dict) else None,
+            )
         except ItsmMaturityMissingCriticalDataError as e:
             return f"ERROR: {e}"
 
@@ -30,7 +34,7 @@ class ImportItsmMaturitySpreadsheetCodedTool(CodedTool):
 
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Dict[str, Any]:
         file_path: Optional[str] = args.get("file_path") if isinstance(args, dict) else None
-        persist: bool = bool(args.get("persist", True)) if isinstance(args, dict) else True
+        persist: bool = not (isinstance(args, dict) and args.get("persist") is False)
         seed_from_baseline: bool = not (isinstance(args, dict) and args.get("seed_from_baseline") is False)
         return import_itsm_maturity_spreadsheet(file_path=file_path, persist=persist, seed_from_baseline=seed_from_baseline)
 

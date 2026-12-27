@@ -24,6 +24,7 @@ GET    /status                  -> {"status": "live"}
 POST   /chat                    {"query": "...", "session_id": "..." (optional)}
                                  -> {"status": "ok", "session_id": "...", "query": "...", "response": "..."}
 POST   /chat/stream              same body; text/event-stream of progress/delta/done events instead
+POST   /chat/<session_id>/stop   Cancels the session's running turn
 DELETE /chat/<session_id>       -> {"status": "ok", "session_id": "...", "cleared": true|false}
 GET    /artifacts/<name>        "process", "design", "requirements", "proposal_response",
                                  "test_specification", "portfolio_backlog", "enterprise_architecture",
@@ -37,6 +38,9 @@ GET    /artifacts/<name>        "process", "design", "requirements", "proposal_r
                                  "cloudarch" -> same envelope, but "data" is the raw
                                  output/cloudarch_drawio.xml TEXT instead of parsed JSON; 404 if
                                  that pipeline hasn't produced an artifact yet
+GET    /artifacts/documents     Every generated Word, PowerPoint and Excel file of the session
+GET    /artifacts/documents/<filename>/download  One of those files
+GET    /agents/<name>/instructions  An agent's prompt, read-only (used by the Agent Network tab)
 GET    /logs                    Session-scoped server logs: ?session_id=...&level=all|info|warning|error&search=...
 GET    /chat/<session_id>/logs  Same as above with session_id in the URL path
 GET    /auth/providers          List supported SSO providers (Google, GitHub, Microsoft, Outlook)
@@ -323,9 +327,9 @@ generated yet" apart from "here's an empty template".
   `.textContent`, never `innerHTML` string concatenation, since the JSON being rendered is arbitrary
   backend output and could contain HTML-like strings.
 
-## Cloud Architecture tab
+## Diagrams tab
 
-The **Cloud Architecture** tab (next to **Artefact Browser**) renders the connected backend's
+The **Diagrams** tab (next to **Artefact Browser**) renders the connected backend's
 current `output/cloudarch_drawio.xml` — fetched via the same `GET /artifacts/<name>` endpoint as
 the Artefact Browser tab (`name=cloudarch`), which returns the raw XML text instead of parsed JSON
 for this one name.
@@ -529,7 +533,7 @@ credential being carried cross-origin for a permissive CORS policy to leak.
   want the old one cleaned up before switching.
 - The markdown-lite renderer intentionally covers common constructs used in agent responses
   (see above), but is not a full CommonMark implementation (for example, nested blockquotes).
-- The Cloud Architecture tab renders real positions/sizes/colors from the diagram XML, but not the
+- The Diagrams tab renders real positions/sizes/colors from the diagram XML, but not the
   literal AWS/Azure/GCP provider icons (generic service-category glyphs instead, no bundled
   stencil library — see that tab's own section above) or the generator's exact edge-label
   placement (midpoint approximation instead).

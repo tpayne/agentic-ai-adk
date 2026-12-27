@@ -168,8 +168,8 @@ class UpdateFinopsAssessmentCodedTool(CodedTool):
         return update_finops_assessment(
             update_request=update_request,
             field_updates=args.get("field_updates"),
-            regenerate_report=args.get("regenerate_report", True),
-            regenerate_spreadsheet=args.get("regenerate_spreadsheet", True),
+            regenerate_report=args.get("regenerate_report") is not False,
+            regenerate_spreadsheet=args.get("regenerate_spreadsheet") is not False,
             spreadsheet_output_path=args.get("spreadsheet_output_path"),
             regenerate_deck=args.get("regenerate_deck"),
             capability_updates=args.get("capability_updates"),

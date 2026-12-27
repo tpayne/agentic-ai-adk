@@ -379,17 +379,29 @@ def _default_required_approvals() -> dict:
     return required
 
 
+def _take_spoken_verdicts(tool_context: ToolContext, required: dict) -> dict:
+    """What each reviewer answered in this pass. It is cleared at once: an old approval must not count for a later pass."""
+    state = getattr(tool_context, "state", None)
+    taken = {}
+    for key in required if hasattr(state, "get") else ():
+        channel = str(key).removesuffix("_status")
+        spoken = state.get(f"{channel}_verdict")
+        if spoken:
+            taken[channel] = spoken
+            state[f"{channel}_verdict"] = ""
+    return taken
+
+
 def _save_spoken_verdict(tool_context: ToolContext, required: dict) -> None:
     """Saves the verdict of a reviewer that only answered it. Without this an approved assessment was revised again."""
+    spoken_by_channel = _take_spoken_verdicts(tool_context, required)
     channel = unsaved_review(required)
     if not channel:
         return
-    state = getattr(tool_context, "state", None)
-    spoken = state.get(f"{channel}_verdict") if hasattr(state, "get") else None
+    spoken = spoken_by_channel.get(channel)
     if not isinstance(spoken, str) or not spoken.strip():
         logger.warning("The reviewer saved no verdict to channel %s", channel)
         return
-    state[f"{channel}_verdict"] = ""  # it counts for this pass only
     verdict = spoken.strip(" \n`*.")
     if verdict in ("REVISION REQUIRED", f"{channel.upper()}_APPROVED"):
         save_iteration_feedback({"status": verdict, "issues": []}, channel=channel)
@@ -438,6 +450,7 @@ def _build_stop_if_ready(required_keys_fn):
         hard_stop = str(getProperty("loopHardStop", default=False)).lower() in ("1", "true", "yes", "on")
 
         if not hard_stop and ask_for_assessment_once(required_keys_fn(), load_counter()):
+            _take_spoken_verdicts(tool_context, required_keys_fn())
             return "Continue with loop — the author saved no assessment, so there was nothing to review. Its facts are in its mailbox again."
 
         loop_count = load_counter() + 1

@@ -78,7 +78,8 @@ finops_review_loop = LoopAgent(
         finops_reviewer_loop_instance,
         stop_controller_agent_instance,
     ],
-    max_iterations=SAFE_LOOP_ITERS,
+    # The stop controller ends the loop at SAFE_LOOP_ITERS. The spare pass is for an author that saved nothing and is asked once more.
+    max_iterations=SAFE_LOOP_ITERS + 1,
 )
 
 finops_doc_agent = build_doc_creation_agent("FinOps_Doc_Creation", schema_type="finops")

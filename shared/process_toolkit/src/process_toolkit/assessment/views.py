@@ -47,9 +47,11 @@ def saved_rating_views(
     if scored:
         both = all(_is_number(i.get("target_score")) for i in scored)
         values = [[i["current_score"], *([i["target_score"]] if both else [])] for i in scored]
+        # Without these the web client uses the ITSM report's colors, which showed a FinOps Walk in green.
+        bands = {"thresholds": {"low": 2.3, "high": 3.8}, "legendLabels": ["Crawl", "Walk", "Run"]} if scale == "finops" else {}
         charts["heatmap"] = _chart({
             "type": "heatmap", "title": f"{short_name} Maturity Heatmap (rated only)", "colorScale": "rag", "rows": [str(i["name"]) for i in scored][:24],
-            "columns": ["Current", *(["Target"] if both else [])], "values": values[:24],
+            "columns": ["Current", *(["Target"] if both else [])], "values": values[:24], **bands,
         })
     dimensions = {k: v for k, v in (dimensions or {}).items() if _is_number(v)}
     if len(dimensions) >= 3:
@@ -96,7 +98,7 @@ def suggested_rating_views(short_name: str, scale: str, maximum: float, level: C
         "unit": f" / {maximum:g}", "label": result.get("overall_suggested_rating") or level(suggested), "subtitle": "Based on the evidence provided",
     }
     if _is_number(own):
-        gauge.update(target=own, subtitle="Marker: current self-rating")
+        gauge.update(target=own, targetLabel="Self-rating", subtitle="Marker: current self-rating")
     return {
         "comparison_table": "\n".join(["| Area | Evidence suggests | Self-rating | Verdict | Confidence |", "| :--- | :--- | :--- | :--- | :--- |", *rows]),
         "chart_block": "```chart\n" + json.dumps(gauge) + "\n```",

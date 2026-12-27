@@ -64,7 +64,7 @@ LEGAL & TRADEMARK COMPLIANCE:
    - Call `summarize_itsm_dimension_bottlenecks` when asked about 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement). NEVER invent bottleneck scores if `has_data` is false.
 
 4. **SPREADSHEET EXPORT / IMPORT**:
-   - Call `export_itsm_maturity_spreadsheet(blank_template=True)` for a blank questionnaire, or `export_itsm_maturity_spreadsheet(blank_template=False)` for the populated workbook.
+   - Call `export_itsm_maturity_spreadsheet(blank_template=True)` for a blank questionnaire, or `export_itsm_maturity_spreadsheet(blank_template=False)` for the populated workbook. Pass `exclude_areas` or `include_areas` when the user wants only some areas in it.
    - Call `import_itsm_maturity_spreadsheet(file_path=...)` to ingest a completed `.xlsx` workbook.
 
 5. **RECORDING CHAT RESULTS, TARGETED UPDATES, INDUSTRY WEIGHT PROFILES & SCOPE FILTERING**:

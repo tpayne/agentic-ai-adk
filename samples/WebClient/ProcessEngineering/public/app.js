@@ -1993,7 +1993,8 @@
           rows.some((row) => typeof row !== "string") ||
           columns.some((column) => typeof column !== "string") ||
           values.some((row) => !Array.isArray(row) || row.length !== columns.length ||
-            row.some((value) => typeof value !== "number" || !Number.isFinite(value)))) {
+            row.some((value) => value !== null && (typeof value !== "number" || !Number.isFinite(value)))) ||
+          !values.flat().some((value) => value !== null)) {
         return fallback("Heatmaps need 1–24 row labels, 1–20 column labels, and a matching numeric values matrix");
       }
 
@@ -2010,13 +2011,14 @@
       const minLegendWidth = (colorScale === "rag" || colorScale === "confidence") ? 470 : 0;
       const width = Math.max(left + columns.length * cellWidth + 20, minLegendWidth);
       const height = top + rows.length * cellHeight + 24 + legendH;
-      const flatValues = values.flat();
+      const flatValues = values.flat().filter((value) => value !== null);
       const minValue = Math.min(...flatValues);
       const maxValue = Math.max(...flatValues);
       const lowThresh = chart.thresholds && Number.isFinite(chart.thresholds.low) ? chart.thresholds.low : 2.3;
       const highThresh = chart.thresholds && Number.isFinite(chart.thresholds.high) ? chart.thresholds.high : 3.0;
 
       const cellStyle = (value) => {
+        if (value === null) return { fill: "#94a3b8", text: "#ffffff" }; // not rated: no level's color
         if (colorScale === "rag") {
           if (value < lowThresh) return { fill: "#dc2626", text: "#ffffff" };
           if (value < highThresh) return { fill: "#d97706", text: "#ffffff" };
@@ -2040,7 +2042,7 @@
         const cellY = top + rowIndex * cellHeight;
         const customText = cellLabels && Array.isArray(cellLabels[rowIndex]) && cellLabels[rowIndex][columnIndex] != null
           ? String(cellLabels[rowIndex][columnIndex])
-          : numberText(value);
+          : value === null ? "—" : numberText(value);
         return `<rect x="${cellX}" y="${cellY}" width="${cellWidth - 3}" height="${cellHeight - 3}" rx="4" fill="${fill}"><title>${safeText(rows[rowIndex])}, ${safeText(columns[columnIndex])}: ${safeText(customText)}</title></rect>` +
           `<text x="${cellX + (cellWidth - 3) / 2}" y="${cellY + 20}" text-anchor="middle" fill="${textFill}" font-size="10.5" font-weight="600">${safeText(trunc(customText, 12))}</text>`;
       }).join("")).join("");
@@ -2166,7 +2168,7 @@
         const to = arcPt(chart.target, radius + 18);
         const tl = arcPt(chart.target, radius + 30);
         markersSvg += `<line x1="${ti.x.toFixed(1)}" y1="${ti.y.toFixed(1)}" x2="${to.x.toFixed(1)}" y2="${to.y.toFixed(1)}" stroke="var(--accent, #2563eb)" stroke-width="3"/>` +
-          `<text x="${tl.x.toFixed(1)}" y="${tl.y.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent, #2563eb)">Target ${numberText(chart.target)}</text>`;
+          `<text x="${tl.x.toFixed(1)}" y="${tl.y.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent, #2563eb)">${safeText(trunc(typeof chart.targetLabel === "string" && chart.targetLabel.trim() ? chart.targetLabel.trim() : "Target", 16))} ${numberText(chart.target)}</text>`;
       }
       if (typeof chart.benchmark === "number" && Number.isFinite(chart.benchmark)) {
         const bi = arcPt(chart.benchmark, radius - 16);
@@ -3029,18 +3031,28 @@
       const line = lines[i];
 
       // Fenced code block, with chart JSON rendered as a safe local SVG.
-      if (/^```/.test(line)) {
-        flushList();
-        const language = line.slice(3).trim().split(/\s+/, 1)[0].toLowerCase();
+      // An indented fence belongs to the list item above it.
+      const fence = line.match(/^(\s*)```/);
+      if (fence) {
+        const inItem = fence[1].length > 0 && listStack.length > 0;
+        if (!inItem) flushList();
+        const closing = fence[1].length > 0 ? /^\s*```/ : /^```/;
+        const language = line.trim().slice(3).trim().split(/\s+/, 1)[0].toLowerCase();
         const codeLines = [];
         i += 1;
-        while (i < lines.length && !/^```/.test(lines[i])) {
-          codeLines.push(lines[i]);
+        while (i < lines.length && !closing.test(lines[i])) {
+          codeLines.push(lines[i].startsWith(fence[1]) ? lines[i].slice(fence[1].length) : lines[i].trimStart());
           i += 1;
         }
         i += 1; // skip closing fence
         const code = codeLines.join("\n");
-        html.push(language === "chart" ? renderChartBlock(code) : (language === "diagram" ? renderChartBlock(code) : `<pre><code>${escapeHtml(code)}</code></pre>`));
+        const blockHtml = language === "chart" ? renderChartBlock(code) : (language === "diagram" ? renderChartBlock(code) : `<pre><code>${escapeHtml(code)}</code></pre>`);
+        if (inItem) {
+          const items = listStack[listStack.length - 1].items;
+          items[items.length - 1] += blockHtml;
+        } else {
+          html.push(blockHtml);
+        }
         continue;
       }
 
@@ -3113,7 +3125,7 @@
         while (j < lines.length && lines[j].trim() === "") j += 1;
         const nextLine = j < lines.length ? lines[j] : "";
         const nextContinuesList =
-          listStack.length > 0 && (/^\s*[-*]\s+/.test(nextLine) || /^\s*\d+\.\s+/.test(nextLine));
+          listStack.length > 0 && (/^\s*[-*]\s+/.test(nextLine) || /^\s*\d+\.\s+/.test(nextLine) || /^\s+```/.test(nextLine));
         if (!nextContinuesList) {
           flushList();
         }
@@ -4321,7 +4333,7 @@
     if (rows.length === 0) return "";
     const currency = assessmentValue(data.executive_summary?.currency) || "USD";
     const columns = [
-      ["ID", (row) => row.id],
+      ["ID", (row) => row.id ?? row.recommendation_id],
       ["Priority", (row) => row.priority],
       ["Action", (row) => row.title ?? row.recommendation ?? row.action],
       ["Domain", (row) => row.domain],
@@ -4331,9 +4343,13 @@
       ["Financial impact", (row) => row.financial_impact],
       ["Operational impact", (row) => row.operational_impact],
       [`Estimated annual benefit (${currency})`, (row) => row.estimated_annual_savings_usd ?? row.benefit_expected_usd],
+      [`Lowest benefit (${currency})`, (row) => row.benefit_low_usd],
+      [`Highest benefit (${currency})`, (row) => row.benefit_high_usd],
       ["Confidence", (row) => row.confidence],
       ["Finding ID", (row) => row.finding_id],
       ["Action plan", (row) => row.action_plan],
+      ["Owner", (row) => row.owner],
+      ["Success measure", (row) => row.success_measure],
     ];
     const cell = (value) => {
       if (value === null || value === undefined) return "";
@@ -4370,7 +4386,7 @@
   function compareAssessments(before, after, artifact) {
     const isFinOps = artifact === "finops";
     const object = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
-    const score = (value) => (value === null || value === undefined || value === "" ? null : maturityLabelToNum(value));
+    const score = (value) => (value === null || value === undefined || value === "" ? null : maturityLabelToNum(value, artifact));
     const change = (from, to) => {
       if (from === null || to === null) return "not comparable";
       if (from === to) return "unchanged";
@@ -4678,7 +4694,7 @@
       appendAssessmentMetric(
         metrics,
         "Maturity score",
-        Number.isFinite(numericScore) ? `${numericScore.toFixed(isCyber ? 2 : 1)} / ${scaleMax}` : maturityScore,
+        Number.isFinite(numericScore) ? `${numericScore.toFixed(2)} / ${scaleMax}` : maturityScore,
         true,
       );
     }
@@ -4712,6 +4728,18 @@
       assessmentMoney(spendEstimate, currency) || assessmentMoney(spendAmount, currency),
     );
 
+    if (isCyber) {
+      appendAssessmentMetric(
+        metrics,
+        "Annual cyber risk exposure",
+        assessmentMoney(summary.annual_cyber_risk_exposure_estimate, currency) || assessmentMoney(summary.annual_cyber_risk_exposure_usd, currency),
+      );
+    }
+
+    const percentField = isFinOps ? "estimated_savings_pct" : isCyber ? "estimated_risk_reduction_pct" : "estimated_efficiency_pct";
+    const percentMin = assessmentValue(summary[`${percentField}_min`]);
+    const percentMax = assessmentValue(summary[`${percentField}_max`]);
+    const percentRange = percentMin && percentMax ? `${percentMin}%–${percentMax}%` : "";
     const savingsPercent = isFinOps
       ? summary.estimated_savings_percentage
       : isCyber
@@ -4725,7 +4753,7 @@
     const savingsRange = savingsMinText && savingsMaxText
       ? `${savingsMinText}–${savingsMaxText}`
       : assessmentMoney(savingsExpected, currency);
-    const savings = assessmentPercent(savingsPercent) || savingsRange;
+    const savings = assessmentPercent(savingsPercent) || percentRange || savingsRange;
     appendAssessmentMetric(
       metrics,
       isFinOps ? "Estimated savings" : isCyber ? "Estimated risk reduction / value" : "Estimated annual savings",
@@ -4746,6 +4774,8 @@
           name: assessmentLabel(name),
           maturity: details && typeof details === "object"
             ? details.maturity ?? details.current_maturity ?? details.maturity_score : null,
+          // FinOps and ITSM mark the levels they calculated; the client gave the others.
+          calculated: !isCyber && details && typeof details === "object" ? assessmentValue(details.evidence_confidence) : "",
         }))
         .filter((entry) => assessmentValue(entry.maturity));
       if (scoredDomains.length > 0) {
@@ -4766,7 +4796,8 @@
           const name = document.createElement("span");
           name.textContent = entry.name;
           const score = document.createElement("strong");
-          score.textContent = assessmentValue(entry.maturity);
+          score.textContent = assessmentValue(entry.maturity)
+            + (entry.calculated ? ` (calculated, ${entry.calculated.toLowerCase()} confidence)` : "");
           row.append(name, score);
           list.appendChild(row);
         }
@@ -7063,25 +7094,49 @@
     return svgEl;
   }
 
-  function maturityLabelToNum(val) {
+  // The score of a saved rating, which is a number or a level name such as "Walk". The scores match the server's.
+  // `framework` settles "Managed", which is 3 in C2M2 and 4 in ITSM.
+  function maturityLabelToNum(val, framework = "") {
     if (typeof val === "number" && Number.isFinite(val)) return val;
     const s = String(val || "").trim().toLowerCase();
     const milMatch = s.match(/\bmil\s*([0-3])\b/);
     if (milMatch) return Number(milMatch[1]);
     const tierMatch = s.match(/\btier\s*([1-4])\b/);
     if (tierMatch) return Number(tierMatch[1]);
-    const numMatch = s.match(/(\d+(?:\.\d+)?)/);
+    // A number counts only as the rating itself ("3.2", "3.2 / 5", "Level 3"), not as part of a text such as "Q2 2026".
+    const numMatch = s.match(/^(?:level|score)?\s*:?\s*(\d+(?:\.\d+)?)\s*(?:$|\/|\(|-|–|—|:|out of\b)/);
     if (numMatch && Number(numMatch[1]) <= 5) return Number(numMatch[1]);
-    if (s.includes("adaptive")) return 4.0;
-    if (s.includes("repeatable")) return 3.0;
-    if (s.includes("risk informed")) return 2.0;
-    if (s.includes("partial")) return 1.0;
-    if (s.includes("optimiz")) return 4.6;
-    if (s.includes("run") || s.includes("managed")) return 4.0;
-    if (s.includes("walk") || s.includes("defined")) return 3.0;
-    if (s.includes("developing")) return 2.0;
-    if (s.includes("crawl") || s.includes("initial") || s.includes("ad-hoc")) return 1.5;
-    return null;
+    const wordScores = {
+      finops: { crawl: 1.5, walk: 3.0, run: 4.5 },
+      itsm: { initial: 1.0, "ad-hoc": 1.0, developing: 2.0, defined: 3.0, managed: 4.0, optimizing: 4.8, optimising: 4.8, optimized: 4.8, optimised: 4.8 },
+      c2m2: { "not performed": 0, initiated: 1, performed: 2, managed: 3 },
+      nist_csf: { partial: 1, "risk informed": 2, "risk-informed": 2, repeatable: 3, adaptive: 4 },
+    };
+    const own = wordScores[framework === "itsm_maturity" ? "itsm" : framework];
+    const words = own || Object.assign({}, wordScores.c2m2, wordScores.nist_csf, wordScores.finops, wordScores.itsm);
+    let found = null;
+    for (const [word, score] of Object.entries(words)) {
+      const match = s.match(new RegExp(`(?:^|[^\\w-])${word}(?![\\w-])`));
+      if (!match || /\b(?:not|no|never)\s*$/.test(s.slice(0, match.index + (match[0].length - word.length)))) continue;
+      if (!found || match.index < found.index) found = { index: match.index, score };
+    }
+    return found ? found.score : null;
+  }
+
+  // One 0-4 lens or dimension score, saved nested ({current_lenses: {process: 2}}) or flat (process_current).
+  function readLensScore(row, nestedKey, side, key) {
+    const nested = row && row[nestedKey] ? row[nestedKey][key] : undefined;
+    const raw = nested !== null && nested !== undefined && nested !== "" ? nested : (row ? row[`${key}_${side}`] : undefined);
+    return raw !== null && raw !== undefined && raw !== "" ? Number(raw) : NaN;
+  }
+
+  // The average of each lens or dimension over all rows, or null when this side holds no score.
+  function averageLensScores(rows, nestedKey, side, keys) {
+    if (!rows.some((row) => keys.some((key) => Number.isFinite(readLensScore(row, nestedKey, side, key))))) return null;
+    return keys.map((key) => {
+      const found = rows.map((row) => readLensScore(row, nestedKey, side, key)).filter((value) => Number.isFinite(value));
+      return found.length ? Math.round((found.reduce((a, b) => a + b, 0) / found.length) * 100) / 100 : 0;
+    });
   }
 
   // A practice's or capability's "current" or "target" score. An ITSM practice
@@ -7089,7 +7144,7 @@
   // 1.0-4.8 scale matches the server's derive_maturity_from_5_dimensions.
   function assessedItemScore(item, side, artifact = "") {
     if (!item || typeof item !== "object" || item.assessed === false) return null;
-    const stored = maturityLabelToNum(item[`${side}_score`] ?? item[`${side}_maturity`]);
+    const stored = maturityLabelToNum(item[`${side}_score`] ?? item[`${side}_maturity`], artifact);
     if (stored !== null) return stored;
     const dimensions = item[`${side}_dimensions`];
     if (!dimensions || typeof dimensions !== "object") return null;
@@ -7250,7 +7305,7 @@
       const es = data.executive_summary || {};
       const org = (data.document_metadata && data.document_metadata.organization_name) || "FinOps Assessment";
       const wantAll = normView === "default" || normView === "dashboard" || normView === "all";
-      const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity);
+      const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity, "finops");
       if ((wantAll || normView === "gauge") && curScore !== null) {
         specs.push({
           type: "gauge",
@@ -7259,8 +7314,8 @@
           min: 1,
           max: 5,
           scale: "finops",
-          target: maturityLabelToNum(es.target_maturity_score) ?? undefined,
-          benchmark: maturityLabelToNum(es.industry_benchmark_score) ?? undefined,
+          target: maturityLabelToNum(es.target_maturity_score, "finops") ?? undefined,
+          benchmark: maturityLabelToNum(es.industry_benchmark_score, "finops") ?? undefined,
           unit: " / 5",
           label: String(es.overall_maturity || ""),
         });
@@ -7268,8 +7323,21 @@
       const doms = data.domains && typeof data.domains === "object" ? Object.entries(data.domains) : [];
       const domData = doms.map(([k, v]) => ({
         label: k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-        value: v && typeof v === "object" ? maturityLabelToNum(v.maturity_score ?? v.maturity) : null,
+        value: v && typeof v === "object" ? maturityLabelToNum(v.maturity_score ?? v.maturity, "finops") : null,
       })).filter((d) => d.value !== null);
+      const capabilities = (Array.isArray(data.capabilities) ? data.capabilities : [])
+        .filter((c) => assessedItemScore(c, "current", "finops") !== null);
+      if (!domData.length) {
+        // Only capabilities are rated: each framework domain shows their average.
+        const byDomain = new Map();
+        for (const c of capabilities) {
+          const name = String(c.domain || "Other");
+          byDomain.set(name, [...(byDomain.get(name) || []), assessedItemScore(c, "current", "finops")]);
+        }
+        for (const [label, found] of byDomain) {
+          domData.push({ label, value: Math.round((found.reduce((a, b) => a + b, 0) / found.length) * 100) / 100 });
+        }
+      }
       if ((wantAll || normView === "domains" || normView === "bar") && domData.length) {
         specs.push({
           type: "bar",
@@ -7277,21 +7345,36 @@
           horizontal: true,
           min: 0,
           max: 5,
-          benchmark: maturityLabelToNum(es.industry_benchmark_score) ?? undefined,
+          benchmark: maturityLabelToNum(es.industry_benchmark_score, "finops") ?? undefined,
           data: domData,
+        });
+      }
+      if ((wantAll || normView === "heatmap") && capabilities.length) {
+        const targets = capabilities.map((c) => assessedItemScore(c, "target", "finops"));
+        const hasAnyTarget = targets.some((target) => target !== null);
+        const maxRows = 24; // the renderer rejects larger heatmaps
+        const shown = capabilities.slice(0, maxRows).map((c, idx) => [assessedItemScore(c, "current", "finops"), ...(hasAnyTarget ? [targets[idx]] : [])]);
+        specs.push({
+          type: "heatmap",
+          title: "FinOps Capability Maturity Heatmap"
+            + (capabilities.length > maxRows ? ` (first ${maxRows} of ${capabilities.length})` : ""),
+          colorScale: "rag",
+          thresholds: { low: 2.3, high: 3.8 },
+          legendLabels: ["Crawl", "Walk", "Run"],
+          rows: capabilities.slice(0, maxRows).map((c) => `${c.id || ""} ${c.capability || c.name || "Capability"}`.trim()),
+          columns: hasAnyTarget ? ["Current", "Target"] : ["Current"],
+          values: shown,
+          cellLabels: shown.map((row) => row.map((value) => (value === null ? "—" : value.toFixed(1)))),
         });
       }
       const lenses = Array.isArray(data.lens_assessments) ? data.lens_assessments : [];
       if ((wantAll || normView === "radar") && lenses.length) {
         const keys = ["knowledge", "process", "metrics", "adoption", "automation"];
-        const hasField = (field) => lenses.some((l) => l && l[field] && keys.some((k) => Number.isFinite(Number(l[field][k])) && l[field][k] !== null && l[field][k] !== ""));
-        const avg = (field) => keys.map((k) => {
-          const vals = lenses.map((l) => (l && l[field] && l[field][k] !== null && l[field][k] !== "" ? Number(l[field][k]) : NaN)).filter((n) => Number.isFinite(n));
-          return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
-        });
         const radarSeries = [];
-        if (hasField("current_lenses")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_lenses") });
-        if (hasField("target_lenses")) radarSeries.push({ name: "Target", color: "#16a34a", values: avg("target_lenses") });
+        const current = averageLensScores(lenses, "current_lenses", "current", keys);
+        const target = averageLensScores(lenses, "target_lenses", "target", keys);
+        if (current) radarSeries.push({ name: "Current", color: "#2563eb", values: current });
+        if (target) radarSeries.push({ name: "Target", color: "#16a34a", values: target });
         if (radarSeries.length) {
           specs.push({
             type: "radar",
@@ -7309,9 +7392,9 @@
       const es = data.executive_summary || {};
       const org = (data.document_metadata && data.document_metadata.organization_name) || "ITSM Maturity";
       const wantAll = normView === "default" || normView === "dashboard" || normView === "all";
-      const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity);
+      const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity, "itsm");
       const confPct = es.overall_confidence_pct ?? (data.assessment_confidence && data.assessment_confidence.overall_confidence_pct);
-      const tgtScore = maturityLabelToNum(es.target_maturity_score ?? es.future_maturity_score);
+      const tgtScore = maturityLabelToNum(es.target_maturity_score ?? es.future_maturity_score, "itsm");
       if ((wantAll || normView === "gauge") && curScore !== null) {
         specs.push({
           type: "gauge",
@@ -7321,7 +7404,7 @@
           max: 5,
           scale: "itsm",
           target: tgtScore ?? undefined,
-          benchmark: maturityLabelToNum(es.industry_benchmark_score) ?? undefined,
+          benchmark: maturityLabelToNum(es.industry_benchmark_score, "itsm") ?? undefined,
           unit: " / 5",
           label: String(es.overall_maturity || ""),
           subtitle: confPct != null && confPct !== "" ? `Assessment Confidence: ${confPct}%` : "",
@@ -7347,7 +7430,7 @@
               values.push([cur]);
               cellLabels.push([`${cur.toFixed(1)}`]);
             } else {
-              values.push([cur, cur]);
+              values.push([cur, null]);
               cellLabels.push([`${cur.toFixed(1)}`, "—"]);
             }
           }
@@ -7368,14 +7451,11 @@
       const dims = Array.isArray(data.dimension_assessments) ? data.dimension_assessments : [];
       if ((wantAll || normView === "radar") && dims.length) {
         const keys = ["governance", "process", "people", "automation", "metrics"];
-        const hasField = (field) => dims.some((d) => d && d[field] && keys.some((k) => Number.isFinite(Number(d[field][k])) && d[field][k] !== null && d[field][k] !== ""));
-        const avg = (field) => keys.map((k) => {
-          const vals = dims.map((d) => (d && d[field] && d[field][k] !== null && d[field][k] !== "" ? Number(d[field][k]) : NaN)).filter((n) => Number.isFinite(n));
-          return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
-        });
         const radarSeries = [];
-        if (hasField("current_dimensions")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_dimensions") });
-        if (hasField("target_dimensions")) radarSeries.push({ name: "Target", color: "#0f766e", values: avg("target_dimensions") });
+        const current = averageLensScores(dims, "current_dimensions", "current", keys);
+        const target = averageLensScores(dims, "target_dimensions", "target", keys);
+        if (current) radarSeries.push({ name: "Current", color: "#2563eb", values: current });
+        if (target) radarSeries.push({ name: "Target", color: "#0f766e", values: target });
         if (radarSeries.length) {
           specs.push({
             type: "radar",
@@ -7394,9 +7474,9 @@
       const es = data.executive_summary || {};
       const org = (data.document_metadata && data.document_metadata.organization_name) || (isC2M2 ? "C2M2 Assessment" : "NIST CSF 2.0");
       const wantAll = normView === "default" || normView === "dashboard" || normView === "all";
-      const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity);
+      const curScore = maturityLabelToNum(es.maturity_score ?? es.overall_maturity, isC2M2 ? "c2m2" : "nist_csf");
       const confPct = es.overall_confidence_pct ?? (data.assessment_confidence && data.assessment_confidence.overall_confidence_pct);
-      const tgtScore = maturityLabelToNum(es.target_maturity_score ?? es.future_maturity_score);
+      const tgtScore = maturityLabelToNum(es.target_maturity_score ?? es.future_maturity_score, isC2M2 ? "c2m2" : "nist_csf");
       if ((wantAll || normView === "gauge") && curScore !== null) {
         specs.push({
           type: "gauge",
@@ -7406,7 +7486,7 @@
           max: isC2M2 ? 3 : 4,
           scale: isC2M2 ? "c2m2" : "nist_csf",
           target: tgtScore ?? undefined,
-          benchmark: maturityLabelToNum(es.industry_benchmark_score) ?? undefined,
+          benchmark: maturityLabelToNum(es.industry_benchmark_score, isC2M2 ? "c2m2" : "nist_csf") ?? undefined,
           unit: isC2M2 ? " / 3" : " / 4",
           label: String(es.overall_maturity || ""),
           subtitle: confPct != null && confPct !== "" ? `Assessment Confidence: ${confPct}%` : "",
@@ -7435,7 +7515,7 @@
               values.push([cur]);
               cellLabels.push([`${cur.toFixed(1)}`]);
             } else {
-              values.push([cur, cur]);
+              values.push([cur, null]);
               cellLabels.push([`${cur.toFixed(1)}`, "—"]);
             }
           }
@@ -7461,19 +7541,11 @@
       const dims = Array.isArray(data.dimension_assessments) ? data.dimension_assessments : [];
       if ((wantAll || normView === "radar") && dims.length) {
         const keys = ["governance", "process", "people", "automation", "metrics"];
-        const readDim = (d, field, suffix, k) => {
-          const nested = d && d[field] ? d[field][k] : undefined;
-          const raw = nested !== null && nested !== undefined && nested !== "" ? nested : (d ? d[`${k}_${suffix}`] : undefined);
-          return raw !== null && raw !== undefined && raw !== "" ? Number(raw) : NaN;
-        };
-        const hasField = (field, suffix) => dims.some((d) => d && keys.some((k) => Number.isFinite(readDim(d, field, suffix, k))));
-        const avg = (field, suffix) => keys.map((k) => {
-          const vals = dims.map((d) => readDim(d, field, suffix, k)).filter((n) => Number.isFinite(n));
-          return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
-        });
         const radarSeries = [];
-        if (hasField("current_dimensions", "current")) radarSeries.push({ name: "Current", color: "#2563eb", values: avg("current_dimensions", "current") });
-        if (hasField("target_dimensions", "target")) radarSeries.push({ name: "Target", color: "#0f766e", values: avg("target_dimensions", "target") });
+        const current = averageLensScores(dims, "current_dimensions", "current", keys);
+        const target = averageLensScores(dims, "target_dimensions", "target", keys);
+        if (current) radarSeries.push({ name: "Current", color: "#2563eb", values: current });
+        if (target) radarSeries.push({ name: "Target", color: "#0f766e", values: target });
         if (radarSeries.length) {
           specs.push({
             type: "radar",
@@ -9466,6 +9538,7 @@
           live.showStopped(event.response || "");
           recordUsageTurn(event.usage, text);
         } else if (event.status === "error") {
+          sawDone = true; // the backend said what went wrong, so closing the stream is no second error
           live.showError(event.error || "The backend returned an error.");
         }
       }

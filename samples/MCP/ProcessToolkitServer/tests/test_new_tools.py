@@ -538,3 +538,19 @@ class TestItsmMaturityMcpTools:
 
 
 
+
+
+async def test_null_options_mean_the_default(monkeypatch):
+    async with Client(server.mcp) as client:
+        tools = {t.name: t.inputSchema["properties"] for t in await client.list_tools()}
+        for tool, options in {
+            "update_finops_assessment": ["regenerate_report", "regenerate_spreadsheet"], "update_itsm_maturity_assessment": ["regenerate_report", "regenerate_spreadsheet"],
+        }.items():
+            for option in options:
+                assert {"type": "null"} in tools[tool][option]["anyOf"], (tool, option)
+        merged = (await client.call_tool("etl_merge_finops_extractions", {
+            "extractions": [{"document_metadata": {"organization_name": "Acme"}, "domains": {"rate_optimization": {"maturity": "Walk"}}}],
+            "persist": None, "session_id": "null-options",
+        })).data
+        saved = (await client.call_tool("load_context", {"schema_type": "finops", "session_id": "null-options"})).data
+    assert merged and saved["document_metadata"]["organization_name"] == "Acme"

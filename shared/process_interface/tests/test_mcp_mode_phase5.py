@@ -191,8 +191,9 @@ class TestFeedbackBothModes:
         assert message.startswith("SUCCESS"), message
 
         assert os.path.isfile(os.path.join(server_output_dir, "iteration_feedback_compliance.json"))
-        # Never landed on this test process's own local output dir.
-        assert not os.path.exists(paths.output_path("iteration_feedback_compliance.json"))
+        # The review loop always decides locally, so it needs a copy of what the server saved.
+        with open(paths.output_path("iteration_feedback_compliance.json"), encoding="utf-8") as local:
+            assert "COMPLIANCE APPROVED" in local.read()
 
         # format_review_status_summary never drains; check it BEFORE the
         # reset_data=True load below, which does.

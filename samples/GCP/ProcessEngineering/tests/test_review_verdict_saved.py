@@ -65,3 +65,44 @@ def test_an_import_agents_own_version_is_refused(name, tmp_path):
     agent = getattr(module, f"{name}_import_agent")
     save = next(t for t in agent.tools if getattr(t, "__name__", "") == f"persist_final_{name}_json")
     assert "only restores" in save({"document_metadata": {"organization_name": "Apex"}})
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_an_old_spoken_approval_does_not_count_for_a_later_pass(name):
+    from process_interface.feedback.iteration_feedback import load_iteration_feedback, save_iteration_feedback
+
+    key, stop = f"{name}_review_verdict", getattr(utils_agent, f"{name}_stop_if_ready")
+    context = types.SimpleNamespace(actions=types.SimpleNamespace(escalate=False), state={key: f"{name.upper()}_REVIEW_APPROVED"})
+    save_iteration_feedback({"status": "REVISION REQUIRED", "issues": [{"location": "a", "instruction": "Correct the takeaway."}]}, channel=f"{name}_review")
+    stop(context)  # the reviewer saved its review, so what it said is not needed
+    assert context.state[key] == ""
+    load_iteration_feedback(channel=f"{name}_review")
+    utils_agent._save_spoken_verdict(context, {f"{name}_review_status": "APPROVED"})
+    assert load_iteration_feedback(reset_data=False, channel=f"{name}_review")["status"] == "NONE"
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_the_create_loop_has_a_spare_pass(name):
+    import importlib
+
+    module = importlib.import_module(f"process_agents.{name}.create_{name}_agent")
+    assert getattr(module, f"{name}_review_loop").max_iterations == module.SAFE_LOOP_ITERS + 1
+
+
+def test_a_finished_assessment_report_comes_with_its_ratings(monkeypatch):
+    from process_agents.common import doc_generation_agent
+    from process_interface.schema.finops_json import persist_final_finops_json
+
+    monkeypatch.setattr(doc_generation_agent, "_shared_create_standard_doc_from_file", lambda *a: "SUCCESS: saved")
+    persist_final_finops_json({"document_metadata": {"organization_name": "Acme"}, "domains": {"rate_optimization": {"maturity": "Walk"}}})
+    assert "| Domain | Score (1-5) | Level |" in doc_generation_agent.create_standard_doc_from_file("Acme", "finops")
+    assert doc_generation_agent.create_standard_doc_from_file("Acme", "process") == "SUCCESS: saved"
+
+
+def test_itsm_export_passes_the_areas_on(monkeypatch):
+    from process_agents.common import utils
+
+    seen = {}
+    monkeypatch.setattr(utils, "_shared_export_itsm_maturity_spreadsheet", lambda *a, **k: seen.update(k) or "ok")
+    utils.export_itsm_maturity_spreadsheet(exclude_areas=["CMDB"], include_areas=None)
+    assert seen["exclude_areas"] == ["CMDB"]

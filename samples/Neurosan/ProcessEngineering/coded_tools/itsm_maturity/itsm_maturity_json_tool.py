@@ -156,8 +156,8 @@ class UpdateItsmMaturityAssessmentCodedTool(CodedTool):
         return update_itsm_maturity_assessment(
             update_request=update_request,
             field_updates=args.get("field_updates"),
-            regenerate_report=args.get("regenerate_report", True),
-            regenerate_spreadsheet=args.get("regenerate_spreadsheet", True),
+            regenerate_report=args.get("regenerate_report") is not False,
+            regenerate_spreadsheet=args.get("regenerate_spreadsheet") is not False,
             spreadsheet_output_path=args.get("spreadsheet_output_path"),
             exclude_areas=args.get("exclude_areas"),
             include_areas=args.get("include_areas"),

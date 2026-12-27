@@ -56,6 +56,7 @@ def _remove_previous_itsm_maturity_approval_logs(context=None) -> str:
         reset_feedback_channels()
         if context is not None and getattr(context, "invocation_id", None):
             context.state[_ITSM_MATURITY_RESET_INVOCATION_KEY] = context.invocation_id
+            context.state["itsm_maturity_review_verdict"] = ""
 
     return "Previous ITSM maturity approval logs and feedback channels cleared."
 

@@ -75,7 +75,7 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
 4. 5-DIMENSION BOTTLENECKS (Governance & Policy, Process & Workflow, People & Culture, Technology & Automation, Metrics & Continual Improvement):
    - Call `summarize_itsm_dimension_bottlenecks`. Never fabricate bottleneck scores if `has_data` is false.
 5. SPREADSHEET EXPORT/IMPORT:
-   - Call `export_itsm_maturity_spreadsheet` (`blank_template=true` for blank, `false` for populated) or `import_itsm_maturity_spreadsheet`.
+   - Call `export_itsm_maturity_spreadsheet` (`blank_template=true` for blank, `false` for populated), with `exclude_areas` or `include_areas` when the user wants only some areas, or `import_itsm_maturity_spreadsheet`.
 6. RECORDING CHAT RESULTS, METRIC UPDATES, INDUSTRY WEIGHT PROFILES & SCOPE FILTERING:
    - Call `update_itsm_maturity_assessment` whenever the user asks to save/record chat-derived assessment results
      (1-5 practice scores via `practice_updates`, 5-Dimension 0-4 ratings via `dimension_updates`, findings via
@@ -178,7 +178,9 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
                     "type": "object",
                     "properties": {
                         "output_path": {"type": "string"},
-                        "blank_template": {"type": "boolean"}
+                        "blank_template": {"type": "boolean"},
+                        "exclude_areas": {"type": "array", "items": {"type": "string"}, "description": "Practices or areas to leave out of the workbook."},
+                        "include_areas": {"type": "array", "items": {"type": "string"}, "description": "The only practices or areas to put in the workbook."}
                     }
                 }
             },

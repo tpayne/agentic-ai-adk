@@ -64,6 +64,7 @@ def _remove_previous_finops_approval_logs(context=None) -> str:
         reset_feedback_channels()
         if context is not None and getattr(context, "invocation_id", None):
             context.state[_FINOPS_RESET_INVOCATION_KEY] = context.invocation_id
+            context.state["finops_review_verdict"] = ""
 
     return "Previous FinOps approval logs and feedback channels cleared."
 

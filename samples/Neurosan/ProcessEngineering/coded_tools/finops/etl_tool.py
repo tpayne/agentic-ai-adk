@@ -34,7 +34,7 @@ class EtlMergeFinopsExtractionsCodedTool(CodedTool):
         source_directory = args.get("source_directory") or ""
         source_files = args.get("source_files")
         base_data = args.get("base_data")
-        persist = args.get("persist", True)
+        persist = args.get("persist") is not False
         expected_chunk_count = args.get("expected_chunk_count")
         return etl_merge_finops_extractions(
             extractions=extractions,

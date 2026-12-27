@@ -197,6 +197,18 @@ WEIGHTING_PRESETS["equal"]["capability_weights"], _ = _normalize_weights_dict(
     WEIGHTING_PRESETS["equal"]["capability_weights"]
 )
 
+# Short names that users and agents give the presets
+PRESET_ALIASES: Dict[str, str] = {
+    "default": "enterprise_default",
+    "enterprise": "enterprise_default",
+    "balanced": "enterprise_default",
+    "banking": "regulated_banking",
+    "financial_services": "regulated_banking",
+    "cost_reduction": "cost_reduction_sprint",
+    "unweighted": "equal",
+    "equal_weights": "equal",
+}
+
 
 def default_capability_weights_block() -> Dict[str, Any]:
     """Returns a fresh copy of the default capability_weights JSON block."""

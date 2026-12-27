@@ -16,7 +16,7 @@ from process_toolkit import paths
 from ..assessment.guards import files_note, flatten_sections, is_preset_field, unused_field_problems
 from ..assessment.quoted_figures import mark_replaced_figures
 from ..assessment.views import saved_rating_views
-from ..assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
+from ..assessment.ratings import RatingSnapshot, domains_to_rerate, mark_calculated_ratings, snapshot_ratings
 from ..assessment.text_metrics import find_metric_either_way, find_money, metric_clauses, next_record_id
 from ..schema.finops_json import (
     load_master_finops_json,
@@ -49,6 +49,7 @@ from .weights import (
     DEFAULT_SCORECARD_AREA_WEIGHTS,
     DOMAIN_DISPLAY_NAMES,
     LEGACY_CAPABILITY_ALIASES,
+    PRESET_ALIASES,
     WEIGHTING_PRESETS,
     apply_weight_updates,
     compute_weighted_average,
@@ -599,7 +600,7 @@ def _apply_finops_scope_filter(
 
 def _resolve_preset(name: str) -> str:
     key = str(name).strip().lower().replace("-", "_").replace(" ", "_")
-    canonical = key if key in WEIGHTING_PRESETS else None
+    canonical = key if key in WEIGHTING_PRESETS else PRESET_ALIASES.get(key)
     if not canonical:
         raise ValueError(f"Unknown weighting preset {name!r}. Choose one of: {', '.join(WEIGHTING_PRESETS)}.")
     return canonical
@@ -847,6 +848,7 @@ def update_finops_assessment(
 
     # 4. Re-calculate affected domain maturities and the weighted composite score
     _recalculate_maturities_and_score(data, ratings_before, applied_keys)
+    mark_calculated_ratings(data, "domains", ratings_before, applied_keys)
     resolved_weights = resolve_weights(data)
 
     # 5. Append revision record

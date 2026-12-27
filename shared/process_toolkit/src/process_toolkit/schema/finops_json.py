@@ -730,13 +730,16 @@ def _sync_headline_score(data: Dict[str, Any]) -> None:
 
 def persist_authored_finops_json(json_content: Any) -> str:
     """persist_final_finops_json for JSON an agent wrote: ratings of a new assessment are tied to its intake facts."""
-    from process_toolkit.assessment.intake_facts import authored_message, ground_new_assessment, recommendations_from_roadmap
+    from process_toolkit.assessment.intake_facts import authored_message, ground_new_assessment, recommendations_from_roadmap, tidy_authored_areas
     from process_toolkit.finops.source_facts import FINOPS
+    from process_toolkit.finops.validation import _FINOPS_DOMAIN_ALIASES
 
     data = extract_valid_json(json_content) if isinstance(json_content, str) else json_content
     if not isinstance(data, dict) or not data or data.get("literal_json_path"):
         return persist_final_finops_json(json_content)
     data = copy.deepcopy(data)
+    areas = {*load_finops_template()["domains"], *(alias for names in _FINOPS_DOMAIN_ALIASES.values() for alias in names)}
+    tidy_authored_areas(data, "domains", areas, FINOPS.level, ("Crawl", "Walk", "Run"))
     changes = ground_new_assessment(FINOPS, data)
     recommendations_from_roadmap(data)
     message = persist_final_finops_json(data)

@@ -5,10 +5,12 @@
 # process_toolkit.docgen.generation (shared with the neuro-san port) --
 # this file is just the ADK agent wrapper.
 
+import logging
 from typing import Optional
 
 from google.adk.tools.tool_context import ToolContext
 
+from process_interface.assessment.saved_ratings import saved_ratings_note_for
 from process_interface.docgen.generation import create_standard_doc_from_file as _shared_create_standard_doc_from_file
 from process_interface.docgen.presentation import create_executive_deck as _shared_create_executive_deck
 from process_interface.finops.validation import FinOpsMissingCriticalDataError
@@ -18,6 +20,8 @@ from process_interface.nist_csf.validation import NistCsfMissingCriticalDataErro
 
 from .agent_wrappers import ProcessAgent
 from .utils_agent import release_pipeline_lock_for_turn
+
+logger = logging.getLogger("ProcessArchitect.DocGeneration")
 
 
 def create_standard_doc_from_file(
@@ -43,6 +47,10 @@ def create_standard_doc_from_file(
     """
     result = _shared_create_standard_doc_from_file(process_name, schema_type, design_variant, ea_variant if ea_variant is not None else togaf_variant)
     if isinstance(result, str) and result.startswith("SUCCESS:"):
+        try:
+            result += saved_ratings_note_for(schema_type)
+        except Exception:  # the document is saved already
+            logger.warning("Could not describe the saved %s ratings", schema_type, exc_info=True)
         release_pipeline_lock_for_turn(tool_context)
     return result
 

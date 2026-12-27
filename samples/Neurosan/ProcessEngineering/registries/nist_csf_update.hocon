@@ -35,7 +35,7 @@ Call ONE tool per turn:
 6. Call generate_nist_csf_document(process_name=<org name>).
 7. Call export_nist_csf_spreadsheet.
 8. Call format_review_status_summary(channels=["nist_csf_review"]).
-9. Report the outcome plainly from step 8 (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
+9. Report the outcome plainly from step 8. Show the ratings table and chart blocks step 6 returned as they are, write no score or chart of your own, and name only the files it lists. (never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited").
 """,
             "tools": [
                 "reset_loop_state", "release_pipeline_lock_for_turn", "NIST_CSF_Update_Analysis_Agent",

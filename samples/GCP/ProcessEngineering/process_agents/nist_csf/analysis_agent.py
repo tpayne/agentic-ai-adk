@@ -51,6 +51,7 @@ def _remove_previous_nist_csf_approval_logs(context=None) -> str:
         reset_feedback_channels()
         if context is not None and getattr(context, "invocation_id", None):
             context.state[_NIST_CSF_RESET_INVOCATION_KEY] = context.invocation_id
+            context.state["nist_csf_review_verdict"] = ""
 
     return "Previous NIST CSF 2.0 approval logs and feedback channels cleared."
 

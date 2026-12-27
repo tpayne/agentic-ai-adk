@@ -1726,15 +1726,28 @@ _CLAIM_RE = re.compile(
 )
 
 
+_DENIAL_RE = re.compile(r"\b(?:not|no|never|without|independent)\b", re.IGNORECASE)
+
+
+def _is_denied(sentence: str, claim: "re.Match[str]") -> bool:
+    """Whether the sentence denies the claim. In "ITIL v4 certified and no formal CAB" the denial is of something else."""
+    if re.search(r"trademark", sentence, re.IGNORECASE):
+        return True
+    after = re.split(r",|\b(?:and|but|with|although|while)\b", sentence[claim.end():], maxsplit=1, flags=re.IGNORECASE)[0]
+    return bool(_DENIAL_RE.search(sentence[:claim.start()]) or _DENIAL_RE.search(after))
+
+
 def _claims(value: Any, where: str = "") -> List[str]:
     if isinstance(value, dict):
         return [c for k, v in value.items() for c in _claims(v, f"{where}.{k}" if where else str(k))]
     if isinstance(value, list):
         return [c for i, v in enumerate(value) for c in _claims(v, f"{where}[{i}]")]
     # A statement that nothing is certified or endorsed is what neutrality asks for.
-    if not isinstance(value, str) or re.search(r"trademark|disclaimer|limitation", where) or re.search(r"\b(?:not|no|never|without|independent)\b", value, re.IGNORECASE):
+    if not isinstance(value, str) or re.search(r"trademark|disclaimer|limitation", where):
         return []
-    return [f"{where}: \"{m.group(0)}\"" for m in _CLAIM_RE.finditer(value)]
+    return [
+        f"{where}: \"{m.group(0)}\"" for sentence in re.split(r"(?<=[.!?])\s+|\n", value) for m in _CLAIM_RE.finditer(sentence) if not _is_denied(sentence, m)
+    ]
 
 
 def _audit_facts(data: Dict[str, Any]) -> Dict[str, Any]:

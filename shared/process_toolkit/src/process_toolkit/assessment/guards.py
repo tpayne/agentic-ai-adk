@@ -48,10 +48,17 @@ def restore_only(persist: Callable[[Any], str]) -> Callable[[Any], str]:
 
     @functools.wraps(persist)
     def save(json_content: Any) -> str:
-        if "literal_json_path" not in (json_content if isinstance(json_content, (dict, str)) else ()):
+        content = json_content
+        if isinstance(content, str):
+            try:
+                content = json.loads(content)
+            except ValueError:
+                content = None
+        path = content.get("literal_json_path") if isinstance(content, dict) else None
+        if not isinstance(path, str) or not path.strip():
             logger.warning("%s: an import agent's own version was refused", persist.__name__)
             return f"ERROR: This tool only restores a saved file named by literal_json_path. {MERGE_AGAIN}"
-        return persist(json_content)
+        return persist({"literal_json_path": path})
 
     save.__doc__ = 'Restores a saved assessment file. json_content is only {"literal_json_path": "<path>"}, as next_step gives it.'
     return save

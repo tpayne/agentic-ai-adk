@@ -36,7 +36,7 @@ def diagnose_itsm_maturity_missing_fields(data: Optional[Dict[str, Any]] = None)
         if data is not None:
             payload["data"] = data
         return _transport.call("diagnose_itsm_maturity_missing_fields", payload)
-    if data is None:
+    if not data:
         data = _toolkit.load_master_itsm_maturity_json()
     return _toolkit.diagnose_itsm_maturity_missing_fields(data)
 
@@ -66,6 +66,6 @@ def persist_final_itsm_maturity_json(json_content: Any) -> str:
     )
     message = result["message"]
     if message.startswith("SUCCESS"):
-        # A restore sends only the path of the saved file, so what the server saved is mirrored.
-        mirror_local_copy(ITSM_MATURITY_JSON_FILENAME, load_master_itsm_maturity_json() if "literal_json_path" in coerced else coerced)
+        # The server checks and corrects what it is sent, so what it saved is mirrored, not what was sent.
+        mirror_local_copy(ITSM_MATURITY_JSON_FILENAME, load_master_itsm_maturity_json())
     return message

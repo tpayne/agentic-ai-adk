@@ -1263,11 +1263,11 @@ def _mentions_only(line: str, gone: Set[str], known: Set[str]) -> bool:
 def _suggested_gauge(spec: CyberFrameworkSpec, suggested: float, own: Any) -> str:
     """A chat gauge of the suggested score. Agents that wrote their own gave it a target nobody had set."""
     chart: Dict[str, Any] = {
-        "type": "gauge", "title": f"Suggested {spec.short_name} Rating", "value": suggested, "min": 0, "max": spec.score_max, "scale": spec.schema_type,
+        "type": "gauge", "title": f"Suggested {spec.short_name} Rating", "value": suggested, "min": spec.score_min, "max": spec.score_max, "scale": spec.schema_type,
         "unit": f" / {spec.score_max:g}", "label": spec.score_to_level_fn(suggested), "subtitle": "Based on the evidence provided",
     }
     if isinstance(own, (int, float)) and not isinstance(own, bool):
-        chart.update(target=own, subtitle="Marker: current self-rating")
+        chart.update(target=own, targetLabel="Self-rating", subtitle="Marker: current self-rating")
     return "```chart\n" + json.dumps(chart) + "\n```"
 
 

@@ -23,7 +23,7 @@ from process_toolkit import paths
 from process_toolkit.assessment.guards import files_note, flatten_sections, is_preset_field, unused_field_problems
 from process_toolkit.assessment.quoted_figures import mark_replaced_figures
 from process_toolkit.assessment.views import saved_rating_views
-from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, snapshot_ratings
+from process_toolkit.assessment.ratings import RatingSnapshot, domains_to_rerate, mark_calculated_ratings, snapshot_ratings
 from process_toolkit.assessment.text_metrics import find_metric_either_way, find_money, metric_clauses, next_record_id
 from process_toolkit.schema.itsm_maturity_json import (
     load_itsm_maturity_template,
@@ -831,6 +831,7 @@ def update_itsm_maturity_assessment(
         applied_keys.append("practice_weights")
 
     _recalculate_maturities_and_score(data, ratings_before, applied_keys)
+    mark_calculated_ratings(data, "service_management_domains", ratings_before, applied_keys)
     resolved_w = resolve_weights(data)
 
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()

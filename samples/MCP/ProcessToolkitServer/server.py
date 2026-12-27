@@ -947,7 +947,7 @@ def export_finops_spreadsheet(
 @mcp.tool
 def import_finops_spreadsheet(
     file_path: Optional[str] = None,
-    persist: bool = True,
+    persist: Optional[bool] = True,
     seed_from_baseline: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
@@ -958,7 +958,7 @@ def import_finops_spreadsheet(
     with _session(session_id):
         return _import_finops_assessment_spreadsheet(
             file_path,
-            persist=persist,
+            persist=persist is not False,
             seed_from_baseline=True if seed_from_baseline is None else bool(seed_from_baseline),
         )
 
@@ -993,7 +993,7 @@ def etl_merge_finops_extractions(
     source_directory: str = "",
     source_files: Optional[list[str]] = None,
     base_data: Optional[dict] = None,
-    persist: bool = True,
+    persist: Optional[bool] = True,
     expected_chunk_count: Optional[int] = None,
     session_id: Optional[str] = None,
 ) -> dict:
@@ -1010,7 +1010,7 @@ def etl_merge_finops_extractions(
             source_directory=source_directory,
             source_files=source_files,
             base_data=base_data,
-            persist=persist,
+            persist=persist is not False,
             expected_chunk_count=expected_chunk_count,
         )
 
@@ -1019,8 +1019,8 @@ def etl_merge_finops_extractions(
 def update_finops_assessment(
     update_request: str,
     field_updates: Optional[dict] = None,
-    regenerate_report: bool = True,
-    regenerate_spreadsheet: bool = True,
+    regenerate_report: Optional[bool] = True,
+    regenerate_spreadsheet: Optional[bool] = True,
     spreadsheet_output_path: Optional[str] = None,
     regenerate_deck: Optional[bool] = None,
     capability_updates: Optional[list[dict]] = None,
@@ -1046,8 +1046,8 @@ def update_finops_assessment(
         return _update_finops_assessment(
             update_request=update_request,
             field_updates=field_updates,
-            regenerate_report=regenerate_report,
-            regenerate_spreadsheet=regenerate_spreadsheet,
+            regenerate_report=regenerate_report is not False,
+            regenerate_spreadsheet=regenerate_spreadsheet is not False,
             spreadsheet_output_path=spreadsheet_output_path,
             regenerate_deck=regenerate_deck,
             capability_updates=capability_updates,
@@ -1212,7 +1212,7 @@ def export_itsm_maturity_spreadsheet(
 @mcp.tool
 def import_itsm_maturity_spreadsheet(
     file_path: Optional[str] = None,
-    persist: bool = True,
+    persist: Optional[bool] = True,
     seed_from_baseline: Optional[bool] = True,
     session_id: Optional[str] = None,
 ) -> dict:
@@ -1223,7 +1223,7 @@ def import_itsm_maturity_spreadsheet(
     with _session(session_id):
         return _import_itsm_maturity_spreadsheet(
             file_path,
-            persist=persist,
+            persist=persist is not False,
             seed_from_baseline=True if seed_from_baseline is None else bool(seed_from_baseline),
         )
 
@@ -1258,7 +1258,7 @@ def etl_merge_itsm_maturity_extractions(
     source_directory: str = "",
     source_files: Optional[list[str]] = None,
     base_data: Optional[dict] = None,
-    persist: bool = True,
+    persist: Optional[bool] = True,
     expected_chunk_count: Optional[int] = None,
     session_id: Optional[str] = None,
 ) -> dict:
@@ -1271,7 +1271,7 @@ def etl_merge_itsm_maturity_extractions(
             source_directory=source_directory,
             source_files=source_files,
             base_data=base_data,
-            persist=persist,
+            persist=persist is not False,
             expected_chunk_count=expected_chunk_count,
         )
 
@@ -1280,8 +1280,8 @@ def etl_merge_itsm_maturity_extractions(
 def update_itsm_maturity_assessment(
     update_request: str,
     field_updates: Optional[dict] = None,
-    regenerate_report: bool = True,
-    regenerate_spreadsheet: bool = True,
+    regenerate_report: Optional[bool] = True,
+    regenerate_spreadsheet: Optional[bool] = True,
     spreadsheet_output_path: Optional[str] = None,
     exclude_areas: Optional[list[str]] = None,
     include_areas: Optional[list[str]] = None,
@@ -1307,8 +1307,8 @@ def update_itsm_maturity_assessment(
         return _update_itsm_maturity_assessment(
             update_request=update_request,
             field_updates=field_updates,
-            regenerate_report=regenerate_report,
-            regenerate_spreadsheet=regenerate_spreadsheet,
+            regenerate_report=regenerate_report is not False,
+            regenerate_spreadsheet=regenerate_spreadsheet is not False,
             spreadsheet_output_path=spreadsheet_output_path,
             exclude_areas=exclude_areas,
             include_areas=include_areas,
