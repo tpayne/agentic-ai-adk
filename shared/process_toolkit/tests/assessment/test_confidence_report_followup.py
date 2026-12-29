@@ -3,6 +3,7 @@
 import copy
 import json
 import re
+from pathlib import Path
 
 import pptx
 import pytest
@@ -11,14 +12,21 @@ from pptx.util import Inches, Pt
 from process_toolkit.assessment.confidence_report import _allocate_gap_uplifts, build_assessment_confidence_profile
 from process_toolkit.cyber_maturity.deck import _Deck
 from process_toolkit.docgen import presentation as deck
-from tests.assessment.test_confidence_report import EXAMPLES
+
+EXAMPLES = Path(__file__).resolve().parents[4] / "samples/GCP/ProcessEngineering/examples"
+SAVED = {
+    "finops": "FinOps/finops_data.json",
+    "itsm_maturity": "ITSM_Maturity/itsm_maturity_data.json",
+    "c2m2": "C2M2/c2m2_data.json",
+    "nist_csf": "NIST_CSF/nist_csf_data.json",
+}
 
 LONG = ("Launch the programme across every production business unit and regional subsidiary, including the recently acquired "
         "operating companies whose tooling and ownership have not yet been consolidated with the group standard")
 
 
 def _example(kind):
-    return json.loads(EXAMPLES[kind][1].read_text(encoding="utf-8"))
+    return json.loads((EXAMPLES / SAVED[kind]).read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("kind, state", [("finops", "assessment_interview_state"), ("itsm_maturity", "assessment_interview_state"),
