@@ -10,10 +10,10 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 
 | Sample File | Domain / Scope | Slides | Native Charts | Structured Tables | Source Example Data |
 |---|---|:---:|:---:|:---:|---|
-| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Playbook + Visual Dashboards) | 18 | 1 (+7 Dashboard Graphics) | 2 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
-| **[`itsm_maturity_assessment_executive_deck.pptx`](itsm_maturity_assessment_executive_deck.pptx)** | Vendor-Neutral Enterprise ITSM Maturity Assessment v2.0 (4 Domains × 24 Practices + Heatmap + Maturity Journey + Confidence/KPI Correlation + Top 5 Risks; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO) | 21 | 1 (+10 Dashboard Graphics) | 4 | [`examples/ITSM_Maturity/itsm_maturity_data.json`](../ITSM_Maturity/itsm_maturity_data.json) |
-| **[`c2m2_assessment_executive_deck.pptx`](c2m2_assessment_executive_deck.pptx)** | C2M2 v2.1 Cybersecurity Capability Maturity Assessment (10 Domains × 43 Objectives, MIL0–MIL3 0–3 scale + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI) | 27 | 1 (+12 Dashboard Graphics) | 6 | [`examples/C2M2/c2m2_data.json`](../C2M2/c2m2_data.json) |
-| **[`nist_csf_assessment_executive_deck.pptx`](nist_csf_assessment_executive_deck.pptx)** | NIST CSF 2.0 Cybersecurity Assessment (6 Core Functions × 22 Categories `GV.OC`–`RC.CO`, optional 106-subcategory self-evaluation, Tiers 1–4 1–4 scale + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by NIST) | 26 | 1 (+10 Dashboard Graphics) | 6 | [`examples/NIST_CSF/nist_csf_data.json`](../NIST_CSF/nist_csf_data.json) |
+| **[`finops_assessment_executive_deck.pptx`](finops_assessment_executive_deck.pptx)** | Cloud FinOps Framework Assessment (4 Domains × 22 Capabilities + Confidence/Assumptions/Gaps + Playbook + Visual Dashboards) | 19 | 1 (+8 Dashboard Graphics) | 3 | [`examples/FinOps/finops_data.json`](../FinOps/finops_data.json) |
+| **[`itsm_maturity_assessment_executive_deck.pptx`](itsm_maturity_assessment_executive_deck.pptx)** | Vendor-Neutral Enterprise ITSM Maturity Assessment v2.0 (4 Domains × 24 Practices + Heatmap + Maturity Journey + Confidence, Assumptions & Gaps + KPI Correlation + Top 5 Risks; independent, not affiliated with or endorsed by PeopleCert, AXELOS Limited, or ISO) | 26 | 1 (+13 Dashboard Graphics) | 5 | [`examples/ITSM_Maturity/itsm_maturity_data.json`](../ITSM_Maturity/itsm_maturity_data.json) |
+| **[`c2m2_assessment_executive_deck.pptx`](c2m2_assessment_executive_deck.pptx)** | C2M2 v2.1 Cybersecurity Capability Maturity Assessment (10 Domains × 43 Objectives, MIL0–MIL3 0–3 scale + Confidence, Assumptions & Gaps + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by U.S. DOE, CESER, or CMU SEI) | 28 | 1 (+12 Dashboard Graphics) | 9 | [`examples/C2M2/c2m2_data.json`](../C2M2/c2m2_data.json) |
+| **[`nist_csf_assessment_executive_deck.pptx`](nist_csf_assessment_executive_deck.pptx)** | NIST CSF 2.0 Cybersecurity Assessment (6 Core Functions × 22 Categories `GV.OC`–`RC.CO`, optional 106-subcategory self-evaluation, Tiers 1–4 1–4 scale + Confidence, Assumptions & Gaps + 5-Dimension Radar + Heatmap + Top 5 Risks; independent, not affiliated with or endorsed by NIST) | 27 | 1 (+11 Dashboard Graphics) | 9 | [`examples/NIST_CSF/nist_csf_data.json`](../NIST_CSF/nist_csf_data.json) |
 | **[`architecture_hld_executive_deck.pptx`](architecture_hld_executive_deck.pptx)** | System Architecture & High-Level Design (HLD) | 10 | 1 | 2 | [`examples/HAMSAMHLD/design_data.json`](../HAMSAMHLD/design_data.json) |
 | **[`process_engineering_executive_deck.pptx`](process_engineering_executive_deck.pptx)** | Business Process Engineering & Optimization | 9 | 1 | 2 | [`examples/HAMCM/process_data.json`](../HAMCM/process_data.json) |
 | **[`enterprise_architecture_executive_deck.pptx`](enterprise_architecture_executive_deck.pptx)** | Enterprise Architecture (ADM Phase A–F) | 9 | 1 | 1 | [`examples/EnterpriseArchitecture/BackUpAWS/ea_data.json`](../EnterpriseArchitecture/BackUpAWS/ea_data.json) |
@@ -26,21 +26,23 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 ### 1. `finops_assessment_executive_deck.pptx`
 - **Slide 1**: Executive Cover with Client Scope, Advisory Lead, Current/Target/Benchmark Maturity Badge, and CC BY 4.0 Attribution & Non-Endorsement Footnote
 - **Slide 2**: Agenda
-- **Slide 3**: Financial KPI Scorecard (Spend, Maturity, Savings, Commitment Coverage) + Strengths & Gaps
+- **Slide 3**: Executive Summary & Cloud Financial Baseline (Spend, Maturity, Savings, Commitment Coverage) + Strengths & Gaps
 - **Slide 4**: FinOps Foundation Maturity Overview vs. Illustrative Benchmark (Semi-Circular Gauges + 4-Domain Bar Chart)
 - **Slide 5**: Scoring Methodology & Capability Weighting Model (4 Domains × 22 Capabilities Percentage Weights)
-- **Slide 6**: Full FinOps Foundation Maturity Dashboard (6-Panel Graphic across all 4 Domains & 22 Capabilities)
+- **Slide 6**: FinOps Capability Maturity Breakdown (6-Panel Graphic across all 4 Domains & 22 Capabilities)
 - **Slide 7**: Savings Opportunity: Quantified vs. Not Yet Scoped (Gross Recommendation Savings and Unvalidated Remainder)
-- **Slide 8**: FinOps Foundation Domain Evaluation Matrix (with RUN/WALK/CRAWL badges & Priority Actions)
-- **Slide 9**: 5-Lens Capability Maturity Gap Analysis (Native Clustered Column Chart: Baseline vs. Target)
-- **Slide 10**: 5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard (Spider Chart + Lens Gap Callouts)
-- **Slide 11**: Critical Vulnerabilities & Governance Gaps
-- **Slide 12**: ROI vs. Implementation Effort Prioritization Matrix (2×2 Quadrant: Quick Wins, Strategic Bets & Cost-to-Optimize Guardrails)
-- **Slide 13**: High-Impact Recommendations Backlog Table (Prioritization, Effort, Savings)
-- **Slide 14**: 180-Day Phased Transformation Roadmap (0-30d, 30-90d, 90-180d)
-- **Slide 15**: FinOps 3-Stage Adoption Playbook & Organizational Change Management (OCM) Curve
-- **Slide 16**: FinOps Governance Operating Cadence & Immediate 14-Day Sprint Plan
-- **Slide 17**: Summary, Conclusion & Q&A
+- **Slide 8**: 12-Month Modeled Efficiency Scenario
+- **Slide 9**: FinOps Framework Domain Evaluations (with RUN/WALK/CRAWL badges & Priority Actions)
+- **Slide 10**: 5-Lens Capability Maturity: Current vs. Target Scores (Native Clustered Column Chart)
+- **Slide 11**: 5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard (Spider Chart + Lens Gap Callouts)
+- **Slide 12**: Assessment Confidence, Assumptions & Evidence Gaps (Confidence Level & Rationale, Key Assumptions Made, and Prioritized Gaps → Resulting Confidence)
+- **Slide 13**: Critical Vulnerabilities & Governance Gaps
+- **Slide 14**: ROI vs. Implementation Effort Prioritization Matrix (2×2 Quadrant: Quick Wins, Strategic Bets & Cost-to-Optimize Guardrails)
+- **Slide 15**: Prioritized Recommendations Backlog Table (Prioritization, Effort, Savings)
+- **Slide 16**: Phased Implementation Timeline & Value Realization (0-30d, 30-90d, 90-180d)
+- **Slide 17**: FinOps 3-Stage Adoption Playbook & Change Management (OCM) Curve
+- **Slide 18**: Governance Framework & Immediate Next Steps
+- **Slide 19**: Summary, Conclusion & Q&A
 
 ### 1b. `itsm_maturity_assessment_executive_deck.pptx`
 > *Framework & Trademark Notice: Vendor-neutral Enterprise ITSM Maturity Assessment informed by general service-management and ISO/IEC 20000-1 principles. ITIL® is a registered trademark of PeopleCert / AXELOS Limited; ISO® is a registered trademark of ISO. Not affiliated with, endorsed by, or certified by PeopleCert, AXELOS Limited, or ISO.*
@@ -48,23 +50,23 @@ All decks are built in **16:9 widescreen format** using an executive styling sys
 - **Slides 3–4**: Executive Summary & Service Operations Baseline, and CIO Briefing (Top 10 Questions)
 - **Slides 5–11**: Maturity Overview vs. Illustrative Benchmark, Practice Heatmap (24 Practices), Service Lifecycle Coverage, Maturity Journey, Multi-Year Trend, Practice Weighting Model, and the Six-Panel Dashboard (4 Domains × 24 Practices)
 - **Slides 12–13**: Efficiency Opportunity by Recommendation (Gross and Unvalidated) and 12-Month Modeled Scenario
-- **Slides 14–17**: Domain Evaluations Matrix, Assessment Confidence & KPI Correlation, 5-Dimension Native Chart (0–20 pts), and 5-Dimension Radar
-- **Slides 18–21**: Top 5 Risks, Critical Operational Gaps, Impact vs. Effort Matrix, and Recommendations Backlog with Owners
-- **Slides 22–25**: Phased Roadmap, 3-Stage Adoption Playbook & OCM, Governance & Immediate Next Steps, and Summary & Q&A
+- **Slides 14–18**: Domain Evaluations Matrix, Assessment Confidence & KPI Correlation, Assessment Confidence, Assumptions & Evidence Gaps (with Resulting Confidence uplift), 5-Dimension Native Chart (0–20 pts), and 5-Dimension Radar
+- **Slides 19–22**: Top 5 Risks, Critical Operational Gaps, Impact vs. Effort Matrix, and Recommendations Backlog with Owners
+- **Slides 23–26**: Phased Roadmap, 3-Stage Adoption Playbook & OCM, Governance & Immediate Next Steps, and Summary & Q&A
 
 ### 1c. `c2m2_assessment_executive_deck.pptx`
 > *Framework & Attribution Notice: Independent MIT-licensed utility structured around U.S. DOE C2M2 v2.1 public-domain concepts (10 Domains, 43 Objectives, MIL0–MIL3). Not affiliated with, endorsed by, sponsored by, or certified by U.S. DOE, CESER, or CMU SEI.*
 - **Slides 1–4**: Executive Cover (MIL0–MIL3 Maturity Badge & Non-Endorsement Footnote), Dynamic Agenda, Executive Summary & Security KPIs, and Executive Briefing (Top 10 Questions)
-- **Slides 5–13**: C2M2 Maturity Overview vs. Illustrative Benchmark, 43-Objective Heatmap, Practice Self-Evaluation Summary, Maturity Journey, Multi-Period Trend, Scoring & Weighting Model, and Multi-Page Maturity Dashboard (10 Domains)
-- **Slides 14–19**: Indicative Value by Recommendation, 12-Month Modeled Scenario, Domain Evaluations Matrix, Evidence Confidence, Capability vs. KPI Correlation (Fragile Heroics / Paper Compliance), and 5-Dimension Capability Charts (Native Column + Radar)
-- **Slides 20–27**: Top 5 Cyber Risks, Critical Findings, Impact vs. Effort Matrix, Recommendations Backlog, Phased Remediation Roadmap, Adoption Playbook, Governance & Immediate Next Steps, and Summary & Q&A
+- **Slides 5–12**: C2M2 Maturity Overview vs. Illustrative Benchmark, 43-Objective Heatmap, Practice Self-Evaluation Summary, Maturity Journey, Multi-Period Trend, Scoring & Weighting Model, and Multi-Page Maturity Dashboard (10 Domains)
+- **Slides 13–20**: Indicative Value by Recommendation, 12-Month Modeled Scenario, Domain Evaluations Matrix, Evidence Confidence, Assessment Confidence, Assumptions & Evidence Gaps (with Resulting Confidence uplift), Capability vs. KPI Correlation (Fragile Heroics / Paper Compliance), and 5-Dimension Capability Charts (Native Column + Radar)
+- **Slides 21–28**: Top 5 Cyber Risks, Critical Findings, Impact vs. Effort Matrix, Recommendations Backlog, Phased Remediation Roadmap, Adoption Playbook, Governance & Immediate Next Steps, and Summary & Q&A
 
 ### 1d. `nist_csf_assessment_executive_deck.pptx`
 > *Framework & Attribution Notice: Independent MIT-licensed utility structured around NIST CSF 2.0 (NIST CSWP 29) public-domain concepts (6 Functions, 22 Categories, 106 Subcategories, Tiers 1–4). Not affiliated with, endorsed by, sponsored by, or certified by NIST.*
-- **Slides 1–4**: Executive Cover (Tier 1–4 Maturity Badge & Non-Endorsement Footnote), Dynamic Agenda, Executive Summary & Security KPIs, and Executive Briefing (Top 10 Questions)
-- **Slides 5–12**: NIST CSF 2.0 Maturity Overview vs. Illustrative Benchmark, 22-Category Heatmap (`GV.OC`–`RC.CO`), Subcategory Self-Evaluation Summary, Maturity Journey, Multi-Period Trend, Scoring & Weighting Model, and Multi-Page Maturity Dashboard (6 Functions)
-- **Slides 13–18**: Indicative Value by Recommendation, 12-Month Modeled Scenario, Function Evaluations Matrix, Evidence Confidence, Capability vs. KPI Correlation (Fragile Heroics / Paper Compliance), and 5-Dimension Capability Charts (Native Column + Radar)
-- **Slides 19–26**: Top 5 Cyber Risks, Critical Findings, Impact vs. Effort Matrix, Recommendations Backlog, Phased Remediation Roadmap, Adoption Playbook, Governance & Immediate Next Steps, and Summary & Q&A
+- **Slides 1–4**: Executive Cover (Tier 1–4 Maturity Badge & Non-Endorsement Footnote), Dynamic Agenda, Executive Summary & Security KPIs, and Executive Briefing (Top 9 Questions)
+- **Slides 5–11**: NIST CSF 2.0 Maturity Overview vs. Illustrative Benchmark, 22-Category Heatmap (`GV.OC`–`RC.CO`), Subcategory Self-Evaluation Summary, Maturity Journey, Multi-Period Trend, Scoring & Weighting Model, and Maturity Dashboard (6 Functions)
+- **Slides 12–19**: Indicative Value by Recommendation, 12-Month Modeled Scenario, Function Evaluations Matrix, Evidence Confidence, Assessment Confidence, Assumptions & Evidence Gaps (with Resulting Confidence uplift), Capability vs. KPI Correlation (Fragile Heroics / Paper Compliance), and 5-Dimension Capability Charts (Native Column + Radar)
+- **Slides 20–27**: Top 5 Cyber Risks, Critical Findings, Impact vs. Effort Matrix, Recommendations Backlog, Phased Remediation Roadmap, Adoption Playbook, Governance & Immediate Next Steps, and Summary & Q&A
 
 ### 2. `architecture_hld_executive_deck.pptx`
 - **Slide 1**: Cover with Architecture Style Kicker, Lead Architect, and ARB Approval Badge
