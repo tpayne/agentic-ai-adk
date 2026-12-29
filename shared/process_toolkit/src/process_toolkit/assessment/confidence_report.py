@@ -388,9 +388,11 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
 
     if inherited_caps:
         sample = ", ".join(c["name"] for c in inherited_caps[:4])
+        extra_n = len(inherited_caps) - 4
+        sample_desc = f"including {sample}, and {extra_n} more" if extra_n > 0 else sample
         derived_assumptions.append({
             "category": "Inherited Capability Scores",
-            "assumption": f"{len(inherited_caps)} capability rating(s) ({sample}{'...' if len(inherited_caps) > 4 else ''}) inherit their parent domain maturity score rather than individual capability evaluation.",
+            "assumption": f"{len(inherited_caps)} capability rating(s) ({sample_desc}) inherit their parent domain maturity score rather than individual capability evaluation.",
             "impact": "Assumes sub-capabilities perform uniformly within the domain until individually validated.",
         })
     if unassessed_caps:

@@ -22,7 +22,11 @@ from process_toolkit.assessment.confidence_report import (
 from process_toolkit.docgen.finops_sections import lint_finops_docx
 from process_toolkit.docgen.generation import create_standard_doc_from_file
 from process_toolkit.docgen.presentation import (
+    _EMU_PER_PT,
+    _count_wrapped_lines,
     _estimate_shape_text_height_pt,
+    _split_sentences,
+    _summarize_for_slide,
     create_executive_deck,
 )
 from process_toolkit.docgen.structure import lint_standard_docx
@@ -145,6 +149,25 @@ def test_confidence_profile_100_pct_partial_scope_and_low_override_edge_cases():
     assert cur_60 + sum(g["confidence_gain_pct"] for g in gaps_60) == proj_60
 
 
+def test_slide_sentence_summary_handles_abbreviations_without_ellipses():
+    # Abbreviations, decimals, versions, numbered prefixes, and parentheticals must never split mid-sentence
+    cases = [
+        ("The U.S. government requires continuous monitoring across critical systems. Follow up quarterly.", 80, "The U.S. government requires continuous monitoring across critical systems."),
+        ("Validate controls across key platforms (e.g. AWS, GCP, Azure) before Phase 2.", 50, "Validate controls across key platforms before Phase 2."),
+        ("Validate controls across key platforms (e.g. AWS, GCP, Azure) before Phase 2.", 60, "Validate controls across key platforms (e.g. AWS, GCP, Azure) before Phase 2."),
+        ("Collect logs from core tools, e.g. Splunk and Sentinel, for 90 days.", 60, "Collect logs from core tools, e.g. Splunk and Sentinel, for 90 days."),
+        ("Enforce least privilege, i.e. zero standing admin access, on Tier-0.", 60, "Enforce least privilege, i.e. zero standing admin access, on Tier-0."),
+        ("Meridian Global Services Ltd. operates 24/7 global service desks.", 60, "Meridian Global Services Ltd. operates 24/7 global service desks."),
+        ("Compare current vs. target maturity across all domains.", 50, "Compare current vs. target maturity across all domains."),
+        ("1. Deploy automated cloud asset discovery across production accounts.", 55, "1. Deploy automated cloud asset discovery across production accounts."),
+    ]
+    for raw, limit, expected in cases:
+        res = _summarize_for_slide(raw, max_chars=limit)
+        assert "..." not in res and "…" not in res
+        assert res == expected, f"Unexpected summary for {raw!r}: got {res!r}"
+    assert len(_split_sentences("U.S. DOE C2M2 v2.1 score is 2.4. Target is 3.0.")) == 2
+
+
 def test_saved_assessment_confidence_report_corrupted_json(tmp_path):
     (tmp_path / "finops_data.json").write_text("{not valid json", encoding="utf-8")
     res = get_saved_assessment_confidence_report("finops")
@@ -224,7 +247,21 @@ def test_docx_and_pptx_include_confidence_assumptions_and_gaps(kind: str, tmp_pa
     assert "Resulting" in all_slide_text
     assert slide.has_notes_slide and "Current Confidence:" in slide.notes_slide.notes_text_frame.text
 
-    # Visual layout & overflow checks on the confidence slide
+    # Visual layout, zero-ellipsis & overflow checks across the entire deck and confidence slide
+    import re as _re
+    for s_idx, sl in enumerate(prs.slides, 1):
+        for sh in sl.shapes:
+            if sh.has_text_frame and sh.text_frame.text.strip():
+                assert "..." not in sh.text_frame.text, f"{kind} slide {s_idx} has '...' truncation: {sh.text_frame.text[:100]!r}"
+                assert "…" not in sh.text_frame.text, f"{kind} slide {s_idx} has '…' truncation: {sh.text_frame.text[:100]!r}"
+                assert not _re.search(r"\+\d+ more area", sh.text_frame.text), f"{kind} slide {s_idx} mangled prose: {sh.text_frame.text[:100]!r}"
+            if sh.has_table:
+                for row in sh.table.rows:
+                    for cell in row.cells:
+                        assert "..." not in cell.text, f"{kind} slide {s_idx} table has '...' truncation: {cell.text[:100]!r}"
+                        assert "…" not in cell.text, f"{kind} slide {s_idx} table has '…' truncation: {cell.text[:100]!r}"
+                        assert not _re.search(r"\+\d+ more area", cell.text), f"{kind} slide {s_idx} table mangled prose: {cell.text[:100]!r}"
+
     table_shape = None
     banner_shape = None
     for sh in slide.shapes:
@@ -232,6 +269,22 @@ def test_docx_and_pptx_include_confidence_assumptions_and_gaps(kind: str, tmp_pa
             table_shape = sh
             row_sum = sum(r.height for r in sh.table.rows)
             assert row_sum <= sh.height * 1.05, f"{kind} confidence table rows overflow shape height"
+            # Also verify estimated wrapped cell text height fits inside table height and stays legible (>= 7.0pt)
+            col_w = [max(24.0, (c.width / _EMU_PER_PT) - 10.0) for c in sh.table.columns]
+            est_tbl_h = 0.0
+            for r_i, row in enumerate(sh.table.rows):
+                max_rh = 0.0
+                for c_i, cell in enumerate(row.cells):
+                    p = cell.text_frame.paragraphs[0]
+                    pt = (p.font.size / _EMU_PER_PT) if p.font.size else 8.0
+                    if r_i > 0:
+                        assert pt >= 7.0, f"{kind} confidence table body font too small: {pt:.1f}pt"
+                    lines = _count_wrapped_lines(cell.text, col_w[c_i], pt, bool(p.font.bold))
+                    max_rh = max(max_rh, lines * pt * 1.28 + (8.0 if r_i == 0 else 7.0))
+                est_tbl_h += max_rh
+            assert est_tbl_h <= (sh.height / _EMU_PER_PT) * 1.0, (
+                f"{kind} confidence table wrapped height ({est_tbl_h:.1f}pt) exceeds shape ({sh.height / _EMU_PER_PT:.1f}pt)"
+            )
         elif sh.has_text_frame and sh.text_frame.text.strip():
             est_h, avail_h = _estimate_shape_text_height_pt(sh, scale=1.0)
             if avail_h > 0:

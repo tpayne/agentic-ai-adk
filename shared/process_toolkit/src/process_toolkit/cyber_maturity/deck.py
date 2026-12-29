@@ -145,7 +145,11 @@ class _Deck:
             room = h - banner_h - (Inches(0.15) if head else 0)
             columns = [int(w * share / sum(widths)) for share in widths]
             align = [PP_ALIGN.LEFT if any(len(str(r[i])) > 14 for r in rows) else PP_ALIGN.CENTER for i in range(len(headers))]
-            table = self.ui._add_styled_table(slide, x, y, w, min(room, int(Inches(row_h) * (len(rows) + 1))), headers, rows, columns, align).table
+            table_shape = self.ui._add_styled_table(
+                slide, x, y, w, room, headers, rows, columns, align,
+                min_pt=7.0, max_pt=10.5, max_fill=0.94,
+            )
+            table = table_shape.table
             for c, header in enumerate(headers):
                 if header in ("Severity", "Impact", "Effort"):  # here High is bad news, not a good rating
                     for r, row in enumerate(rows, start=1):
@@ -157,7 +161,7 @@ class _Deck:
         return draw
 
     def cut(self, value: Any, limit: int) -> str:
-        return self.ui._truncate_word_boundary(_text(value), limit) if _text(value) else "—"
+        return self.ui._summarize_for_slide(_text(value), max(limit, 180)) if _text(value) else "—"
 
 
 def _cover(deck: _Deck) -> None:
@@ -165,7 +169,7 @@ def _cover(deck: _Deck) -> None:
     cards = [("Client / Organization", deck.org)]
     for label, key in (("Lead Assessor", "assessor"), ("Date", "assessment_date"), ("Assessment Scope", "scope")):
         if has_captured_value(meta.get(key)):
-            cards.append((label, deck.ui._summarize_list_like_text(str(meta[key]), max_chars=100)))
+            cards.append((label, deck.ui._summarize_list_like_text(str(meta[key]), max_chars=160)))
     badge = None
     if deck.current is not None:
         badge = f"{deck.profile['overall_current_maturity']}  |  {'Provisional' if has_inherited_ratings(deck.profile) else 'Weighted'} {deck.current:.2f}"

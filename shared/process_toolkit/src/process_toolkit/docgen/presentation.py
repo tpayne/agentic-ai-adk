@@ -120,7 +120,7 @@ def _count_wrapped_lines(text: str, avail_w_pt: float, font_pt: float, bold: boo
     avail = max(24.0, avail_w_pt)
     space_w = _estimate_text_width_pt(" ", font_pt, bold)
     total_lines = 0
-    for segment in text.split("\n"):
+    for segment in re.split(r"[\n\x0b]", text):
         words = segment.split()
         if not words:
             total_lines += 1
@@ -150,37 +150,126 @@ def _count_wrapped_lines(text: str, avail_w_pt: float, font_pt: float, bold: boo
     return max(1, total_lines)
 
 
-def _truncate_word_boundary(text: Any, limit: int = 26) -> str:
-    """Shortens `text` to at most `limit` characters at a word boundary, with a trailing
-    ellipsis -- shared by the FinOps and ITSM Maturity deck generators for any field (e.g. a
-    recommendation title dropped into a fixed-height table cell) whose length is not otherwise
-    bounded by a font-size autofit pass."""
-    s = str(text or "").strip()
+_NON_SENTENCE_ABBREVS = frozenset({
+    "u.s.", "u.k.", "e.g.", "i.e.", "vs.", "etc.", "ltd.", "inc.", "corp.",
+    "dr.", "mr.", "mrs.", "ms.", "no.", "fig.", "al.", "st.", "co.", "approx.",
+    "est.", "dept.", "govt.", "rev.", "ref.", "sec.", "vol.", "ch.",
+})
+
+
+def _split_sentences(text: str) -> List[str]:
+    """Splits prose into complete sentences without breaking on abbreviations (`U.S.`,
+    `e.g.`, `i.e.`, `Ltd.`, `vs.`), single-letter initials / multi-dot acronyms, numbered
+    list prefixes (`1.`), or periods inside open parentheses."""
+    s = text.strip()
+    if not s:
+        return []
+    out: List[str] = []
+    start = 0
+    paren_depth = 0
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")" and paren_depth > 0:
+            paren_depth -= 1
+        elif ch in ".!?" and paren_depth == 0:
+            # Must be followed by whitespace (or end-of-string) to end a sentence.
+            j = i + 1
+            while j < n and s[j] in "\"')]":
+                j += 1
+            if j < n and s[j].isspace():
+                token_start = i
+                while token_start > start and not s[token_start - 1].isspace():
+                    token_start -= 1
+                token = s[token_start : i + 1].lstrip("([\"'")
+                tok_low = token.lower()
+                is_abbrev = (
+                    tok_low in _NON_SENTENCE_ABBREVS
+                    or bool(re.fullmatch(r"\d+\.", token))
+                    or bool(re.fullmatch(r"(?:[A-Za-z]\.){1,}", token))
+                )
+                if not is_abbrev:
+                    seg = s[start:j].strip()
+                    if seg:
+                        out.append(seg)
+                    while j < n and s[j].isspace():
+                        j += 1
+                    start = j
+                    i = j
+                    continue
+        i += 1
+    tail = s[start:].strip()
+    if tail:
+        out.append(tail)
+    return out
+
+
+def _summarize_for_slide(text: Any, max_chars: int = 240) -> str:
+    """Returns full text when it fits within `max_chars`, or a clean complete-sentence /
+    complete-clause summary without ever chopping mid-word with an ellipsis (`...`/`…`)
+    or mangling prose commas into `+N more areas`."""
+    s = re.sub(r"\s+", " ", str(text or "").strip())
     if not s:
         return "—"
-    if len(s) <= limit:
+    if len(s) <= max_chars:
         return s
-    cut = s[:limit].rsplit(" ", 1)[0].rstrip(",;:-/& ")
-    return (cut if len(cut) >= max(8, limit // 2) else s[: limit - 1].rstrip()) + "…"
+
+    # 1. Prefer keeping complete sentences up to max_chars.
+    sentences = _split_sentences(s)
+    if len(sentences) > 1:
+        kept: List[str] = []
+        running = ""
+        for sent in sentences:
+            cand = f"{running} {sent}" if running else sent
+            if len(cand) > max_chars and kept:
+                break
+            running = cand
+            kept.append(sent)
+        if kept and len(running) <= int(max_chars * 1.25):
+            return running
+
+    # 2. Single sentence: if close to max_chars, keep it intact so slide autofit wraps cleanly.
+    first = sentences[0] if sentences else s
+    if len(first) <= int(max_chars * 1.35):
+        return first
+
+    # 3. Strip parenthetical detail if that brings the sentence inside budget.
+    no_parens = re.sub(r"\s*\([^)]*\)", "", first).strip()
+    no_parens = re.sub(r"\s+([,.;:])", r"\1", no_parens)
+    if no_parens and len(no_parens) <= int(max_chars * 1.25):
+        return no_parens if no_parens[-1] in ".!?" else no_parens.rstrip(",;:- ") + "."
+
+    # 4. Otherwise break at a clean major clause boundary (semicolon, em-dash, colon).
+    for sep in ("; ", " — ", " – ", ": "):
+        idx = first.find(sep)
+        if int(max_chars * 0.45) <= idx <= int(max_chars * 1.15):
+            clause = first[:idx].rstrip(",;:- ")
+            return clause if clause and clause[-1] in ".!?" else clause + "."
+
+    # 5. Last resort: keep the full first sentence rather than producing broken mid-phrase ellipses.
+    return first
 
 
-def _summarize_list_like_text(text: Any, max_chars: int = 110) -> str:
-    """Shortens a long, comma-separated, list-like field (e.g. a free-text "scope" description
-    naming several in-scope areas) by keeping whole items and noting how many were omitted,
-    instead of a mid-item ellipsis cut. Falls back to _truncate_word_boundary for text with no
-    comma structure to cut along.
+def _truncate_word_boundary(text: Any, limit: int = 26) -> str:
+    """Shortens `text` cleanly using complete-text / sentence-boundary summarization."""
+    return _summarize_for_slide(text, max_chars=limit)
 
-    CONFIRMED AS A REAL BUG this fixes: a long scope string truncated via raw character-count +
-    ellipsis landed mid-item (e.g. "...Service Design/ORR, Change/Rel…"), which reads as cut off
-    rather than summarized."""
-    s = str(text or "").strip()
+
+def _summarize_list_like_text(text: Any, max_chars: int = 160) -> str:
+    """Shortens ONLY genuine comma-separated list fields (e.g. a cover-slide scope list)
+    when they exceed `max_chars` by keeping whole items cleanly, without mid-item ellipses."""
+    s = re.sub(r"\s+", " ", str(text or "").strip())
     if not s:
         return "—"
     if len(s) <= max_chars:
         return s
     parts = [p.strip() for p in s.split(",") if p.strip()]
-    if len(parts) < 2:
-        return _truncate_word_boundary(s, max_chars)
+    # Only treat as a flat list if it actually looks like short list items (not prose sentences).
+    if len(parts) < 3 or any(len(p) > 55 or any(ch in p for ch in ".!?") for p in parts):
+        return _summarize_for_slide(s, max_chars)
     kept: List[str] = []
     running = ""
     for part in parts:
@@ -190,7 +279,7 @@ def _summarize_list_like_text(text: Any, max_chars: int = 110) -> str:
         running = candidate
         kept.append(part)
     remaining = len(parts) - len(kept)
-    return f"{running}, +{remaining} more area{'s' if remaining != 1 else ''}" if remaining > 0 else running
+    return f"{running} (+{remaining} more)" if remaining > 0 else running
 
 
 def _autofit_single_line_pt(
@@ -229,7 +318,12 @@ def _extract_paragraph_spec(p: Any, default_pt: float = 10.0) -> Tuple[str, floa
     return txt, fs, is_bold, sb, sa
 
 
-def _estimate_shape_text_height_pt(shape: Any, scale: float = 1.0, spacing_boost: float = 1.0) -> Tuple[float, float]:
+def _estimate_shape_text_height_pt(
+    shape: Any,
+    scale: float = 1.0,
+    spacing_boost: float = 1.0,
+    min_pt: float = 6.5,
+) -> Tuple[float, float]:
     """Returns (estimated_text_height_pt, available_interior_height_pt) for a shape's text_frame."""
     tf = shape.text_frame
     m_left = (tf.margin_left if tf.margin_left is not None else 91440) / _EMU_PER_PT
@@ -245,7 +339,7 @@ def _estimate_shape_text_height_pt(shape: Any, scale: float = 1.0, spacing_boost
         txt, fs, is_bold, sb, sa = _extract_paragraph_spec(p)
         if not txt.strip():
             continue
-        scaled_fs = max(7.0, round(fs * scale * 2.0) / 2.0)
+        scaled_fs = max(min_pt, round(fs * scale * 2.0) / 2.0)
         lines = _count_wrapped_lines(txt, avail_w, scaled_fs, is_bold)
         eff_sb = (sb * scale * spacing_boost) if idx > 0 else 0.0
         eff_sa = sa * scale * spacing_boost
@@ -253,7 +347,12 @@ def _estimate_shape_text_height_pt(shape: Any, scale: float = 1.0, spacing_boost
     return total_h, avail_h
 
 
-def _apply_scale_to_shape(shape: Any, scale: float, spacing_boost: float = 1.0) -> None:
+def _apply_scale_to_shape(
+    shape: Any,
+    scale: float,
+    spacing_boost: float = 1.0,
+    min_pt: float = 7.0,
+) -> None:
     """Applies a proportional font & spacing scale factor cleanly to a shape's text_frame
     and ensures non-centered AutoShapes don't silently leave paragraph[0] center-aligned."""
     tf = shape.text_frame
@@ -265,12 +364,12 @@ def _apply_scale_to_shape(shape: Any, scale: float, spacing_boost: float = 1.0) 
             p.alignment = PP_ALIGN.LEFT
         if p.font.size:
             orig_pt = p.font.size / _EMU_PER_PT
-            new_pt = max(7.5, round(orig_pt * scale * 2.0) / 2.0)
+            new_pt = max(min_pt, round(orig_pt * scale * 2.0) / 2.0)
             p.font.size = Pt(new_pt)
         for r in p.runs:
             if r.font.size:
                 r_pt = r.font.size / _EMU_PER_PT
-                r.font.size = Pt(max(7.5, round(r_pt * scale * 2.0) / 2.0))
+                r.font.size = Pt(max(min_pt, round(r_pt * scale * 2.0) / 2.0))
         if idx > 0 and p.space_before:
             sb_pt = p.space_before / _EMU_PER_PT
             p.space_before = Pt(round(sb_pt * scale * spacing_boost, 1))
@@ -489,6 +588,7 @@ def _autofit_card_group(
     ref_min = min(all_sizes)
     ref_max = max(all_sizes)
 
+    eff_min_pt = min(7.0, min_body_pt)
     min_scale = max(0.65, min_body_pt / max(ref_min, 1.0))
     max_scale_by_body = max_body_pt / max(ref_min, 1.0)
     max_scale_by_hdr = max_header_pt / max(ref_max, 1.0)
@@ -501,7 +601,7 @@ def _autofit_card_group(
         cand = min_scale + i * ((max_scale - min_scale) / steps)
         fits_all = True
         for s in valid:
-            est_h, avail_h = _estimate_shape_text_height_pt(s, scale=cand)
+            est_h, avail_h = _estimate_shape_text_height_pt(s, scale=cand, min_pt=eff_min_pt)
             if est_h > avail_h * max_fill:
                 fits_all = False
                 break
@@ -509,18 +609,15 @@ def _autofit_card_group(
             chosen_scale = cand
             break
     else:
-        # Nothing in the caller's own [min_scale, max_scale] readability range fit cleanly.
-        # CONFIRMED AS A REAL BUG: jumping straight to truncation here cut real content (e.g.
-        # a finding bullet mid-sentence) even though the FULL text would have fit fine at a
-        # smaller-than-"ideal" font size -- shrinking further is strictly better than losing
-        # information, so only truncate (below) if even an absolute legibility floor can't fit.
+        # Shrink down to the legibility floor before ever dropping sentences.
         absolute_floor = 0.55
         if min_scale > absolute_floor:
             extra_steps = max(1, int(round((min_scale - absolute_floor) / 0.025)))
             for i in range(extra_steps, -1, -1):
                 cand = absolute_floor + i * ((min_scale - absolute_floor) / extra_steps)
                 if all(
-                    _estimate_shape_text_height_pt(s, scale=cand)[0] <= _estimate_shape_text_height_pt(s, scale=cand)[1] * max_fill
+                    _estimate_shape_text_height_pt(s, scale=cand, min_pt=eff_min_pt)[0]
+                    <= _estimate_shape_text_height_pt(s, scale=cand, min_pt=eff_min_pt)[1] * max_fill
                     for s in valid
                 ):
                     chosen_scale = cand
@@ -531,32 +628,25 @@ def _autofit_card_group(
     if allow_spacing_boost:
         max_ratio = 0.0
         for s in valid:
-            est_h, avail_h = _estimate_shape_text_height_pt(s, scale=chosen_scale)
+            est_h, avail_h = _estimate_shape_text_height_pt(s, scale=chosen_scale, min_pt=eff_min_pt)
             max_ratio = max(max_ratio, est_h / max(avail_h, 1.0))
         if max_ratio < 0.65:
             for cand_boost in (1.55, 1.40, 1.25, 1.15):
                 if all(
-                    _estimate_shape_text_height_pt(s, scale=chosen_scale, spacing_boost=cand_boost)[0]
-                    <= _estimate_shape_text_height_pt(s, scale=chosen_scale, spacing_boost=cand_boost)[1] * max_fill
+                    _estimate_shape_text_height_pt(s, scale=chosen_scale, spacing_boost=cand_boost, min_pt=eff_min_pt)[0]
+                    <= _estimate_shape_text_height_pt(s, scale=chosen_scale, spacing_boost=cand_boost, min_pt=eff_min_pt)[1] * max_fill
                     for s in valid
                 ):
                     spacing_boost = cand_boost
                     break
 
     for s in valid:
-        _apply_scale_to_shape(s, chosen_scale, spacing_boost=spacing_boost)
+        _apply_scale_to_shape(s, chosen_scale, spacing_boost=spacing_boost, min_pt=eff_min_pt)
 
-    # Last-resort fallback: a card whose content is still too long to fit within max_fill
-    # even at the smallest readable scale (CONFIRMED to happen for a long free-text value,
-    # e.g. a verbose cover-slide "Assessment Scope") must never be left to silently overflow
-    # past its own border -- truncate its longest (body) paragraph with a trailing ellipsis
-    # instead. Measured at scale=1.0: _apply_scale_to_shape above already wrote the final,
-    # scaled font sizes onto each paragraph, so re-reading them through another `chosen_scale`
-    # multiplier here would double-apply it (CONFIRMED AS A REAL BUG: inflated a 1-line,
-    # comfortably-fitting 12pt headline into an estimated 15pt-equivalent height, triggering
-    # truncation down to a few characters for content that was never actually overflowing).
+    # Last-resort fallback: if any card still overflows even at the smallest readable scale,
+    # step down cleanly or drop whole trailing sentences (never leaving mid-phrase ellipses).
     for s in valid:
-        est_h, avail_h = _estimate_shape_text_height_pt(s, scale=1.0, spacing_boost=spacing_boost)
+        est_h, avail_h = _estimate_shape_text_height_pt(s, scale=1.0, spacing_boost=spacing_boost, min_pt=eff_min_pt)
         if est_h <= avail_h * max_fill:
             continue
         _truncate_overflowing_paragraph(s, 1.0, spacing_boost, avail_h, max_fill)
@@ -567,9 +657,9 @@ def _autofit_card_group(
 def _truncate_overflowing_paragraph(
     shape: Any, scale: float, spacing_boost: float, avail_h_pt: float, max_fill: float,
 ) -> None:
-    """Trims the longest (most-wrapped-lines) paragraph in `shape` word-by-word, appending an
-    ellipsis, until its estimated text height fits within `avail_h_pt * max_fill` at `scale`.
-    Called only when _autofit_card_group's font-scaling pass alone couldn't make content fit."""
+    """Fits an overflowing shape cleanly by first dropping whole trailing sentences, then
+    gently stepping down font sizes (to a 6.5pt floor) from their snapshotted sizes before
+    ever falling back to clause/word trimming (without ellipses)."""
     tf = shape.text_frame
     m_left = (tf.margin_left if tf.margin_left is not None else 91440) / _EMU_PER_PT
     m_right = (tf.margin_right if tf.margin_right is not None else 91440) / _EMU_PER_PT
@@ -581,21 +671,55 @@ def _truncate_overflowing_paragraph(
 
     def _lines_for(p: Any) -> int:
         txt, fs, is_bold, _, _ = _extract_paragraph_spec(p)
-        scaled_fs = max(7.0, round(fs * scale * 2.0) / 2.0)
+        scaled_fs = max(6.5, round(fs * scale * 2.0) / 2.0)
         return _count_wrapped_lines(txt, avail_w, scaled_fs, is_bold)
 
     target = max(paras, key=_lines_for)
+    # 1. Drop whole trailing sentences (abbreviation-aware) first.
+    sentences = _split_sentences(target.text.strip())
+    while len(sentences) > 1:
+        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost, min_pt=6.5)
+        if est_h <= avail_h_pt * max_fill:
+            return
+        sentences.pop()
+        target.text = " ".join(sentences)
+
+    est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost, min_pt=6.5)
+    if est_h <= avail_h_pt * max_fill:
+        return
+
+    # 2. Step down font size relative to snapshotted sizes (down to 6.5pt floor) without compounding.
+    snap = [
+        (
+            p,
+            (p.font.size / _EMU_PER_PT) if p.font.size else None,
+            [(r, (r.font.size / _EMU_PER_PT) if r.font.size else None) for r in p.runs],
+        )
+        for p in tf.paragraphs
+    ]
+    for factor in (0.92, 0.85, 0.78):
+        for p, orig_pt, run_snaps in snap:
+            if orig_pt is not None:
+                p.font.size = Pt(max(6.5, round(orig_pt * factor * 2.0) / 2.0))
+            for r, r_pt in run_snaps:
+                if r_pt is not None:
+                    r.font.size = Pt(max(6.5, round(r_pt * factor * 2.0) / 2.0))
+        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=1.0, min_pt=6.5)
+        if est_h <= avail_h_pt * max_fill:
+            return
+
+    # 3. Last resort: trim trailing clauses/words cleanly without ellipses.
     words = target.text.split()
     while len(words) > 1:
-        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost)
+        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=1.0, min_pt=6.5)
         if est_h <= avail_h_pt * max_fill:
             break
         words.pop()
-        target.text = " ".join(words) + "…"
+        target.text = " ".join(words).rstrip(",;:- ") + "."
     if len(words) == 1:
-        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost)
+        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=1.0, min_pt=6.5)
         if est_h > avail_h_pt * max_fill and len(words[0]) > 1:
-            target.text = words[0][: max(1, len(words[0]) - 1)] + "…"
+            target.text = words[0][: max(1, len(words[0]) - 1)]
 
 
 def _autofit_table_fonts(
@@ -633,14 +757,15 @@ def _autofit_table_fonts(
 
     chosen_pt = min_pt
     chosen_heights = _row_heights_for(min_pt)
-    steps = int(round((max_pt - min_pt) * 2))
-    for i in range(steps, -1, -1):
-        cand = min_pt + i * 0.5
-        rh = _row_heights_for(cand)
+    cand = max_pt
+    while cand >= min_pt - 1e-6:
+        c_pt = round(max(min_pt, cand), 2)
+        rh = _row_heights_for(c_pt)
         if sum(rh) <= avail_total_h * max_fill:
-            chosen_pt = cand
+            chosen_pt = c_pt
             chosen_heights = rh
             break
+        cand -= 0.5
 
     # Apply solved font sizes
     hdr_pt = chosen_pt + 0.5
@@ -811,16 +936,23 @@ def _add_cover_slide(
     p_k.font.bold = True
     p_k.font.color.rgb = COLOR_TEAL
 
-    # Main Title
+    # Main Title (auto-fitted from 36pt down to 24pt so long org/assessment titles never overflow)
     tx_title = slide.shapes.add_textbox(Inches(1.0), Inches(1.7), Inches(11.3), Inches(1.8))
     tf_t = tx_title.text_frame
     tf_t.word_wrap = True
     p_t = tf_t.paragraphs[0]
     p_t.text = title
     p_t.font.name = "Arial"
-    p_t.font.size = Pt(36)
     p_t.font.bold = True
     p_t.font.color.rgb = COLOR_WHITE
+    title_pt = 36.0
+    while title_pt > 24.0:
+        p_t.font.size = Pt(title_pt)
+        est_t, avail_t = _estimate_shape_text_height_pt(tx_title, scale=1.0, min_pt=24.0)
+        if est_t <= avail_t * 0.96:
+            break
+        title_pt -= 2.0
+    p_t.font.size = Pt(title_pt)
 
     # Subtitle
     tx_sub = slide.shapes.add_textbox(Inches(1.0), Inches(3.6), Inches(11.3), Inches(0.9))
@@ -894,23 +1026,30 @@ def _add_cover_slide(
             p_val.space_before = Pt(4)
             meta_cards.append(m_card)
 
-        _autofit_card_group(meta_cards, min_body_pt=8.5, max_body_pt=10.0, max_header_pt=12.5, max_fill=0.86, allow_spacing_boost=False)
+        _autofit_card_group(meta_cards, min_body_pt=7.5, max_body_pt=10.0, max_header_pt=12.5, max_fill=0.92, allow_spacing_boost=False)
 
     if footnote:
-        tx_fn = slide.shapes.add_textbox(Inches(1.0), Inches(6.95), Inches(11.3), Inches(0.45))
+        tx_fn = slide.shapes.add_textbox(Inches(1.0), Inches(6.92), Inches(11.3), Inches(0.50))
         tf_fn = tx_fn.text_frame
         tf_fn.word_wrap = True
         tf_fn.vertical_anchor = MSO_ANCHOR.MIDDLE
         tf_fn.margin_left = Inches(0.0)
         tf_fn.margin_right = Inches(0.0)
-        tf_fn.margin_top = Inches(0.02)
-        tf_fn.margin_bottom = Inches(0.02)
+        tf_fn.margin_top = Inches(0.01)
+        tf_fn.margin_bottom = Inches(0.01)
         p_fn = tf_fn.paragraphs[0]
         p_fn.text = footnote
         p_fn.font.name = "Arial"
-        p_fn.font.size = Pt(7.5)
         p_fn.font.color.rgb = RGBColor(148, 163, 184)
         p_fn.alignment = PP_ALIGN.LEFT
+        fn_pt = 7.5
+        while fn_pt > 6.0:
+            p_fn.font.size = Pt(fn_pt)
+            est_f, avail_f = _estimate_shape_text_height_pt(tx_fn, scale=1.0, min_pt=6.0)
+            if est_f <= avail_f * 0.98:
+                break
+            fn_pt -= 0.5
+        p_fn.font.size = Pt(fn_pt)
 
     _append_speaker_note(slide, f"{category_kicker}\n{title}\n{subtitle}" + (f"\n{badge_text}" if badge_text else ""))
     return slide
@@ -1202,6 +1341,15 @@ def _add_kpi_card(
         p_sub.font.color.rgb = COLOR_TEXT_MUTED
         p_sub.alignment = PP_ALIGN.CENTER
         p_sub.space_before = Pt(2)
+        # Auto-fit long KPI subtitles so they never overflow compact KPI cards
+        sub_pt = 8.5
+        while sub_pt > 6.5:
+            p_sub.font.size = Pt(sub_pt)
+            est_k, avail_k = _estimate_shape_text_height_pt(card, scale=1.0, min_pt=6.5)
+            if est_k <= avail_k * 0.94:
+                break
+            sub_pt -= 0.5
+        p_sub.font.size = Pt(sub_pt)
 
     return card
 
@@ -1216,6 +1364,9 @@ def _add_styled_table(
     rows_data: List[List[str]],
     col_widths: Optional[List[float]] = None,
     col_alignments: Optional[List[Any]] = None,
+    min_pt: float = 7.2,
+    max_pt: float = 11.5,
+    max_fill: float = 0.94,
 ) -> Any:
     """Renders a clean executive table with dark navy headers and zebra striping."""
     rows_count = len(rows_data) + 1
@@ -1300,7 +1451,7 @@ def _add_styled_table(
 
             p.alignment = resolved_alignments[c_idx] if c_idx < len(resolved_alignments) else PP_ALIGN.LEFT
 
-    _autofit_table_fonts(table_shape, min_pt=9.0, max_pt=11.5, max_fill=0.94)
+    _autofit_table_fonts(table_shape, min_pt=min_pt, max_pt=max_pt, max_fill=max_fill)
     return table_shape
 
 
@@ -1521,13 +1672,10 @@ def _add_confidence_assumptions_gaps_slide(
     )
 
     # Top KPI Strip (3 cards) — sized + capped so vertical text height fits with generous headroom
-    kpi_h = Inches(1.06)
+    kpi_h = Inches(1.00)
     kpi_gap = Inches(0.18)
     kpi_w = (w - kpi_gap * 2) / 3
-    scope_sub = _truncate_word_boundary(
-        f"{cur['assessed_items_count']}/{cur['total_items_count']} {cur['item_label']} · {cur['evidence_count']} evidence",
-        40,
-    )
+    scope_sub = f"{cur['assessed_items_count']}/{cur['total_items_count']} {cur['item_label']} · {cur['evidence_count']} evidence"
     c1 = _add_kpi_card(
         slide, x, y, kpi_w, kpi_h,
         f"{cur['pct']:.0f}% ({cur['label']})",
@@ -1541,7 +1689,7 @@ def _add_confidence_assumptions_gaps_slide(
         slide, x + kpi_w + kpi_gap, y, kpi_w, kpi_h,
         f"{len(assumptions)} Documented",
         "Key Assumptions Made",
-        _truncate_word_boundary(top_cat, 36),
+        top_cat,
         COLOR_ROYAL_BLUE,
         max_val_pt=17.5,
     )
@@ -1556,17 +1704,17 @@ def _add_confidence_assumptions_gaps_slide(
         slide, x + (kpi_w + kpi_gap) * 2, y, kpi_w, kpi_h,
         f"{proj['pct']:.0f}% ({proj['label']})",
         "Resulting Confidence",
-        _truncate_word_boundary(delta_txt, 38),
+        delta_txt,
         COLOR_TEAL if proj["label"] == "High" else COLOR_AMBER_TEXT,
         max_val_pt=17.5,
     )
 
     # Middle split: Left card (Why + Assumptions) | Right table (Gaps -> Resulting Confidence)
-    mid_y = y + kpi_h + Inches(0.12)
-    mid_h = Inches(3.22)
-    left_w = Inches(4.85)
-    right_x = x + left_w + Inches(0.20)
-    right_w = w - left_w - Inches(0.20)
+    mid_y = y + kpi_h + Inches(0.10)
+    mid_h = Inches(3.40)
+    left_w = Inches(4.35)
+    right_x = x + left_w + Inches(0.16)
+    right_w = w - left_w - Inches(0.16)
 
     left_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, mid_y, left_w, mid_h)
     left_card.adjustments[0] = 0.04
@@ -1596,7 +1744,7 @@ def _add_confidence_assumptions_gaps_slide(
 
     for r_txt in (cur.get("rationale") or [])[:3]:
         pr = tf.add_paragraph()
-        pr.text = f"•  {_summarize_list_like_text(r_txt, max_chars=115)}"
+        pr.text = f"•  {_summarize_for_slide(r_txt, max_chars=240)}"
         pr.alignment = PP_ALIGN.LEFT
         pr.font.name = "Arial"
         pr.font.size = Pt(8.5)
@@ -1614,45 +1762,60 @@ def _add_confidence_assumptions_gaps_slide(
 
     for a in assumptions[:3]:
         pa = tf.add_paragraph()
-        pa.text = f"•  {a['category']}: {_summarize_list_like_text(a['assumption'], max_chars=100)}"
+        pa.text = f"•  {a['category']}: {_summarize_for_slide(a['assumption'], max_chars=220)}"
         pa.alignment = PP_ALIGN.LEFT
         pa.font.name = "Arial"
         pa.font.size = Pt(8.3)
         pa.font.color.rgb = COLOR_DARK_SLATE
         pa.space_before = Pt(2.8)
 
-    _autofit_card_group([left_card], min_body_pt=7.6, max_body_pt=9.2, max_header_pt=9.6, max_fill=0.88, allow_spacing_boost=False)
+    _autofit_card_group([left_card], min_body_pt=7.0, max_body_pt=9.2, max_header_pt=9.6, max_fill=0.94, allow_spacing_boost=False)
 
-    # Right table: Gaps & Resulting Confidence (all <=5 gaps fit cleanly inside mid_h without colliding with banner)
+    # Right table: Gaps & Resulting Confidence — full complete text, single autofit pass inside mid_h
+    def _concise_row_action(area_name: str, action_text: str) -> str:
+        act = _summarize_for_slide(action_text, max_chars=200)
+        # Avoid repeating the Area column's exact name verbatim inside the Action cell.
+        quoted = f"'{area_name}'"
+        if quoted in act:
+            act = re.sub(rf"\b(Verify|Validate)\s+{re.escape(quoted)}\s+(controls\s+)?", r"\1 \2", act).strip()
+            act = re.sub(r"\s{2,}", " ", act)
+        return act
+
     g_headers = ["Area", "Gap & Verification Action", "Resulting"]
     if gaps:
         g_rows = [
             [
-                _truncate_word_boundary(g["area"], 22),
-                f"{_summarize_list_like_text(g['gap'], max_chars=48)} Next: {_summarize_list_like_text(g['action_to_close'], max_chars=58)}",
-                f"+{g['confidence_gain_pct']:.0f} → {g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})",
+                str(g["area"]).strip(),
+                f"{_summarize_for_slide(g['gap'], max_chars=180)}\nAction: {_concise_row_action(str(g['area']).strip(), g['action_to_close'])}",
+                (
+                    f"+{g['confidence_gain_pct']:.0f} → {g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})"
+                    if g["confidence_gain_pct"] > 0
+                    else f"{g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})"
+                ),
             ]
             for g in gaps[:5]
         ]
     else:
         g_rows = [[
             "All Assessed Areas",
-            f"Verified telemetry & artifacts attached; schedule periodic re-verification to sustain {cur['label']} confidence.",
+            f"Verified telemetry and artifacts are attached. Schedule periodic re-verification to sustain {cur['label']} confidence.",
             f"{cur['pct']:.0f}% ({cur['label']})",
         ]]
-    g_widths = [Inches(1.45), right_w - Inches(2.85), Inches(1.40)]
-    g_tbl = _add_styled_table(slide, right_x, mid_y, right_w, mid_h, g_headers, g_rows, g_widths)
-    _autofit_table_fonts(g_tbl, min_pt=7.5, max_pt=9.5, max_fill=0.92)
+    g_widths = [Inches(1.42), right_w - Inches(2.68), Inches(1.26)]
+    g_tbl = _add_styled_table(
+        slide, right_x, mid_y, right_w, mid_h, g_headers, g_rows, g_widths,
+        min_pt=7.0, max_pt=9.2, max_fill=0.94,
+    )
 
     # Bottom Executive Callout Banner
-    banner_y = mid_y + mid_h + Inches(0.12)
-    banner_h = max(Inches(0.84), y + h - banner_y)
+    banner_y = mid_y + mid_h + Inches(0.10)
+    banner_h = max(Inches(0.80), y + h - banner_y)
     if delta_int > 0 and gaps:
         banner_title = (
             f"CONFIDENCE UPLIFT: Closing {len(gaps)} gap{'s' if len(gaps) != 1 else ''} raises confidence "
             f"from {cur['pct']:.0f}% ({cur['label']}) → {proj['pct']:.0f}% ({proj['label']}) (+{delta_int} pts)"
         )
-        banner_body = f"First verification priority ({gaps[0]['id']} — {gaps[0]['area']}): {_summarize_list_like_text(gaps[0]['action_to_close'], max_chars=175)}"
+        banner_body = f"First verification priority ({gaps[0]['id']} — {gaps[0]['area']}): {_summarize_for_slide(gaps[0]['action_to_close'], max_chars=240)}"
     elif gaps:
         banner_title = f"SCOPE & MAINTENANCE: Assessed areas at {cur['pct']:.0f}% ({cur['label']}) — {len(gaps)} item{'s' if len(gaps) != 1 else ''} to broaden coverage"
         banner_body = proj["summary"]
@@ -1802,7 +1965,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         # Build captured Domain Evaluations rows ONLY for domains present in data["domains"]
         def _domain_action_hint(dom_dict: Dict[str, Any], keywords: Tuple[str, ...]) -> str:
             if has_captured_value(dom_dict.get("recommendations")):
-                return _truncate_word_boundary(str(dom_dict["recommendations"]).strip(), 110)
+                return _summarize_for_slide(str(dom_dict["recommendations"]).strip(), 180)
             def _matches_kw(text: str) -> bool:
                 for kw in keywords:
                     # Use word boundary for short tokens like "ai" so they never match inside "Raise"
@@ -1818,13 +1981,13 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 if _matches_kw(r_cap_title):
                     t = str(r.get("title") or "").strip()
                     if t:
-                        return _truncate_word_boundary(t, 110)
+                        return _summarize_for_slide(t, 180)
             for r in recs_all:
                 r_dom = str(r.get("domain") or "").lower()
                 if _matches_kw(r_dom):
                     t = str(r.get("title") or "").strip()
                     if t:
-                        return _truncate_word_boundary(t, 110)
+                        return _summarize_for_slide(t, 180)
             return "—"
 
         from process_toolkit.finops.taxonomy import legacy_domain_effective_weight
@@ -1894,7 +2057,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
         if "ai_and_data_platforms" in domains:
             d = domains["ai_and_data_platforms"]
             ai_g = d.get("ai_spend_tracking_granularity") or d.get("ai_unit_cost_metric")
-            baseline = _truncate_word_boundary(str(ai_g), 28) if has_captured_value(ai_g) else "—"
+            baseline = _summarize_for_slide(str(ai_g), 75) if has_captured_value(ai_g) else "—"
             mat = d.get("maturity") or d.get("maturity_level")
             domain_rows.append(["Understand Usage & Cost", "AI & Data Platforms", f"{w_ai:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("ai", "genai", "token", "data platform", "infracost"))])
         if "organizational_governance_and_culture" in domains:
@@ -1908,7 +2071,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 elif focp_str.isdigit() and (d.get("focp_certified_engineers_count") or d.get("finops_certified_practitioners_count")):
                     focp_display = f"{focp_str} FOCP Certified"
                 else:
-                    focp_display = _truncate_word_boundary(focp_str, 28)
+                    focp_display = _summarize_for_slide(focp_str, 75)
             else:
                 focp_display = "—"
             mat = d.get("maturity") or d.get("maturity_level")
@@ -1917,7 +2080,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             d = domains["sustainability"]
             em = d.get("emissions_tracking_status") or d.get("green_region_policy")
             em_s = str(em).strip() if has_captured_value(em) else ""
-            baseline = (em_s if len(em_s) <= 32 else em_s[:31].rsplit(" ", 1)[0].rstrip(",;:- ") + "…") if em_s else "—"
+            baseline = _summarize_for_slide(em_s, 75) if em_s else "—"
             mat = d.get("maturity") or d.get("maturity_level")
             domain_rows.append(["Optimize Usage & Cost", "Sustainability & Carbon", f"{w_sust:.0f}%", str(mat) if has_captured_value(mat) else "—", baseline, _domain_action_hint(d, ("sustain", "carbon", "green", "esg"))])
 
@@ -2055,7 +2218,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             metadata_cards.append(("Date", str(date_val)))
         scope_val = meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope")
         if has_captured_value(scope_val):
-            metadata_cards.append(("Cloud Scope", _summarize_list_like_text(scope_val, max_chars=100)))
+            metadata_cards.append(("Cloud Scope", _summarize_list_like_text(scope_val, max_chars=160)))
 
         badge: Optional[str] = None
         if overall_mat and mat_score:
@@ -2477,7 +2640,8 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                     return "Platform"
                 if "exec" in gl:
                     return "Exec"
-                return g[:10] if g else "Team"
+                words = g.split()
+                return words[0] if words else "Team"
 
             caps = []
             for idx_la, la in enumerate(lens_assessments):
@@ -2567,7 +2731,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 p2.font.color.rgb = COLOR_TEXT_MUTED
                 p2.space_before = Pt(2)
 
-            _autofit_card_group([side_box], min_body_pt=10.5, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.84)
+            _autofit_card_group([side_box], min_body_pt=8.0, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.90)
 
         # -------------------------------------------------------------------------
         # 5-LENS MATURITY RADAR & BOTTLENECK DASHBOARD (ONLY WHEN CAPTURED)
@@ -2687,7 +2851,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                     str(r.get("domain") or "FinOps"),
                     str(r.get("title") or ""),
                     str(r.get("effort") or "—"),
-                    _truncate_word_boundary(imp_disp, 42),
+                    _summarize_for_slide(imp_disp, 120),
                     str(r.get("horizon") or "—"),
                 ])
             r_headers = ["ID", "Priority", "Domain", "Action Title", "Effort", "Impact / Type", "Horizon"]
@@ -4530,7 +4694,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
 
     def _domain_action_hint(dom_dict: Dict[str, Any], keywords: Tuple[str, ...]) -> str:
         if has_captured_value(dom_dict.get("recommendations")):
-            return _truncate_word_boundary(str(dom_dict["recommendations"]).strip(), 110)
+            return _summarize_for_slide(str(dom_dict["recommendations"]).strip(), 180)
         def _matches_kw(text: str) -> bool:
             for kw in keywords:
                 if len(kw) <= 3:
@@ -4544,13 +4708,13 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             if _matches_kw(r_prac_title):
                 t = str(r.get("title") or "").strip()
                 if t:
-                    return _truncate_word_boundary(t, 110)
+                    return _summarize_for_slide(t, 180)
         for r in recs_all:
             r_dom = str(r.get("domain") or "").lower()
             if _matches_kw(r_dom):
                 t = str(r.get("title") or "").strip()
                 if t:
-                    return _truncate_word_boundary(t, 110)
+                    return _summarize_for_slide(t, 180)
         return "—"
 
     def _short_cohort_label(group_str: str) -> str:
@@ -4566,7 +4730,8 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             return "Infra & Cloud"
         if "security" in low or "secops" in low:
             return "SecOps"
-        return _truncate_word_boundary(raw, 16)
+        words = raw.split()
+        return " ".join(words[:2]) if len(words) > 2 and len(raw) > 18 else (raw or "Team")
 
     domain_specs = [
         ("service_strategy_and_portfolio", "Strategy, Governance & Portfolio", "Portfolio, Catalog & Financial Mgmt", ("governance", "strategy", "portfolio", "catalog", "grc"), lambda d: f"{d['service_catalog_completeness']} Catalog" if has_captured_value(d.get("service_catalog_completeness")) else _truncate_word_boundary(d.get("service_portfolio_governance"), 26)),
@@ -4576,7 +4741,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         ("change_and_release", "Transition, Change & Config", "Change Management & CI/CD", ("change", "release", "cab", "cfr", "ci/cd"), lambda d: f"{d['change_failure_rate_percentage']} CFR" if has_captured_value(d.get("change_failure_rate_percentage")) else "—"),
         ("cmdb_and_asset_mgmt", "Transition, Change & Config", "CMDB & IT Asset Mgmt (ITAM)", ("cmdb", "asset", "itam", "discovery", "configuration"), lambda d: f"{d['cmdb_accuracy_percentage']} CMDB Acc." if has_captured_value(d.get("cmdb_accuracy_percentage")) else "—"),
         ("service_levels_and_resilience", "Assurance & Resilience", "SLA/XLA, Availability & DR", ("sla", "xla", "availability", "capacity", "continuity", "resilience"), lambda d: f"{d['sla_attainment_percentage']} SLA" if has_captured_value(d.get("sla_attainment_percentage")) else "—"),
-        ("supplier_and_security_ops", "Assurance & Resilience", "Supplier/SIAM & SecOps Access", ("supplier", "siam", "vendor", "security", "soc", "access"), lambda d: _truncate_word_boundary(d.get("siam_multi_vendor_integration") or d.get("soc_itsm_security_integration"), 28)),
+        ("supplier_and_security_ops", "Assurance & Resilience", "Supplier/SIAM & SecOps Access", ("supplier", "siam", "vendor", "security", "soc", "access"), lambda d: _summarize_for_slide(d.get("siam_multi_vendor_integration") or d.get("soc_itsm_security_integration"), 75)),
     ]
 
     domain_rows: List[List[str]] = []
@@ -4767,7 +4932,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         metadata_cards.append(("Date", str(date_val)))
     scope_val = meta.get("scope") or meta.get("assessment_scope") or assess_meta.get("scope")
     if has_captured_value(scope_val):
-        metadata_cards.append(("Assessment Scope", _summarize_list_like_text(scope_val, max_chars=100)))
+        metadata_cards.append(("Assessment Scope", _summarize_list_like_text(scope_val, max_chars=160)))
 
     badge: Optional[str] = None
     if overall_mat and mat_score:
@@ -5381,7 +5546,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             p2.font.size = Pt(8.5)
             p2.font.color.rgb = COLOR_TEXT_MUTED
             p2.space_before = Pt(2)
-        _autofit_card_group([side_box], min_body_pt=10.5, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.84)
+        _autofit_card_group([side_box], min_body_pt=8.0, max_body_pt=13.0, max_header_pt=15.0, max_fill=0.90)
 
     # SLIDE: 5-DIMENSION RADAR
     if include_5dim_radar:
