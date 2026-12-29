@@ -4697,33 +4697,27 @@
     sendMessage(prompt);
   }
 
+  // Without the backend's analysis, only what the assessment itself holds is shown: no assumed level and no projection.
   function buildClientConfidenceFallback(data, artifact) {
     const summary = data && data.executive_summary && typeof data.executive_summary === "object" ? data.executive_summary : {};
     const ac = data && data.assessment_confidence && typeof data.assessment_confidence === "object" ? data.assessment_confidence : {};
     const rawPct = summary.overall_confidence_pct ?? ac.overall_confidence_pct;
-    const hasPct = typeof rawPct === "number" && Number.isFinite(rawPct);
-    const pct = hasPct ? Math.round(rawPct) : 30;
-    const mediumFloor = String(artifact || "").toLowerCase() === "itsm_maturity" ? 60 : 55;
-    const label = ac.overall_confidence_label || (pct >= 80 ? "High" : pct >= mediumFloor ? "Medium" : pct >= 35 ? "Low" : "Assumed");
-    const projectedPct = pct >= 99 ? Math.min(100, pct) : (pct >= 95 ? Math.min(99, Math.max(pct, pct + 2)) : Math.max(pct, 92));
-    const projectedLabel = projectedPct >= 80 ? "High" : (projectedPct >= mediumFloor ? "Medium" : "Low");
+    const pct = typeof rawPct === "number" && Number.isFinite(rawPct) ? Math.round(rawPct) : null;
+    const isItsm = ["itsm_maturity", "smm", "itsm_assessment"].includes(String(artifact || "").toLowerCase());
+    const label = assessmentValue(ac.overall_confidence_label)
+      || (pct === null ? "Not recorded" : pct >= 80 ? "High" : pct >= (isItsm ? 60 : 55) ? "Medium" : pct >= 35 ? "Low" : "Assumed");
     const assumptions = [];
-    const al = data && data.assumptions_and_limitations && typeof data.assumptions_and_limitations === "object" ? data.assumptions_and_limitations : null;
-    if (al && !Array.isArray(al)) {
-      for (const [cat, vals] of Object.entries(al)) {
-        for (const v of Array.isArray(vals) ? vals : [vals]) {
-          if (assessmentValue(v)) {
-            assumptions.push({ category: cat, assumption: String(v), impact: "Defines scope and interpretation." });
-          }
-        }
+    const addAssumptions = (category, values) => {
+      for (const value of Array.isArray(values) ? values : [values]) {
+        const text = assessmentValue(value && typeof value === "object" ? value.assumption ?? value.text ?? value.description : value);
+        if (text) assumptions.push({ category: assessmentValue(value?.category) || category, assumption: text, impact: assessmentValue(value?.impact) });
       }
-    }
-    if (!assumptions.length) {
-      assumptions.push({
-        category: "Evidence & Scope",
-        assumption: "Connect to a backend session to run the full deterministic assumptions and confidence-gap breakdown.",
-        impact: "Client-side fallback displays summary values from the loaded JSON only.",
-      });
+    };
+    const recorded = data && data.assumptions_and_limitations;
+    if (recorded && typeof recorded === "object" && !Array.isArray(recorded)) {
+      for (const [category, values] of Object.entries(recorded)) addAssumptions(category, values);
+    } else {
+      addAssumptions("Assumption", recorded);
     }
     return {
       schema_type: artifact,
@@ -4731,22 +4725,16 @@
         pct,
         label,
         evidence_count: Number(ac.evidence_count ?? ac.evidence_records ?? 0) || 0,
-        assessed_items_count: 0,
-        total_items_count: 0,
-        item_label: "items",
         rationale: [
-          hasPct
-            ? `Overall confidence is ${pct}% (${label}) based on saved assessment metadata.`
-            : `Overall confidence is ${pct}% (${label}) because verified evidence metadata has not been recorded yet.`,
+          pct === null
+            ? "The assessment holds no overall confidence figure."
+            : `Overall confidence is ${pct}% (${label}), as saved in the assessment.`,
         ],
       },
-      assumptions: assumptions.slice(0, 6),
+      assumptions,
       confidence_gaps: [],
       projected_confidence: {
-        pct: projectedPct,
-        label: projectedLabel,
-        delta_pct: Math.max(0, projectedPct - pct),
-        summary: `Connect to the live backend or click "Ask confidence & gaps" for prioritized verification actions.`,
+        summary: "The evidence gaps and the resulting confidence come from the backend, which did not return them.",
       },
     };
   }
@@ -4801,7 +4789,7 @@
       : (gaps.length ? `${gaps.length} scope/maintenance item${gaps.length === 1 ? "" : "s"}` : `${cur.label || "Verified"} level reached`);
     if (projPct) addKpi("Resulting confidence", projPct, deltaVal, confidenceBandClass(proj.label));
 
-    addKpi("Assumptions recorded", String(assumptions.length), assumptions[0]?.category || "Scope & methodology", "");
+    addKpi("Assumptions recorded", String(assumptions.length), assumptions[0]?.category || "", "");
     root.appendChild(strip);
 
     // Why this confidence level

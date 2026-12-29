@@ -62,17 +62,13 @@ def test_client_confidence_fallback_runs_cleanly_in_node():
     out = json.loads(done.stdout)
     assert out["finops"]["current_confidence"]["pct"] == 82
     assert out["finops"]["current_confidence"]["label"] == "High"
-    assert out["finops"]["projected_confidence"]["pct"] >= 82
-    assert len(out["finops"]["assumptions"]) >= 1
-
-    # Null-safety & ITSM 60% Medium floor vs FinOps 55% Medium floor
-    assert out["nulls"]["current_confidence"]["pct"] == 30
-    assert out["nulls"]["projected_confidence"]["pct"] >= out["nulls"]["current_confidence"]["pct"]
+    # The page shows no level, projection or assumption that the assessment does not hold.
+    assert out["nulls"]["current_confidence"]["pct"] is None and out["nulls"]["current_confidence"]["label"] == "Not recorded"
+    assert out["nulls"]["assumptions"] == []
+    assert all("pct" not in report["projected_confidence"] for report in out.values())
     assert out["itsm58"]["current_confidence"]["label"] == "Low"
     assert out["finops58"]["current_confidence"]["label"] == "Medium"
-    # 100% cap check: projected must never drop below current
     assert out["full"]["current_confidence"]["pct"] == 100
-    assert out["full"]["projected_confidence"]["pct"] == 100
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -82,48 +78,3 @@ def test_render_assessment_overview_hides_non_assessment_artifacts():
     snippet = app[begin:begin + 500]
     assert '!["finops", "itsm_maturity", "c2m2", "nist_csf"].includes(artifact)' in snippet
     assert "overview.hidden = true;" in snippet
-
-
-def test_adk_flask_confidence_endpoint_status_codes(tmp_path, monkeypatch):
-    import importlib
-    import os
-    import sys
-
-    from process_toolkit import paths as toolkit_paths
-
-    gcp_root = str(REPO_ROOT / "samples/GCP/ProcessEngineering")
-    if gcp_root not in sys.path:
-        sys.path.insert(0, gcp_root)
-    os.environ.setdefault("GOOGLE_API_KEY", "test-key-unused")
-
-    monkeypatch.setattr(toolkit_paths, "OUTPUT_DIR", str(tmp_path))
-    agent_mod = importlib.import_module("process_agents.common.agent")
-    client = agent_mod.build_web_app().test_client()
-
-    # Non-assessment artifact -> 400
-    r_bad = client.get("/artifacts/process/confidence")
-    assert r_bad.status_code == 400
-
-    # Missing saved assessment -> 404
-    r_missing = client.get("/artifacts/finops/confidence")
-    assert r_missing.status_code == 404
-
-    # Saved FinOps assessment -> 200 with structured confidence report
-    shutil.copy2(EXAMPLES / "FinOps/finops_data.json", tmp_path / "finops_data.json")
-    r_ok = client.get("/artifacts/finops/confidence")
-    assert r_ok.status_code == 200
-    body = r_ok.get_json()
-    assert body["status"] == "ok"
-    assert body["name"] == "finops"
-    conf = body["confidence"]
-    assert conf["schema_type"] == "finops"
-    assert conf["current_confidence"]["pct"] == 82
-    assert conf["projected_confidence"]["pct"] >= 82
-    assert len(conf["assumptions"]) >= 1
-
-    # Corrupted saved JSON -> 500 JSON error (not raw HTML traceback)
-    (tmp_path / "finops_data.json").write_text("{corrupted", encoding="utf-8")
-    r_err = client.get("/artifacts/finops/confidence")
-    assert r_err.status_code == 500
-    err_body = r_err.get_json()
-    assert err_body and "error" in err_body

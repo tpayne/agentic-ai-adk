@@ -435,7 +435,7 @@ class TestFinOpsFoundationChartsAndTaxonomy:
         assert h2_breaks.get("1.4 Scoring Methodology & Capability Weighting Model") is True
         assert h2_breaks.get("3.2 Domain 2: Optimize Usage & Cost") is True
         assert h2_breaks.get("1.2 Critical Gaps & Vulnerabilities") is False
-        assert h2_breaks.get("8.2 Phase 2: Operational Foundations (30-90 Days)") is False
+        assert h2_breaks.get("9.2 Phase 2: Operational Foundations (30-90 Days)") is False
         # The first domain stays under the section introduction, with its dashboard card
         assert h2_breaks.get("3.1 Domain 1: Understand Usage & Cost") is False
         captions = [p.text for p in doc.paragraphs if p.text.startswith("Figure ")]

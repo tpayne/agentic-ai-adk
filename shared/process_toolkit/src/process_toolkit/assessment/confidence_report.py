@@ -25,6 +25,7 @@ Consumed by:
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -98,6 +99,20 @@ def _clean_text(val: Any) -> str:
     return " ".join(str(val or "").strip().split())
 
 
+def _number(val: Any) -> float:
+    """A saved figure as a number; 0 for text, a missing value or NaN."""
+    try:
+        number = float(val)
+    except (TypeError, ValueError):
+        return 0.0
+    return number if math.isfinite(number) else 0.0
+
+
+def _md_cell(val: Any) -> str:
+    """Text for one Markdown table cell: a "|" in it would start another column."""
+    return _clean_text(val).replace("|", "\\|")
+
+
 def _extract_custom_assumptions(data: Dict[str, Any]) -> List[Dict[str, str]]:
     """Extracts any explicitly recorded assumptions from the assessment JSON."""
     out: List[Dict[str, str]] = []
@@ -161,6 +176,8 @@ def _extract_interview_unknowns(data: Dict[str, Any]) -> List[str]:
             continue
         for field in ("unknown_steps", "not_known_steps", "not_known", "unknown"):
             vals = st.get(field)
+            if isinstance(vals, dict):  # the guided interviews save {step id: {"area_label": ..., "note": ...}}
+                vals = [(v.get("area_label") if isinstance(v, dict) else None) or k for k, v in vals.items()]
             if isinstance(vals, list):
                 for v in vals:
                     s = _clean_text(v).replace("_", " ")
@@ -179,11 +196,14 @@ def _merge_assumptions(
     crowded out by generic framework defaults:
     1. Explicit assessor/custom assumptions
     2. Run-specific data-derived assumptions (inherited scores, scope normalization, unknowns)
-    3. Framework methodology defaults (up to `limit`)."""
+    3. Framework methodology defaults, only while there are fewer than `limit` in all.
+    Assumptions of the first two kinds are never left out."""
     merged: List[Dict[str, str]] = []
     seen: set = set()
     for bucket in (custom, derived, defaults):
         for a in bucket:
+            if bucket is defaults and len(merged) >= limit:
+                return merged
             text = _clean_text(a.get("assumption"))
             if not text:
                 continue
@@ -196,8 +216,6 @@ def _merge_assumptions(
                 "assumption": text,
                 "impact": _clean_text(a.get("impact")) or "Defines scope boundaries and interpretation.",
             })
-            if len(merged) >= limit:
-                return merged
     return merged
 
 
@@ -215,7 +233,8 @@ def _allocate_gap_uplifts(
     - Final row's ``resulting_confidence_pct == projected_int``
     """
     current_int = max(0, min(100, int(round(current_pct))))
-    gaps_trimmed = list(raw_gaps[:_MAX_GAPS])
+    # The most important first, so that the ones left out are the least important.
+    gaps_trimmed = sorted(raw_gaps, key=lambda g: -float(g.get("_weight") or 1.0))[:_MAX_GAPS]
 
     # Never report 0 gaps when confidence is still below High (< 80%).
     if not gaps_trimmed and current_int < 80:
@@ -322,7 +341,7 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
 
     has_conf_data = bool(conf.get("has_data") and isinstance(conf.get("overall_confidence_pct"), (int, float)))
     counts = conf.get("counts") if isinstance(conf.get("counts"), dict) else {}
-    evidence_count = int(conf.get("evidence_records") or sum(int(v or 0) for v in counts.values()))
+    evidence_count = int(conf.get("evidence_records") or sum(int(_number(v)) for v in counts.values()))
 
     if has_conf_data:
         raw_current_pct = float(conf["overall_confidence_pct"])
@@ -339,10 +358,10 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     # Rationale ("Why")
     rationale: List[str] = []
     if has_conf_data:
-        high_n = int(counts.get("High") or 0)
-        med_n = int(counts.get("Medium") or 0)
-        low_n = int(counts.get("Low") or 0)
-        unv_n = int(counts.get("Unverified") or 0)
+        high_n = int(_number(counts.get("High")))
+        med_n = int(_number(counts.get("Medium")))
+        low_n = int(_number(counts.get("Low")))
+        unv_n = int(_number(counts.get("Unverified")))
         parts = []
         if high_n:
             parts.append(f"{high_n} High (verified)")
@@ -358,14 +377,14 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         )
     else:
         rationale.append(
-            f"Overall confidence is {current_int_preview}% ({current_label}) because no verified billing telemetry or cited documentary evidence has been attached yet; ratings are stakeholder-reported or narrative-derived."
+            f"Overall confidence is {current_int_preview}% ({current_label}), this tool's starting value for an assessment without recorded evidence, because no verified billing telemetry or cited documentary evidence has been attached yet; ratings are stakeholder-reported or narrative-derived."
         )
 
     individually_rated = len(assessed_caps) - len(inherited_caps)
     rationale.append(
         f"Scope coverage: {len(assessed_caps)} of {total_caps} FinOps capabilities were assessed ({individually_rated} rated individually"
         + (f", {len(inherited_caps)} inherited from domain scores" if inherited_caps else "")
-        + (f", {len(unassessed_caps)} outside current scope" if unassessed_caps else "")
+        + (f", {len(unassessed_caps)} not assessed" if unassessed_caps else "")
         + ")."
     )
 
@@ -399,7 +418,7 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         derived_assumptions.append({
             "category": "Scope & Weight Normalization",
             "assumption": f"{len(unassessed_caps)} of {total_caps} FinOps capabilities were not assessed; capability weights are normalized to 100% across the {len(assessed_caps)} assessed capabilities.",
-            "impact": "Overall maturity reflects assessed scope only and assumes excluded capabilities are out of scope rather than zero maturity.",
+            "impact": "Overall maturity reflects assessed scope only and leaves the others out rather than scoring them zero.",
         })
     if unknowns:
         derived_assumptions.append({
@@ -407,7 +426,7 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             "assumption": f"Guided interview areas marked 'Not known' ({', '.join(unknowns[:5])}) are treated as verification gaps rather than zero maturity.",
             "impact": "Scores exclude unknown areas until follow-up discovery is completed.",
         })
-    if not has_conf_data or int(counts.get("Low") or 0) + int(counts.get("Unverified") or 0) + int(counts.get("Medium") or 0) > 0:
+    if not has_conf_data or int(_number(counts.get("Low"))) + int(_number(counts.get("Unverified"))) + int(_number(counts.get("Medium"))) > 0:
         default_assumptions.append({
             "category": "Evidence & Self-Reporting",
             "assumption": "Non-verified and stakeholder-reported ratings assume described FinOps practices operate consistently across production accounts and business units.",
@@ -432,8 +451,8 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             "_weight": 3.0,
         })
     else:
-        low_unv = int(counts.get("Low") or 0) + int(counts.get("Unverified") or 0)
-        med_n = int(counts.get("Medium") or 0)
+        low_unv = int(_number(counts.get("Low"))) + int(_number(counts.get("Unverified")))
+        med_n = int(_number(counts.get("Medium")))
         if low_unv > 0:
             low_names: List[str] = []
             for src_key in ("questionnaire_responses", "capabilities"):
@@ -530,7 +549,9 @@ def _build_finops_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             continue
         title = str(d.get("title") or d.get("key") or "Domain")
         scores = dom_scores.get(title.lower())
-        d_pct = int(round(sum(scores) / len(scores))) if scores else current_int
+        if not scores:  # the overall figure is not this domain's own
+            continue
+        d_pct = int(round(sum(scores) / len(scores)))
         d_lbl = confidence_label_for_pct(d_pct, "finops")
         by_area.append({
             "area": title,
@@ -613,14 +634,14 @@ def _build_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
         )
     else:
         rationale.append(
-            f"Overall confidence is {current_int_preview}% ({current_label}) because no platform telemetry (ticket/change logs, CMDB audits) or cited evidence sources have been attached yet."
+            f"Overall confidence is {current_int_preview}% ({current_label}), this tool's starting value for an assessment without recorded evidence, because no platform telemetry (ticket/change logs, CMDB audits) or cited evidence sources have been attached yet."
         )
 
     individually = len(assessed_practices) - len(inherited_practices)
     rationale.append(
         f"Scope coverage: {len(assessed_practices)} of {total_practices} ITSM practices assessed ({individually} individually rated"
         + (f", {len(inherited_practices)} inherited from domain scores" if inherited_practices else "")
-        + (f", {len(unassessed_practices)} outside current scope" if unassessed_practices else "")
+        + (f", {len(unassessed_practices)} not assessed" if unassessed_practices else "")
         + ")."
     )
 
@@ -651,8 +672,8 @@ def _build_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     if unassessed_practices:
         derived_assumptions.append({
             "category": "Scope & Weight Normalization",
-            "assumption": f"{len(unassessed_practices)} of {total_practices} ITSM practices are outside current assessment scope; weights are normalized to 100% across assessed practices.",
-            "impact": "Overall maturity reflects in-scope practices only.",
+            "assumption": f"{len(unassessed_practices)} of {total_practices} ITSM practices were not assessed; weights are normalized to 100% across assessed practices.",
+            "impact": "Overall maturity reflects the assessed practices only.",
         })
     if unknowns:
         derived_assumptions.append({
@@ -681,8 +702,8 @@ def _build_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
             "_weight": 3.0,
         })
     else:
-        for a in sorted(by_area_raw, key=lambda x: float(x.get("confidence_pct") or 0.0)):
-            a_pct = float(a.get("confidence_pct") or 0.0)
+        for a in sorted(by_area_raw, key=lambda x: _number(x.get("confidence_pct"))):
+            a_pct = _number(a.get("confidence_pct"))
             if a_pct >= 80.0:
                 continue
             conf_lbl = str(a.get("confidence") or confidence_label_for_pct(a_pct, "itsm_maturity"))
@@ -752,8 +773,8 @@ def _build_itsm_maturity_profile(data: Dict[str, Any]) -> Dict[str, Any]:
     by_area = [
         {
             "area": str(a.get("area") or ""),
-            "confidence_pct": float(int(round(float(a.get("confidence_pct") or 0.0)))),
-            "confidence_label": str(a.get("confidence") or confidence_label_for_pct(float(a.get("confidence_pct") or 0.0), "itsm_maturity")),
+            "confidence_pct": float(int(round(_number(a.get("confidence_pct"))))),
+            "confidence_label": str(a.get("confidence") or confidence_label_for_pct(_number(a.get("confidence_pct")), "itsm_maturity")),
             "evidence_quality": str(a.get("evidence_quality") or ""),
             "evidence_source": str(a.get("evidence_source") or ""),
         }
@@ -830,23 +851,23 @@ def _build_cyber_profile(schema_type: str, data: Dict[str, Any]) -> Dict[str, An
     # Rationale ("Why")
     rationale: List[str] = []
     if has_conf_data:
-        high_a = sum(1 for a in by_area_raw if float(a.get("confidence_pct") or 0) >= 80.0)
-        med_a = sum(1 for a in by_area_raw if 55.0 <= float(a.get("confidence_pct") or 0) < 80.0)
-        low_a = sum(1 for a in by_area_raw if float(a.get("confidence_pct") or 0) < 55.0)
+        high_a = sum(1 for a in by_area_raw if _number(a.get("confidence_pct")) >= 80.0)
+        med_a = sum(1 for a in by_area_raw if 55.0 <= _number(a.get("confidence_pct")) < 80.0)
+        low_a = sum(1 for a in by_area_raw if _number(a.get("confidence_pct")) < 55.0)
         rationale.append(
             f"Overall confidence is {current_int_preview}% ({current_label}) across {evidence_count} evidence record(s) in "
             f"{len(by_area_raw)} {spec.group_label_plural.lower()}: {high_a} High, {med_a} Medium, and {low_a} Low/Assumed."
         )
     else:
         rationale.append(
-            f"Overall confidence is {current_int_preview}% ({current_label}) because no verified security telemetry (SIEM/EDR/IAM/vulnerability scans) or audit artifacts have been attached yet."
+            f"Overall confidence is {current_int_preview}% ({current_label}), this tool's starting value for an assessment without recorded evidence, because no verified security telemetry (SIEM/EDR/IAM/vulnerability scans) or audit artifacts have been attached yet."
         )
 
     individually = len(assessed_items) - len(inherited_items)
     rationale.append(
         f"Scope coverage: {len(assessed_items)} of {total_items} {spec.items_text} assessed ({individually} individually rated"
         + (f", {len(inherited_items)} inherited from {spec.group_label_singular.lower()} scores" if inherited_items else "")
-        + (f", {len(unassessed_items)} outside current scope" if unassessed_items else "")
+        + (f", {len(unassessed_items)} not assessed" if unassessed_items else "")
         + ")."
     )
 
@@ -883,8 +904,8 @@ def _build_cyber_profile(schema_type: str, data: Dict[str, Any]) -> Dict[str, An
     if unassessed_items:
         derived_assumptions.append({
             "category": "Scope & Weight Normalization",
-            "assumption": f"{len(unassessed_items)} of {total_items} {spec.items_text} are outside current assessment scope; weights are normalized to 100% across assessed {spec.items_text}.",
-            "impact": "Overall maturity reflects assessed scope only and excludes out-of-scope areas rather than scoring them zero.",
+            "assumption": f"{len(unassessed_items)} of {total_items} {spec.items_text} were not assessed; weights are normalized to 100% across assessed {spec.items_text}.",
+            "impact": "Overall maturity reflects the assessed areas only; the others are left out rather than scored zero.",
         })
     if unknowns:
         derived_assumptions.append({
@@ -913,8 +934,8 @@ def _build_cyber_profile(schema_type: str, data: Dict[str, Any]) -> Dict[str, An
             "_weight": 3.0,
         })
     else:
-        for a in sorted(by_area_raw, key=lambda x: float(x.get("confidence_pct") or 0.0)):
-            a_pct = float(a.get("confidence_pct") or 0.0)
+        for a in sorted(by_area_raw, key=lambda x: _number(x.get("confidence_pct"))):
+            a_pct = _number(a.get("confidence_pct"))
             if a_pct >= 80.0:
                 continue
             conf_lbl = str(a.get("confidence_label") or confidence_label_for_pct(a_pct, schema_type))
@@ -1004,8 +1025,8 @@ def _build_cyber_profile(schema_type: str, data: Dict[str, Any]) -> Dict[str, An
     by_area = [
         {
             "area": str(a.get("area") or ""),
-            "confidence_pct": float(int(round(float(a.get("confidence_pct") or 0.0)))),
-            "confidence_label": str(a.get("confidence_label") or confidence_label_for_pct(float(a.get("confidence_pct") or 0.0), schema_type)),
+            "confidence_pct": float(int(round(_number(a.get("confidence_pct"))))),
+            "confidence_label": str(a.get("confidence_label") or confidence_label_for_pct(_number(a.get("confidence_pct")), schema_type)),
             "evidence_quality": f"{int(a.get('evidence_count') or 0)} evidence item(s)" if a.get("evidence_count") else "",
             "evidence_source": str(a.get("evidence_source") or ""),
         }
@@ -1059,7 +1080,7 @@ def _format_markdown_summary(report: Dict[str, Any]) -> str:
             "| Category | Assumption | Impact |",
             "| :--- | :--- | :--- |",
             *(
-                f"| {a['category']} | {a['assumption']} | {a['impact']} |"
+                f"| {_md_cell(a['category'])} | {_md_cell(a['assumption'])} | {_md_cell(a['impact'])} |"
                 for a in report["assumptions"]
             ),
         ])
@@ -1070,7 +1091,7 @@ def _format_markdown_summary(report: Dict[str, Any]) -> str:
             "| ID | Area | Gap | Action to Close | Uplift | Resulting Confidence |",
             "| :--- | :--- | :--- | :--- | :--- | :--- |",
             *(
-                f"| {g['id']} | {g['area']} | {g['gap']} | {g['action_to_close']} | "
+                f"| {g['id']} | {_md_cell(g['area'])} | {_md_cell(g['gap'])} | {_md_cell(g['action_to_close'])} | "
                 f"+{g['confidence_gain_pct']:.0f} pts | **{g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})** |"
                 for g in report["confidence_gaps"]
             ),
@@ -1108,9 +1129,9 @@ def build_assessment_confidence_profile(
     delta = int(round(proj["delta_pct"]))
     if gaps and delta > 0:
         proj["summary"] = (
-            f"Closing these {len(gaps)} evidence gap(s) would raise overall assessment confidence "
+            f"Closing these {len(gaps)} evidence gap(s) is estimated to raise overall assessment confidence "
             f"from {cur['pct']:.0f}% ({cur['label']}) to {proj['pct']:.0f}% ({proj['label']}) "
-            f"(+{delta} pts)."
+            f"(+{delta} pts). The uplift is a planning estimate, not a measurement."
         )
     elif gaps:
         proj["summary"] = (

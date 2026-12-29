@@ -39,6 +39,9 @@ GET    /artifacts/<name>        "process", "design", "requirements", "proposal_r
                                  output/cloudarch_drawio.xml TEXT instead of parsed JSON; 404 if
                                  that pipeline hasn't produced an artifact yet
 GET    /artifacts/<name>/download  Downloads the artifact file (JSON, XML, Visio .vsdx, MSPDI, PERT PNG, or IaC ZIP)
+GET    /artifacts/<name>/confidence  "finops", "itsm_maturity", "c2m2" or "nist_csf" -> {"status": "ok", "name": "...",
+                                 "confidence": {...confidence level and why, assumptions, evidence gaps, estimated
+                                 confidence once they are closed...}}; 400 for another artifact, 404 if none is saved
 GET    /artifacts/documents     Every generated Word, PowerPoint and Excel file of the session
 GET    /artifacts/documents/<filename>/download  One of those files
 GET    /agents/<name>/instructions  An agent's prompt, read-only (used by the Agent Network tab)

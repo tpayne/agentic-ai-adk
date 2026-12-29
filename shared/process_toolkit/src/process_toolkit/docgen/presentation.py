@@ -654,12 +654,28 @@ def _autofit_card_group(
     return chosen_scale
 
 
+_SHORTENED = " (shortened)"
+
+
+def _shorten_marked(text: str, max_chars: int) -> str:
+    """Cuts `text` between words and says so: a cut sentence must not read as if it were complete."""
+    words = text.split()
+    kept: List[str] = []
+    room = max_chars - len(_SHORTENED)
+    for word in words:
+        if kept and len(" ".join(kept)) + 1 + len(word) > room:
+            break
+        kept.append(word)
+    if len(kept) == len(words):
+        return text
+    return " ".join(kept).rstrip(",;:-–— ") + _SHORTENED
+
+
 def _truncate_overflowing_paragraph(
     shape: Any, scale: float, spacing_boost: float, avail_h_pt: float, max_fill: float,
 ) -> None:
-    """Fits an overflowing shape cleanly by first dropping whole trailing sentences, then
-    gently stepping down font sizes (to a 6.5pt floor) from their snapshotted sizes before
-    ever falling back to clause/word trimming (without ellipses)."""
+    """Fits an overflowing shape: drops whole trailing sentences, then steps the font down (to a
+    6.5pt floor), then shortens the longest paragraphs in turn, marked with "(shortened)"."""
     tf = shape.text_frame
     m_left = (tf.margin_left if tf.margin_left is not None else 91440) / _EMU_PER_PT
     m_right = (tf.margin_right if tf.margin_right is not None else 91440) / _EMU_PER_PT
@@ -674,18 +690,17 @@ def _truncate_overflowing_paragraph(
         scaled_fs = max(6.5, round(fs * scale * 2.0) / 2.0)
         return _count_wrapped_lines(txt, avail_w, scaled_fs, is_bold)
 
-    target = max(paras, key=_lines_for)
-    # 1. Drop whole trailing sentences (abbreviation-aware) first.
-    sentences = _split_sentences(target.text.strip())
-    while len(sentences) > 1:
-        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost, min_pt=6.5)
-        if est_h <= avail_h_pt * max_fill:
-            return
-        sentences.pop()
-        target.text = " ".join(sentences)
+    def _fits(boost: float) -> bool:
+        return _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=boost, min_pt=6.5)[0] <= avail_h_pt * max_fill
 
-    est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=spacing_boost, min_pt=6.5)
-    if est_h <= avail_h_pt * max_fill:
+    # 1. Drop whole trailing sentences (abbreviation-aware), always from the longest paragraph that has more than one.
+    while not _fits(spacing_boost):
+        several = [p for p in paras if len(_split_sentences(p.text)) > 1]
+        if not several:
+            break
+        target = max(several, key=_lines_for)
+        target.text = " ".join(_split_sentences(target.text)[:-1])
+    if _fits(spacing_boost):
         return
 
     # 2. Step down font size relative to snapshotted sizes (down to 6.5pt floor) without compounding.
@@ -704,22 +719,46 @@ def _truncate_overflowing_paragraph(
             for r, r_pt in run_snaps:
                 if r_pt is not None:
                     r.font.size = Pt(max(6.5, round(r_pt * factor * 2.0) / 2.0))
-        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=1.0, min_pt=6.5)
-        if est_h <= avail_h_pt * max_fill:
+        if _fits(1.0):
             return
 
-    # 3. Last resort: trim trailing clauses/words cleanly without ellipses.
-    words = target.text.split()
-    while len(words) > 1:
-        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=1.0, min_pt=6.5)
-        if est_h <= avail_h_pt * max_fill:
-            break
-        words.pop()
-        target.text = " ".join(words).rstrip(",;:- ") + "."
-    if len(words) == 1:
-        est_h, _ = _estimate_shape_text_height_pt(shape, scale=scale, spacing_boost=1.0, min_pt=6.5)
-        if est_h > avail_h_pt * max_fill and len(words[0]) > 1:
-            target.text = words[0][: max(1, len(words[0]) - 1)]
+    # 3. Last resort: take one line at a time from whichever paragraph is longest. A one-line paragraph is never cut.
+    originals = [p.text.strip() for p in paras]
+    budgets = [len(text) for text in originals]
+    for _ in range(400):
+        if _fits(1.0):
+            return
+        k = max(range(len(paras)), key=lambda n: _lines_for(paras[n]))
+        lines = _lines_for(paras[k])
+        if lines <= 1:
+            return
+        budgets[k] = int(budgets[k] * (lines - 0.5) / lines)
+        paras[k].text = _shorten_marked(originals[k], budgets[k])
+
+
+def _shorten_table_cells(table: Any, col_avail_w: List[float], body_pt: float, fits: Any) -> None:
+    """Shortens the longest cells of the tallest rows, marked with "(shortened)", until `fits()` or every cell has at most two lines."""
+    originals: Dict[Tuple[int, int, int], str] = {}
+    budgets: Dict[Tuple[int, int, int], int] = {}
+
+    def _lines(r: int, c: int) -> int:
+        return _count_wrapped_lines(table.cell(r, c).text_frame.text or "", col_avail_w[c], body_pt)
+
+    for _ in range(600):
+        if fits():
+            return
+        lines, r, c = max((_lines(r, c), r, c) for r in range(1, len(table.rows)) for c in range(len(col_avail_w)))
+        if lines <= 2:
+            return
+        paragraphs = table.cell(r, c).text_frame.paragraphs
+        n = max(range(len(paragraphs)), key=lambda k: len(paragraphs[k].text))
+        key = (r, c, n)
+        original = originals.setdefault(key, paragraphs[n].text)
+        budgets[key] = int(budgets.get(key, len(original)) * (lines - 0.5) / lines)
+        shortened = _shorten_marked(original, budgets[key])
+        if budgets[key] < len(_SHORTENED) + 4:
+            return
+        paragraphs[n].text = shortened
 
 
 def _autofit_table_fonts(
@@ -766,6 +805,11 @@ def _autofit_table_fonts(
             chosen_heights = rh
             break
         cand -= 0.5
+
+    # PowerPoint grows a row to fit its text, so a table that is too long even at min_pt would run over what is below it.
+    if sum(chosen_heights) > avail_total_h:
+        _shorten_table_cells(table, col_avail_w, min_pt, lambda: sum(_row_heights_for(min_pt)) <= avail_total_h)
+        chosen_heights = _row_heights_for(min_pt)
 
     # Apply solved font sizes
     hdr_pt = chosen_pt + 0.5
@@ -1812,7 +1856,7 @@ def _add_confidence_assumptions_gaps_slide(
     banner_h = max(Inches(0.80), y + h - banner_y)
     if delta_int > 0 and gaps:
         banner_title = (
-            f"CONFIDENCE UPLIFT: Closing {len(gaps)} gap{'s' if len(gaps) != 1 else ''} raises confidence "
+            f"CONFIDENCE UPLIFT (ESTIMATE): Closing {len(gaps)} gap{'s' if len(gaps) != 1 else ''} could raise confidence "
             f"from {cur['pct']:.0f}% ({cur['label']}) → {proj['pct']:.0f}% ({proj['label']}) (+{delta_int} pts)"
         )
         banner_body = f"First verification priority ({gaps[0]['id']} — {gaps[0]['area']}): {_summarize_for_slide(gaps[0]['action_to_close'], max_chars=240)}"

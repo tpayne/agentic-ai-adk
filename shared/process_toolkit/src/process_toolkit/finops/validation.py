@@ -956,8 +956,8 @@ def compute_finops_assessment_confidence(data: Dict[str, Any]) -> Dict[str, Any]
                 "has_data": True,
                 "overall_confidence_pct": pct,
                 "overall_confidence_label": lbl,
-                "evidence_records": int(ac.get("evidence_records") or 0),
-                "counts": ac.get("counts") or counts,
+                "evidence_records": int(ac["evidence_records"]) if isinstance(ac.get("evidence_records"), (int, float)) else 0,
+                "counts": ac["counts"] if isinstance(ac.get("counts"), dict) and ac["counts"] else counts,
             }
         return {
             "has_data": False,

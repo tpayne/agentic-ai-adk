@@ -163,6 +163,16 @@ class _Deck:
     def cut(self, value: Any, limit: int) -> str:
         return self.ui._summarize_for_slide(_text(value), max(limit, 180)) if _text(value) else "—"
 
+    @staticmethod
+    def axis_label(value: Any, limit: int = 28) -> str:
+        """The first whole words of a name: a chart axis has no room for more."""
+        label = ""
+        for word in _text(value).split():
+            if label and len(label) + 1 + len(word) > limit:
+                break
+            label = f"{label} {word}".strip()
+        return label.rstrip(",;:-&/ ") or "—"
+
 
 def _cover(deck: _Deck) -> None:
     spec, meta = deck.spec, deck.data.get("document_metadata") if isinstance(deck.data.get("document_metadata"), dict) else {}
@@ -400,7 +410,7 @@ def _content(deck: _Deck) -> List[Tuple[str, Callable[[int], None]]]:
             scored = extract_dimension_scores_0_to_20(rec, spec.item_name_field)
             if scored["current_total"] is not None:
                 area = str(rec.get("domain") or rec.get("function") or "")
-                bars.append((names.get(area, deck.cut(scored["practice"], 22)) if scored["practice"] == "Item" or area in names else deck.cut(scored["practice"], 22), scored["current_total"], scored["target_total"]))
+                bars.append((names.get(area, deck.axis_label(scored["practice"])) if scored["practice"] == "Item" or area in names else deck.axis_label(scored["practice"]), scored["current_total"], scored["target_total"]))
     if bars:
         slides.append((f"5-Dimension Scores by {deck.group}", _dimension_bars(deck, bars[:12])))
     summary = summarize_dimension_bottlenecks(spec, data)
