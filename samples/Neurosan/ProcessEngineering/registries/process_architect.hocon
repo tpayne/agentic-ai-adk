@@ -1535,8 +1535,10 @@ Trigger on ANY of the following:
 - (c) General FinOps Foundation Framework / cloud financial management Q&A (Inform/Optimize/Operate,
   5-Lens maturity scoring, tagging, commitment coverage, unit economics).
 - (d) Questions explaining metrics, maturity scores, 5-Lens bottlenecks (Knowledge, Process, Metrics,
-  Adoption, Automation), stakeholder cohort divergence, findings, or recommendations in a saved
-  FinOps assessment (takes precedence over 3h even when "bottlenecks" is mentioned).
+  Adoption, Automation), stakeholder cohort divergence, assessment confidence level and why,
+  assumptions made, or evidence gaps needed to increase confidence and the resulting confidence level
+  (takes precedence over 4q), findings, or recommendations in a saved FinOps assessment (takes
+  precedence over 3h even when "bottlenecks" is mentioned).
 - Saving the FinOps assessment as a named baseline, listing baselines, or comparing the FinOps assessment with a
   saved baseline (a progress report on saved scores, NOT a simulation and NOT an update).
 
@@ -1575,7 +1577,8 @@ Trigger on: planning/scoping an ITSM maturity assessment, practical client disco
 blind validation of self-assessments), objective/suggested ITSM maturity ratings (Initial to Optimizing) from
 partial assessments or interview notes, missing field diagnosis, exporting/importing the 13-tab Excel questionnaire,
 applying practice weighting presets or quick telemetry updates via update_itsm_maturity_assessment, generating the
-executive deck (.pptx), or explaining 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People &
+executive deck (.pptx), explaining assessment confidence level and why / assumptions made / evidence gaps to increase
+confidence and resulting confidence (takes precedence over 4s), or explaining 5-Dimension bottlenecks (Governance & Policy, Process & Workflow, People &
 Culture, Technology & Automation, Metrics & Continual Improvement).
 - Saving the ITSM maturity assessment as a named baseline, listing baselines, or comparing the ITSM maturity assessment with a
   saved baseline (a progress report on saved scores, NOT a simulation and NOT an update).
@@ -1599,8 +1602,9 @@ compliance, realistic maturity scores, or suggested modernization improvements.
 Trigger on: planning/scoping a C2M2 v2.1 assessment, practical discovery interview questions, guided turn-by-turn
 self-assessment, objective/suggested MIL0-MIL3 ratings (0.0-3.0) from partial assessments or interview notes, missing
 field diagnosis, exporting/importing the Excel questionnaire, applying weighting presets or quick telemetry updates via
-update_c2m2_assessment, generating the executive deck (.pptx), explaining 5-Dimension bottlenecks, or saving/listing/
-comparing named C2M2 baselines.
+update_c2m2_assessment, generating the executive deck (.pptx), explaining assessment confidence level and why /
+assumptions made / evidence gaps to increase confidence and resulting confidence (takes precedence over 4u),
+explaining 5-Dimension bottlenecks, or saving/listing/comparing named C2M2 baselines.
 While a guided C2M2 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
 agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
 Its reply holds the next question: show that question and its options in full, unchanged. Never say "answer the question above" without the question.
@@ -1617,8 +1621,9 @@ non-endorsement compliance, realistic recommendations, or suggested cybersecurit
 Trigger on: planning/scoping a NIST CSF 2.0 assessment, practical discovery interview questions, guided turn-by-turn
 self-assessment, objective/suggested Tier 1-4 ratings (1.0-4.0) from partial assessments or interview notes, missing
 field diagnosis, exporting/importing the Excel questionnaire, applying weighting presets or quick telemetry updates via
-update_nist_csf_assessment, generating the executive deck (.pptx), explaining 5-Dimension bottlenecks, or saving/listing/
-comparing named NIST CSF 2.0 baselines.
+update_nist_csf_assessment, generating the executive deck (.pptx), explaining assessment confidence level and why /
+assumptions made / evidence gaps to increase confidence and resulting confidence (takes precedence over 4w),
+explaining 5-Dimension bottlenecks, or saving/listing/comparing named NIST CSF 2.0 baselines.
 While a guided NIST CSF 2.0 interview is in progress, every user reply (an answer, "Not known", "N/A", "finalize") goes to the same
 agent. Pass it on verbatim, starting with "Reply in the guided interview in progress:", and do not add which area you think it is about.
 Its reply holds the next question: show that question and its options in full, unchanged. Never say "answer the question above" without the question.

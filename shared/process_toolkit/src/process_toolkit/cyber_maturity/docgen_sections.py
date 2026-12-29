@@ -613,30 +613,71 @@ def _add_dimensions(spec: CyberFrameworkSpec, doc: docx.Document, data: Dict[str
     return True
 
 
-def _add_confidence(spec: CyberFrameworkSpec, doc: docx.Document, bundle: Dict[str, Any]) -> bool:
+def _add_confidence(spec: CyberFrameworkSpec, doc: docx.Document, data: Dict[str, Any], bundle: Dict[str, Any]) -> bool:
+    from process_toolkit.assessment.confidence_report import build_assessment_confidence_profile
+
     conf_info = bundle["confidence"]
-    if not conf_info.get("has_data"):
-        return False
-    doc.add_heading("7.0 Evidence Confidence & Quality", level=1)
+    report = build_assessment_confidence_profile(spec.schema_type, data)
+    cur = report["current_confidence"]
+    proj = report["projected_confidence"]
+    assumptions = report.get("assumptions") or []
+    gaps = report.get("confidence_gaps") or []
+
+    doc.add_heading("7.0 Assessment Confidence, Assumptions & Evidence Gaps", level=1)
     doc.add_paragraph(
-        f"Overall evidence confidence is {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']}) across "
-        f"{conf_info['evidence_count']} evidence items. It rates how well each area is evidenced, not how mature the area is."
+        f"Overall evidence confidence is {cur['pct']:.0f}% ({cur['label']}) across "
+        f"{cur['assessed_items_count']} of {cur['total_items_count']} {spec.items_text} "
+        f"({cur['evidence_count']} evidence item(s)). It rates how well each area is evidenced, not how mature the area is. "
+        f"{proj['summary']}"
     )
-    _add_centered_picture(doc, bundle.get("confidence_summary"), 6.1, f"Evidence Confidence by {spec.group_label_singular}.")
-    recorded = [(d, p) for d in assessed_domains(bundle["profile"]) for p in rated_items(d) if p.get("evidence_quality")]
-    quality: Dict[str, List[str]] = {}
-    for _, p in recorded:
-        quality.setdefault(p["evidence_quality"], []).append(p["id"])
-    if quality:
-        _table(doc, ["Evidence Quality", "Count", spec.item_label_plural], ((k, len(v), ", ".join(v)) for k, v in sorted(quality.items(), key=lambda x: -len(x[1]))))
-    low = extract_low_confidence_items(bundle["profile"])
-    if low:
-        doc.add_heading(f"{spec.item_label_plural} to Verify Before Relying on Their Rating", level=2)
-        doc.add_paragraph("The evidence for these is weak, so their scores carry a wider uncertainty band. Check them against system data before committing Phase 2 spend.")
-        _table(doc, ["ID", spec.item_label_singular, "Score (± Band)", "Confidence", "Current Evidence"], (
-            (p["id"], p["name"], f"{_score(p['current_score'])} ± {CONFIDENCE_UNCERTAINTY_BANDS.get(p['confidence_label'], 0.25):.2f}", p["confidence_label"], p.get("evidence_quality") or "Not recorded")
-            for p in low
+
+    doc.add_heading("Confidence Level & Rationale", level=2)
+    _table(doc, ["Confidence Metric", "Assessment Value"], (
+        ("Current Confidence Level", f"{cur['pct']:.0f}% ({cur['label']})"),
+        ("Projected Confidence (If Gaps Closed)", f"{proj['pct']:.0f}% ({proj['label']})" + (f" (+{proj['delta_pct']:.0f} pts)" if proj["delta_pct"] > 0 else "")),
+        ("Assessed Scope", f"{cur['assessed_items_count']} of {cur['total_items_count']} {spec.items_text}"),
+        ("Evidence Items Reviewed", str(cur["evidence_count"])),
+    ))
+    _bullets(doc, cur.get("rationale") or [])
+
+    if conf_info.get("has_data"):
+        _add_centered_picture(doc, bundle.get("confidence_summary"), 6.1, f"Evidence Confidence by {spec.group_label_singular}.")
+        recorded = [(d, p) for d in assessed_domains(bundle["profile"]) for p in rated_items(d) if p.get("evidence_quality")]
+        quality: Dict[str, List[str]] = {}
+        for _, p in recorded:
+            quality.setdefault(p["evidence_quality"], []).append(p["id"])
+        if quality:
+            _table(doc, ["Evidence Quality", "Count", spec.item_label_plural], ((k, len(v), ", ".join(v)) for k, v in sorted(quality.items(), key=lambda x: -len(x[1]))))
+        low = extract_low_confidence_items(bundle["profile"])
+        if low:
+            doc.add_heading(f"{spec.item_label_plural} to Verify Before Relying on Their Rating", level=2)
+            doc.add_paragraph("The evidence for these is weak, so their scores carry a wider uncertainty band. Check them against system data before committing Phase 2 spend.")
+            _table(doc, ["ID", spec.item_label_singular, "Score (± Band)", "Confidence", "Current Evidence"], (
+                (p["id"], p["name"], f"{_score(p['current_score'])} ± {CONFIDENCE_UNCERTAINTY_BANDS.get(p['confidence_label'], 0.25):.2f}", p["confidence_label"], p.get("evidence_quality") or "Not recorded")
+                for p in low
+            ))
+
+    if assumptions:
+        doc.add_heading("Key Assumptions Made During This Assessment", level=2)
+        doc.add_paragraph(
+            "The following assumptions were relied upon while deriving maturity ratings and risk-reduction estimates:"
+        )
+        _table(doc, ["Category", "Assumption Made", "Impact on Assessment"], (
+            (a["category"], a["assumption"], a["impact"]) for a in assumptions
         ))
+
+    doc.add_heading("Evidence Gaps & Path to Higher Confidence", level=2)
+    if gaps:
+        doc.add_paragraph(proj["summary"])
+        _table(doc, ["ID", "Area", "Evidence Gap", "Action to Close Gap", "Uplift", "Resulting Confidence"], (
+            (g["id"], g["area"], g["gap"], g["action_to_close"],
+             f"+{g['confidence_gain_pct']:.0f} pts", f"{g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})")
+            for g in gaps
+        ))
+    else:
+        doc.add_paragraph(
+            f"No material evidence gaps remain across assessed areas; periodic telemetry refresh and control testing will sustain {cur['label']} confidence."
+        )
     return True
 
 
@@ -832,8 +873,13 @@ def _add_methodology(spec: CyberFrameworkSpec, doc: docx.Document, data: Dict[st
         ("Sample Assumptions", "sample_assumptions"), ("Calibration", "calibration_rationale"),
         ("Target Calibration", "target_calibration_rationale"), ("Limits", "disclaimer"),
     ) if has_captured_value(bmeta.get(key))))
-    doc.add_heading("Assumptions & Limitations", level=2)
-    _table(doc, ["Category", "Assumptions, Scope Boundaries & Limitations"], (
+    doc.add_heading("Methodological Scope Boundaries & Limitations", level=2)
+    doc.add_paragraph(
+        "Run-specific assessment assumptions and prioritized evidence-closure actions are detailed in "
+        "the Assessment Confidence, Assumptions & Evidence Gaps section above. Standard methodological "
+        "boundaries for this framework are summarized below:"
+    )
+    _table(doc, ["Category", "Methodological Scope Boundaries & Limitations"], (
         (k, list(v) if isinstance(v, (list, tuple)) else v) for k, v in resolve_assumptions_and_limitations(spec, data).items()
     ))
     return True
@@ -898,7 +944,7 @@ def build_cyber_document(
         (_add_area_evaluations, (spec, doc, data, bundle)),
         (_add_kpi_correlation, (spec, doc, data, bundle)),
         (_add_dimensions, (spec, doc, data, bundle)),
-        (_add_confidence, (spec, doc, bundle)),
+        (_add_confidence, (spec, doc, data, bundle)),
         (_add_interviews, (doc, data)),
         (_add_findings, (spec, doc, data)),
         (_add_risks, (spec, doc, data)),

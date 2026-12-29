@@ -1696,16 +1696,20 @@
       "design",
       "itsm",
       "finops",
+      "finops_assessment",
       "itsm_maturity",
       "smm",
       "itsm_assessment",
       "c2m2",
       "c2m2_maturity",
       "c2m2_assessment",
+      "cyber_c2m2",
       "nist_csf",
       "nist_csf_2",
       "nist_csf_2_0",
+      "nist_csf_maturity",
       "csf",
+      "csf_2",
       "nist_csf_assessment",
       "enterprise_architecture",
       "ea",
@@ -4611,6 +4615,11 @@
     if (assessmentActionsCsv(data)) {
       addButton("Export actions (CSV)", "Save the recommendations as a spreadsheet", exportAssessmentActions);
     }
+    addButton(
+      "Ask confidence & gaps",
+      "Ask the assistant for the confidence level, why, assumptions made, and gaps to increase confidence",
+      () => queryAssessmentConfidenceInChat(state.dataExplorer.artifact),
+    );
     addButton("Compare…", "Compare with an assessment JSON you downloaded earlier", chooseAssessmentToCompare);
     if (state.dataExplorer.comparison) {
       addButton("Clear comparison", "Hide the comparison", () => {
@@ -4655,9 +4664,305 @@
     overview.appendChild(section);
   }
 
+  let assessmentConfidenceReqSeq = 0;
+
+  const ASSESSMENT_CONFIDENCE_ARTIFACTS = new Set([
+    "finops", "finops_assessment",
+    "itsm_maturity", "smm", "itsm_assessment",
+    "c2m2", "c2m2_maturity", "c2m2_assessment", "cyber_c2m2",
+    "nist_csf", "nist_csf_2", "nist_csf_2_0", "nist_csf_maturity", "csf", "csf_2", "nist_csf_assessment",
+  ]);
+
+  function queryAssessmentConfidenceInChat(artifact) {
+    if (!currentBaseUrl()) {
+      toast("Connect to a backend first to query confidence and gaps in chat.");
+      return;
+    }
+    if (state.isSending) {
+      toast("Wait for the current response to finish before asking another question.");
+      return;
+    }
+    const labelMap = {
+      finops: "FinOps",
+      itsm_maturity: "ITSM Maturity",
+      c2m2: "C2M2 cybersecurity",
+      nist_csf: "NIST CSF 2.0",
+    };
+    const label = labelMap[artifact] || "assessment";
+    const prompt =
+      `For our saved ${label} assessment, state our current confidence level and why, ` +
+      `list all assumptions made during the assessment, and list the evidence gaps ` +
+      `that need to be closed to increase confidence along with the resulting confidence level.`;
+    switchTab("chat");
+    sendMessage(prompt);
+  }
+
+  function buildClientConfidenceFallback(data, artifact) {
+    const summary = data && data.executive_summary && typeof data.executive_summary === "object" ? data.executive_summary : {};
+    const ac = data && data.assessment_confidence && typeof data.assessment_confidence === "object" ? data.assessment_confidence : {};
+    const rawPct = summary.overall_confidence_pct ?? ac.overall_confidence_pct;
+    const hasPct = typeof rawPct === "number" && Number.isFinite(rawPct);
+    const pct = hasPct ? Math.round(rawPct) : 30;
+    const mediumFloor = String(artifact || "").toLowerCase() === "itsm_maturity" ? 60 : 55;
+    const label = ac.overall_confidence_label || (pct >= 80 ? "High" : pct >= mediumFloor ? "Medium" : pct >= 35 ? "Low" : "Assumed");
+    const projectedPct = pct >= 99 ? Math.min(100, pct) : (pct >= 95 ? Math.min(99, Math.max(pct, pct + 2)) : Math.max(pct, 92));
+    const projectedLabel = projectedPct >= 80 ? "High" : (projectedPct >= mediumFloor ? "Medium" : "Low");
+    const assumptions = [];
+    const al = data && data.assumptions_and_limitations && typeof data.assumptions_and_limitations === "object" ? data.assumptions_and_limitations : null;
+    if (al && !Array.isArray(al)) {
+      for (const [cat, vals] of Object.entries(al)) {
+        for (const v of Array.isArray(vals) ? vals : [vals]) {
+          if (assessmentValue(v)) {
+            assumptions.push({ category: cat, assumption: String(v), impact: "Defines scope and interpretation." });
+          }
+        }
+      }
+    }
+    if (!assumptions.length) {
+      assumptions.push({
+        category: "Evidence & Scope",
+        assumption: "Connect to a backend session to run the full deterministic assumptions and confidence-gap breakdown.",
+        impact: "Client-side fallback displays summary values from the loaded JSON only.",
+      });
+    }
+    return {
+      schema_type: artifact,
+      current_confidence: {
+        pct,
+        label,
+        evidence_count: Number(ac.evidence_count ?? ac.evidence_records ?? 0) || 0,
+        assessed_items_count: 0,
+        total_items_count: 0,
+        item_label: "items",
+        rationale: [
+          hasPct
+            ? `Overall confidence is ${pct}% (${label}) based on saved assessment metadata.`
+            : `Overall confidence is ${pct}% (${label}) because verified evidence metadata has not been recorded yet.`,
+        ],
+      },
+      assumptions: assumptions.slice(0, 6),
+      confidence_gaps: [],
+      projected_confidence: {
+        pct: projectedPct,
+        label: projectedLabel,
+        delta_pct: Math.max(0, projectedPct - pct),
+        summary: `Connect to the live backend or click "Ask confidence & gaps" for prioritized verification actions.`,
+      },
+    };
+  }
+
+  function confidenceBandClass(label) {
+    const low = String(label || "").toLowerCase();
+    if (low === "high") return "confidence-badge-high";
+    if (low === "medium") return "confidence-badge-medium";
+    return "confidence-badge-low";
+  }
+
+  function buildConfidenceReportElement(report) {
+    const root = document.createElement("div");
+    root.className = "confidence-report";
+    const cur = report && report.current_confidence ? report.current_confidence : {};
+    const proj = report && report.projected_confidence ? report.projected_confidence : {};
+    const assumptions = Array.isArray(report?.assumptions) ? report.assumptions : [];
+    const gaps = Array.isArray(report?.confidence_gaps) ? report.confidence_gaps : [];
+
+    // KPI strip: Current Confidence -> Resulting Confidence
+    const strip = document.createElement("div");
+    strip.className = "confidence-kpi-strip";
+
+    const addKpi = (label, value, sub, badgeCls) => {
+      const card = document.createElement("div");
+      card.className = "confidence-kpi";
+      const valEl = document.createElement("strong");
+      valEl.textContent = value;
+      if (badgeCls) valEl.className = badgeCls;
+      const lblEl = document.createElement("span");
+      lblEl.className = "confidence-kpi-label";
+      lblEl.textContent = label;
+      card.append(lblEl, valEl);
+      if (sub) {
+        const subEl = document.createElement("span");
+        subEl.className = "confidence-kpi-sub";
+        subEl.textContent = sub;
+        card.appendChild(subEl);
+      }
+      strip.appendChild(card);
+    };
+
+    const curPct = typeof cur.pct === "number" ? `${Math.round(cur.pct)}% (${cur.label || ""})` : (cur.label || "Not assessed");
+    const scopeSub = cur.total_items_count
+      ? `${cur.assessed_items_count}/${cur.total_items_count} ${cur.item_label || "items"} · ${cur.evidence_count || 0} evidence items`
+      : `${cur.evidence_count || 0} evidence items`;
+    addKpi("Current confidence", curPct, scopeSub, confidenceBandClass(cur.label));
+
+    const projPct = typeof proj.pct === "number" ? `${Math.round(proj.pct)}% (${proj.label || ""})` : "";
+    const deltaVal = typeof proj.delta_pct === "number" && proj.delta_pct > 0
+      ? `+${Math.round(proj.delta_pct)} pts if ${gaps.length} gap${gaps.length === 1 ? "" : "s"} closed`
+      : (gaps.length ? `${gaps.length} scope/maintenance item${gaps.length === 1 ? "" : "s"}` : `${cur.label || "Verified"} level reached`);
+    if (projPct) addKpi("Resulting confidence", projPct, deltaVal, confidenceBandClass(proj.label));
+
+    addKpi("Assumptions recorded", String(assumptions.length), assumptions[0]?.category || "Scope & methodology", "");
+    root.appendChild(strip);
+
+    // Why this confidence level
+    const rationale = Array.isArray(cur.rationale) ? cur.rationale : [];
+    if (rationale.length) {
+      const whySec = document.createElement("div");
+      whySec.className = "confidence-block";
+      const whyTitle = document.createElement("h4");
+      whyTitle.textContent = "Why this confidence level";
+      const ul = document.createElement("ul");
+      for (const r of rationale) {
+        const li = document.createElement("li");
+        li.textContent = String(r);
+        ul.appendChild(li);
+      }
+      whySec.append(whyTitle, ul);
+      root.appendChild(whySec);
+    }
+
+    // Assumptions made (native <details>, plain text summary per accessibility guidelines)
+    if (assumptions.length) {
+      const details = document.createElement("details");
+      details.className = "confidence-disclosure";
+      details.open = true;
+      const summary = document.createElement("summary");
+      summary.textContent = `Assumptions made during this assessment (${assumptions.length})`;
+      const content = document.createElement("div");
+      content.className = "confidence-disclosure-body";
+      const ul = document.createElement("ul");
+      for (const a of assumptions) {
+        const li = document.createElement("li");
+        const cat = document.createElement("strong");
+        cat.textContent = `${a.category || "Assumption"}: `;
+        li.append(cat, document.createTextNode(String(a.assumption || "")));
+        if (a.impact) {
+          const imp = document.createElement("span");
+          imp.className = "confidence-impact";
+          imp.textContent = ` (${a.impact})`;
+          li.appendChild(imp);
+        }
+        ul.appendChild(li);
+      }
+      content.appendChild(ul);
+      details.append(summary, content);
+      root.appendChild(details);
+    }
+
+    // Gaps to increase confidence (responsive semantic table with keyboard-scrollable region)
+    const gapsSec = document.createElement("div");
+    gapsSec.className = "confidence-block";
+    const gapsTitle = document.createElement("h4");
+    gapsTitle.textContent = gaps.length
+      ? `Evidence gaps to increase confidence (${gaps.length})`
+      : "Evidence gaps";
+    gapsSec.appendChild(gapsTitle);
+
+    if (gaps.length) {
+      const wrap = document.createElement("div");
+      wrap.className = "confidence-table-wrap";
+      wrap.setAttribute("tabindex", "0");
+      wrap.setAttribute("role", "region");
+      wrap.setAttribute("aria-label", "Evidence gaps and resulting confidence");
+
+      const table = document.createElement("table");
+      table.className = "confidence-gaps-table";
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      for (const col of ["ID", "Area", "Evidence gap", "Action to close", "Uplift", "Resulting confidence"]) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = col;
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      for (const g of gaps) {
+        const tr = document.createElement("tr");
+        const th = document.createElement("th");
+        th.scope = "row";
+        th.textContent = String(g.id || "");
+        tr.appendChild(th);
+
+        const cells = [
+          String(g.area || ""),
+          String(g.gap || ""),
+          String(g.action_to_close || ""),
+          `+${Math.round(Number(g.confidence_gain_pct || 0))} pts`,
+          `${Math.round(Number(g.resulting_confidence_pct || 0))}% (${g.resulting_confidence_label || ""})`,
+        ];
+        cells.forEach((val, idx) => {
+          const td = document.createElement("td");
+          td.textContent = val;
+          if (idx === 4) td.className = confidenceBandClass(g.resulting_confidence_label);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      gapsSec.appendChild(wrap);
+    }
+
+    if (proj.summary) {
+      const note = document.createElement("p");
+      note.className = "assessment-caveat";
+      note.textContent = String(proj.summary);
+      gapsSec.appendChild(note);
+    }
+    root.appendChild(gapsSec);
+    return root;
+  }
+
+  function appendAssessmentConfidencePanel(overview, data, artifact) {
+    if (!ASSESSMENT_CONFIDENCE_ARTIFACTS.has(String(artifact || "").toLowerCase())) return;
+    const section = document.createElement("section");
+    section.className = "assessment-confidence-panel";
+    section.setAttribute("aria-label", "Assessment confidence, assumptions, and evidence gaps");
+    const heading = document.createElement("h3");
+    heading.textContent = "Confidence, assumptions & evidence gaps";
+    const body = document.createElement("div");
+    body.className = "assessment-confidence-body";
+    const status = document.createElement("p");
+    status.className = "assessment-caveat";
+    status.textContent = "Loading confidence & evidence-gap analysis…";
+    body.appendChild(status);
+    section.append(heading, body);
+    overview.appendChild(section);
+
+    const reqToken = ++assessmentConfidenceReqSeq;
+    const baseUrl = currentBaseUrl();
+    if (!baseUrl) {
+      body.replaceChildren(buildConfidenceReportElement(buildClientConfidenceFallback(data, artifact)));
+      return;
+    }
+    fetch(withSessionIdParam(`${baseUrl}/artifacts/${encodeURIComponent(artifact)}/confidence`), {
+      method: "GET",
+      headers: { ...authHeaders() },
+    })
+      .then((res) => res.json().then((payload) => ({ ok: res.ok, payload })).catch(() => ({ ok: false, payload: {} })))
+      .then(({ ok, payload }) => {
+        if (!body.isConnected || reqToken !== assessmentConfidenceReqSeq) return;
+        const report = ok && payload && payload.confidence
+          ? payload.confidence
+          : buildClientConfidenceFallback(data, artifact);
+        body.replaceChildren(buildConfidenceReportElement(report));
+      })
+      .catch(() => {
+        if (!body.isConnected || reqToken !== assessmentConfidenceReqSeq) return;
+        body.replaceChildren(buildConfidenceReportElement(buildClientConfidenceFallback(data, artifact)));
+      });
+  }
+
   function renderAssessmentOverview(data, artifact) {
     const overview = el.assessmentOverview;
     overview.replaceChildren();
+    if (!["finops", "itsm_maturity", "c2m2", "nist_csf"].includes(artifact)) {
+      overview.hidden = true;
+      return;
+    }
     if (!data || typeof data !== "object" || Array.isArray(data)) return;
 
     const summary = data.executive_summary && typeof data.executive_summary === "object"
@@ -4814,6 +5119,7 @@
     }
 
     appendPracticeResponses(overview, data);
+    appendAssessmentConfidencePanel(overview, data, artifact);
     appendAssessmentList(overview, "Key strengths", summary.key_strengths);
     appendAssessmentList(overview, "Critical gaps", summary.critical_gaps);
     const priorityActions = Array.isArray(summary.top_10_priority_actions) && summary.top_10_priority_actions.length
@@ -7599,16 +7905,20 @@
     "design",
     "itsm",
     "finops",
+    "finops_assessment",
     "itsm_maturity",
     "smm",
     "itsm_assessment",
     "c2m2",
     "c2m2_maturity",
     "c2m2_assessment",
+    "cyber_c2m2",
     "nist_csf",
     "nist_csf_2",
     "nist_csf_2_0",
+    "nist_csf_maturity",
     "csf",
+    "csf_2",
     "nist_csf_assessment",
     "enterprise_architecture",
     "ea",
@@ -7666,6 +7976,36 @@
         img.src = url;
         img.alt = figure.dataset.chartTitle || meta.label;
         bodyEl.appendChild(img);
+        return;
+      }
+
+      if (String(view || "").trim().toLowerCase() === "confidence" && ASSESSMENT_CONFIDENCE_ARTIFACTS.has(artifactName.toLowerCase())) {
+        const confRes = await fetch(withSessionIdParam(`${baseUrl}/artifacts/${encodedArtifact}/confidence`), {
+          method: "GET",
+          headers: { ...authHeaders() },
+        });
+        const confPayload = await confRes.json().catch(() => ({}));
+        if (isStale()) return;
+        if (confRes.ok && confPayload && confPayload.confidence) {
+          bodyEl.replaceChildren(buildConfidenceReportElement(confPayload.confidence));
+          if (outerExportBtn) outerExportBtn.style.display = "none";
+          return;
+        }
+        if (confRes.status === 404 || confRes.status === 400) {
+          throw new Error(confPayload.error || `Not generated yet (${confRes.status}).`);
+        }
+        // Fallback for older backends without /confidence route
+        const rawRes = await fetch(withSessionIdParam(`${baseUrl}/artifacts/${encodedArtifact}`), {
+          method: "GET",
+          headers: { ...authHeaders() },
+        });
+        const rawPayload = await rawRes.json().catch(() => ({}));
+        if (isStale()) return;
+        if (!rawRes.ok) {
+          throw new Error(rawPayload.error || `Not generated yet (${rawRes.status}).`);
+        }
+        bodyEl.replaceChildren(buildConfidenceReportElement(buildClientConfidenceFallback(rawPayload.data, artifactName)));
+        if (outerExportBtn) outerExportBtn.style.display = "none";
         return;
       }
 

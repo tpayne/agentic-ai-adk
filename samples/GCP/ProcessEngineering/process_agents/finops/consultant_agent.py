@@ -18,6 +18,7 @@ from ..common.utils import (
     save_finops_baseline,
     list_finops_baselines,
     compare_finops_to_baseline,
+    get_finops_confidence_report,
 )
 from ..common.agent_wrappers import ProcessLlmAgent
 
@@ -29,7 +30,8 @@ finops_consultant_agent = ProcessLlmAgent(
         "suggests objective Crawl/Walk/Run ratings from partial assessments or raw interview notes to "
         "triangulate against subjective self-ratings, drives optional turn-by-turn guided self-assessments "
         "(asking one question at a time, honoring 'Not known'/'N/A', and generating ratings + deliverables), "
-        "diagnoses missing fields, explains 5-Lens bottlenecks, "
+        "diagnoses missing fields, explains 5-Lens bottlenecks, reports assessment confidence, "
+        "assumptions, and evidence gaps with projected post-remediation confidence, "
         "exports or imports FinOps questionnaire spreadsheets (.xlsx), generates executive PowerPoint "
         "slide decks (.pptx), and updates JSON, Word report, and spreadsheet in lockstep."
     ),
@@ -49,5 +51,6 @@ finops_consultant_agent = ProcessLlmAgent(
         save_finops_baseline,
         list_finops_baselines,
         compare_finops_to_baseline,
+        get_finops_confidence_report,
     ],
 )

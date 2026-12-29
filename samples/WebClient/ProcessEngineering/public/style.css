@@ -1530,6 +1530,246 @@ input[type="range"]:disabled {
   text-align: right;
 }
 
+.assessment-confidence-panel {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.assessment-confidence-panel > h3 {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.confidence-report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.confidence-kpi-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.confidence-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 160px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.confidence-kpi-label {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.confidence-kpi strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.confidence-kpi-sub {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.confidence-badge-high { color: var(--success) !important; }
+.confidence-badge-medium { color: var(--warning, #b45309) !important; }
+.confidence-badge-low { color: var(--danger) !important; }
+
+.confidence-report .confidence-block h4 {
+  margin: 0 0 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.confidence-report .confidence-block ul,
+.confidence-report .confidence-disclosure-body ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.confidence-report .confidence-block li + li,
+.confidence-report .confidence-disclosure-body li + li {
+  margin-top: 3px;
+}
+
+.confidence-impact {
+  color: var(--text-muted);
+}
+
+.confidence-disclosure {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  padding: 6px 10px;
+}
+
+.confidence-disclosure > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.confidence-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.confidence-disclosure > summary:focus-visible,
+.confidence-table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.confidence-disclosure > summary::before {
+  content: "▾";
+  display: inline-block;
+  font-size: 11px;
+  transform: rotate(-90deg);
+}
+
+.confidence-disclosure[open] > summary::before {
+  transform: rotate(0deg);
+}
+
+.confidence-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.confidence-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .confidence-disclosure > summary::before {
+    transition: transform 0.18s ease;
+  }
+  .confidence-disclosure::details-content {
+    transition: block-size 0.22s ease, content-visibility 0.22s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.confidence-disclosure-body {
+  padding-top: 6px;
+}
+
+.confidence-table-wrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: 320px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  container-type: inline-size;
+}
+
+.confidence-report .confidence-gaps-table {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11.5px;
+  color: var(--text);
+  --label-2: "Area";
+  --label-3: "Evidence gap";
+  --label-4: "Action to close";
+  --label-5: "Uplift";
+  --label-6: "Resulting confidence";
+}
+
+.confidence-report .confidence-gaps-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.confidence-report .confidence-gaps-table th,
+.confidence-report .confidence-gaps-table td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+}
+
+.confidence-report .confidence-gaps-table thead th {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.confidence-report .confidence-gaps-table tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--bg);
+}
+
+.confidence-report .confidence-gaps-table tbody tr:nth-child(even) td {
+  background: transparent;
+}
+
+@container (width < 520px) {
+  .confidence-report .confidence-gaps-table,
+  .confidence-report .confidence-gaps-table thead,
+  .confidence-report .confidence-gaps-table tbody,
+  .confidence-report .confidence-gaps-table tr,
+  .confidence-report .confidence-gaps-table th,
+  .confidence-report .confidence-gaps-table td {
+    display: block;
+  }
+  .confidence-report .confidence-gaps-table thead {
+    display: none;
+  }
+  .confidence-report .confidence-gaps-table tbody tr {
+    margin: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+  }
+  .confidence-report .confidence-gaps-table tbody th {
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border);
+  }
+  .confidence-report .confidence-gaps-table td:nth-child(2)::before { content: var(--label-2) ": "; font-weight: 600; color: var(--text-muted); }
+  .confidence-report .confidence-gaps-table td:nth-child(3)::before { content: var(--label-3) ": "; font-weight: 600; color: var(--text-muted); }
+  .confidence-report .confidence-gaps-table td:nth-child(4)::before { content: var(--label-4) ": "; font-weight: 600; color: var(--text-muted); }
+  .confidence-report .confidence-gaps-table td:nth-child(5)::before { content: var(--label-5) ": "; font-weight: 600; color: var(--text-muted); }
+  .confidence-report .confidence-gaps-table td:nth-child(6)::before { content: var(--label-6) ": "; font-weight: 600; color: var(--text-muted); }
+}
+
 /* The tree itself -- one row per JSON key/index. Expand state is tracked
    in app.js by JSON path and re-rendered recursively; this stylesheet only
    draws each row's own toggle arrow and indentation, which app.js applies

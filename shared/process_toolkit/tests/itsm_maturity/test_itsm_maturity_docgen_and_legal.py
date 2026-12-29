@@ -176,10 +176,9 @@ class TestItsmMaturityDocgenAndLegalCompliance:
             deck_path = generate_itsm_maturity_deck(partial, process_name="Partial Ops Corp")
             prs = pptx.Presentation(deck_path)
             # Cover, Agenda, Benchmarking, Weighting Model, Practice Breakdown, Domain
-            # Eval, Summary -- exactly 7, no fabricated waterfall, 5-dim, gaps, roadmap,
-            # or playbook slides. Pinned exactly (not a loose upper bound) so an extra
-            # fabricated slide sneaking in for partial data would actually fail this test.
-            assert len(prs.slides) == 7
+            # Eval, Confidence/Assumptions/Evidence Gaps, Summary -- exactly 8, no fabricated
+            # waterfall, 5-dim, gaps, roadmap, or playbook slides.
+            assert len(prs.slides) == 8
             text = _extract_pptx_text(deck_path)
             assert "Partial Ops Corp" in text
             assert "Efficiency Opportunity by Recommendation" not in text

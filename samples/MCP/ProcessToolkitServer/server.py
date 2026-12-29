@@ -75,6 +75,10 @@ from process_toolkit.assessment.baselines import (
     list_assessment_baselines as _list_assessment_baselines,
     save_assessment_baseline as _save_assessment_baseline,
 )
+from process_toolkit.assessment.confidence_report import (
+    build_assessment_confidence_profile as _build_assessment_confidence_profile,
+    get_saved_assessment_confidence_report as _get_saved_assessment_confidence_report,
+)
 from process_toolkit.schema.finops_json import (
     diagnose_finops_missing_fields as _diagnose_finops_missing_fields,
 )
@@ -839,6 +843,29 @@ def compare_assessment_to_baseline(
     domain ratings, scored items, KPIs and recommendations, with caveats on comparability."""
     with _session(session_id):
         return _compare_assessment_to_baseline(dispatch.resolve_schema_type(schema_type), baseline_id)
+
+
+@mcp.tool
+def get_assessment_confidence_report(
+    schema_type: str, session_id: Optional[str] = None
+) -> dict:
+    """Returns the saved assessment's confidence level and why, assumptions made during the
+    assessment, evidence gaps to close, and the resulting confidence level once closed.
+    `schema_type` is "finops", "itsm_maturity", "c2m2", or "nist_csf"."""
+    with _session(session_id):
+        return _get_saved_assessment_confidence_report(dispatch.resolve_schema_type(schema_type))
+
+
+@mcp.tool
+def build_assessment_confidence_profile(
+    schema_type: str, data: Optional[dict] = None
+) -> dict:
+    """Computes the deterministic confidence, assumptions, and evidence-gaps report for
+    a supplied maturity assessment JSON payload."""
+    try:
+        return _build_assessment_confidence_profile(dispatch.resolve_schema_type(schema_type), data or {})
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 @mcp.tool

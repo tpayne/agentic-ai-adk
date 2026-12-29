@@ -377,6 +377,10 @@ def _content(deck: _Deck) -> List[Tuple[str, Callable[[int], None]]]:
         low = extract_low_confidence_items(profile)
         picture("Evidence Confidence", deck.image("confidence_summary"), f"Overall evidence confidence is {deck.conf['overall_confidence_pct']:.0f}% ({deck.conf['overall_confidence_label']}).",
                 f"Verify {len(low)} low-confidence ratings before committing Phase 2 spend." if low else "This rates the evidence collected, not how mature each area is.")
+    slides.append((
+        "Assessment Confidence, Assumptions & Evidence Gaps",
+        lambda n: deck.ui._add_confidence_assumptions_gaps_slide(deck.prs, spec.schema_type, data, n, "CONFIDENCE & ASSUMPTIONS"),
+    ))
     corr = correlate_capability_vs_performance(spec, data, profile)
     if corr:
         flags = [c for c in corr if c["classification"] in ("Fragile Heroics", "Paper Compliance / Execution Lag")]

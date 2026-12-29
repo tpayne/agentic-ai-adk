@@ -2946,6 +2946,44 @@ def build_web_app(agent_name: str, https: bool = True):
         _web_logger.info("GET /artifacts/%s: successfully served %s (session=%s)", name, filename, session_id)
         return jsonify({"status": "ok", "name": name, "data": data})
 
+    @web_app.route("/artifacts/<name>/confidence", methods=["GET"])
+    def artifact_confidence(name):
+        """Returns deterministic assessment confidence level, rationale ('why'),
+        assumptions made, evidence gaps to close, and projected resulting confidence
+        for any of the four maturity assessments (finops, itsm_maturity, c2m2, nist_csf)."""
+        from process_interface.assessment.confidence_report import (
+            get_saved_assessment_confidence_report,
+            resolve_assessment_schema_type,
+        )
+
+        canonical = resolve_assessment_schema_type(name)
+        if not canonical:
+            return jsonify({
+                "status": "error",
+                "error": (
+                    f"Confidence analysis is only available for maturity assessments "
+                    f"(finops, itsm_maturity, c2m2, nist_csf); got '{name}'."
+                ),
+            }), 400
+
+        session_id = _web_session_id_for_get_request()
+        _web_logger.info("GET /artifacts/%s/confidence requested (session=%s)", canonical, session_id)
+        try:
+            with paths.use_session(session_id):
+                result = get_saved_assessment_confidence_report(canonical)
+        except Exception:
+            _web_logger.exception("Failed to compute confidence report for %s (session=%s)", canonical, session_id)
+            return jsonify({
+                "status": "error",
+                "error": f"Could not compute confidence report for {canonical} -- see server logs.",
+            }), 500
+
+        if result.get("status") == "not_found":
+            return jsonify({"status": "error", "error": result.get("error")}), 404
+        if result.get("status") != "ok":
+            return jsonify({"status": "error", "error": result.get("error") or "Could not compute confidence."}), 500
+        return jsonify({"status": "ok", "name": canonical, "confidence": result})
+
     @web_app.route("/artifacts/documents", methods=["GET"])
     def list_documents():
         """

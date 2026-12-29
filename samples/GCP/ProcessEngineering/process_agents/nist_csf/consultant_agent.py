@@ -18,6 +18,7 @@ from ..common.utils import (
     save_nist_csf_baseline,
     list_nist_csf_baselines,
     compare_nist_csf_to_baseline,
+    get_nist_csf_confidence_report,
 )
 from ..common.agent_wrappers import ProcessLlmAgent
 
@@ -27,7 +28,8 @@ nist_csf_consultant_agent = ProcessLlmAgent(
         "Practical NIST CSF 2.0 Cybersecurity Consultant, Field Discovery Coach, and Objective Rater. "
         "Crafts evidence-probing CSF 2.0 interview kits, suggests objective Tier 1-4 ratings (with "
         "Fragile Heroics & Paper Compliance detection), drives turn-by-turn guided self-assessments, "
-        "diagnoses missing functions, explains 5-Dimension bottlenecks, manages assessment baselines, "
+        "diagnoses missing functions, explains 5-Dimension bottlenecks, reports assessment confidence, "
+        "assumptions, and evidence gaps with projected post-remediation confidence, manages assessment baselines, "
         "exports/imports Excel workbooks (.xlsx), generates executive decks (.pptx), and applies "
         "lockstep updates across JSON, Word, PowerPoint, and Excel."
     ),
@@ -47,5 +49,6 @@ nist_csf_consultant_agent = ProcessLlmAgent(
         save_nist_csf_baseline,
         list_nist_csf_baselines,
         compare_nist_csf_to_baseline,
+        get_nist_csf_confidence_report,
     ],
 )

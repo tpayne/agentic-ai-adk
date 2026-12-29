@@ -1135,6 +1135,93 @@ def _add_finops_lens_assessments_section(
 
 
 
+def _add_finops_confidence_and_assumptions_section(
+    doc: docx.Document,
+    data: Optional[Dict[str, Any]],
+    heading: str = "6.0 Assessment Confidence, Assumptions & Evidence Gaps",
+) -> bool:
+    """Renders the FinOps Assessment Confidence, Assumptions & Evidence Gaps section."""
+    if not isinstance(data, dict):
+        return False
+
+    from process_toolkit.assessment.confidence_report import build_assessment_confidence_profile
+
+    report = build_assessment_confidence_profile("finops", data)
+    cur = report["current_confidence"]
+    proj = report["projected_confidence"]
+    assumptions = report.get("assumptions") or []
+    gaps = report.get("confidence_gaps") or []
+
+    # Preserve sequential numbered H2 prefix so lint_finops_docx(require_numbered_h2=True) passes cleanly.
+    m = re.match(r"^(\d+)\.", str(heading).strip())
+    major = m.group(1) if m else "6"
+
+    doc.add_heading(heading, level=1)
+    doc.add_paragraph(
+        f"Overall assessment confidence is {cur['pct']:.0f}% ({cur['label']}) across "
+        f"{cur['assessed_items_count']} of {cur['total_items_count']} FinOps capabilities "
+        f"({cur['evidence_count']} evidenced record(s)). {proj['summary']}"
+    )
+
+    doc.add_heading(f"{major}.1 Confidence Level & Rationale", level=2)
+    summary_tbl = doc.add_table(rows=1, cols=2)
+    _set_header_row(summary_tbl, ["Confidence Metric", "Assessment Value"])
+    for k, v in (
+        ("Current Confidence Level", f"{cur['pct']:.0f}% ({cur['label']})"),
+        ("Projected Confidence (If Gaps Closed)", f"{proj['pct']:.0f}% ({proj['label']})" + (f" (+{proj['delta_pct']:.0f} pts)" if proj["delta_pct"] > 0 else "")),
+        ("Assessed Scope", f"{cur['assessed_items_count']} of {cur['total_items_count']} FinOps capabilities"),
+        ("Evidenced Records", str(cur["evidence_count"])),
+    ):
+        r = summary_tbl.add_row().cells
+        r[0].text = k
+        r[1].text = v
+    _format_table(summary_tbl, doc)
+    doc.add_paragraph()
+
+    for reason in cur.get("rationale") or []:
+        p = doc.add_paragraph(style="List Bullet")
+        p.add_run(str(reason))
+
+    if assumptions:
+        doc.add_heading(f"{major}.2 Key Assumptions Made During This Assessment", level=2)
+        doc.add_paragraph(
+            "The following assumptions were relied upon while scoring capabilities and sizing indicative opportunities. "
+            "Validate each assumption against actual billing and governance records before committing budget."
+        )
+        a_tbl = doc.add_table(rows=1, cols=3)
+        _set_header_row(a_tbl, ["Category", "Assumption Made", "Impact on Assessment"])
+        for a in assumptions:
+            r = a_tbl.add_row().cells
+            r[0].text = str(a.get("category") or "")
+            r[1].text = str(a.get("assumption") or "")
+            r[2].text = str(a.get("impact") or "")
+        _format_table(a_tbl, doc)
+        doc.add_paragraph()
+
+    doc.add_heading(f"{major}.3 Evidence Gaps & Path to Higher Confidence", level=2)
+    if gaps:
+        doc.add_paragraph(proj["summary"])
+        g_tbl = doc.add_table(rows=1, cols=6)
+        _set_header_row(g_tbl, ["ID", "Area", "Evidence Gap", "Action to Close Gap", "Uplift", "Resulting Confidence"])
+        for g in gaps:
+            r = g_tbl.add_row().cells
+            r[0].text = str(g["id"])
+            r[1].text = str(g["area"])
+            r[2].text = str(g["gap"])
+            r[3].text = str(g["action_to_close"])
+            r[4].text = f"+{g['confidence_gain_pct']:.0f} pts"
+            r[5].text = f"{g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})"
+        _format_table(g_tbl, doc)
+        doc.add_paragraph()
+    else:
+        doc.add_paragraph(
+            f"All assessed FinOps capabilities are backed by verified telemetry and documentary evidence. "
+            f"Periodic quarterly refresh against FOCUS billing exports will sustain this {cur['label']} confidence level."
+        )
+
+    return True
+
+
 def _add_finops_findings_section(
     doc: docx.Document, findings: Optional[List[Dict[str, Any]]], heading: str = "6.0 Observations & Gap Analysis"
 ) -> bool:

@@ -18,6 +18,7 @@ from ..common.utils import (
     save_itsm_maturity_baseline,
     list_itsm_maturity_baselines,
     compare_itsm_maturity_to_baseline,
+    get_itsm_maturity_confidence_report,
 )
 from ..common.agent_wrappers import ProcessLlmAgent
 
@@ -29,8 +30,9 @@ itsm_maturity_consultant_agent = ProcessLlmAgent(
         "ratings (with Fragile Heroics detection) from partial assessments or raw interview notes to "
         "compare against subjective self-ratings, drives optional turn-by-turn guided self-assessments "
         "(asking one question at a time, honoring 'Not known'/'N/A', and generating ratings + deliverables), "
-        "diagnoses missing fields, summarizes 5-Dimension "
-        "bottlenecks, exports/imports Excel questionnaires (.xlsx), generates executive PowerPoint "
+        "diagnoses missing fields, summarizes 5-Dimension bottlenecks, reports assessment confidence, "
+        "assumptions, and evidence gaps with projected post-remediation confidence, "
+        "exports/imports Excel questionnaires (.xlsx), generates executive PowerPoint "
         "slide decks (.pptx), and applies lockstep updates across JSON, Word, and Excel."
     ),
     instruction_file="itsm_maturity/consultant_agent.txt",
@@ -49,5 +51,6 @@ itsm_maturity_consultant_agent = ProcessLlmAgent(
         save_itsm_maturity_baseline,
         list_itsm_maturity_baselines,
         compare_itsm_maturity_to_baseline,
+        get_itsm_maturity_confidence_report,
     ],
 )

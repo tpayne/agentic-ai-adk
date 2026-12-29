@@ -746,30 +746,72 @@ def _add_dimensions(doc: docx.Document, data: Dict[str, Any], bundle: Dict[str, 
     return True
 
 
-def _add_confidence(doc: docx.Document, bundle: Dict[str, Any], conf_info: Dict[str, Any]) -> bool:
-    if not conf_info.get("has_data"):
-        return False
-    doc.add_heading("7.0 Evidence Confidence & Quality", level=1)
+def _add_confidence(doc: docx.Document, data: Dict[str, Any], bundle: Dict[str, Any], conf_info: Dict[str, Any]) -> bool:
+    from process_toolkit.assessment.confidence_report import build_assessment_confidence_profile
+
+    report = build_assessment_confidence_profile("itsm_maturity", data)
+    cur = report["current_confidence"]
+    proj = report["projected_confidence"]
+    assumptions = report.get("assumptions") or []
+    gaps = report.get("confidence_gaps") or []
+
+    doc.add_heading("7.0 Assessment Confidence, Assumptions & Evidence Gaps", level=1)
     doc.add_paragraph(
-        f"Overall evidence confidence is {conf_info['overall_confidence_pct']:.0f}% ({conf_info['overall_confidence_label']}) across "
-        f"{conf_info['evidence_count']} evidence items. It rates how well each area is evidenced, not how mature the area is."
+        f"Overall evidence confidence is {cur['pct']:.0f}% ({cur['label']}) across "
+        f"{cur['assessed_items_count']} of {cur['total_items_count']} ITSM practices "
+        f"({cur['evidence_count']} evidence item(s)). It rates how well each area is evidenced, not how mature the area is. "
+        f"{proj['summary']}"
     )
-    _add_centered_picture(doc, bundle.get("confidence_summary"), 6.1, "Evidence Confidence by Service Area.")
-    _table(doc, ["Service Area", "Confidence", "Evidence Quality", "Primary Evidence Source"], (
-        (a["area"], f"{a['confidence']} ({a['confidence_pct']:.0f}%)", a["evidence_quality"], a["evidence_source"])
-        for a in conf_info.get("by_area") or []
+
+    doc.add_heading("Confidence Level & Rationale", level=2)
+    _table(doc, ["Confidence Metric", "Assessment Value"], (
+        ("Current Confidence Level", f"{cur['pct']:.0f}% ({cur['label']})"),
+        ("Projected Confidence (If Gaps Closed)", f"{proj['pct']:.0f}% ({proj['label']})" + (f" (+{proj['delta_pct']:.0f} pts)" if proj["delta_pct"] > 0 else "")),
+        ("Assessed Scope", f"{cur['assessed_items_count']} of {cur['total_items_count']} ITSM practices"),
+        ("Evidence Items Reviewed", str(cur["evidence_count"])),
     ))
-    low = extract_low_confidence_practices(bundle["profile"], include_medium_if_none=False)
-    if low:
-        doc.add_heading("Practices to Verify Before Relying on Their Rating", level=2)
-        doc.add_paragraph(
-            "The evidence for these practices is weak, so their scores carry a wider uncertainty band. Check them against "
-            "platform data before committing Phase 2 spend."
-        )
-        _table(doc, ["Practice", "Score (± Band)", "Confidence", "Current Evidence", "Recommended Verification"], (
-            (f"{p['id']} {p['practice']}", p["score_display"], f"{p['confidence']} ({p['confidence_pct']:.0f}%)",
-             f"{p['evidence_quality']} — {p['evidence_source']}", p["verification_action"]) for p in low
+    for reason in cur.get("rationale") or []:
+        doc.add_paragraph(str(reason), style="List Bullet")
+
+    if conf_info.get("has_data"):
+        _add_centered_picture(doc, bundle.get("confidence_summary"), 6.1, "Evidence Confidence by Service Area.")
+        _table(doc, ["Service Area", "Confidence", "Evidence Quality", "Primary Evidence Source"], (
+            (a["area"], f"{a['confidence']} ({a['confidence_pct']:.0f}%)", a["evidence_quality"], a["evidence_source"])
+            for a in conf_info.get("by_area") or []
         ))
+        low = extract_low_confidence_practices(bundle["profile"], include_medium_if_none=False)
+        if low:
+            doc.add_heading("Practices to Verify Before Relying on Their Rating", level=2)
+            doc.add_paragraph(
+                "The evidence for these practices is weak, so their scores carry a wider uncertainty band. Check them against "
+                "platform data before committing Phase 2 spend."
+            )
+            _table(doc, ["Practice", "Score (± Band)", "Confidence", "Current Evidence", "Recommended Verification"], (
+                (f"{p['id']} {p['practice']}", p["score_display"], f"{p['confidence']} ({p['confidence_pct']:.0f}%)",
+                 f"{p['evidence_quality']} — {p['evidence_source']}", p["verification_action"]) for p in low
+            ))
+
+    if assumptions:
+        doc.add_heading("Key Assumptions Made During This Assessment", level=2)
+        doc.add_paragraph(
+            "The following assumptions were relied upon while deriving maturity ratings and efficiency estimates:"
+        )
+        _table(doc, ["Category", "Assumption Made", "Impact on Assessment"], (
+            (a["category"], a["assumption"], a["impact"]) for a in assumptions
+        ))
+
+    doc.add_heading("Evidence Gaps & Path to Higher Confidence", level=2)
+    if gaps:
+        doc.add_paragraph(proj["summary"])
+        _table(doc, ["ID", "Area", "Evidence Gap", "Action to Close Gap", "Uplift", "Resulting Confidence"], (
+            (g["id"], g["area"], g["gap"], g["action_to_close"],
+             f"+{g['confidence_gain_pct']:.0f} pts", f"{g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})")
+            for g in gaps
+        ))
+    else:
+        doc.add_paragraph(
+            f"No material evidence gaps remain across assessed service areas; periodic platform telemetry refresh will sustain {cur['label']} confidence."
+        )
     return True
 
 
@@ -993,8 +1035,13 @@ def _add_methodology(doc: docx.Document, data: Dict[str, Any], bundle: Dict[str,
         ("Target Calibration", "target_calibration_rationale"), ("Limits", "disclaimer"),
     ) if has_captured_value(bmeta.get(key))))
 
-    doc.add_heading("Assumptions & Limitations", level=2)
-    _table(doc, ["Category", "Assumptions, Scope Boundaries & Limitations"],
+    doc.add_heading("Methodological Scope Boundaries & Limitations", level=2)
+    doc.add_paragraph(
+        "Run-specific assessment assumptions and prioritized evidence-closure actions are detailed in "
+        "the Assessment Confidence, Assumptions & Evidence Gaps section above. Standard methodological "
+        "boundaries for this framework are summarized below:"
+    )
+    _table(doc, ["Category", "Methodological Scope Boundaries & Limitations"],
            ((k, list(v) if isinstance(v, (list, tuple)) else v) for k, v in resolve_assumptions_and_limitations(data).items()))
     return True
 
@@ -1012,7 +1059,7 @@ def _add_glossary(doc: docx.Document, data: Dict[str, Any]) -> bool:
 # goes to an appendix instead of being dropped.
 _CONSUMED_KEYS = {
     "assessment_type", "schema_version", "framework_version", "standard_reference", "benchmark_metadata",
-    "document_metadata", "executive_summary", "operational_kpis", "assessment_confidence", "assessment_interview_state",
+    "document_metadata", "executive_summary", "operational_kpis", "assessment_confidence", "assessment_interview_state", "guided_interview_state",
     "questionnaire_responses", "stakeholder_interviews", "top_risks", "service_management_domains", "practice_assessments",
     "practice_weights", "maturity_history", "dimension_assessments", "maturity_matrix", "observations_and_findings",
     "actionable_recommendations", "roadmap", "adoption_playbook", "glossary_and_references", "scoring_methodology",
@@ -1062,7 +1109,7 @@ def build_itsm_maturity_document(
         (_add_metrics, (data,)),
         (_add_kpi_correlation, (data,)),
         (_add_dimensions, (data, bundle)),
-        (_add_confidence, (bundle, conf_info)),
+        (_add_confidence, (data, bundle, conf_info)),
         (_add_interviews, (data,)),
         (_add_findings, (data,)),
         (_add_risks, (data,)),

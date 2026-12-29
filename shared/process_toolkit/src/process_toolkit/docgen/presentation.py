@@ -1154,6 +1154,7 @@ def _add_kpi_card(
     label_text: str,
     sub_text: Optional[str] = None,
     accent_color: RGBColor = COLOR_PRIMARY_BLUE,
+    max_val_pt: float = 25.0,
 ) -> Any:
     """Renders a styled executive KPI metric card."""
     card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height)
@@ -1172,14 +1173,14 @@ def _add_kpi_card(
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
     tf.margin_left = Inches(0.08)
     tf.margin_right = Inches(0.08)
-    tf.margin_top = Inches(0.12)
-    tf.margin_bottom = Inches(0.06)
+    tf.margin_top = Inches(0.10)
+    tf.margin_bottom = Inches(0.05)
 
     p_val = tf.paragraphs[0]
     p_val.text = value_text
     p_val.font.name = "Arial"
     kpi_avail_w = (width - Inches(0.16)) / _EMU_PER_PT
-    p_val.font.size = Pt(_autofit_single_line_pt(str(value_text), kpi_avail_w, min_pt=13.5, max_pt=25.0, bold=True))
+    p_val.font.size = Pt(_autofit_single_line_pt(str(value_text), kpi_avail_w, min_pt=12.5, max_pt=max_val_pt, bold=True))
     p_val.font.bold = True
     p_val.font.color.rgb = accent_color
     p_val.alignment = PP_ALIGN.CENTER
@@ -1485,6 +1486,198 @@ def _add_summary_qa_slide(
 
     _autofit_card_group([banner], min_body_pt=11.0, max_body_pt=14.5, max_header_pt=14.5, max_fill=0.84, allow_spacing_boost=False)
     _autofit_card_group([box], min_body_pt=10.5, max_body_pt=13.5, max_header_pt=14.5, max_fill=0.85, allow_spacing_boost=True)
+
+
+def _add_confidence_assumptions_gaps_slide(
+    prs: pptx.Presentation,
+    schema_type: str,
+    data: Dict[str, Any],
+    slide_num: int,
+    section_label: str = "CONFIDENCE & ASSUMPTIONS",
+) -> None:
+    """Renders a standardized 16:9 executive slide showing:
+    1. Current assessment confidence level and why,
+    2. Key assumptions made during the assessment,
+    3. Evidence gaps to close and the resulting confidence level once closed.
+    """
+    from process_toolkit.assessment.confidence_report import build_assessment_confidence_profile
+
+    report = build_assessment_confidence_profile(schema_type, data)
+    cur = report["current_confidence"]
+    proj = report["projected_confidence"]
+    assumptions = report.get("assumptions") or []
+    gaps = report.get("confidence_gaps") or []
+
+    slide, x, y, w, h = _add_content_slide(
+        prs,
+        "Assessment Confidence, Assumptions & Evidence Gaps",
+        section_label,
+        slide_num,
+    )
+
+    cur_accent = (
+        COLOR_TEAL if cur["label"] == "High"
+        else (COLOR_AMBER_TEXT if cur["label"] == "Medium" else COLOR_RED_TEXT)
+    )
+
+    # Top KPI Strip (3 cards) — sized + capped so vertical text height fits with generous headroom
+    kpi_h = Inches(1.06)
+    kpi_gap = Inches(0.18)
+    kpi_w = (w - kpi_gap * 2) / 3
+    scope_sub = _truncate_word_boundary(
+        f"{cur['assessed_items_count']}/{cur['total_items_count']} {cur['item_label']} · {cur['evidence_count']} evidence",
+        40,
+    )
+    c1 = _add_kpi_card(
+        slide, x, y, kpi_w, kpi_h,
+        f"{cur['pct']:.0f}% ({cur['label']})",
+        "Current Confidence",
+        scope_sub,
+        cur_accent,
+        max_val_pt=17.5,
+    )
+    top_cat = assumptions[0]["category"] if assumptions else "Standard scope rules"
+    c2 = _add_kpi_card(
+        slide, x + kpi_w + kpi_gap, y, kpi_w, kpi_h,
+        f"{len(assumptions)} Documented",
+        "Key Assumptions Made",
+        _truncate_word_boundary(top_cat, 36),
+        COLOR_ROYAL_BLUE,
+        max_val_pt=17.5,
+    )
+    delta_int = int(round(proj["delta_pct"]))
+    if delta_int > 0:
+        delta_txt = f"+{delta_int} pts if {len(gaps)} gap{'s' if len(gaps) != 1 else ''} closed"
+    elif gaps:
+        delta_txt = f"{len(gaps)} scope/maintenance item{'s' if len(gaps) != 1 else ''}"
+    else:
+        delta_txt = f"{cur['label']} level verified"
+    c3 = _add_kpi_card(
+        slide, x + (kpi_w + kpi_gap) * 2, y, kpi_w, kpi_h,
+        f"{proj['pct']:.0f}% ({proj['label']})",
+        "Resulting Confidence",
+        _truncate_word_boundary(delta_txt, 38),
+        COLOR_TEAL if proj["label"] == "High" else COLOR_AMBER_TEXT,
+        max_val_pt=17.5,
+    )
+
+    # Middle split: Left card (Why + Assumptions) | Right table (Gaps -> Resulting Confidence)
+    mid_y = y + kpi_h + Inches(0.12)
+    mid_h = Inches(3.22)
+    left_w = Inches(4.85)
+    right_x = x + left_w + Inches(0.20)
+    right_w = w - left_w - Inches(0.20)
+
+    left_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, mid_y, left_w, mid_h)
+    left_card.adjustments[0] = 0.04
+    left_card.fill.solid()
+    left_card.fill.fore_color.rgb = COLOR_CARD_BG
+    left_card.line.color.rgb = COLOR_CARD_BORDER
+    accent_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x + Inches(0.02), mid_y + Inches(0.10), Inches(0.06), mid_h - Inches(0.20))
+    accent_bar.fill.solid()
+    accent_bar.fill.fore_color.rgb = COLOR_PRIMARY_BLUE
+    accent_bar.line.fill.background()
+
+    tf = left_card.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.TOP
+    tf.margin_left = Inches(0.18)
+    tf.margin_right = Inches(0.14)
+    tf.margin_top = Inches(0.10)
+    tf.margin_bottom = Inches(0.08)
+
+    p0 = tf.paragraphs[0]
+    p0.text = "WHY THIS CONFIDENCE LEVEL"
+    p0.alignment = PP_ALIGN.LEFT
+    p0.font.name = "Arial"
+    p0.font.size = Pt(9.2)
+    p0.font.bold = True
+    p0.font.color.rgb = COLOR_ROYAL_BLUE
+
+    for r_txt in (cur.get("rationale") or [])[:3]:
+        pr = tf.add_paragraph()
+        pr.text = f"•  {_summarize_list_like_text(r_txt, max_chars=115)}"
+        pr.alignment = PP_ALIGN.LEFT
+        pr.font.name = "Arial"
+        pr.font.size = Pt(8.5)
+        pr.font.color.rgb = COLOR_DARK_NAVY
+        pr.space_before = Pt(3.0)
+
+    p_ah = tf.add_paragraph()
+    p_ah.text = "KEY ASSUMPTIONS MADE"
+    p_ah.alignment = PP_ALIGN.LEFT
+    p_ah.font.name = "Arial"
+    p_ah.font.size = Pt(9.2)
+    p_ah.font.bold = True
+    p_ah.font.color.rgb = COLOR_ROYAL_BLUE
+    p_ah.space_before = Pt(7.0)
+
+    for a in assumptions[:3]:
+        pa = tf.add_paragraph()
+        pa.text = f"•  {a['category']}: {_summarize_list_like_text(a['assumption'], max_chars=100)}"
+        pa.alignment = PP_ALIGN.LEFT
+        pa.font.name = "Arial"
+        pa.font.size = Pt(8.3)
+        pa.font.color.rgb = COLOR_DARK_SLATE
+        pa.space_before = Pt(2.8)
+
+    _autofit_card_group([left_card], min_body_pt=7.6, max_body_pt=9.2, max_header_pt=9.6, max_fill=0.88, allow_spacing_boost=False)
+
+    # Right table: Gaps & Resulting Confidence (all <=5 gaps fit cleanly inside mid_h without colliding with banner)
+    g_headers = ["Area", "Gap & Verification Action", "Resulting"]
+    if gaps:
+        g_rows = [
+            [
+                _truncate_word_boundary(g["area"], 22),
+                f"{_summarize_list_like_text(g['gap'], max_chars=48)} Next: {_summarize_list_like_text(g['action_to_close'], max_chars=58)}",
+                f"+{g['confidence_gain_pct']:.0f} → {g['resulting_confidence_pct']:.0f}% ({g['resulting_confidence_label']})",
+            ]
+            for g in gaps[:5]
+        ]
+    else:
+        g_rows = [[
+            "All Assessed Areas",
+            f"Verified telemetry & artifacts attached; schedule periodic re-verification to sustain {cur['label']} confidence.",
+            f"{cur['pct']:.0f}% ({cur['label']})",
+        ]]
+    g_widths = [Inches(1.45), right_w - Inches(2.85), Inches(1.40)]
+    g_tbl = _add_styled_table(slide, right_x, mid_y, right_w, mid_h, g_headers, g_rows, g_widths)
+    _autofit_table_fonts(g_tbl, min_pt=7.5, max_pt=9.5, max_fill=0.92)
+
+    # Bottom Executive Callout Banner
+    banner_y = mid_y + mid_h + Inches(0.12)
+    banner_h = max(Inches(0.84), y + h - banner_y)
+    if delta_int > 0 and gaps:
+        banner_title = (
+            f"CONFIDENCE UPLIFT: Closing {len(gaps)} gap{'s' if len(gaps) != 1 else ''} raises confidence "
+            f"from {cur['pct']:.0f}% ({cur['label']}) → {proj['pct']:.0f}% ({proj['label']}) (+{delta_int} pts)"
+        )
+        banner_body = f"First verification priority ({gaps[0]['id']} — {gaps[0]['area']}): {_summarize_list_like_text(gaps[0]['action_to_close'], max_chars=175)}"
+    elif gaps:
+        banner_title = f"SCOPE & MAINTENANCE: Assessed areas at {cur['pct']:.0f}% ({cur['label']}) — {len(gaps)} item{'s' if len(gaps) != 1 else ''} to broaden coverage"
+        banner_body = proj["summary"]
+    else:
+        banner_title = f"EVIDENCE CONFIDENCE: {cur['pct']:.0f}% ({cur['label']}) — No Material Verification Gaps Outstanding"
+        banner_body = proj["summary"]
+
+    callout = _add_executive_callout_banner(slide, x, banner_y, w, banner_h, banner_title, banner_body)
+    _add_dissolve_animations(slide, [([c1, c2, c3, left_card, accent_bar, g_tbl], 1500)], click_steps=[[callout]])
+
+    # Rich presenter notes
+    notes_lines = [
+        f"Current Confidence: {cur['pct']:.0f}% ({cur['label']}) -> Resulting Confidence: {proj['pct']:.0f}% ({proj['label']}).",
+        "Rationale: " + " | ".join(cur.get("rationale") or []),
+    ]
+    if assumptions:
+        notes_lines.append("Assumptions: " + " | ".join(f"{a['category']}: {a['assumption']}" for a in assumptions))
+    if gaps:
+        notes_lines.append(
+            "Gaps: " + " | ".join(
+                f"{g['id']} {g['area']} (+{g['confidence_gain_pct']:.0f} -> {g['resulting_confidence_pct']:.0f}%): {g['action_to_close']}"
+                for g in gaps
+            )
+        )
+    _append_speaker_note(slide, "\n".join(notes_lines))
 
 
 # ==============================================================================
@@ -1835,6 +2028,7 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
             agenda_items.append("5-Lens Capability Maturity: Current vs. Target Scores")
         if include_5lens_radar:
             agenda_items.append("5-Lens Maturity Radar & Root-Cause Bottleneck Dashboard")
+        agenda_items.append("Assessment Confidence, Assumptions & Evidence Gaps")
         if include_gaps:
             agenda_items.append("Critical Vulnerabilities & Governance Gaps")
         if include_roi_matrix:
@@ -2410,6 +2604,13 @@ def generate_finops_deck(data: Dict[str, Any], process_name: str = "FinOps") -> 
                 f"Focus remediation efforts on strengthening {weakest_lbl} across the assessed capabilities to unlock the largest maturity gain.",
             )
             _add_dissolve_animations(slide, [([pic_s10], 1500)], click_steps=[[callout_s10]])
+
+        # -------------------------------------------------------------------------
+        # ASSESSMENT CONFIDENCE, ASSUMPTIONS & EVIDENCE GAPS
+        # -------------------------------------------------------------------------
+        _add_confidence_assumptions_gaps_slide(
+            prs, "finops", data, _next_slide_num(), "CONFIDENCE & ASSUMPTIONS"
+        )
 
         # -------------------------------------------------------------------------
         # CRITICAL GAPS & RISK ANALYSIS (ONLY WHEN CAPTURED)
@@ -4535,6 +4736,7 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
         agenda_items.append("Service Management Domain Evaluations")
     if include_confidence_kpi:
         agenda_items.append("Assessment Confidence & Capability-vs-KPI Correlation")
+    agenda_items.append("Assessment Confidence, Assumptions & Evidence Gaps")
     if include_5dim_bar:
         agenda_items.append("5-Dimension Capability Maturity: Current vs. Target Scores")
     if include_5dim_radar:
@@ -5099,6 +5301,11 @@ def generate_itsm_maturity_deck(data: Dict[str, Any], process_name: str = "ITSM 
             heroic_clause,
         )
         _add_dissolve_animations(slide, [([pic], 1500)], click_steps=[[callout]])
+
+    # SLIDE: ASSESSMENT CONFIDENCE, ASSUMPTIONS & EVIDENCE GAPS
+    _add_confidence_assumptions_gaps_slide(
+        prs, "itsm_maturity", data, _next_slide_num(), "CONFIDENCE & ASSUMPTIONS"
+    )
 
     # SLIDE: 5-DIMENSION BAR CHART
     if include_5dim_bar:

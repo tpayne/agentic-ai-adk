@@ -245,7 +245,8 @@ def test_partial_charts_word_and_pptx_omit_uncovered_areas(tmp_path, monkeypatch
     assert "Executive Summary & Service Operations Baseline" not in deck_text
     assert "5-Dimension" not in deck_text
     assert "Top 5 Enterprise ITSM Operational Risks" not in deck_text
-    assert "Assessment Confidence" not in deck_text
+    assert "Assessment Confidence & Capability vs. KPI Correlation" not in deck_text
+    assert "Assessment Confidence, Assumptions & Evidence Gaps" in deck_text
     assert "CMDB & IT Asset Mgmt" not in deck_text
 
 

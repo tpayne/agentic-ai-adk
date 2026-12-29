@@ -64,7 +64,7 @@ def test_generate_finops_deck_creates_valid_widescreen_presentation(clean_output
     deck_path = generate_finops_deck(data, process_name="TestCorp FinOps")
     assert os.path.exists(deck_path)
     prs = pptx.Presentation(deck_path)
-    assert len(prs.slides) == 18
+    assert len(prs.slides) == 19
     # Verify widescreen 16:9
     assert prs.slide_width > prs.slide_height
     _assert_has_agenda_and_summary_slides(prs)
@@ -224,8 +224,8 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
     assert body_card_sizes
     assert max(body_card_sizes) >= 11.5
 
-    # Verify Roadmap slide (Slide 15) has uniform left alignment & hanging indent on all bullets
-    roadmap_slide = prs.slides[14]
+    # Verify Roadmap slide (Slide 16, after inserting Confidence & Assumptions slide at Slide 12) has uniform left alignment & hanging indent on all bullets
+    roadmap_slide = prs.slides[15]
     roadmap_cards = [
         sh for sh in roadmap_slide.shapes
         if sh.shape_type == 1 and sh.has_text_frame and "▶" in sh.text_frame.text
@@ -241,7 +241,7 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
     # Verify 1.5s dissolve-in animations (<p:timing>) exist on strategic FinOps slides
     # using cumulative Level-2 step delays (1500ms, 3850ms, 6200ms) with zero fragile evt="onEnd"
     ns_p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
-    animated_slides = (4, 5, 6, 7, 8, 11, 13, 15, 16)
+    animated_slides = (4, 5, 6, 7, 8, 11, 12, 14, 16, 17)
     for slide_num in animated_slides:
         sl = prs.slides[slide_num - 1]
         timing = sl._element.find(f"{ns_p}timing")
@@ -254,18 +254,18 @@ def test_space_aware_typography_prevents_overflow_and_scales_up_fonts(clean_outp
         valid_spids = {str(sh.shape_id) for sh in sl.shapes}
         for bld in timing.findall(f".//{ns_p}bldP"):
             assert bld.get("spid") in valid_spids
-    # Roadmap slide (Slide 15) cascades all 3 phases at 1500ms, 3850ms, and 6200ms
-    s14_xml = prs.slides[14]._element.find(f"{ns_p}timing").xml
-    assert 'delay="1500"' in s14_xml
-    assert 'delay="3850"' in s14_xml
-    assert 'delay="6200"' in s14_xml
+    # Roadmap slide (Slide 16) cascades all 3 phases at 1500ms, 3850ms, and 6200ms
+    s15_xml = prs.slides[15]._element.find(f"{ns_p}timing").xml
+    assert 'delay="1500"' in s15_xml
+    assert 'delay="3850"' in s15_xml
+    assert 'delay="6200"' in s15_xml
     # Verify context-matched executive callouts ('Key Takeaway', 'Strategic Implication', or 'Bottom-Line Impact')
     # appear and animate in ON KEY CLICK (clickEffect / indefinite) after the 1.5s diagram dissolve
     # Slide 8 (Modeled Efficiency Scenario) deliberately uses its own "MODELED
     # SCENARIO" label instead of these three -- it's an independent what-if
     # simulation, not an assessor-captured takeaway, and should read as such.
     callout_labels = ("KEY TAKEAWAY", "STRATEGIC IMPLICATION", "BOTTOM-LINE IMPACT")
-    for s_num in (4, 5, 6, 7, 11, 13, 16):
+    for s_num in (4, 5, 6, 7, 11, 14, 17):
         sl = prs.slides[s_num - 1]
         sl_txt = _slide_text(sl)
         assert any(lbl in sl_txt for lbl in callout_labels), f"Slide {s_num} missing executive callout label"

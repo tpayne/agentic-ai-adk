@@ -3504,6 +3504,30 @@ def compare_nist_csf_to_baseline(baseline_id: str = "") -> dict:
     return compare_assessment_to_baseline("nist_csf", baseline_id)
 
 
+def get_finops_confidence_report() -> dict:
+    """Returns the FinOps assessment's confidence level & why, assumptions made, and evidence gaps with resulting confidence."""
+    from process_interface.assessment.confidence_report import get_saved_assessment_confidence_report
+    return get_saved_assessment_confidence_report("finops")
+
+
+def get_itsm_maturity_confidence_report() -> dict:
+    """Returns the ITSM Maturity assessment's confidence level & why, assumptions made, and evidence gaps with resulting confidence."""
+    from process_interface.assessment.confidence_report import get_saved_assessment_confidence_report
+    return get_saved_assessment_confidence_report("itsm_maturity")
+
+
+def get_c2m2_confidence_report() -> dict:
+    """Returns the C2M2 assessment's confidence level & why, assumptions made, and evidence gaps with resulting confidence."""
+    from process_interface.assessment.confidence_report import get_saved_assessment_confidence_report
+    return get_saved_assessment_confidence_report("c2m2")
+
+
+def get_nist_csf_confidence_report() -> dict:
+    """Returns the NIST CSF 2.0 assessment's confidence level & why, assumptions made, and evidence gaps with resulting confidence."""
+    from process_interface.assessment.confidence_report import get_saved_assessment_confidence_report
+    return get_saved_assessment_confidence_report("nist_csf")
+
+
 def _load_template_json(template_path: str, schema_type: Optional[str] = None) -> Optional[dict]:
     """
     Loads a JSON template from the templates directory. Returns the parsed

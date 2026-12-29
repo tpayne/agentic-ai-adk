@@ -215,6 +215,7 @@ DOMAINS: dict[str, DomainOps] = {
 
 
 SCHEMA_TYPE_ALIASES: dict[str, str] = {
+    "finops_assessment": "finops",
     "ea": "enterprise_architecture",
     "togaf": "enterprise_architecture",
     "smm": "itsm_maturity",

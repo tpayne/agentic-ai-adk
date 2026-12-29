@@ -161,6 +161,7 @@ from process_toolkit.docgen.finops_sections import (
     _add_finops_domains_section,
     _add_finops_maturity_matrix_section,
     _add_finops_lens_assessments_section,
+    _add_finops_confidence_and_assumptions_section,
     _add_finops_findings_section,
     _add_finops_recommendations_section,
     _add_finops_roadmap_section,
@@ -1221,7 +1222,8 @@ def _strip_finops_doc_type_label(title: str) -> str:
 
 _FINOPS_CONSUMED_KEYS = {
     "schema_version", "framework_version", "focus_version",
-    "assessment_metadata", "assessment_confidence", "assessment_interview_state", "capabilities",
+    "assessment_metadata", "assessment_confidence", "assessment_interview_state", "guided_interview_state",
+    "assumptions_and_limitations", "capabilities",
     "questionnaire_responses", "lens_assessments",
     "adoption_playbook", "capability_weights",
     # CONFIRMED AS A REAL BUG: "scopes" and "prioritized_recommendations"
@@ -1481,6 +1483,14 @@ def _build_finops_document(doc: docx.Document, data: dict, process_name: str) ->
                 heading_level=1,
             ):
                 sec_num += 1
+
+        if _render_section(
+            _add_finops_confidence_and_assumptions_section,
+            doc,
+            data,
+            heading=f"{sec_num}.0 Assessment Confidence, Assumptions & Evidence Gaps",
+        ):
+            sec_num += 1
 
         if _render_section(
             _add_finops_findings_section,

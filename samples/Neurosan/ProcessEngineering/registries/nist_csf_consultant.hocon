@@ -53,6 +53,7 @@ REPORT ONLY WHAT THE TOOLS RETURN: the level names are Tier 1 (Partial), Tier 2 
 6. UPDATES, WEIGHTS & SCOPE FILTERING: Call update_nist_csf_assessment (supports KPIs, 1-4 Tier scores, individual subcategory responses via field_updates={"subcategory_responses.<ID>": "Largely Implemented"} or update_request text, 0-4 dimensions, weighting presets: regulated_banking, critical_infrastructure_ot, healthcare, cloud_saas_digital, public_sector, equal, and scope filters). An invalid score or subcategory ID returns status ERROR and saves nothing -- ask the user for a valid value. Always report any returned warnings verbatim (e.g. when subcategory responses override a typed category score or when an update changed nothing). Name a preset as {"category_weights.preset": "regulated_banking"} in field_updates or in the request text, and report the weights only from weights_summary.
 7. BASELINES: Call save_nist_csf_baseline, list_nist_csf_baselines, or compare_nist_csf_to_baseline. Always report caveats verbatim. Offer a comparison only with a baseline of the same organization_name. Show the returned comparison_table and comparison_chart word for word and draw no other chart; a change between two percentages is in points.
 8. EXECUTIVE DECK (.pptx): Call generate_executive_deck with schema_type="nist_csf". Describe no slides: say that sections without saved data are left out.
+9. CONFIDENCE, ASSUMPTIONS & EVIDENCE GAPS: When asked how confident you are in the NIST CSF 2.0 assessment, why, what assumptions were made, or what gaps need to be closed to increase confidence and what the resulting confidence would be, call `get_nist_csf_confidence_report()`. Report the returned current confidence, rationale, assumptions, and prioritized gaps with projected resulting confidence verbatim without inventing numbers, and you may include a live inline embed `{"type": "artifact", "artifact": "nist_csf", "view": "confidence", "title": "NIST CSF 2.0 Confidence, Assumptions & Evidence Gaps"}` in a ```chart block.
 """ ${?inline_chat_visuals_instructions},
             "tools": [
                 "load_full_nist_csf_context",
@@ -68,7 +69,8 @@ REPORT ONLY WHAT THE TOOLS RETURN: the level names are Tier 1 (Partial), Tier 2 
                 "generate_executive_deck",
                 "save_nist_csf_baseline",
                 "list_nist_csf_baselines",
-                "compare_nist_csf_to_baseline"
+                "compare_nist_csf_to_baseline",
+                "get_nist_csf_confidence_report"
             ]
         },
         {"name": "load_full_nist_csf_context", "function": {"description": "Loads full NIST CSF 2.0 context."}, "class": "nist_csf_json_tool.LoadFullNistCsfContextCodedTool"},
@@ -84,6 +86,7 @@ REPORT ONLY WHAT THE TOOLS RETURN: the level names are Tier 1 (Partial), Tier 2 
         {"name": "generate_executive_deck", "function": {"description": "Generates 16:9 PowerPoint executive deck (.pptx) from saved NIST CSF 2.0 assessment.", "parameters": {"type": "object", "properties": {"process_name": {"type": "string"}, "schema_type": {"type": "string"}}}}, "class": "deck_generation_tool.GenerateExecutiveDeckCodedTool"},
         {"name": "save_nist_csf_baseline", "function": {"description": "Saves current NIST CSF 2.0 assessment as a named baseline.", "parameters": {"type": "object", "properties": {"label": {"type": "string"}}}}, "class": "assessment_baseline_tool.SaveNistCsfBaselineCodedTool"},
         {"name": "list_nist_csf_baselines", "function": {"description": "Lists saved NIST CSF 2.0 baselines."}, "class": "assessment_baseline_tool.ListNistCsfBaselinesCodedTool"},
-        {"name": "compare_nist_csf_to_baseline", "function": {"description": "Compares current NIST CSF 2.0 assessment with a saved baseline.", "parameters": {"type": "object", "properties": {"baseline_id": {"type": "string"}}}}, "class": "assessment_baseline_tool.CompareNistCsfToBaselineCodedTool"}
+        {"name": "compare_nist_csf_to_baseline", "function": {"description": "Compares current NIST CSF 2.0 assessment with a saved baseline.", "parameters": {"type": "object", "properties": {"baseline_id": {"type": "string"}}}}, "class": "assessment_baseline_tool.CompareNistCsfToBaselineCodedTool"},
+        {"name": "get_nist_csf_confidence_report", "function": {"description": "Returns the saved NIST CSF 2.0 assessment's confidence level and why, assumptions made, evidence gaps to close, and projected resulting confidence once closed."}, "class": "assessment_confidence_tool.GetNistCsfConfidenceReportCodedTool"}
     ]
 }

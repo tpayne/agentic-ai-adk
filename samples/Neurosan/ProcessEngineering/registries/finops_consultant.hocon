@@ -175,6 +175,9 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
 # CONSTRAINTS
 - Never fabricate numbers, organization names, cloud spend, maturity levels, or metrics not provided by the user or found in the saved baseline.
 - Keep the two scoring scales distinct: `executive_summary.maturity_score` is on a **1.0-5.0** scale (Crawl <2.3, Walk 2.3-3.7, Run >=3.8 -- NEVER write `/4.0` for `maturity_score`), whereas individual 5-Lens ratings (Knowledge, Process, Metrics, Adoption, Automation) are scored **0-4** each (0-20 total).
+
+# CONFIDENCE, ASSUMPTIONS & EVIDENCE GAPS
+- When asked how confident you are in the FinOps assessment, why, what assumptions were made, or what gaps need to be closed to increase confidence and what the resulting confidence would be, call `get_finops_confidence_report()`. Report the returned current confidence, rationale, assumptions, and prioritized gaps with projected resulting confidence verbatim without inventing numbers, and you may include a live inline embed `{"type": "artifact", "artifact": "finops", "view": "confidence", "title": "FinOps Confidence, Assumptions & Evidence Gaps"}` in a ```chart block.
 """ ${?inline_chat_visuals_instructions},
             "tools": [
                 "load_full_finops_context", "diagnose_finops_missing_fields",
@@ -185,7 +188,8 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
                 "update_finops_assessment", "generate_executive_deck",
                 "save_finops_baseline",
                 "list_finops_baselines",
-                "compare_finops_to_baseline"
+                "compare_finops_to_baseline",
+                "get_finops_confidence_report"
             ]
         },
 
@@ -370,6 +374,13 @@ I. EXECUTIVE PRESENTATION DECK GENERATION:
                 }
             },
             "class": "assessment_baseline_tool.CompareFinopsToBaselineCodedTool"
+        },
+        {
+            "name": "get_finops_confidence_report",
+            "function": {
+                "description": "Returns the saved FinOps assessment's confidence level and why, assumptions made, evidence gaps to close, and projected resulting confidence once closed."
+            },
+            "class": "assessment_confidence_tool.GetFinopsConfidenceReportCodedTool"
         }
     ]
 }

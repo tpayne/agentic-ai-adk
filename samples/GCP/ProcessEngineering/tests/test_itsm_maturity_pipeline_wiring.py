@@ -93,6 +93,7 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         save_itsm_maturity_baseline,
         list_itsm_maturity_baselines,
         compare_itsm_maturity_to_baseline,
+        get_itsm_maturity_confidence_report,
         create_executive_deck,
         diagnose_itsm_maturity_missing_fields,
         export_itsm_maturity_spreadsheet,
@@ -124,6 +125,7 @@ def test_itsm_maturity_consultant_and_reviewer_agents_register_expected_tools():
         save_itsm_maturity_baseline,
         list_itsm_maturity_baselines,
         compare_itsm_maturity_to_baseline,
+        get_itsm_maturity_confidence_report,
     ])
     assert _names(itsm_maturity_reviewer_agent.tools) == _names([
         load_full_itsm_maturity_context,

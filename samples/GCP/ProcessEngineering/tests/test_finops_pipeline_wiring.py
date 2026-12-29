@@ -56,6 +56,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         save_finops_baseline,
         list_finops_baselines,
         compare_finops_to_baseline,
+        get_finops_confidence_report,
         load_full_finops_context,
         diagnose_finops_missing_fields,
         summarize_finops_lens_bottlenecks,
@@ -84,6 +85,7 @@ def test_finops_consultant_agent_registers_context_and_diagnostic_tools():
         save_finops_baseline,
         list_finops_baselines,
         compare_finops_to_baseline,
+        get_finops_confidence_report,
     ])
 
 
