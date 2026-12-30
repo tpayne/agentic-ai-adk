@@ -107,9 +107,18 @@
       <button id="sidebarCloseBtn" class="icon-btn sidebar-close" title="Close" aria-label="Close sidebar">&times;</button>
     </div>
 
-    <section class="sidebar-section">
-      <h2 class="sidebar-heading">Connection</h2>
+    <button id="newChatBtn" type="button" class="btn btn-secondary btn-block">+ New chat</button>
 
+    <section class="sidebar-section">
+      <div class="sidebar-heading-row">
+        <h2 class="sidebar-heading">
+          <button type="button" class="section-toggle" data-section="connection" aria-expanded="false" aria-controls="connectionSectionBody">
+            <svg class="section-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+            Connection Details...
+          </button>
+        </h2>
+      </div>
+      <div class="sidebar-section-body" id="connectionSectionBody" hidden>
       <div class="field" role="group" aria-labelledby="backendLabel">
         <span class="field-label" id="backendLabel">Backend</span>
         <div class="preset-row">
@@ -141,33 +150,58 @@
           <span class="status-text">Not connected</span>
         </span>
       </div>
+      </div>
     </section>
 
     <section class="sidebar-section">
-      <h2 class="sidebar-heading">Session</h2>
+      <div class="sidebar-heading-row">
+        <h2 class="sidebar-heading">
+          <button type="button" class="section-toggle" data-section="session" aria-expanded="false" aria-controls="sessionSectionBody">
+            <svg class="section-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+            Session Information...
+          </button>
+        </h2>
+      </div>
+      <div class="sidebar-section-body" id="sessionSectionBody" hidden>
       <div class="session-info">
         <span class="field-label">Session ID</span>
         <code id="sessionIdLabel" class="session-id">none</code>
       </div>
-      <button id="newChatBtn" type="button" class="btn btn-secondary btn-block">+ New chat</button>
       <button id="deleteSessionBtn" type="button" class="btn btn-danger btn-block" disabled
               title="Delete this session's chat history and generated files from the server">
         Delete session
       </button>
+      </div>
     </section>
 
     <section class="sidebar-section sidebar-section-grow">
       <div class="sidebar-heading-row">
-        <h2 class="sidebar-heading">History</h2>
+        <h2 class="sidebar-heading">
+          <button type="button" class="section-toggle" data-section="history" aria-expanded="false" aria-controls="historySectionBody">
+            <svg class="section-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+            Chat History...
+          </button>
+        </h2>
         <button id="purgeOldSessionsBtn" type="button" class="icon-btn" title="Clear chats older than 3 days"
                 aria-label="Clear chats older than 3 days">&#128465;</button>
       </div>
+      <div class="sidebar-section-body" id="historySectionBody" hidden>
       <div id="sessionHistoryList" class="session-history-list">
         <p class="session-history-empty" id="sessionHistoryEmpty">No past chats yet.</p>
+      </div>
       </div>
     </section>
 
     <div class="sidebar-footer">
+      <div class="sidebar-heading-row">
+        <h2 class="sidebar-heading">
+          <button type="button" class="section-toggle" data-section="preferences" aria-expanded="false" aria-controls="preferencesSectionBody">
+            <svg class="section-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+            Preferences...
+          </button>
+        </h2>
+      </div>
+      <div class="sidebar-section-body" id="preferencesSectionBody" hidden>
       <label class="field">
         <span class="field-label">Theme mode</span>
         <select id="themeSelect" class="artifact-select btn-block" aria-label="Theme mode">
@@ -192,6 +226,7 @@
         Works with either the ADK or neuro-san backend's REST API &mdash; same
         contract, same client.
       </p>
+      </div>
     </div>
   </aside>
 

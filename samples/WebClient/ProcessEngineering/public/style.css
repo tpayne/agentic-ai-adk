@@ -226,6 +226,38 @@ button, input, textarea {
 
 .sidebar-heading-row .sidebar-heading { margin: 0; }
 
+/* Collapsible sections: the whole heading is the button, the arrow turns down when open. */
+.section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.section-toggle:hover { color: var(--text); }
+.section-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.section-chevron { transition: transform 0.15s ease; }
+.section-toggle[aria-expanded="true"] .section-chevron { transform: rotate(90deg); }
+
+.sidebar-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sidebar-section-body[hidden] { display: none; }
+
+/* Clearing old chats only makes sense while the list is in view. */
+.sidebar-section:has(> .sidebar-section-body[hidden]) #purgeOldSessionsBtn { visibility: hidden; }
+
 .sidebar-heading-row .icon-btn {
   width: 26px;
   height: 26px;

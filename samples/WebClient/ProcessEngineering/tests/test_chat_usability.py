@@ -132,6 +132,36 @@ def test_backend_buttons_are_not_inside_a_label():
     assert "</label>" not in group[1].split("</div>", 1)[0]
 
 
+def test_sidebar_sections_start_folded_and_new_chat_stays_visible():
+    for name in ("connection", "session", "history", "preferences"):
+        toggle = HTML.split(f'data-section="{name}"', 1)[1].split(">", 1)[0]
+        assert 'aria-expanded="false"' in toggle and f'aria-controls="{name}SectionBody"' in toggle
+        assert f'id="{name}SectionBody" hidden>' in HTML
+    assert HTML.index('id="newChatBtn"') < HTML.index('data-section="connection"')
+    assert "display: none" in _rule(".sidebar-section-body[hidden]")  # its own display would win otherwise
+
+
+def test_only_a_click_opens_a_section_and_the_choice_is_remembered():
+    out = _run("""
+      const bodies = {}; const saved = []; const click = {};
+      const make = (name) => { bodies[name] = { hidden: true };
+        const a = { "aria-expanded": "false", "aria-controls": name };
+        return { dataset: { section: name }, getAttribute: (k) => a[k], setAttribute: (k, v) => { a[k] = v; },
+                 addEventListener: (_, fn) => { click[name] = fn; } }; };
+      const document = { getElementById: (id) => bodies[id] };
+      const el = { sectionToggles: ["connection", "session", "history"].map(make) };
+      const state = { openSections: { history: true } };
+      const saveState = (patch) => saved.push(patch.openSections); const setStatusPill = () => {};
+      const open = () => Object.values(bodies).map((b) => !b.hidden);
+    """ + _between("  function setStatus(kind, text) {", "  async function connect() {") + """
+      const log = [open()];
+      setStatus("error", "Unreachable"); log.push(open());
+      click.session(); click.history(); log.push(open());
+      console.log(JSON.stringify([log, saved]));""")
+    assert out == [[[False, False, True], [False, False, True], [False, True, False]],
+                   [{"history": True, "session": True}, {"history": False, "session": True}]]
+
+
 def test_a_reloaded_chat_opens_at_its_latest_message():
     out = _run("""
       const log = []; const app = { hidden: true, removeAttribute() {} }; const el = { app };

@@ -155,6 +155,7 @@
 
     sessionIdLabel: document.getElementById("sessionIdLabel"),
     newChatBtn: document.getElementById("newChatBtn"),
+    sectionToggles: document.querySelectorAll(".section-toggle"),
     deleteSessionBtn: document.getElementById("deleteSessionBtn"),
     sessionHistoryList: document.getElementById("sessionHistoryList"),
     sessionHistoryEmpty: document.getElementById("sessionHistoryEmpty"),
@@ -994,6 +995,22 @@
     setStatusPill(el.connectionStatus, kind, text);
     setStatusPill(el.topbarStatus, kind, text);
   }
+
+  // Sidebar sections start folded. Only a click opens one, and that choice is remembered.
+  el.sectionToggles.forEach((btn) => {
+    const name = btn.dataset.section;
+    const show = (open) => {
+      btn.setAttribute("aria-expanded", String(open));
+      document.getElementById(btn.getAttribute("aria-controls")).hidden = !open;
+    };
+    show(Boolean(state.openSections?.[name]));
+    btn.addEventListener("click", () => {
+      const open = btn.getAttribute("aria-expanded") !== "true";
+      show(open);
+      state.openSections = { ...state.openSections, [name]: open };
+      saveState({ openSections: state.openSections });
+    });
+  });
 
   async function connect() {
     const baseUrl = currentBaseUrl();

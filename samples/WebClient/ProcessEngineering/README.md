@@ -104,8 +104,12 @@ to whichever backend Base URL you configure in the sidebar.
    the first event is reused automatically for every turn after that, so the conversation actually
    continues rather than starting fresh each time.
 5. Use **+ New chat** to start a separate conversation; it does not delete the previous one.
-   Reopen saved conversations from the **History** list in the sidebar. Use **Delete session**
+   Reopen saved conversations from **Chat History** in the sidebar. Use **Delete session**
    to remove the active conversation and its generated files from the backend.
+
+The sidebar's **Connection Details**, **Session Information**, **Chat History** and **Preferences**
+sections start folded: click a heading to open or close it, and the browser remembers your choice.
+**+ New chat** sits above them.
 
 ## Composing a message
 
@@ -182,7 +186,7 @@ sending a new one) cancels whatever was already playing, reverting its button ba
 rather than queuing or overlapping. Nothing is spoken automatically — this is strictly on request,
 per reply.
 
-**Theme mode, mute and volume**, in the sidebar footer. Theme follows the system setting by
+**Theme mode, mute and volume**, under **Preferences** at the bottom of the sidebar. Theme follows the system setting by
 default, with explicit Light and Dark options; the selection persists in this browser's
 `localStorage`. The speaker button mutes/unmutes voice output entirely (muting instantly cancels
 anything currently speaking), and the slider sets playback volume from 0–100%. Both voice
