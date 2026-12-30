@@ -3143,6 +3143,10 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     ax_r.set_theta_direction(-1)
     ax_r.set_xticks(angles)
     ax_r.set_xticklabels(lens_labels, fontsize=8.3, fontweight="bold", color=HEX_SLATE)
+    # Anchor side labels on their inner edge: centred, long names ran across the outer ring.
+    for label, angle in zip(ax_r.get_xticklabels(), angles):
+        side = math.sin(angle)
+        label.set_horizontalalignment("center" if abs(side) < 0.1 else ("left" if side > 0 else "right"))
     ax_r.set_ylim(0, 4.2)
     ax_r.set_yticks([1, 2, 3, 4])
     ax_r.set_yticklabels(["1", "2", "3", "4"], fontsize=7.0, color=HEX_LIGHT_TEXT)
@@ -3169,7 +3173,7 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     ))
     ax_rbg.text(4.0, 46.0, "ORTHOGONAL LENS GAP DIAGNOSTICS", ha="left", va="center", fontsize=9.8, fontweight="bold", color=HEX_NAVY)
 
-    ax_bar = fig.add_axes([0.635, 0.28, 0.32, 0.54])
+    ax_bar = fig.add_axes([0.635, 0.315, 0.32, 0.51])
     ax_bar.set_facecolor("#FFFFFF")
     y_pos = list(range(len(lens_labels) - 1, -1, -1))
     bh = 0.34
@@ -3328,7 +3332,7 @@ def render_roi_effort_matrix(data: Dict[str, Any], profile: Dict[str, Any], out_
     ax_bg.text(2.5, 46.2, "ROI vs. Implementation Effort Prioritization Matrix (Cost-to-Optimize Lens)", fontsize=10.6, fontweight="bold", color=HEX_NAVY, va="center")
 
     # Left quadrant plot
-    ax = fig.add_axes([0.07, 0.14, 0.49, 0.72])
+    ax = fig.add_axes([0.085, 0.14, 0.475, 0.72])
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 10)
 

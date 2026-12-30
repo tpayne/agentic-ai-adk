@@ -222,7 +222,7 @@ def render_journey(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: s
     domains = assessed_domains(profile)
     if not domains or not any(d.get("target_score") is not None for d in domains):
         return None
-    labels = [textwrap.fill(d["short_name"], 11) for d in domains] + ["Overall"]
+    labels = [textwrap.fill(d["short_name"], 11, break_long_words=False) for d in domains] + ["Overall"]
     current = [d["current_score"] for d in domains] + [profile.get("overall_current")]
     target = [d.get("target_score") for d in domains] + [profile.get("overall_target")]
     future = longer_term_score(profile)
@@ -239,7 +239,7 @@ def render_journey(spec: CyberFrameworkSpec, profile: Dict[str, Any], out_dir: s
         ax.plot([len(labels) - 1.45, len(labels) - 0.55], [future, future], color="#7C3AED", lw=2.4, label=f"Longer-term aspiration, overall ({future:.2f})")
     ax.axvline(len(labels) - 1.5, color=_BORDER, lw=1)
     ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=7.8, fontweight="bold", color=_NAVY)
+    ax.set_xticklabels(labels, fontsize=7.4, fontweight="bold", color=_NAVY)
     ax.set_ylim(0, spec.score_max * 1.12)
     ax.set_yticks(range(int(spec.score_max) + 1))
     ax.set_ylabel(f"Score ({spec.scale_label})", fontsize=8.5, color=_SLATE)

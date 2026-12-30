@@ -26,6 +26,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
+from matplotlib import patheffects
 import numpy as np
 
 from process_toolkit.assessment.guards import delete_chart_folder
@@ -640,9 +641,9 @@ def render_domains_practices_map(profile: Dict[str, Any], out_path: str) -> Opti
         if is_partial
         else f"Enterprise IT Service Management (ITSM) Framework — 4 Domains × {total_p} Practices"
     )
-    ax.text(50, 96, title_txt, ha="center", va="center", fontsize=12.0, fontweight="bold", color=_NAVY)
+    ax.text(50, 99, title_txt, ha="center", va="center", fontsize=12.0, fontweight="bold", color=_NAVY)
     # Wrapped: on one line it ran wider than the figure, and the layout shrank the map to make room.
-    ax.text(50, 92.2, textwrap.fill(profile.get("weights_note", ""), 125), ha="center", va="center", fontsize=7.6, color=_SLATE, linespacing=1.05)
+    ax.text(50, 93.4, textwrap.fill(profile.get("weights_note", ""), 125), ha="center", va="center", fontsize=7.6, color=_SLATE, linespacing=1.05)
 
     n_cols = len(assessed_doms)
     gap = 2.0 if n_cols <= 2 else 1.6
@@ -967,7 +968,9 @@ def render_confidence_summary_chart(
     for i, (pct, clbl, a) in enumerate(zip(pcts, confs, areas)):
         q_lbl = _short_ev_quality(a.get("evidence_quality", ""))
         txt = f"{pct:.0f}% ({clbl}) — {q_lbl}" if q_lbl else f"{pct:.0f}% ({clbl})"
-        ax.text(pct + 2.5, i, txt, va="center", fontsize=7.2 if has_watchlist else 7.6, fontweight="bold", color=_NAVY)
+        label = ax.text(pct + 2.5, i, txt, va="center", fontsize=7.2 if has_watchlist else 7.6, fontweight="bold", color=_NAVY)
+        # White outline, so the 80% threshold line does not run through the words.
+        label.set_path_effects([patheffects.withStroke(linewidth=3, foreground="white")])
 
     ax.set_yticks(y)
     ax.set_yticklabels(labels, fontsize=8.0 if has_watchlist else 8.4, fontweight="bold")
@@ -1115,7 +1118,7 @@ def render_maturity_trend_chart(data: Dict[str, Any], profile: Dict[str, Any], o
 
 def _draw_gauge(ax: Any, score: float, benchmark: Optional[float], title: str, accent: str) -> None:
     ax.set_xlim(-1.25, 1.25)
-    ax.set_ylim(-0.25, 1.25)
+    ax.set_ylim(-0.25, 1.4)
     ax.axis("off")
     ax.set_aspect("equal")
 
@@ -1154,7 +1157,7 @@ def _draw_gauge(ax: Any, score: float, benchmark: Optional[float], title: str, a
 
     ax.text(0, 0.28, f"{score:.2f}", ha="center", va="center", fontsize=20, fontweight="bold", color=_NAVY)
     ax.text(0, 0.06, f"/ {MATURITY_SCORE_MAX:.1f}  ({score_to_maturity_level(score)})", ha="center", va="center", fontsize=8.5, fontweight="bold", color=accent)
-    ax.text(0, 1.15, title, ha="center", va="center", fontsize=10, fontweight="bold", color=_NAVY)
+    ax.text(0, 1.26, title, ha="center", va="center", fontsize=10, fontweight="bold", color=_NAVY)
 
 
 def render_executive_maturity_overview(profile: Dict[str, Any], out_path: str) -> Optional[str]:
@@ -1685,6 +1688,10 @@ def render_5dim_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optional
     # the saved image's own left edge (and hence the slide margin once placed).
     # A width-balanced wrap keeps every label's widest line comparable.
     ax.set_xticklabels([textwrap.fill(d, width=13) for d in ITSM_DIMENSIONS], fontsize=8.5, fontweight="bold")
+    # Anchor side labels on their inner edge: centred, long names ran across the outer ring.
+    for label, angle in zip(ax.get_xticklabels(), angles):
+        side = math.sin(angle)
+        label.set_horizontalalignment("center" if abs(side) < 0.1 else ("left" if side > 0 else "right"))
     ax.tick_params(axis="x", pad=12)
     ax.set_ylim(0, 4.0)
     ax.set_yticks([1, 2, 3, 4])

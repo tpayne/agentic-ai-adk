@@ -1751,22 +1751,48 @@
     };
     const wrapLines = (str, maxChars, maxLines = 3) => {
       const words = String(str ?? "").trim().split(/\s+/).filter(Boolean);
-      if (!words.length) return [""];
       const out = [];
       let cur = "";
       for (const w of words) {
         const next = cur ? `${cur} ${w}` : w;
         if (next.length <= maxChars) {
           cur = next;
+        } else if (!cur) {
+          cur = trunc(w, maxChars);
+        } else if (out.length < maxLines - 1) {
+          out.push(cur);
+          cur = trunc(w, maxChars);
         } else {
-          if (cur) out.push(cur);
-          cur = w.length > maxChars ? `${w.slice(0, maxChars - 1)}…` : w;
-          if (out.length >= maxLines - 1) break;
+          // Out of lines: say so, rather than dropping the remaining words.
+          cur = `${cur.slice(0, Math.max(1, maxChars - 1))}…`;
+          break;
         }
       }
-      if (cur && out.length < maxLines) out.push(cur);
-      return out.length ? out : [trunc(str, maxChars)];
+      return [...out, cur];
     };
+    // Estimated drawn width: there is no layout here to measure with.
+    const textWidth = (str, size = 11) => String(str ?? "").length * size * 0.58;
+    const widest = (texts, size) => Math.max(0, ...texts.map((t) => textWidth(t, size)));
+    // Outlines text in the page color, so a line passing behind it stays legible.
+    const HALO = 'paint-order="stroke" stroke="var(--bg, #ffffff)" stroke-width="3" stroke-linejoin="round"';
+    const stackedText = (lines, x, y, lineH, attrs) =>
+      lines.map((line, i) => `<text x="${x}" y="${y + i * lineH}" ${attrs}>${safeText(line)}</text>`).join("");
+    // Labels under a vertical chart: up to three lines each, or slanted when the columns are very narrow.
+    const categoryLabel = (label, x, y, band) => {
+      // Letters differ a lot in width, so look for the longest line length that really fits.
+      const glyphs = (line) => [...line].reduce((sum, ch) =>
+        sum + (/[iljtfrI.,:;'|()\s-]/.test(ch) ? 0.36 : /[mwMW@%&]/.test(ch) ? 0.9 : /[A-Z]/.test(ch) ? 0.7 : 0.6), 0) * 11;
+      let chars = Math.floor(band / 4.5);
+      while (chars > 6 && wrapLines(label, chars, 3).some((line) => glyphs(line) > band - 4)) chars -= 1;
+      const tip = `<title>${safeText(label)}</title>`;
+      return chars >= 6 && band >= 40
+        ? `<g>${tip}${stackedText(wrapLines(label, chars, 3), x, y, 13, 'text-anchor="middle" class="chart-axis-label"')}</g>`
+        : `<text x="${x}" y="${y - 6}" text-anchor="end" transform="rotate(-45 ${x} ${y - 6})" class="chart-axis-label">${tip}${safeText(trunc(label, 12))}</text>`;
+    };
+    // Values over vertical bars stand upright when they are wider than their slot.
+    const barValue = (x, y, text, upright, attrs = "") => upright
+      ? `<text x="${x + 3.5}" y="${y}" transform="rotate(-90 ${x + 3.5} ${y})" class="chart-value" ${attrs} ${HALO}>${safeText(text)}</text>`
+      : `<text x="${x}" y="${y}" text-anchor="middle" class="chart-value" ${attrs} ${HALO}>${safeText(text)}</text>`;
     const svg = (width, height, content, note = "") => {
       const noteHtml = note ? `<div class="markdown-chart-note">${safeText(note)}</div>` : "";
       return (
@@ -1870,7 +1896,8 @@
         if (bench !== null) {
           legendItems.push({ name: String(chart.benchmarkLabel || `Benchmark (${numberText(bench)}${unit})`), color: "#dc2626", dashed: true });
         }
-        const renderWrappedLegend = (items, startX, maxW, colW = 128, startY = 10) => {
+        const renderWrappedLegend = (items, startX, maxW, startY = 10) => {
+          const colW = Math.max(128, Math.min(210, widest(items.map((it) => trunc(it.name, 28))) + 30));
           const perRow = Math.max(1, Math.floor((maxW - startX) / colW));
           const rowsCount = Math.ceil(items.length / perRow);
           const markup = items.map((it, idx) => {
@@ -1881,7 +1908,7 @@
             const sw = it.dashed
               ? `<line x1="${lx}" y1="${ly + 5}" x2="${lx + 14}" y2="${ly + 5}" stroke="${it.color}" stroke-width="2" stroke-dasharray="4,2"/>`
               : `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="${it.color}"/>`;
-            return `${sw}<text x="${lx + 16}" y="${ly + 9}" class="chart-legend-text">${safeText(trunc(it.name, 16))}</text>`;
+            return `${sw}<text x="${lx + 16}" y="${ly + 9}" class="chart-legend-text">${safeText(trunc(it.name, 28))}</text>`;
           }).join("");
           return { markup, height: rowsCount * 18 + 8 };
         };
@@ -1889,9 +1916,9 @@
 
         if (chart.type === "bar" && chart.horizontal) {
           const left = 168;
-          const right = 54;
+          const right = Math.max(54, widest(series.flatMap((s) => s.values.map((v) => `${numberText(v)}${unit}`)), 10) + 14);
           const width = 680;
-          const legendRes = renderWrappedLegend(legendItems, left, width - 16, 130, 8);
+          const legendRes = renderWrappedLegend(legendItems, left, width - 16, 8);
           const top = Math.max(34, legendRes.height + 10);
           const bottom = 36;
           const rowH = Math.max(26, series.length * 14 + 14);
@@ -1906,10 +1933,12 @@
             grid += `<line x1="${gx}" y1="${top}" x2="${gx}" y2="${height - bottom}" class="chart-gridline"/>` +
               `<text x="${gx}" y="${height - bottom + 15}" text-anchor="middle" class="chart-axis-label">${safeText(numberText(gv))}${safeText(unit)}</text>`;
           }
+          let valuesSvg = "";
           const barsSvg = categories.map((cat, cIdx) => {
             const rowY = top + cIdx * rowH;
             const barH = Math.max(8, Math.min(14, (rowH - 10) / series.length));
-            const label = `<text x="${left - 8}" y="${rowY + rowH / 2 + 4}" text-anchor="end" class="chart-axis-label"><title>${safeText(cat)}</title>${safeText(trunc(cat, 24))}</text>`;
+            const catLines = wrapLines(cat, 24, 2);
+            const label = `<g><title>${safeText(cat)}</title>${stackedText(catLines, left - 8, rowY + rowH / 2 + 4 - (catLines.length - 1) * 6, 12, 'text-anchor="end" class="chart-axis-label"')}</g>`;
             const rects = series.map((s, sIdx) => {
               const val = s.values[cIdx];
               const x0 = xOf(clampedZero);
@@ -1918,23 +1947,28 @@
               const bw = Math.max(2, Math.abs(x1 - x0));
               const by = rowY + 5 + sIdx * (barH + 2);
               const color = legendItems[sIdx].color;
-              return `<rect x="${bx}" y="${by}" width="${bw}" height="${barH}" rx="2" fill="${color}"><title>${safeText(cat)} — ${safeText(legendItems[sIdx].name)}: ${numberText(val)}${safeText(unit)}</title></rect>` +
-                `<text x="${bx + bw + 4}" y="${by + barH - 2}" class="chart-value">${numberText(val)}${safeText(unit)}</text>`;
+              valuesSvg += `<text x="${bx + bw + 4}" y="${by + barH - 2}" class="chart-value" ${HALO}>${numberText(val)}${safeText(unit)}</text>`;
+              return `<rect x="${bx}" y="${by}" width="${bw}" height="${barH}" rx="2" fill="${color}"><title>${safeText(cat)} — ${safeText(legendItems[sIdx].name)}: ${numberText(val)}${safeText(unit)}</title></rect>`;
             }).join("");
             return label + rects;
           }).join("");
           const benchSvg = bench !== null
             ? `<line x1="${xOf(bench)}" y1="${top}" x2="${xOf(bench)}" y2="${height - bottom}" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,3"/>`
             : "";
-          return svg(width, height, `${legendSvg}${grid}${barsSvg}${benchSvg}`);
+          return svg(width, height, `${legendSvg}${grid}${barsSvg}${benchSvg}${valuesSvg}`);
         }
 
         // Vertical grouped bar or multi-series line
         const width = 680;
-        const left = 56;
+        const gridTexts = [0, 1, 2, 3, 4].map((g) => `${numberText(minValue + (g / 4) * (maxValue - minValue))}${unit}`);
+        const left = Math.max(56, widest(gridTexts) + 14);
         const right = 20;
-        const legendRes = renderWrappedLegend(legendItems, left, width - right, 128, 10);
-        const top = Math.max(42, legendRes.height + 14);
+        const band = (width - left - right) / categories.length;
+        const barW = Math.max(8, Math.min(34, (band * 0.76) / series.length - 2));
+        const valueW = widest(series.flatMap((s) => s.values.map(numberText)), 10);
+        const upright = chart.type === "bar" && valueW > barW + 4;
+        const legendRes = renderWrappedLegend(legendItems, left, width - right, 10);
+        const top = Math.max(42, legendRes.height + 14) + (upright ? valueW : 0);
         const height = 318 + top;
         const bottom = 68;
         const plotW = width - left - right;
@@ -1946,21 +1980,19 @@
           const gv = minValue + (g / 4) * (maxValue - minValue);
           const gy = yOf(gv);
           grid += `<line x1="${left}" y1="${gy}" x2="${width - right}" y2="${gy}" class="chart-gridline"/>` +
-            `<text x="${left - 6}" y="${gy + 4}" text-anchor="end" class="chart-axis-label">${safeText(numberText(gv))}${safeText(unit)}</text>`;
+            `<text x="${left - 6}" y="${gy + 4}" text-anchor="end" class="chart-axis-label">${safeText(gridTexts[g])}</text>`;
         }
         const axes = `<path d="M${left} ${top}V${top + plotH}H${width - right}" fill="none" stroke="var(--text-muted, #64748b)" stroke-width="1"/>`;
-        const band = plotW / categories.length;
         const catLabels = categories.map((cat, idx) => {
           const lx = left + (idx + 0.5) * band;
-          return `<text x="${lx}" y="${top + plotH + 20}" text-anchor="middle" class="chart-axis-label"><title>${safeText(cat)}</title>${safeText(trunc(cat, 14))}</text>`;
+          return categoryLabel(cat, lx, top + plotH + 20, band);
         }).join("");
         const benchSvg = bench !== null
           ? `<line x1="${left}" y1="${yOf(bench)}" x2="${width - right}" y2="${yOf(bench)}" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,3"/>`
           : "";
 
         if (chart.type === "bar") {
-          const groupW = band * 0.76;
-          const barW = Math.max(8, Math.min(34, groupW / series.length - 2));
+          let valuesSvg = "";
           const baseline = yOf(clampedZero);
           const bars = categories.map((cat, cIdx) => {
             const gx = left + cIdx * band + (band - (barW + 2) * series.length) / 2;
@@ -1971,24 +2003,33 @@
               const bh = Math.max(1, Math.abs(baseline - vy));
               const bx = gx + sIdx * (barW + 2);
               const color = legendItems[sIdx].color;
-              return `<rect x="${bx}" y="${by}" width="${barW}" height="${bh}" rx="2" fill="${color}"><title>${safeText(cat)} — ${safeText(legendItems[sIdx].name)}: ${numberText(val)}${safeText(unit)}</title></rect>` +
-                `<text x="${bx + barW / 2}" y="${by - 4}" text-anchor="middle" class="chart-value">${numberText(val)}</text>`;
+              valuesSvg += barValue(bx + barW / 2, by - 4, numberText(val), upright);
+              return `<rect x="${bx}" y="${by}" width="${barW}" height="${bh}" rx="2" fill="${color}"><title>${safeText(cat)} — ${safeText(legendItems[sIdx].name)}: ${numberText(val)}${safeText(unit)}</title></rect>`;
             }).join("");
           }).join("");
-          return svg(width, height, `${legendSvg}${grid}${axes}${bars}${benchSvg}${catLabels}`);
+          return svg(width, height, `${legendSvg}${grid}${axes}${bars}${benchSvg}${valuesSvg}${catLabels}`);
         }
 
         const xOf = (idx) => left + (categories.length === 1 ? plotW / 2 : (idx + 0.5) * band);
+        // Where lines meet, their values take turns above and below the points.
+        const pointValues = categories.map((_, idx) => {
+          const taken = [];
+          return series.map((s) => s.values[idx]).sort((a, b) => b - a).map((v) => {
+            const spots = [-8, 17, -20, 29, -32, 41].map((dy) => yOf(v) + dy);
+            const ty = spots.find((y) => y < top + plotH + 4 && taken.every((o) => Math.abs(o - y) >= 11)) ?? spots[0];
+            taken.push(ty);
+            return `<text x="${xOf(idx)}" y="${ty}" text-anchor="middle" class="chart-value" ${HALO}>${numberText(v)}</text>`;
+          }).join("");
+        }).join("");
         const linesSvg = series.map((s, sIdx) => {
           const color = legendItems[sIdx].color;
           const pts = s.values.map((v, idx) => `${xOf(idx)},${yOf(v)}`).join(" ");
           const dots = s.values.map((v, idx) =>
-            `<circle cx="${xOf(idx)}" cy="${yOf(v)}" r="4" fill="${color}"><title>${safeText(categories[idx])} — ${safeText(legendItems[sIdx].name)}: ${numberText(v)}${safeText(unit)}</title></circle>` +
-            `<text x="${xOf(idx)}" y="${yOf(v) - 8}" text-anchor="middle" class="chart-value">${numberText(v)}</text>`
+            `<circle cx="${xOf(idx)}" cy="${yOf(v)}" r="4" fill="${color}"><title>${safeText(categories[idx])} — ${safeText(legendItems[sIdx].name)}: ${numberText(v)}${safeText(unit)}</title></circle>`
           ).join("");
           return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>${dots}`;
         }).join("");
-        return svg(width, height, `${legendSvg}${grid}${axes}${linesSvg}${benchSvg}${catLabels}`);
+        return svg(width, height, `${legendSvg}${grid}${axes}${linesSvg}${benchSvg}${pointValues}${catLabels}`);
       }
 
       // Single-series bar / line (fully backward-compatible)
@@ -2015,7 +2056,7 @@
       if (chart.type === "bar" && chart.horizontal) {
         const width = 660;
         const left = 172;
-        const right = 54;
+        const right = Math.max(54, widest(points.map((point) => `${numberText(point.value)}${unit}`), 10) + 14);
         const top = 24;
         const bottom = 36;
         const rowH = 30;
@@ -2023,27 +2064,35 @@
         const plotW = width - left - right;
         const xOf = (v) => left + ((v - minValue) / (maxValue - minValue)) * plotW;
         const base = xOf(clampedZeroSingle);
+        let valuesSvg = "";
         const rows = points.map((point, idx) => {
           const y0 = top + idx * rowH;
           const x1 = xOf(point.value);
           const bx = Math.min(base, x1);
           const bw = Math.max(2, Math.abs(x1 - base));
           const fill = safeColor(point.color, "#2563eb");
-          return `<text x="${left - 8}" y="${y0 + 18}" text-anchor="end" class="chart-axis-label"><title>${safeText(point.label)}</title>${safeText(trunc(point.label, 24))}</text>` +
-            `<rect x="${bx}" y="${y0 + 5}" width="${bw}" height="18" rx="3" fill="${fill}"><title>${safeText(point.label)}: ${numberText(point.value)}${safeText(unit)}</title></rect>` +
-            `<text x="${bx + bw + 6}" y="${y0 + 18}" class="chart-value">${numberText(point.value)}${safeText(unit)}</text>`;
+          const nameLines = wrapLines(point.label, 24, 2);
+          valuesSvg += `<text x="${bx + bw + 6}" y="${y0 + 18}" class="chart-value" ${HALO}>${numberText(point.value)}${safeText(unit)}</text>`;
+          return `<g><title>${safeText(point.label)}</title>${stackedText(nameLines, left - 8, y0 + 18 - (nameLines.length - 1) * 6, 12, 'text-anchor="end" class="chart-axis-label"')}</g>` +
+            `<rect x="${bx}" y="${y0 + 5}" width="${bw}" height="18" rx="3" fill="${fill}"><title>${safeText(point.label)}: ${numberText(point.value)}${safeText(unit)}</title></rect>`;
         }).join("");
         const benchLine = bench !== null
           ? `<line x1="${xOf(bench)}" y1="${top}" x2="${xOf(bench)}" y2="${height - bottom}" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,3"/>`
           : "";
-        return svg(width, height, `${rows}${benchLine}`);
+        return svg(width, height, `${rows}${benchLine}${valuesSvg}`);
       }
 
       const width = 640;
-      const height = 340;
-      const left = 54;
-      const right = 18;
-      const top = 38;
+      const isLine = chart.type === "line";
+      const valueTexts = points.map((point) => `${numberText(point.value)}${unit}`);
+      const gridValues = [0, 1, 2, 3, 4].map((g) => minValue + (g / 4) * (maxValue - minValue));
+      const left = isLine ? Math.max(54, widest(gridValues.map((v) => `${numberText(v)}${unit}`)) + 14) : 54;
+      const right = isLine ? 34 : 18;
+      const slot = (width - left - right) / (isLine ? Math.max(1, points.length - 1) : points.length);
+      const upright = widest(valueTexts, 10) > slot - 2;
+      const headroom = upright ? widest(valueTexts, 10) : 0;
+      const top = 38 + headroom;
+      const height = 340 + headroom;
       const bottom = 64;
       const plotWidth = width - left - right;
       const plotHeight = height - top - bottom;
@@ -2055,8 +2104,7 @@
           ? x(index)
           : (points.length === 1 ? left + plotWidth / 2 : left + (index + 0.5) * (plotWidth / points.length));
         const label = String(point.label);
-        const shortLabel = label.length > 14 ? `${label.slice(0, 13)}…` : label;
-        return `<text x="${labelX}" y="${top + plotHeight + 20}" text-anchor="middle" class="chart-axis-label"><title>${safeText(label)}</title>${safeText(shortLabel)}</text>`;
+        return categoryLabel(label, labelX, top + plotHeight + 20, Math.min(slot, 110));
       }).join("");
       const benchLine = bench !== null
         ? `<line x1="${left}" y1="${y(bench)}" x2="${width - right}" y2="${y(bench)}" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,3"/>`
@@ -2066,22 +2114,28 @@
         const band = plotWidth / points.length;
         const barWidth = Math.min(42, band * 0.68);
         const baseline = y(clampedZeroSingle);
+        let valuesSvg = "";
         const bars = points.map((point, index) => {
           const valueY = y(point.value);
           const barY = Math.min(valueY, baseline);
           const barHeight = Math.max(1, Math.abs(baseline - valueY));
           const barX = left + index * band + (band - barWidth) / 2;
           const fill = safeColor(point.color, "#2563eb");
-          return `<rect x="${barX}" y="${barY}" width="${barWidth}" height="${barHeight}" rx="3" fill="${fill}"><title>${safeText(point.label)}: ${numberText(point.value)}${safeText(unit)}</title></rect><text x="${barX + barWidth / 2}" y="${barY - 5}" text-anchor="middle" class="chart-value">${numberText(point.value)}${safeText(unit)}</text>`;
+          valuesSvg += barValue(barX + barWidth / 2, barY - 5, valueTexts[index], upright);
+          return `<rect x="${barX}" y="${barY}" width="${barWidth}" height="${barHeight}" rx="3" fill="${fill}"><title>${safeText(point.label)}: ${numberText(point.value)}${safeText(unit)}</title></rect>`;
         }).join("");
-        return svg(width, height, `${axes}${bars}${benchLine}${labels}`);
+        return svg(width, height, `${axes}${bars}${benchLine}${valuesSvg}${labels}`);
       }
 
       const linePoints = points.map((point, index) => `${x(index)},${y(point.value)}`).join(" ");
       const dots = points.map((point, index) =>
         `<circle cx="${x(index)}" cy="${y(point.value)}" r="4" fill="#2563eb"><title>${safeText(point.label)}: ${numberText(point.value)}${safeText(unit)}</title></circle>`
       ).join("");
-      return svg(width, height, `${axes}<polyline points="${linePoints}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}${benchLine}${labels}`);
+      const grid = gridValues.map((v) =>
+        `<line x1="${left}" y1="${y(v)}" x2="${width - right}" y2="${y(v)}" class="chart-gridline"/>` +
+        `<text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" class="chart-axis-label">${safeText(numberText(v))}${safeText(unit)}</text>`).join("");
+      const pointValues = points.map((point, index) => barValue(x(index), y(point.value) - 9, valueTexts[index], upright)).join("");
+      return svg(width, height, `${grid}${axes}<polyline points="${linePoints}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}${benchLine}${pointValues}${labels}`);
     }
 
     // -------------------------------------------------------------
@@ -2102,7 +2156,14 @@
 
       const colorScale = typeof chart.colorScale === "string" ? chart.colorScale.toLowerCase() : "blue";
       const cellLabels = Array.isArray(chart.cellLabels) ? chart.cellLabels : null;
-      const cellWidth = Math.max(54, Math.min(86, Math.floor(460 / columns.length)));
+      const cellText = (rowIndex, columnIndex) => {
+        const value = values[rowIndex][columnIndex];
+        return cellLabels && Array.isArray(cellLabels[rowIndex]) && cellLabels[rowIndex][columnIndex] != null
+          ? String(cellLabels[rowIndex][columnIndex])
+          : value === null ? "—" : numberText(value);
+      };
+      const longestCell = widest(values.flatMap((row, r) => row.map((_, c) => cellText(r, c))), 10.5) + 12;
+      const cellWidth = Math.max(54, Math.min(86, Math.floor(460 / columns.length)), Math.min(124, Math.ceil(longestCell), Math.floor(900 / columns.length)));
       const cellHeight = 34;
       // Narrow heatmaps have room for longer row labels.
       const maxRowLabel = columns.length <= 4 ? 40 : 24;
@@ -2110,14 +2171,26 @@
       const left = Math.max(166, Math.ceil(longestRowLabel * 6.6) + 16);
       const top = 56;
       const legendH = colorScale === "rag" || colorScale === "confidence" ? 28 : 0;
-      const minLegendWidth = (colorScale === "rag" || colorScale === "confidence") ? 470 : 0;
-      const width = Math.max(left + columns.length * cellWidth + 20, minLegendWidth);
       const height = top + rows.length * cellHeight + 24 + legendH;
       const flatValues = values.flat().filter((value) => value !== null);
       const minValue = Math.min(...flatValues);
       const maxValue = Math.max(...flatValues);
       const lowThresh = chart.thresholds && Number.isFinite(chart.thresholds.low) ? chart.thresholds.low : 2.3;
       const highThresh = chart.thresholds && Number.isFinite(chart.thresholds.high) ? chart.thresholds.high : 3.0;
+
+      const legendNames = Array.isArray(chart.legendLabels) && chart.legendLabels.length >= 3
+        ? chart.legendLabels.map(String)
+        : ["Critical Gap", "Developing", "Defined+"];
+      const legendTexts = colorScale === "rag"
+        ? [`<${lowThresh} ${legendNames[0]}`, `${lowThresh}–<${highThresh} ${legendNames[1]}`, `≥${highThresh} ${legendNames[2]}`]
+        : colorScale === "confidence" ? ["Low (<55%)", "Medium (55–79%)", "High (≥80%)"] : [];
+      let legendX = 16;
+      const legend = legendTexts.map((text, index) => {
+        const x = legendX;
+        legendX += 14 + textWidth(text) + 22;
+        return `<rect x="${x}" y="${height - 18}" width="10" height="10" rx="2" fill="${["#dc2626", "#d97706", "#16a34a"][index]}"/><text x="${x + 14}" y="${height - 9}" class="chart-legend-text">${safeText(text)}</text>`;
+      }).join("");
+      const width = Math.ceil(Math.max(left + columns.length * cellWidth + 20, legend ? Math.max(420, legendX) : 0));
 
       const cellStyle = (value) => {
         if (value === null) return { fill: "#94a3b8", text: "#ffffff" }; // not rated: no level's color
@@ -2144,38 +2217,17 @@
         const { fill, text: textFill } = cellStyle(value);
         const cellX = left + columnIndex * cellWidth;
         const cellY = top + rowIndex * cellHeight;
-        const customText = cellLabels && Array.isArray(cellLabels[rowIndex]) && cellLabels[rowIndex][columnIndex] != null
-          ? String(cellLabels[rowIndex][columnIndex])
-          : value === null ? "—" : numberText(value);
+        const customText = cellText(rowIndex, columnIndex);
         return `<rect x="${cellX}" y="${cellY}" width="${cellWidth - 3}" height="${cellHeight - 3}" rx="4" fill="${fill}"${cellOutline}><title>${safeText(rows[rowIndex])}, ${safeText(columns[columnIndex])}: ${safeText(customText)}</title></rect>` +
-          `<text x="${cellX + (cellWidth - 3) / 2}" y="${cellY + 20}" text-anchor="middle" fill="${textFill}" font-size="10.5" font-weight="600">${safeText(trunc(customText, 12))}</text>`;
+          `<text x="${cellX + (cellWidth - 3) / 2}" y="${cellY + 20}" text-anchor="middle" fill="${textFill}" font-size="10.5" font-weight="600">${safeText(trunc(customText, Math.floor((cellWidth - 7) / 6)))}</text>`;
       }).join("")).join("");
       const columnLabels = columns.map((column, index) => {
-        const label = trunc(column, 12);
-        return `<text x="${left + index * cellWidth + (cellWidth - 3) / 2}" y="${top - 12}" text-anchor="middle" class="chart-axis-label"><title>${safeText(column)}</title>${safeText(label)}</text>`;
+        const lines = wrapLines(column, Math.floor((cellWidth - 1) / 5.9), 3);
+        return `<g><title>${safeText(column)}</title>${stackedText(lines, left + index * cellWidth + (cellWidth - 3) / 2, top - 12 - (lines.length - 1) * 13, 13, 'text-anchor="middle" class="chart-axis-label"')}</g>`;
       }).join("");
       const rowLabels = rows.map((row, index) =>
         `<text x="${left - 10}" y="${top + index * cellHeight + 21}" text-anchor="end" class="chart-axis-label"><title>${safeText(row)}</title>${safeText(trunc(row, maxRowLabel))}</text>`
       ).join("");
-      let legend = "";
-      if (colorScale === "rag") {
-        const ly = height - 18;
-        const lx = 16;
-        const labels = Array.isArray(chart.legendLabels) && chart.legendLabels.length >= 3
-          ? chart.legendLabels
-          : ["Critical Gap", "Developing", "Defined+"];
-        legend =
-          `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${lx + 14}" y="${ly + 9}" class="chart-legend-text">&lt;${lowThresh} ${safeText(labels[0])}</text>` +
-          `<rect x="${lx + 150}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${lx + 164}" y="${ly + 9}" class="chart-legend-text">${lowThresh}–&lt;${highThresh} ${safeText(labels[1])}</text>` +
-          `<rect x="${lx + 320}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${lx + 334}" y="${ly + 9}" class="chart-legend-text">&ge;${highThresh} ${safeText(labels[2])}</text>`;
-      } else if (colorScale === "confidence") {
-        const ly = height - 18;
-        const lx = 16;
-        legend =
-          `<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="#dc2626"/><text x="${lx + 14}" y="${ly + 9}" class="chart-legend-text">Low (&lt;55%)</text>` +
-          `<rect x="${lx + 110}" y="${ly}" width="10" height="10" rx="2" fill="#d97706"/><text x="${lx + 124}" y="${ly + 9}" class="chart-legend-text">Medium (55–79%)</text>` +
-          `<rect x="${lx + 252}" y="${ly}" width="10" height="10" rx="2" fill="#16a34a"/><text x="${lx + 266}" y="${ly + 9}" class="chart-legend-text">High (&ge;80%)</text>`;
-      }
       return svg(width, height, `${columnLabels}${rowLabels}${cells}${legend}`);
     }
 
@@ -2266,21 +2318,44 @@
           `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${endPt.x.toFixed(1)} ${endPt.y.toFixed(1)}" fill="none" stroke="var(--accent, #2563eb)" stroke-width="26" stroke-linecap="round"/>`;
       }
 
+      // Labels sit outside the arc and read away from it, so neither the band
+      // nor the marker's own tick is drawn through the text.
+      const markerLabel = (value, text, size, charWidth) => {
+        const point = arcPt(value, radius + 24);
+        const lean = Math.cos(point.angle);
+        const anchor = lean > 0.15 ? "start" : lean < -0.15 ? "end" : "middle";
+        const textWidth = text.length * charWidth;
+        const left = anchor === "start" ? point.x : anchor === "end" ? point.x - textWidth : point.x - textWidth / 2;
+        return { x: point.x, y: point.y + Math.abs(lean) * size * 0.35, anchor, text, size, left, right: left + textWidth };
+      };
+      const hasTarget = typeof chart.target === "number" && Number.isFinite(chart.target);
+      const hasBenchmark = typeof chart.benchmark === "number" && Number.isFinite(chart.benchmark);
+      const targetName = typeof chart.targetLabel === "string" && chart.targetLabel.trim() ? chart.targetLabel.trim() : "Target";
+      const targetText = hasTarget ? markerLabel(chart.target, `${trunc(targetName, 16)} ${numberText(chart.target)}`, 10, 6.2) : null;
+      const benchText = hasBenchmark ? markerLabel(chart.benchmark, `Bench ${numberText(chart.benchmark)}`, 9.5, 5.4) : null;
+      if (targetText && benchText && targetText.left < benchText.right + 4 && benchText.left < targetText.right + 4 && Math.abs(targetText.y - benchText.y) < 12) {
+        // Close scores: lift the higher label, since up is always away from the arc.
+        const [upper, lower] = benchText.y <= targetText.y ? [benchText, targetText] : [targetText, benchText];
+        upper.y = lower.y - 12;
+      }
+      const labelSvg = (item, attrs) =>
+        `<text x="${item.x.toFixed(1)}" y="${item.y.toFixed(1)}" text-anchor="${item.anchor}" font-size="${item.size}" ${attrs}>${safeText(item.text)}</text>`;
+
       let markersSvg = "";
-      if (typeof chart.target === "number" && Number.isFinite(chart.target)) {
+      if (targetText) {
         const ti = arcPt(chart.target, radius - 18);
         const to = arcPt(chart.target, radius + 18);
-        const tl = arcPt(chart.target, radius + 30);
         markersSvg += `<line x1="${ti.x.toFixed(1)}" y1="${ti.y.toFixed(1)}" x2="${to.x.toFixed(1)}" y2="${to.y.toFixed(1)}" stroke="var(--accent, #2563eb)" stroke-width="3"/>` +
-          `<text x="${tl.x.toFixed(1)}" y="${tl.y.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent, #2563eb)">${safeText(trunc(typeof chart.targetLabel === "string" && chart.targetLabel.trim() ? chart.targetLabel.trim() : "Target", 16))} ${numberText(chart.target)}</text>`;
+          labelSvg(targetText, 'font-weight="700" fill="var(--accent, #2563eb)"');
       }
-      if (typeof chart.benchmark === "number" && Number.isFinite(chart.benchmark)) {
+      if (benchText) {
         const bi = arcPt(chart.benchmark, radius - 16);
         const bo = arcPt(chart.benchmark, radius + 16);
-        const bl = arcPt(chart.benchmark, radius + 28);
         markersSvg += `<line x1="${bi.x.toFixed(1)}" y1="${bi.y.toFixed(1)}" x2="${bo.x.toFixed(1)}" y2="${bo.y.toFixed(1)}" stroke="var(--text-muted, #64748b)" stroke-width="2.2" stroke-dasharray="3,2"/>` +
-          `<text x="${bl.x.toFixed(1)}" y="${bl.y.toFixed(1)}" text-anchor="middle" font-size="9.5" fill="var(--text-muted, #64748b)">Bench ${numberText(chart.benchmark)}</text>`;
+          labelSvg(benchText, 'fill="var(--text-muted, #64748b)"');
       }
+      // Widen both sides equally when a long label would run off the edge.
+      const sidePad = Math.ceil(Math.max(0, ...[targetText, benchText].filter(Boolean).map((item) => Math.max(2 - item.left, item.right - (width - 2)))));
 
       const minMaxSvg =
         `<text x="${centerX - radius}" y="${centerY + 20}" text-anchor="middle" class="chart-axis-label">${safeText(numberText(minimum))}</text>` +
@@ -2291,7 +2366,7 @@
         ? `<text x="${centerX}" y="${labelY + 16}" text-anchor="middle" class="chart-axis-label">${safeText(subtitle)}</text>`
         : "";
       const gauge = `${trackSvg}${markersSvg}${minMaxSvg}<text x="${centerX}" y="${textY}" text-anchor="middle" class="chart-gauge-value">${safeText(valueLabel)}</text><text x="${centerX}" y="${labelY}" text-anchor="middle" class="chart-axis-label">${safeText(label || `${numberText(minimum)} – ${numberText(maximum)}`)}</text>${subSvg}`;
-      return svg(width, height, gauge);
+      return svg(width + sidePad * 2, height, sidePad ? `<g transform="translate(${sidePad} 0)">${gauge}</g>` : gauge);
     }
 
     // -------------------------------------------------------------
@@ -2324,21 +2399,25 @@
         return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
       };
       let webSvg = "";
+      let ringSvg = "";
       for (let r = 1; r <= rings; r += 1) {
         const rv = (maxVal * r) / rings;
         const poly = axes.map((_, i) => {
           const p = pt(i, rv);
           return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
         }).join(" ");
-        webSvg += `<polygon points="${poly}" fill="none" class="chart-webline"/>` +
-          `<text x="${cx + 4}" y="${(cy - (R * r) / rings + 3).toFixed(1)}" class="chart-ring-label">${safeText(numberText(rv))}</text>`;
+        webSvg += `<polygon points="${poly}" fill="none" class="chart-webline"/>`;
+        ringSvg += `<text x="${cx + 7}" y="${(cy - (R * r) / rings + 3).toFixed(1)}" class="chart-ring-label" ${HALO}>${safeText(numberText(rv))}</text>`;
       }
       const spokesSvg = axes.map((label, i) => {
         const p = pt(i, maxVal);
         const lp = pt(i, maxVal * 1.2, false);
         const anchor = Math.abs(lp.x - cx) < 12 ? "middle" : (lp.x > cx ? "start" : "end");
+        const lines = wrapLines(label, 20, 2);
+        // A second line grows away from the web: up at the top, down at the bottom.
+        const lift = (lines.length - 1) * (anchor !== "middle" ? 6.5 : lp.y < cy ? 13 : 0);
         return `<line x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" class="chart-webline"/>` +
-          `<text x="${lp.x.toFixed(1)}" y="${(lp.y + 4).toFixed(1)}" text-anchor="${anchor}" class="chart-axis-label" font-weight="600">${safeText(trunc(label, 20))}</text>`;
+          `<g><title>${safeText(label)}</title>${stackedText(lines, lp.x.toFixed(1), Math.round(lp.y + 4 - lift), 13, `text-anchor="${anchor}" class="chart-axis-label" font-weight="600"`)}</g>`;
       }).join("");
       const polySvg = series.map((s, sIdx) => {
         const color = safeColor(s.color, CHART_PALETTE[sIdx % CHART_PALETTE.length]);
@@ -2358,9 +2437,9 @@
         const row = Math.floor(idx / legendPerRow);
         const lx = 28 + col * 176;
         const ly = 10 + row * 18;
-        return `<rect x="${lx}" y="${ly}" width="11" height="11" rx="2" fill="${color}"/><text x="${lx + 16}" y="${ly + 9}" class="chart-legend-text">${safeText(trunc(s.name || `Series ${idx + 1}`, 20))}</text>`;
+        return `<rect x="${lx}" y="${ly}" width="11" height="11" rx="2" fill="${color}"/><text x="${lx + 16}" y="${ly + 9}" class="chart-legend-text">${safeText(trunc(s.name || `Series ${idx + 1}`, 24))}</text>`;
       }).join("");
-      return svg(width, height, `${legendSvg}${webSvg}${spokesSvg}${polySvg}`);
+      return svg(width, height, `${legendSvg}${webSvg}${spokesSvg}${polySvg}${ringSvg}`);
     }
 
     // -------------------------------------------------------------
@@ -2391,10 +2470,13 @@
       const minY = Math.min(...allY);
       const maxY = Math.max(...allY) * 1.12 || 1;
       const width = 680;
-      const height = 350;
       const left = 64;
       const right = 20;
-      const top = 36;
+      const valueTextOf = (c) => `${c.value < 0 ? "-" : (!c.isTotal && c.value > 0 ? "+" : "")}${prefix}${numberText(Math.abs(c.value))}${unit}`;
+      const valueW = widest(computed.map(valueTextOf), 10.5);
+      const upright = valueW > (width - left - right) / computed.length - 2;
+      const top = 36 + (upright ? valueW : 0);
+      const height = 314 + top;
       const bottom = 74;
       const plotW = width - left - right;
       const plotH = height - top - bottom;
@@ -2403,27 +2485,24 @@
       const barW = Math.min(54, band * 0.62);
       const axes = `<path d="M${left} ${top}V${top + plotH}H${width - right}" fill="none" stroke="#64748b" stroke-width="1"/>`;
       let content = axes;
+      let texts = "";
       computed.forEach((c, idx) => {
         const bx = left + idx * band + (band - barW) / 2;
         const y1 = yOf(Math.max(c.start, c.end));
         const y2 = yOf(Math.min(c.start, c.end));
         const bh = Math.max(2, y2 - y1);
         const fill = c.isTotal ? "#2563eb" : (c.value < 0 ? "#16a34a" : "#dc2626");
-        const sign = c.value < 0 ? "-" : (!c.isTotal && c.value > 0 ? "+" : "");
-        const valText = `${sign}${prefix}${numberText(Math.abs(c.value))}${unit}`;
-        content += `<rect x="${bx}" y="${y1}" width="${barW}" height="${bh}" rx="3" fill="${fill}"><title>${safeText(c.label)}: ${safeText(valText)}</title></rect>` +
-          `<text x="${bx + barW / 2}" y="${y1 - 6}" text-anchor="middle" class="chart-value" font-weight="600">${safeText(valText)}</text>`;
+        const valText = valueTextOf(c);
+        content += `<rect x="${bx}" y="${y1}" width="${barW}" height="${bh}" rx="3" fill="${fill}"><title>${safeText(c.label)}: ${safeText(valText)}</title></rect>`;
+        texts += barValue(bx + barW / 2, y1 - 6, valText, upright, 'font-weight="600"');
         if (idx < computed.length - 1) {
           const nextBx = left + (idx + 1) * band + (band - barW) / 2;
           const cy = yOf(c.end);
           content += `<line x1="${bx + barW}" y1="${cy}" x2="${nextBx}" y2="${cy}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,2"/>`;
         }
-        const wrapped = wrapLines(c.label, 12, 2);
-        wrapped.forEach((wl, wIdx) => {
-          content += `<text x="${bx + barW / 2}" y="${top + plotH + 18 + wIdx * 13}" text-anchor="middle" class="chart-axis-label">${safeText(wl)}</text>`;
-        });
+        texts += categoryLabel(c.label, bx + barW / 2, top + plotH + 18, band);
       });
-      return svg(width, height, content);
+      return svg(width, height, content + texts);
     }
 
     // -------------------------------------------------------------
@@ -2461,30 +2540,49 @@
         `<rect x="${midX}" y="${midY}" width="${plotW / 2}" height="${plotH / 2}" fill="#dc2626" fill-opacity="0.06"/>` +
         `<line x1="${midX}" y1="${top}" x2="${midX}" y2="${top + plotH}" stroke="#94a3b8" stroke-dasharray="4,3"/>` +
         `<line x1="${left}" y1="${midY}" x2="${left + plotW}" y2="${midY}" stroke="#94a3b8" stroke-dasharray="4,3"/>` +
-        `<text x="${left + 10}" y="${top + 16}" font-size="11" font-weight="700" fill="#16a34a">${safeText(qLabels[0])}</text>` +
-        `<text x="${left + plotW - 10}" y="${top + 16}" text-anchor="end" font-size="11" font-weight="700" fill="#3b82f6">${safeText(qLabels[1])}</text>` +
-        `<text x="${left + 10}" y="${top + plotH - 8}" font-size="11" font-weight="700" fill="#d97706">${safeText(qLabels[2])}</text>` +
-        `<text x="${left + plotW - 10}" y="${top + plotH - 8}" text-anchor="end" font-size="11" font-weight="700" fill="#ef4444">${safeText(qLabels[3])}</text>`;
+        `<text x="${left}" y="${top - 8}" font-size="11" font-weight="700" fill="#16a34a">${safeText(qLabels[0])}</text>` +
+        `<text x="${left + plotW}" y="${top - 8}" text-anchor="end" font-size="11" font-weight="700" fill="#3b82f6">${safeText(qLabels[1])}</text>` +
+        `<text x="${left}" y="${top + plotH + 16}" font-size="11" font-weight="700" fill="#d97706">${safeText(qLabels[2])}</text>` +
+        `<text x="${left + plotW}" y="${top + plotH + 16}" text-anchor="end" font-size="11" font-weight="700" fill="#ef4444">${safeText(qLabels[3])}</text>`;
       const axes =
         `<rect x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="none" stroke="#64748b" stroke-width="1"/>` +
         `<text x="${left + plotW / 2}" y="${height - 14}" text-anchor="middle" class="chart-axis-label" font-weight="600">${safeText(chart.xLabel || "Effort / Complexity")}</text>` +
         `<text x="18" y="${top + plotH / 2}" text-anchor="middle" transform="rotate(-90 18 ${top + plotH / 2})" class="chart-axis-label" font-weight="600">${safeText(chart.yLabel || "Business Impact")}</text>`;
-      const placed = [];
-      const dots = pts.map((p, idx) => {
+      const dotsAt = pts.map((p) => {
+        const r = typeof p.size === "number" && p.size > 0 ? Math.min(18, Math.max(5, p.size)) : 8;
         const px = xOf(p.x);
         const py = yOf(p.y);
-        const r = typeof p.size === "number" && p.size > 0 ? Math.min(18, Math.max(5, p.size)) : 8;
+        return { px, py, r, box: { l: px - r, r: px + r, t: py - r, b: py + r } };
+      });
+      const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+      const placed = [];
+      let labelsSvg = "";
+      const dots = pts.map((p, idx) => {
+        const { px, py, r } = dotsAt[idx];
         const color = safeColor(p.color, CHART_PALETTE[idx % CHART_PALETTE.length]);
-        let ly = py - r - 5;
-        if (placed.some((o) => Math.abs(o.x - px) < 75 && Math.abs(o.y - ly) < 15)) {
-          ly = py + r + 13;
+        const text = trunc(p.label || `Item ${idx + 1}`, 28);
+        const w = textWidth(text, 10.5);
+        // Try the spots around the dot, nearest first, and keep the clearest one.
+        const minX = left + 4;
+        const maxX = left + plotW - 4 - w;
+        const midLeft = Math.max(minX, Math.min(maxX, px - w / 2));
+        const spots = [[midLeft, py - r - 5], [midLeft, py + r + 13], [px + r + 5, py + 4], [px - r - 5 - w, py + 4]];
+        for (let step = 1; step <= 3; step += 1) {
+          spots.push([midLeft, py - r - 5 - step * 13], [midLeft, py + r + 13 + step * 13]);
         }
-        placed.push({ x: px, y: ly });
-        const anchor = px > left + plotW * 0.78 ? "end" : (px < left + plotW * 0.22 ? "start" : "middle");
-        return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${color}" fill-opacity="0.82" stroke="#ffffff" stroke-width="1.5"><title>${safeText(p.label || `#${idx + 1}`)} (x=${numberText(p.x)}, y=${numberText(p.y)})</title></circle>` +
-          `<text x="${px.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" class="chart-value" font-weight="600">${safeText(trunc(p.label || `Item ${idx + 1}`, 22))}</text>`;
+        let best = null;
+        spots.forEach(([lx, ly]) => {
+          const box = { l: lx - 2, r: lx + w + 2, t: ly - 9, b: ly + 3 };
+          if (lx < minX - 0.1 || lx > maxX + 0.1 || box.t < top || box.b > top + plotH) return;
+          const cost = [...placed, ...dotsAt.map((d) => d.box)].reduce((sum, o) => sum + overlap(box, o), 0);
+          if (!best || cost < best.cost) best = { cost, box, lx, ly };
+        });
+        if (!best) best = { box: { l: midLeft, r: midLeft + w, t: py - r - 14, b: py - r - 2 }, lx: midLeft, ly: py - r - 5 };
+        placed.push(best.box);
+        labelsSvg += `<text x="${best.lx.toFixed(1)}" y="${best.ly.toFixed(1)}" class="chart-value" font-weight="600" ${HALO}>${safeText(text)}</text>`;
+        return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${color}" fill-opacity="0.82" stroke="#ffffff" stroke-width="1.5"><title>${safeText(p.label || `#${idx + 1}`)} (x=${numberText(p.x)}, y=${numberText(p.y)})</title></circle>`;
       }).join("");
-      return svg(width, height, `${quads}${axes}${dots}`);
+      return svg(width, height, `${quads}${axes}${dots}${labelsSvg}`);
     }
 
     // -------------------------------------------------------------
@@ -2535,12 +2633,15 @@
         }
         const ly = 36 + idx * 24;
         legend += `<rect x="282" y="${ly}" width="11" height="11" rx="2" fill="${color}"/>` +
-          `<text x="299" y="${ly + 10}" class="chart-legend-text">${safeText(trunc(d.label, 28))} — <tspan font-weight="700">${safeText(numberText(d.value))}${safeText(unit)} (${(frac * 100).toFixed(1)}%)</tspan></text>`;
+          `<text x="299" y="${ly + 10}" class="chart-legend-text">${safeText(trunc(d.label, 34))} — <tspan font-weight="700">${safeText(numberText(d.value))}${safeText(unit)} (${(frac * 100).toFixed(1)}%)</tspan></text>`;
         startAngle = endAngle;
       });
+      const centerLabel = trunc(chart.centerLabel || `${numberText(total)}${unit}`, 20);
+      // Shrinks a long total to fit the hole; a style, because the class sets the size.
+      const centerSize = Math.min(16, (rIn * 2 - 14) / (centerLabel.length * 0.62));
       const centerText = chart.type === "donut"
-        ? `<text x="${cx}" y="${cy - 2}" text-anchor="middle" class="chart-donut-center">${safeText(chart.centerLabel || `${numberText(total)}${unit}`)}</text>` +
-          (chart.centerSublabel ? `<text x="${cx}" y="${cy + 15}" text-anchor="middle" class="chart-axis-label">${safeText(trunc(chart.centerSublabel, 14))}</text>` : "")
+        ? `<text x="${cx}" y="${cy - 2}" text-anchor="middle" class="chart-donut-center" style="font-size:${centerSize.toFixed(1)}px">${safeText(centerLabel)}</text>` +
+          (chart.centerSublabel ? `<text x="${cx}" y="${cy + 15}" text-anchor="middle" class="chart-axis-label">${safeText(trunc(chart.centerSublabel, 16))}</text>` : "")
         : "";
       return svg(width, height, `${slices}${centerText}${legend}`);
     }
@@ -2598,7 +2699,8 @@
 
       const maxCol = Math.max(0, ...colOf.values());
       const laneHeaderW = 148;
-      const colW = 176;
+      // Labels between two boxes in one lane need room there; the rest sit in the strip between lanes.
+      const colW = Math.max(176, 138 + 20 + widest(normEdges.map((e) => (e.label && byId.get(String(e.from)).lane === byId.get(String(e.to)).lane ? trunc(e.label, 18) : "")), 9.5));
       const laneH = 104;
       const pad = 16;
       const width = laneHeaderW + (maxCol + 1) * colW + pad * 2;
@@ -2630,8 +2732,8 @@
         const cy = pad + lIdx * laneH + laneH / 2;
         const accent = CHART_PALETTE[lIdx % CHART_PALETTE.length];
         const kind = String(st.kind || "task").toLowerCase();
-        const w = kind === "decision" ? 114 : 138;
-        const h = kind === "decision" ? 64 : 58;
+        const w = 138;
+        const h = kind === "decision" ? 84 : 58;
         boxPos.set(st.id, { cx, cy, w, h, kind });
 
         if (kind === "decision") {
@@ -2644,18 +2746,19 @@
         } else {
           nodesSvg += `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="8" fill="var(--bg-elevated, #ffffff)" stroke="${accent}" stroke-width="1.8"><title>${safeText(st.label)}</title></rect>`;
         }
-        const labelLines = wrapLines(st.label, kind === "decision" ? 13 : 18, 2);
+        const labelLines = wrapLines(st.label, kind === "decision" ? 14 : 20, 2);
         const textFill = (kind === "decision" || kind === "start" || kind === "end") ? "#0f172a" : "var(--text, #1e293b)";
         const ty0 = cy - ((labelLines.length - 1) * 12) / 2 + (st.duration ? -1 : 4);
         labelLines.forEach((ll, li) => {
           nodesSvg += `<text x="${cx}" y="${ty0 + li * 12}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${textFill}">${safeText(ll)}</text>`;
         });
         if (st.duration) {
-          nodesSvg += `<text x="${cx}" y="${cy + h / 2 - 7}" text-anchor="middle" font-size="9" fill="var(--text-muted, #64748b)">${safeText(trunc(st.duration, 16))}</text>`;
+          nodesSvg += `<text x="${cx}" y="${cy + (kind === "decision" ? 23 : h / 2 - 7)}" text-anchor="middle" font-size="9" fill="var(--text-muted, #64748b)">${safeText(trunc(st.duration, kind === "decision" ? 7 : 16))}</text>`;
         }
       });
 
       let edgesSvg = "";
+      let edgeLabels = "";
       normEdges.forEach((e) => {
         const src = boxPos.get(String(e.from));
         const tgt = boxPos.get(String(e.to));
@@ -2665,18 +2768,20 @@
         let pathD;
         let lx;
         let ly;
+        // On a line that changes lane, the strip just inside the target's lane is always free of boxes.
+        const entryY = tgt.cy > src.cy ? tgt.cy - laneH / 2 + 13 : tgt.cy + laneH / 2 - 5;
         if (sameCol && !sameLane) {
           const goingDown = tgt.cy > src.cy;
           const y1 = goingDown ? src.cy + src.h / 2 : src.cy - src.h / 2;
           const y2 = goingDown ? tgt.cy - tgt.h / 2 : tgt.cy + tgt.h / 2;
           pathD = `M${src.cx} ${y1} L${tgt.cx} ${y2}`;
-          lx = src.cx + 12;
-          ly = (y1 + y2) / 2;
+          lx = src.cx;
+          ly = entryY;
         } else if (sameLane && tgt.cx < src.cx) {
-          const yLoop = src.cy - src.h / 2 - 14;
+          const yLoop = src.cy - laneH / 2 + 6;
           pathD = `M${src.cx} ${src.cy - src.h / 2} L${src.cx} ${yLoop} L${tgt.cx} ${yLoop} L${tgt.cx} ${tgt.cy - tgt.h / 2}`;
           lx = (src.cx + tgt.cx) / 2;
-          ly = yLoop - 4;
+          ly = yLoop + 3;
         } else {
           const goingRight = tgt.cx >= src.cx;
           const x1 = goingRight ? src.cx + src.w / 2 : src.cx - src.w / 2;
@@ -2690,16 +2795,16 @@
           } else {
             const midX = (x1 + x2) / 2;
             pathD = `M${x1} ${y1} L${midX} ${y1} L${midX} ${y2} L${x2} ${y2}`;
-            lx = midX + 4;
-            ly = (y1 + y2) / 2 - 4;
+            lx = midX;
+            ly = entryY;
           }
         }
         edgesSvg += `<path d="${pathD}" fill="none" stroke="var(--text-muted, #475569)" stroke-width="1.6" marker-end="url(#${uid}-arrow)"/>`;
         if (e.label) {
-          edgesSvg += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text-muted, #475569)">${safeText(trunc(e.label, 14))}</text>`;
+          edgeLabels += `<text x="${lx}" y="${ly}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text-muted, #475569)" ${HALO}>${safeText(trunc(e.label, 18))}</text>`;
         }
       });
-      return svg(width, height, `${defs}${lanesSvg}${edgesSvg}${nodesSvg}`);
+      return svg(width, height, `${defs}${lanesSvg}${edgesSvg}${nodesSvg}${edgeLabels}`);
     }
 
     // -------------------------------------------------------------
@@ -2879,7 +2984,7 @@
         return {
           name: String(t.name || t.label || `Task ${idx + 1}`),
           start: startNum,
-          end: Math.max(startNum, endNum),
+          end: t.milestone ? startNum : Math.max(startNum, endNum),
           isDate,
           isSummary: Boolean(t.is_summary || t.summary),
           milestone: Boolean(t.milestone),
@@ -2983,7 +3088,9 @@
       const nodeGap = 16;
       const zonePad = 16;
       const zoneHeaderH = 26;
-      const zoneGap = 28;
+      const edgeList = (Array.isArray(chart.edges) ? chart.edges : []).filter((e) => e && typeof e === "object");
+      // Side by side, connector labels sit in the gap between zones.
+      const zoneGap = direction === "TB" ? 34 : Math.max(28, widest(edgeList.map((e) => (e.label ? trunc(e.label, 18) : "")), 9.5) + 12);
       const pad = 18;
       const pos = new Map();
       let zonesSvg = "";
@@ -3040,7 +3147,9 @@
 
       const defs = `<defs><marker id="${uid}-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--text-muted, #475569)"/></marker></defs>`;
       let edgesSvg = "";
-      (Array.isArray(chart.edges) ? chart.edges : []).filter((e) => e && typeof e === "object").forEach((e) => {
+      let edgeLabels = "";
+      const labelSpots = [];
+      edgeList.forEach((e) => {
         const s = pos.get(String(e.from));
         const t = pos.get(String(e.to));
         if (!s || !t) return;
@@ -3064,15 +3173,29 @@
             ? `M${x1} ${y1} L${x2} ${y2}`
             : `M${x1} ${y1} Q${midX} ${y1}, ${midX} ${(y1 + y2) / 2} T${x2} ${y2}`;
         }
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
+        let mx = (x1 + x2) / 2;
+        let my = (y1 + y2) / 2 + 3;
+        if (direction === "TB") {
+          if (!sameRow) my = y1 + (y2 >= y1 ? 1 : -1) * (zonePad + zoneGap / 2) + 3;
+        } else if (!sameCol) {
+          const reach = zonePad + zoneGap / 2;
+          if (Math.abs(x2 - x1) > reach * 2 + 2) {
+            // Passes behind other zones: label it in the first gap.
+            mx = x1 + (x2 >= x1 ? reach : -reach);
+            my = y1 - 5;
+          } else if (sameRow) {
+            my -= 8;
+          }
+        }
+        while (e.label && labelSpots.some((o) => Math.abs(o.x - mx) < 40 && Math.abs(o.y - my) < 11)) my += 12;
+        if (e.label) labelSpots.push({ x: mx, y: my });
         const dash = e.dashed ? ' stroke-dasharray="4,3"' : "";
         edgesSvg += `<path d="${pathD}" fill="none" stroke="var(--text-muted, #475569)" stroke-width="1.6"${dash} marker-end="url(#${uid}-arrow)"/>`;
         if (e.label) {
-          edgesSvg += `<text x="${mx}" y="${my - 4}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text-muted, #475569)">${safeText(trunc(e.label, 16))}</text>`;
+          edgeLabels += `<text x="${mx}" y="${my}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text-muted, #475569)" ${HALO}>${safeText(trunc(e.label, 18))}</text>`;
         }
       });
-      return svg(width, height, `${defs}${zonesSvg}${edgesSvg}${nodesSvg}`);
+      return svg(width, height, `${defs}${zonesSvg}${edgesSvg}${nodesSvg}${edgeLabels}`);
     }
 
     return fallback("Unsupported chart type");
