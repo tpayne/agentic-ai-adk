@@ -47,6 +47,9 @@
      thicker below than at the sides
      (--edge; lighter than the page in dark mode, where a dark one would vanish) and a soft drop. */
   --edge: #b9bfd0;
+  /* Chart lines: the radar web is read against, so it is stronger than a background grid. */
+  --chart-grid: #a3aabd;
+  --chart-web: #868ea4;
   --edge-user: #3440b8;
   --raised: inset 0 1px 0 rgba(255, 255, 255, 0.40), 0 1px 0 2px var(--edge), 0 6px 14px rgba(20, 22, 30, 0.12);
   --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.40), 0 2px 0 2px var(--edge), 0 8px 20px rgba(20, 22, 30, 0.14);
@@ -93,6 +96,8 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.5);
   --edge: #474b5c;
+  --chart-grid: #50556a;
+  --chart-web: #6b7189;
   --edge-user: #3a45b5;
   --raised: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 2px var(--edge), 0 6px 14px rgba(0, 0, 0, 0.50);
   --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 0 2px var(--edge), 0 8px 20px rgba(0, 0, 0, 0.45);
@@ -123,6 +128,8 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
     --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.5);
     --edge: #474b5c;
+    --chart-grid: #50556a;
+    --chart-web: #6b7189;
     --edge-user: #3a45b5;
     --raised: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 2px var(--edge), 0 6px 14px rgba(0, 0, 0, 0.50);
     --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 0 2px var(--edge), 0 8px 20px rgba(0, 0, 0, 0.45);
@@ -770,16 +777,63 @@ input[type="range"]:disabled {
   }
 }
 
+.chat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 22px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
 .pipeline-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 22px;
-  border-bottom: 1px solid var(--border);
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
   color: var(--text-muted);
-  flex-shrink: 0;
 }
+
+/* Enlarges the messages, charts and tables below it (see applyTextSize). */
+.text-size {
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  height: 30px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  overflow: hidden;
+}
+
+.text-size-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  background: #3c49e0; /* the same in both themes: the dark theme's accent is too pale for white text */
+  color: #ffffff;
+}
+
+.text-size button {
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.text-size .text-size-step { min-width: 28px; font-size: 18px; line-height: 1; }
+.text-size-value { align-self: center; min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; }
+.text-size #textResetBtn { display: inline-flex; align-items: center; border-left: 1px solid var(--border-strong); }
+.text-size button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.text-size button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.text-size button:disabled { opacity: 0.4; cursor: default; }
 
 .pipeline-label {
   display: inline-flex;
@@ -2074,7 +2128,7 @@ input[type="range"]:disabled {
 /* Gantt view (kind "gantt") -- renderGanttChart's own row grid/bars. */
 
 .gantt-gridline {
-  stroke: var(--border);
+  stroke: var(--chart-grid);
   stroke-width: 1;
 }
 
@@ -2220,7 +2274,7 @@ input[type="range"]:disabled {
 }
 
 .usage-gridline {
-  stroke: var(--border);
+  stroke: var(--chart-grid);
   stroke-width: 1;
 }
 
@@ -2305,7 +2359,11 @@ input[type="range"]:disabled {
   flex-direction: column;
   gap: 18px;
   min-height: 100%;
+  zoom: var(--chat-zoom, 1);
 }
+
+/* A chart fills its reply, so without this it would not grow with the text. It scrolls sideways when too wide. */
+.chat-container .markdown-chart svg { min-width: min(720px, calc(100% * var(--chat-zoom, 1))); }
 
 .empty-state {
   margin: auto;
@@ -2628,33 +2686,38 @@ input[type="range"]:disabled {
   font-size: 11px;
   color: var(--text-faint);
 }
-.markdown-chart .chart-axis-label {
+/* Not limited to .markdown-chart: the Expand dialog shows the same SVG outside of one. */
+.chart-axis-label {
   fill: var(--text-muted, #475569);
   font-size: 11px;
 }
-.markdown-chart .chart-ring-label {
+.chart-ring-label {
   fill: var(--text-muted, #475569);
   font-size: 9px;
 }
-.markdown-chart .chart-value {
+.chart-value {
   fill: var(--text, #1e293b);
   font-size: 10px;
 }
-.markdown-chart .chart-donut-center {
+.chart-donut-center {
   fill: var(--text, #1e293b);
   font-size: 16px;
   font-weight: 700;
 }
-.markdown-chart .chart-gauge-value {
+.chart-gauge-value {
   fill: var(--text, #172554);
   font-size: 32px;
   font-weight: 700;
 }
-.markdown-chart .chart-gridline {
-  stroke: var(--border, #e2e8f0);
+.chart-gridline {
+  stroke: var(--chart-grid);
   stroke-width: 1;
 }
-.markdown-chart .chart-legend-text {
+.chart-webline {
+  stroke: var(--chart-web);
+  stroke-width: 1;
+}
+.chart-legend-text {
   fill: var(--text-muted, #475569);
   font-size: 11px;
 }
@@ -3352,7 +3415,9 @@ dialog.visual-lightbox::backdrop {
 }
 
 @media (max-width: 520px) {
-  .pipeline-bar { padding: 7px 14px; }
+  .chat-toolbar { padding: 7px 14px; }
+  .pipeline-bar-caption { display: none; }
+  .text-size-label, .text-size button { padding: 0 7px; }
   .tabbar { padding: 0 14px 0 4px; }
   #tabVisibilityLabel { display: none; }
   .chat-container { padding: 18px 14px 10px; }
@@ -4909,7 +4974,7 @@ input[type="datetime-local"].marker-input::-webkit-date-and-time-value {
   .sidebar-scrim,
   .topbar,
   .tabbar,
-  .pipeline-bar,
+  .chat-toolbar,
   .composer,
   .jump-to-latest-btn,
   .copy-btn,
@@ -4946,6 +5011,7 @@ input[type="datetime-local"].marker-input::-webkit-date-and-time-value {
   }
 
   .chat-container {
+    zoom: 1 !important;
     max-width: 100% !important;
     padding: 0 !important;
     margin: 0 !important;

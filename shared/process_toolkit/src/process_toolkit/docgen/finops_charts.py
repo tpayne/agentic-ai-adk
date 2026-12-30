@@ -3146,9 +3146,9 @@ def render_5lens_radar_dashboard(data: Dict[str, Any], out_path: str) -> Optiona
     ax_r.set_ylim(0, 4.2)
     ax_r.set_yticks([1, 2, 3, 4])
     ax_r.set_yticklabels(["1", "2", "3", "4"], fontsize=7.0, color=HEX_LIGHT_TEXT)
-    ax_r.yaxis.grid(True, linestyle="--", color="#CBD5E1", linewidth=0.7)
-    ax_r.xaxis.grid(True, linestyle="-", color="#E2E8F0", linewidth=0.7)
-    ax_r.spines["polar"].set_color(HEX_BORDER)
+    ax_r.yaxis.grid(True, linestyle="--", color="#94A3B8", linewidth=0.8)
+    ax_r.xaxis.grid(True, linestyle="-", color="#94A3B8", linewidth=0.8)
+    ax_r.spines["polar"].set_color("#94A3B8")
 
     ax_r.plot(angles_closed, tgt_closed, color=HEX_TARGET_GREEN, linewidth=2.0, linestyle="--", label="Target")
     ax_r.fill(angles_closed, tgt_closed, color=HEX_TARGET_GREEN, alpha=0.18)

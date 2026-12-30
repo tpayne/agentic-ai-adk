@@ -111,6 +111,9 @@ The sidebar's **Connection Details**, **Session Information**, **Chat History** 
 sections start folded: click a heading to open or close it, and the browser remembers your choice.
 **+ New chat** sits above them.
 
+The text size control (**Tt**) above the chat makes every message, table and chart smaller (**−**) or larger (**+**),
+from 80% to 200%. The circular arrow (**Reset**) goes back to 100%. The browser remembers the size; printing ignores it.
+
 ## Composing a message
 
 The message box is a rich-text editor, not a plain text field, with a small toolbar above it:

@@ -349,6 +349,7 @@
     </nav>
 
     <div class="tab-panel" id="chatTabPanel" role="tabpanel">
+      <div class="chat-toolbar">
       <div class="pipeline-bar" id="pipelineBar" role="status">
         <span class="pipeline-bar-caption">Pipeline</span>
         <span class="pipeline-label" id="pipelineLabel">
@@ -356,6 +357,18 @@
           <span id="pipelineLabelText">None yet</span>
         </span>
         <span class="pipeline-bar-state" id="pipelineBarState"></span>
+      </div>
+      <div class="text-size" role="group" aria-label="Chat text size">
+        <span class="text-size-label" title="Text size">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V4h10v2M7 4v12M5 16h4M12.5 11V9.5H18V11M15.2 9.5V16M14 16h2.5"/></svg>
+        </span>
+        <button type="button" id="textSmallerBtn" class="text-size-step" title="Smaller text" aria-label="Smaller text">&minus;</button>
+        <span class="text-size-value" id="textSizeValue" aria-live="polite">100%</span>
+        <button type="button" id="textLargerBtn" class="text-size-step" title="Larger text" aria-label="Larger text">+</button>
+        <button type="button" id="textResetBtn" title="Reset" aria-label="Reset">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v4h4"/><path d="M4.4 8A6.5 6.5 0 1 1 3.6 11.5"/></svg>
+        </button>
+      </div>
       </div>
       <div class="chat-scroll-wrap" id="chatScrollWrap">
         <div class="chat-viewport" id="chatViewport">

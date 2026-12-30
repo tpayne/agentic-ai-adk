@@ -80,7 +80,7 @@ const makeEl = (id) => {{
     value: "",
     textContent: "",
     innerHTML: "",
-    style: {{}},
+    style: {{ setProperty() {{}} }},
     dataset: {{}},
     disabled: false,
     open: false,
@@ -199,7 +199,7 @@ const makeEl = (id) => {{
   const classSet = new Set();
   const node = {{
     id, hidden: startHidden.has(id), value: "", textContent: "", innerHTML: "",
-    style: {{}}, dataset: {{}}, disabled: false, open: false, returnValue: "", children: [],
+    style: {{ setProperty() {{}} }}, dataset: {{}}, disabled: false, open: false, returnValue: "", children: [],
     classList: {{
       add: (...c) => c.forEach((x) => classSet.add(x)),
       remove: (...c) => c.forEach((x) => classSet.delete(x)),

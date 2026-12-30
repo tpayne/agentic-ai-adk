@@ -149,6 +149,10 @@
     connectionStatus: document.getElementById("connectionStatus"),
     topbarStatus: document.getElementById("topbarStatus"),
     pipelineBar: document.getElementById("pipelineBar"),
+    textSmallerBtn: document.getElementById("textSmallerBtn"),
+    textSizeValue: document.getElementById("textSizeValue"),
+    textResetBtn: document.getElementById("textResetBtn"),
+    textLargerBtn: document.getElementById("textLargerBtn"),
     pipelineLabel: document.getElementById("pipelineLabel"),
     pipelineLabelText: document.getElementById("pipelineLabelText"),
     pipelineBarState: document.getElementById("pipelineBarState"),
@@ -2134,6 +2138,8 @@
         return { fill: `rgb(${red},${green},${blue})`, text: ratio > 0.58 ? "#fff" : "#172554" };
       };
 
+      // The palest blue is the page's own color, so those cells need an edge.
+      const cellOutline = colorScale === "rag" || colorScale === "confidence" ? "" : ' stroke="var(--chart-grid, #a3aabd)"';
       const cells = values.map((row, rowIndex) => row.map((value, columnIndex) => {
         const { fill, text: textFill } = cellStyle(value);
         const cellX = left + columnIndex * cellWidth;
@@ -2141,7 +2147,7 @@
         const customText = cellLabels && Array.isArray(cellLabels[rowIndex]) && cellLabels[rowIndex][columnIndex] != null
           ? String(cellLabels[rowIndex][columnIndex])
           : value === null ? "—" : numberText(value);
-        return `<rect x="${cellX}" y="${cellY}" width="${cellWidth - 3}" height="${cellHeight - 3}" rx="4" fill="${fill}"><title>${safeText(rows[rowIndex])}, ${safeText(columns[columnIndex])}: ${safeText(customText)}</title></rect>` +
+        return `<rect x="${cellX}" y="${cellY}" width="${cellWidth - 3}" height="${cellHeight - 3}" rx="4" fill="${fill}"${cellOutline}><title>${safeText(rows[rowIndex])}, ${safeText(columns[columnIndex])}: ${safeText(customText)}</title></rect>` +
           `<text x="${cellX + (cellWidth - 3) / 2}" y="${cellY + 20}" text-anchor="middle" fill="${textFill}" font-size="10.5" font-weight="600">${safeText(trunc(customText, 12))}</text>`;
       }).join("")).join("");
       const columnLabels = columns.map((column, index) => {
@@ -2256,7 +2262,7 @@
       } else {
         const endPt = arcPt(chart.value);
         trackSvg =
-          `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${centerX + radius} ${centerY}" fill="none" stroke="var(--border, #dbeafe)" stroke-width="26" stroke-linecap="round"/>` +
+          `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${centerX + radius} ${centerY}" fill="none" stroke="var(--edge, #b9bfd0)" stroke-width="26" stroke-linecap="round"/>` +
           `<path d="M${centerX - radius} ${centerY} A${radius} ${radius} 0 0 1 ${endPt.x.toFixed(1)} ${endPt.y.toFixed(1)}" fill="none" stroke="var(--accent, #2563eb)" stroke-width="26" stroke-linecap="round"/>`;
       }
 
@@ -2324,14 +2330,14 @@
           const p = pt(i, rv);
           return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
         }).join(" ");
-        webSvg += `<polygon points="${poly}" fill="none" class="chart-gridline"/>` +
+        webSvg += `<polygon points="${poly}" fill="none" class="chart-webline"/>` +
           `<text x="${cx + 4}" y="${(cy - (R * r) / rings + 3).toFixed(1)}" class="chart-ring-label">${safeText(numberText(rv))}</text>`;
       }
       const spokesSvg = axes.map((label, i) => {
         const p = pt(i, maxVal);
         const lp = pt(i, maxVal * 1.2, false);
         const anchor = Math.abs(lp.x - cx) < 12 ? "middle" : (lp.x > cx ? "start" : "end");
-        return `<line x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" class="chart-gridline"/>` +
+        return `<line x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}" class="chart-webline"/>` +
           `<text x="${lp.x.toFixed(1)}" y="${(lp.y + 4).toFixed(1)}" text-anchor="${anchor}" class="chart-axis-label" font-weight="600">${safeText(trunc(label, 20))}</text>`;
       }).join("");
       const polySvg = series.map((s, sIdx) => {
@@ -2605,8 +2611,8 @@
         const accent = CHART_PALETTE[idx % CHART_PALETTE.length];
         const bgTint = idx % 2 === 0 ? "rgba(148,163,184,0.07)" : "rgba(148,163,184,0.13)";
         lanesSvg +=
-          `<rect x="${pad}" y="${ly}" width="${width - pad * 2}" height="${laneH}" fill="${bgTint}" stroke="var(--border, #cbd5e1)" stroke-width="1"/>` +
-          `<rect x="${pad}" y="${ly}" width="${laneHeaderW - pad}" height="${laneH}" fill="${accent}" fill-opacity="0.14" stroke="var(--border, #cbd5e1)" stroke-width="1"/>` +
+          `<rect x="${pad}" y="${ly}" width="${width - pad * 2}" height="${laneH}" fill="${bgTint}" stroke="var(--chart-grid, #a3aabd)" stroke-width="1"/>` +
+          `<rect x="${pad}" y="${ly}" width="${laneHeaderW - pad}" height="${laneH}" fill="${accent}" fill-opacity="0.14" stroke="var(--chart-grid, #a3aabd)" stroke-width="1"/>` +
           `<rect x="${pad}" y="${ly}" width="5" height="${laneH}" fill="${accent}"/>`;
         const wLines = wrapLines(lane, 16, 3);
         const startY = ly + laneH / 2 - ((wLines.length - 1) * 13) / 2 + 4;
@@ -6588,7 +6594,7 @@
         width: 100%; height: 100%; display: flex; flex-direction: column;
         justify-content: center; overflow: hidden; line-height: 1.3; font-family: ${fontFamily};
       }
-      .gantt-gridline { stroke: ${border}; stroke-width: 1; }
+      .gantt-gridline { stroke: #a3aabd; stroke-width: 1; }
       .gantt-axis-label { font-size: 10px; fill: ${textFaint}; }
       .gantt-row-label { font-size: 11px; fill: ${text}; font-family: ${fontFamily}; }
       .gantt-row-label-summary { font-weight: 700; }
@@ -7305,6 +7311,40 @@
     scrollToBottom();
     updateJumpToLatestVisibility();
   });
+
+  // Text size of the chat, in percent. Remembered in this browser.
+  const TEXT_SIZES = [80, 90, 100, 110, 125, 150, 175, 200];
+
+  function applyTextSize(size) {
+    const index = TEXT_SIZES.includes(size) ? TEXT_SIZES.indexOf(size) : TEXT_SIZES.indexOf(100);
+    state.textSize = TEXT_SIZES[index];
+    el.chatContainer.style.setProperty("--chat-zoom", String(state.textSize / 100));
+    el.textSizeValue.textContent = `${state.textSize}%`;
+    el.textResetBtn.disabled = state.textSize === 100;
+    el.textSmallerBtn.disabled = index === 0;
+    el.textLargerBtn.disabled = index === TEXT_SIZES.length - 1;
+  }
+
+  function changeTextSize(size) {
+    // Keep the message being read where it is.
+    const top = el.chatScroll.getBoundingClientRect().top;
+    const wasNearBottom = isNearChatBottom();
+    const row = [...el.chatContainer.children].find((node) => node.getBoundingClientRect().bottom > top);
+    const before = row && row.getBoundingClientRect();
+    applyTextSize(size);
+    saveState({ textSize: state.textSize });
+    if (row && !wasNearBottom) {
+      const after = row.getBoundingClientRect();
+      const readTo = before.height ? (top - before.top) / before.height : 0;
+      el.chatScroll.scrollTop += after.top + readTo * after.height - top;
+    }
+    finishScrollUpdate(wasNearBottom);
+  }
+
+  el.textSmallerBtn.addEventListener("click", () => changeTextSize(TEXT_SIZES[TEXT_SIZES.indexOf(state.textSize) - 1]));
+  el.textLargerBtn.addEventListener("click", () => changeTextSize(TEXT_SIZES[TEXT_SIZES.indexOf(state.textSize) + 1]));
+  el.textResetBtn.addEventListener("click", () => changeTextSize(100));
+  applyTextSize(state.textSize);
 
   function formatTime(date) {
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -8330,7 +8370,8 @@
       .chart-value { fill: #0f172a; font-family: sans-serif; font-size: 10px; }
       .chart-donut-center { fill: #0f172a; font-family: sans-serif; font-size: 16px; font-weight: 700; }
       .chart-gauge-value { fill: #0f172a; font-family: sans-serif; font-size: 32px; font-weight: 700; }
-      .chart-gridline { stroke: #e2e8f0; stroke-width: 1; }
+      .chart-gridline { stroke: #a3aabd; stroke-width: 1; }
+      .chart-webline { stroke: #868ea4; stroke-width: 1; }
     `;
     clone.insertBefore(styleEl, clone.firstChild);
     const xml = new XMLSerializer().serializeToString(clone);

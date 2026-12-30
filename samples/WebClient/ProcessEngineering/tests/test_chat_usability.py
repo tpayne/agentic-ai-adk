@@ -162,6 +162,28 @@ def test_only_a_click_opens_a_section_and_the_choice_is_remembered():
                    [{"history": True, "session": True}, {"history": False, "session": True}]]
 
 
+def test_text_size_steps_stop_at_the_ends_reset_and_are_remembered():
+    out = _run("""
+      const click = {}; const saved = []; let zoom;
+      const button = (name) => ({ setAttribute() {}, addEventListener: (_, fn) => { click[name] = fn; } });
+      const el = { textSmallerBtn: button("down"), textResetBtn: button("reset"), textLargerBtn: button("up"), textSizeValue: {},
+        chatContainer: { children: [], style: { setProperty: (_, v) => { zoom = v; } } },
+        chatScroll: { getBoundingClientRect: () => ({ top: 0 }) } };
+      const state = { textSize: 175 }; const saveState = (patch) => saved.push(patch.textSize);
+      const isNearChatBottom = () => true; const finishScrollUpdate = () => {};
+      const now = () => [zoom, el.textSizeValue.textContent, el.textSmallerBtn.disabled, el.textLargerBtn.disabled, el.textResetBtn.disabled];
+    """ + _between("  const TEXT_SIZES = [", "  function formatTime(date) {") + """
+      const log = [now()];
+      click.up(); log.push(now());
+      click.reset(); log.push(now());
+      click.down(); click.down(); log.push(now());
+      applyTextSize(undefined); log.push(now());
+      console.log(JSON.stringify([log, saved]));""")
+    assert out == [[["1.75", "175%", False, False, False], ["2", "200%", False, True, False],
+                    ["1", "100%", False, False, True], ["0.8", "80%", True, False, False],
+                    ["1", "100%", False, False, True]], [200, 100, 90, 80]]
+
+
 def test_a_reloaded_chat_opens_at_its_latest_message():
     out = _run("""
       const log = []; const app = { hidden: true, removeAttribute() {} }; const el = { app };

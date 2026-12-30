@@ -405,3 +405,35 @@ def test_chart_json_with_doubled_braces_still_renders():
         assert "<svg" in html and "chart-error" not in html
     assert out["parsed"] == [nested] * 3
     assert "Invalid chart JSON" in out["broken"]
+
+
+def test_chart_lines_stand_out_from_the_page_in_both_themes():
+    from pathlib import Path
+    import re
+
+    css = (Path(__file__).resolve().parents[1] / "public" / "style.css").read_text(encoding="utf-8")
+
+    def luminance(color):
+        parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        parts = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+    def contrast(a, b):
+        high, low = sorted((luminance(a), luminance(b)), reverse=True)
+        return (high + 0.05) / (low + 0.05)
+
+    themes = [re.findall(rf"^ +{name}: (#[0-9a-f]{{6}});", css, re.M) for name in ("--bg", "--chart-grid", "--chart-web")]
+    assert [len(values) for values in themes] == [3, 3, 3]  # light, dark, system dark
+    for page, grid, web in zip(*themes):
+        assert contrast(page, grid) >= 2
+        assert contrast(page, web) >= 3
+
+
+def test_expanded_charts_keep_their_styles():
+    """The Expand dialog moves the SVG out of .markdown-chart."""
+    from pathlib import Path
+    import re
+
+    css = (Path(__file__).resolve().parents[1] / "public" / "style.css").read_text(encoding="utf-8")
+    for name in ("axis-label", "ring-label", "value", "donut-center", "gauge-value", "gridline", "webline", "legend-text"):
+        assert re.search(rf"^\.chart-{name} \{{", css, re.M), name
