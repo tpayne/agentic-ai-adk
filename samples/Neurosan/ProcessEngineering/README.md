@@ -161,11 +161,14 @@ More examples — including business process documents and diagrams — are in [
 
 A few views from [`samples/WebClient/ProcessEngineering`](../../WebClient/ProcessEngineering/README.md), the browser chat UI that talks to either this or the ADK backend:
 
+**Chat** — replies with inline charts, the pipeline in use, and a text size control.
+![Chat tab](./images/WebClient/Image008.png)
+
 **Agent Network** — a live graph of which agents were invoked this turn; click any node for its own invocation history and per-call token/cost detail.
 ![Agent Network tab](./images/WebClient/Image005.png)
 
-**Process / Design** — the generated process or design JSON, browsable as a collapsible tree.
-![Process / Design tab](./images/WebClient/Image006.png)
+**Artefact Browser** — the generated process, design or other artefact JSON, browsable as a collapsible tree.
+![Artefact Browser tab](./images/WebClient/Image006.png)
 
 **Token Usage** — per-turn token counts and estimated session cost.
 ![Token Usage tab](./images/WebClient/Image007.png)
