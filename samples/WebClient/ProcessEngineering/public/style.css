@@ -2384,7 +2384,6 @@ input[type="range"]:disabled {
   background: var(--bubble-agent-bg);
   color: var(--bubble-agent-text);
   border: 1px solid var(--bubble-agent-border);
-  border-bottom-left-radius: 4px;
 }
 
 .message-row.agent .bubble.chat-response-resizable {
@@ -2399,12 +2398,10 @@ input[type="range"]:disabled {
   background: var(--danger-soft);
   color: var(--danger);
   border: 1px solid var(--danger-soft);
-  border-bottom-left-radius: 4px;
 }
 
 .message-row.stopped .bubble {
   border: 1px dashed var(--border-strong);
-  border-bottom-left-radius: 4px;
 }
 
 .stopped-badge {
