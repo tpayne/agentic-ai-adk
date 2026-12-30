@@ -43,10 +43,13 @@
   --shadow-sm: 0 1px 2px rgba(20, 22, 30, 0.06);
   --shadow-md: 0 8px 24px rgba(20, 22, 30, 0.10);
   --shadow-lg: var(--shadow-md);
-  /* Slightly raised edge for the chat bubbles and the composer: a light top line plus a soft drop.
-     On dark backgrounds the top line does most of the work, since shadows barely show there. */
-  --raised: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 2px rgba(20, 22, 30, 0.08), 0 3px 8px rgba(20, 22, 30, 0.08);
-  --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 3px rgba(20, 22, 30, 0.10), 0 5px 14px rgba(20, 22, 30, 0.11);
+  /* Raised edge for the chat bubbles and the composer: a light top line, a solid edge that is
+     thicker below than at the sides
+     (--edge; lighter than the page in dark mode, where a dark one would vanish) and a soft drop. */
+  --edge: #b9bfd0;
+  --edge-user: #3440b8;
+  --raised: inset 0 1px 0 rgba(255, 255, 255, 0.40), 0 1px 0 2px var(--edge), 0 6px 14px rgba(20, 22, 30, 0.12);
+  --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.40), 0 2px 0 2px var(--edge), 0 8px 20px rgba(20, 22, 30, 0.14);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
@@ -89,8 +92,10 @@
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.5);
-  --raised: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.40), 0 3px 8px rgba(0, 0, 0, 0.30);
-  --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 1px 3px rgba(0, 0, 0, 0.45), 0 5px 14px rgba(0, 0, 0, 0.36);
+  --edge: #474b5c;
+  --edge-user: #3a45b5;
+  --raised: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 2px var(--edge), 0 6px 14px rgba(0, 0, 0, 0.50);
+  --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 0 2px var(--edge), 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -117,8 +122,10 @@
     --warning-soft: #3a2f19;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
     --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.5);
-    --raised: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.40), 0 3px 8px rgba(0, 0, 0, 0.30);
-    --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 1px 3px rgba(0, 0, 0, 0.45), 0 5px 14px rgba(0, 0, 0, 0.36);
+    --edge: #474b5c;
+    --edge-user: #3a45b5;
+    --raised: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 2px var(--edge), 0 6px 14px rgba(0, 0, 0, 0.50);
+    --raised-strong: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 0 2px var(--edge), 0 8px 20px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -2370,7 +2377,7 @@ input[type="range"]:disabled {
 .message-row.user .bubble {
   background: var(--bubble-user-bg);
   color: var(--bubble-user-text);
-  border-bottom-right-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 0 2px var(--edge-user), 0 6px 14px rgba(20, 22, 30, 0.18);
 }
 
 .message-row.agent .bubble {
@@ -2981,7 +2988,8 @@ dialog.visual-lightbox::backdrop {
 
 .composer-inner:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft), var(--raised-strong);
+  /* The edge comes first so the focus ring does not paint over it: the box has focus by default. */
+  box-shadow: 0 2px 0 2px var(--accent), 0 0 0 5px var(--accent-soft), var(--raised-strong);
 }
 
 .composer-input {
