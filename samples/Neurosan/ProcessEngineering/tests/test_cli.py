@@ -991,10 +991,10 @@ class TestChatSessionSendStreaming:
         session.session = _LongJobSession()
         events = list(session.send_streaming("hello"))
         assert [e["status"] for e in events] == [
-            "job_started", "progress", "job_finished", "progress", "delta", "done",
+            "pipeline", "job_started", "progress", "job_finished", "progress", "delta", "done",
         ]
-        assert events[0]["job"] == "portfolio_backlog"
-        assert events[0]["estimated_seconds"] > 0
+        assert events[1]["job"] == "portfolio_backlog"
+        assert events[1]["estimated_seconds"] > 0
 
     def test_no_duplicate_delta_for_an_unchanged_compiled_answer(self):
         class _RepeatingSession:
@@ -1629,6 +1629,7 @@ class TestArtifactRoute:
         client = self._build_client(monkeypatch, tmp_path)
         resp = client.get("/status")
         assert resp.status_code == 200
+        assert resp.get_json() == {"status": "live", "backend": "ns"}
 
     def test_a_session_scoped_file_is_found_via_the_session_id_query_param(self, monkeypatch, tmp_path):
         # Regression test: the web client tracks its own session id in JS

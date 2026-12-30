@@ -110,14 +110,14 @@
     <section class="sidebar-section">
       <h2 class="sidebar-heading">Connection</h2>
 
-      <label class="field">
-        <span class="field-label">Backend</span>
+      <div class="field" role="group" aria-labelledby="backendLabel">
+        <span class="field-label" id="backendLabel">Backend</span>
         <div class="preset-row">
           <button type="button" class="preset-btn" data-preset="adk">ADK</button>
           <button type="button" class="preset-btn" data-preset="ns" title="Neuro-SAN">Neuro-SAN</button>
           <button type="button" class="preset-btn" data-preset="custom">Custom</button>
         </div>
-      </label>
+      </div>
 
       <label class="field">
         <span class="field-label">Base URL</span>
@@ -248,7 +248,8 @@
       </div>
     </header>
 
-    <nav class="tabbar" id="tabbar" role="tablist">
+    <nav class="tabbar" id="tabbar">
+      <div class="tab-scroll" role="tablist">
       <button type="button" class="tab-btn active" data-tab="chat" role="tab" aria-selected="true">Chat</button>
       <button type="button" class="tab-btn" data-tab="network" role="tab" aria-selected="false">
         Agent Network
@@ -261,6 +262,7 @@
         Server Logs
         <span class="tab-badge" id="logsTabBadge" hidden>0</span>
       </button>
+      </div>
 
       <div class="tab-visibility-menu" id="tabVisibilityMenu">
         <button type="button" class="tab-visibility-btn" id="tabVisibilityBtn" aria-haspopup="true" aria-expanded="false" title="Customize visible tabs">
@@ -312,6 +314,14 @@
     </nav>
 
     <div class="tab-panel" id="chatTabPanel" role="tabpanel">
+      <div class="pipeline-bar" id="pipelineBar" role="status">
+        <span class="pipeline-bar-caption">Pipeline</span>
+        <span class="pipeline-label" id="pipelineLabel">
+          <span class="pipeline-label-dot" aria-hidden="true"></span>
+          <span id="pipelineLabelText">None yet</span>
+        </span>
+        <span class="pipeline-bar-state" id="pipelineBarState"></span>
+      </div>
       <div class="chat-scroll-wrap" id="chatScrollWrap">
         <div class="chat-viewport" id="chatViewport">
           <div class="chat-scroll" id="chatScroll">

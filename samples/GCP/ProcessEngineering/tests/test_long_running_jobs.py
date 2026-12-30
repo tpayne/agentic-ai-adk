@@ -88,7 +88,7 @@ def test_stream_turn_emits_the_announcement(monkeypatch):
     events = queue.Queue()
     asyncio.run(agent._stream_chat_turn("u", "s", "hello", events))
     statuses = [e["status"] for e in iter(events.get, None)]
-    assert statuses == ["job_started", "progress", "delta", "done"]
+    assert statuses == ["pipeline", "job_started", "progress", "delta", "done"]
 
 
 def test_missing_gantt_is_built_from_the_saved_backlog(monkeypatch):

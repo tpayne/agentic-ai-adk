@@ -517,7 +517,7 @@ The service exposes the following route groups (and automatically serves the sta
 | `DELETE` | `/chat/<session_id>` | Drop a session's server-side DB state and delete `output/<session_id>/`. |
 | `GET` | `/logs` | Retrieve recent server-side session logs (scoped by cookie or `?session_id=`). |
 | `GET` | `/chat/<session_id>/logs` | Retrieve server-side execution logs for a specific session. |
-| `GET` | `/status` | Liveness probe — reports `{"status": "live", "model": "..."}`. |
+| `GET` | `/status` | Liveness probe — reports `{"status": "live", "backend": "adk", "model": "..."}`. |
 
 #### Artifacts & Downloads
 
@@ -660,6 +660,10 @@ data: {"status": "done", "response": "Here's a **3-step onboarding process**:\n\
 - `"progress"` events report which sub-agent is currently active, or which tool it's calling --
   useful for showing the user something is actually happening during a long multi-agent turn
   instead of total silence.
+- `"pipeline"` events say which pipeline the turn is now working with:
+  `{"status": "pipeline", "pipeline": "finops", "label": "FinOps Assessment"}`. One is sent for each
+  change within a turn, and none when the front-man answers by itself. It comes from the real routing
+  (`process_agents/common/active_pipeline.py`). The web client shows it as a colored label.
 - `"job_started"` / `"job_finished"` events announce a job expected to be slow:
   `{"status": "job_started", "job": "Portfolio_Backlog_Pipeline", "label": "...", "text": "...",
   "estimated_seconds": 240, "estimate_basis": "default"}`. The estimate is the median of that job's

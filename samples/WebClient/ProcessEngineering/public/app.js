@@ -148,6 +148,10 @@
     connectBtn: document.getElementById("connectBtn"),
     connectionStatus: document.getElementById("connectionStatus"),
     topbarStatus: document.getElementById("topbarStatus"),
+    pipelineBar: document.getElementById("pipelineBar"),
+    pipelineLabel: document.getElementById("pipelineLabel"),
+    pipelineLabelText: document.getElementById("pipelineLabelText"),
+    pipelineBarState: document.getElementById("pipelineBarState"),
 
     sessionIdLabel: document.getElementById("sessionIdLabel"),
     newChatBtn: document.getElementById("newChatBtn"),
@@ -418,6 +422,12 @@
   // New chat" (unlike transcript/network/usage) -- what you typed is still
   // useful to recall even after starting a fresh chat to try it again.
   state.commandHistory = [];
+
+  // The pipeline this chat last worked with, as {id, label}, or null when
+  // none is known. Only ever set from the backend's own "pipeline" stream
+  // events (its real routing), never guessed from message text. Saved with
+  // the chat in SESSION_HISTORY_KEY, so reopening a chat brings it back.
+  state.pipeline = null;
 
   // The Agent Network tab's data -- built ENTIRELY from "progress" SSE
   // events (see streamChat/sendMessage), since those are the only events
@@ -882,11 +892,38 @@
   // ---------------------------------------------------------------
   // Connection settings
   // ---------------------------------------------------------------
-  function setPreset(name) {
+  function pageOrigin() {
+    const loc = typeof window !== "undefined" ? window.location : null;
+    return loc && loc.protocol && loc.protocol.startsWith("http") ? loc.origin : null;
+  }
+
+  function highlightPreset(name) {
     state.preset = name;
-    el.presetBtns.forEach((btn) => btn.classList.toggle("active", btn.dataset.preset === name));
-    if (name !== "custom" && PRESETS[name]) {
-      el.baseUrlInput.value = PRESETS[name].baseUrl;
+    el.presetBtns.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.preset === name);
+      btn.setAttribute("aria-pressed", String(btn.dataset.preset === name));
+    });
+  }
+
+  // The address behind a preset button: the page's own backend when that is
+  // the kind asked for (it may run on any port), else the documented default.
+  function presetBaseUrl(name) {
+    return state.pageBackend === name && pageOrigin() ? pageOrigin() : PRESETS[name].baseUrl;
+  }
+
+  // Requests go to the address in the field, so picking a backend connects
+  // right away: "Connected" must never describe a previous address.
+  function setPreset(name) {
+    if (state.isSending) {
+      toast("Wait for the current response to finish before switching backends.");
+      return;
+    }
+    highlightPreset(name);
+    if (PRESETS[name]) {
+      el.baseUrlInput.value = presetBaseUrl(name);
+      connect();
+    } else {
+      el.baseUrlInput.focus();
     }
   }
 
@@ -895,36 +932,22 @@
   });
 
   el.baseUrlInput.addEventListener("input", () => {
-    // Manually editing the URL always implies "custom", regardless of
-    // which preset button was last clicked.
-    const matchesPreset = Object.entries(PRESETS).find(([, p]) => p.baseUrl === el.baseUrlInput.value);
-    setPreset(matchesPreset ? matchesPreset[0] : "custom");
+    const match = Object.keys(PRESETS).find((name) => presetBaseUrl(name) === currentBaseUrl());
+    highlightPreset(match || "custom");
+    setStatus("unknown", "Not connected");
+  });
+  el.baseUrlInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") connect();
   });
 
   el.toggleKeyVisibility.addEventListener("click", () => {
     el.apiKeyInput.type = el.apiKeyInput.type === "password" ? "text" : "password";
   });
 
-  function detectInitialOrigin() {
-    if (typeof window !== "undefined" && window.location && window.location.protocol && window.location.protocol.startsWith("http")) {
-      const origin = window.location.origin;
-      if (origin === PRESETS.adk.baseUrl) return { preset: "adk", baseUrl: origin };
-      if (origin === PRESETS.ns.baseUrl) return { preset: "ns", baseUrl: origin };
-      return { preset: "custom", baseUrl: origin };
-    }
-    return { preset: "adk", baseUrl: PRESETS.adk.baseUrl };
-  }
-
+  // Always the address shown in the sidebar. An empty field means the page's
+  // own backend, or the ADK default for a page opened as a file.
   function currentBaseUrl() {
-    if (typeof window !== "undefined" && window.location && window.location.protocol && window.location.protocol.startsWith("http")) {
-      const origin = window.location.origin;
-      const customUrl = (el.baseUrlInput?.value || "").trim().replace(/\/+$/, "");
-      if (state.preset === "custom" && customUrl && customUrl !== origin) {
-        return customUrl;
-      }
-      return origin;
-    }
-    return (el.baseUrlInput?.value || "").trim().replace(/\/+$/, "") || PRESETS.adk.baseUrl;
+    return (el.baseUrlInput?.value || "").trim().replace(/\/+$/, "") || pageOrigin() || PRESETS.adk.baseUrl;
   }
 
   function authHeaders() {
@@ -982,8 +1005,10 @@
     el.connectBtn.disabled = true;
     try {
       const res = await fetch(`${baseUrl}/status`, { method: "GET" });
+      if (baseUrl !== currentBaseUrl()) return; // the address changed meanwhile
       if (res.ok) {
         setStatus("connected", "Connected");
+        el.baseUrlInput.value = baseUrl;
         saveState({ baseUrl, apiKey: el.apiKeyInput.value, preset: state.preset });
         // The ADK backend reports its one statically-configured model here
         // (see GET /status's own docstring); neuro-san does not, since it
@@ -991,6 +1016,13 @@
         // instead picked up per-turn from usage.model (see recordUsageTurn).
         const body = await res.json().catch(() => ({}));
         if (body && body.model) setDetectedModel(body.model);
+        // Highlight the backend that really answered. An older one that does
+        // not say which it is leaves the choice as it was.
+        if (body && PRESETS[body.backend]) {
+          highlightPreset(body.backend);
+          if (baseUrl === pageOrigin()) state.pageBackend = body.backend;
+          saveState({ preset: state.preset, pageBackend: state.pageBackend });
+        }
 
         // Re-verify SSO gate whenever connecting or switching backend URLs
         const ssoCheck = await checkSSOProviders();
@@ -1007,7 +1039,7 @@
         setStatus("error", `Unreachable (${res.status})`);
       }
     } catch (err) {
-      setStatus("error", "Unreachable");
+      if (baseUrl === currentBaseUrl()) setStatus("error", "Unreachable");
     } finally {
       el.connectBtn.disabled = false;
     }
@@ -1061,6 +1093,47 @@
     }
   }
 
+  // ---------------------------------------------------------------
+  // Active pipeline label
+  // ---------------------------------------------------------------
+  // Pipelines with a color of their own in style.css. One the backend adds
+  // later still shows its name, in the plain style.
+  const PIPELINE_COLOR_IDS = new Set([
+    "process", "design", "enterprise_architecture", "cloudarch", "cloudarch_iac", "itsm",
+    "itsm_maturity", "finops", "c2m2", "nist_csf", "requirements", "proposal_response",
+    "test_specification", "portfolio_backlog", "project_plan", "documents",
+  ]);
+
+  // Accepts a stream event ({pipeline, label}) or a saved entry ({id, label}).
+  function normalizePipeline(value) {
+    const id = value && (value.pipeline || value.id);
+    const label = value && value.label;
+    if (typeof id !== "string" || typeof label !== "string" || !id || !label.trim()) return null;
+    return { id, label: label.trim() };
+  }
+
+  function setActivePipeline(value, { working = false } = {}) {
+    const pipeline = normalizePipeline(value);
+    state.pipeline = pipeline;
+    el.pipelineLabelText.textContent = pipeline ? pipeline.label : "None yet";
+    el.pipelineLabel.classList.toggle("known", Boolean(pipeline));
+    if (pipeline && PIPELINE_COLOR_IDS.has(pipeline.id)) {
+      el.pipelineLabel.dataset.pipeline = pipeline.id;
+    } else {
+      delete el.pipelineLabel.dataset.pipeline;
+    }
+    const isWorking = Boolean(pipeline) && working;
+    el.pipelineBar.classList.toggle("working", isWorking);
+    el.pipelineBarState.textContent = isWorking ? "Working…" : "";
+    if (!pipeline) {
+      el.pipelineBar.title = "Shows which group of agents is handling this chat, once a request is routed to one.";
+    } else if (isWorking) {
+      el.pipelineBar.title = `${pipeline.label} is working on your request.`;
+    } else {
+      el.pipelineBar.title = `${pipeline.label} is the last pipeline this chat worked with.`;
+    }
+  }
+
   // Shared by newChat/deleteSession below -- clears everything runtime-only
   // and local to THIS client (transcript, network graph, usage history),
   // never persisted across a reload anyway (see loadState/saveState). Does
@@ -1077,6 +1150,7 @@
   function clearLocalChatState({ preserveDraftMarkers = false } = {}) {
     revokeAllInlineArtifactBlobUrls();
     setSessionId(null);
+    setActivePipeline(null);
     el.chatContainer.innerHTML = "";
     el.chatContainer.appendChild(el.emptyState);
     el.emptyState.style.display = "";
@@ -1299,6 +1373,7 @@
       lastActiveAt: Date.now(),
       transcript: state.transcript.map((t) => copyTranscriptEntry(t, t.timestamp)),
       markers: serializeMarkersForStorage(state.markers),
+      pipeline: state.pipeline,
     };
     const next = sessions.filter((s) => s.sessionId !== state.sessionId);
     next.push(entry);
@@ -1464,6 +1539,7 @@
 
     clearLocalChatState({ preserveDraftMarkers: true });
     setSessionId(sessionId);
+    setActivePipeline(entry.pipeline);
     replayTranscriptIntoView(entry.transcript || [], entry.markers || []);
     renderSessionHistoryList();
   }
@@ -1478,6 +1554,7 @@
   function restoreSessionOnLoad(sessionId) {
     const entry = loadSessionHistory().find((s) => s.sessionId === sessionId);
     setSessionId(sessionId);
+    setActivePipeline(entry && entry.pipeline);
     if (entry) {
       replayTranscriptIntoView(entry.transcript || [], entry.markers || []);
     }
@@ -3183,6 +3260,7 @@
       const isActive = btn.dataset.tab === name;
       btn.classList.toggle("active", isActive);
       btn.setAttribute("aria-selected", String(isActive));
+      if (isActive) btn.scrollIntoView?.({ block: "nearest", inline: "nearest" }); // the tabs scroll sideways when narrow
     });
     el.chatTabPanel.hidden = name !== "chat";
     el.networkTabPanel.hidden = name !== "network";
@@ -5407,6 +5485,68 @@
     });
     if (result === "picker") toast("Document saved.");
     else if (result === "download") toast("Document downloaded.");
+  }
+
+  // Generated files a reply names, longest name first so that "Report.docx"
+  // is not also found inside "Final_Report.docx".
+  function documentsNamedIn(text, documents) {
+    let rest = String(text || "");
+    return [...documents]
+      .sort((a, b) => b.filename.length - a.filename.length)
+      .filter((doc) => {
+        const name = doc.filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const shortened = rest.replace(new RegExp(`(?<![\\w.-])${name}(?!\\w)`, "g"), " ");
+        const found = shortened !== rest;
+        rest = shortened;
+        return found;
+      })
+      .sort((a, b) => text.indexOf(a.filename) - text.indexOf(b.filename));
+  }
+
+  let documentsRequest = null; // shared by the replies of one reopened chat
+
+  function fetchDocumentsOnce() {
+    if (!documentsRequest) {
+      documentsRequest = fetch(withSessionIdParam(`${currentBaseUrl()}/artifacts/documents`), { headers: { ...authHeaders() } })
+        .then((res) => (res.ok ? res.json() : {}))
+        .then((body) => (Array.isArray(body.documents) ? body.documents : []))
+        .catch(() => [])
+        .finally(() => { documentsRequest = null; });
+    }
+    return documentsRequest;
+  }
+
+  // Download buttons under a reply, only for files the server really has.
+  async function addReplyDownloads(bubble, text) {
+    if (!/\.(docx|pptx|xlsx)\b/i.test(text || "")) return;
+    const documents = documentsNamedIn(text, await fetchDocumentsOnce());
+    if (!documents.length || !bubble.isConnected) return;
+    const wasNearBottom = isNearChatBottom();
+    const list = document.createElement("div");
+    list.className = "reply-downloads";
+    documents.forEach((doc) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "reply-action";
+      button.setAttribute("aria-label", `Download ${doc.filename}`);
+      button.innerHTML = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M10 13l-4-4M10 13l4-4"></path>' +
+        '<path d="M4 15.5v1a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-1"></path></svg>';
+      const name = document.createElement("span");
+      name.textContent = doc.filename;
+      button.appendChild(name);
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await downloadDocument(doc.filename);
+        } finally {
+          button.disabled = false;
+        }
+      });
+      list.appendChild(button);
+    });
+    bubble.after(list);
+    finishScrollUpdate(wasNearBottom);
   }
 
   function renderDocumentsPopover(documents) {
@@ -9209,7 +9349,32 @@
     row.appendChild(col);
     el.chatContainer.appendChild(row);
     finishScrollUpdate(wasNearBottom);
+    if (role === "agent") addReplyDownloads(bubble, text);
     return row;
+  }
+
+  function friendlyError(message) {
+    return message === "An internal error has occurred."
+      ? "Something went wrong on the server. Your message was not lost."
+      : message;
+  }
+
+  // "Try again" and "Open server logs" under a failed turn. Retrying is
+  // always the user's click: a turn can cost money.
+  function addErrorActions(row, retry) {
+    const wasNearBottom = isNearChatBottom();
+    const actions = document.createElement("div");
+    actions.className = "error-actions";
+    [["Try again", retry], ["Open server logs", () => switchTab("logs")]].forEach(([label, action]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "reply-action";
+      button.textContent = label;
+      button.addEventListener("click", action);
+      actions.appendChild(button);
+    });
+    row.querySelector(".bubble").after(actions);
+    finishScrollUpdate(wasNearBottom);
   }
 
   // A turn with no announced job still gets an indicator once it has been
@@ -9340,7 +9505,9 @@
   // Kept deliberately separate from addMessage (which is one-shot: full
   // text, rendered once) since a streaming turn needs to mutate the
   // SAME bubble repeatedly as progress/delta events arrive.
-  function createLiveAgentMessage() {
+  // `retry(rowToRemove)` runs the same request again; the row is passed only
+  // when it holds nothing but the error.
+  function createLiveAgentMessage(retry = null) {
     el.emptyState.style.display = "none";
 
     const row = document.createElement("div");
@@ -9482,6 +9649,7 @@
           col.appendChild(markersSlot);
         }
         finishScrollUpdate(wasNearBottom);
+        addReplyDownloads(bubble, text);
       },
 
       showError(message) {
@@ -9491,8 +9659,10 @@
         replaceProgressNoteWithThinking();
         row.classList.add("error");
         const hasText = bubble.textContent && bubble.textContent.trim().length > 0;
-        bubble.textContent = hasText ? `${bubble.textContent}\n\n⚠ ${message}` : message;
+        const shown = friendlyError(message);
+        bubble.textContent = hasText ? `${bubble.textContent}\n\n⚠ ${shown}` : shown;
         finishScrollUpdate(wasNearBottom);
+        if (retry) addErrorActions(row, () => retry(hasText ? null : row));
       },
 
       // User-initiated stop (see stopCurrentTurn) -- NOT an error, so
@@ -9812,7 +9982,7 @@
     }
   }
 
-  async function sendMessage(text, files) {
+  async function sendMessage(text, files, { isRetry = false } = {}) {
     const baseUrl = currentBaseUrl();
     if (!baseUrl) {
       toast("Set a Base URL and click Connect first.");
@@ -9827,7 +9997,17 @@
     renderSessionHistoryList();
     stopVoiceInputIfActive();
     stopSpeaking();
-    addMessage("user", text, { isMarkdown: true, attachmentNames: (files || []).map((f) => f.name) });
+    // Only the latest failure can be retried.
+    el.chatContainer.querySelectorAll(".error-actions").forEach((node) => node.remove());
+    if (!isRetry) {
+      addMessage("user", text, { isMarkdown: true, attachmentNames: (files || []).map((f) => f.name) });
+    }
+    const retry = (failedRow) => {
+      if (state.isSending) return;
+      if (failedRow) failedRow.remove();
+      sendMessage(text, files, { isRetry: true });
+    };
+    state.turnBaseUrl = baseUrl;
     beginNetworkTurn(text);
     el.sendBtn.disabled = true;
     el.sendBtn.hidden = true;
@@ -9835,7 +10015,7 @@
     el.stopBtn.disabled = false;
     el.messageInput.contentEditable = "false";
 
-    const live = createLiveAgentMessage();
+    const live = createLiveAgentMessage(retry);
     let gotAnyEvent = false;
     let sawDone = false;
 
@@ -9858,6 +10038,8 @@
           live.setProgress(event.origin, event.text || "");
           recordInvocation(event.origin, event.text);
           renderNetwork();
+        } else if (event.status === "pipeline") {
+          setActivePipeline(event, { working: true });
         } else if (event.status === "job_started") {
           live.startJob(event);
         } else if (event.status === "job_finished") {
@@ -9894,6 +10076,7 @@
         live.row.remove();
         try {
           const data = await postChat(baseUrl, text, files, requestedSessionId);
+          setActivePipeline(null); // this endpoint does not say which pipeline answered
           if (data.status === "ok") {
             if (requestedSessionId && data.session_id !== requestedSessionId) {
               throw new Error(
@@ -9909,10 +10092,12 @@
             addMessage("agent", data.response || "(The assistant didn't return a reply for this turn. Please try again.)", { isMarkdown: true });
             recordUsageTurn(data.usage, text);
           } else {
-            addMessage("error", data.error || "The backend returned an error.");
+            const row = addMessage("error", friendlyError(data.error || "The backend returned an error."));
+            addErrorActions(row, () => retry(row));
           }
         } catch (fallbackErr) {
-          addMessage("error", `Couldn't reach the backend: ${fallbackErr.message || fallbackErr}`);
+          const row = addMessage("error", `Couldn't reach the backend: ${friendlyError(fallbackErr.message || String(fallbackErr))}`);
+          addErrorActions(row, () => retry(row));
         }
       } else {
         // Died mid-stream after already showing partial text -- don't
@@ -9922,6 +10107,8 @@
       }
     } finally {
       endNetworkTurn();
+      setActivePipeline(state.pipeline);
+      if (state.sessionId) syncCurrentSessionToHistory(); // a failed turn records no reply, but may have changed pipeline
       state.isSending = false;
       el.newChatBtn.disabled = false;
       el.deleteSessionBtn.disabled = !state.sessionId;
@@ -9945,7 +10132,7 @@
   // and risking a race against that event actually arriving.
   async function stopCurrentTurn() {
     el.stopBtn.disabled = true; // avoid a duplicate POST on a double-click
-    const baseUrl = currentBaseUrl();
+    const baseUrl = state.turnBaseUrl || currentBaseUrl(); // the address may have been edited since
     if (!baseUrl || !state.sessionId) return;
     try {
       await fetch(`${baseUrl}/chat/${encodeURIComponent(state.sessionId)}/stop`, {
@@ -10812,8 +10999,11 @@
       el.loginScreen.setAttribute("aria-hidden", "true");
     }
     if (el.app) {
+      const wasHidden = el.app.hidden;
       el.app.hidden = false;
       el.app.removeAttribute("aria-hidden");
+      // A chat restored while the app was hidden could not scroll yet.
+      if (wasHidden) finishScrollUpdate(true);
     }
     updateTabVisibilityUI();
     renderSSOUserState();
@@ -11342,15 +11532,11 @@
         });
       }
 
-      const detected = detectInitialOrigin();
-      const effectivePreset = state.preset && (PRESETS[state.preset] || state.preset === "custom")
-        ? state.preset
-        : detected.preset;
-      const effectiveBaseUrl = state.baseUrl || detected.baseUrl;
-
-      el.baseUrlInput.value = effectiveBaseUrl;
+      // The last address that connected, else the page's own backend.
+      // connect() below then highlights the backend that answers there.
+      el.baseUrlInput.value = state.baseUrl || pageOrigin() || PRESETS.adk.baseUrl;
       el.apiKeyInput.value = state.apiKey || "";
-      setPreset(effectivePreset);
+      highlightPreset(Object.keys(PRESETS).find((name) => presetBaseUrl(name) === currentBaseUrl()) || "custom");
 
       // A ?session=<id> in the URL (a permalink someone shared, or this same
       // browser's own address bar surviving a reload some other way than the

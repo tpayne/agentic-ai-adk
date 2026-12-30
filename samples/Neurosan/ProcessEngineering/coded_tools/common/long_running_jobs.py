@@ -50,7 +50,7 @@ PIPELINE_LABELS: Dict[str, str] = {
     "project_plan_export": "Building and reviewing the project plan",
 }
 
-def _network_name(tool: Any) -> Optional[str]:
+def network_name(tool: Any) -> Optional[str]:
     """"/portfolio_backlog" is journaled as "__portfolio_backlog"."""
     if not isinstance(tool, str):
         return None
@@ -73,7 +73,7 @@ class JobTracker:
             return None
 
         if structure.get("invoking_start"):
-            job = _network_name(structure.get("invoked_agent_name"))
+            job = network_name(structure.get("invoked_agent_name"))
             if job is None or job in self._started:
                 return None
             self._started[job] = time.monotonic()
@@ -82,7 +82,7 @@ class JobTracker:
         if structure.get("tool_end"):
             origin = response.get("origin") or []
             last = origin[-1] if origin and isinstance(origin[-1], dict) else {}
-            job = _network_name(last.get("tool"))
+            job = network_name(last.get("tool"))
             started = self._started.pop(job, None) if job else None
             if started is None:
                 return None
@@ -92,4 +92,4 @@ class JobTracker:
         return None
 
 
-__all__ = ["JobTracker", "PIPELINE_LABELS"]
+__all__ = ["JobTracker", "PIPELINE_LABELS", "network_name"]

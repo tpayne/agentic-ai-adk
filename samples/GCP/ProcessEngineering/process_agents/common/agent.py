@@ -339,6 +339,7 @@ signal.signal(signal.SIGTERM, handler)
 # ---------------------------------------------------------
 from .agent_wrappers import ProcessLlmAgent  # DefaultLlmAgent shortcut
 from .utils_agent import clear_pipeline_lock, download_artifact
+from .active_pipeline import PipelineTracker
 from .long_running_jobs import JobTracker
 from process_interface.docgen.derived_artifacts import ensure_derived_artifact
 from process_interface.llm_errors import credit_exhausted_message
@@ -1301,6 +1302,9 @@ async def _stream_chat_turn(
 
     Pushed dicts are shaped like one of:
       {"status": "progress", "origin": "<agent>", "text": "<short note>"}
+      {"status": "pipeline", "pipeline": "finops", "label": "FinOps Assessment"}
+                                  -- the turn is now working with this
+                                     pipeline (see active_pipeline.py)
       {"status": "job_started", "job": "<agent>", "label": "...",
        "text": "<note for the user>", "estimated_seconds": N,
        "estimate_basis": "history" | "default"}  -- a job expected to be slow
@@ -1331,6 +1335,7 @@ async def _stream_chat_turn(
     usage_totals = _new_usage_totals()
     turn_started = time.monotonic()
     job_tracker = JobTracker()
+    pipeline_tracker = PipelineTracker()
     try:
         async for event in _web_runner.run_async(
             user_id=user_id,
@@ -1340,6 +1345,14 @@ async def _stream_chat_turn(
         ):
             if not event.partial:
                 _accumulate_event_usage(event, usage_totals)
+
+            # Partial events included: an agent that only writes text sends
+            # nothing else until its whole answer is out.
+            function_calls = event.get_function_calls()
+            for pipeline_update in pipeline_tracker.observe(
+                event.author, None if event.partial else function_calls
+            ):
+                event_queue.put(pipeline_update)
 
             if event.partial and event.content and event.content.parts:
                 # Genuine typewriter-effect chunk (see StreamingMode.SSE's
@@ -1354,7 +1367,6 @@ async def _stream_chat_turn(
                     event_queue.put({"status": "delta", "text": answer_so_far})
                 continue
 
-            function_calls = event.get_function_calls()
             for job_event in job_tracker.observe(function_calls):
                 event_queue.put(job_event)
             if function_calls:
@@ -3134,7 +3146,7 @@ def build_web_app(https: bool = True):
 
     @web_app.route("/status", methods=["GET"])
     def status():
-        return jsonify({"status": "live", "model": MODEL})
+        return jsonify({"status": "live", "backend": "adk", "model": MODEL})
 
     webclient_dir = Path(__file__).resolve().parents[4] / "WebClient" / "ProcessEngineering" / "public"
     if webclient_dir.is_dir():

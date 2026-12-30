@@ -1,0 +1,145 @@
+"""Following replies, narrow screens, choosing a backend, reply downloads and retrying."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+CSS = (ROOT / "public" / "style.css").read_text(encoding="utf-8")
+HTML = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+
+
+def _between(start, end):
+    return start + APP.split(start, 1)[1].split(end, 1)[0]
+
+
+def _run(script):
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def _rule(selector):
+    return CSS.split(f"\n{selector} {{", 1)[1].split("}", 1)[0]
+
+
+def test_chat_does_not_animate_scrolling_so_replies_are_followed():
+    assert "scroll-behavior:" not in _rule(".chat-scroll")
+
+
+def test_tabs_scroll_inside_their_own_strip():
+    assert "overflow-x: auto" in _rule(".tab-scroll")
+    assert "min-width: 0" in _rule(".tab-scroll")
+    assert "flex-shrink: 0" in _rule(".tab-btn")
+    strip = HTML.split('<div class="tab-scroll" role="tablist">', 1)[1].split("</div>", 1)[0]
+    assert strip.count('class="tab-btn') == HTML.count('class="tab-btn')
+
+
+BACKEND_SETUP = """
+  const button = (preset) => ({ dataset: { preset }, on: false, classList: { toggle(_, on) { this.owner.on = on; } },
+    setAttribute() {}, addEventListener(_, fn) { this.click = fn; } });
+  const listeners = {};
+  const el = { presetBtns: ["adk", "ns", "custom"].map(button), connectBtn: {}, apiKeyInput: { value: "" },
+    baseUrlInput: { value: "", focus() {}, addEventListener(type, fn) { listeners[type] = fn; } } };
+  el.presetBtns.forEach((b) => { b.classList.owner = b; });
+  const state = { isSending: false };
+  const calls = []; let status = ""; let answer = {};
+  const toast = () => {}; const setStatus = (kind) => { status = kind; };
+  const saveState = () => {}; const setDetectedModel = () => {}; const renderSSOUserState = () => {};
+  const checkSSOProviders = async () => ({ ok: true, enabled: false });
+  const fetch = async (url) => { calls.push(url); return { ok: true, json: async () => answer }; };
+  const active = () => el.presetBtns.filter((b) => b.on).map((b) => b.dataset.preset).join();
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+"""
+
+
+def _run_backend(origin, body):
+    code = (
+        _between("  const PRESETS = {", "  // -----")
+        + _between("  function pageOrigin() {", "  el.toggleKeyVisibility")
+        + _between("  function currentBaseUrl() {", "  function authHeaders()")
+        + _between("  async function connect() {", '  el.connectBtn.addEventListener("click"')
+    )
+    window = json.dumps({"location": {"protocol": origin.split("//")[0], "origin": origin}})
+    return _run(f"const window = {window};{BACKEND_SETUP}{code}(async () => {{ const out = []; {body}"
+                " console.log(JSON.stringify(out)); })();")
+
+
+def test_choosing_a_backend_connects_to_the_address_shown():
+    assert _run_backend("http://127.0.0.1:8080", """
+      answer = { backend: "ns" };
+      el.presetBtns[1].click(); await settle();
+      out.push(calls.pop(), currentBaseUrl(), active(), status);
+    """) == ["http://127.0.0.1:8081/status", "http://127.0.0.1:8081", "ns", "connected"]
+
+
+def test_the_backend_that_answers_is_highlighted_on_any_port():
+    assert _run_backend("http://127.0.0.1:9000", """
+      answer = { backend: "ns" };
+      await connect();
+      out.push(calls.pop(), active());
+      el.presetBtns[0].click(); el.presetBtns[1].click(); await settle();
+      out.push(currentBaseUrl());
+    """) == ["http://127.0.0.1:9000/status", "ns", "http://127.0.0.1:9000"]
+
+
+def test_editing_the_address_clears_connected_and_nothing_switches_mid_reply():
+    assert _run_backend("http://127.0.0.1:8080", """
+      status = "connected"; el.baseUrlInput.value = "https://example.test/"; listeners.input();
+      out.push(status, active(), currentBaseUrl());
+      state.isSending = true; el.presetBtns[1].click(); await settle();
+      out.push(currentBaseUrl(), calls.length);
+    """) == ["unknown", "custom", "https://example.test", "https://example.test", 0]
+
+
+def test_only_files_the_server_has_and_the_reply_names_are_offered():
+    code = _between("  function documentsNamedIn(", "  let documentsRequest")
+    files = ["Report.docx", "Final_Report.docx", "My plan (v1).xlsx", "Other.pptx"]
+    script = code + f"""
+      const docs = {json.dumps(files)}.map((filename) => ({{ filename }}));
+      const named = (text) => documentsNamedIn(text, docs).map((d) => d.filename);
+      console.log(JSON.stringify([named("See `Final_Report.docx`."), named("**Report.docx** and My plan (v1).xlsx"),
+        named("Missing.docx, Other.pptxx"), named("")]));"""
+    assert _run(script) == [["Final_Report.docx"], ["Report.docx", "My plan (v1).xlsx"], [], []]
+
+
+def test_a_failed_turn_is_retried_only_by_a_click_and_not_recorded_twice():
+    turn = _between("  async function sendMessage(", "  async function stopCurrentTurn")
+    assert "if (!isRetry) {\n      addMessage(\"user\"" in turn
+    assert turn.count("{ isRetry: true }") == 1
+    assert turn.index("const retry = (failedRow) => {") < turn.index("{ isRetry: true }") < turn.index("createLiveAgentMessage(retry)")
+    actions = _between("  function addErrorActions(", "  // A turn with no announced job")
+    assert 'button.addEventListener("click", action)' in actions
+    assert "retry(" not in actions
+
+
+def test_generic_server_error_is_explained():
+    out = _run(_between("  function friendlyError(", "  // \"Try again\"") +
+               'console.log(JSON.stringify([friendlyError("An internal error has occurred."), friendlyError("Too many requests")]))')
+    assert out == ["Something went wrong on the server. Your message was not lost.", "Too many requests"]
+
+
+def test_backend_buttons_are_not_inside_a_label():
+    # Clicking a label's text clicks its first button, which would switch backend.
+    group = HTML.split('aria-labelledby="backendLabel"', 1)
+    assert group[0].endswith('<div class="field" role="group" ')
+    assert "</label>" not in group[1].split("</div>", 1)[0]
+
+
+def test_a_reloaded_chat_opens_at_its_latest_message():
+    out = _run("""
+      const log = []; const app = { hidden: true, removeAttribute() {} }; const el = { app };
+      const finishScrollUpdate = (follow) => log.push([follow, app.hidden]);
+      const updateTabVisibilityUI = () => {}, renderSSOUserState = () => {}, renderNetwork = () => {};
+      const renderUsageChart = () => {}, renderMarkersTimeline = () => {}, updateLogsSessionDisplay = () => {};
+    """ + _between("  function showMainApp() {", "\n  }\n") + """
+      }
+      showMainApp(); showMainApp();
+      console.log(JSON.stringify(log));""")
+    assert out == [[True, False]]  # once, after the app is visible

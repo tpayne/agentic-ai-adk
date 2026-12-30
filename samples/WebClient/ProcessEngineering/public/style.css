@@ -625,12 +625,33 @@ input[type="range"]:disabled {
   z-index: 10;
 }
 
+/* Too many tabs for the width scroll here, never the whole page. The faded
+   edge hints at more; the padding keeps it off the last tab. */
+.tab-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  margin-bottom: -1px;
+  padding-right: 20px;
+  scroll-padding-right: 20px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+
+.tab-scroll::-webkit-scrollbar { display: none; }
+
 .tab-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   padding: 10px 4px;
-  margin: 0 10px -1px;
+  margin: 0 10px;
   border: none;
   background: none;
   border-bottom: 2px solid transparent;
@@ -674,6 +695,105 @@ input[type="range"]:disabled {
 }
 
 .tab-panel[hidden] { display: none; }
+
+/* ---------- Active pipeline label ---------- */
+
+/* Each pipeline only picks a hue. Saturation and lightness are fixed per
+   theme, so the text stays readable (WCAG AA) whatever the hue. */
+:root {
+  --pipeline-bg-tone: 75% 93%;
+  --pipeline-text-tone: 75% 22%;
+  --pipeline-line-tone: 45% 72%;
+  --pipeline-dot-tone: 70% 38%;
+}
+
+:root[data-theme="dark"] {
+  --pipeline-bg-tone: 38% 17%;
+  --pipeline-text-tone: 75% 82%;
+  --pipeline-line-tone: 35% 36%;
+  --pipeline-dot-tone: 75% 64%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --pipeline-bg-tone: 38% 17%;
+    --pipeline-text-tone: 75% 82%;
+    --pipeline-line-tone: 35% 36%;
+    --pipeline-dot-tone: 75% 64%;
+  }
+}
+
+.pipeline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 22px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.pipeline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pipeline-label-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  flex-shrink: 0;
+}
+
+.pipeline-label.known {
+  border-style: solid;
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.pipeline-label.known .pipeline-label-dot { background: currentColor; }
+
+.pipeline-label[data-pipeline] {
+  border-color: hsl(var(--pipeline-hue) var(--pipeline-line-tone));
+  background: hsl(var(--pipeline-hue) var(--pipeline-bg-tone));
+  color: hsl(var(--pipeline-hue) var(--pipeline-text-tone));
+}
+
+.pipeline-label[data-pipeline] .pipeline-label-dot {
+  border-color: hsl(var(--pipeline-hue) var(--pipeline-dot-tone));
+  background: hsl(var(--pipeline-hue) var(--pipeline-dot-tone));
+}
+
+.pipeline-label[data-pipeline="portfolio_backlog"] { --pipeline-hue: 10; }
+.pipeline-label[data-pipeline="itsm"] { --pipeline-hue: 26; }
+.pipeline-label[data-pipeline="itsm_maturity"] { --pipeline-hue: 42; }
+.pipeline-label[data-pipeline="project_plan"] { --pipeline-hue: 60; }
+.pipeline-label[data-pipeline="test_specification"] { --pipeline-hue: 85; }
+.pipeline-label[data-pipeline="documents"] { --pipeline-hue: 110; }
+.pipeline-label[data-pipeline="finops"] { --pipeline-hue: 145; }
+.pipeline-label[data-pipeline="requirements"] { --pipeline-hue: 165; }
+.pipeline-label[data-pipeline="cloudarch_iac"] { --pipeline-hue: 182; }
+.pipeline-label[data-pipeline="cloudarch"] { --pipeline-hue: 200; }
+.pipeline-label[data-pipeline="process"] { --pipeline-hue: 218; }
+.pipeline-label[data-pipeline="design"] { --pipeline-hue: 245; }
+.pipeline-label[data-pipeline="enterprise_architecture"] { --pipeline-hue: 268; }
+.pipeline-label[data-pipeline="proposal_response"] { --pipeline-hue: 292; }
+.pipeline-label[data-pipeline="nist_csf"] { --pipeline-hue: 322; }
+.pipeline-label[data-pipeline="c2m2"] { --pipeline-hue: 348; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .pipeline-bar.working .pipeline-label-dot { animation: pulse 1.1s ease-in-out infinite; }
+}
 
 /* ---------- Tab Visibility Pulldown ---------- */
 
@@ -2093,7 +2213,8 @@ input[type="range"]:disabled {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  scroll-behavior: smooth;
+  /* No smooth scrolling: while it animates, "is the reader at the bottom?"
+     says no, and new replies stop being followed. */
 }
 
 /* Copilot/Teams-style floating "jump to latest message" button -- shown
@@ -3014,6 +3135,38 @@ dialog.visual-lightbox::backdrop {
   display: none;
 }
 
+.reply-downloads,
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.reply-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.reply-action svg { flex-shrink: 0; }
+.reply-action:hover { border-color: var(--accent); }
+.reply-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.reply-action:disabled { opacity: 0.5; cursor: default; }
+
 .attachment-chip {
   display: inline-flex;
   align-items: center;
@@ -3154,6 +3307,9 @@ dialog.visual-lightbox::backdrop {
 }
 
 @media (max-width: 520px) {
+  .pipeline-bar { padding: 7px 14px; }
+  .tabbar { padding: 0 14px 0 4px; }
+  #tabVisibilityLabel { display: none; }
   .chat-container { padding: 18px 14px 10px; }
   .composer { padding: 10px 12px 14px; }
 }
@@ -3361,6 +3517,12 @@ dialog.visual-lightbox::backdrop {
   color: #8b5cf6;
   font-size: 11.5px;
   flex-shrink: 0;
+}
+
+@media (max-width: 860px) {
+  /* No room beside the time, level and source: the message goes below. */
+  .log-entry { flex-wrap: wrap; }
+  .log-entry .log-message { flex-basis: 100%; }
 }
 
 .log-message {
@@ -4702,9 +4864,12 @@ input[type="datetime-local"].marker-input::-webkit-date-and-time-value {
   .sidebar-scrim,
   .topbar,
   .tabbar,
+  .pipeline-bar,
   .composer,
   .jump-to-latest-btn,
   .copy-btn,
+  .reply-downloads,
+  .error-actions,
   .markers-drawer,
   .marker-inline-actions,
   .documents-popover,

@@ -197,6 +197,7 @@ from coded_tools.common.artifact_downloads import (  # noqa: E402
 from process_interface.iac.generation import IAC_ZIP_FILENAME, iac_zip_exists  # noqa: E402
 from process_interface.docgen.derived_artifacts import ensure_derived_artifact  # noqa: E402
 from coded_tools.common import model_call_limit  # noqa: E402
+from coded_tools.common.active_pipeline import PipelineTracker  # noqa: E402
 from coded_tools.common.long_running_jobs import JobTracker  # noqa: E402
 from coded_tools.common.pipeline_lock import PIPELINE_LOCK_TOKEN_KEY  # noqa: E402
 from process_interface.agentic_web import (  # noqa: E402
@@ -876,6 +877,9 @@ class ChatSession:
 
         Yields dicts shaped like one of:
           {"status": "progress", "origin": "<agent>", "text": "<short note>"}
+          {"status": "pipeline", "pipeline": "finops", "label": "FinOps Assessment"}
+                       -- the turn is now working with this pipeline (see
+                          common/active_pipeline.py)
           {"status": "job_started", "job": "<network>", "label": "...",
            "text": "<note for the user>", "estimated_seconds": N,
            "estimate_basis": "history" | "default"}  -- a job expected to be
@@ -936,11 +940,16 @@ class ChatSession:
 
             last_compiled_answer = None
             job_tracker = JobTracker()
+            pipeline_tracker = PipelineTracker()
             try:
                 try:
                     for chat_response in self.session.streaming_chat(chat_request):
                         response = chat_response.get("response") or {}
                         processor.process_message(response)
+
+                        pipeline_update = pipeline_tracker.observe(response)
+                        if pipeline_update:
+                            yield pipeline_update
 
                         job_event = job_tracker.observe(response)
                         if job_event:
@@ -3357,7 +3366,7 @@ def build_web_app(agent_name: str, https: bool = True):
 
     @web_app.route("/status", methods=["GET"])
     def status():
-        return jsonify({"status": "live"})
+        return jsonify({"status": "live", "backend": "ns"})
 
     webclient_dir = Path(__file__).resolve().parents[2] / "WebClient" / "ProcessEngineering" / "public"
     if webclient_dir.is_dir():

@@ -598,7 +598,7 @@ class WebServiceRequestControlsTest(unittest.TestCase):
         for _ in range(3):
             response = self.client.get("/status")
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.get_json(), {"status": "live", "model": self.agent.MODEL})
+            self.assertEqual(response.get_json(), {"status": "live", "backend": "adk", "model": self.agent.MODEL})
 
         first_protected_request = self.client.delete(
             "/chat/unknown-session", headers=self._authorized_headers()

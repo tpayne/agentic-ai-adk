@@ -20,7 +20,7 @@ through; the **ADK**/**Neuro-SAN** presets in the sidebar point at exactly these
 Both expose:
 
 ```
-GET    /status                  -> {"status": "live"}
+GET    /status                  -> {"status": "live", "backend": "adk"|"ns"}
 POST   /chat                    {"query": "...", "session_id": "..." (optional)}
                                  -> {"status": "ok", "session_id": "...", "query": "...", "response": "..."}
 POST   /chat/stream              same body; text/event-stream of progress/delta/done events instead
@@ -88,8 +88,11 @@ to whichever backend Base URL you configure in the sidebar.
 ## Using it
 
 1. Start a backend (see the table above) and note its URL, e.g. `https://127.0.0.1:8443`.
-2. Open this client, click the **ADK** or **Neuro-SAN** preset (or type a custom URL), and click
-   **Connect**. The status pill turns green once `GET /status` succeeds.
+2. Open this client. Served by a backend, it connects to that backend by itself, or
+   to the address it last connected to in this browser. To use another
+   one, click **ADK** or **Neuro-SAN**, which connects at once, or type a URL and click **Connect**.
+   Requests always go to the address shown. The status pill turns green once `GET /status` succeeds,
+   and the highlighted button is the backend that answered.
 3. If the backend has an API key configured (`webApiKey` / `WEBAPIKEY` — see each backend's own
    README), paste it into the **API key** field. It's sent as `Authorization: Bearer <key>` on
    every request and is only ever stored in this browser's own `localStorage`, never anywhere
@@ -217,6 +220,13 @@ events arrive:
   (which agent/tool, and what it reported), so the trace that led to the response stays inspectable
   after the fact instead of vanishing the moment the reply lands. Collapsed by default to keep the
   transcript uncluttered; dropped entirely for a turn that had no progress events at all.
+- **`pipeline`** events set the colored **Pipeline** label at the top of the chat ("FinOps
+  Assessment", "Cloud Architecture", ...). Both backends send one when their router hands the request
+  to a pipeline, so the label shows the real routing and is never guessed from the text. It changes
+  whenever the chat moves to another pipeline, reads "Working…" beside it while that pipeline runs,
+  then stays as the last pipeline used, and is saved with the chat. It says "None yet" in a new chat,
+  or when the backend does not report a pipeline. The names are defined once for both backends, in
+  `shared/process_interface/src/process_interface/pipelines.py`; the colors are in `style.css`.
 - **`job_started`** events (sent when a job is expected to be slow) show a progress bar above the
   reply with the time elapsed and an estimate of the time left. If the job overruns, the bar says so
   instead of sitting at 100%. Any turn still running after 20 seconds with no such event gets a plain
@@ -227,6 +237,11 @@ events arrive:
   that as markdown mid-stream renders broken HTML far more often than it renders anything useful.
 - **`done`** finalizes the reply: the complete text is rendered through the real markdown-lite
   renderer exactly once, and the copy/speak buttons and timestamp are added.
+
+A reply that names generated Word, PowerPoint or Excel files gets a **download button** for each one
+the server has (`GET /artifacts/documents`). A failed turn offers **Try again**, which resends the same
+message and attachments without adding it to the chat twice, and **Open server logs**. Nothing is
+retried after a partial answer unless you click, since a turn can cost money.
 
 While a turn is streaming, the composer's **Send** button is replaced by a red **Stop** button.
 Clicking it calls `POST /chat/<session_id>/stop` on the connected backend — a **real** cancellation
