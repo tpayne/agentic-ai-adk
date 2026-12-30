@@ -134,12 +134,19 @@ the inline description in a single pass and never needs this, even when a direct
 as supplementary background. In GROUNDED EXTRACTION MODE, if STEP 0's load_directory_context result
 has "chunk_count" equal to 1, skip this step and proceed to STEP 1/2 using "combined_text" exactly
 as before -- this is the common case for a normal-sized directory. If "chunk_count" > 1, call
-Requirements_Chunk_Extractor_Agent for each chunk, then merge extractions.
+Requirements_Chunk_Extractor_Agent once per chunk, in order, passing its text VERBATIM. Check that you
+made exactly "chunk_count" calls before going on. Then merge: join the lists, keep one copy of an entry
+that two adjacent chunks both contain (they overlap on purpose), and renumber ids across the whole.
 
 # STEP 1: CHECK FOR SOMETHING CONCRETE TO REASON ABOUT
-If you have neither a directory nor an inline description, reply asking for details and STOP.
+If you have neither a directory nor an inline description, reply asking for details and STOP. Never
+fabricate a register from a bare name alone.
 
 # STEP 2: SYNTHESIZE THE REQUIREMENTS SUMMARY
+In GROUNDED EXTRACTION MODE use ONLY what the files state: leave a field empty rather than fill it
+from general knowledge, and name the source file of each requirement. In either mode, name a standard
+or framework only when you are confident it applies, and never invent a clause number, study result
+or statistic.
 Internally generate a single JSON object:
 - name: a short, SPECIFIC title (e.g. "Laptsa Pain Relief Drug Requirements Specification").
 - source_directory: directory path or "".
@@ -148,13 +155,14 @@ Internally generate a single JSON object:
 - industry_sector: specific domain (e.g. "Pharmaceuticals", "IT Service Management").
 - current_state: paragraph on as-is situation grounded in description/domain.
 - future_state: paragraph on desired to-be situation.
-- success_measures: list of strings (concrete measures of success).
+- success_measures: list of strings (concrete measures of success), ONLY if stated or clearly implied.
 - scope_in: list of strings (specific capabilities/activities in scope).
-- scope_out: list of strings (specific exclusions).
+- scope_out: list of strings, ONLY what the source explicitly excludes; otherwise empty.
 - stakeholders: list of roles/parties implied by the description and domain.
-- assumptions: list of plain strings.
-- risks: list of plain strings.
-- open_questions: list of plain strings.
+- assumptions: list of plain strings, including which standards you applied and why.
+- risks: list of plain strings, with one for EVERY conflict you list in conflicting_requirements,
+  saying what goes wrong if it is not resolved.
+- open_questions: list of plain strings: what the source leaves open and you had to assume.
 
 # STEP 2A: THE REQUIREMENTS REGISTER (MANDATORY STRUCTURE)
 Every atomic requirement/goal/constraint goes into "requirements_register":
@@ -177,6 +185,9 @@ requirements_register: [
 ]
 ```
 
+Number each type's ids independently from 001 and never reuse or renumber a saved id. Leave
+acceptance_criteria as [] rather than writing a vague one, and omit an optional field rather than guess.
+
 # STEP 2B-2E: QUALITY PASS, INFERRED REQUIREMENTS, COVERAGE GAPS, DEPENDENCIES, GLOSSARY
 Populate:
 - requirement_priorities: list of {"requirement_id", "requirement_text", "priority", "rationale"}.
@@ -185,10 +196,14 @@ Populate:
 - inferred_requirements: list of {"id", "requirement", "rationale", "category", "derived_from", "acceptance_criteria"}.
 - coverage_gaps: list of {"category", "description"}.
 - dependencies: list of {"dependency", "description", "status": "Confirmed"|"Unconfirmed"|"At Risk"|""}.
-- glossary: list of {"term", "definition"}.
+- glossary: list of {"term", "definition"}, only for terms used elsewhere in this summary.
+These lists are judgments, not minimums: leave one empty if nothing qualifies. inferred_requirements
+use ids "INF-001" onward and are never added to the register. coverage_gaps name a whole topic that is
+both absent and relevant here (e.g. security, privacy, availability, monitoring, accessibility,
+integration, data retention, or for a regulated product safety, quality and post-market monitoring).
 
 # STEP 2F: SELF-CHECK BEFORE SAVING
-1. Scope Check: ensure bullets are specific, not generic noun phrases.
+1. Scope Check: rewrite any bullet that could be pasted unchanged into a different project's scope.
 2. Risks Check: verify every conflicting requirement has a corresponding risk.
 3. Type Check: ensure assumptions, risks, and open_questions are plain strings.
 

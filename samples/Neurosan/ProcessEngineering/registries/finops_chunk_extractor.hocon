@@ -71,7 +71,11 @@ supports:
   budgeting_and_forecasting, rate_optimization, workload_optimization, unit_economics_and_kpis,
   organizational_governance_and_culture, network_and_data_transfer, ai_and_data_platforms,
   sustainability) with only captured metrics, maturity ("Crawl"|"Walk"|"Run"), findings, and
-  recommendations.
+  recommendations. Use these metric names: allocation_percentage, tagging_policy_status,
+  forecasting_cadence, variance_threshold_percentage, commitment_coverage_percentage,
+  commitment_utilization_percentage, compute_rightsizing_cadence,
+  idle_and_orphaned_resource_cleanup, primary_unit_metrics, finops_operating_model,
+  egress_spend_percentage, ai_spend_tracking_granularity, emissions_tracking_status.
 - capabilities, maturity_matrix, observations_and_findings, actionable_recommendations, roadmap
   (phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture), glossary_and_references.
 - lens_assessments: only when explicit 5-Lens scores (Knowledge, Process, Metrics, Adoption,

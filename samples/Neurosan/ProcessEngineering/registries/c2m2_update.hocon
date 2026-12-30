@@ -30,6 +30,7 @@ Call ONE tool per turn:
 4. Call C2M2_Reviewer_Agent.
 5. Call loop_control(required={"c2m2_review_status": "APPROVED"}, max_iterations=2).
    - If "verdict" is "REVIEW_NOT_SAVED": call C2M2_Reviewer_Agent again (not C2M2_Agent), then repeat step 5.
+   - If "verdict" is "ASSESSMENT_NOT_SAVED": go back to step 3 and call C2M2_Agent again, telling it to save the assessment.
    - If "verdict" is "CONTINUE": go back to step 3.
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_c2m2_document(process_name=<org name>).
@@ -64,9 +65,9 @@ Call ONE tool per turn:
             "instructions": """
 1. Call load_c2m2_data. If no organization_name exists, stop without persisting.
 C2M2 v2.1 objectives (ID = domain code plus number, e.g. THREAT-1): ASSET: 1 Manage IT and OT Asset Inventory, 2 Manage Information Asset Inventory, 3 Manage IT and OT Asset Configuration, 4 Manage Changes to IT and OT Assets, 5 Management Activities; THREAT: 1 Reduce Cybersecurity Vulnerabilities, 2 Respond to Threats and Share Threat Information, 3 Management Activities; RISK: 1 Establish and Maintain Cyber Risk Management Strategy and Program, 2 Identify Cyber Risk, 3 Analyze Cyber Risk, 4 Respond to Cyber Risk, 5 Management Activities; ACCESS: 1 Establish Identities and Manage Authentication, 2 Control Logical Access, 3 Control Physical Access, 4 Management Activities; SITUATION: 1 Perform Logging, 2 Perform Monitoring, 3 Establish and Maintain Situational Awareness, 4 Management Activities; RESPONSE: 1 Detect Cybersecurity Events, 2 Analyze Cybersecurity Events and Declare Incidents, 3 Respond to Cybersecurity Incidents, 4 Address Cybersecurity in Continuity of Operations, 5 Management Activities; THIRD-PARTIES: 1 Identify and Prioritize Third Parties, 2 Manage Third-Party Risk, 3 Management Activities; WORKFORCE: 1 Implement Workforce Controls, 2 Increase Cybersecurity Awareness, 3 Assign Cybersecurity Responsibilities, 4 Develop Cybersecurity Workforce, 5 Management Activities; ARCHITECTURE: 1 Establish and Maintain Cybersecurity Architecture Strategy and Program, 2 Implement Network Protections, 3 Implement IT and OT Asset Security, 4 Implement Software Security, 5 Implement Data Security, 6 Management Activities; PROGRAM: 1 Establish Cybersecurity Program Strategy, 2 Establish and Maintain Cybersecurity Program, 3 Management Activities. Choose the objective by its title, never by guessing a number. PRACTICE RESPONSES: when an update answers individual C2M2 practices (IDs such as ASSET-1a), record each one in the list `practice_responses` with `id`, `response` (Fully Implemented, Largely Implemented, Partially Implemented or Not Implemented) and `notes`. Record only practices the update answers; never infer the rest and never fill gaps with Not Implemented. The toolkit works out the MIL from them, so do not also invent a score for that objective.
-2. Call load_iteration_feedback(channel="c2m2_analysis") and apply ONLY the requested deltas, preserving untouched fields.
+2. Call load_iteration_feedback(channel="c2m2_analysis") and apply ONLY the requested deltas, preserving untouched fields. An area with no fact about it stays unrated: never invent a score or describe practices nobody mentioned. Never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
 3. Call load_iteration_feedback(channel="c2m2_review") and apply targeted fixes if present.
-4. Call validate_c2m2_json, fix any issues and warnings, and call persist_final_c2m2_json.
+4. Call validate_c2m2_json, fix any issues and warnings, and call persist_final_c2m2_json. If the result says NOT SAVED for some scores, leave those unrated.
 
 FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
 - practice_assessments rows: id (e.g. "THREAT-1"), practice, domain, assessed, current_score, target_score, current_maturity (e.g. "MIL2"), confidence, current_situation, recommendation
@@ -86,7 +87,7 @@ FIELD NAMES: use exactly these. Content under any other name can be left out of 
             "instructions": """
 Non-conversational audit. Reply ONLY REVISION REQUIRED or C2M2_REVIEW_APPROVED.
 1. Call load_full_c2m2_context and validate_c2m2_consistency.
-2. Verify requested updates applied accurately, valid MIL0-MIL3 (0.0-3.0 scale) scores, zero fabricated domains, never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified".
+2. Judge levels only by level_check, never by your own idea of the ranges, and follow dimensions_note. Check: requested updates applied accurately and everything else unchanged, real organization_name, zero fabricated domains, a captured fact behind every practice objective score and current_situation (otherwise ask for REVISION REQUIRED and the score to be removed), valid MIL0-MIL3 (0.0-3.0 scale) and 0-4 5-Dimension scores, never claim "DOE Certified", "Official C2M2 Audit", "Endorsed by DOE", "CESER Certified", or "SEI Certified", actionable P1/P2/P3 recommendations. Facts the client supplied, such as a patch SLA, stay in the summary, KPIs and recommendations even when their area is not one the client asked to rate; only ratings are limited to the requested areas.
 3. ALWAYS call save_iteration_feedback(channel="c2m2_review", feedback=...) before you reply, whatever the verdict: {"status": "REVISION REQUIRED", "issues": [{"location": ..., "instruction": ...}]} or {"status": "C2M2_REVIEW_APPROVED"}. A verdict that was not saved is lost.
 """,
             "tools": ["load_full_c2m2_context", "validate_c2m2_consistency", "save_iteration_feedback"]

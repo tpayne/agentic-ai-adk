@@ -76,12 +76,12 @@ Build the complete list of partial FinOps JSON extractions:
      into `findings` or `recommendations`.
    - Map extracted evidence into the canonical schema keys rather than inventing ad-hoc nested
      `metrics` dicts:
-     * domains.cost_allocation_and_metadata: allocation_percentage, tagging_policy_status, focus_specification_alignment, maturity, findings, recommendations
+     * domains.cost_allocation_and_metadata: allocation_percentage, tagging_policy_status, focus_specification_alignment, shared_cost_allocation_model, maturity, findings, recommendations
      * domains.budgeting_and_forecasting: forecasting_cadence, budget_alerting_mechanisms, anomaly_detection_status, variance_threshold_percentage, maturity, findings, recommendations
-     * domains.rate_optimization: commitment_coverage_percentage, target_commitment_coverage, commitment_utilization_percentage, maturity, findings, recommendations
-     * domains.workload_optimization: compute_rightsizing_cadence, idle_and_orphaned_resource_cleanup, non_prod_environment_scheduling, maturity, findings, recommendations
-     * domains.unit_economics_and_kpis: primary_unit_metrics, unit_economic_tracking_maturity, maturity, findings, recommendations
-     * domains.organizational_governance_and_culture: finops_operating_model, cross_functional_alignment, cloud_policy_guardrails, maturity, findings, recommendations
+     * domains.rate_optimization: commitment_coverage_percentage, target_commitment_coverage, commitment_utilization_percentage, commitment_portfolio_mix, maturity, findings, recommendations
+     * domains.workload_optimization: compute_rightsizing_cadence, idle_and_orphaned_resource_cleanup, non_prod_environment_scheduling, storage_lifecycle_policies, maturity, findings, recommendations
+     * domains.unit_economics_and_kpis: primary_unit_metrics, unit_economic_tracking_maturity, business_value_metrics, maturity, findings, recommendations
+     * domains.organizational_governance_and_culture: finops_operating_model, cross_functional_alignment, cloud_policy_guardrails, shift_left_cost_visibility, maturity, findings, recommendations
    - Always populate top-level `observations_and_findings` and `actionable_recommendations` (in
      addition to domain-level `findings` / `recommendations` prose strings) whenever findings or
      recommendations appear in the source documents.
@@ -96,8 +96,8 @@ Build the complete list of partial FinOps JSON extractions:
      only narrating the divergence in prose findings text.
 4. Call etl_merge_finops_extractions(extractions=[...], source_directory=<directory>,
    source_files=<files_processed>, persist=True, expected_chunk_count=<chunk_count from Step 1>).
-   - If is_valid is false or status is "ERROR", fix any schema issue (never inventing fake client
-     data) and re-run.
+   - If is_valid is false or status is "ERROR", fix any schema issue (never inventing client data) and re-run. If the
+     organization_name is missing from the files, ask the user for it: never invent one.
    - If the result's "chunk_coverage_warning" is non-null, it means fewer chunk extractions were
      merged than chunks actually existed -- do NOT silently ignore this; call
      /finops_chunk_extractor again for the missing chunk(s) and re-run this step before proceeding.

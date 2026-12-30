@@ -200,8 +200,10 @@ Each epic, feature, and story must have:
 - `resources` for stories: calculate the resources needed and their allocation percentages dynamically
   based on the story's actual activity and requirements (never hardcode fixed or uniform percentages across all stories unless an exact engagement team allocation is mandated):
   a list of `{"name": "<exact delivery role title>", "allocation_percent": number}` summing to 100%. When an engagement specification or prompt mandates specific roles and allocations, use those exact full role titles (e.g. in consulting: "Programme Delivery Manager", "Lead Business Analyst", "Business Analyst", "Solution Architect"; or in engineering: "Software Engineer", "DevOps / Platform Engineer", "QA Engineer"), never shorthand abbreviations. Ensure realistic activity-specific role weighting per story (e.g. Architecture/Design lead on technical architecture tasks; Analyst on requirements/discovery tasks; Delivery Lead on governance/coordination).
+  A part-time role's percentage on a story never exceeds its stated availability (e.g. a Solution Architect at 50% gets at most 50%): give the rest to full-time roles.
 - `requirements_reference`: embedded dictionary mapping every source ID referenced in `traces_to` to its definition. Ensure every `traces_to` ID exists in the chosen authoritative source (e.g. `requirements_summary.json`, `design_data.json`, `finops_data.json`, `itsm_maturity_data.json`, `c2m2_data.json`, or `nist_csf_data.json`).
 
+Send the whole tree in one call, with every feature and story written out as an object, never as text, an ID or an empty list.
 Each epic must contain a non-empty `features` list (typically 2-3 distinct features). Each feature must contain
 a non-empty `stories` list (typically 2-4 concrete, granular stories/tasks).
 CRITICAL: PROPER WORK BREAKDOWN STRUCTURE (WBS) -- NO CRUDE 1-TO-1 PLACEHOLDER REPETITIONS:

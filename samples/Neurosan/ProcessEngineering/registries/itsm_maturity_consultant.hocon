@@ -82,7 +82,9 @@ NEVER claim "ITIL v4", "ITIL 4 Compliant", "Official ITIL", "ITIL Certified", "P
      `findings_to_add`, recommendations via `recommendations_to_add`, stakeholder interviews via `interview_updates`,
      accepted objective ratings via `apply_suggested_ratings=true` + `interview_notes`, telemetry KPIs, industry
      profiles, or scope filtering via `exclude_areas` / `include_areas` / `filter_uncovered`) so JSON, Word
-     report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) regenerate in lockstep. A score off
+     report (.docx), PowerPoint deck (.pptx), and Excel workbook (.xlsx) regenerate in lockstep. `practice_updates` items are
+     `{id or practice, current_score, target_score, assessed, confidence, evidence_source, current_situation, recommendation}`
+     and `dimension_updates` items are `{practice, target_group, governance, process, people, automation, metrics}`. A score off
      its scale returns `status: ERROR` and saves nothing: ask the user for the right value, never guess one.
 6b. PROGRESS AGAINST A SAVED BASELINE (RE-ASSESSMENT):
    - "Save this as our Q1 baseline" -> call `save_itsm_maturity_baseline(label=...)`.

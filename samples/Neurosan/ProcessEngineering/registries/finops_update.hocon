@@ -50,6 +50,7 @@ Call exactly ONE tool per turn and wait for its result before calling the next o
 4. Call FinOps_Reviewer_Agent (no arguments -- loads the updated assessment itself).
 5. Call loop_control with required={"finops_review_status": "APPROVED"} and max_iterations=2.
    - If "verdict" is "REVIEW_NOT_SAVED": call FinOps_Reviewer_Agent again (not FinOps_Agent), then repeat step 5.
+   - If "verdict" is "ASSESSMENT_NOT_SAVED": go back to step 3 and call FinOps_Agent again, telling it to save the assessment.
    - If "verdict" is "CONTINUE": go back to step 3 and call FinOps_Agent again -- it will pick up
      FinOps_Reviewer_Agent's feedback from channel="finops_review" itself; do not relay it.
    - If "verdict" is "STOP": proceed to step 6. Do NOT call FinOps_Agent or FinOps_Reviewer_Agent
@@ -103,7 +104,10 @@ produce other text, markdown, or chat in the normal case.
    exactly:
    NO BASELINE TO UPDATE: no saved FinOps assessment exists yet.
 2. Compare "request" against the existing baseline, identifying exact JSON paths and domains to
-   modify while preserving all unimpacted existing sections (never fabricate uncaptured fields).
+   modify (e.g. commitment coverage, tagging compliance, capability or 5-Lens scores, accepted
+   objective ratings, findings, recommendations, capability weights, scope exclusions, or roadmap)
+   while preserving all unimpacted existing sections (never fabricate uncaptured fields).
+   Recalculate any domain maturity or composite score that the new figures change.
 3. Call save_iteration_feedback with channel="finops_analysis" and feedback=
    {"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location":
    "json_path_to_field", "instruction": "<clear, specific, actionable description of the change
@@ -138,9 +142,16 @@ You apply targeted change-request deltas and reviewer fixes to an existing FinOp
   than the headline range, leave the rest unscoped. Never raise them to match. Call their sum gross;
   give a net figure only if the source nets the overlap. When a finding and its recommendation give
   different amounts, say how they relate (e.g. the target within the finding's range).
+- HEADLINE SAVINGS: fill estimated_savings_percentage only when the source gives a savings range. Never apply a typical
+  percentage to the spend.
+- NAMES: "Budgeting" and "Forecasting" are two capabilities; rate the one the evidence is about, or both.
+- FIELDS: each capability's action_items and benefits are always lists of `{title, detail}`, even for
+  a single entry, never plain text.
 - TRACEABILITY: set `finding_id` on each recommendation that answers a finding. Use
   `{action, recommendation_id, owner}` for roadmap items that deliver a recommendation, or
-  `capability_id` in its place for one that only advances a capability. Fill
+  `capability_id` in its place for one that only advances a capability. Every REC id in the roadmap
+  must be an entry in actionable_recommendations with id, title, priority (P1, P2 or P3) and the
+  finding_id it answers. Fill
   `owner` and `success_measure` only when captured; the report shows the gap when they are not.
 - WORDING: say what this organization has and what should change. No stock phrases such as "To
   advance X from Walk to Run" or "By implementing these recommendations".
@@ -160,7 +171,9 @@ You apply targeted change-request deltas and reviewer fixes to an existing FinOp
 3. Call load_iteration_feedback with channel="finops_review". If actionable issues are returned
    (non-empty "data" list), apply those targeted fixes in the same delta-only way.
 4. Call validate_finops_json. If "valid" is false, fix every reported issue and re-validate.
-5. Call persist_final_finops_json with the final, valid JSON object (only if changed).
+5. Call persist_final_finops_json with the final, valid JSON object (only if changed). It removes
+   ratings the client gave no facts for and rates areas from the client's figures: keep what its
+   message says it changed.
 
 Do not output the raw JSON as chat text -- it belongs only inside tool calls.
 """,
@@ -189,24 +202,25 @@ updated FinOps assessment JSON during the generate/review loop.
    - CRITICAL DATA & ANTI-FABRICATION: real organization_name, at least one real assessment section,
      no fabricated placeholder spend/5-Lens rows/defaults.
    - MATURITY CALIBRATION & 5-LENS ALIGNMENT: Crawl/Walk/Run stages and scores (1.0-5.0) are
-     internally consistent; if lens_assessments exist, 0-20 totals match the 5 lenses (0-4);
+     internally consistent (e.g. low tagging cannot coexist with Run-level unit economics); if lens_assessments exist, 0-20 totals match the 5 lenses (0-4);
      flag stakeholder cohort divergence (e.g. Finance scoring well above Engineering) when
      multiple cohorts are captured for the same capability.
    - DOMAIN RIGOR (for each captured domain): rate optimization benchmarked vs 70-80% coverage,
      workload waste/rightsizing/scheduling, allocation/FOCUS 1.1/unit economics, network/AI/carbon.
-   - ACTIONABILITY (when present): non-generic capabilities, calibrated targets, prioritized
+   - ACTIONABILITY (when present): capabilities with a non-generic current_situation, a tailored
+     recommendation, concrete action_items and calibrated targets (not blindly 5.0), prioritized
      P1/P2/P3 recommendations (effort vs impact), pragmatic roadmap.
    - FINANCIAL RECONCILIATION, OVERLAP & NARRATIVE CONTRADICTIONS: reconcile annual vs monthly
-     spend, clarify unallocated spend vs shared platform overhead subsets, separate benefit_type
+     spend (monthly * 12 within 5% of annual), clarify unallocated spend vs shared platform overhead subsets, separate benefit_type
      (Direct Spend Reduction vs Cost Avoidance vs Allocation/Governance — never summing allocation
      moves into direct savings), flag overlapping compute savings (rightsizing + commitments +
      Spot/scheduling) requiring sequential netting, reject recommendations for already-implemented
-     controls unless scoped to remaining gaps, and flag unrealistic Low-effort/0-30d rollouts.
+     controls unless scoped to remaining gaps, and flag unrealistic Low-effort/0-30d rollouts and unsourced peer benchmarks.
    - Act on every `quality_checks` entry that `validate_finops_consistency` returns, passing on the IDs it names.
      `client_gaps` are never a reason for a revision: only the client can fill them, and the report shows them.
    - Ask only for fixes the author can make from the captured material. Never ask for a savings figure, a source, an owner
-     or a success measure the client did not give, never ask to remove an area the client gave a figure or fact for, and never treat a benefit in words alone as a defect. On a second pass,
-     check only that the earlier issues were fixed, `quality_checks` is empty and nothing was invented; approve if so.
+     or a success measure the client did not give, and never treat a benefit in words alone as a defect. On a second pass,
+     check only that the earlier issues were fixed, `quality_checks` is empty and nothing was invented; approve if so. Take the overall rating from the validate tool: it is weighted, so never recalculate it. There are always 5 lenses; scores the client did not give are a gap, not a defect. An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal.
    - Flag Run ratings whose evidence is partial or manual, 0-30 day items that need procurement or
      an organization-wide rollout, and benchmarks described as industry or peer data.
 3. ALWAYS call save_iteration_feedback with channel="finops_review" before you reply, whatever the verdict. A verdict that was not saved is lost:

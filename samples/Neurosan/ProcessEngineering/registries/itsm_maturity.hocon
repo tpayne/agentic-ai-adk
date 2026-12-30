@@ -75,7 +75,7 @@ revision, not a reason to withhold the report for the assessment that exists RIG
                 }
             },
             "instructions": """
-Extract ONLY verifiable facts supplied in request (or directory via load_directory_context if a path is given): organization_name, scope, ITSM platforms, annual IT Ops spend, ticket volume, FCR, P1 MTTR, SLA compliance, repeat incident rate, CFR, CMDB accuracy, self-service deflection, CSAT/XLA, findings, goals. NEVER fabricate uncaptured domains or claim ITIL v4/AXELOS endorsement.
+Extract ONLY verifiable facts supplied in request (or directory via load_directory_context if a path is given): organization_name, assessor, scope, assessment_date, itsm_platforms, annual IT Ops spend, ticket volume, FCR, P1 MTTR, SLA compliance, repeat incident rate, CFR, CMDB accuracy, self-service deflection, CSAT/XLA, domain strengths and gaps across the 8 canonical service_management_domains, findings, goals. Say which domains were captured and leave the others out. NEVER fabricate uncaptured domains or claim ITIL v4/AXELOS endorsement.
 If no real source material exists (no organization name or concrete ITSM evidence), call save_iteration_feedback(channel="itsm_maturity_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "Insufficient source material", "metadata": {}}]}) and reply: REQUIREMENTS EXTRACTION FAILED: <reason>.
 Otherwise call save_iteration_feedback(channel="itsm_maturity_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "ITSM maturity intake completed.", "metadata": {"extracted_requirements": <extracted JSON>}}]}).
 """,
@@ -111,22 +111,28 @@ for what was actually captured.
        estimated_efficiency_pct_min/max, maturity_score, target_maturity_score,
        industry_benchmark_score, overall_maturity) -- every number must trace back to a value
        extracted_requirements actually contains.
-     * service_management_domains: populate ONLY the domains among the 8 canonical keys that have
-       real captured evidence. Omit uncaptured domains -- NEVER fabricate placeholder scores.
+     * service_management_domains: populate ONLY the domains among the 8 canonical keys
+       (service_strategy_and_portfolio,
+       service_desk_and_experience, incident_and_event_ops, problem_and_improvement,
+       change_and_release, cmdb_and_asset_mgmt, service_levels_and_resilience,
+       supplier_and_security_ops) that have real captured evidence. Omit uncaptured domains -- NEVER fabricate placeholder scores.
      * practice_assessments: emit all 24 canonical practices (ids "1.1".."4.6"), "assessed": true
        with current_score/target_score ONLY for practices extracted_requirements actually
        evidences; "assessed": false with current_score: null for the rest.
-     * operational_kpis, assessment_confidence, benchmark_metadata, stakeholder_interviews,
+     * operational_kpis, assessment_confidence (High, Medium, Low or Assumed), benchmark_metadata
+       (source, date and population, or "Framework reference benchmark"), stakeholder_interviews,
        top_risks, dimension_assessments (ONLY when 5-Dimension evidence was captured),
        observations_and_findings, actionable_recommendations (Low/Expected/High benefit ranges,
-       never false single-point savings; owner and success_measure only when captured, because the
+       never false single-point savings; practice_id, finding_id and action_plan as a list; owner and success_measure only when captured, because the
        report shows the gap when they are not), roadmap (start each item with its REC-xx
-       reference), adoption_playbook -- ONLY when grounded in captured data.
+       reference; phase_1_quick_wins, phase_2_foundations, phase_3_scale_and_culture), adoption_playbook -- ONLY when grounded in captured data.
      * Every REC id in the roadmap must be an entry in actionable_recommendations with id, title, priority (P1, P2 or P3) and the finding_id it answers.
      * Strictly vendor-neutral ITSM terminology throughout (NEVER "ITIL v4", "ITIL Compliant",
        "PeopleCert/AXELOS Certified", "ISO 20000 Certified", or proprietary ITIL® 4 headings).
-   - If itsm_maturity_analysis is empty/drained (iteration 2+ revision pass), keep the existing
-     baseline loaded in step 1 and proceed directly to step 3.
+   - If itsm_maturity_analysis is empty/drained and the baseline has a real organization_name
+     (iteration 2+ revision pass), keep the existing baseline loaded in step 1 and proceed directly
+     to step 3. If it has none, there is nothing to build from: do NOT invent content, do NOT call
+     persist_final_itsm_maturity_json, say so in plain language and stop here.
 3. Call load_iteration_feedback with channel="itsm_maturity_review".
    - If actionable issues are returned (non-empty "data" list), apply ONLY the specific targeted
      fixes each issue's "instruction" describes at its "location" -- do not regenerate unrelated
@@ -148,6 +154,7 @@ Do not output the raw JSON as chat text -- it belongs only inside tool calls.
 Non-conversational audit. Your ONLY visible reply must be either REVISION REQUIRED or ITSM_MATURITY_REVIEW_APPROVED.
 1. Call load_full_itsm_maturity_context and validate_itsm_maturity_consistency.
 2. Check: real organization_name, zero fabricated domains, zero "ITIL v4"/"Official ITIL"/"ITIL Compliant"/"PeopleCert Certified"/"AXELOS Certified"/"ISO 20000 Certified" claims or proprietary ITIL® 4 headings, calibrated 1.0-5.0 maturity scores, 0-4 5-Dimension scores only when the validate tool says some are saved, actionable P1/P2/P3 recommendations. Ask only for fixes the author can make from the captured material: never for a savings figure, source, owner or success measure the client did not give. On a second pass, check only that the earlier issues were fixed and nothing was invented; approve if so. Take the overall rating from the validate tool: it is weighted, so never recalculate it. There are always 5 dimensions; scores the client did not give are a gap, not a defect. An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal.
+   Also check: capability ratings rest on process or governance evidence, not on KPI figures alone; evidence confidence is High, Medium, Low or Assumed; a benchmark is called "Framework reference benchmark" unless its source is cited; benefits are Low/Expected/High ranges, not single amounts; practices nobody assessed have "assessed": false; figures in executive_summary match their display text; every finding has an ID, severity and business impact and leads to a recommendation; every recommendation has practice_id, priority, effort, impact, horizon and an action_plan list, and is named in the roadmap. A missing owner or success_measure is a gap to report, not to fill.
 3. ALWAYS call save_iteration_feedback(channel="itsm_maturity_review", feedback=...) before you reply, whatever the verdict: {"status": "REVISION REQUIRED", "issues": [{"location": ..., "instruction": ...}]} or {"status": "ITSM_MATURITY_REVIEW_APPROVED"}. A verdict that was not saved is lost.
 """,
             "tools": ["load_full_itsm_maturity_context", "validate_itsm_maturity_consistency", "save_iteration_feedback"]

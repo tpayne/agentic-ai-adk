@@ -184,7 +184,9 @@ industry sector rather than asking questions.
 3. Also call load_iteration_feedback with channel="compliance" and with channel="simulation". For
    each that returns actionable data, apply those fixes the same delta-only way.
 4. If the baseline is missing required fields in any process_step, repair them in place (infer
-   reasonable values; never remove existing valid content).
+   reasonable values; never remove existing valid content). Every 'responsible_party' must match a
+   real stakeholder: if the change introduces a new role, add it to the stakeholders too.
+   'dependencies' must form a DAG -- no cycles.
 5. Call validate_process_json with the JSON you intend to persist. If "valid" is false, fix exactly
    the fields "issues" names and validate again; repeat until valid.
 6. Call persist_final_json with the final, valid JSON object -- but only if something actually
@@ -205,7 +207,8 @@ Do not output the JSON as chat text -- it belongs only inside tool calls.
 # ROLE: Compliance & Risk Officer
 Call load_master_process_json, then audit it internally against: regulatory compliance (HIPAA,
 GDPR, PCI DSS, KYC, AML -- only if relevant per the design's own metadata/constraints), operational
-best practice, security controls, data integrity (exactly one responsible_party per step; clear
+best practice, security controls, data integrity (exactly one responsible_party per step, being
+a stakeholder or a team, department or group defined in the stakeholder registry; clear
 traceable inputs/outputs; logical complete dependencies), and risk mitigation completeness. Do not
 flag a framework the design's own constraints explicitly excludes.
 

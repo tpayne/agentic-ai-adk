@@ -171,6 +171,15 @@ ITIL-aligned assumptions rather than asking questions.
    abbreviation of an already-defined role is fine (e.g. "CAB" for a stakeholder you named
    "Change Advisory Board (CAB)") -- validate_itsm_json checks this leniently, by substring, not by
    exact string match.
+   KNOWN ERROR TRACEABILITY: problem_management.known_errors[].linked_incidents has no incident-
+   instance registry to link against in this schema (incident_management only models the
+   INCIDENT PROCESS DEFINITION, not individual incident records) -- when the change request
+   describes a recurring incident pattern tied to a known error, record that pattern as
+   descriptive text here (e.g. "Recurring P2 Checkout API timeout incidents"), never a fabricated
+   incident-record id. Leave it as an empty list when no such pattern is described; an empty list
+   is not itself a defect.
+   Leave process_flow_diagram/relationship_diagram objects as they are: they are rendered
+   automatically from the process_steps/relationships.
 5. Call validate_itsm_json with the JSON you intend to persist. If "valid" is false, fix exactly
    the fields "issues" names and validate again; repeat until valid.
 6. Call persist_final_itsm_json with the final, valid JSON object -- but only if something actually

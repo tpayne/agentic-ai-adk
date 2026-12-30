@@ -330,3 +330,12 @@ def test_finops_what_if_and_baselines_are_wired(monkeypatch):
     tool = next(v for v in vars(module).values() if isinstance(v, type) and v.__module__ == module.__name__)
     tool().invoke({"target_commitment_coverage_pct": 90, "other": 1}, {})
     assert sent == [{"target_commitment_coverage_pct": 90}]
+
+
+def test_both_ports_tell_the_author_that_capability_details_are_lists():
+    # Named without a format, "benefits" was written as plain text and the save was rejected.
+    gcp = PROJECT_ROOT.parents[1] / "GCP/ProcessEngineering/instructions/finops/finops_agent.txt"
+    for prompt in (REGISTRIES / "finops.hocon", gcp):
+        text = prompt.read_text(encoding="utf-8").replace("`", "")
+        for field in ("action_items", "benefits"):
+            assert f"{field} ([{{title, detail}}])" in text, (prompt.name, field)

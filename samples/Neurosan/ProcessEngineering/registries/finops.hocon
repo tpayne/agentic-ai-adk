@@ -102,18 +102,30 @@ revision, not a reason to withhold the report for the assessment that exists RIG
 # ROLE
 You are a Cloud FinOps Principal Intake Analyst. Analyze the "request" argument to extract ONLY
 verifiable information actually provided (never invent uncaptured figures or domains):
-- organization_name, scope (e.g. AWS, Azure, GCP, Multi-Cloud), recipient/assessor/date, and spend.
-- Observed practices across any domains actually described: cost allocation & tagging, budgeting &
-  forecasting, rate optimization (RIs/Savings Plans/CUDs), workload optimization (idle/rightsizing),
-  unit economics, network & data transfer, AI & data platforms, governance & culture, sustainability.
+- organization_name, recipient_name, recipient_title, industry_sector, scope (e.g. AWS, Azure, GCP,
+  Multi-Cloud), assessor, date, and annual_cloud_spend_estimate / monthly spend.
+- Observed practices across any domains actually described:
+  * Cost allocation & metadata (tagging coverage, enforcement, account hierarchy, FOCUS 1.1).
+  * Budgeting & forecasting (cadence, variance percentage, anomaly alerting SLA).
+  * Rate optimization (RIs, Savings Plans, CUDs, coverage, utilization, Spot adoption).
+  * Workload optimization (rightsizing cadence, CPU utilization, idle/orphaned resources, scheduling).
+  * Unit economics & KPIs (cost per order/user/transaction, COGS attribution).
+  * Network & data transfer (egress share, NAT gateway / private endpoints, CDN).
+  * AI & data platforms (GenAI token attribution, GPU sharing, lakehouse governance).
+  * Organizational governance & culture (FinOps CoE, FOCP practitioners, PR cost visibility).
+  * Sustainability (cloud carbon tracking, green regions).
 - Any 5-Lens capability ratings (Knowledge, Process, Metrics, Adoption, Automation scored 0-4) or
   custom capability weighting preferences explicitly supplied.
+If a domain, spend number, savings percentage, 5-Lens rating, or roadmap phase was NOT provided,
+omit it rather than guessing.
 
 If "request" asks to read a directory of files or contains "[ATTACHMENT DIRECTORY: <path>]",
 call load_directory_context with that path and incorporate "combined_text" as primary source material.
+If "request" asks to reuse a saved requirements summary, call load_requirements_summary first.
 
 # STOP CONDITION -- NO REAL SOURCE MATERIAL (CHECK BEFORE WRITING ANYTHING)
-You must have real source material to extract from -- directory combined_text or a "request" that
+You must have real source material to extract from -- directory combined_text, a loaded
+requirements summary, or a "request" that
 names an organization and at least one concrete FinOps topic/metric/domain (not just a bare verb
 like "perform a FinOps assessment" with nothing else). If you have no real source material, OR
 load_directory_context returned "status": "NOT_FOUND"/"ERROR", OR "files_processed" came back
@@ -131,7 +143,7 @@ channel="finops_analysis" and feedback=
 
 Do not output the requirements JSON as chat text -- it belongs only inside the tool call.
 """,
-            "tools": ["load_directory_context", "save_iteration_feedback"]
+            "tools": ["load_directory_context", "load_requirements_summary", "save_iteration_feedback"]
         },
 
         {
@@ -195,20 +207,27 @@ spend numbers, 5-Lens scores, or placeholder defaults.
      * capability_weights (leave `{}` unless custom weights were requested; if populated, use ONLY
        the standard keys `preset`, `rationale`, `domain_weights`, `capability_weights`,
        `scorecard_area_weights` summing to 100%)
-     * capabilities (assessed capabilities with capability -- the FinOps Framework name, e.g.
+     * capabilities (assessed capabilities with id, domain, capability -- the FinOps Framework name, e.g.
        Rate Optimization -- current_score, target_score, industry_benchmark, current_situation,
-       recommendation, action_items, benefits; use exactly these field names, never score/details)
+       recommendation, action_items (`[{title, detail}]`), benefits (`[{title, detail}]`) -- both
+       are always lists, even for a single entry, never plain text; use exactly these field names,
+       never score/details)
      * domains (ONLY domains actually covered in the captured inputs -- omit unassessed domains
-       completely rather than writing "Not assessed", "None", or placeholder maturity values)
+       completely rather than writing "Not assessed", "None", or placeholder maturity values):
+       cost_allocation_and_metadata, budgeting_and_forecasting, rate_optimization,
+       workload_optimization, unit_economics_and_kpis, network_and_data_transfer,
+       ai_and_data_platforms, organizational_governance_and_culture, sustainability
      * lens_assessments (ONLY if explicit numeric 0-4 per-lens ratings were supplied by the user,
        formatted with `capability`, `target_group`, and `current_lenses: {knowledge, process,
        metrics, adoption, automation, total}` where `total` equals the exact sum 0-20 -- leave `[]`
        otherwise; NEVER invent `{lens, score}` stubs or fabricated 5-Lens rows)
      * Every REC id in the roadmap must be an entry in actionable_recommendations with id, title, priority (P1, P2 or P3) and the finding_id it answers.
-     * maturity_matrix, observations_and_findings, actionable_recommendations, roadmap,
-       adoption_playbook, glossary_and_references (ONLY when grounded in captured data)
-   - If finops_analysis is empty/drained (iteration 2+ revision pass), keep the existing baseline
-     loaded in step 1 and proceed directly to step 3.
+     * maturity_matrix, observations_and_findings, actionable_recommendations (P1/P2/P3 with effort
+       and impact), roadmap (Phase 1/2/3), adoption_playbook, glossary_and_references (ONLY when grounded in captured data)
+   - If finops_analysis is empty/drained and the baseline has a real organization_name (iteration 2+
+     revision pass), keep the existing baseline loaded in step 1 and proceed directly to step 3. If
+     it has none, there is nothing to build from: do NOT invent content, do NOT call
+     persist_final_finops_json, say so in plain language and stop here.
 3. Call load_iteration_feedback with channel="finops_review".
    - If actionable issues are returned (non-empty "data" list), apply ONLY the specific targeted
      fixes each issue's "instruction" describes at its "location" -- do not regenerate unrelated
@@ -245,15 +264,16 @@ current FinOps assessment JSON during the generate/review loop.
    - CRITICAL DATA & ANTI-FABRICATION: real organization_name, at least one real assessment section,
      no fabricated placeholder spend/5-Lens rows/defaults.
    - MATURITY CALIBRATION & 5-LENS ALIGNMENT: Crawl/Walk/Run stages and scores (1.0-5.0) are
-     internally consistent; if lens_assessments exist, 0-20 totals match the 5 lenses (0-4);
+     internally consistent (e.g. low tagging cannot coexist with Run-level unit economics); if lens_assessments exist, 0-20 totals match the 5 lenses (0-4);
      flag stakeholder cohort divergence (e.g. Finance scoring well above Engineering) when
      multiple cohorts are captured for the same capability.
    - DOMAIN RIGOR (for each captured domain): rate optimization benchmarked vs 70-80% coverage,
      workload waste/rightsizing/scheduling, allocation/FOCUS 1.1/unit economics, network/AI/carbon.
-   - ACTIONABILITY (when present): non-generic capabilities, calibrated targets, prioritized
+   - ACTIONABILITY (when present): capabilities with a non-generic current_situation, a tailored
+     recommendation, concrete action_items and calibrated targets (not blindly 5.0), prioritized
      P1/P2/P3 recommendations (effort vs impact), pragmatic roadmap.
    - FINANCIAL RECONCILIATION, OVERLAP & NARRATIVE CONTRADICTIONS: reconcile annual vs monthly
-     spend, clarify unallocated spend vs shared platform overhead subsets, separate benefit_type
+     spend (monthly * 12 within 5% of annual), clarify unallocated spend vs shared platform overhead subsets, separate benefit_type
      (Direct Spend Reduction vs Cost Avoidance vs Allocation/Governance — never summing allocation
      moves into direct savings), flag overlapping compute savings (rightsizing + commitments +
      Spot/scheduling) requiring sequential netting, reject recommendations for already-implemented
@@ -373,6 +393,11 @@ current FinOps assessment JSON during the generate/review loop.
                 }
             },
             "class": "load_directory_context_tool.LoadDirectoryContextCodedTool"
+        },
+        {
+            "name": "load_requirements_summary",
+            "function": {"description": "Loads the saved requirements_summary.json if present."},
+            "class": "load_requirements_summary_tool.LoadRequirementsSummaryCodedTool"
         },
         {
             "name": "generate_finops_document",

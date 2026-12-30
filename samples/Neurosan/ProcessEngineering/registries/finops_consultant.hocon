@@ -136,7 +136,8 @@ G. ASSESSMENT UPDATE / RECORDING CHAT RESULTS & CAPABILITY WEIGHTING REQUEST:
      current_situation, recommendation, confidence, evidence_source}`. `capability` is the FinOps Framework name
      (e.g. `Rate Optimization`, `Usage Optimization`, `Forecasting`, `Budgeting`), `current_score` is 1-5, and
      `current_situation` holds the captured detail. Include only what the user gave you: never invent a score,
-     target or text. If the tool returns `status: ERROR`, nothing was saved: correct the named item using the
+     target or text. `lens_updates` items are `{capability, target_group, knowledge, process, metrics, adoption,
+     automation}`, each lens 0-4. If the tool returns `status: ERROR`, nothing was saved: correct the named item using the
      listed capability names, or ask the user, then call it again.
    - This updates `finops_data.json` and regenerates Word report (.docx), PowerPoint executive deck (.pptx),
      and Excel workbook (.xlsx) in lockstep. Never claim updates were applied without invoking the tool.
@@ -161,8 +162,9 @@ H. FINOPS FOUNDATION 5-LENS ASSESSMENT GUIDANCE & GAP DIAGNOSTICS:
         STRICTLY GROUNDED IN ITS RESULT -- never estimate, average, or invent lens scores yourself from raw data.
      -> If `has_data` is false, plainly tell the user no per-lens (Knowledge/Process/Metrics/Adoption/Automation)
         scores have been captured yet.
-     -> If `has_data` is true, report `bottleneck_lens`, `strongest_lens`, and any `uncaptured_lenses`.
-     -> 5 Lenses are scored 0-4 each (0-20 total: Crawl 0-7, Walk 8-15, Run 16-20).
+     -> If `has_data` is true, report `bottleneck_lens` (with `bottleneck_current_score` and
+        `bottleneck_gap` if present), `strongest_lens`, and any `uncaptured_lenses`.
+     -> 5 Lenses are scored 0-4 each (0-20 total; this toolkit's own thresholds are Crawl 0-9, Walk 10-15, Run 16-20).
 
 I. EXECUTIVE PRESENTATION DECK GENERATION:
    - Call `generate_executive_deck` and confirm the exact returned PowerPoint file path.

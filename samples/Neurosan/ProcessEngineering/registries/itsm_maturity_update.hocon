@@ -30,6 +30,7 @@ Call ONE tool per turn:
 4. Call ITSM_Maturity_Reviewer_Agent.
 5. Call loop_control(required={"itsm_maturity_review_status": "APPROVED"}, max_iterations=2).
    - If "verdict" is "REVIEW_NOT_SAVED": call ITSM_Maturity_Reviewer_Agent again (not ITSM_Maturity_Agent), then repeat step 5.
+   - If "verdict" is "ASSESSMENT_NOT_SAVED": go back to step 3 and call ITSM_Maturity_Agent again, telling it to save the assessment.
    - If "verdict" is "CONTINUE": go back to step 3 and call ITSM_Maturity_Agent again -- it will
      pick up ITSM_Maturity_Reviewer_Agent's feedback from channel="itsm_maturity_review" itself;
      do not relay it.
@@ -65,8 +66,8 @@ that exists RIGHT NOW.
             },
             "instructions": """
 1. Call load_itsm_maturity_data. If document_metadata.organization_name is empty, reply verbatim: NO BASELINE TO UPDATE: no saved ITSM maturity assessment exists yet.
-2. Identify exact JSON paths to update (or uncovered/excluded domains & practices to filter out if the user asked to omit missing or out-of-scope areas) while preserving untouched domains and strict vendor-neutral ITSM terminology.
-3. Call save_iteration_feedback(channel="itsm_maturity_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "root", "instruction": "<delta instructions>", "metadata": {}}]}).
+2. Compare the request (KPIs such as FCR, P1 MTTR, CFR, CMDB accuracy or SLA compliance, practice scores, 5-Dimension ratings, accepted objective ratings, interview summaries, weights, findings or recommendations) with the saved assessment. Identify exact JSON paths to update, old value and new value (or uncovered/excluded domains & practices to filter out if the user asked to omit missing or out-of-scope areas) while preserving untouched domains and strict vendor-neutral ITSM terminology.
+3. Call save_iteration_feedback(channel="itsm_maturity_analysis", feedback={"status": "REVISION REQUIRED", "issues": [{"issue_type": "update", "location": "<json path>", "instruction": "<specific change required>", "metadata": {}}]}).
 """,
             "tools": ["load_itsm_maturity_data", "save_iteration_feedback"]
         },
@@ -90,10 +91,20 @@ You apply targeted change-request deltas and reviewer fixes to an existing itsm_
    organization name and every metric the delta instruction does not mention.
 3. Call load_iteration_feedback with channel="itsm_maturity_review". If actionable issues are
    returned (non-empty "data" list), apply those targeted fixes in the same delta-only way.
+   FIELD NAMES for anything you add: service_management_domains keys are service_strategy_and_portfolio,
+   service_desk_and_experience, incident_and_event_ops, problem_and_improvement,
+   change_and_release, cmdb_and_asset_mgmt, service_levels_and_resilience,
+   supplier_and_security_ops. Practice ids
+   are "1.1".."4.6". Recommendations have id, title, priority (P1, P2 or P3), practice_id, the
+   finding_id they answer, Low/Expected/High benefit ranges and action_plan as a list, with owner and
+   success_measure only when captured. Roadmap items start with their REC-xx reference, which must be
+   an entry in actionable_recommendations.
 4. Keep assessment_type="itsm_maturity" and strictly vendor-neutral ITSM terminology throughout
    (never "ITIL v4", "ITIL Compliant", "PeopleCert/AXELOS Certified", or "ISO 20000 Certified").
 5. Call validate_itsm_maturity_json. If "valid" is false, fix every reported issue and re-validate.
 6. Call persist_final_itsm_maturity_json with the final, valid JSON object (only if changed).
+   It removes ratings the client gave no facts for and rates areas from the client's figures: keep
+   what its message says it changed.
 
 Do not output the raw JSON as chat text -- it belongs only inside tool calls.
 """,
@@ -106,7 +117,8 @@ Do not output the raw JSON as chat text -- it belongs only inside tool calls.
             "instructions": """
 Non-conversational audit. Reply ONLY REVISION REQUIRED or ITSM_MATURITY_REVIEW_APPROVED.
 1. Call load_full_itsm_maturity_context and validate_itsm_maturity_consistency.
-2. Verify requested updates applied accurately, zero fabricated domains, zero ITIL v4/AXELOS endorsement claims, calibrated 1.0-5.0 maturity scores, 0-4 5-Dimension scores only when the validate tool says some are saved. Ask only for fixes the author can make from the captured material: never for a savings figure, source, owner or success measure the client did not give. On a second pass, check only that the earlier issues were fixed and nothing was invented; approve if so. Take the overall rating from the validate tool: it is weighted, so never recalculate it. There are always 5 dimensions; scores the client did not give are a gap, not a defect. An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal.
+2. Verify requested updates applied accurately, zero fabricated domains, zero "ITIL v4"/"Official ITIL"/"ITIL Compliant"/"PeopleCert Certified"/"AXELOS Certified"/"ISO 20000 Certified" claims or proprietary ITIL® 4 headings, calibrated 1.0-5.0 maturity scores, 0-4 5-Dimension scores only when the validate tool says some are saved. Ask only for fixes the author can make from the captured material: never for a savings figure, source, owner or success measure the client did not give. On a second pass, check only that the earlier issues were fixed and nothing was invented; approve if so. Take the overall rating from the validate tool: it is weighted, so never recalculate it. There are always 5 dimensions; scores the client did not give are a gap, not a defect. An area that the client gave a figure or fact for belongs in the assessment, also when the request focuses on others: never ask for its removal.
+   Also check: capability ratings rest on process or governance evidence, not on KPI figures alone; evidence confidence is High, Medium, Low or Assumed; a benchmark is called "Framework reference benchmark" unless its source is cited; benefits are Low/Expected/High ranges, not single amounts; practices nobody assessed have "assessed": false; figures in executive_summary match their display text; every finding has an ID, severity and business impact and leads to a recommendation; every recommendation has practice_id, priority, effort, impact, horizon and an action_plan list, and is named in the roadmap. A missing owner or success_measure is a gap to report, not to fill.
 3. ALWAYS call save_iteration_feedback(channel="itsm_maturity_review", feedback=...) before you reply, whatever the verdict: {"status": "REVISION REQUIRED", "issues": [{"location": ..., "instruction": ...}]} or {"status": "ITSM_MATURITY_REVIEW_APPROVED"}. A verdict that was not saved is lost.
 """,
             "tools": ["load_full_itsm_maturity_context", "validate_itsm_maturity_consistency", "save_iteration_feedback"]

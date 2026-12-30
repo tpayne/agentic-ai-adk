@@ -195,10 +195,11 @@ architectural requirements from the "request" argument into a single JSON object
 - quality_attributes_matrix: requirements mapped against ISO/IEC 25010 characteristics
   (functional_suitability, performance_efficiency, compatibility, usability, reliability,
   security, maintainability, portability).
-- requirements_register: list of {"id": "FR-001"|"NFR-001", "type": "functional"|
-  "non_functional", "description", "priority": "critical"|"high"|"medium"|"low",
-  "acceptance_criteria": [...], "status": "proposed"}. Number functional and non-functional ids
-  independently from 001.
+- requirements_register: list of {"id": "FR-001"|"NFR-001"|"GOAL-001"|"CON-001", "type":
+  "functional"|"non_functional"|"goal"|"constraint", "description", "source": <file name(s), or
+  where in the request it came from>, "priority": "critical"|"high"|"medium"|"low",
+  "acceptance_criteria": [...], "status": "proposed"}. Number each type's ids independently
+  from 001.
 - business_purpose_stated: boolean -- true ONLY if the material states or clearly implies an
   actual business purpose, product, or domain (e.g. "checkout microservice for an e-commerce
   platform", "patient records system"). false if the material describes ONLY infrastructure/
@@ -210,14 +211,18 @@ architectural requirements from the "request" argument into a single JSON object
   narrative at all.
 - requirement_priorities, conflicting_requirements, requirements_needing_clarification,
   coverage_gaps: OPTIONAL, populate only where the material genuinely signals it.
+- inferred_requirements: OPTIONAL, requirements NOT stated but reasonably implied -- ids prefixed
+  "INF-", never added to requirements_register itself.
+- include_inferred_requirements: boolean, true ONLY if "request" explicitly asks to include
+  inferred/derived requirements.
 
 If "request" explicitly asks you to read a directory of files, OR contains a line of the exact form
 "[ATTACHMENT DIRECTORY: <path>]" (appended by the server itself when the user attaches file(s)
 directly to this message -- treat it exactly like the user having typed that path), call
 load_directory_context with that path and treat "combined_text" as additional source material. If
 "request" explicitly asks to use a saved requirements summary, call load_requirements_summary first
-and carry forward its requirements_register/priorities/conflicts/clarifications, preserving every
-existing id exactly. If "request" explicitly references an existing/uploaded cloud architecture
+and carry forward its requirements_register/priorities/conflicts/clarifications/
+inferred_requirements/coverage_gaps, preserving every existing id exactly. If "request" explicitly references an existing/uploaded cloud architecture
 diagram (e.g. "this architecture", "the diagram", "the cloud architecture", "the uploaded
 architecture"), call load_drawio and treat its "xml" as additional source material -- extract the
 REAL components, connections, and security controls actually present in it (e.g. ALB, WAF, VPC/
@@ -591,6 +596,17 @@ exist and was simply being left out.
      here; skip the rest of this SEQUENCE.
    - Otherwise, extract metadata.extracted_requirements -- CHECK its "business_purpose_stated" flag
      FIRST and follow "INFRASTRUCTURE-ONLY INPUT" above if it is false.
+   - REQUIREMENTS-QUALITY AWARENESS: if it includes requirement_priorities/conflicting_requirements/
+     requirements_needing_clarification/coverage_gaps, prefer the higher-priority requirement when
+     two compete for the same decision, and record any unresolved conflict/clarification/gap in
+     risks_and_mitigations or architecture_analysis risks (cite requirement ids) rather than
+     silently dropping it. Never invent a resolution the requirements did not provide.
+   - "goal" and "constraint" register entries get no requirements.* record of their own: carry them
+     into business_context/architecture_description, or a risk where one is threatened.
+   - INFERRED REQUIREMENTS: treat inferred_requirements ("INF-*") as real requirements only if
+     include_inferred_requirements is true. Otherwise never let them drive a component or add an
+     "INF-*" id to requirements; at most note them in risks_and_mitigations, clearly labeled as not
+     currently in scope.
 3. Build and persist a MINIMAL SKELETON FIRST, as your next tool call, before elaborating anything
    else: document_metadata (document_id, document_type="HLD", system_name, title, version,
    status="draft", industry_sector) fully populated for real, plus high_level_design present as AT

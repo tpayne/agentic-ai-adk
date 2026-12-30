@@ -30,6 +30,7 @@ Call ONE tool per turn:
 4. Call NIST_CSF_Reviewer_Agent.
 5. Call loop_control(required={"nist_csf_review_status": "APPROVED"}, max_iterations=2).
    - If "verdict" is "REVIEW_NOT_SAVED": call NIST_CSF_Reviewer_Agent again (not NIST_CSF_Agent), then repeat step 5.
+   - If "verdict" is "ASSESSMENT_NOT_SAVED": go back to step 3 and call NIST_CSF_Agent again, telling it to save the assessment.
    - If "verdict" is "CONTINUE": go back to step 3.
    - If "verdict" is "STOP": proceed to step 6.
 6. Call generate_nist_csf_document(process_name=<org name>).
@@ -63,9 +64,9 @@ Call ONE tool per turn:
             "command": "Update the NIST CSF 2.0 Cybersecurity Maturity assessment now.",
             "instructions": """
 1. Call load_nist_csf_data. If no organization_name exists, stop without persisting.
-2. Call load_iteration_feedback(channel="nist_csf_analysis") and apply ONLY the requested deltas, preserving untouched fields.
+2. Call load_iteration_feedback(channel="nist_csf_analysis") and apply ONLY the requested deltas, preserving untouched fields. An area with no fact about it stays unrated: never invent a score or describe practices nobody mentioned. Never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
 3. Call load_iteration_feedback(channel="nist_csf_review") and apply targeted fixes if present.
-4. Call validate_nist_csf_json, fix any issues and warnings, and call persist_final_nist_csf_json.
+4. Call validate_nist_csf_json, fix any issues and warnings, and call persist_final_nist_csf_json. If the result says NOT SAVED for some scores, leave those unrated.
 
 SUBCATEGORY RESPONSES: when an update answers individual NIST CSF 2.0 subcategories (IDs such as GV.OC-01), record each one in the list `subcategory_responses` with `id`, `response` (Fully Implemented, Largely Implemented, Partially Implemented or Not Implemented) and `notes`. Record only subcategories an update answers; never infer the rest and never fill gaps with Not Implemented. The toolkit rates a category once all its subcategories are answered, so do not also invent a score for that category.
 FIELD NAMES: use exactly these. Content under any other name can be left out of the report, deck and workbook. Omit a field you have no evidence for; never invent a value to fill it.
@@ -86,7 +87,7 @@ FIELD NAMES: use exactly these. Content under any other name can be left out of 
             "instructions": """
 Non-conversational audit. Reply ONLY REVISION REQUIRED or NIST_CSF_REVIEW_APPROVED.
 1. Call load_full_nist_csf_context and validate_nist_csf_consistency.
-2. Verify requested updates applied accurately, valid Implementation Tiers 1-4 (1.0-4.0 scale) scores, zero fabricated domains, never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited".
+2. Judge levels only by level_check, never by your own idea of the ranges, and follow dimensions_note. Check: requested updates applied accurately and everything else unchanged, real organization_name, zero fabricated domains, a captured fact behind every category score and current_situation (otherwise ask for REVISION REQUIRED and the score to be removed), valid Implementation Tiers 1-4 (1.0-4.0 scale) and 0-4 5-Dimension scores, never claim "NIST Certified", "Official NIST Audit", "Endorsed by NIST", or "NIST Accredited", actionable P1/P2/P3 recommendations. Facts the client supplied, such as a patch SLA, stay in the summary, KPIs and recommendations even when their area is not one the client asked to rate; only ratings are limited to the requested areas.
 3. ALWAYS call save_iteration_feedback(channel="nist_csf_review", feedback=...) before you reply, whatever the verdict: {"status": "REVISION REQUIRED", "issues": [{"location": ..., "instruction": ...}]} or {"status": "NIST_CSF_REVIEW_APPROVED"}. A verdict that was not saved is lost.
 """,
             "tools": ["load_full_nist_csf_context", "validate_nist_csf_consistency", "save_iteration_feedback"]

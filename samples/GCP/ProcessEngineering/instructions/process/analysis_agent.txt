@@ -55,8 +55,13 @@ Internally generate a single JSON object containing:
 - metrics: Measurable KPIs for the process.
 - critical_success_factors: Critical Success Factors (CSFs)
 - critical_failure_factors: Critical Failure Factors (CFFs)
+  Every entry in these three lists has a short name AND a "description" of why it matters: the
+  validator rejects a name on its own.
 - process_goals: High-level objectives.
 - process_steps: Detailed descriptions of the high-level workflow.
+  Write purpose, scope and each step's description as several full sentences covering context,
+  rationale and outputs. The validator rejects a purpose or scope under 300 characters and a step
+  description under 150, and each rejection costs a revision.
 - system_requirements: Technical stack or software needed.
 - reporting_and_analytics: Data visibility needs.
 - constraints: MANDATORY field. Identify EXACTLY 3 or more distinct regulatory, budget, or resource limitations. Professionalize or infer if not provided by the user.

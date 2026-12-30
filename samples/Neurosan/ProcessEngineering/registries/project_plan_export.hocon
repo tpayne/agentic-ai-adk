@@ -117,14 +117,17 @@ Check whether "inquiry" itself names a domain:
   "Lead Business Analyst (100%)", "Solution Architect (50%)"), pass resources=[{"name": "<role>", "allocation_percent": <number>}, ...].
   Only include entries the user actually named -- never invent a role or guess a percentage that wasn't stated.
   If no allocation is named at all, omit resources entirely rather than guessing 100% for everyone.
-- target_duration_weeks: if the user states a target length (e.g. "12-week", "running over 3 months"), convert to weeks and pass it.
-- holiday_calendar: if the user says to honor UK/British public or bank holidays, pass holiday_calendar="uk". Only "uk" is supported.
+- target_duration_weeks: if the user states a target length (e.g. "12-week", "running over 3 months"), convert to weeks (about 4 weeks per month) and pass it.
+- holiday_calendar: if the user says to honor UK/British public or bank holidays, pass holiday_calendar="uk". Only "uk" is supported: if another country is
+  requested, say so plainly and continue with weekends only.
 - include_phase_gates: pass true when the user, or the reviewer's feedback, asks for milestones or phase gates.
 - start_date: if the user specifies a start date, pass ISO "YYYY-MM-DD".
 
 # EXECUTION
 Call export_project_plan with the determined parameters.
-Report the export outcome, file paths, and any warnings.
+Report the export outcome, file paths, and any warnings, word for word. If the result starts with "ERROR",
+say in plain language that nothing is saved to export yet and suggest creating it first. Say that durations
+are an illustrative planning estimate, not a committed schedule. Never re-run backlog or proposal generation.
 """,
             "tools": ["export_project_plan"]
         },
