@@ -31,13 +31,55 @@ from process_interface.docgen.vsdx_export import (
 from process_interface.iac.generation import IAC_ZIP_FILENAME, iac_zip_exists
 from process_interface.portfolio_backlog.portfolio_backlog import PORTFOLIO_BACKLOG_WORKBOOK_FILENAME
 from process_interface.docgen.project_plan_export import (
+    PORTFOLIO_BACKLOG_PERT_CPM_FILENAME,
     PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME,
+    PROPOSAL_RESPONSE_PERT_CPM_FILENAME,
     PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME,
     portfolio_backlog_project_plan_exists,
     proposal_response_project_plan_exists,
 )
 
 CLOUDARCH_FILENAME = "cloudarch_drawio.xml"
+
+# Generated non-Office deliverables that should appear alongside .docx/.pptx/.xlsx
+# in GET /artifacts/documents and reply download pills -- explicitly allowlisted so
+# internal state files (process_data.json, approval.json) and cloudarch_drawio.xml
+# (served by its own dedicated tab/route) are never mixed into the document picker.
+DELIVERABLE_EXTRA_FILENAMES = frozenset({
+    PORTFOLIO_BACKLOG_PROJECT_PLAN_FILENAME,
+    PROPOSAL_RESPONSE_PROJECT_PLAN_FILENAME,
+    PORTFOLIO_BACKLOG_PERT_CPM_FILENAME,
+    PROPOSAL_RESPONSE_PERT_CPM_FILENAME,
+    PROCESS_FLOW_VSDX_FILENAME,
+    DESIGN_FLOW_VSDX_FILENAME,
+    CLOUDARCH_VSDX_FILENAME,
+    IAC_ZIP_FILENAME,
+})
+
+_OFFICE_DOCUMENT_MIMETYPES = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+_EXTRA_DELIVERABLE_MIMETYPES = {
+    ".xml": "application/xml",
+    ".png": "image/png",
+    ".vsdx": "application/vnd.ms-visio.drawing.main+xml",
+    ".zip": "application/zip",
+}
+
+
+def downloadable_document_mimetype(filename: str) -> Optional[str]:
+    """Returns the download MIME type if `filename` is an allowed deliverable
+    for /artifacts/documents/<filename>/download, or None if refused."""
+    base = os.path.basename(filename or "")
+    ext = os.path.splitext(base.lower())[1]
+    if ext in _OFFICE_DOCUMENT_MIMETYPES:
+        return _OFFICE_DOCUMENT_MIMETYPES[ext]
+    if base in DELIVERABLE_EXTRA_FILENAMES:
+        return _EXTRA_DELIVERABLE_MIMETYPES.get(ext)
+    return None
 
 
 def cloudarch_exists() -> bool:
@@ -124,6 +166,27 @@ def list_output_spreadsheets() -> List[Dict[str, Any]]:
     entries.sort(key=lambda e: e["modified"], reverse=True)
     return entries
 
+
+def list_output_deliverables() -> List[Dict[str, Any]]:
+    """Allowlisted non-Office generated deliverables currently sitting in
+    output/ (exported MS Project XML plans, PERT/CPM PNG diagrams, Visio
+    .vsdx exports, and IaC .zip bundles)."""
+    output_dir = paths.output_dir()
+    entries: List[Dict[str, Any]] = []
+    if not os.path.isdir(output_dir):
+        return entries
+    for name in sorted(DELIVERABLE_EXTRA_FILENAMES):
+        full_path = os.path.join(output_dir, name)
+        if not os.path.isfile(full_path):
+            continue
+        stat = os.stat(full_path)
+        entries.append({
+            "filename": name,
+            "size_bytes": stat.st_size,
+            "modified": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+        })
+    entries.sort(key=lambda e: e["modified"], reverse=True)
+    return entries
 
 
 def safe_output_file_path(filename: str) -> Optional[str]:

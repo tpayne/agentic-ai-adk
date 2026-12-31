@@ -5805,6 +5805,22 @@
       description: "Excel workbook",
       mimetype: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     },
+    ".xml": {
+      description: "MS Project XML",
+      mimetype: "application/xml",
+    },
+    ".png": {
+      description: "PNG image",
+      mimetype: "image/png",
+    },
+    ".vsdx": {
+      description: "Visio diagram",
+      mimetype: "application/vnd.ms-visio.drawing.main+xml",
+    },
+    ".zip": {
+      description: "ZIP archive",
+      mimetype: "application/zip",
+    },
   };
   function formatBytes(bytes) {
     if (bytes < 1024) return `${bytes} B`;
@@ -5897,7 +5913,7 @@
 
   // Download buttons under a reply, only for files the server really has.
   async function addReplyDownloads(bubble, text) {
-    if (!/\.(docx|pptx|xlsx)\b/i.test(text || "")) return;
+    if (!/\.(docx|pptx|xlsx|xml|png|vsdx|zip)\b/i.test(text || "")) return;
     const reqBaseUrl = currentBaseUrl();
     const reqSessionId = state.sessionId || "";
     const documents = documentsNamedIn(text, await fetchDocumentsOnce(reqBaseUrl, reqSessionId));

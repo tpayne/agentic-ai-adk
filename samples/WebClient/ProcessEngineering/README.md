@@ -42,7 +42,7 @@ GET    /artifacts/<name>/download  Downloads the artifact file (JSON, XML, Visio
 GET    /artifacts/<name>/confidence  "finops", "itsm_maturity", "c2m2" or "nist_csf" -> {"status": "ok", "name": "...",
                                  "confidence": {...confidence level and why, assumptions, evidence gaps, estimated
                                  confidence once they are closed...}}; 400 for another artifact, 404 if none is saved
-GET    /artifacts/documents     Every generated Word, PowerPoint and Excel file of the session
+GET    /artifacts/documents     Every generated deliverable of the session (.docx, .pptx, .xlsx, project plan .xml, PERT/CPM .png, Visio .vsdx, IaC .zip)
 GET    /artifacts/documents/<filename>/download  One of those files
 GET    /agents/<name>/instructions  An agent's prompt, read-only (used by the Agent Network tab)
 GET    /logs                    Session-scoped server logs: ?session_id=...&level=all|info|warning|error&search=...

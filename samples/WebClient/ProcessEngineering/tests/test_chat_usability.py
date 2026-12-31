@@ -100,19 +100,40 @@ def test_editing_the_address_clears_connected_and_nothing_switches_mid_reply():
 
 def test_only_files_the_server_has_and_the_reply_names_are_offered():
     code = _between("  function documentsNamedIn(", "  let documentsRequest")
-    files = ["Report.docx", "Final_Report.docx", "My plan (v1).xlsx", "Other.pptx"]
+    files = [
+        "Report.docx",
+        "Final_Report.docx",
+        "My plan (v1).xlsx",
+        "Other.pptx",
+        "portfolio_backlog.xlsx",
+        "portfolio_backlog_project_plan.xml",
+        "portfolio_backlog_pert_cpm.png",
+    ]
     script = code + f"""
       const docs = {json.dumps(files)}.map((filename) => ({{ filename }}));
       const named = (text) => documentsNamedIn(text, docs).map((d) => d.filename);
-      console.log(JSON.stringify([named("See `Final_Report.docx`."), named("**Report.docx** and My plan (v1).xlsx"),
-        named("Final_Report.docx, Other.pptx, Report.docx"), named("Missing.docx, Other.pptxx"), named("")]));"""
+      console.log(JSON.stringify([
+        named("See `Final_Report.docx`."),
+        named("**Report.docx** and My plan (v1).xlsx"),
+        named("Final_Report.docx, Other.pptx, Report.docx"),
+        named("Deliverables: `portfolio_backlog.xlsx`, `portfolio_backlog_project_plan.xml`, `portfolio_backlog_pert_cpm.png`."),
+        named("Missing.docx, Other.pptxx"),
+        named(""),
+      ]));"""
     assert _run(script) == [
         ["Final_Report.docx"],
         ["Report.docx", "My plan (v1).xlsx"],
         ["Final_Report.docx", "Other.pptx", "Report.docx"],
+        ["portfolio_backlog.xlsx", "portfolio_backlog_project_plan.xml", "portfolio_backlog_pert_cpm.png"],
         [],
         [],
     ]
+    reply_downloads = _between("  async function addReplyDownloads(", "  function renderDocumentsPopover(")
+    for ext in ("docx", "pptx", "xlsx", "xml", "png", "vsdx", "zip"):
+        assert ext in reply_downloads
+    mime_map = _between("  const DOCUMENT_MIME_BY_EXT = {", "  function formatBytes(")
+    for ext in (".xml", ".png", ".vsdx", ".zip"):
+        assert f'"{ext}":' in mime_map
 
 
 def test_documents_fetch_is_scoped_by_session():

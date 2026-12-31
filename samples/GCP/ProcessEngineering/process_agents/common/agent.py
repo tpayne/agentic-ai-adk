@@ -2810,36 +2810,39 @@ def build_web_app(https: bool = True):
         """
         from process_interface import paths as toolkit_paths
         from .artifact_downloads import (
-            list_output_documents, list_output_presentations, list_output_spreadsheets,
+            list_output_deliverables,
+            list_output_documents,
+            list_output_presentations,
+            list_output_spreadsheets,
         )
 
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
-            documents = list_output_documents() + list_output_presentations() + list_output_spreadsheets()
+            documents = (
+                list_output_documents()
+                + list_output_presentations()
+                + list_output_spreadsheets()
+                + list_output_deliverables()
+            )
         documents.sort(key=lambda d: d["modified"], reverse=True)
         return jsonify({"status": "ok", "documents": documents})
 
     @web_app.route("/artifacts/documents/<filename>/download", methods=["GET"])
     def download_document(filename):
-        """Downloads one generated .docx/.pptx/.xlsx by its own filename
-        (exactly as returned by GET /artifacts/documents) as a real file
-        attachment, for the web client's download button -- see
-        .artifact_downloads.safe_output_file_path for how `filename` is
-        kept from escaping output/. `path` is resolved to a concrete
-        absolute string up front, so send_file's own (possibly deferred)
-        streaming below doesn't depend on the session context still
-        being active."""
+        """Downloads one generated deliverable (.docx/.pptx/.xlsx, or an
+        allowlisted project plan .xml, PERT/CPM .png, Visio .vsdx, or IaC .zip)
+        by its own filename (as returned by GET /artifacts/documents) as a real
+        file attachment, for the web client's download buttons -- see
+        .artifact_downloads.safe_output_file_path for how `filename` is kept
+        from escaping output/. `path` is resolved to a concrete absolute string
+        up front, so send_file's own (possibly deferred) streaming below
+        doesn't depend on the session context still being active."""
         from process_interface import paths as toolkit_paths
-        from .artifact_downloads import safe_output_file_path
+        from .artifact_downloads import downloadable_document_mimetype, safe_output_file_path
 
-        mimetypes_by_ext = {
-            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        }
-        ext = os.path.splitext(filename.lower())[1]
+        mimetype = downloadable_document_mimetype(filename)
         with toolkit_paths.use_session(_web_session_id_for_get_request()):
             path = safe_output_file_path(filename)
-        if path is None or ext not in mimetypes_by_ext:
+        if path is None or mimetype is None:
             return jsonify({
                 "status": "error",
                 "error": f"No generated document named '{filename}' in output/.",
@@ -2848,7 +2851,7 @@ def build_web_app(https: bool = True):
             path,
             as_attachment=True,
             download_name=os.path.basename(path),
-            mimetype=mimetypes_by_ext[ext],
+            mimetype=mimetype,
         )
 
     @web_app.route("/artifacts/cloudarch/download", methods=["GET"])

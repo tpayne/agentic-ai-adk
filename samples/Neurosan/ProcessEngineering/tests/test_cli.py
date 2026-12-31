@@ -1964,6 +1964,37 @@ class TestDocumentDownloadRoutes:
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
 
+    def test_list_and_download_documents_includes_project_plan_xml_and_pert_png(self, monkeypatch, tmp_path):
+        client = self._build_client(monkeypatch, tmp_path, {
+            "portfolio_backlog.xlsx": b"fake xlsx",
+            "portfolio_backlog_project_plan.xml": b"<Project/>",
+            "portfolio_backlog_pert_cpm.png": b"\x89PNG\r\n",
+            "cloudarch_drawio.xml": b"<mxfile/>",
+            "process_data.json": "{}",
+        })
+
+        listed = client.get("/artifacts/documents")
+        assert listed.status_code == 200
+        names = {d["filename"] for d in listed.get_json()["documents"]}
+        assert names == {
+            "portfolio_backlog.xlsx",
+            "portfolio_backlog_project_plan.xml",
+            "portfolio_backlog_pert_cpm.png",
+        }
+
+        xml_resp = client.get("/artifacts/documents/portfolio_backlog_project_plan.xml/download")
+        assert xml_resp.status_code == 200
+        assert xml_resp.data == b"<Project/>"
+        assert "xml" in xml_resp.content_type
+
+        png_resp = client.get("/artifacts/documents/portfolio_backlog_pert_cpm.png/download")
+        assert png_resp.status_code == 200
+        assert png_resp.data == b"\x89PNG\r\n"
+        assert png_resp.content_type == "image/png"
+
+        # cloudarch_drawio.xml remains excluded from /artifacts/documents
+        assert client.get("/artifacts/documents/cloudarch_drawio.xml/download").status_code == 404
+
     def test_download_cloudarch_returns_the_real_xml_bytes(self, monkeypatch, tmp_path):
         client = self._build_client(monkeypatch, tmp_path, {"cloudarch_drawio.xml": "<mxfile>hi</mxfile>"})
         resp = client.get("/artifacts/cloudarch/download")

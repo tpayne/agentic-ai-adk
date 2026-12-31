@@ -1572,6 +1572,46 @@ class WebServiceDocumentDownloadRouteTest(unittest.TestCase):
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
 
+    def test_list_and_download_documents_includes_project_plan_xml_and_pert_png(self):
+        self._write("portfolio_backlog.xlsx", b"fake xlsx")
+        self._write("portfolio_backlog_project_plan.xml", b"<Project/>")
+        self._write("portfolio_backlog_pert_cpm.png", b"\x89PNG\r\n")
+        self._write("cloudarch_drawio.xml", b"<mxfile/>")
+        self._write("process_data.json", b"{}")
+
+        listed = self.client.get("/artifacts/documents", headers=self._authorized_headers())
+        self.assertEqual(listed.status_code, 200)
+        names = {d["filename"] for d in listed.get_json()["documents"]}
+        self.assertEqual(
+            names,
+            {"portfolio_backlog.xlsx", "portfolio_backlog_project_plan.xml", "portfolio_backlog_pert_cpm.png"},
+        )
+
+        xml_resp = self.client.get(
+            "/artifacts/documents/portfolio_backlog_project_plan.xml/download",
+            headers=self._authorized_headers(),
+        )
+        self.assertEqual(xml_resp.status_code, 200)
+        self.assertEqual(xml_resp.data, b"<Project/>")
+        self.assertIn("xml", xml_resp.content_type)
+
+        png_resp = self.client.get(
+            "/artifacts/documents/portfolio_backlog_pert_cpm.png/download",
+            headers=self._authorized_headers(),
+        )
+        self.assertEqual(png_resp.status_code, 200)
+        self.assertEqual(png_resp.data, b"\x89PNG\r\n")
+        self.assertEqual(png_resp.content_type, "image/png")
+
+        # cloudarch_drawio.xml remains excluded from /artifacts/documents
+        self.assertEqual(
+            self.client.get(
+                "/artifacts/documents/cloudarch_drawio.xml/download",
+                headers=self._authorized_headers(),
+            ).status_code,
+            404,
+        )
+
     def test_download_cloudarch_returns_the_real_xml_bytes(self):
         self._write("cloudarch_drawio.xml", "<mxfile>hi</mxfile>")
 
