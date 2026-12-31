@@ -3,7 +3,7 @@
 // A static, backend-agnostic chat UI for the ADK and neuro-san
 // ProcessEngineering samples' REST API:
 //   GET    /status                 -> { status: "live" }
-//   POST   /chat                   { query, session_id?, files? } -> { status, session_id, query, response }
+//   POST   /chat                   { query, session_id?, new_session?, files? } -> { status, session_id, query, response }
 //   DELETE /chat/<session_id>      -> { status, session_id, cleared }
 // "files" (optional): [{ name, mime_type, data_base64 }, ...] -- see
 // addAttachments/attachmentsForRequest below for how the composer builds
@@ -444,6 +444,8 @@
   state.editingQueueId = null;
   state.editingQueueDraft = null;
   state.sendQueuedNowId = null;
+  // True when a reply finished normally but an open edit held the queue back.
+  state.resumeQueueAfterEdit = false;
   // Optional quoted agent response attached to the next outgoing composer turn.
   // { text: string, isExcerpt: boolean } | null -- runtime only.
   state.pendingQuote = null;
@@ -1172,9 +1174,13 @@
   // unchanged -- the backend then falls back to flat output/, exactly as
   // it did before per-session isolation existed.
   function withSessionIdParam(url) {
-    if (!state.sessionId) return url;
+    return withSessionParam(url, state.sessionId);
+  }
+
+  // Without a session the backend would use its cookie, which still names the previous chat.
+  function withSessionParam(url, sessionId) {
     const separator = url.includes("?") ? "&" : "?";
-    return `${url}${separator}session_id=${encodeURIComponent(state.sessionId)}`;
+    return `${url}${separator}${sessionId ? `session_id=${encodeURIComponent(sessionId)}` : "new_session=1"}`;
   }
 
   function setStatusPill(pillEl, kind, text) {
@@ -1521,6 +1527,7 @@
     // Keep only the most recently active N entries -- bounds localStorage
     // usage regardless of how many chats accumulate over time.
     const trimmed = [...sessions].sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, SESSION_HISTORY_MAX_ENTRIES);
+    let kept = trimmed;
     lastHistorySaveOk = true;
     try {
       localStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(trimmed));
@@ -1528,10 +1535,18 @@
       // Quota exceeded or unavailable -- drop the older half and retry
       // once; otherwise record failure so callers can warn the user.
       try {
-        localStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(trimmed.slice(0, Math.ceil(trimmed.length / 2))));
+        kept = trimmed.slice(0, Math.ceil(trimmed.length / 2));
+        localStorage.setItem(SESSION_HISTORY_KEY, JSON.stringify(kept));
       } catch {
         lastHistorySaveOk = false;
       }
+    }
+    // A chat that drops off the list can't be reopened, so its attachments go too.
+    if (lastHistorySaveOk) {
+      const keptIds = new Set(kept.map((s) => s.sessionId));
+      sessions
+        .filter((s) => !keptIds.has(s.sessionId) && s.sessionId !== state.sessionId)
+        .forEach((s) => deleteSessionAttachments(s.sessionId));
     }
     return trimmed;
   }
@@ -5898,9 +5913,7 @@
   function fetchDocumentsOnce(baseUrl = currentBaseUrl(), sessionId = state.sessionId || "") {
     const key = `${baseUrl}|${sessionId}`;
     if (!documentsRequest.has(key)) {
-      const url = sessionId
-        ? `${baseUrl}/artifacts/documents${baseUrl.includes("?") ? "&" : "?"}session_id=${encodeURIComponent(sessionId)}`
-        : `${baseUrl}/artifacts/documents`;
+      const url = withSessionParam(`${baseUrl}/artifacts/documents`, sessionId);
       const pending = fetch(url, { headers: { ...authHeaders() } })
         .then((res) => (res.ok ? res.json() : {}))
         .then((body) => (Array.isArray(body.documents) ? body.documents : []))
@@ -10384,7 +10397,7 @@
           method: "POST",
           headers: { "Content-Type": "application/json", ...authHeaders() },
           body: JSON.stringify({
-            query, session_id: sessionId || undefined,
+            query, ...(sessionId ? { session_id: sessionId } : { new_session: true }),
             files: files && files.length ? files : undefined,
           }),
         });
@@ -10429,7 +10442,7 @@
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify({
-        query, session_id: sessionId || undefined,
+        query, ...(sessionId ? { session_id: sessionId } : { new_session: true }),
         files: files && files.length ? files : undefined,
       }),
     });
@@ -10658,6 +10671,7 @@
     const trimmed = String(nextText || "").trim();
     if (!trimmed && item.files.length === 0) {
       removeQueuedMessage(id, { restoreFocus });
+      resumeQueueIfHeldByEdit();
       return true;
     }
     item.text = trimmed || "Please review the attached file(s).";
@@ -10667,7 +10681,26 @@
     }
     renderMessageQueue();
     if (restoreFocus) focusQueueControl(id, ".queue-edit-btn");
+    resumeQueueIfHeldByEdit();
     return true;
+  }
+
+  function cancelQueuedMessageEdit(id) {
+    state.editingQueueId = null;
+    state.editingQueueDraft = null;
+    renderMessageQueue();
+    focusQueueControl(id, ".queue-edit-btn");
+    resumeQueueIfHeldByEdit();
+  }
+
+  // Carries on with the queue once an edit closes, if that edit was all that held it back.
+  function resumeQueueIfHeldByEdit() {
+    if (!state.resumeQueueAfterEdit || state.isSending || state.editingQueueId !== null) return;
+    state.resumeQueueAfterEdit = false;
+    const next = state.messageQueue.shift();
+    if (!next) return;
+    renderMessageQueue();
+    sendMessage(next.text, next.files);
   }
 
   function sendQueuedMessageNow(id) {
@@ -10697,6 +10730,7 @@
   }
 
   function takeNextQueuedMessage(turnOutcome) {
+    state.resumeQueueAfterEdit = turnOutcome === "done" && state.editingQueueId !== null;
     if (state.sendQueuedNowId !== null) {
       const targetId = state.sendQueuedNowId;
       state.sendQueuedNowId = null;
@@ -10725,12 +10759,18 @@
     state.editingQueueId = null;
     state.editingQueueDraft = null;
     state.sendQueuedNowId = null;
+    state.resumeQueueAfterEdit = false;
     renderMessageQueue();
   }
 
   function renderMessageQueue({ focusEdit = false } = {}) {
     if (!el.messageQueue || !el.messageQueueList) return;
     const items = state.messageQueue;
+    // A redraw replaces the edit box, so note the cursor to put it back mid-typing.
+    const active = document.activeElement;
+    const caret = active && active.dataset && active.dataset.editQueueId === String(state.editingQueueId)
+      ? [active.selectionStart, active.selectionEnd]
+      : null;
     el.messageQueue.hidden = items.length === 0;
     el.messageQueueList.innerHTML = "";
     if (items.length === 0) return;
@@ -10770,6 +10810,7 @@
       if (isEditing) {
         const input = document.createElement("textarea");
         input.className = "composer-queue-edit-input";
+        input.dataset.editQueueId = String(item.id);
         input.rows = 2;
         input.value = state.editingQueueDraft !== null ? state.editingQueueDraft : item.text;
         input.setAttribute("aria-label", `Edit queued message ${num}`);
@@ -10784,10 +10825,7 @@
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            state.editingQueueId = null;
-            state.editingQueueDraft = null;
-            renderMessageQueue();
-            focusQueueControl(item.id, ".queue-edit-btn");
+            cancelQueuedMessageEdit(item.id);
           }
         });
         li.appendChild(input);
@@ -10809,21 +10847,17 @@
         cancelBtn.title = "Cancel edit (Esc)";
         cancelBtn.setAttribute("aria-label", `Cancel editing queued message ${num}`);
         cancelBtn.innerHTML = QUEUE_ACTION_ICONS.cancel;
-        cancelBtn.addEventListener("click", () => {
-          state.editingQueueId = null;
-          state.editingQueueDraft = null;
-          renderMessageQueue();
-          focusQueueControl(item.id, ".queue-edit-btn");
-        });
+        cancelBtn.addEventListener("click", () => cancelQueuedMessageEdit(item.id));
         actions.appendChild(cancelBtn);
 
         li.appendChild(actions);
         el.messageQueueList.appendChild(li);
-        if (focusEdit && typeof input.focus === "function") {
+        if ((focusEdit || caret) && typeof input.focus === "function") {
           input.focus();
           if (typeof input.setSelectionRange === "function") {
             const len = input.value.length;
-            input.setSelectionRange(len, len);
+            const [from, to] = caret || [len, len];
+            input.setSelectionRange(from, to);
           }
         }
         return;

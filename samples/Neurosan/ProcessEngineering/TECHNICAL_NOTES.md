@@ -542,7 +542,7 @@ The `-d --flask` service exposes the following route groups (and automatically s
 
 #### Artifacts & Downloads
 
-All `/artifacts/*` routes honor `?session_id=<id>` (falling back to the `process_architect_session` cookie, then flat `output/`), and auto-build derived artifacts on demand via `ensure_derived_artifact()`.
+All `/artifacts/*` routes honor `?session_id=<id>` (falling back to the `process_architect_session` cookie unless `?new_session=1` is sent, then flat `output/`), and auto-build derived artifacts on demand via `ensure_derived_artifact()`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -624,7 +624,8 @@ client's **Token Usage** tab (see its own README) is what actually consumes this
 
 The response also sets a `process_architect_session` cookie carrying the same `session_id`, so
 browser-based or cookie-aware clients (e.g. a follow-up chat UI) get multi-turn continuity for free
-without having to track and resend `session_id` themselves. Pure REST clients (curl,
+without having to track and resend `session_id` themselves. Send `"new_session": true` without a
+`session_id` to ignore the cookie and start a fresh chat, as the web client's **+ New chat** does. Pure REST clients (curl,
 server-to-server callers) can instead track and resend `session_id` explicitly — whichever is
 supplied wins, and if neither resolves to a known session a fresh one is created and handed back
 both ways. Each session keeps its own conversation history server-side, so multiple chats/users can

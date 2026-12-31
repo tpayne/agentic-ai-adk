@@ -152,7 +152,7 @@ manual resize; it resets to the default size on reload.
 
 **Attachments** stay listed under the message they were sent with, including after a reload or when
 switching chats, and in the **Save chat** export. Attachment payloads are also cached locally per
-chat session (in browser IndexedDB, cleaned up automatically when a session is deleted or purged)
+chat session (in browser IndexedDB, cleaned up automatically when a session is deleted, purged or drops off the history list)
 so retrying an earlier prompt re-sends its original documents too.
 
 **Message queue**: while a reply is still streaming, the composer stays unlocked so you can keep
@@ -162,7 +162,8 @@ automatically in order when the current reply finishes. Each queued item offers 
 **→** (**Send now**, stopping the current reply if one is in flight and sending that item next),
 **Edit** (inline editing with **Enter** to save and **Esc** to cancel), and **Delete**. Stopping a
 reply manually or hitting an error pauses the queue without discarding it so you can edit, delete,
-or click **→** to resume. Switching or clearing a chat clears the queue.
+or click **→** to resume. If a reply finishes while you are editing a queued item, the queue waits
+and carries on once you save or cancel. Switching or clearing a chat clears the queue.
 
 **Quote & retry**: every agent reply includes a **Quote** icon next to **Copy** and **Speak** —
 click it to attach that reply (or just the text you highlighted inside that bubble) as a standard

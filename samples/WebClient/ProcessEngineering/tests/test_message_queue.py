@@ -72,7 +72,7 @@ QUEUE_HARNESS = r"""
       addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
       appendChild(ch) { this.children.push(ch); return ch; },
       focus() { focusedNode = node; },
-      setSelectionRange() {},
+      setSelectionRange(from, to) { this.selectionStart = from; this.selectionEnd = to; },
       click() { (listeners.click || []).forEach((fn) => fn()); },
       dispatch(ev, payload = {}) {
         const e = { preventDefault() {}, stopPropagation() {}, ...payload };
@@ -100,7 +100,7 @@ QUEUE_HARNESS = r"""
     return node;
   }
 
-  const document = { createElement: makeEl };
+  const document = { createElement: makeEl, get activeElement() { return focusedNode; } };
   const el = {
     messageQueue: makeEl("div"),
     messageQueueTitle: makeEl("span"),
@@ -121,6 +121,7 @@ QUEUE_HARNESS = r"""
     editingQueueId: null,
     editingQueueDraft: null,
     sendQueuedNowId: null,
+    resumeQueueAfterEdit: false,
   };
   const sent = [];
   const toasts = [];
@@ -350,3 +351,35 @@ def test_submit_routes_to_queue_and_session_reset_clears_queue():
     assert "sendMessage(query, files);" in submit_block
     clear_block = _between("  function clearLocalChatState(", "  function newChat(")
     assert "clearMessageQueue();" in clear_block
+
+
+def test_reply_finishing_during_an_edit_keeps_the_cursor_and_resumes_after():
+    out = _run(QUEUE_HARNESS + QUEUE_CODE + r"""
+      const box = () => el.messageQueueList.findByClass("composer-queue-edit-input");
+      const openEdit = () => el.messageQueueList.findByClass("queue-edit-btn").click();
+      const result = {};
+      for (const [outcome, close] of [["done", "save"], ["done", "cancel"], ["done", "empty"], ["stopped", "save"], ["error", "cancel"]]) {
+        clearMessageQueue();
+        sent.length = 0;
+        enqueueMessage("One");
+        enqueueMessage("Two");
+        openEdit();
+        const before = box();
+        before.value = close === "empty" ? "" : "One edited";
+        before.dispatch("input");
+        before.setSelectionRange(2, 2);
+        const next = takeNextQueuedMessage(outcome);
+        const after = box();
+        const kept = after !== before && focusedNode === after && after.selectionStart === 2;
+        el.messageQueueList.findByClass(close === "cancel" ? "queue-cancel-btn" : "queue-save-btn").click();
+        result[`${outcome} ${close}`] = [next, kept, sent.map((m) => m.text), state.messageQueue.map((m) => m.text)];
+      }
+      console.log(JSON.stringify(result));
+    """)
+    assert out == {
+        "done save": [None, True, ["One edited"], ["Two"]],
+        "done cancel": [None, True, ["One"], ["Two"]],
+        "done empty": [None, True, ["Two"], []],
+        "stopped save": [None, True, [], ["One edited", "Two"]],
+        "error cancel": [None, True, [], ["One", "Two"]],
+    }

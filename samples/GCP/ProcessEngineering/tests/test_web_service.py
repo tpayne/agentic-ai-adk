@@ -728,6 +728,31 @@ class WebServiceChatStreamTest(unittest.TestCase):
         self.assertEqual(events[-1]["response"], "final text")
         self.assertTrue(all(e["session_id"] == "web-session-123" for e in events))
 
+    def test_new_session_ignores_the_cookie_of_the_previous_chat(self):
+        async def fake_stream_chat_turn(user_id, session_id, query, event_queue, files=None):
+            event_queue.put({"status": "done", "response": "hi"})
+            event_queue.put(None)
+
+        cases = [
+            ({}, "old-chat"),
+            ({"new_session": True}, None),
+            ({"new_session": True, "session_id": "named"}, "named"),
+        ]
+        for extra, expected in cases:
+            with self.subTest(extra=extra):
+                self.client.set_cookie(self.agent.WEB_SESSION_COOKIE, "old-chat")
+                get_session = AsyncMock(return_value=("web-1", "user-1", "adk-1"))
+                run_turn = AsyncMock(return_value=("web-1", "hi", None))
+                with patch.object(self.agent, "_get_or_create_web_session", get_session), patch.object(
+                    self.agent, "_stream_chat_turn", fake_stream_chat_turn
+                ), patch.object(self.agent, "_run_chat_turn", run_turn):
+                    body = {"query": "hello", **extra}
+                    self.client.post("/chat/stream", json=body, headers=self._authorized_headers()).get_data()
+                    self.client.set_cookie(self.agent.WEB_SESSION_COOKIE, "old-chat")
+                    self.client.post("/chat", json=body, headers=self._authorized_headers())
+                self.assertEqual(get_session.call_args.args[0], expected)
+                self.assertEqual(run_turn.call_args.args[0], expected)
+
     def test_stream_surfaces_an_in_band_error_event_without_a_500(self):
         get_session = AsyncMock(
             return_value=("web-session-err", "user-1", "adk-session-1")

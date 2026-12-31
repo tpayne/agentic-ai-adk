@@ -1072,6 +1072,23 @@ class TestChatStreamRoute:
         resp = client.post("/chat/stream", json={"query": "hello"})
         assert cli.WEB_SESSION_COOKIE in resp.headers.get("Set-Cookie", "")
 
+    @pytest.mark.parametrize("route", ["/chat", "/chat/stream"])
+    @pytest.mark.parametrize("extra, expected", [
+        ({}, "old-chat"),
+        ({"new_session": True}, None),
+        ({"new_session": True, "session_id": "named"}, "named"),
+    ])
+    def test_new_session_ignores_the_cookie_of_the_previous_chat(self, monkeypatch, route, extra, expected):
+        client = self._build_client(monkeypatch, [{"status": "done", "response": "hi"}])
+        asked = []
+        real = cli._get_or_create_web_session
+        monkeypatch.setattr(
+            cli, "_get_or_create_web_session", lambda sid, *a, **k: asked.append(sid) or real(sid, *a, **k)
+        )
+        client.set_cookie(cli.WEB_SESSION_COOKIE, "old-chat")
+        client.post(route, json={"query": "hello", **extra}).get_data()
+        assert asked == [expected]
+
     def test_stream_surfaces_an_in_band_error_event_without_crashing(self, monkeypatch):
         class _ExplodingChatSession:
             def __init__(self, agent_name, isolated=False):
@@ -1668,6 +1685,16 @@ class TestArtifactRoute:
         resp = client.get("/artifacts/process?session_id=query-param-session")
         assert resp.status_code == 200
         assert resp.get_json()["data"] == {"process_name": "Via Query Param"}
+
+    def test_new_session_does_not_show_the_previous_chats_artifacts(self, monkeypatch, tmp_path):
+        client = self._build_client(monkeypatch, tmp_path)
+        session_output_dir = os.path.join(paths.OUTPUT_DIR, "old-chat")
+        os.makedirs(session_output_dir, exist_ok=True)
+        with open(os.path.join(session_output_dir, "process_data.json"), "w", encoding="utf-8") as f:
+            f.write('{"process_name": "Old chat"}')
+        client.set_cookie("process_architect_session", "old-chat")
+        assert client.get("/artifacts/process").status_code == 200
+        assert client.get("/artifacts/process?new_session=1").status_code == 404
 
 
 class TestProcessDesignJsonDownloadRoutes:

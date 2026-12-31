@@ -346,3 +346,31 @@ def test_quote_and_retry_wired_into_composer_and_session_reset():
 
     replay_block = _between("  function replayTranscriptIntoView(", "  function switchToSession(")
     assert 'isMarkdown: turn.role === "agent" || turn.role === "user"' in replay_block
+
+
+def test_attachments_are_deleted_when_a_chat_drops_off_the_history_list():
+    code = _between("  function saveSessionHistory(", "  function truncateText(")
+    out = _run(r"""
+      const SESSION_HISTORY_KEY = "h", SESSION_HISTORY_MAX_ENTRIES = 4;
+      let lastHistorySaveOk = true, failures = 0, deleted = [];
+      const state = { sessionId: "s0" };
+      const localStorage = { setItem() { if (failures-- > 0) throw new Error("quota"); } };
+      function deleteSessionAttachments(id) { deleted.push(id); }
+    """ + code + r"""
+      const chats = (n) => Array.from({ length: n }, (_, i) => ({ sessionId: `s${i}`, lastActiveAt: i }));
+      const run = (n, fail) => { deleted = []; failures = fail; saveSessionHistory(chats(n)); return deleted; };
+      console.log(JSON.stringify({ fits: run(4, 0), over: run(6, 0), quota: run(4, 1), failed: run(6, 2) }));
+    """)
+    # s0 is the open chat, so its files always stay; a failed save removes nothing.
+    assert out == {"fits": [], "over": ["s1"], "quota": ["s1"], "failed": []}
+
+
+def test_a_chat_without_a_session_asks_for_a_new_one():
+    out = _run("const state = { sessionId: null };" + _between("  function withSessionIdParam(", "  function setStatusPill(") + r"""
+      const fresh = [withSessionIdParam("/a"), withSessionIdParam("/a?x=1")];
+      state.sessionId = "s 1";
+      console.log(JSON.stringify([...fresh, withSessionIdParam("/a")]));
+    """)
+    assert out == ["/a?new_session=1", "/a?x=1&new_session=1", "/a?session_id=s%201"]
+    # Both ways of sending a message.
+    assert APP.count("...(sessionId ? { session_id: sessionId } : { new_session: true })") == 2

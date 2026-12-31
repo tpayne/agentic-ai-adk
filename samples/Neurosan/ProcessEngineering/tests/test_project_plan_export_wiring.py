@@ -44,12 +44,13 @@ def test_project_plan_export_network_front_man_determines_schema_type():
 
 
 def test_project_plan_export_network_never_overwrites_the_saved_source_json():
-    # Structural guarantee: the ONLY tool this network's front-man can
-    # call is export_project_plan, which itself has no save/persist path
-    # for portfolio_backlog.json/proposal_response.json -- this network
-    # cannot mutate either source artifact even if asked to.
+    # Structural guarantee: the export agent can only call
+    # export_project_plan, which has no save/persist path for
+    # portfolio_backlog.json/proposal_response.json, and
+    # load_iteration_feedback, which only reads the reviewer's notes --
+    # this network cannot mutate either source artifact even if asked to.
     text = (REGISTRIES / "project_plan_export.hocon").read_text(encoding="utf-8")
-    assert '"tools": ["export_project_plan"]' in text
+    assert '"tools": ["export_project_plan", "load_iteration_feedback"]' in text
     assert "save_portfolio_backlog" not in text
     assert "save_proposal_response" not in text
 

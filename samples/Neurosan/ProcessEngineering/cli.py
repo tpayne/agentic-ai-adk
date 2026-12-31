@@ -1848,8 +1848,24 @@ def build_web_app(agent_name: str, https: bool = True):
         different origin than this API) never actually sends OR receives
         this cookie, regardless of `secure`/`samesite`. The cookie is
         still checked second, for any OTHER same-origin caller that
-        never passes the query parameter explicitly."""
-        return request.args.get("session_id") or request.cookies.get(WEB_SESSION_COOKIE)
+        never passes the query parameter explicitly, unless
+        `new_session` says the chat has no session yet."""
+        if request.args.get("session_id"):
+            return request.args.get("session_id")
+        if request.args.get("new_session") in ("1", "true"):
+            return None
+        return request.cookies.get(WEB_SESSION_COOKIE)
+
+    def _web_session_id_for_chat(payload: Dict[str, Any]) -> Optional[str]:
+        """Session a POST /chat or /chat/stream turn belongs to: its own
+        `session_id`, else the cookie. `new_session: true` skips the
+        cookie, which otherwise still names the previous chat when a
+        same-origin web client starts a new one."""
+        if payload.get("session_id"):
+            return payload.get("session_id")
+        if payload.get("new_session") is True:
+            return None
+        return request.cookies.get(WEB_SESSION_COOKIE)
 
     @web_app.after_request
     def _add_cors_headers(response):
@@ -1924,7 +1940,7 @@ def build_web_app(agent_name: str, https: bool = True):
         if files_error:
             return jsonify({"status": "error", "error": files_error}), 400
 
-        session_id = payload.get("session_id") or request.cookies.get(WEB_SESSION_COOKIE)
+        session_id = _web_session_id_for_chat(payload)
         _web_logger.info("POST /chat received (session=%s, query_len=%d)", session_id, len(query.strip()))
 
         web_session_id = None
@@ -1990,7 +2006,7 @@ def build_web_app(agent_name: str, https: bool = True):
         if files_error:
             return jsonify({"status": "error", "error": files_error}), 400
 
-        session_id = payload.get("session_id") or request.cookies.get(WEB_SESSION_COOKIE)
+        session_id = _web_session_id_for_chat(payload)
         _web_logger.info("POST /chat/stream received (session=%s, query_len=%d)", session_id, len(query.strip()))
         # Resolved up front (not inside the generator below) so the
         # session id is known -- and its cookie set -- before the

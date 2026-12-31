@@ -140,6 +140,7 @@ def test_documents_fetch_is_scoped_by_session():
     code = _between("  let documentsRequest =", "  function renderDocumentsPopover(")
     script = """
       const state = { sessionId: "sess-a" };
+      const withSessionParam = (url, id) => `${url}?${id ? `session_id=${id}` : "new_session=1"}`;
       const currentBaseUrl = () => "http://127.0.0.1:8080";
       const authHeaders = () => ({});
       const seen = [];
