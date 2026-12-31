@@ -336,13 +336,34 @@ button, input, textarea {
   color: var(--text-faint);
 }
 
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.session-history-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.session-history-item-rename,
 .session-history-item-delete {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px;
   border-radius: var(--radius-sm);
   border: none;
   background: transparent;
@@ -353,9 +374,100 @@ button, input, textarea {
   transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.session-history-item:hover .session-history-item-delete { opacity: 1; }
+.session-history-item:hover .session-history-item-rename,
+.session-history-item:hover .session-history-item-delete,
+.session-history-item:focus-within .session-history-item-rename,
+.session-history-item:focus-within .session-history-item-delete,
+.session-history-item.active .session-history-item-rename {
+  opacity: 1;
+}
+
+.session-history-item-rename:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
 
 .session-history-item-delete:hover { color: var(--danger); background: var(--danger-soft); }
+
+.session-history-item-rename:focus-visible,
+.session-history-item-delete:focus-visible,
+.session-history-rename-save:focus-visible,
+.session-history-rename-cancel:focus-visible,
+.chat-title-input:focus-visible,
+.chat-title-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.session-history-item.editing {
+  cursor: default;
+  background: var(--bg-elevated);
+  border-color: var(--accent);
+  padding: 5px 6px;
+}
+
+.session-history-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.session-history-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.session-history-rename-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.session-history-rename-save,
+.session-history-rename-cancel {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.session-history-rename-save:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.session-history-rename-cancel:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+@media (pointer: coarse) {
+  .session-history-item-rename,
+  .session-history-item-delete {
+    opacity: 1;
+    min-width: 30px;
+    min-height: 30px;
+  }
+}
 
 .field {
   display: flex;
@@ -787,12 +899,62 @@ input[type="range"]:disabled {
   flex-shrink: 0;
 }
 
+.chat-title-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 130px;
+  max-width: 380px;
+}
+
+.chat-title-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  text-overflow: ellipsis;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chat-title-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.chat-title-input:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+}
+
+.chat-title-input:focus {
+  background: var(--bg-surface);
+  border-color: var(--accent);
+}
+
+.chat-title-action {
+  flex-shrink: 0;
+  min-width: 24px;
+  min-height: 24px;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+
 .pipeline-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  margin-left: auto;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -3736,7 +3898,9 @@ dialog.visual-lightbox::backdrop {
 }
 
 @media (max-width: 520px) {
-  .chat-toolbar { padding: 7px 14px; }
+  .chat-toolbar { padding: 7px 14px; flex-wrap: wrap; gap: 8px; }
+  .chat-title-form { flex: 1 1 160px; max-width: none; }
+  .pipeline-bar { margin-left: 0; }
   .pipeline-bar-caption { display: none; }
   .text-size-label, .text-size button { padding: 0 7px; }
   .tabbar { padding: 0 14px 0 4px; }

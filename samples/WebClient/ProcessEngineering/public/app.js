@@ -156,6 +156,10 @@
     pipelineLabel: document.getElementById("pipelineLabel"),
     pipelineLabelText: document.getElementById("pipelineLabelText"),
     pipelineBarState: document.getElementById("pipelineBarState"),
+    chatTitleForm: document.getElementById("chatTitleForm"),
+    chatTitleInput: document.getElementById("chatTitleInput"),
+    chatTitleSaveBtn: document.getElementById("chatTitleSaveBtn"),
+    chatTitleResetBtn: document.getElementById("chatTitleResetBtn"),
 
     sessionIdLabel: document.getElementById("sessionIdLabel"),
     newChatBtn: document.getElementById("newChatBtn"),
@@ -424,6 +428,11 @@
   // only, like the visible transcript itself (neither survives a reload,
   // see loadState/saveState above -- only connection settings do).
   state.transcript = [];
+
+  // Optional user-entered title for the active chat; when empty/not custom,
+  // the history title is automatically guessed from the chat contents.
+  state.chatTitle = "";
+  state.chatTitleCustom = false;
 
   // User-defined timeline bookmarks & annotations for the current chat.
   // Persisted per session inside SESSION_HISTORY_KEY alongside transcript.
@@ -1376,6 +1385,12 @@
     el.chatContainer.appendChild(el.emptyState);
     el.emptyState.style.display = "";
     state.transcript = [];
+    state.chatTitle = "";
+    state.chatTitleCustom = false;
+    editingHistorySessionId = null;
+    if (typeof updateActiveChatTitleUi === "function") {
+      updateActiveChatTitleUi();
+    }
     state.markers = [];
     if (!preserveDraftMarkers) {
       clearDraftMarkers();
@@ -1556,6 +1571,226 @@
     return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
   }
 
+  const CHAT_TITLE_MAX_LEN = 80;
+  const CHAT_TITLE_GUESS_MAX_LEN = 64;
+  let editingHistorySessionId = null;
+
+  function normalizeCustomChatTitle(raw) {
+    const clean = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    return clean.length > CHAT_TITLE_MAX_LEN ? clean.slice(0, CHAT_TITLE_MAX_LEN).trim() : clean;
+  }
+
+  function truncateTitleWordBoundary(text, maxLen = CHAT_TITLE_GUESS_MAX_LEN) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    if (clean.length <= maxLen) return clean;
+    const slice = clean.slice(0, maxLen - 1);
+    const lastSpace = slice.lastIndexOf(" ");
+    const base = lastSpace >= Math.floor(maxLen * 0.5) ? slice.slice(0, lastSpace) : slice;
+    return `${base.replace(/[,;:\-–—/|]+$/, "").trim()}…`;
+  }
+
+  function cleanTitleSnippet(raw) {
+    if (!raw || typeof raw !== "string") return "";
+    let s = raw
+      // Strip fenced code blocks and inline code fences
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`([^`]+)`/g, "$1")
+      // Strip markdown links/images -> label
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      // Strip markdown formatting chars
+      .replace(/^[#>*\-\d.)\s]+/gm, (m) => (/\n/.test(m) ? "\n" : ""))
+      .replace(/[*_~]+/g, "")
+      .replace(/\r\n?/g, "\n")
+      .trim();
+    // Use first non-empty line
+    const firstLine = s.split("\n").map((l) => l.trim()).find(Boolean) || "";
+    s = firstLine.replace(/\s+/g, " ").trim();
+    // Strip common conversational greetings & request boilerplate iteratively
+    const fillerPatterns = [
+      /^(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|greetings|thanks|thank\s+you)\b[!,.:\s-]*/i,
+      /^(?:please|pls|kindly)\b[,:\s-]*/i,
+      /^(?:can|could|would|will)\s+you(?:\s+please)?\b[,:\s-]*/i,
+      /^(?:i(?:'d|\s+would)\s+like(?:\s+you)?\s+to|i\s+(?:want|need)(?:\s+you)?\s+to|let'?s|help\s+me(?:\s+to)?)\b[,:\s-]*/i,
+      /^(?:tell\s+me\s+about|show\s+me|give\s+me|walk\s+me\s+through|provide(?:\s+me\s+with)?)\b[,:\s-]*/i,
+    ];
+    let prev = "";
+    while (s && s !== prev) {
+      prev = s;
+      for (const re of fillerPatterns) {
+        s = s.replace(re, "").trim();
+      }
+    }
+    // Keep first sentence if multiple sentences are present
+    const sentenceMatch = s.match(/^(.+?[.!?])(?:\s+|$)/);
+    if (sentenceMatch && sentenceMatch[1].length >= 12) {
+      s = sentenceMatch[1];
+    }
+    s = s.replace(/[.!?:;,\-–—\s]+$/, "").trim();
+    if (!s) return "";
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function isGenericChatPrompt(text) {
+    const low = String(text || "").toLowerCase().trim();
+    if (low.length < 4) return true;
+    return /^(?:hi|hello|hey|thanks|thank you|ok|okay|yes|no|start|begin|continue|go ahead|next|done|status|help|test|testing|review this|analyze this|analyse this|check this|summarize this|summarise this|look at this|what do you think|see attached|attached|here is the file|here are the files)$/.test(low);
+  }
+
+  function extractAgentHeadingForTitle(transcript) {
+    const agentTurns = (transcript || []).filter((t) => t && t.role === "agent" && typeof t.text === "string");
+    for (const turn of agentTurns) {
+      const lines = turn.text.replace(/\r\n?/g, "\n").split("\n");
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        const heading = line.match(/^#{1,3}\s+(.+)$/);
+        if (heading) {
+          const cleaned = cleanTitleSnippet(heading[1]);
+          if (cleaned && !isGenericChatPrompt(cleaned) && !/^(?:summary|overview|introduction|response|answer|next steps)$/i.test(cleaned)) {
+            return cleaned;
+          }
+        }
+      }
+    }
+    return "";
+  }
+
+  function extractAttachmentTitle(transcript) {
+    const userTurns = (transcript || []).filter((t) => t && t.role === "user" && Array.isArray(t.attachments) && t.attachments.length);
+    for (const turn of userTurns) {
+      const rawName = String(turn.attachments[0] || "").trim();
+      if (!rawName) continue;
+      const base = rawName.replace(/\.[^.]+$/, "").replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim();
+      if (base.length >= 3) {
+        const extra = turn.attachments.length > 1 ? ` (+${turn.attachments.length - 1})` : "";
+        return `${base.charAt(0).toUpperCase() + base.slice(1)}${extra}`;
+      }
+    }
+    return "";
+  }
+
+  function guessSessionTitle(transcript, pipeline = null) {
+    const turns = Array.isArray(transcript) ? transcript : [];
+    const pipeLabel = pipeline && typeof pipeline.label === "string" ? pipeline.label.trim() : "";
+
+    let userTopic = "";
+    for (const turn of turns) {
+      if (!turn || turn.role !== "user" || typeof turn.text !== "string") continue;
+      const cleaned = cleanTitleSnippet(turn.text);
+      if (cleaned && !isGenericChatPrompt(cleaned)) {
+        userTopic = cleaned;
+        break;
+      }
+    }
+
+    const agentHeading = extractAgentHeadingForTitle(turns);
+    const attachmentTopic = extractAttachmentTitle(turns);
+
+    let chosen = userTopic || agentHeading || attachmentTopic;
+
+    // If user prompt was generic/very short (e.g. "Review the file"), prefer an informative agent heading or attachment name.
+    if (!userTopic && agentHeading) {
+      chosen = agentHeading;
+    } else if (userTopic && userTopic.length < 16 && agentHeading && agentHeading.length >= 16) {
+      chosen = agentHeading;
+    }
+
+    // Enrich short/ambiguous topics with the active pipeline label when it isn't already mentioned.
+    if (pipeLabel) {
+      if (!chosen) {
+        chosen = pipeLabel;
+      } else {
+        const shortPipe = pipeLabel.replace(/\s+(?:Assessment|Engineering|Management|Maturity)$/i, "").trim();
+        const chosenLow = chosen.toLowerCase();
+        const pipeTokens = shortPipe.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+        const alreadyMentionsPipe = pipeTokens.some((tok) => chosenLow.includes(tok));
+        if (!alreadyMentionsPipe && chosen.length <= 42) {
+          chosen = `${shortPipe}: ${chosen}`;
+        }
+      }
+    }
+
+    if (!chosen) {
+      const firstUser = turns.find((t) => t && t.role === "user" && typeof t.text === "string" && t.text.trim());
+      if (firstUser) chosen = cleanTitleSnippet(firstUser.text) || firstUser.text.trim();
+    }
+
+    return truncateTitleWordBoundary(chosen, CHAT_TITLE_GUESS_MAX_LEN) || "New chat";
+  }
+
+  function resolveSessionTitle(entry) {
+    if (!entry || typeof entry !== "object") return "New chat";
+    const custom = normalizeCustomChatTitle(entry.customTitle);
+    if (custom) return custom;
+    const guessed = guessSessionTitle(entry.transcript || [], entry.pipeline || null);
+    if (guessed && guessed !== "New chat") return guessed;
+    const legacy = normalizeCustomChatTitle(entry.title);
+    return legacy || "New chat";
+  }
+
+  function getActiveChatTitle() {
+    if (state.chatTitleCustom && normalizeCustomChatTitle(state.chatTitle)) {
+      return normalizeCustomChatTitle(state.chatTitle);
+    }
+    return guessSessionTitle(state.transcript, state.pipeline);
+  }
+
+  function updateActiveChatTitleUi() {
+    if (!el.chatTitleInput) return;
+    const guessed = guessSessionTitle(state.transcript, state.pipeline);
+    const hasCustom = Boolean(state.chatTitleCustom && normalizeCustomChatTitle(state.chatTitle));
+    const isEditing = document.activeElement === el.chatTitleInput;
+
+    if (!isEditing) {
+      el.chatTitleInput.value = hasCustom ? state.chatTitle : "";
+      if (el.chatTitleSaveBtn) el.chatTitleSaveBtn.hidden = true;
+    }
+    el.chatTitleInput.placeholder = (state.transcript.length > 0 || state.pipeline)
+      ? `${guessed} (auto)`
+      : "Add chat title (auto if blank)…";
+    el.chatTitleInput.classList.toggle("has-custom-title", hasCustom);
+    if (el.chatTitleResetBtn) {
+      el.chatTitleResetBtn.hidden = !hasCustom;
+    }
+    if (el.sessionIdLabel && state.sessionId) {
+      const displayTitle = hasCustom ? state.chatTitle : guessed;
+      el.sessionIdLabel.title = `${displayTitle} — ${summarizeSessionForTooltip(state.transcript)}`;
+    }
+  }
+
+  function setSessionHistoryTitle(sessionId, rawTitle) {
+    const custom = normalizeCustomChatTitle(rawTitle);
+    let resolvedTitle = custom;
+
+    if (!sessionId || sessionId === state.sessionId) {
+      state.chatTitle = custom;
+      state.chatTitleCustom = Boolean(custom);
+      resolvedTitle = custom || guessSessionTitle(state.transcript, state.pipeline);
+    }
+
+    if (sessionId) {
+      const sessions = loadSessionHistory();
+      const idx = sessions.findIndex((s) => s.sessionId === sessionId);
+      if (idx !== -1) {
+        const entry = sessions[idx];
+        const nextTitle = custom || guessSessionTitle(entry.transcript || [], entry.pipeline || null);
+        sessions[idx] = {
+          ...entry,
+          customTitle: custom || null,
+          title: nextTitle,
+        };
+        saveSessionHistory(sessions);
+        resolvedTitle = nextTitle;
+      }
+    }
+
+    updateActiveChatTitleUi();
+    renderSessionHistoryList();
+    return { title: resolvedTitle, isCustom: Boolean(custom) };
+  }
+
   // Hover-tooltip summary for a session: its opening request plus a
   // snippet of the first reply -- a few sentences on what the chat is
   // about, derived purely from the transcript already on hand.
@@ -1598,14 +1833,25 @@
 
   function syncCurrentSessionToHistory() {
     if (!state.sessionId) {
+      updateActiveChatTitleUi();
       return saveDraftMarkers(serializeMarkersForStorage(state.markers));
     }
     const sessions = loadSessionHistory();
     const existing = sessions.find((s) => s.sessionId === state.sessionId);
-    const firstUser = state.transcript.find((t) => t.role === "user");
+    const existingCustom = existing ? normalizeCustomChatTitle(existing.customTitle) : "";
+    const customTitle = state.chatTitleCustom
+      ? normalizeCustomChatTitle(state.chatTitle)
+      : existingCustom;
+    if (customTitle) {
+      state.chatTitle = customTitle;
+      state.chatTitleCustom = true;
+    }
+    const guessedTitle = guessSessionTitle(state.transcript, state.pipeline);
+    const resolvedTitle = customTitle || guessedTitle || (existing && existing.title) || "New chat";
     const entry = {
       sessionId: state.sessionId,
-      title: firstUser ? truncateText(firstUser.text, 60) : (existing && existing.title) || "New chat",
+      title: resolvedTitle,
+      customTitle: customTitle || null,
       createdAt: (existing && existing.createdAt) || Date.now(),
       lastActiveAt: Date.now(),
       transcript: state.transcript.map((t) => copyTranscriptEntry(t, t.timestamp)),
@@ -1617,11 +1863,13 @@
     saveSessionHistory(next);
     persistCurrentTurnAttachmentsForSession(state.sessionId);
     if (lastHistorySaveOk) clearDraftMarkers();
+    updateActiveChatTitleUi();
     renderSessionHistoryList();
     return lastHistorySaveOk;
   }
 
   function removeSessionHistoryEntry(sessionId) {
+    if (editingHistorySessionId === sessionId) editingHistorySessionId = null;
     saveSessionHistory(loadSessionHistory().filter((s) => s.sessionId !== sessionId));
     deleteSessionAttachments(sessionId);
     renderSessionHistoryList();
@@ -1652,52 +1900,172 @@
     el.sessionHistoryEmpty.hidden = sessions.length > 0;
 
     sessions.forEach((entry) => {
-      // A plain div, not a <button> -- it contains its OWN delete
-      // <button>, and nesting a button inside a button is invalid HTML
+      const displayTitle = resolveSessionTitle(entry);
+      const isCustom = Boolean(normalizeCustomChatTitle(entry.customTitle));
+      const isEditingRow = !state.isSending && editingHistorySessionId === entry.sessionId;
+
+      // A plain div, not a <button> -- it contains its OWN rename/delete
+      // <button>s, and nesting a button inside a button is invalid HTML
       // (browsers silently mangle/auto-close it). role="button" +
       // tabIndex + the keydown handler below keep it keyboard-accessible
       // without that nesting.
       const item = document.createElement("div");
-      item.setAttribute("role", "button");
-      item.tabIndex = state.isSending ? -1 : 0;
-      item.setAttribute("aria-disabled", String(state.isSending));
+      if (!isEditingRow) {
+        item.setAttribute("role", "button");
+        item.tabIndex = state.isSending ? -1 : 0;
+        item.setAttribute("aria-disabled", String(state.isSending));
+      }
+      item.dataset.sessionId = entry.sessionId;
       item.className = "session-history-item"
         + (entry.sessionId === state.sessionId ? " active" : "")
-        + (state.isSending ? " busy" : "");
+        + (state.isSending ? " busy" : "")
+        + (isEditingRow ? " editing" : "");
+      const tooltipSummary = summarizeSessionForTooltip(entry.transcript || []);
       item.title = state.isSending
         ? "Wait for the current response to finish before switching chats."
-        : summarizeSessionForTooltip(entry.transcript || []);
+        : `${displayTitle}${isCustom ? "" : " (auto-titled)"} — ${tooltipSummary}`;
+
+      if (isEditingRow) {
+        const form = document.createElement("form");
+        form.className = "session-history-rename-form";
+        form.noValidate = true;
+
+        const inputId = `historyRenameInput_${entry.sessionId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+        const label = document.createElement("label");
+        label.className = "visually-hidden";
+        label.htmlFor = inputId;
+        label.textContent = `Rename chat ${displayTitle}`;
+
+        const input = document.createElement("input");
+        input.id = inputId;
+        input.type = "text";
+        input.className = "session-history-rename-input";
+        input.maxLength = CHAT_TITLE_MAX_LEN;
+        input.autocomplete = "off";
+        input.value = isCustom ? entry.customTitle : displayTitle;
+        input.placeholder = "Blank to auto-guess…";
+
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "submit";
+        saveBtn.className = "session-history-rename-save";
+        saveBtn.title = "Save title";
+        saveBtn.setAttribute("aria-label", "Save chat title");
+        saveBtn.textContent = "✓";
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "session-history-rename-cancel";
+        cancelBtn.title = "Cancel rename";
+        cancelBtn.setAttribute("aria-label", "Cancel rename");
+        cancelBtn.textContent = "✕";
+
+        const finishEdit = (refocusRename = true) => {
+          const sid = entry.sessionId;
+          editingHistorySessionId = null;
+          renderSessionHistoryList();
+          if (refocusRename) {
+            const row = el.sessionHistoryList.querySelector(`.session-history-item[data-session-id="${CSS.escape(sid)}"] .session-history-item-rename`);
+            if (row && typeof row.focus === "function") row.focus();
+          }
+        };
+
+        // IME-safe Enter-to-submit (handles Safari keyCode === 229 fallback)
+        input.addEventListener("keydown", (evt) => {
+          evt.stopPropagation();
+          if (evt.key === "Enter") {
+            evt.preventDefault();
+            if (evt.isComposing || evt.keyCode === 229) return;
+            form.requestSubmit();
+          } else if (evt.key === "Escape") {
+            evt.preventDefault();
+            finishEdit(true);
+          }
+        });
+
+        form.addEventListener("click", (evt) => evt.stopPropagation());
+        form.addEventListener("submit", (evt) => {
+          evt.preventDefault();
+          evt.stopPropagation();
+          editingHistorySessionId = null;
+          const res = setSessionHistoryTitle(entry.sessionId, input.value);
+          toast(res.isCustom ? "Chat title updated." : "Chat title reset to auto-generated.");
+          const row = el.sessionHistoryList.querySelector(`.session-history-item[data-session-id="${CSS.escape(entry.sessionId)}"] .session-history-item-rename`);
+          if (row && typeof row.focus === "function") row.focus();
+        });
+        cancelBtn.addEventListener("click", (evt) => {
+          evt.stopPropagation();
+          finishEdit(true);
+        });
+
+        form.appendChild(label);
+        form.appendChild(input);
+        form.appendChild(saveBtn);
+        form.appendChild(cancelBtn);
+        item.appendChild(form);
+        el.sessionHistoryList.appendChild(item);
+
+        queueMicrotask(() => {
+          if (input.isConnected) {
+            input.focus();
+            input.select();
+          }
+        });
+        return;
+      }
 
       const main = document.createElement("span");
       main.className = "session-history-item-main";
       const title = document.createElement("span");
       title.className = "session-history-item-title";
-      title.textContent = entry.title || "New chat";
-      const time = document.createElement("span");
-      time.className = "session-history-item-time";
-      time.textContent = formatSessionRelativeTime(entry.lastActiveAt);
+      title.textContent = displayTitle;
+      const meta = document.createElement("span");
+      meta.className = "session-history-item-time";
+      meta.textContent = formatSessionRelativeTime(entry.lastActiveAt);
       main.appendChild(title);
-      main.appendChild(time);
+      main.appendChild(meta);
       item.appendChild(main);
+
+      const actions = document.createElement("span");
+      actions.className = "session-history-item-actions";
+
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.className = "session-history-item-rename";
+      rename.title = isCustom ? "Rename chat (clear to auto-guess)" : "Set custom chat title";
+      rename.disabled = state.isSending;
+      rename.setAttribute("aria-label", `Rename chat: ${displayTitle}`);
+      rename.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5l2 2L5.5 12.5 3 13l.5-2.5 8-8z"/></svg>';
+      rename.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        editingHistorySessionId = entry.sessionId;
+        renderSessionHistoryList();
+      });
+      actions.appendChild(rename);
 
       const del = document.createElement("button");
       del.type = "button";
       del.className = "session-history-item-delete";
       del.title = "Remove from history";
       del.disabled = state.isSending;
-      del.setAttribute("aria-label", "Remove from history");
+      del.setAttribute("aria-label", `Remove chat from history: ${displayTitle}`);
       del.textContent = "✕";
       del.addEventListener("click", (evt) => {
         evt.stopPropagation();
         removeSessionHistoryEntry(entry.sessionId);
       });
-      item.appendChild(del);
+      actions.appendChild(del);
+      item.appendChild(actions);
 
       item.addEventListener("click", () => switchToSession(entry.sessionId));
       item.addEventListener("keydown", (evt) => {
+        if (evt.target !== item) return;
         if (evt.key === "Enter" || evt.key === " ") {
           evt.preventDefault();
           switchToSession(entry.sessionId);
+        } else if (evt.key === "F2" && !state.isSending) {
+          evt.preventDefault();
+          editingHistorySessionId = entry.sessionId;
+          renderSessionHistoryList();
         }
       });
       el.sessionHistoryList.appendChild(item);
@@ -1777,9 +2145,13 @@
     if (!entry) return;
 
     clearLocalChatState({ preserveDraftMarkers: true });
+    const restoredCustom = normalizeCustomChatTitle(entry.customTitle);
+    state.chatTitle = restoredCustom;
+    state.chatTitleCustom = Boolean(restoredCustom);
     setSessionId(sessionId);
     setActivePipeline(entry.pipeline);
     replayTranscriptIntoView(entry.transcript || [], entry.markers || []);
+    updateActiveChatTitleUi();
     renderSessionHistoryList();
   }
 
@@ -1792,11 +2164,15 @@
   // merged it in before setSessionId is ever called).
   function restoreSessionOnLoad(sessionId) {
     const entry = loadSessionHistory().find((s) => s.sessionId === sessionId);
+    const restoredCustom = entry ? normalizeCustomChatTitle(entry.customTitle) : "";
+    state.chatTitle = restoredCustom;
+    state.chatTitleCustom = Boolean(restoredCustom);
     setSessionId(sessionId);
     setActivePipeline(entry && entry.pipeline);
     if (entry) {
       replayTranscriptIntoView(entry.transcript || [], entry.markers || []);
     }
+    updateActiveChatTitleUi();
     renderSessionHistoryList();
   }
 
@@ -1831,6 +2207,69 @@
   }
 
   el.purgeOldSessionsBtn.addEventListener("click", purgeOldSessions);
+
+  // Active chat title bar (inline manual title with auto-guess fallback)
+  if (el.chatTitleForm && el.chatTitleInput) {
+    const syncTitleDirtyState = () => {
+      if (!el.chatTitleSaveBtn) return;
+      const currentDraft = normalizeCustomChatTitle(el.chatTitleInput.value);
+      const savedCustom = state.chatTitleCustom ? normalizeCustomChatTitle(state.chatTitle) : "";
+      el.chatTitleSaveBtn.hidden = currentDraft === savedCustom;
+    };
+
+    el.chatTitleInput.addEventListener("input", syncTitleDirtyState);
+
+    // IME-safe Enter-to-submit (Strategy 1: isComposing || keyCode === 229)
+    el.chatTitleInput.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter") {
+        evt.preventDefault();
+        if (evt.isComposing || evt.keyCode === 229) return;
+        el.chatTitleForm.requestSubmit();
+      } else if (evt.key === "Escape") {
+        evt.preventDefault();
+        el.chatTitleInput.value = state.chatTitleCustom ? state.chatTitle : "";
+        if (el.chatTitleSaveBtn) el.chatTitleSaveBtn.hidden = true;
+        el.chatTitleInput.blur();
+      }
+    });
+
+    el.chatTitleForm.addEventListener("submit", (evt) => {
+      evt.preventDefault();
+      const draft = normalizeCustomChatTitle(el.chatTitleInput.value);
+      const prevCustom = state.chatTitleCustom ? normalizeCustomChatTitle(state.chatTitle) : "";
+      if (draft === prevCustom) {
+        if (el.chatTitleSaveBtn) el.chatTitleSaveBtn.hidden = true;
+        el.chatTitleInput.blur();
+        return;
+      }
+      const res = setSessionHistoryTitle(state.sessionId, draft);
+      if (el.chatTitleSaveBtn) el.chatTitleSaveBtn.hidden = true;
+      el.chatTitleInput.blur();
+      toast(res.isCustom ? "Chat title updated." : "Chat title reset to auto-generated.");
+    });
+
+    el.chatTitleInput.addEventListener("blur", (evt) => {
+      // If user clicked the Save or Reset button, let that handler run instead of reverting.
+      if (evt.relatedTarget === el.chatTitleSaveBtn || evt.relatedTarget === el.chatTitleResetBtn) {
+        return;
+      }
+      const draft = normalizeCustomChatTitle(el.chatTitleInput.value);
+      const prevCustom = state.chatTitleCustom ? normalizeCustomChatTitle(state.chatTitle) : "";
+      if (draft !== prevCustom) {
+        const res = setSessionHistoryTitle(state.sessionId, draft);
+        toast(res.isCustom ? "Chat title updated." : "Chat title reset to auto-generated.");
+      }
+      if (el.chatTitleSaveBtn) el.chatTitleSaveBtn.hidden = true;
+    });
+
+    if (el.chatTitleResetBtn) {
+      el.chatTitleResetBtn.addEventListener("click", () => {
+        setSessionHistoryTitle(state.sessionId, "");
+        toast("Chat title reset to auto-generated.");
+        el.chatTitleInput.focus();
+      });
+    }
+  }
 
   // ---------------------------------------------------------------
   // Markdown-lite rendering (no external dependency)
@@ -11580,8 +12019,12 @@
   }
 
   function buildTranscriptMarkdown() {
+    const activeTitle = typeof getActiveChatTitle === "function" ? getActiveChatTitle() : "";
+    const heading = activeTitle && activeTitle !== "New chat"
+      ? `# Process Architect — ${activeTitle}`
+      : "# Process Architect — Chat Transcript";
     const lines = [
-      "# Process Architect — Chat Transcript",
+      heading,
       "",
       `_Exported ${new Date().toLocaleString()}_`,
       "",
@@ -12527,6 +12970,7 @@
         if (draftMarkers.length > 0) {
           replayTranscriptIntoView([], draftMarkers);
         }
+        updateActiveChatTitleUi();
         renderSessionHistoryList();
       }
 

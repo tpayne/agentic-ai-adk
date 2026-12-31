@@ -104,8 +104,11 @@ to whichever backend Base URL you configure in the sidebar.
    the first event is reused automatically for every turn after that, so the conversation actually
    continues rather than starting fresh each time.
 5. Use **+ New chat** to start a separate conversation; it does not delete the previous one.
-   Reopen saved conversations from **Chat History** in the sidebar. Use **Delete session**
-   to remove the active conversation and its generated files from the backend.
+   Reopen saved conversations from **Chat History** in the sidebar. Give any conversation a custom
+   title in the chat toolbar or via the pencil (**Rename**) button in **Chat History** — leave it
+   blank and the client automatically guesses a concise title from the chat contents, active
+   pipeline, agent headings, or attached files. Use **Delete session** to remove the active
+   conversation and its generated files from the backend.
 
 The sidebar's **Connection Details**, **Session Information**, **Chat History** and **Preferences**
 sections start folded: click a heading to open or close it, and the browser remembers your choice.

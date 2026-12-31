@@ -350,6 +350,16 @@
 
     <div class="tab-panel" id="chatTabPanel" role="tabpanel">
       <div class="chat-toolbar">
+      <form class="chat-title-form" id="chatTitleForm" novalidate>
+        <label for="chatTitleInput" class="visually-hidden">Chat title</label>
+        <input type="text" id="chatTitleInput" class="chat-title-input" maxlength="80" autocomplete="off"
+               placeholder="Add chat title (auto if blank)&hellip;"
+               title="Set a title for this chat in Chat History, or leave blank to guess from the chat">
+        <button type="submit" id="chatTitleSaveBtn" class="icon-btn chat-title-action" title="Save chat title" aria-label="Save chat title" hidden>
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+        </button>
+        <button type="button" id="chatTitleResetBtn" class="icon-btn chat-title-action" title="Clear custom title and auto-guess from chat" aria-label="Clear custom chat title" hidden>&times;</button>
+      </form>
       <div class="pipeline-bar" id="pipelineBar" role="status">
         <span class="pipeline-bar-caption">Pipeline</span>
         <span class="pipeline-label" id="pipelineLabel">
