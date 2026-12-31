@@ -76,3 +76,31 @@ def test_stream_names_the_pipeline_before_a_text_only_agent_answers(monkeypatch)
     received = list(iter(events.get, None))
     assert received[0] == {"status": "pipeline", "pipeline": "nist_csf", "label": "NIST CSF Assessment"}
     assert [e["status"] for e in received].count("pipeline") == 1
+
+
+def test_resumed_subagent_handing_back_to_root_emits_no_departing_pipeline(monkeypatch):
+    from google.adk.events import Event
+    from google.genai import types
+
+    tracker = PipelineTracker()
+    assert tracker.observe("ITSM_Maturity_Consultant_Agent", [_transfer(ROOT)]) == []
+    assert _ids(tracker.observe("ITSM_Maturity_Consultant_Agent", [_transfer("FinOps_Consultant_Agent")])) == ["finops"]
+
+    agent = importlib.import_module("process_agents.common.agent")
+    fc_part = types.Part(function_call=types.FunctionCall(name="transfer_to_agent", args={"agent_name": ROOT}))
+
+    class _Runner:
+        async def run_async(self, **kwargs):
+            yield Event(author="ITSM_Maturity_Consultant_Agent", partial=True, content=types.Content(role="model", parts=[fc_part]))
+            yield Event(author="ITSM_Maturity_Consultant_Agent", partial=False, content=types.Content(role="model", parts=[fc_part]))
+            yield Event(author=ROOT, partial=False, content=types.Content(role="model", parts=[types.Part(text="Done")]))
+
+    async def _no_lock(*args):
+        return None
+
+    monkeypatch.setattr(agent, "_web_runner", _Runner())
+    monkeypatch.setattr(agent, "_release_any_leftover_pipeline_lock", _no_lock)
+    events = queue.Queue()
+    asyncio.run(agent._stream_chat_turn("u", "s", "hello", events))
+    received = list(iter(events.get, None))
+    assert [e for e in received if e.get("status") == "pipeline"] == []

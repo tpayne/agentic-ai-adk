@@ -93,3 +93,15 @@ def test_cyber_update_reviewer_keeps_the_create_reviewers_level_rules(network, p
         text = instructions(network + suffix, f"{prefix}_Reviewer_Agent")
         for rule in ("level_check", "dimensions_note", "a captured fact behind every", "only ratings are limited"):
             assert rule in text, (network + suffix, rule)
+
+
+def test_project_plan_export_worker_has_feedback_tool():
+    worker = next(t for t in tools_of("project_plan_export") if t.get("name") == "Project_Plan_Export_Agent")
+    assert "load_iteration_feedback" in worker["tools"]
+
+
+def test_itsm_chunk_extractor_uses_canonical_practice_id_key():
+    gcp = (GCP / "itsm_maturity/chunk_extractor_agent.txt").read_text(encoding="utf-8")
+    ns = instructions("itsm_maturity_chunk_extractor", "ITSM_Maturity_Chunk_Extractor_Agent")
+    assert '"practice_id"' not in gcp and '"id": "1.1"' in gcp
+    assert '"practice_id"' not in ns and '"id": "1.1"' in ns

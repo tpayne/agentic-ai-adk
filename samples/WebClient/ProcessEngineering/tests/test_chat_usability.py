@@ -105,8 +105,36 @@ def test_only_files_the_server_has_and_the_reply_names_are_offered():
       const docs = {json.dumps(files)}.map((filename) => ({{ filename }}));
       const named = (text) => documentsNamedIn(text, docs).map((d) => d.filename);
       console.log(JSON.stringify([named("See `Final_Report.docx`."), named("**Report.docx** and My plan (v1).xlsx"),
-        named("Missing.docx, Other.pptxx"), named("")]));"""
-    assert _run(script) == [["Final_Report.docx"], ["Report.docx", "My plan (v1).xlsx"], [], []]
+        named("Final_Report.docx, Other.pptx, Report.docx"), named("Missing.docx, Other.pptxx"), named("")]));"""
+    assert _run(script) == [
+        ["Final_Report.docx"],
+        ["Report.docx", "My plan (v1).xlsx"],
+        ["Final_Report.docx", "Other.pptx", "Report.docx"],
+        [],
+        [],
+    ]
+
+
+def test_documents_fetch_is_scoped_by_session():
+    code = _between("  let documentsRequest =", "  function renderDocumentsPopover(")
+    script = """
+      const state = { sessionId: "sess-a" };
+      const currentBaseUrl = () => "http://127.0.0.1:8080";
+      const authHeaders = () => ({});
+      const seen = [];
+      const fetch = (url) => { seen.push(url); return new Promise(() => {}); };
+    """ + code + """
+      const a1 = fetchDocumentsOnce();
+      const a2 = fetchDocumentsOnce();
+      state.sessionId = "sess-b";
+      const b1 = fetchDocumentsOnce();
+      console.log(JSON.stringify([a1 === a2, a1 === b1, seen]));
+    """
+    assert _run(script) == [
+        True,
+        False,
+        ["http://127.0.0.1:8080/artifacts/documents?session_id=sess-a", "http://127.0.0.1:8080/artifacts/documents?session_id=sess-b"],
+    ]
 
 
 def test_a_failed_turn_is_retried_only_by_a_click_and_not_recorded_twice():

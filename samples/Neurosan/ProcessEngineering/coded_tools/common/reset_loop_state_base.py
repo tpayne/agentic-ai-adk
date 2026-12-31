@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Any, Dict, Union
+from typing import Any, Dict, Optional, Union
 
 from neuro_san.interfaces.coded_tool import CodedTool
 
@@ -66,7 +66,26 @@ class ResetLoopStateCodedTool(CodedTool):
     this acquire and the eventual release, letting an unrelated
     concurrent run reclaim the lock while this one is still working."""
 
+    def _pipeline_lock_label(self, args: Optional[Dict[str, Any]] = None) -> str:
+        if isinstance(args, dict):
+            origin = args.get("origin")
+            if isinstance(origin, list):
+                tools = [
+                    str(entry.get("tool")).lstrip("_/")
+                    for entry in origin
+                    if isinstance(entry, dict) and entry.get("tool")
+                ]
+                callers = [t for t in tools if t and t != "reset_loop_state"]
+                if callers:
+                    return f"a neuro-san pipeline ({callers[-1]})"
+        module = type(self).__module__ or ""
+        parts = module.split(".")
+        if len(parts) >= 2 and parts[0] == "coded_tools" and parts[1] != "common":
+            return f"a neuro-san pipeline ({parts[1]})"
+        return "a neuro-san pipeline"
+
     def invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Union[Dict[str, Any], str]:
+        label = self._pipeline_lock_label(args)
         current_turn_id = sly_data.get("_current_turn_id") if isinstance(sly_data, dict) else None
         reusable_token = None
         if current_turn_id and isinstance(sly_data, dict):
@@ -78,7 +97,7 @@ class ResetLoopStateCodedTool(CodedTool):
                 )
 
         try:
-            token = acquire_pipeline_lock("a neuro-san pipeline", token=reusable_token)
+            token = acquire_pipeline_lock(label, token=reusable_token)
         except PipelineLockedError as e:
             logger.info("ResetLoopState: failed to acquire pipeline lock: %s", e)
             return {"status": "ERROR", "error": str(e)}
@@ -87,8 +106,8 @@ class ResetLoopStateCodedTool(CodedTool):
             sly_data[PIPELINE_LOCK_TOKEN_KEY] = token
             if current_turn_id:
                 sly_data["_pipeline_lock_turn_id"] = current_turn_id
-        logger.info("ResetLoopState: claimed pipeline lock (token=%s, turn_id=%s) and stashed in sly_data", token, current_turn_id)
-        start_pipeline_lock_heartbeat("a neuro-san pipeline", token)
+        logger.info("ResetLoopState: claimed pipeline lock (label=%r, token=%s, turn_id=%s) and stashed in sly_data", label, token, current_turn_id)
+        start_pipeline_lock_heartbeat(label, token)
         reset_approval_state()
         reset_iteration_counter()
         reset_feedback_channels()

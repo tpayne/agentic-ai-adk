@@ -129,7 +129,7 @@ Report the export outcome, file paths, and any warnings, word for word. If the r
 say in plain language that nothing is saved to export yet and suggest creating it first. Say that durations
 are an illustrative planning estimate, not a committed schedule. Never re-run backlog or proposal generation.
 """,
-            "tools": ["export_project_plan"]
+            "tools": ["export_project_plan", "load_iteration_feedback"]
         },
 
         {

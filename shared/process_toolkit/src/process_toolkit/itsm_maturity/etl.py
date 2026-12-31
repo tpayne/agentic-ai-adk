@@ -455,6 +455,11 @@ def etl_merge_itsm_maturity_extractions(
 
     valid_extractions = [e for e in (extractions or []) if isinstance(e, dict)]
     for ext in valid_extractions:
+        if isinstance(ext.get("practice_assessments"), list):
+            ext = copy.deepcopy(ext)
+            for row in ext["practice_assessments"]:
+                if isinstance(row, dict) and not row.get("id") and row.get("practice_id"):
+                    row["id"] = row.pop("practice_id")
         _record_conflicts(merged, ext)
         _deep_merge_non_empty(merged, ext)
 

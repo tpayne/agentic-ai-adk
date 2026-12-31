@@ -83,8 +83,10 @@ class PipelineTracker:
             for call in function_calls or [] if call.name == "transfer_to_agent"
         ]
         # Only before the first hand-off: a pipeline may run another
-        # pipeline's agent as one of its own steps.
-        agents = targets if self._handed_over else [author, *targets]
+        # pipeline's agent as one of its own steps. When this event itself
+        # hands off (e.g. a resumed sub-agent transferring back to root or to a
+        # peer), emit only the destination, never the departing agent.
+        agents = targets if (self._handed_over or targets) else [author]
         self._handed_over = self._handed_over or bool(targets)
 
         events = []

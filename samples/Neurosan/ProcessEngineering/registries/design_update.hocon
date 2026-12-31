@@ -157,7 +157,7 @@ based on the system context rather than asking questions.
 - architecture_description.architecture_analysis entries describe your own analysis of an
   approach (description/strengths/weaknesses/risks/alternatives/recommendation) -- never invent a
   status, decision date, or "decided by" person; nothing here is a minuted decision.
-  architecture_decisions[] is DIFFERENT and IS where a status/date belong -- see below.
+  architecture_decisions[] also has no status/date/decided_by fields -- see below.
 - Leave review_and_governance.review_history / .change_log / .approval_workflow untouched / absent
   -- those describe events (reviews, approvals) that have not happened yet. "sign_off_criteria" and
   "reconsideration_triggers" are NOT events -- populate both with real content when a reviewer flags
@@ -239,7 +239,7 @@ based on the system context rather than asking questions.
   with no mechanism named is the most common compliance gap here.
 - operational_readiness: {"ownership": {"team", "contact"}, "support_model", "escalation_path",
   "monitoring_strategy", "alerting_strategy", "maintenance_activities": [...], "runbooks":
-  [{"title", "trigger", "reference"}]}. Ground additions in this design's own components/risks; if
+  [{"title", "trigger", "steps": [...], "reference"}]}. Ground additions in this design's own components/risks; if
   genuinely unknown, state "Not yet assigned -- to be confirmed before go-live" rather than
   inventing a team/contact.
 

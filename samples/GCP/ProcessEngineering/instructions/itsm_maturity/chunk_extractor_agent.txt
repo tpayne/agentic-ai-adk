@@ -83,7 +83,7 @@ Guidelines:
   `maturity` [`Initial`|`Developing`|`Defined`|`Managed`|`Optimizing`], `findings`,
   `recommendations`).
 - For `practice_assessments`: include only practices explicitly scored or evidenced in this chunk,
-  shaped as `{"practice_id": "1.1".."4.6", "assessed": true, "current_score": 0.0-5.0,
+  shaped as `{"id": "1.1".."4.6", "assessed": true, "current_score": 0.0-5.0,
   "target_score": 0.0-5.0, "notes": "..."}` -- the practice id scheme is `<domain 1-4>.<practice
   1-6>` across the 4 canonical domains. Never invent an id or score for a practice this chunk does
   not evidence.

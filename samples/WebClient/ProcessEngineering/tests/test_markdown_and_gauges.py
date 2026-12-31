@@ -140,3 +140,25 @@ def test_matrix_labels_avoid_the_dots_and_each_other():
         assert left >= 64 and right <= 624 and top >= 30 and bottom <= 328
         assert all(right <= x - r or left >= x + r or bottom <= y - r or top >= y + r for x, y, r in dots)
         assert all(right <= l2 or r2 <= left or bottom <= t2 or b2 <= top for l2, r2, t2, b2 in boxes[i + 1:])
+
+
+def test_donut_widens_for_long_legend_entries():
+    html = _render(_fence({
+        "type": "donut",
+        "data": [
+            {"label": "Cost Allocation & Tagging Governance", "value": 12.5},
+            {"label": "Rate Optimization & Commitments", "value": 8.2},
+        ],
+        "unit": "M/yr",
+    }))
+    width = int(re.search(r'viewBox="0 0 (\d+)', html).group(1))
+    assert width > 620
+
+
+def test_slanted_bar_labels_have_bottom_room():
+    html = _render(_fence({
+        "type": "bar",
+        "data": [{"label": f"CategoryName_{i}", "value": (i % 5) + 1} for i in range(16)],
+    }))
+    height = int(re.search(r'viewBox="0 0 \d+ (\d+)', html).group(1))
+    assert "rotate(-45 " in html and height > 340

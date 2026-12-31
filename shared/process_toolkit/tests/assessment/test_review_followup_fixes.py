@@ -140,3 +140,15 @@ def test_suggested_gauges_name_the_self_rating_and_start_at_the_scale():
     assert gauge["targetLabel"] == "Self-rating"
     nist, c2m2 = (_chart(_suggested_gauge(spec, 2, 3)) for spec in (NIST_CSF_SPEC, C2M2_SPEC))
     assert (nist["min"], c2m2["min"]) == (1, 0) and nist["targetLabel"] == "Self-rating"
+
+
+def test_itsm_etl_normalizes_practice_id_to_id_and_deduplicates():
+    from process_toolkit.itsm_maturity.etl import etl_merge_itsm_maturity_extractions
+
+    merged = etl_merge_itsm_maturity_extractions([
+        {"document_metadata": {"organization_name": "Acme"}, "practice_assessments": [{"practice_id": "2.2", "assessed": True, "current_score": 2.5}]},
+        {"practice_assessments": [{"practice_id": "2.2", "assessed": True, "current_score": 2.5}]},
+    ], persist=False)["data"]
+    assert len(merged["practice_assessments"]) == 1
+    assert merged["practice_assessments"][0]["id"] == "2.2"
+    assert "practice_id" not in merged["practice_assessments"][0]

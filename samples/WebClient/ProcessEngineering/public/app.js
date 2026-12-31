@@ -179,6 +179,11 @@
     jumpToLatestBtn: document.getElementById("jumpToLatestBtn"),
 
     composerForm: document.getElementById("composerForm"),
+    messageQueue: document.getElementById("messageQueue"),
+    messageQueueTitle: document.getElementById("messageQueueTitle"),
+    messageQueueStatus: document.getElementById("messageQueueStatus"),
+    messageQueueList: document.getElementById("messageQueueList"),
+    composerHint: document.getElementById("composerHint"),
     messageInput: document.getElementById("messageInput"),
     sendBtn: document.getElementById("sendBtn"),
     stopBtn: document.getElementById("stopBtn"),
@@ -208,6 +213,10 @@
     markerDialogSaveBtn: document.getElementById("markerDialogSaveBtn"),
     attachFileBtn: document.getElementById("attachFileBtn"),
     attachFileInput: document.getElementById("attachFileInput"),
+    composerQuote: document.getElementById("composerQuote"),
+    composerQuoteLabel: document.getElementById("composerQuoteLabel"),
+    composerQuotePreview: document.getElementById("composerQuotePreview"),
+    composerQuoteRemoveBtn: document.getElementById("composerQuoteRemoveBtn"),
     composerAttachments: document.getElementById("composerAttachments"),
     micBtn: document.getElementById("micBtn"),
     chatAutoArrangeBtn: document.getElementById("chatAutoArrangeBtn"),
@@ -428,6 +437,183 @@
   // useful to recall even after starting a fresh chat to try it again.
   state.commandHistory = [];
 
+  // Follow-up messages queued by the user while a turn is already in flight.
+  // Each entry is { id, text, files } (files already shaped for POST /chat).
+  // Runtime only -- cleared on reload or session switch.
+  state.messageQueue = [];
+  state.editingQueueId = null;
+  state.editingQueueDraft = null;
+  state.sendQueuedNowId = null;
+  // Optional quoted agent response attached to the next outgoing composer turn.
+  // { text: string, isExcerpt: boolean } | null -- runtime only.
+  state.pendingQuote = null;
+  // In-memory attachment payloads keyed by state.transcript index for the
+  // active chat, plus a per-session cache and IndexedDB backing store so
+  // clicking Retry on a past user prompt re-sends its original documents
+  // across chat switches and full page reloads (without blowing through
+  // localStorage's small ~5 MB quota).
+  const turnFilesByTranscriptIndex = new Map();
+  const sessionAttachmentCache = new Map(); // sessionId -> Map<transcriptIndex, files>
+  const ATTACHMENT_DB_NAME = "pa_turn_attachments_v1";
+  const ATTACHMENT_STORE_NAME = "turn_attachments";
+  let attachmentDbPromise = null;
+
+  function openAttachmentDb() {
+    if (attachmentDbPromise) return attachmentDbPromise;
+    if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
+      return Promise.resolve(null);
+    }
+    attachmentDbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(ATTACHMENT_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(ATTACHMENT_STORE_NAME)) {
+            const store = db.createObjectStore(ATTACHMENT_STORE_NAME, { keyPath: "key" });
+            store.createIndex("by_session", "sessionId", { unique: false });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return attachmentDbPromise;
+  }
+
+  function cloneFilesList(files) {
+    if (!Array.isArray(files)) return [];
+    return files
+      .filter((f) => f && typeof f.name === "string" && typeof f.data_base64 === "string")
+      .map((f) => ({
+        name: f.name,
+        mime_type: f.mime_type || "application/octet-stream",
+        data_base64: f.data_base64,
+      }));
+  }
+
+  function writeTurnAttachmentsToDb(sessionId, transcriptIndex, files) {
+    if (!sessionId || typeof transcriptIndex !== "number" || !files.length) return Promise.resolve();
+    return openAttachmentDb().then((db) => {
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(ATTACHMENT_STORE_NAME, "readwrite");
+          tx.objectStore(ATTACHMENT_STORE_NAME).put({
+            key: `${sessionId}:${transcriptIndex}`,
+            sessionId,
+            transcriptIndex,
+            files,
+            savedAt: Date.now(),
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    });
+  }
+
+  function rememberTurnAttachments(transcriptIndex, files, sessionId = state.sessionId) {
+    if (typeof transcriptIndex !== "number") return;
+    const copied = cloneFilesList(files);
+    if (copied.length === 0) return;
+    turnFilesByTranscriptIndex.set(transcriptIndex, copied);
+    if (sessionId) {
+      let byIdx = sessionAttachmentCache.get(sessionId);
+      if (!byIdx) {
+        byIdx = new Map();
+        sessionAttachmentCache.set(sessionId, byIdx);
+      }
+      byIdx.set(transcriptIndex, copied);
+      writeTurnAttachmentsToDb(sessionId, transcriptIndex, copied);
+    }
+  }
+
+  function persistCurrentTurnAttachmentsForSession(sessionId) {
+    if (!sessionId || turnFilesByTranscriptIndex.size === 0) return;
+    let byIdx = sessionAttachmentCache.get(sessionId);
+    if (!byIdx) {
+      byIdx = new Map();
+      sessionAttachmentCache.set(sessionId, byIdx);
+    }
+    turnFilesByTranscriptIndex.forEach((files, idx) => {
+      if (!byIdx.has(idx)) {
+        byIdx.set(idx, files);
+        writeTurnAttachmentsToDb(sessionId, idx, files);
+      }
+    });
+  }
+
+  async function getTurnAttachments(sessionId, transcriptIndex) {
+    if (typeof transcriptIndex !== "number") return [];
+    if (turnFilesByTranscriptIndex.has(transcriptIndex)) {
+      return cloneFilesList(turnFilesByTranscriptIndex.get(transcriptIndex));
+    }
+    if (sessionId) {
+      const byIdx = sessionAttachmentCache.get(sessionId);
+      if (byIdx && byIdx.has(transcriptIndex)) {
+        const cached = cloneFilesList(byIdx.get(transcriptIndex));
+        turnFilesByTranscriptIndex.set(transcriptIndex, cached);
+        return cloneFilesList(cached);
+      }
+      const db = await openAttachmentDb();
+      if (db) {
+        const record = await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(ATTACHMENT_STORE_NAME, "readonly");
+            const req = tx.objectStore(ATTACHMENT_STORE_NAME).get(`${sessionId}:${transcriptIndex}`);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch {
+            resolve(null);
+          }
+        });
+        if (record && Array.isArray(record.files) && record.files.length > 0) {
+          const restored = cloneFilesList(record.files);
+          if (restored.length > 0) {
+            if (!sessionAttachmentCache.has(sessionId)) {
+              sessionAttachmentCache.set(sessionId, new Map());
+            }
+            sessionAttachmentCache.get(sessionId).set(transcriptIndex, restored);
+            if (state.sessionId === sessionId) {
+              turnFilesByTranscriptIndex.set(transcriptIndex, restored);
+            }
+            return cloneFilesList(restored);
+          }
+        }
+      }
+    }
+    return [];
+  }
+
+  function deleteSessionAttachments(sessionId) {
+    if (!sessionId) return Promise.resolve();
+    sessionAttachmentCache.delete(sessionId);
+    return openAttachmentDb().then((db) => {
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(ATTACHMENT_STORE_NAME, "readwrite");
+          const store = tx.objectStore(ATTACHMENT_STORE_NAME);
+          const idx = store.index("by_session");
+          const keyReq = idx.getAllKeys(sessionId);
+          keyReq.onsuccess = () => {
+            (keyReq.result || []).forEach((k) => store.delete(k));
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    });
+  }
+
   // The pipeline this chat last worked with, as {id, label}, or null when
   // none is known. Only ever set from the backend's own "pipeline" stream
   // events (its real routing), never guessed from message text. Saved with
@@ -624,6 +810,8 @@
   // composer toolbar's. Constant markup, so safe to assign via innerHTML.
   const MESSAGE_ACTION_ICONS = {
     copy: '<rect x="7" y="7" width="10" height="10" rx="2"></rect><path d="M4 13V5a2 2 0 0 1 2-2h7"></path>',
+    quote: '<path d="M4.5 9.5h4v4.5h-4z"></path><path d="M4.5 9.5c0-2.5 1.3-4.2 3.5-5"></path><path d="M11.5 9.5h4v4.5h-4z"></path><path d="M11.5 9.5c0-2.5 1.3-4.2 3.5-5"></path>',
+    retry: '<path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"></path><polyline points="16.5 3.5 16.5 7 13 7"></polyline>',
     speak: '<path d="M3 8v4h3l4 3.5v-11L6 8z"></path><path d="M13 7.5a3.5 3.5 0 0 1 0 5"></path><path d="M15.3 5a7 7 0 0 1 0 10"></path>',
     stop: '<rect x="5" y="5" width="10" height="10" rx="1.5" fill="currentColor"></rect>',
     mark: '<path d="M5 3.5h10a1 1 0 0 1 1 1v12.5l-6-3.5-6 3.5V4.5a1 1 0 0 1 1-1z"></path>',
@@ -998,6 +1186,12 @@
   function setStatus(kind, text) {
     setStatusPill(el.connectionStatus, kind, text);
     setStatusPill(el.topbarStatus, kind, text);
+    if (el.topbarStatus && typeof currentBaseUrl === "function") {
+      const url = currentBaseUrl();
+      el.topbarStatus.title = kind === "connected"
+        ? `${text}: ${url}`
+        : `${text} (${url}) — open Connection Details in the sidebar to change`;
+    }
   }
 
   // Sidebar sections start folded. Only a click opens one, and that choice is remembered.
@@ -1201,6 +1395,13 @@
     if (typeof clearLocalLogsView === "function") {
       clearLocalLogsView();
     }
+    if (typeof clearMessageQueue === "function") {
+      clearMessageQueue();
+    }
+    if (typeof clearPendingQuote === "function") {
+      clearPendingQuote();
+    }
+    turnFilesByTranscriptIndex.clear();
   }
 
   // "+ New chat" deliberately does NOT delete the old session anymore --
@@ -1399,6 +1600,7 @@
     const next = sessions.filter((s) => s.sessionId !== state.sessionId);
     next.push(entry);
     saveSessionHistory(next);
+    persistCurrentTurnAttachmentsForSession(state.sessionId);
     if (lastHistorySaveOk) clearDraftMarkers();
     renderSessionHistoryList();
     return lastHistorySaveOk;
@@ -1406,6 +1608,7 @@
 
   function removeSessionHistoryEntry(sessionId) {
     saveSessionHistory(loadSessionHistory().filter((s) => s.sessionId !== sessionId));
+    deleteSessionAttachments(sessionId);
     renderSessionHistoryList();
   }
 
@@ -1529,7 +1732,7 @@
 
     safeTranscript.forEach((turn, idx) => {
       const row = addMessage(turn.role, turn.text, {
-        isMarkdown: turn.role === "agent",
+        isMarkdown: turn.role === "agent" || turn.role === "user",
         attachmentNames: state.transcript[idx].attachments,
         skipRecord: true,
         transcriptIndex: idx,
@@ -1597,6 +1800,7 @@
 
     const staleIds = new Set(stale.map((s) => s.sessionId));
     saveSessionHistory(sessions.filter((s) => !staleIds.has(s.sessionId)));
+    staleIds.forEach((sid) => deleteSessionAttachments(sid));
     renderSessionHistoryList();
 
     const baseUrl = currentBaseUrl();
@@ -1969,8 +2173,9 @@
         const upright = chart.type === "bar" && valueW > barW + 4;
         const legendRes = renderWrappedLegend(legendItems, left, width - right, 10);
         const top = Math.max(42, legendRes.height + 14) + (upright ? valueW : 0);
-        const height = 318 + top;
-        const bottom = 68;
+        const slanted = band < 40;
+        const bottom = slanted ? 80 : 68;
+        const height = 318 + top + (slanted ? 12 : 0);
         const plotW = width - left - right;
         const plotH = height - top - bottom;
         const yOf = (v) => top + ((maxValue - v) / (maxValue - minValue)) * plotH;
@@ -2091,9 +2296,10 @@
       const slot = (width - left - right) / (isLine ? Math.max(1, points.length - 1) : points.length);
       const upright = widest(valueTexts, 10) > slot - 2;
       const headroom = upright ? widest(valueTexts, 10) : 0;
+      const slanted = slot < 40;
       const top = 38 + headroom;
-      const height = 340 + headroom;
-      const bottom = 64;
+      const height = 340 + headroom + (slanted ? 14 : 0);
+      const bottom = slanted ? 78 : 64;
       const plotWidth = width - left - right;
       const plotHeight = height - top - bottom;
       const y = (value) => top + ((maxValue - value) / (maxValue - minValue)) * plotHeight;
@@ -2597,7 +2803,13 @@
       }
       const total = items.reduce((sum, d) => sum + d.value, 0);
       const unit = typeof chart.unit === "string" ? chart.unit : "";
-      const width = 620;
+      const legendMeta = items.map((d) => {
+        const frac = d.value / total;
+        const shortLabel = trunc(d.label, 34);
+        const valueSuffix = `${numberText(d.value)}${unit} (${(frac * 100).toFixed(1)}%)`;
+        return { frac, shortLabel, valueSuffix, fullText: `${shortLabel} — ${valueSuffix}` };
+      });
+      const width = Math.max(620, Math.ceil(299 + widest(legendMeta.map((m) => m.fullText)) + 18));
       const height = Math.max(260, items.length * 24 + 54);
       const cx = 148;
       const cy = height / 2;
@@ -2607,7 +2819,7 @@
       let slices = "";
       let legend = "";
       items.forEach((d, idx) => {
-        const frac = d.value / total;
+        const { frac, shortLabel, valueSuffix } = legendMeta[idx];
         const endAngle = startAngle + frac * Math.PI * 2;
         const color = safeColor(d.color, CHART_PALETTE[idx % CHART_PALETTE.length]);
         if (frac >= 0.999) {
@@ -2629,11 +2841,11 @@
           } else {
             path = `M${cx} ${cy} L${x1.toFixed(1)} ${y1.toFixed(1)} A${rOut} ${rOut} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
           }
-          slices += `<path d="${path}" fill="${color}" stroke="var(--bg, #ffffff)" stroke-width="1.5"><title>${safeText(d.label)}: ${numberText(d.value)}${safeText(unit)} (${(frac * 100).toFixed(1)}%)</title></path>`;
+          slices += `<path d="${path}" fill="${color}" stroke="var(--bg, #ffffff)" stroke-width="1.5"><title>${safeText(d.label)}: ${safeText(valueSuffix)}</title></path>`;
         }
         const ly = 36 + idx * 24;
         legend += `<rect x="282" y="${ly}" width="11" height="11" rx="2" fill="${color}"/>` +
-          `<text x="299" y="${ly + 10}" class="chart-legend-text">${safeText(trunc(d.label, 34))} — <tspan font-weight="700">${safeText(numberText(d.value))}${safeText(unit)} (${(frac * 100).toFixed(1)}%)</tspan></text>`;
+          `<text x="299" y="${ly + 10}" class="chart-legend-text">${safeText(shortLabel)} — <tspan font-weight="700">${safeText(valueSuffix)}</tspan></text>`;
         startAngle = endAngle;
       });
       const centerLabel = trunc(chart.centerLabel || `${numberText(total)}${unit}`, 20);
@@ -3201,7 +3413,7 @@
     return fallback("Unsupported chart type");
   }
 
-  function renderMarkdownLite(raw) {
+  function renderMarkdownLite(raw, _depth = 0) {
     const text = (raw || "").replace(/\r\n/g, "\n");
     const lines = text.split("\n");
     const html = [];
@@ -3280,6 +3492,20 @@
         } else {
           html.push(blockHtml);
         }
+        continue;
+      }
+
+      // Blockquote (standard `> ...` quoted reply / callout lines).
+      if (_depth < 4 && /^>\s?/.test(line)) {
+        flushList();
+        const quoteLines = [];
+        while (i < lines.length && /^>\s?/.test(lines[i])) {
+          quoteLines.push(lines[i].replace(/^>\s?/, ""));
+          i += 1;
+        }
+        const innerRaw = quoteLines.join("\n").trim();
+        const innerHtml = innerRaw ? renderMarkdownLite(innerRaw, _depth + 1) : "";
+        html.push(`<blockquote>${innerHtml}</blockquote>`);
         continue;
       }
 
@@ -3378,6 +3604,7 @@
         i < lines.length &&
         lines[i].trim() !== "" &&
         !/^```/.test(lines[i]) &&
+        !/^>\s?/.test(lines[i]) &&
         !/^#{1,6}\s+/.test(lines[i]) &&
         !/^\s*[-*]\s+/.test(lines[i]) &&
         !/^\s*\d+\.\s+/.test(lines[i])
@@ -5637,36 +5864,44 @@
   // is not also found inside "Final_Report.docx".
   function documentsNamedIn(text, documents) {
     let rest = String(text || "");
-    return [...documents]
-      .sort((a, b) => b.filename.length - a.filename.length)
-      .filter((doc) => {
-        const name = doc.filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const shortened = rest.replace(new RegExp(`(?<![\\w.-])${name}(?!\\w)`, "g"), " ");
-        const found = shortened !== rest;
-        rest = shortened;
-        return found;
-      })
-      .sort((a, b) => text.indexOf(a.filename) - text.indexOf(b.filename));
+    const matched = [];
+    for (const doc of [...documents].sort((a, b) => b.filename.length - a.filename.length)) {
+      const name = doc.filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`(?<![\\w.-])${name}(?!\\w)`, "g");
+      const first = re.exec(rest);
+      if (!first) continue;
+      matched.push({ doc, pos: first.index });
+      // Preserve string length when masking so later matches keep their original positions.
+      rest = rest.replace(re, (m) => " ".repeat(m.length));
+    }
+    return matched.sort((a, b) => a.pos - b.pos).map((m) => m.doc);
   }
 
-  let documentsRequest = null; // shared by the replies of one reopened chat
+  let documentsRequest = new Map(); // keyed by baseUrl|sessionId so switching chats never mixes files
 
-  function fetchDocumentsOnce() {
-    if (!documentsRequest) {
-      documentsRequest = fetch(withSessionIdParam(`${currentBaseUrl()}/artifacts/documents`), { headers: { ...authHeaders() } })
+  function fetchDocumentsOnce(baseUrl = currentBaseUrl(), sessionId = state.sessionId || "") {
+    const key = `${baseUrl}|${sessionId}`;
+    if (!documentsRequest.has(key)) {
+      const url = sessionId
+        ? `${baseUrl}/artifacts/documents${baseUrl.includes("?") ? "&" : "?"}session_id=${encodeURIComponent(sessionId)}`
+        : `${baseUrl}/artifacts/documents`;
+      const pending = fetch(url, { headers: { ...authHeaders() } })
         .then((res) => (res.ok ? res.json() : {}))
         .then((body) => (Array.isArray(body.documents) ? body.documents : []))
         .catch(() => [])
-        .finally(() => { documentsRequest = null; });
+        .finally(() => { documentsRequest.delete(key); });
+      documentsRequest.set(key, pending);
     }
-    return documentsRequest;
+    return documentsRequest.get(key);
   }
 
   // Download buttons under a reply, only for files the server really has.
   async function addReplyDownloads(bubble, text) {
     if (!/\.(docx|pptx|xlsx)\b/i.test(text || "")) return;
-    const documents = documentsNamedIn(text, await fetchDocumentsOnce());
-    if (!documents.length || !bubble.isConnected) return;
+    const reqBaseUrl = currentBaseUrl();
+    const reqSessionId = state.sessionId || "";
+    const documents = documentsNamedIn(text, await fetchDocumentsOnce(reqBaseUrl, reqSessionId));
+    if (!documents.length || !bubble.isConnected || (state.sessionId || "") !== reqSessionId) return;
     const wasNearBottom = isNearChatBottom();
     const list = document.createElement("div");
     list.className = "reply-downloads";
@@ -9422,11 +9657,21 @@
     meta.appendChild(copyBtn);
   }
 
-  // Copy + (if supported) Speak buttons for an agent message's meta row --
-  // shared by addMessage and createLiveAgentMessage().finalize() below,
-  // which previously built the Copy button twice, nearly identically.
-  function addMessageActionButtons(meta, text) {
+  // Copy + Quote + (if supported) Speak buttons for an agent message's meta
+  // row -- shared by addMessage and createLiveAgentMessage().finalize() below.
+  function addMessageActionButtons(meta, text, bubble = null) {
     addMessageCopyButton(meta, text);
+
+    const quoteBtn = document.createElement("button");
+    quoteBtn.type = "button";
+    quoteBtn.className = "copy-btn quote-btn";
+    setMessageActionIcon(quoteBtn, "quote", "Quote");
+    quoteBtn.addEventListener("click", () => {
+      const selected = selectedTextWithin(bubble);
+      const quoteText = selected || text;
+      setPendingQuote(quoteText, { isExcerpt: Boolean(selected) });
+    });
+    meta.appendChild(quoteBtn);
 
     if (SPEECH_SUPPORTED) {
       const speakBtn = document.createElement("button");
@@ -9436,6 +9681,40 @@
       speakBtn.addEventListener("click", () => speakText(text, speakBtn));
       meta.appendChild(speakBtn);
     }
+  }
+
+  function addMessageRetryButton(meta, text, { transcriptIndex = null, attachmentNames = [] } = {}) {
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "copy-btn retry-btn";
+    setMessageActionIcon(retryBtn, "retry", "Retry prompt");
+    retryBtn.addEventListener("click", async () => {
+      if (retryBtn.disabled) return;
+      const baseUrl = currentBaseUrl();
+      if (!baseUrl) {
+        toast("Set a Base URL and click Connect first.");
+        return;
+      }
+      retryBtn.disabled = true;
+      let retryFiles = [];
+      try {
+        if (transcriptIndex !== null) {
+          retryFiles = await getTurnAttachments(state.sessionId, transcriptIndex);
+        }
+      } finally {
+        retryBtn.disabled = false;
+      }
+      if (attachmentNames.length > 0 && retryFiles.length === 0) {
+        toast("Retrying prompt without original attachments (re-attach files if needed).");
+      }
+      if (state.isSending) {
+        enqueueMessage(text, retryFiles);
+        toast("Queued prompt to retry.");
+      } else {
+        sendMessage(text, retryFiles);
+      }
+    });
+    meta.appendChild(retryBtn);
   }
 
   function addMessage(role, text, { isMarkdown = false, attachmentNames = [], skipRecord = false, transcriptIndex = null, timestamp = null } = {}) {
@@ -9510,9 +9789,10 @@
     meta.appendChild(time);
 
     if (role === "agent") {
-      addMessageActionButtons(meta, text);
+      addMessageActionButtons(meta, text, bubble);
     } else if (role === "user" && typeof text === "string" && text.trim()) {
       addMessageCopyButton(meta, text, "Copy prompt");
+      addMessageRetryButton(meta, text, { transcriptIndex: resolvedIndex, attachmentNames });
     }
     if (role === "user" || role === "agent") {
       addMessageMarkerButton(meta, row, resolvedIndex);
@@ -9822,7 +10102,7 @@
           const time = document.createElement("span");
           time.textContent = formatTime(new Date());
           meta.appendChild(time);
-          addMessageActionButtons(meta, text);
+          addMessageActionButtons(meta, text, bubble);
           addMessageMarkerButton(meta, row, resolvedIndex);
           col.appendChild(meta);
           const markersSlot = document.createElement("div");
@@ -9882,6 +10162,9 @@
           const time = document.createElement("span");
           time.textContent = formatTime(new Date());
           meta.appendChild(time);
+          if (text) {
+            addMessageActionButtons(meta, text, bubble);
+          }
           addMessageMarkerButton(meta, row, resolvedIndex);
           col.appendChild(meta);
           const markersSlot = document.createElement("div");
@@ -10163,6 +10446,435 @@
     }
   }
 
+  // ---------------------------------------------------------------
+  // Quoted response input -- standard blockquote context attached to the
+  // composer (like Slack/Teams/ChatGPT) so the user can quote an agent
+  // reply (or a highlighted excerpt of it) and add follow-up context.
+  // ---------------------------------------------------------------
+  function selectedTextWithin(container) {
+    if (!container || typeof window === "undefined" || typeof window.getSelection !== "function") {
+      return "";
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return "";
+    const text = String(sel.toString() || "").trim();
+    if (!text) return "";
+    try {
+      const range = sel.getRangeAt(0);
+      if (
+        typeof container.contains === "function" &&
+        container.contains(range.startContainer) &&
+        container.contains(range.endContainer)
+      ) {
+        return text;
+      }
+    } catch {
+      return "";
+    }
+    return "";
+  }
+
+  function formatQuotedMessage(quoteText, userText) {
+    const quotedLines = String(quoteText || "")
+      .replace(/\r\n/g, "\n")
+      .trim()
+      .split("\n")
+      .map((line) => (line.trim() === "" ? ">" : `> ${line}`))
+      .join("\n");
+    const body = String(userText || "").trim();
+    if (!quotedLines) return body;
+    return body ? `${quotedLines}\n\n${body}` : quotedLines;
+  }
+
+  function renderPendingQuote() {
+    if (!el.composerQuote) return;
+    const q = state.pendingQuote;
+    el.composerQuote.hidden = !q;
+    if (!q) {
+      if (el.composerQuotePreview) {
+        el.composerQuotePreview.textContent = "";
+        el.composerQuotePreview.title = "";
+      }
+      return;
+    }
+    if (el.composerQuoteLabel) {
+      el.composerQuoteLabel.textContent = q.isExcerpt ? "Quoting excerpt" : "Quoting response";
+    }
+    if (el.composerQuotePreview) {
+      el.composerQuotePreview.textContent = q.text.replace(/\s+/g, " ").trim();
+      el.composerQuotePreview.title = q.text;
+    }
+  }
+
+  function setPendingQuote(text, { isExcerpt = false } = {}) {
+    const cleaned = String(text || "").trim();
+    if (!cleaned) return;
+    state.pendingQuote = { text: cleaned, isExcerpt: Boolean(isExcerpt) };
+    renderPendingQuote();
+    if (el.messageInput && typeof el.messageInput.focus === "function") {
+      el.messageInput.focus();
+    }
+  }
+
+  function clearPendingQuote() {
+    state.pendingQuote = null;
+    renderPendingQuote();
+  }
+
+  if (el.composerQuoteRemoveBtn) {
+    el.composerQuoteRemoveBtn.addEventListener("click", () => {
+      clearPendingQuote();
+      if (el.messageInput && typeof el.messageInput.focus === "function") {
+        el.messageInput.focus();
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Follow-up message queue (queue while responding, -> send now,
+  // inline edit, delete)
+  // ---------------------------------------------------------------
+  const COMPOSER_PLACEHOLDER_IDLE = "Message Process Architect…";
+  const COMPOSER_PLACEHOLDER_QUEUE = "Queue a follow-up message…";
+  const COMPOSER_HINT_IDLE = "Enter to send · Shift+Enter for a new line · ↑/↓ to recall a previous message";
+  const COMPOSER_HINT_QUEUE = "Enter to queue while responding · Shift+Enter for a new line · ↑/↓ to recall a previous message";
+
+  const QUEUE_ACTION_ICONS = {
+    sendNow:
+      '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<line x1="2.5" y1="8" x2="13.5" y2="8"></line>' +
+      '<polyline points="9 3.5 13.5 8 9 12.5"></polyline></svg>',
+    edit:
+      '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M11.4 2.6a1.4 1.4 0 0 1 2 2L5.5 12.5 2.5 13.5l1-3z"></path></svg>',
+    remove:
+      '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="2.5 4.5 13.5 4.5"></polyline>' +
+      '<path d="M5.5 4.5V3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5"></path>' +
+      '<path d="M4 4.5l.7 8.2a1.2 1.2 0 0 0 1.2 1.1h4.2a1.2 1.2 0 0 0 1.2-1.1l.7-8.2"></path></svg>',
+    save:
+      '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="3 8.5 6.5 12 13 4.5"></polyline></svg>',
+    cancel:
+      '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<line x1="4" y1="4" x2="12" y2="12"></line>' +
+      '<line x1="12" y1="4" x2="4" y2="12"></line></svg>',
+    paperclip:
+      '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M10.8 5.2L6 10a1.8 1.8 0 0 0 2.55 2.55l4.6-4.6a3 3 0 0 0-4.25-4.25l-4.6 4.6a4.2 4.2 0 0 0 5.95 5.95"></path></svg>',
+  };
+
+  let nextQueuedMessageId = 1;
+
+  function updateComposerSendingState() {
+    const busy = Boolean(state.isSending);
+    if (el.messageInput) {
+      el.messageInput.contentEditable = "true";
+      if (el.messageInput.dataset) {
+        el.messageInput.dataset.placeholder = busy ? COMPOSER_PLACEHOLDER_QUEUE : COMPOSER_PLACEHOLDER_IDLE;
+      }
+    }
+    if (el.composerHint) {
+      el.composerHint.textContent = busy ? COMPOSER_HINT_QUEUE : COMPOSER_HINT_IDLE;
+    }
+    if (el.sendBtn) {
+      el.sendBtn.hidden = false;
+      el.sendBtn.disabled = false;
+      if (el.sendBtn.classList) el.sendBtn.classList.toggle("is-queue-mode", busy);
+      el.sendBtn.title = busy ? "Queue message" : "Send";
+      if (typeof el.sendBtn.setAttribute === "function") {
+        el.sendBtn.setAttribute("aria-label", busy ? "Queue message" : "Send message");
+      }
+    }
+    if (el.stopBtn) {
+      el.stopBtn.hidden = !busy;
+      if (busy) el.stopBtn.disabled = false;
+    }
+  }
+
+  function focusQueueControl(queueId, selector) {
+    if (!el.messageQueueList || typeof el.messageQueueList.querySelector !== "function") return;
+    const target = el.messageQueueList.querySelector(`[data-queue-id="${queueId}"] ${selector}`);
+    if (target && typeof target.focus === "function") {
+      target.focus();
+      return;
+    }
+    if (el.messageInput && typeof el.messageInput.focus === "function") {
+      el.messageInput.focus();
+    }
+  }
+
+  function enqueueMessage(text, files = []) {
+    const item = {
+      id: nextQueuedMessageId++,
+      text: String(text || ""),
+      files: Array.isArray(files) ? files.slice() : [],
+    };
+    state.messageQueue.push(item);
+    renderMessageQueue();
+    return item;
+  }
+
+  function removeQueuedMessage(id, { restoreFocus = false } = {}) {
+    const index = state.messageQueue.findIndex((item) => item.id === id);
+    if (index === -1) return null;
+    const [removed] = state.messageQueue.splice(index, 1);
+    if (state.editingQueueId === id) {
+      state.editingQueueId = null;
+      state.editingQueueDraft = null;
+    }
+    if (state.sendQueuedNowId === id) state.sendQueuedNowId = null;
+    renderMessageQueue();
+    if (restoreFocus) {
+      if (state.messageQueue.length > 0) {
+        const nextIdx = Math.min(index, state.messageQueue.length - 1);
+        focusQueueControl(state.messageQueue[nextIdx].id, ".queue-delete-btn");
+      } else if (el.messageInput && typeof el.messageInput.focus === "function") {
+        el.messageInput.focus();
+      }
+    }
+    return removed;
+  }
+
+  function updateQueuedMessage(id, nextText, { restoreFocus = true } = {}) {
+    const item = state.messageQueue.find((entry) => entry.id === id);
+    if (!item) return false;
+    const trimmed = String(nextText || "").trim();
+    if (!trimmed && item.files.length === 0) {
+      removeQueuedMessage(id, { restoreFocus });
+      return true;
+    }
+    item.text = trimmed || "Please review the attached file(s).";
+    if (state.editingQueueId === id) {
+      state.editingQueueId = null;
+      state.editingQueueDraft = null;
+    }
+    renderMessageQueue();
+    if (restoreFocus) focusQueueControl(id, ".queue-edit-btn");
+    return true;
+  }
+
+  function sendQueuedMessageNow(id) {
+    const index = state.messageQueue.findIndex((entry) => entry.id === id);
+    if (index === -1) return false;
+    if (state.editingQueueId === id) {
+      const edited = String(state.editingQueueDraft || "").trim();
+      if (edited) state.messageQueue[index].text = edited;
+      state.editingQueueId = null;
+      state.editingQueueDraft = null;
+    }
+    if (!state.isSending) {
+      const [item] = state.messageQueue.splice(index, 1);
+      state.sendQueuedNowId = null;
+      renderMessageQueue();
+      sendMessage(item.text, item.files);
+      return true;
+    }
+    state.sendQueuedNowId = id;
+    renderMessageQueue();
+    if (state.sessionId) {
+      stopCurrentTurn();
+    } else {
+      toast("Queued to send next once the current reply starts.");
+    }
+    return true;
+  }
+
+  function takeNextQueuedMessage(turnOutcome) {
+    if (state.sendQueuedNowId !== null) {
+      const targetId = state.sendQueuedNowId;
+      state.sendQueuedNowId = null;
+      const idx = state.messageQueue.findIndex((entry) => entry.id === targetId);
+      if (idx !== -1) {
+        const [item] = state.messageQueue.splice(idx, 1);
+        if (state.editingQueueId === targetId) {
+          state.editingQueueId = null;
+          state.editingQueueDraft = null;
+        }
+        renderMessageQueue();
+        return item;
+      }
+    }
+    if (turnOutcome === "done" && state.messageQueue.length > 0 && state.editingQueueId === null) {
+      const next = state.messageQueue.shift();
+      renderMessageQueue();
+      return next;
+    }
+    renderMessageQueue();
+    return null;
+  }
+
+  function clearMessageQueue() {
+    state.messageQueue = [];
+    state.editingQueueId = null;
+    state.editingQueueDraft = null;
+    state.sendQueuedNowId = null;
+    renderMessageQueue();
+  }
+
+  function renderMessageQueue({ focusEdit = false } = {}) {
+    if (!el.messageQueue || !el.messageQueueList) return;
+    const items = state.messageQueue;
+    el.messageQueue.hidden = items.length === 0;
+    el.messageQueueList.innerHTML = "";
+    if (items.length === 0) return;
+
+    if (el.messageQueueTitle) {
+      el.messageQueueTitle.textContent = `Queued (${items.length})`;
+    }
+    if (el.messageQueueStatus) {
+      if (state.isSending && state.sendQueuedNowId !== null) {
+        el.messageQueueStatus.hidden = false;
+        el.messageQueueStatus.textContent = "Sending selected next…";
+        if (el.messageQueueStatus.classList) el.messageQueueStatus.classList.add("is-accent");
+      } else if (!state.isSending) {
+        el.messageQueueStatus.hidden = false;
+        el.messageQueueStatus.textContent =
+          state.editingQueueId !== null ? "Editing" : "Paused — click → to send";
+        if (el.messageQueueStatus.classList) el.messageQueueStatus.classList.remove("is-accent");
+      } else {
+        el.messageQueueStatus.hidden = true;
+        el.messageQueueStatus.textContent = "";
+      }
+    }
+
+    items.forEach((item, index) => {
+      const li = document.createElement("li");
+      li.className = "composer-queue-item";
+      li.dataset.queueId = String(item.id);
+      const isEditing = state.editingQueueId === item.id;
+      const isSendingNext = state.sendQueuedNowId === item.id;
+      if (isEditing) li.classList.add("is-editing");
+      if (isSendingNext) li.classList.add("is-sending-next");
+
+      const num = index + 1;
+      const actions = document.createElement("div");
+      actions.className = "composer-queue-actions";
+
+      if (isEditing) {
+        const input = document.createElement("textarea");
+        input.className = "composer-queue-edit-input";
+        input.rows = 2;
+        input.value = state.editingQueueDraft !== null ? state.editingQueueDraft : item.text;
+        input.setAttribute("aria-label", `Edit queued message ${num}`);
+        input.addEventListener("input", () => {
+          state.editingQueueDraft = input.value;
+        });
+        input.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            updateQueuedMessage(item.id, input.value, { restoreFocus: true });
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            state.editingQueueId = null;
+            state.editingQueueDraft = null;
+            renderMessageQueue();
+            focusQueueControl(item.id, ".queue-edit-btn");
+          }
+        });
+        li.appendChild(input);
+
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "queue-action-btn queue-save-btn";
+        saveBtn.title = "Save edit (Enter)";
+        saveBtn.setAttribute("aria-label", `Save queued message ${num}`);
+        saveBtn.innerHTML = QUEUE_ACTION_ICONS.save;
+        saveBtn.addEventListener("click", () => {
+          updateQueuedMessage(item.id, input.value, { restoreFocus: true });
+        });
+        actions.appendChild(saveBtn);
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "queue-action-btn queue-cancel-btn";
+        cancelBtn.title = "Cancel edit (Esc)";
+        cancelBtn.setAttribute("aria-label", `Cancel editing queued message ${num}`);
+        cancelBtn.innerHTML = QUEUE_ACTION_ICONS.cancel;
+        cancelBtn.addEventListener("click", () => {
+          state.editingQueueId = null;
+          state.editingQueueDraft = null;
+          renderMessageQueue();
+          focusQueueControl(item.id, ".queue-edit-btn");
+        });
+        actions.appendChild(cancelBtn);
+
+        li.appendChild(actions);
+        el.messageQueueList.appendChild(li);
+        if (focusEdit && typeof input.focus === "function") {
+          input.focus();
+          if (typeof input.setSelectionRange === "function") {
+            const len = input.value.length;
+            input.setSelectionRange(len, len);
+          }
+        }
+        return;
+      }
+
+      const body = document.createElement("div");
+      body.className = "composer-queue-body";
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "composer-queue-text";
+      textSpan.textContent = item.text.replace(/\s+/g, " ");
+      textSpan.title = item.text;
+      body.appendChild(textSpan);
+
+      if (item.files.length > 0) {
+        const filesBadge = document.createElement("span");
+        filesBadge.className = "composer-queue-files";
+        filesBadge.title = item.files.map((f) => f.name).join(", ");
+        filesBadge.innerHTML = `${QUEUE_ACTION_ICONS.paperclip}<span>${item.files.length}</span>`;
+        body.appendChild(filesBadge);
+      }
+
+      li.appendChild(body);
+
+      const sendNowBtn = document.createElement("button");
+      sendNowBtn.type = "button";
+      sendNowBtn.className = "queue-action-btn queue-send-btn";
+      sendNowBtn.disabled = isSendingNext;
+      sendNowBtn.title = isSendingNext
+        ? "Sending next…"
+        : state.isSending
+          ? "Send now (stops current reply)"
+          : "Send now";
+      sendNowBtn.setAttribute("aria-label", `Send queued message ${num} now`);
+      sendNowBtn.innerHTML = QUEUE_ACTION_ICONS.sendNow;
+      sendNowBtn.addEventListener("click", () => sendQueuedMessageNow(item.id));
+      actions.appendChild(sendNowBtn);
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "queue-action-btn queue-edit-btn";
+      editBtn.title = "Edit queued message";
+      editBtn.setAttribute("aria-label", `Edit queued message ${num}`);
+      editBtn.innerHTML = QUEUE_ACTION_ICONS.edit;
+      editBtn.addEventListener("click", () => {
+        state.editingQueueId = item.id;
+        state.editingQueueDraft = item.text;
+        renderMessageQueue({ focusEdit: true });
+      });
+      actions.appendChild(editBtn);
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "queue-action-btn queue-delete-btn";
+      deleteBtn.title = "Delete queued message";
+      deleteBtn.setAttribute("aria-label", `Delete queued message ${num}`);
+      deleteBtn.innerHTML = QUEUE_ACTION_ICONS.remove;
+      deleteBtn.addEventListener("click", () => {
+        removeQueuedMessage(item.id, { restoreFocus: true });
+      });
+      actions.appendChild(deleteBtn);
+
+      li.appendChild(actions);
+      el.messageQueueList.appendChild(li);
+    });
+  }
+
   async function sendMessage(text, files, { isRetry = false } = {}) {
     const baseUrl = currentBaseUrl();
     if (!baseUrl) {
@@ -10182,6 +10894,9 @@
     el.chatContainer.querySelectorAll(".error-actions").forEach((node) => node.remove());
     if (!isRetry) {
       addMessage("user", text, { isMarkdown: true, attachmentNames: (files || []).map((f) => f.name) });
+      if (Array.isArray(files) && files.length > 0 && state.transcript.length > 0) {
+        rememberTurnAttachments(state.transcript.length - 1, files, state.sessionId);
+      }
     }
     const retry = (failedRow) => {
       if (state.isSending) return;
@@ -10190,15 +10905,13 @@
     };
     state.turnBaseUrl = baseUrl;
     beginNetworkTurn(text);
-    el.sendBtn.disabled = true;
-    el.sendBtn.hidden = true;
-    el.stopBtn.hidden = false;
-    el.stopBtn.disabled = false;
-    el.messageInput.contentEditable = "false";
+    updateComposerSendingState();
+    renderMessageQueue();
 
     const live = createLiveAgentMessage(retry);
     let gotAnyEvent = false;
     let sawDone = false;
+    let turnOutcome = "error";
 
     try {
       for await (const event of streamChat(baseUrl, text, files, requestedSessionId)) {
@@ -10229,14 +10942,17 @@
           live.setText(event.text || "");
         } else if (event.status === "done") {
           sawDone = true;
+          turnOutcome = "done";
           live.finalize(event.response || "(The assistant didn't return a reply for this turn. Please try again.)");
           recordUsageTurn(event.usage, text);
         } else if (event.status === "stopped") {
           sawDone = true;
+          turnOutcome = "stopped";
           live.showStopped(event.response || "");
           recordUsageTurn(event.usage, text);
         } else if (event.status === "error") {
           sawDone = true; // the backend said what went wrong, so closing the stream is no second error
+          turnOutcome = "error";
           live.showError(event.error || "The backend returned an error.");
         }
       }
@@ -10270,6 +10986,7 @@
                 syncCurrentSessionToHistory();
               }
             }
+            turnOutcome = "done";
             addMessage("agent", data.response || "(The assistant didn't return a reply for this turn. Please try again.)", { isMarkdown: true });
             recordUsageTurn(data.usage, text);
           } else {
@@ -10294,12 +11011,14 @@
       el.newChatBtn.disabled = false;
       el.deleteSessionBtn.disabled = !state.sessionId;
       renderSessionHistoryList();
-      el.sendBtn.disabled = false;
-      el.sendBtn.hidden = false;
-      el.stopBtn.hidden = true;
-      el.messageInput.contentEditable = "true";
-      el.messageInput.focus();
-      notifyTurnComplete();
+      updateComposerSendingState();
+      const nextQueued = takeNextQueuedMessage(turnOutcome);
+      if (nextQueued) {
+        Promise.resolve().then(() => sendMessage(nextQueued.text, nextQueued.files));
+      } else {
+        if (state.editingQueueId === null) el.messageInput.focus();
+        notifyTurnComplete();
+      }
     }
   }
 
@@ -10575,6 +11294,11 @@
   }
 
   el.messageInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.pendingQuote && el.messageInput.textContent.trim() === "") {
+      event.preventDefault();
+      clearPendingQuote();
+      return;
+    }
     if (event.key === "ArrowUp" && !event.shiftKey && !event.altKey && !event.metaKey && caretIsOnFirstLine()) {
       event.preventDefault();
       recallHistory(-1);
@@ -10763,12 +11487,15 @@
     maybeRequestNotificationPermission();
     const markdown = richTextToMarkdown(el.messageInput);
     const hasAttachments = state.pendingAttachments.length > 0;
-    if (!markdown && !hasAttachments) return;
+    const hasQuote = Boolean(state.pendingQuote && state.pendingQuote.text);
+    if (!markdown && !hasAttachments && !hasQuote) return;
     // A turn with only attachments and no typed text still needs a
     // non-empty "query" -- both backends require one (see each one's own
     // _parse_attachments/_run_chat_turn) -- substitute a minimal default
     // rather than silently blocking the send.
-    const query = markdown || "Please review the attached file(s).";
+    const baseQuery = markdown || (hasAttachments ? "Please review the attached file(s)." : "");
+    const query = hasQuote ? formatQuotedMessage(state.pendingQuote.text, baseQuery) : baseQuery;
+    clearPendingQuote();
     // Skip an exact repeat of the immediately-previous entry (bash's own
     // default ignoredups behavior) so resending the same query doesn't
     // clutter history with duplicates.
@@ -10781,7 +11508,12 @@
     updateEmptyState();
     const files = attachmentsForRequest();
     clearAttachments();
-    sendMessage(query, files);
+    if (state.isSending) {
+      enqueueMessage(query, files);
+      el.messageInput.focus();
+    } else {
+      sendMessage(query, files);
+    }
   });
 
   // ---------------------------------------------------------------

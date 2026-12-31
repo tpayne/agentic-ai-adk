@@ -1346,13 +1346,22 @@ async def _stream_chat_turn(
             if not event.partial:
                 _accumulate_event_usage(event, usage_totals)
 
-            # Partial events included: an agent that only writes text sends
-            # nothing else until its whole answer is out.
+            # Partial events included only when they carry user-facing text:
+            # an agent that only writes text sends nothing else until its whole
+            # answer is out, whereas a resumed sub-agent streaming a
+            # transfer_to_agent call must not emit its departing pipeline.
             function_calls = event.get_function_calls()
-            for pipeline_update in pipeline_tracker.observe(
-                event.author, None if event.partial else function_calls
-            ):
-                event_queue.put(pipeline_update)
+            has_partial_text = bool(
+                event.partial
+                and event.content
+                and event.content.parts
+                and any((part.text or "") and not part.function_call for part in event.content.parts)
+            )
+            if not event.partial or has_partial_text:
+                for pipeline_update in pipeline_tracker.observe(
+                    event.author, None if event.partial else function_calls
+                ):
+                    event_queue.put(pipeline_update)
 
             if event.partial and event.content and event.content.parts:
                 # Genuine typewriter-effect chunk (see StreamingMode.SSE's

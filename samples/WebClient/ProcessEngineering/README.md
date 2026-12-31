@@ -151,7 +151,26 @@ Height still also grows automatically as you type (up to a generous cap), indepe
 manual resize; it resets to the default size on reload.
 
 **Attachments** stay listed under the message they were sent with, including after a reload or when
-switching chats, and in the **Save chat** export. Only the file names are kept in the browser.
+switching chats, and in the **Save chat** export. Attachment payloads are also cached locally per
+chat session (in browser IndexedDB, cleaned up automatically when a session is deleted or purged)
+so retrying an earlier prompt re-sends its original documents too.
+
+**Message queue**: while a reply is still streaming, the composer stays unlocked so you can keep
+typing (and attaching files) and press **Enter** (or click the queue button beside **Stop**) to
+queue follow-up messages. Queued messages appear in a compact tray above the composer and send
+automatically in order when the current reply finishes. Each queued item offers three actions:
+**→** (**Send now**, stopping the current reply if one is in flight and sending that item next),
+**Edit** (inline editing with **Enter** to save and **Esc** to cancel), and **Delete**. Stopping a
+reply manually or hitting an error pauses the queue without discarding it so you can edit, delete,
+or click **→** to resume. Switching or clearing a chat clears the queue.
+
+**Quote & retry**: every agent reply includes a **Quote** icon next to **Copy** and **Speak** —
+click it to attach that reply (or just the text you highlighted inside that bubble) as a standard
+quoted-reply bar above the composer, then type your follow-up context and send (or dismiss it with
+**×** / **Esc**); it is sent as a standard Markdown blockquote (`> …`) and rendered as a blockquote
+in chat. Every user prompt bubble in chat history also includes a **Retry prompt** icon next to
+**Copy prompt** so you can re-send (or queue while busy) any earlier prompt together with any
+documents originally attached to it (even across chat switches or reloads).
 
 **Save chat** exports the full conversation so far (every finalized turn, not just the current one)
 as a `.md` file. In Chromium-based browsers this opens a real **Save As** dialog (the File System
